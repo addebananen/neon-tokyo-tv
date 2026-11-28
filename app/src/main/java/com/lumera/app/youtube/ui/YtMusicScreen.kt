@@ -15,6 +15,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
@@ -354,28 +355,38 @@ private fun MusicProgress(pos: Long, dur: Long, onSeek: (Long) -> Unit) {
 
 @Composable
 private fun PartyCard(info: YtParty.Info) {
-    val qr = remember(info.url) { com.lumera.app.ui.profiles.qrCode(info.url, 360) }
-    Row(
+    val qr = remember(info.url) { com.lumera.app.ui.profiles.qrCode(info.url, 300) }
+    Column(
         Modifier
             .fillMaxWidth()
             .padding(bottom = 18.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Yt.Panel)
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .clip(RoundedCornerShape(22.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xE61E0B3A), Color(0xE6120624))))
+            .padding(18.dp)
     ) {
-        if (qr != null) {
-            Image(qr.asImageBitmap(), null, Modifier.size(118.dp).clip(RoundedCornerShape(10.dp)))
-            Spacer(Modifier.width(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Green while the TV reaches the internet relay, amber while it reconnects
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (info.online) Color(0xFF3DFFA8) else Yt.Sun))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (info.online) "PARTY · ÖPPET" else "PARTY · ANSLUTER", style = NeonType.eyebrow(11.sp, Yt.Sun))
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(info.pretty, style = NeonType.display(44.sp, Yt.Text), maxLines = 1)
+                Text(info.shortUrl, style = Yt.body(14.sp, Yt.Cyan, FontWeight.Medium), maxLines = 1)
+            }
+            if (qr != null) Image(qr.asImageBitmap(), null, Modifier.size(96.dp).clip(RoundedCornerShape(10.dp)))
         }
-        Column {
-            Text("PARTY", style = NeonType.eyebrow(11.sp, Yt.Sun))
-            Text("Skanna och lägg till låtar", style = Yt.body(16.sp, Yt.Text, FontWeight.Medium))
-            val g = info.guests
-            Text(
-                if (g.isEmpty()) "Samma wifi som TV:n" else g.take(4).joinToString(", ") + if (g.size > 4) " +${g.size - 4}" else "",
-                style = Yt.body(13.sp, Yt.Muted), maxLines = 2
-            )
+        Spacer(Modifier.height(10.dp))
+        val g = info.guests
+        Text(
+            if (g.isEmpty()) "Öppna adressen i mobilen och skriv koden, eller skanna. Funkar på 4G också."
+            else "${g.size} med: " + g.take(5).joinToString(", ") + if (g.size > 5) " +${g.size - 5}" else "",
+            style = Yt.body(13.sp, Yt.Muted), maxLines = 2
+        )
+        AnimatedContent(info.lastEvent, transitionSpec = { (fadeIn(tween(200)) + slideInVertically { it / 2 }) togetherWith fadeOut(tween(150)) }, label = "partyEvent") { e ->
+            if (e != null) Text("♪ $e", style = Yt.body(13.sp, Yt.Sun, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }

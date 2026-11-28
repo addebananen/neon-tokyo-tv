@@ -240,6 +240,8 @@ dependencies {
 
     // OkHttp is already available via Retrofit, but declare explicitly for TorrServer API
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Party mode: phones and TV meet on public MQTT brokers
+    implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")
 
     // --- LOCAL WEB SERVER (used by remote input hub) ---
     implementation("org.nanohttpd:nanohttpd:2.3.1")
