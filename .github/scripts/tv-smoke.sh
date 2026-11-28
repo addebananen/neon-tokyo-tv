@@ -1965,7 +1965,9 @@ if yt_wait_log "feed rows=[1-9]" 60; then
   sleep 2
   shot youtube-home-focus
   key KEYCODE_DPAD_CENTER
-  if yt_wait_log "playing " 60; then
+  # The first card can be a playlist, which opens its list: OK again plays its first video
+  yt_wait_log "playing \|problem " 12 || { key KEYCODE_DPAD_CENTER; sleep 1; }
+  if yt_wait_log "playing \|problem " 60 && yt_log | grep -q "playing "; then
     sleep 8
     adb exec-out screencap -p > "$OUT/youtube-player.png"
     key KEYCODE_DPAD_UP
