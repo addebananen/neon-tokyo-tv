@@ -172,6 +172,12 @@ fun DetailsScreen(
             movie?.poster?.let { onPosterResolved(it) }
         }
     }
+    // The player's pause screen tells what this title is about
+    LaunchedEffect(showMovieContent, movie, streamId) {
+        if (showMovieContent && movie != null) {
+            com.lumera.app.ui.player.base.NowPlayingMeta.set(movie, setOf(id, streamId))
+        }
+    }
     val sidebarState = if (isCurrentMovie) state.sidebarState else SidebarState.Closed
 
     val accentColor = MaterialTheme.colorScheme.primary

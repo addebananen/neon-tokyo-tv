@@ -33,7 +33,7 @@ import kotlin.math.roundToInt
  * The reader closes after a minute without seeking and gives up for good on a file it can't
  * read, so a bad source never costs more than one try.
  */
-internal class SeekThumbnailer(
+class SeekThumbnailer(
     private val url: String,
     private val headers: Map<String, String>,
     /** HDR films come out flat from the decoder; this lifts them to look right on the bubble. */

@@ -84,7 +84,9 @@ data class SkipSegmentInfo(
     val introStartMs: Long? = null,
     val introEndMs: Long? = null,
     val outroStartMs: Long? = null,
-    val outroEndMs: Long? = null
+    val outroEndMs: Long? = null,
+    val recapStartMs: Long? = null,
+    val recapEndMs: Long? = null
 )
 
 data class PlayerUiState(

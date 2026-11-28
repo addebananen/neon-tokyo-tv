@@ -1867,7 +1867,9 @@ class MainActivity : ComponentActivity() {
                                         introStartMs = if (skipIntroEnabled) response.intro?.start_ms else null,
                                         introEndMs = if (skipIntroEnabled) response.intro?.end_ms else null,
                                         outroStartMs = response.outro?.start_ms,
-                                        outroEndMs = response.outro?.end_ms
+                                        outroEndMs = response.outro?.end_ms,
+                                        recapStartMs = if (skipIntroEnabled) response.recap?.start_ms?.takeIf { response.recap.end_ms > it } else null,
+                                        recapEndMs = if (skipIntroEnabled) response.recap?.end_ms?.takeIf { it > (response.recap.start_ms) } else null
                                     )
                                 }
                             }
@@ -2363,6 +2365,7 @@ class MainActivity : ComponentActivity() {
                                     startService(intent)
                                 },
                                 torrentProgress = torrentProgress,
+                                profileId = currentProfile?.id,
                                 onBack = { sessionResult ->
                                     torrentProgress = null
                                     // A next episode still being looked up must not start after the player is gone
