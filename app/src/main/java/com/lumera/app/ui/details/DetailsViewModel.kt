@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -695,6 +696,36 @@ class DetailsViewModel @Inject constructor(
         }
         if (prefetchedStreamKey != key) return
         _state.value = _state.value.copy(bestSource = best, findingBestSource = false)
+        warmBestSource(key)
+    }
+
+    private var warmJob: Job? = null
+
+    /**
+     * Quick start: the source Play will start is made ready while the page is read, after a
+     * moment so paging past titles costs nothing. Never torrents or the IPTV service.
+     */
+    private fun warmBestSource(key: String) {
+        warmJob?.cancel()
+        val raw = prefetchedStreams ?: return
+        warmJob = viewModelScope.launch {
+            delay(WARM_DELAY_MS)
+            if (prefetchedStreamKey != key) return@launch
+            val (streams, _) = rankForProfile(raw, key.startsWith("series"))
+            val profile = profileConfigurationManager.getLastActiveProfileId()?.let { dao.getProfileById(it) }
+            val remembered = if (profile?.rememberSourceSelection != false) {
+                prefetchedSelectionId?.let { sourceSelectionStore.findPreferredStream(it, streams) }
+            } else null
+            val pick = remembered ?: streams.firstOrNull { !it.url.isNullOrBlank() || !it.infoHash.isNullOrBlank() } ?: return@launch
+            if (pick.addonTransportUrl == VodLibrary.TRANSPORT) return@launch
+            val url = pick.url?.trim()?.takeIf { it.isNotEmpty() } ?: return@launch
+            com.lumera.app.data.player.PlaybackWarmup.warm(appContext, url)
+        }
+    }
+
+    override fun onCleared() {
+        warmJob?.cancel()
+        super.onCleared()
     }
 
     /**
@@ -983,4 +1014,5 @@ class DetailsViewModel @Inject constructor(
 
 /** How long the sources wait on the household IPTV service; a first visit fetches its whole library. */
 private const val SERVICE_TIMEOUT_MS = 20_000L
+private const val WARM_DELAY_MS = 900L
 

@@ -1,0 +1,807 @@
+package com.lumera.app.ui.player.base
+
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import coil.compose.AsyncImage
+import com.lumera.app.data.model.stremio.MetaItem
+import com.lumera.app.overlay.PlaybackSignal
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.Date
+import kotlin.math.roundToInt
+
+/**
+ * The title being played as its details page knew it, for the pause screen. The page sets it
+ * when its title loads; the player reads it for the matching title.
+ */
+object NowPlayingMeta {
+    @Volatile var meta: MetaItem? = null
+        private set
+    /** Every id the title goes by (its addon id, IMDb id, the page's own). */
+    @Volatile private var ids: Set<String> = emptySet()
+
+    /** The title's own colour, taken from its poster by the details page; null for the theme's. */
+    @Volatile var accent: Int? = null
+
+    fun set(item: MetaItem, aliases: Set<String>) {
+        meta = item
+        ids = (aliases + item.id).filter { it.isNotBlank() }.toSet()
+    }
+
+    fun forId(playbackId: String): MetaItem? {
+        val m = meta ?: return null
+        return if (ids.any { playbackId == it || playbackId.startsWith("$it:") }) m else null
+    }
+}
+
+/** What the pause screen shows about the title. */
+data class PauseInfo(
+    val logoUrl: String?,
+    val title: String,
+    /** "S2 · E4  Kintsugi" for an episode. */
+    val episodeLine: String?,
+    /** "2017 · 2 h 44 min · Sci-Fi, Drama" */
+    val factsLine: String?,
+    val description: String?,
+    val rating: String?
+)
+
+/** The player's remembered choices: night mode, sound sync, the stats panel, picture fit per title. */
+internal object PlayerPrefs {
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("player_extras", Context.MODE_PRIVATE)
+
+    fun nightMode(context: Context): Boolean = prefs(context).getBoolean("night_mode", false)
+    fun setNightMode(context: Context, on: Boolean) = prefs(context).edit().putBoolean("night_mode", on).apply()
+
+    /** Sound sync belongs to the sound system, not the film: one value for the TV. */
+    fun audioDelayMs(context: Context): Long = prefs(context).getLong("audio_delay_ms", 0L)
+    fun setAudioDelayMs(context: Context, ms: Long) = prefs(context).edit().putLong("audio_delay_ms", ms).apply()
+
+    fun statsOn(context: Context): Boolean = prefs(context).getBoolean("stats", false)
+    fun setStatsOn(context: Context, on: Boolean) = prefs(context).edit().putBoolean("stats", on).apply()
+
+    fun resizeMode(context: Context, titleKey: String?): Int =
+        titleKey?.let { prefs(context).getInt("fit.$it", ResizeModes.FIT) } ?: ResizeModes.FIT
+
+    fun setResizeMode(context: Context, titleKey: String?, mode: Int) {
+        if (titleKey == null) return
+        prefs(context).edit().apply { if (mode == ResizeModes.FIT) remove("fit.$titleKey") else putInt("fit.$titleKey", mode) }.apply()
+    }
+
+    /**
+     * Skipping a show's intro or recap by hand twice makes it skip by itself after that; a press
+     * on "Watch it" while the notice shows turns that off again.
+     */
+    fun autoSkip(context: Context, seriesKey: String?, kind: String): Boolean =
+        seriesKey != null && prefs(context).getInt("skips.$kind.$seriesKey", 0) >= AUTO_SKIP_AFTER
+
+    fun countSkip(context: Context, seriesKey: String?, kind: String) {
+        if (seriesKey == null) return
+        val key = "skips.$kind.$seriesKey"
+        val p = prefs(context)
+        p.edit().putInt(key, (p.getInt(key, 0) + 1).coerceAtMost(99)).apply()
+    }
+
+    fun stopAutoSkip(context: Context, seriesKey: String?, kind: String) {
+        if (seriesKey == null) return
+        prefs(context).edit().putInt("skips.$kind.$seriesKey", -2).apply()
+    }
+
+    private const val AUTO_SKIP_AFTER = 2
+}
+
+/** The clock time [fromNowMs] from now, as the TV writes times (24 hours in Sweden). */
+fun clockIn(context: Context, fromNowMs: Long): String =
+    android.text.format.DateFormat.getTimeFormat(context).format(Date(System.currentTimeMillis() + fromNowMs.coerceAtLeast(0L)))
+
+/** "1 h 03 min" or "42 min" */
+fun durationWords(ms: Long): String {
+    val minutes = ((ms.coerceAtLeast(0L) + 30_000L) / 60_000L).toInt()
+    return if (minutes >= 60) "${minutes / 60} h %02d min".format(minutes % 60) else "$minutes min"
+}
+
+/**
+ * The pause screen: after a few seconds paused, the film steps back behind a dark veil and the
+ * title, a line of facts, what it is about and how much is left come up one after another.
+ */
+@Composable
+internal fun CinematicPauseOverlay(
+    info: PauseInfo,
+    positionMs: Long,
+    durationMs: Long,
+    accent: Color
+) {
+    val context = LocalContext.current
+    val remaining = (durationMs - positionMs).coerceAtLeast(0L)
+    val endsAt = remember(remaining / 60_000L) { clockIn(context, remaining) }
+    val nowClock by produceState(clockIn(context, 0L)) {
+        while (true) {
+            delay(15_000L)
+            value = clockIn(context, 0L)
+        }
+    }
+    // The veil and each line arrive on their own beat
+    val steps = remember { List(6) { Animatable(0f) } }
+    LaunchedEffect(Unit) {
+        steps.forEachIndexed { i, a ->
+            launch {
+                delay(70L * i)
+                a.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 210f))
+            }
+        }
+    }
+    fun Modifier.step(i: Int) = graphicsLayer {
+        val t = steps[i].value
+        alpha = t.coerceIn(0f, 1f)
+        translationY = (1f - t) * 26.dp.toPx()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = steps[0].value.coerceIn(0f, 1f) }
+            .background(
+                Brush.horizontalGradient(
+                    0f to Color.Black.copy(alpha = 0.88f),
+                    0.45f to Color.Black.copy(alpha = 0.62f),
+                    1f to Color.Black.copy(alpha = 0.18f)
+                )
+            )
+            .background(
+                Brush.verticalGradient(
+                    0.55f to Color.Transparent,
+                    1f to Color.Black.copy(alpha = 0.55f)
+                )
+            )
+    ) {
+        Text(
+            text = nowClock,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = Color.White.copy(alpha = 0.9f),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 36.dp, end = 48.dp)
+                .step(1)
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 64.dp, end = 64.dp, bottom = 56.dp)
+                .widthIn(max = 560.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(Modifier.step(1)) {
+                if (!info.logoUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = info.logoUrl,
+                        contentDescription = info.title,
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.CenterStart,
+                        modifier = Modifier
+                            .width(340.dp)
+                            .height(110.dp)
+                    )
+                } else {
+                    Text(
+                        text = info.title,
+                        style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (!info.episodeLine.isNullOrBlank()) {
+                Text(
+                    text = info.episodeLine,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.step(2)
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.step(2)
+            ) {
+                if (!info.factsLine.isNullOrBlank()) {
+                    Text(
+                        text = info.factsLine,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (!info.rating.isNullOrBlank()) RatingChip(info.rating)
+                QualityChips(accent)
+            }
+            if (!info.description.isNullOrBlank()) {
+                Text(
+                    text = info.description,
+                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                    color = Color.White.copy(alpha = 0.72f),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.step(3)
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            if (durationMs > 0L) {
+                val played = (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+                Box(
+                    Modifier
+                        .step(4)
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color.White.copy(alpha = 0.18f))
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(played)
+                            .background(Brush.horizontalGradient(listOf(accent, lerp(accent, Color.White, 0.45f))))
+                    )
+                }
+                Text(
+                    text = "${durationWords(remaining)} left  ·  Ends $endsAt",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.step(5)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RatingChip(rating: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(Color(0xFFF5C518))
+            .padding(horizontal = 5.dp, vertical = 1.dp)
+    ) {
+        Text("IMDb $rating", color = Color.Black, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+    }
+}
+
+/** 4K, HDR/Dolby Vision and Atmos/5.1, as the decoder really gets them. */
+@Composable
+internal fun QualityChips(accent: Color) {
+    val signal = PlaybackSignal.current ?: return
+    val chips = buildList {
+        when {
+            signal.height >= 1600 || signal.width >= 3200 -> add("4K")
+            signal.height >= 1000 -> add("HD")
+        }
+        signal.hdr?.let { add(it) }
+        val codec = signal.audioCodec.orEmpty().lowercase()
+        when {
+            codec.contains("atmos") || codec.contains("joc") -> add("Atmos")
+            signal.audioChannels >= 8 -> add("7.1")
+            signal.audioChannels >= 6 -> add("5.1")
+        }
+    }
+    chips.forEach { label ->
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
+            color = Color.White.copy(alpha = 0.92f),
+            modifier = Modifier
+                .border(1.dp, lerp(accent, Color.White, 0.5f).copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                .padding(horizontal = 6.dp, vertical = 1.dp)
+        )
+    }
+}
+
+/**
+ * The picture over the progress bar while seeking: it follows the playhead along the bar and
+ * swaps in the real frame as soon as it is decoded. [barWidthPx] is the bar's width; the bubble
+ * stays inside it at both ends.
+ */
+@Composable
+internal fun SeekPreviewBubble(
+    thumbnailer: SeekThumbnailer?,
+    positionMs: Long,
+    durationMs: Long,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    // Ask for the frame once the playhead rests a moment, so holding the arrow doesn't queue dozens
+    LaunchedEffect(thumbnailer, positionMs / SeekThumbnailer.BUCKET_MS) {
+        if (thumbnailer == null) return@LaunchedEffect
+        delay(70L)
+        thumbnailer.request(positionMs)
+    }
+    val noFrames = remember { kotlinx.coroutines.flow.MutableStateFlow(0) }
+    val version by (thumbnailer?.version ?: noFrames).collectAsState()
+    val frame: Bitmap? = remember(thumbnailer, version, positionMs / SeekThumbnailer.BUCKET_MS) { thumbnailer?.frameFor(positionMs) }
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 520f)) }
+    val density = LocalDensity.current
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val bubbleWidth = if (thumbnailer != null) 208.dp else 92.dp
+        val barPx = constraints.maxWidth.toFloat()
+        val bubblePx = with(density) { bubbleWidth.toPx() }
+        val fraction = if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+        val x = (barPx * fraction - bubblePx / 2f).coerceIn(0f, (barPx - bubblePx).coerceAtLeast(0f))
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .offset { IntOffset(x.roundToInt(), 0) }
+                .width(bubbleWidth)
+                .graphicsLayer {
+                    val t = appear.value
+                    alpha = t.coerceIn(0f, 1f)
+                    scaleX = 0.86f + 0.14f * t
+                    scaleY = 0.86f + 0.14f * t
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                }
+        ) {
+            if (thumbnailer != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(117.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF0E0B1A))
+                        .border(1.5.dp, Brush.linearGradient(listOf(accent, lerp(accent, Color.White, 0.6f))), RoundedCornerShape(10.dp))
+                ) {
+                    AnimatedContent(
+                        targetState = frame,
+                        transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(220)) },
+                        label = "seekFrame"
+                    ) { bitmap ->
+                        if (bitmap != null) {
+                            val image = remember(bitmap) { bitmap.asImageBitmap() }
+                            Image(
+                                bitmap = image,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            ScanShimmer(accent)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+            Text(
+                text = formatClock(positionMs),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = Color.White,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            )
+        }
+    }
+}
+
+/** A soft neon line sweeping the empty bubble while the frame is on its way. */
+@Composable
+private fun ScanShimmer(accent: Color) {
+    val sweep = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            sweep.snapTo(0f)
+            sweep.animateTo(1f, tween(1100, easing = FastOutSlowInEasing))
+        }
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .drawBehind {
+                val x = size.width * (sweep.value * 1.4f - 0.2f)
+                drawRect(
+                    Brush.horizontalGradient(
+                        listOf(Color.Transparent, accent.copy(alpha = 0.22f), Color.Transparent),
+                        startX = x - size.width * 0.25f,
+                        endX = x + size.width * 0.25f
+                    )
+                )
+            }
+    )
+}
+
+private fun formatClock(ms: Long): String {
+    val total = ms.coerceAtLeast(0L) / 1000L
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val s = total % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+}
+
+/**
+ * Next episode as a glass card: its still, its name, and a ring that fills while the
+ * countdown runs. OK plays it now; Back cancels (handled by the player).
+ */
+@Composable
+internal fun NextUpCard(
+    info: NextEpisodeInfo,
+    countdownSeconds: Int,
+    totalSeconds: Int,
+    running: Boolean,
+    accent: Color,
+    onPlayNow: () -> Unit,
+    focusRequester: FocusRequester
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val rise = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        rise.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 260f))
+    }
+    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    // The ring moves smoothly between the seconds
+    val target = if (totalSeconds > 0) 1f - countdownSeconds.toFloat() / totalSeconds else 1f
+    val ring by animateFloatAsState(
+        targetValue = target,
+        animationSpec = if (running) tween(1000, easing = androidx.compose.animation.core.LinearEasing) else tween(200),
+        label = "nextRing"
+    )
+    val scale by animateFloatAsState(if (focused) 1.04f else 1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium), label = "nextScale")
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier
+            .padding(32.dp)
+            .graphicsLayer {
+                val t = rise.value
+                alpha = t.coerceIn(0f, 1f)
+                translationY = (1f - t) * 40.dp.toPx()
+                scaleX = scale
+                scaleY = scale
+            }
+            .width(400.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xCC120E22))
+            .border(
+                if (focused) 2.dp else 1.dp,
+                if (focused) accent else Color.White.copy(alpha = 0.18f),
+                RoundedCornerShape(16.dp)
+            )
+            .clickable(interactionSource = interaction, indication = null) { onPlayNow() }
+            .focusRequester(focusRequester)
+            .focusable(interactionSource = interaction)
+            .padding(10.dp)
+    ) {
+        Box(
+            Modifier
+                .width(150.dp)
+                .height(84.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.6f), Color(0xFF2A1655))))
+        ) {
+            if (!info.thumbnail.isNullOrBlank()) {
+                AsyncImage(
+                    model = info.thumbnail,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = "NEXT EPISODE",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp),
+                color = lerp(accent, Color.White, 0.35f)
+            )
+            Text(
+                text = "S${info.seasonNumber} · E${info.episodeNumber}",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White.copy(alpha = 0.7f)
+            )
+            Text(
+                text = info.title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = if (running) "Plays in $countdownSeconds s · Back to stay" else "Paused · OK to play",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.55f)
+            )
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(38.dp)
+                .drawWithCache {
+                    val stroke = 3.dp.toPx()
+                    val inset = stroke / 2f
+                    val arcSize = Size(size.width - stroke, size.height - stroke)
+                    onDrawBehind {
+                        drawArc(Color.White.copy(alpha = 0.18f), 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+                        drawArc(accent, -90f, 360f * ring, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+                    }
+                }
+        ) {
+            Text("▶", color = Color.White, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+/** A short notice in the top corner: "Picked up where you left off", "Skipped the intro". */
+@Composable
+internal fun PlayerNoticePill(text: String, accent: Color, modifier: Modifier = Modifier) {
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(text) {
+        appear.snapTo(0f)
+        appear.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 380f))
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier
+            .graphicsLayer {
+                val t = appear.value
+                alpha = t.coerceIn(0f, 1f)
+                translationX = (1f - t) * 30.dp.toPx()
+            }
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color(0xD9120E22))
+            .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
+            .padding(horizontal = 16.dp, vertical = 9.dp)
+    ) {
+        Box(
+            Modifier
+                .size(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(accent)
+        )
+        Text(text = text, style = MaterialTheme.typography.labelLarge, color = Color.White)
+    }
+}
+
+/**
+ * Technical info: what the TV is really decoding and how the stream keeps up, refreshed once
+ * a second. Handy to see why a source stutters.
+ */
+@Composable
+internal fun PlayerStatsPanel(controller: PlayerPlaybackController, accent: Color, modifier: Modifier = Modifier) {
+    var tick by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1_000L)
+            tick++
+        }
+    }
+    val lines = remember(tick) {
+        val s = PlaybackSignal.current
+        val stats = controller.playbackStats()
+        buildList {
+            if (s != null && s.width > 0) {
+                val fps = if (s.frameRate > 0f) " · %.3f fps".format(s.frameRate) else ""
+                add("Picture" to "${s.width}×${s.height}$fps")
+                add("Video" to listOfNotNull(s.videoCodec, s.bitDepth?.let { "$it-bit" }, s.hdr ?: "SDR").joinToString(" · "))
+                s.videoDecoder?.let { add("Decoder" to it) }
+                if (s.videoBitrate > 0) add("Bitrate" to "%.1f Mb/s".format(s.videoBitrate / 1_000_000f))
+            }
+            if (s != null && !s.audioCodec.isNullOrBlank()) {
+                val ch = when (s.audioChannels) { 0 -> ""; 2 -> " · stereo"; 6 -> " · 5.1"; 8 -> " · 7.1"; else -> " · ${s.audioChannels} ch" }
+                val out = when (s.audioPassthrough) { true -> " → to the soundbar"; false -> " → decoded on the TV"; null -> "" }
+                add("Sound" to "${s.audioCodec}$ch$out")
+            }
+            if (stats != null) {
+                if (stats.bandwidthBps > 0) add("Network" to "%.1f Mb/s".format(stats.bandwidthBps / 1_000_000f))
+                add("Buffer" to "%.0f s ahead".format(stats.bufferAheadMs / 1000f))
+                stats.host?.let { add("Server" to it) }
+            }
+            if (s != null) add("Dropped" to "${s.droppedFrames} frames" + if (s.tunneled) " · tunneled" else "")
+        }
+    }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xCC0B0816))
+            .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .widthIn(min = 260.dp, max = 420.dp)
+    ) {
+        Text(
+            "TECHNICAL INFO",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp),
+            color = lerp(accent, Color.White, 0.35f)
+        )
+        lines.forEach { (k, v) ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(k, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.55f), modifier = Modifier.width(72.dp))
+                Text(v, style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** Sleep after this: the picture fades to black with a quiet good night, then the TV sleeps. */
+@Composable
+internal fun GoodNightOverlay(accent: Color) {
+    val fade = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { fade.animateTo(1f, tween(2600, easing = FastOutSlowInEasing)) }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = fade.value }
+            .background(Color.Black)
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Good night", style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold), color = Color.White.copy(alpha = 0.85f))
+            Text("おやすみ", style = MaterialTheme.typography.titleMedium, color = accent.copy(alpha = 0.8f))
+        }
+    }
+}
+
+/**
+ * The opening of a film: until the first picture is ready the screen holds the title's logo
+ * (or name) in a soft glow of its colour, breathing slowly, instead of a bare spinner on black.
+ * When the picture arrives the curtain lifts: the logo grows a touch and fades as the film
+ * fades up underneath. Shown once per source, not on later buffering.
+ */
+@Composable
+internal fun StartCurtain(
+    logoUrl: String?,
+    title: String,
+    accent: Color,
+    lifted: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val lift by animateFloatAsState(
+        targetValue = if (lifted) 1f else 0f,
+        animationSpec = tween(durationMillis = 750, easing = FastOutSlowInEasing),
+        label = "curtain_lift"
+    )
+    if (lift >= 0.999f) return
+    val breathe = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            breathe.animateTo(1f, tween(1_400, easing = FastOutSlowInEasing))
+            breathe.animateTo(0f, tween(1_400, easing = FastOutSlowInEasing))
+        }
+    }
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = 1f - lift }
+            .background(Color.Black)
+            .drawBehind {
+                drawRect(
+                    Brush.radialGradient(
+                        colors = listOf(accent.copy(alpha = 0.16f + 0.06f * breathe.value), Color.Transparent),
+                        center = Offset(size.width / 2f, size.height / 2f),
+                        radius = size.minDimension * 0.62f
+                    )
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.graphicsLayer {
+                val s = 1f + 0.08f * lift + 0.012f * breathe.value
+                scaleX = s
+                scaleY = s
+            }
+        ) {
+            if (!logoUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = logoUrl,
+                    contentDescription = title,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.widthIn(max = 460.dp).height(120.dp)
+                )
+            } else {
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = 40.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.height(28.dp))
+            // A thin line of light running back and forth: something is happening
+            Box(
+                modifier = Modifier
+                    .width(160.dp)
+                    .height(2.dp)
+                    .clip(RoundedCornerShape(1.dp))
+                    .background(Color.White.copy(alpha = 0.12f))
+                    .drawBehind {
+                        val w = size.width * 0.35f
+                        val x = (size.width - w) * breathe.value
+                        drawRect(
+                            Brush.horizontalGradient(
+                                listOf(Color.Transparent, accent, Color.Transparent),
+                                startX = x, endX = x + w
+                            ),
+                            topLeft = Offset(x, 0f),
+                            size = Size(w, size.height)
+                        )
+                    }
+            )
+        }
+    }
+}

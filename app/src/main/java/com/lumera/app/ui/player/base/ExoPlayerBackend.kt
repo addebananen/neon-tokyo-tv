@@ -55,12 +55,14 @@ import androidx.media3.exoplayer.source.SingleSampleMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.datasource.cache.CacheDataSource
+import com.lumera.app.data.player.PlaybackWarmup
 import com.lumera.app.overlay.PlaybackSignal
 import com.lumera.app.overlay.withAudio
 import com.lumera.app.overlay.withVideo
 import io.github.assrender.AssExtractorsFactory
 import io.github.assrender.AssHandler
-import io.github.assrender.AssRenderersFactory
 import io.github.assrender.SubtitleOverlayView
 import java.util.Locale
 import java.util.Base64
@@ -82,6 +84,17 @@ import kotlinx.coroutines.yield
 
 
 private const val SUBTITLE_OFF_ID = "#none"
+private const val AUDIO_DELAY_LIMIT_MS = 2_000L
+
+/** What the picture's view needs to know; the rest of the state changes too often. */
+private data class SurfaceLook(val playing: Boolean, val subtitleOffset: Int, val subtitleSize: Int, val resizeMode: Int)
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private fun resizeModeFor(mode: Int): Int = when (mode) {
+    ResizeModes.FILL -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+    ResizeModes.STRETCH -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+    else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+}
 private val BRACKET_CONTENT_REGEX = Regex("\\[[^\\]]*]")
 private val NON_LETTER_DIGIT_REGEX = Regex("[^\\p{L}\\p{N}]")
 private val WHITESPACE_REGEX = Regex("\\s+")
@@ -224,6 +237,13 @@ class ExoPlayerBackend(
     private var subtitleTextColor: Int = 0xFFFFFFFF.toInt()
     private var subtitleBackgroundColor: Int = 0x00000000
     private var lastCueGroup: androidx.media3.common.text.CueGroup? = null
+    private val audioDelayUs = AtomicLong(0L)
+    private val nightAudio = NightAudio()
+    private var audioSessionId: Int = C.AUDIO_SESSION_ID_UNSET
+    private var thumbnailer: SeekThumbnailer? = null
+    private var thumbnailerUrl: String? = null
+    private var playingUrl: String? = null
+    private var bandwidthBps: Long = 0L
     private companion object {
         private const val DEFAULT_SUBTITLE_BOTTOM_PADDING_FRACTION = 0.08f
         private const val MIN_SUBTITLE_OFFSET_PERCENT = -20
@@ -307,6 +327,8 @@ class ExoPlayerBackend(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            // A quick-start address that went stale: the retries go to the original one
+            _sourceOptions.value.firstOrNull { it.id == currentSourceId }?.let { PlaybackWarmup.forget(it.url) }
             if (retryFromStartAfter416(error)) return
             if (attemptAutoRetryFromIoError(error)) return
             // Parsing errors near the end of a stream are common with some sources.
@@ -402,6 +424,15 @@ class ExoPlayerBackend(
             PlaybackSignal.update { it.copy(audioPassthrough = packed, tunneled = audioTrackConfig.tunneling) }
         }
 
+        override fun onBandwidthEstimate(
+            eventTime: AnalyticsListener.EventTime,
+            totalLoadTimeMs: Int,
+            totalBytesLoaded: Long,
+            bitrateEstimate: Long
+        ) {
+            bandwidthBps = bitrateEstimate
+        }
+
         override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
             PlaybackSignal.update { it.copy(droppedFrames = it.droppedFrames + droppedFrames) }
         }
@@ -464,8 +495,8 @@ class ExoPlayerBackend(
         // Only what the view below uses: the position ticks twice a second while playing, and each
         // tick would lay the subtitles out anew
         val view by remember {
-            _uiState.map { Triple(it.isPlaying, it.subtitleVerticalOffsetPercent, it.subtitleSizePercent) }.distinctUntilChanged()
-        }.collectAsState(_uiState.value.let { Triple(it.isPlaying, it.subtitleVerticalOffsetPercent, it.subtitleSizePercent) })
+            _uiState.map { SurfaceLook(it.isPlaying, it.subtitleVerticalOffsetPercent, it.subtitleSizePercent, it.resizeMode) }.distinctUntilChanged()
+        }.collectAsState(_uiState.value.let { SurfaceLook(it.isPlaying, it.subtitleVerticalOffsetPercent, it.subtitleSizePercent, it.resizeMode) })
         if (player != null) {
             AndroidView(
                 modifier = modifier.fillMaxSize(),
@@ -477,6 +508,7 @@ class ExoPlayerBackend(
                             useController = false
                             keepScreenOn = true
                             setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                            resizeMode = resizeModeFor(_uiState.value.resizeMode)
                             applySubtitleOffset(this, subtitleVerticalOffsetPercent)
                             applySubtitleSize(this, subtitleSizePercent)
                             applySubtitleCaptionStyle(this)
@@ -500,8 +532,10 @@ class ExoPlayerBackend(
                 update = { frame ->
                     val pv = frame.getChildAt(0) as? PlayerView
                     if (pv != null) {
-                        val (playing, offset, size) = view
+                        val (playing, offset, size, resize) = view
                         pv.keepScreenOn = playing
+                        val wantedResize = resizeModeFor(resize)
+                        if (pv.resizeMode != wantedResize) pv.resizeMode = wantedResize
                         applySubtitleOffset(pv, offset)
                         applySubtitleSize(pv, size)
                         applySubtitleCaptionStyle(pv)
@@ -651,6 +685,54 @@ class ExoPlayerBackend(
         val safeSpeed = speed.coerceIn(0.25f, 2.0f)
         exoPlayer?.setPlaybackSpeed(safeSpeed)
         _uiState.update { it.copy(playbackSpeed = safeSpeed) }
+    }
+
+    override fun setAudioDelay(delayMs: Long) {
+        if (released) return
+        val safe = delayMs.coerceIn(-AUDIO_DELAY_LIMIT_MS, AUDIO_DELAY_LIMIT_MS)
+        audioDelayUs.set(safe * 1000L)
+        _uiState.update { it.copy(audioDelayMs = safe) }
+    }
+
+    override fun setNightMode(on: Boolean): Boolean {
+        if (released) return false
+        _uiState.update { it.copy(nightMode = on) }
+        // Before the player exists it is switched on as the player is made
+        if (audioSessionId <= 0) return true
+        val ok = nightAudio.apply(audioSessionId, on)
+        if (!ok && on) _uiState.update { it.copy(nightMode = false) }
+        return ok
+    }
+
+    override fun setResizeMode(mode: Int) {
+        if (released) return
+        _uiState.update { it.copy(resizeMode = mode.coerceIn(ResizeModes.FIT, ResizeModes.STRETCH)) }
+    }
+
+    override fun seekThumbnailer(): SeekThumbnailer? {
+        if (released || isTorrentStream) return null
+        val url = playingUrl ?: return null
+        val source = _sourceOptions.value.firstOrNull { it.id == currentSourceId }
+        if (source?.singleConnection == true) return null
+        if (!PlaybackWarmup.eligible(url)) return null
+        thumbnailer?.let { existing ->
+            if (thumbnailerUrl == url) return existing.takeUnless { it.broken }
+            existing.close()
+        }
+        val hdr = PlaybackSignal.current?.hdr != null
+        return SeekThumbnailer(url, mapOf("User-Agent" to PlaybackWarmup.USER_AGENT), hdr).also {
+            thumbnailer = it
+            thumbnailerUrl = url
+        }
+    }
+
+    override fun playbackStats(): PlaybackStats? {
+        val player = exoPlayer ?: return null
+        return PlaybackStats(
+            bandwidthBps = bandwidthBps,
+            bufferAheadMs = (player.bufferedPosition - player.currentPosition).coerceAtLeast(0L),
+            host = playingUrl?.let { runCatching { Uri.parse(it).host }.getOrNull() }
+        )
     }
 
     override fun selectSource(sourceId: String) {
@@ -916,6 +998,10 @@ class ExoPlayerBackend(
     override fun release() {
         released = true
         PlaybackSignal.stop(this)
+        thumbnailer?.close()
+        thumbnailer = null
+        thumbnailerUrl = null
+        nightAudio.release()
         frameRateManager?.restoreOriginalMode()
         assHandler?.release()
         assHandler = null
@@ -935,7 +1021,8 @@ class ExoPlayerBackend(
         lastCueGroup = null
         subtitleDelayUs.set(0L)
 
-        listOfNotNull(okHttpClient, torrentOkHttpClient).forEach { client ->
+        // The streaming client shares quick start's pool and threads, which outlive the player
+        torrentOkHttpClient?.let { client ->
             Thread {
                 client.connectionPool.evictAll()
                 client.dispatcher.executorService.shutdown()
@@ -1117,16 +1204,14 @@ class ExoPlayerBackend(
             DefaultLoadControl.Builder().build()
         }
 
-        val renderersFactory = if (playbackSettings.assRendererEnabled) {
-            val handler = getOrCreateAssHandler()
-            AssRenderersFactory(appContext, handler)
-                .setExtensionRendererMode(playbackSettings.decoderPriority)
-                .setMapDV7ToHevc(playbackSettings.mapDV7ToHevc)
-        } else {
-            SubtitleDelayRenderersFactory(appContext, subtitleDelayUs::get)
-                .setExtensionRendererMode(playbackSettings.decoderPriority)
-                .setMapDV7ToHevc(playbackSettings.mapDV7ToHevc)
-        }
+        val renderersFactory = NeonRenderersFactory(
+            appContext,
+            subtitleDelayUsProvider = subtitleDelayUs::get,
+            audioDelayUsProvider = audioDelayUs::get,
+            assHandler = if (playbackSettings.assRendererEnabled) getOrCreateAssHandler() else null
+        )
+            .setExtensionRendererMode(playbackSettings.decoderPriority)
+            .setMapDV7ToHevc(playbackSettings.mapDV7ToHevc)
 
         val mediaSourceFactory = if (playbackSettings.assRendererEnabled) {
             val handler = getOrCreateAssHandler()
@@ -1148,6 +1233,13 @@ class ExoPlayerBackend(
             .build()
         player.setAudioAttributes(audioAttributes, true)
         player.setHandleAudioBecomingNoisy(true)
+        // Our own sound session, so night mode can sit on it
+        runCatching {
+            val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            audioSessionId = audioManager.generateAudioSessionId()
+            player.setAudioSessionId(audioSessionId)
+        }
+        if (_uiState.value.nightMode && audioSessionId > 0) nightAudio.apply(audioSessionId, true)
         if (frameRateManager != null) {
             player.videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
         }
@@ -1196,7 +1288,11 @@ class ExoPlayerBackend(
             .setTsExtractorTimestampSearchBytes(1_500 * TsExtractor.TS_PACKET_SIZE)
     }
 
-    private fun createMediaSource(sourceUrl: String, mediaItem: MediaItem): MediaSource {
+    private fun createMediaSource(originalUrl: String, originalItem: MediaItem): MediaSource {
+        // Quick start may already know the file a resolve link leads to
+        val sourceUrl = PlaybackWarmup.playableUrl(originalUrl)
+        val mediaItem = if (sourceUrl != originalUrl) originalItem.buildUpon().setUri(sourceUrl).build() else originalItem
+        playingUrl = sourceUrl
         val sourceUri = Uri.parse(sourceUrl)
         val isHttp = sourceUri.scheme?.lowercase(Locale.US)?.startsWith("http") == true
 
@@ -1209,10 +1305,7 @@ class ExoPlayerBackend(
         val isLocalhost = sourceUri.host == "127.0.0.1" || sourceUri.host == "localhost"
         isTorrentStream = isLocalhost
         val okHttpFactory = OkHttpDataSource.Factory(getOrCreateOkHttpClient(isLocalhost))
-            .setUserAgent(
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
-                    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-            )
+            .setUserAgent(PlaybackWarmup.USER_AGENT)
 
         if (!userInfo.isNullOrEmpty() && userInfo.contains(':')) {
             val authorization = "Basic " + Base64.getEncoder()
@@ -1229,10 +1322,20 @@ class ExoPlayerBackend(
         // so for non-HLS/non-DASH (e.g. MKV) pass the full mediaItem directly.
         if (!isHls && !isDash) {
             val handler = assHandler
+            // The file's first megabytes may be waiting from quick start; read them from there
+            // and never write: a film streamed through would wear the TV's storage for nothing
+            val headerCache = if (!isLocalhost && userInfo.isNullOrEmpty()) PlaybackWarmup.cache(appContext) else null
+            val upstream: androidx.media3.datasource.DataSource.Factory = if (headerCache != null) {
+                CacheDataSource.Factory()
+                    .setCache(headerCache)
+                    .setUpstreamDataSourceFactory(okHttpFactory)
+                    .setCacheWriteDataSinkFactory(null)
+                    .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            } else okHttpFactory
             val factory = if (playbackSettings.assRendererEnabled && handler != null) {
-                DefaultMediaSourceFactory(okHttpFactory, AssExtractorsFactory(handler))
+                DefaultMediaSourceFactory(upstream, AssExtractorsFactory(handler))
             } else {
-                DefaultMediaSourceFactory(okHttpFactory)
+                DefaultMediaSourceFactory(upstream)
             }
             return factory.createMediaSource(mediaItem)
         }
@@ -1278,10 +1381,9 @@ class ExoPlayerBackend(
                 .build()
                 .also { torrentOkHttpClient = it }
         }
-        return okHttpClient ?: OkHttpClient.Builder()
+        return okHttpClient ?: PlaybackWarmup.client.newBuilder()
             .connectTimeout(8000, TimeUnit.MILLISECONDS)
             .readTimeout(8000, TimeUnit.MILLISECONDS)
-            .connectionPool(ConnectionPool(5, 5, TimeUnit.MINUTES))
             .retryOnConnectionFailure(true)
             .followRedirects(true)
             .followSslRedirects(true)
@@ -2132,34 +2234,5 @@ class ExoPlayerBackend(
         val labelKey = normalizedSubtitleLabelKey(label) ?: return null
         val languageKey = normalizedSubtitleLanguageKey(language) ?: "und"
         return "$labelKey|$languageKey"
-    }
-}
-
-private class SubtitleDelayRenderersFactory(
-    context: Context,
-    private val subtitleDelayUsProvider: () -> Long
-) : DefaultRenderersFactory(context) {
-    override fun buildTextRenderers(
-        context: Context,
-        output: androidx.media3.exoplayer.text.TextOutput,
-        outputLooper: android.os.Looper,
-        extensionRendererMode: Int,
-        out: ArrayList<Renderer>
-    ) {
-        val startIndex = out.size
-        super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, out)
-        for (index in startIndex until out.size) {
-            out[index] = SubtitleDelayRenderer(out[index], subtitleDelayUsProvider)
-        }
-    }
-}
-
-private class SubtitleDelayRenderer(
-    renderer: Renderer,
-    private val subtitleDelayUsProvider: () -> Long
-) : ForwardingRenderer(renderer) {
-    override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
-        val adjustedPositionUs = (positionUs - subtitleDelayUsProvider()).coerceAtLeast(0L)
-        super.render(adjustedPositionUs, elapsedRealtimeUs)
     }
 }

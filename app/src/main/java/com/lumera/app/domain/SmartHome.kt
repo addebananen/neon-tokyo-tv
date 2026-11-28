@@ -200,6 +200,62 @@ object SmartHome {
         else -> "Your kind of $genre"
     }
 
+    // ── Tonight's mood ──────────────────────────────────────────────────────────
+
+    const val MOOD_ID = "${ROW_PREFIX}mood"
+
+    /** What kind of evening it is: which genres fill the row, and how long a film may run. */
+    data class Mood(
+        val key: String,
+        val title: String,
+        val genres: List<String>,
+        val maxMinutes: Int? = null,
+        /** Only titles from this year on: "something new". */
+        val minYear: Int? = null
+    )
+
+    val MOODS = listOf(
+        Mood("short", "Short tonight · under 100 min", listOf("Comedy", "Thriller", "Animation", "Horror"), maxMinutes = 100),
+        Mood("cozy", "Something cozy", listOf("Family", "Animation", "Comedy", "Romance")),
+        Mood("suspense", "Edge of your seat", listOf("Thriller", "Mystery", "Crime")),
+        Mood("laugh", "Need a laugh", listOf("Comedy")),
+        Mood("new", "Something new", listOf("Action", "Drama", "Sci-Fi", "Comedy"), minYear = 0)
+    )
+
+    /**
+     * The evening decides: a late weeknight wants something short, Friday and Saturday
+     * nights want suspense, Sunday wants cozy, a weekday afternoon a laugh, and other
+     * evenings something new. The same mood holds the whole evening, so the row doesn't
+     * change under you between two visits.
+     */
+    fun moodFor(now: ZonedDateTime): Mood {
+        val hour = now.hour
+        val day = now.dayOfWeek
+        val key = when {
+            hour < 5 -> "short"
+            day == java.time.DayOfWeek.SUNDAY -> "cozy"
+            (day == java.time.DayOfWeek.FRIDAY || day == java.time.DayOfWeek.SATURDAY) && hour >= 18 -> "suspense"
+            hour >= 21 -> "short"
+            hour < 17 -> "laugh"
+            else -> "new"
+        }
+        val mood = MOODS.first { it.key == key }
+        return if (mood.minYear != null) mood.copy(minYear = now.year - 1) else mood
+    }
+
+    /** Minutes from "118 min", "1h 58m" or "2h"; null when unknown. */
+    fun runtimeMinutes(runtime: String?): Int? {
+        val text = runtime?.lowercase() ?: return null
+        val h = Regex("""(\d+)\s*h""").find(text)?.groupValues?.get(1)?.toIntOrNull()
+        val m = Regex("""(\d+)\s*m""").find(text)?.groupValues?.get(1)?.toIntOrNull()
+        if (h != null || m != null) return (h ?: 0) * 60 + (m ?: 0)
+        return text.trim().toIntOrNull()
+    }
+
+    /** "1 h 32 min" or "48 min": the corner label on a short-tonight card. */
+    fun runtimeBadge(minutes: Int): String =
+        if (minutes >= 60) "${minutes / 60} h ${minutes % 60} min" else "$minutes min"
+
     // ── Where the smart rows go ─────────────────────────────────────────────────
 
     /**

@@ -1,0 +1,104 @@
+package com.lumera.app.ui.player.base
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ForwardingRenderer
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import androidx.media3.exoplayer.metadata.MetadataOutput
+import androidx.media3.exoplayer.text.TextOutput
+import androidx.media3.exoplayer.text.TextRenderer
+import androidx.media3.exoplayer.video.VideoRendererEventListener
+import io.github.assrender.AssHandler
+import io.github.assrender.AssTimeRenderer
+
+/**
+ * The player's renderers: the subtitle delay (or the ASS renderer's own clock) and the sound
+ * sync. Sound sync moves the clock the picture follows, so the picture waits for sound that
+ * reaches the ears late (a soundbar, Bluetooth) or hurries for sound that comes early.
+ */
+@OptIn(UnstableApi::class)
+internal class NeonRenderersFactory(
+    context: Context,
+    private val subtitleDelayUsProvider: () -> Long,
+    private val audioDelayUsProvider: () -> Long,
+    private val assHandler: AssHandler?
+) : DefaultRenderersFactory(context) {
+
+    override fun buildTextRenderers(
+        context: Context,
+        output: TextOutput,
+        outputLooper: Looper,
+        extensionRendererMode: Int,
+        out: ArrayList<Renderer>
+    ) {
+        val startIndex = out.size
+        super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, out)
+        if (assHandler != null) {
+            // Raw text/x-ssa reaches the ASS renderer undecoded
+            for (renderer in out) {
+                if (renderer is TextRenderer) renderer.experimentalSetLegacyDecodingEnabled(true)
+            }
+        } else {
+            for (index in startIndex until out.size) {
+                out[index] = DelayedTextRenderer(out[index], subtitleDelayUsProvider)
+            }
+        }
+    }
+
+    override fun createRenderers(
+        eventHandler: Handler,
+        videoRendererEventListener: VideoRendererEventListener,
+        audioRendererEventListener: AudioRendererEventListener,
+        textRendererOutput: TextOutput,
+        metadataRendererOutput: MetadataOutput
+    ): Array<Renderer> {
+        val renderers = super.createRenderers(
+            eventHandler, videoRendererEventListener, audioRendererEventListener,
+            textRendererOutput, metadataRendererOutput
+        )
+        val handler = assHandler ?: return renderers
+        return renderers + AssTimeRenderer(handler)
+    }
+
+    override fun buildAudioSink(
+        context: Context,
+        enableFloatOutput: Boolean,
+        enableAudioTrackPlaybackParams: Boolean
+    ): AudioSink? {
+        val sink = super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams) ?: return null
+        return SyncedAudioSink(sink, audioDelayUsProvider)
+    }
+}
+
+@OptIn(UnstableApi::class)
+private class DelayedTextRenderer(
+    renderer: Renderer,
+    private val subtitleDelayUsProvider: () -> Long
+) : ForwardingRenderer(renderer) {
+    override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
+        super.render((positionUs - subtitleDelayUsProvider()).coerceAtLeast(0L), elapsedRealtimeUs)
+    }
+}
+
+/**
+ * The sound's clock, moved by the sound sync: a positive delay plays the sound later than the
+ * picture (the clock runs ahead, so frames come sooner), a negative one earlier.
+ */
+@OptIn(UnstableApi::class)
+private class SyncedAudioSink(
+    sink: AudioSink,
+    private val audioDelayUsProvider: () -> Long
+) : ForwardingAudioSink(sink) {
+    override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+        val position = super.getCurrentPositionUs(sourceEnded)
+        if (position == AudioSink.CURRENT_POSITION_NOT_SET) return position
+        return (position + audioDelayUsProvider()).coerceAtLeast(0L)
+    }
+}

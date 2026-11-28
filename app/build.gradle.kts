@@ -225,6 +225,8 @@ dependencies {
         exclude(group = "androidx.media3", module = "media3-exoplayer")
     }
     implementation("androidx.media3:media3-effect:1.10.0-beta01")
+    // The quick-start header cache (SimpleCache's index)
+    implementation("androidx.media3:media3-database:1.10.0-beta01")
 
     // 8. Testing & Debugging
     testImplementation("junit:junit:4.13.2")
