@@ -1,5 +1,6 @@
 package com.lumera.app.youtube.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -200,7 +201,14 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
             }
             Spacer(Modifier.width(36.dp))
             // Right: party code and queue
-            Column(Modifier.width(380.dp).fillMaxHeight()) {
+            // A dark glass pane, so the sun behind never runs through the song names
+            Column(
+                Modifier.width(400.dp).fillMaxHeight()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Brush.verticalGradient(listOf(Yt.Deep.copy(alpha = 0.82f), Color(0xFF12052A).copy(alpha = 0.9f))))
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
+                    .padding(horizontal = 14.dp, vertical = 14.dp)
+            ) {
                 AnimatedVisibility(party != null, enter = fadeIn(tween(240)) + scaleIn(spring(dampingRatio = 0.7f), initialScale = 0.9f), exit = fadeOut(tween(200))) {
                     party?.let { PartyCard(it) }
                 }

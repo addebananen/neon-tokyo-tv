@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.compose.ui.focus.FocusRequester
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
@@ -17,7 +18,12 @@ data class Feed(
     val error: String? = null,
     val loadedAt: Long = 0L
 ) {
-    val stale: Boolean get() = loadedAt == 0L || System.currentTimeMillis() - loadedAt > 20 * 60_000L
+    /** Worth fetching again: never while a fetch is running (that would cancel it), soon after an empty answer. */
+    val stale: Boolean get() {
+        if (loading) return false
+        val age = System.currentTimeMillis() - loadedAt
+        return loadedAt == 0L || (rows.isEmpty() && age > 15_000L) || age > 20 * 60_000L
+    }
 }
 
 /** The screens on top of the tabs. */
@@ -133,6 +139,15 @@ class YtModel(private val scope: CoroutineScope) {
                     target.value = Feed(rows.take(maxRows), loading = true, loadedAt = System.currentTimeMillis())
                     if (rows.size >= maxRows) throw StopFeed()
                 }
+            if (rows.isEmpty()) {
+                // One quiet second try before anything else: a dropped connection is the usual cause
+                delay(1_500)
+                source().catch { e -> Log.w(tag, "Feed retry failed", e) }.collect { chunk ->
+                    rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
+                    target.value = Feed(rows.take(maxRows), loading = true, loadedAt = System.currentTimeMillis())
+                    if (rows.size >= maxRows) throw StopFeed()
+                }
+            }
             if (rows.isEmpty() && fallback != null) {
                 fallback().catch { e -> Log.w(tag, "Fallback failed", e) }.collect { chunk ->
                     rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }

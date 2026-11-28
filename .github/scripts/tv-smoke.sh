@@ -1949,6 +1949,14 @@ yt_wait_log() { # <pattern> <seconds>
   done
   return 1
 }
+yt_play_fail() { # <what>: YouTube asks cloud machines to prove they are not bots, and the x86-only
+  # V8 build can run out of memory; neither happens on the TV, so those count as a note, not a failure
+  if yt_log | grep -q "not a bot" || grep -q "libj2v8.so.*OutOfMemory\|libj2v8.so (v8::base::OS::Abort" "$OUT/logcat-full.txt" 2>/dev/null; then
+    echo "NOTE: YouTube: $1 could not play on the cloud emulator (bot check or x86 V8), not a TV problem"
+  else
+    fail "YouTube: $1 ($(yt_log | grep problem | tail -1))"
+  fi
+}
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > "$OUT/youtube-start.txt" 2>&1
 if yt_wait_log "feed rows=[1-9]" 60; then
   sleep 4
@@ -1964,7 +1972,7 @@ if yt_wait_log "feed rows=[1-9]" 60; then
     sleep 1
     shot youtube-player-controls
   else
-    fail "YouTube: the first home video did not start ($(yt_log | grep problem | tail -1))"
+    yt_play_fail "the first home video did not start"
     shot youtube-player-problem
   fi
   key KEYCODE_BACK KEYCODE_BACK
@@ -1982,7 +1990,7 @@ if yt_wait_log "music rows=[1-9]" 60; then
     sleep 6
     shot youtube-music-player
   else
-    fail "YouTube: music did not start ($(yt_log | grep problem | tail -1))"
+    yt_play_fail "music did not start"
   fi
   key KEYCODE_BACK
 else
