@@ -1,7 +1,7 @@
 // Vendored from SmartTube's engine (GPL-3.0), see ../README.md. Only this build file is ours.
 plugins {
     id("com.android.library")
-
+    id("org.jetbrains.kotlin.android")
 }
 
 android {
@@ -22,6 +22,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    kotlinOptions { jvmTarget = "17" }
     buildFeatures { buildConfig = true }
     lint { abortOnError = false }
 }
