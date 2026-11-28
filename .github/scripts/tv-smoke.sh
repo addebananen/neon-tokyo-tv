@@ -1256,6 +1256,39 @@ for style in "${styles[@]}"; do
   sleep 2
 done
 
+# Back and forth between an app and Home, quickly and over and over, as Adrian does: the film
+# behind Home has to come back every time (never a black screen), and Home must keep answering
+# the remote. Deep Blue is a film on the video chip, the case that went black and froze
+adb logcat -c
+adb shell am start --activity-clear-task -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es style deepblue >/dev/null 2>&1
+sleep 7
+for i in 1 2 3 4 5 6 7 8; do
+  adb shell am start -n "$PKG/$ACTIVITY" >/dev/null 2>&1
+  # Some trips leave before the app has even drawn, some once it has settled
+  if [ $((i % 3)) = 0 ]; then sleep 4; else sleep 1; fi
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es style deepblue >/dev/null 2>&1
+  if [ $((i % 2)) = 0 ]; then sleep 3; else sleep 0.7; fi
+done
+sleep 8
+shot back-and-forth
+adb logcat -d -s PlaneSurface:* > "$OUT/back-and-forth-plane.txt" 2>&1 || true
+home_trips=$(grep -c "showing" "$OUT/back-and-forth-plane.txt")
+echo "back and forth: the film came back $home_trips times"
+last_plane=$(tr -d '\r' < "$OUT/back-and-forth-plane.txt" | grep -o "showing .*\|can't play.*\|no frame.*\|the film stood.*" | tail -n 1)
+echo "$last_plane" | grep -q "^showing" || fail "after going back and forth the film behind Home did not come back (${last_plane:-no word from it})"
+grep -q "the painting stays" "$OUT/back-and-forth-plane.txt" && fail "after going back and forth the film behind Home gave up for the painting"
+adb shell dumpsys activity activities 2>/dev/null | grep -E "mResumedActivity|topResumedActivity" | grep -q NeonHomeActivity ||
+  fail "Neon Home is not in front after going back and forth"
+if adb logcat -d 2>/dev/null | grep -q "ANR in $PKG"; then fail "the app stopped answering (ANR) while going back and forth"; fi
+# And it still answers the remote at once
+label=$(focused_label)
+key DPAD_RIGHT
+sleep 1
+moved=$(focused_label)
+[ -n "$moved" ] && [ "$moved" != "$label" ] || fail "Neon Home did not answer the remote after going back and forth (focus stayed on ${label:-nothing})"
+key BACK
+sleep 2
+
 # The glass and the layout a profile can choose, on styles that come without them: Neon in liquid
 # glass with the consoles on Home, and Ice Lake with square icons at the foot of the screen
 adb shell am start --activity-clear-task -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es style neon --es glass liquid --es layout consoles,names >/dev/null 2>&1
