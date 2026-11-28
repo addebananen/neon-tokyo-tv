@@ -386,7 +386,8 @@ internal fun SeekPreviewBubble(
         delay(70L)
         thumbnailer.request(positionMs)
     }
-    val version by (thumbnailer?.version ?: remember { kotlinx.coroutines.flow.MutableStateFlow(0) }).collectAsState()
+    val noFrames = remember { kotlinx.coroutines.flow.MutableStateFlow(0) }
+    val version by (thumbnailer?.version ?: noFrames).collectAsState()
     val frame: Bitmap? = remember(thumbnailer, version, positionMs / SeekThumbnailer.BUCKET_MS) { thumbnailer?.frameFor(positionMs) }
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 520f)) }
