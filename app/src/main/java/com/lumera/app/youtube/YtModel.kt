@@ -1,0 +1,200 @@
+package com.lumera.app.youtube
+
+import android.util.Log
+import androidx.compose.ui.focus.FocusRequester
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** One screen's worth of rows, as they arrive. */
+data class Feed(
+    val rows: List<YtRow> = emptyList(),
+    val loading: Boolean = false,
+    val error: String? = null,
+    val loadedAt: Long = 0L
+) {
+    val stale: Boolean get() = loadedAt == 0L || System.currentTimeMillis() - loadedAt > 20 * 60_000L
+}
+
+/** The screens on top of the tabs. */
+sealed interface YtScreen {
+    data class Grid(val title: String, val eyebrow: String?, val load: suspend () -> YtRow?) : YtScreen
+    data class Channel(val channelId: String, val title: String) : YtScreen
+    data object Player : YtScreen
+    data object NowPlaying : YtScreen
+    data object SignIn : YtScreen
+}
+
+enum class YtTab(val label: String) { Search("Sök"), Home("Hem"), Subscriptions("Prenumerationer"), Music("Musik"), Library("Bibliotek"), Account("Konto") }
+
+/**
+ * What the YouTube screens show, kept for the whole visit so going back and forth between tabs is
+ * instant. Feeds are fetched once and refreshed when they get old or the account changes.
+ */
+class YtModel(private val scope: CoroutineScope) {
+    private val tag = "YtModel"
+
+    val home = MutableStateFlow(Feed())
+    val music = MutableStateFlow(Feed())
+    val library = MutableStateFlow(Feed())
+    val subscriptions = MutableStateFlow(Feed())
+    val searchResults = MutableStateFlow(Feed())
+
+    val tab = MutableStateFlow(YtTab.Home)
+    val stack = MutableStateFlow<List<YtScreen>>(emptyList())
+    val focused = MutableStateFlow<YtVideo?>(null)
+
+    /** The card that had focus before a screen opened on top, to give it back afterwards. */
+    var lastFocus: FocusRequester? = null
+
+    private val jobs = HashMap<MutableStateFlow<Feed>, Job>()
+
+    fun push(screen: YtScreen) = stack.update { it.filterNot { s -> s == screen } + screen }
+    fun pop(): Boolean {
+        val s = stack.value
+        if (s.isEmpty()) return false
+        stack.value = s.dropLast(1)
+        return true
+    }
+    fun popTo(predicate: (YtScreen) -> Boolean) = stack.update { list -> list.filterNot(predicate) }
+
+    /** Set once the signed-in account is known; feeds wait for it. */
+    var ready = false
+
+    fun ensure(t: YtTab) {
+        if (!ready) return
+        when (t) {
+            YtTab.Home -> if (home.value.stale) load(home, maxRows = 24) { YtEngine.home() }
+            YtTab.Music -> if (music.value.stale) loadMusic()
+            YtTab.Library -> if (library.value.stale) loadLibrary()
+            YtTab.Subscriptions -> if (subscriptions.value.stale) loadSubscriptions()
+            else -> Unit
+        }
+    }
+
+    /** Throws away everything, for a new account. */
+    fun resetAll() {
+        listOf(home, music, library, subscriptions, searchResults).forEach { jobs[it]?.cancel(); it.value = Feed() }
+        ensure(tab.value)
+    }
+
+    fun refresh(t: YtTab) {
+        val flow = when (t) {
+            YtTab.Home -> home; YtTab.Music -> music; YtTab.Library -> library; YtTab.Subscriptions -> subscriptions
+            else -> return
+        }
+        flow.value = Feed()
+        ensure(t)
+    }
+
+    fun search(query: String) {
+        if (query.isBlank()) return
+        load(searchResults, maxRows = 12) { YtEngine.search(query) }
+    }
+
+    /** Fetches the next page of [row] in [feed] and puts it in place. */
+    fun more(feed: MutableStateFlow<Feed>, row: YtRow) {
+        if (!row.canGrow || growing.contains(row.raw?.nextPageKey)) return
+        val key = row.raw?.nextPageKey ?: return
+        growing += key
+        scope.launch {
+            val more = runCatching { YtEngine.more(row) }.getOrNull()
+            feed.update { f -> f.copy(rows = f.rows.map { if (it.raw === row.raw) it.grownBy(more) else it }) }
+            growing -= key
+        }
+    }
+
+    private val growing = HashSet<String>()
+
+    private fun load(target: MutableStateFlow<Feed>, maxRows: Int, source: () -> Flow<List<YtRow>>) {
+        jobs[target]?.cancel()
+        target.value = Feed(loading = true)
+        jobs[target] = scope.launch {
+            var rows = emptyList<YtRow>()
+            source()
+                .catch { e ->
+                    Log.w(tag, "Feed failed", e)
+                    target.update { it.copy(loading = false, error = if (rows.isEmpty()) "YouTube svarar inte just nu" else null) }
+                }
+                .collect { chunk ->
+                    rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
+                    target.value = Feed(rows.take(maxRows), loading = true, loadedAt = System.currentTimeMillis())
+                    if (rows.size >= maxRows) throw StopFeed()
+                }
+            target.update { it.copy(loading = false, loadedAt = System.currentTimeMillis()) }
+        }.also { job ->
+            job.invokeOnCompletion { e -> if (e is StopFeed) target.update { it.copy(loading = false) } }
+        }
+    }
+
+    private class StopFeed : kotlinx.coroutines.CancellationException("enough rows")
+
+    private fun loadMusic() {
+        jobs[music]?.cancel()
+        music.value = Feed(loading = true)
+        jobs[music] = scope.launch {
+            val signedIn = YtEngine.account.value != null
+            // Your own music first: liked songs arrive as the first row of the music feed, your
+            // playlists (YT Music's ones are YouTube playlists too) right after
+            val playlists = if (signedIn) runCatching { YtEngine.playlists() }.getOrNull()?.copy(title = "Dina spellistor") else null
+            var rows = emptyList<YtRow>()
+            fun publish(loading: Boolean) {
+                val all = buildList {
+                    rows.firstOrNull()?.let { add(it) }
+                    playlists?.let { add(it) }
+                    addAll(rows.drop(1))
+                }
+                music.value = Feed(all.take(24), loading = loading, loadedAt = System.currentTimeMillis())
+            }
+            publish(true)
+            runCatching {
+                YtEngine.music().collect { chunk ->
+                    rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
+                    publish(true)
+                }
+            }.onFailure { Log.w(tag, "Music failed", it) }
+            publish(false)
+            if (music.value.rows.isEmpty()) music.update { it.copy(error = "Ingen musik kunde hämtas just nu") }
+        }
+    }
+
+    private fun loadLibrary() {
+        jobs[library]?.cancel()
+        library.value = Feed(loading = true)
+        jobs[library] = scope.launch {
+            val rows = mutableListOf<YtRow>()
+            runCatching { YtEngine.history() }.getOrNull()?.let { rows += it.copy(title = "Historik") }
+            library.value = Feed(rows.toList(), loading = true, loadedAt = System.currentTimeMillis())
+            runCatching { YtEngine.playlists() }.getOrNull()?.let { rows += it.copy(title = "Spellistor") }
+            library.value = Feed(rows.toList(), loading = true, loadedAt = System.currentTimeMillis())
+            runCatching {
+                YtEngine.playlistRows().collect { chunk ->
+                    rows += chunk
+                    library.value = Feed(rows.distinctBy { it.title }.take(16), loading = true, loadedAt = System.currentTimeMillis())
+                }
+            }
+            library.value = Feed(rows.distinctBy { it.title }.take(16), loading = false, loadedAt = System.currentTimeMillis(),
+                error = if (rows.isEmpty()) "Logga in för att se ditt bibliotek" else null)
+        }
+    }
+
+    private fun loadSubscriptions() {
+        jobs[subscriptions]?.cancel()
+        subscriptions.value = Feed(loading = true)
+        jobs[subscriptions] = scope.launch {
+            val channels = runCatching { YtEngine.subscribedChannels() }.getOrNull()?.copy(title = "Dina kanaler")
+            val videos = runCatching { YtEngine.subscriptions() }.getOrNull()
+            // The newest videos, cut into rows of six so the D-pad can walk them like the home feed
+            val chunks = videos?.items.orEmpty().chunked(6).mapIndexed { i, part ->
+                YtRow(if (i == 0) "Senaste från dina kanaler" else "", part, if (i == videos!!.items.chunked(6).lastIndex) videos.raw else null, videos.type)
+            }
+            val rows = listOfNotNull(channels) + chunks
+            subscriptions.value = Feed(rows, loading = false, loadedAt = System.currentTimeMillis(),
+                error = if (rows.isEmpty()) "Logga in för att se dina prenumerationer" else null)
+        }
+    }
+}

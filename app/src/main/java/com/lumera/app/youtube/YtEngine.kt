@@ -1,0 +1,255 @@
+package com.lumera.app.youtube
+
+import android.content.Context
+import android.util.Log
+import com.liskovsoft.mediaserviceinterfaces.ContentService
+import com.liskovsoft.mediaserviceinterfaces.MediaItemService
+import com.liskovsoft.mediaserviceinterfaces.ServiceManager
+import com.liskovsoft.mediaserviceinterfaces.SignInService
+import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup
+import com.liskovsoft.mediaserviceinterfaces.data.MediaItem
+import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo
+import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata
+import com.liskovsoft.sharedutils.prefs.GlobalPreferences
+import com.liskovsoft.youtubeapi.service.YouTubeServiceManager
+import io.reactivex.Observable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.rx2.asFlow
+import kotlinx.coroutines.withContext
+
+/**
+ * Neon Tokyo's door to YouTube. Underneath is SmartTube's engine (third_party/smarttube): it signs
+ * in the way the YouTube TV app does (a code on youtube.com/activate), asks YouTube for the same
+ * home feed, subscriptions, library and music the account sees everywhere else, turns videos into
+ * playable streams and fetches SponsorBlock's segments. Everything here hands that on as plain
+ * Kotlin values for the Neon screens, and runs off the main thread.
+ */
+object YtEngine {
+    private const val TAG = "YtEngine"
+
+    @Volatile private var ready = false
+
+    private val manager: ServiceManager get() = YouTubeServiceManager.instance()
+    val content: ContentService get() = manager.contentService
+    val items: MediaItemService get() = manager.mediaItemService
+    val signIn: SignInService get() = manager.signInService
+
+    private val _account = MutableStateFlow<YtAccount?>(null)
+    /** The signed-in Google account, or null while signed out. */
+    val account: StateFlow<YtAccount?> = _account.asStateFlow()
+
+    /** Starts the engine once; cheap to call again. */
+    fun init(context: Context) {
+        if (ready) return
+        synchronized(this) {
+            if (ready) return
+            GlobalPreferences.instance(context.applicationContext)
+            ready = true
+        }
+    }
+
+    /** Reads the signed-in account again, off the main thread. */
+    suspend fun refreshAccount(): YtAccount? = io {
+        val acc = runCatching { signIn.selectedAccount }.getOrNull()
+        val value = acc?.takeUnless { it.isEmpty }?.let { YtAccount(it.name.orEmpty(), it.email.orEmpty(), it.avatarImageUrl) }
+        _account.value = value
+        value
+    }
+
+    fun allAccounts(): List<YtAccount> = runCatching {
+        signIn.accounts.orEmpty().filterNot { it.isEmpty }.map { YtAccount(it.name.orEmpty(), it.email.orEmpty(), it.avatarImageUrl, it.isSelected) }
+    }.getOrDefault(emptyList())
+
+    suspend fun switchAccount(email: String) = io {
+        signIn.accounts.orEmpty().firstOrNull { it.email == email }?.let { signIn.selectAccount(it) }
+        manager.invalidateCache()
+        refreshAccount()
+    }
+
+    suspend fun signOut() = io {
+        signIn.selectedAccount?.let { signIn.removeAccount(it) }
+        manager.invalidateCache()
+        refreshAccount()
+    }
+
+    /**
+     * The TV sign-in: the code to type on youtube.com/activate. The flow ends once the phone or
+     * computer has said yes, and fails if the code ran out.
+     */
+    fun signInSteps(): Flow<SignInStep> = signIn.signInObserve().asFlow()
+        .map<String, SignInStep> { SignInStep.Code(it) }
+        .flowOn(Dispatchers.IO)
+
+    // ── Feeds ─────────────────────────────────────────────────────────────────────────
+
+    /** The home feed, row by row as YouTube sends them (the engine emits growing pages). */
+    fun home(): Flow<List<YtRow>> = rows(content.homeObserve)
+    fun music(): Flow<List<YtRow>> = rows(content.musicObserve)
+    fun trending(): Flow<List<YtRow>> = rows(content.trendingObserve)
+    fun gaming(): Flow<List<YtRow>> = rows(content.gamingObserve)
+    fun news(): Flow<List<YtRow>> = rows(content.newsObserve)
+    fun live(): Flow<List<YtRow>> = rows(content.liveObserve)
+    fun playlistRows(): Flow<List<YtRow>> = rows(content.playlistRowsObserve)
+    fun channel(channelId: String): Flow<List<YtRow>> = rows(content.getChannelObserve(channelId))
+    fun search(query: String): Flow<List<YtRow>> = rows(content.getSearchObserve(query))
+
+    suspend fun subscriptions(): YtRow? = group(content.subscriptionsObserve)
+    suspend fun subscribedChannels(): YtRow? = group(content.subscribedChannelsByNewContentObserve)
+    suspend fun history(): YtRow? = group(content.historyObserve)
+    suspend fun playlists(): YtRow? = group(content.playlistsObserve)
+    suspend fun shorts(): YtRow? = group(content.shortsObserve)
+    suspend fun open(item: YtVideo): YtRow? = group(content.getGroupObserve(item.raw))
+    suspend fun more(row: YtRow): YtRow? = row.raw?.let { group(content.continueGroupObserve(it)) }
+
+    suspend fun suggestions(text: String): List<String> = io {
+        runCatching { content.getSearchTagsObserve(text).blockingFirst(emptyList()) }.getOrDefault(emptyList())
+    }
+
+    // ── Playback ──────────────────────────────────────────────────────────────────────
+
+    suspend fun formats(videoId: String): MediaItemFormatInfo = io { items.getFormatInfoObserve(videoId).blockingFirst() }
+
+    suspend fun metadata(video: YtVideo): MediaItemMetadata? = io {
+        runCatching {
+            if (video.playlistId != null) {
+                items.getMetadataObserve(video.id, video.playlistId, video.playlistIndex, video.raw?.params).blockingFirst()
+            } else {
+                items.getMetadataObserve(video.id).blockingFirst()
+            }
+        }.onFailure { Log.w(TAG, "No metadata for ${video.id}", it) }.getOrNull()
+    }
+
+    suspend fun sponsorSegments(videoId: String, categories: Set<String>): List<YtSegment> = io {
+        if (categories.isEmpty()) return@io emptyList()
+        runCatching {
+            items.getSponsorSegmentsObserve(videoId, categories).blockingFirst(emptyList())
+                .map { YtSegment(it.startMs, it.endMs, it.category.orEmpty()) }
+                .filter { it.endMs > it.startMs }
+        }.onFailure { Log.w(TAG, "SponsorBlock unreachable for $videoId", it) }.getOrDefault(emptyList())
+    }
+
+    /** Tells YouTube how far into [videoId] the account got, so history and resume match the YouTube app. */
+    suspend fun saveProgress(videoId: String, positionSec: Float) = io {
+        runCatching { items.updateHistoryPositionObserve(videoId, positionSec).blockingSubscribe() }
+            .onFailure { Log.w(TAG, "History not saved", it) }
+    }
+
+    suspend fun like(video: YtVideo, on: Boolean) = io {
+        runCatching { (if (on) items.setLikeObserve(video.raw) else items.removeLikeObserve(video.raw)).blockingSubscribe() }
+    }
+
+    suspend fun subscribe(channelId: String, on: Boolean) = io {
+        runCatching { (if (on) items.subscribeObserve(channelId) else items.unsubscribeObserve(channelId)).blockingSubscribe() }
+    }
+
+    // ── Helpers ───────────────────────────────────────────────────────────────────────
+
+    private fun rows(source: Observable<List<MediaGroup>>): Flow<List<YtRow>> = source.asFlow()
+        .map { groups -> groups.mapNotNull { YtRow.from(it) } }
+        .flowOn(Dispatchers.IO)
+
+    private suspend fun group(source: Observable<MediaGroup>): YtRow? = io {
+        runCatching { source.blockingFirst() }.onFailure { Log.w(TAG, "Group failed", it) }.getOrNull()?.let { YtRow.from(it) }
+    }
+
+    private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
+}
+
+sealed interface SignInStep {
+    data class Code(val code: String) : SignInStep
+}
+
+data class YtAccount(val name: String, val email: String, val avatar: String?, val selected: Boolean = true)
+
+data class YtSegment(val startMs: Long, val endMs: Long, val category: String)
+
+/** A row of cards, as YouTube groups them ("Recommended", "Mixes", a channel's uploads...). */
+data class YtRow(val title: String, val items: List<YtVideo>, val raw: MediaGroup?, val type: Int) {
+    val canGrow: Boolean get() = raw?.nextPageKey != null
+
+    /** This row with the next page YouTube sent added on; with none, a row that grows no more. */
+    fun grownBy(more: YtRow?): YtRow =
+        if (more == null) copy(raw = null) else copy(items = (items + more.items).distinctBy { it.key }, raw = more.raw)
+
+    companion object {
+        fun from(group: MediaGroup?): YtRow? {
+            group ?: return null
+            val list = group.mediaItems.orEmpty().mapNotNull { YtVideo.from(it) }
+            if (list.isEmpty()) return null
+            return YtRow(group.title.orEmpty(), list, group, group.type)
+        }
+    }
+}
+
+/** One card: a video, a song, a channel or a playlist. */
+data class YtVideo(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val channel: String,
+    val channelId: String?,
+    val thumb: String?,
+    val durationMs: Long,
+    val badge: String?,
+    val watchedPercent: Int,
+    val isLive: Boolean,
+    val isUpcoming: Boolean,
+    val isShorts: Boolean,
+    val kind: Kind,
+    val playlistId: String?,
+    val playlistIndex: Int,
+    val raw: MediaItem?
+) {
+    enum class Kind { Video, Music, Channel, Playlist }
+
+    val key: String get() = "$kind:$id:${playlistId.orEmpty()}:$playlistIndex"
+    val playable: Boolean get() = (kind == Kind.Video || kind == Kind.Music) && id.isNotEmpty()
+
+    /** A sharper picture than the card's for the big backdrop. */
+    val wideThumb: String? get() = if (playable) "https://i.ytimg.com/vi/$id/hq720.jpg" else thumb
+
+    companion object {
+        fun from(item: MediaItem): YtVideo? {
+            val kind = when (item.type) {
+                MediaItem.TYPE_CHANNEL -> Kind.Channel
+                MediaItem.TYPE_PLAYLIST -> Kind.Playlist
+                MediaItem.TYPE_MUSIC -> Kind.Music
+                else -> Kind.Video
+            }
+            val id = item.videoId ?: item.channelId?.takeIf { kind == Kind.Channel } ?: item.playlistId?.takeIf { kind == Kind.Playlist } ?: ""
+            val title = item.title?.trim().orEmpty()
+            if (id.isEmpty() && item.reloadPageKey == null && item.channelId == null) return null
+            if (title.isEmpty()) return null
+            return YtVideo(
+                id = id,
+                title = title,
+                subtitle = item.secondTitle?.toString()?.trim().orEmpty(),
+                channel = item.author?.trim().orEmpty(),
+                channelId = item.channelId,
+                thumb = item.cardImageUrl,
+                durationMs = item.durationMs,
+                badge = item.badgeText?.takeIf { it.isNotBlank() },
+                watchedPercent = item.percentWatched.coerceIn(0, 100),
+                isLive = item.isLive,
+                isUpcoming = item.isUpcoming,
+                isShorts = item.isShorts,
+                kind = kind,
+                playlistId = item.playlistId,
+                playlistIndex = item.playlistIndex,
+                raw = item
+            )
+        }
+
+        /** A bare video, from its id (a link, a hand-off from another device). */
+        fun bare(videoId: String, title: String = "") = YtVideo(
+            videoId, title, "", "", null, "https://i.ytimg.com/vi/$videoId/mqdefault.jpg", 0, null, 0,
+            false, false, false, Kind.Video, null, -1, null
+        )
+    }
+}

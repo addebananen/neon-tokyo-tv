@@ -1,0 +1,424 @@
+package com.lumera.app.youtube.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material.icons.rounded.Celebration
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.Player
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.lumera.app.ui.components.NeonType
+import com.lumera.app.youtube.YtNowPlaying
+import com.lumera.app.youtube.YtParty
+import com.lumera.app.youtube.YtPlayback
+import com.lumera.app.youtube.YtVideo
+import kotlinx.coroutines.delay
+
+/**
+ * The music player. An 80s city-pop night: a striped neon sun sets behind the cover while a
+ * synthwave floor rolls towards you, and the record slides out of its sleeve and spins while the
+ * song plays. The queue sits on the right; party mode puts a code there for friends' phones.
+ *
+ * The moving parts (record, floor) only run while music plays and are drawn in their own layers,
+ * so the rest of the screen is never redrawn by them.
+ */
+@Composable
+fun YtMusicScreen(onBack: () -> Unit, onShowVideo: () -> Unit) {
+    val context = LocalContext.current
+    val player = remember { YtPlayback.player(context) }
+    val now by YtPlayback.state.collectAsState()
+    val party by YtParty.info.collectAsState()
+    var playing by remember { mutableStateOf(player.isPlaying) }
+    var pos by remember { mutableLongStateOf(0L) }
+    var dur by remember { mutableLongStateOf(0L) }
+    val playRequester = remember { FocusRequester() }
+
+    DisposableEffect(player) {
+        val l = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+        }
+        player.addListener(l)
+        onDispose { player.removeListener(l) }
+    }
+    LaunchedEffect(Unit) {
+        runCatching { delay(80); playRequester.requestFocus() }
+        while (true) {
+            pos = player.currentPosition.coerceAtLeast(0)
+            dur = player.duration.takeIf { it > 0 } ?: now.video?.durationMs ?: 0
+            delay(500)
+        }
+    }
+
+    val video = now.video
+    val cover = video?.let { "https://i.ytimg.com/vi/${it.id}/hqdefault.jpg" }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Yt.Deep)
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (e.key) {
+                    Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { player.playWhenReady = !player.playWhenReady; true }
+                    Key.MediaNext -> { YtPlayback.next(context); true }
+                    Key.MediaPrevious -> { YtPlayback.previous(context); true }
+                    Key.MediaFastForward -> { player.seekTo(player.currentPosition + 10_000); true }
+                    Key.MediaRewind -> { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)); true }
+                    else -> false
+                }
+            }
+    ) {
+        CityPopSky(cover, playing)
+
+        Row(Modifier.fillMaxSize().padding(start = 72.dp, end = 48.dp, top = 56.dp, bottom = 48.dp)) {
+            // Left: the record and the song
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                Record(cover, playing, now.loading)
+                Spacer(Modifier.height(30.dp))
+                AnimatedContent(
+                    video?.id,
+                    transitionSpec = { (fadeIn(tween(300, 120)) + slideInHorizontally(tween(420)) { it / 8 }) togetherWith (fadeOut(tween(160)) + slideOutHorizontally(tween(240)) { -it / 10 }) },
+                    label = "song"
+                ) { _ ->
+                    Column {
+                        Text(now.title, style = NeonType.display(40.sp, Yt.Magenta), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                            Text(now.channel, style = Yt.body(20.sp, Yt.Cyan, FontWeight.Medium), maxLines = 1)
+                            now.video?.let { v -> now.addedBy[v.id] }?.let { by ->
+                                Spacer(Modifier.width(12.dp))
+                                Pill("♪ $by", Yt.Sun, dark = true)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(22.dp))
+                MusicProgress(pos, dur, onSeek = { player.seekTo(it) })
+                Spacer(Modifier.height(18.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
+                    DeckButton(Icons.Rounded.Shuffle, "Blanda") { YtPlayback.shuffle() }
+                    DeckButton(Icons.Rounded.SkipPrevious, "Föregående") { YtPlayback.previous(context) }
+                    DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pausa" else "Spela", big = true, requester = playRequester) {
+                        if (player.isPlaying) player.pause() else player.play()
+                    }
+                    DeckButton(Icons.Rounded.SkipNext, "Nästa") { YtPlayback.next(context) }
+                    DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) "Gillad" else "Gilla", lit = now.liked) { YtPlayback.toggleLike() }
+                    DeckButton(Icons.Rounded.Tv, "Visa video") { YtPlayback.setVideoShown(true); onShowVideo() }
+                    DeckButton(Icons.Rounded.Celebration, if (party != null) "Party på" else "Party", lit = party != null) {
+                        if (party == null) YtParty.start(context) else YtParty.stop()
+                    }
+                }
+            }
+            Spacer(Modifier.width(36.dp))
+            // Right: party code and queue
+            Column(Modifier.width(380.dp).fillMaxHeight()) {
+                AnimatedVisibility(party != null, enter = fadeIn(tween(240)) + scaleIn(spring(dampingRatio = 0.7f), initialScale = 0.9f), exit = fadeOut(tween(200))) {
+                    party?.let { PartyCard(it) }
+                }
+                QueueList(now) { v -> YtPlayback.play(context, v, now.upNext.drop(now.upNext.indexOf(v) + 1).take((now.queued - now.upNext.indexOf(v) - 1).coerceAtLeast(0)), true) }
+            }
+        }
+        SkipToast(now, Modifier.align(Alignment.TopEnd).padding(28.dp))
+    }
+}
+
+/**
+ * Behind everything: the cover, huge and faint; a striped sun low on the horizon; a neon floor
+ * whose lines roll towards the viewer while the music plays.
+ */
+@Composable
+private fun CityPopSky(cover: String?, playing: Boolean) {
+    val context = LocalContext.current
+    Box(Modifier.fillMaxSize()) {
+        AnimatedContent(cover, transitionSpec = { fadeIn(tween(900)) togetherWith fadeOut(tween(900)) }, label = "sky") { c ->
+            if (c != null) {
+                AsyncImage(
+                    model = remember(c) { ImageRequest.Builder(context).data(c).size(480, 360).build() },
+                    contentDescription = null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.22f; scaleX = 1.3f; scaleY = 1.3f }
+                )
+            }
+        }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Yt.Deep.copy(alpha = 0.55f), Color(0xFF1A0838).copy(alpha = 0.85f), Yt.Deep))))
+
+        // The floor rolls only while playing; paused, it rests where it was
+        val roll = remember { Animatable(0f) }
+        LaunchedEffect(playing) {
+            if (playing) while (true) {
+                roll.animateTo(1f, tween(2400, easing = LinearEasing))
+                roll.snapTo(0f)
+            }
+        }
+        Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+            val horizon = size.height * 0.62f
+            // Sun: a disc fading sun-yellow to magenta, cut by dark stripes that thicken towards the bottom
+            val r = size.height * 0.26f
+            val c = Offset(size.width * 0.70f, horizon)
+            drawCircle(Brush.radialGradient(listOf(Yt.Magenta.copy(alpha = 0.35f), Color.Transparent), c, r * 1.9f), r * 1.9f, c)
+            clipRect(top = 0f, bottom = horizon) {
+                drawCircle(Brush.verticalGradient(listOf(Yt.Sun, Color(0xFFFF7A59), Yt.Magenta), c.y - r, c.y), r, c, alpha = 0.85f)
+                var y = c.y - r * 0.45f
+                var gap = 2f
+                while (y < c.y) {
+                    drawRect(Color(0xFF1A0838), Offset(c.x - r, y), Size(r * 2, gap))
+                    y += gap * 3.2f; gap += 1.6f
+                }
+            }
+            // Floor
+            drawRect(Brush.verticalGradient(listOf(Color(0xFF240A45), Yt.Deep), horizon, size.height), Offset(0f, horizon), Size(size.width, size.height - horizon))
+            val lineColor = Yt.Magenta
+            val vanishing = Offset(size.width * 0.70f, horizon)
+            for (i in -14..14) {
+                val xBottom = vanishing.x + i * size.width * 0.09f
+                drawLine(lineColor.copy(alpha = 0.32f), vanishing, Offset(xBottom, size.height), strokeWidth = 1.5f)
+            }
+            val t = roll.value
+            for (k in 0 until 9) {
+                val p = ((k + t) / 9f)
+                val y = horizon + (size.height - horizon) * p * p
+                drawLine(lineColor.copy(alpha = 0.12f + 0.4f * p), Offset(0f, y), Offset(size.width, y), strokeWidth = 1f + 2f * p)
+            }
+            drawLine(Yt.Cyan.copy(alpha = 0.7f), Offset(0f, horizon), Offset(size.width, horizon), strokeWidth = 2f)
+        }
+        // Night at the left keeps the song's name readable over the sun
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Yt.Deep.copy(alpha = 0.85f), 0.55f to Color.Transparent)))
+    }
+}
+
+/** The sleeve and its record: the record slides out when the song starts and spins while it plays. */
+@Composable
+private fun Record(cover: String?, playing: Boolean, loading: Boolean) {
+    val out by animateFloatAsState(if (playing) 1f else 0.25f, spring(dampingRatio = 0.75f, stiffness = 90f), label = "out")
+    val spin = remember { Animatable(0f) }
+    LaunchedEffect(playing) {
+        if (playing) while (true) {
+            spin.animateTo(spin.value + 360f, tween(1800, easing = LinearEasing))
+            if (spin.value > 3600f) spin.snapTo(spin.value % 360f)
+        }
+    }
+    val sleeve = 260.dp
+    Box(Modifier.width(sleeve + 150.dp).height(sleeve)) {
+        // Record
+        Canvas(
+            Modifier
+                .size(sleeve - 12.dp)
+                .align(Alignment.CenterStart)
+                .offset(x = 6.dp)
+                .graphicsLayer { translationX = 140.dp.toPx() * out; rotationZ = spin.value }
+        ) {
+            val r = size.minDimension / 2
+            drawCircle(Color(0xFF0B0B10), r)
+            for (i in 1..14) drawCircle(Color.White.copy(alpha = 0.035f), r * (0.42f + i * 0.04f), style = Stroke(1f))
+            // A sheen that turns with the record
+            drawArc(Brush.sweepGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.14f), Color.Transparent, Color.Transparent, Color.White.copy(alpha = 0.10f), Color.Transparent)), 0f, 360f, true)
+            drawCircle(Brush.linearGradient(listOf(Yt.Magenta, Yt.Sun)), r * 0.34f)
+            drawCircle(Color(0xFF0B0B10), r * 0.04f)
+        }
+        // Sleeve with the cover
+        Box(
+            Modifier
+                .size(sleeve)
+                .graphicsLayer { shadowElevation = 30.dp.toPx(); shape = RoundedCornerShape(10.dp); clip = true }
+                .background(Color(0xFF1B0F38))
+        ) {
+            AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.34f; scaleY = 1.34f })
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.12f), Color.Transparent, Color.Transparent))))
+            if (loading) NeonSpinner(Modifier.align(Alignment.Center), color = Yt.Cyan)
+        }
+    }
+}
+
+@Composable
+private fun MusicProgress(pos: Long, dur: Long, onSeek: (Long) -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val lit by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "mp")
+    Column(Modifier.width(560.dp)) {
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(18.dp)
+                .onFocusChanged { focused = it.isFocused }
+                .onPreviewKeyEvent { e ->
+                    if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    val step = if (e.nativeKeyEvent.repeatCount > 6) 15_000L else 5_000L
+                    when (e.key) {
+                        Key.DirectionLeft -> { onSeek((pos - step).coerceAtLeast(0)); true }
+                        Key.DirectionRight -> { onSeek((pos + step).coerceAtMost(dur)); true }
+                        else -> false
+                    }
+                }
+                .clickable(remember { MutableInteractionSource() }, indication = null) {}
+        ) {
+            val h = (4 + 3 * lit).dp.toPx()
+            val y = size.height / 2 - h / 2
+            val p = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
+            drawRoundRect(Color.White.copy(alpha = 0.18f), Offset(0f, y), Size(size.width, h), CornerRadius(h))
+            drawRoundRect(Brush.horizontalGradient(listOf(Yt.Cyan, Yt.Magenta)), Offset(0f, y), Size(size.width * p, h), CornerRadius(h))
+            drawCircle(Color.White, (5 + 4 * lit).dp.toPx(), Offset(size.width * p, size.height / 2))
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Text(formatDuration(pos.coerceAtLeast(1)), style = Yt.body(13.sp, Yt.Muted))
+            Spacer(Modifier.weight(1f))
+            Text(formatDuration(dur), style = Yt.body(13.sp, Yt.Muted))
+        }
+    }
+}
+
+@Composable
+private fun PartyCard(info: YtParty.Info) {
+    val qr = remember(info.url) { com.lumera.app.ui.profiles.qrCode(info.url, 360) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 18.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Yt.Panel)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (qr != null) {
+            Image(qr.asImageBitmap(), null, Modifier.size(118.dp).clip(RoundedCornerShape(10.dp)))
+            Spacer(Modifier.width(16.dp))
+        }
+        Column {
+            Text("PARTY", style = NeonType.eyebrow(11.sp, Yt.Sun))
+            Text("Skanna och lägg till låtar", style = Yt.body(16.sp, Yt.Text, FontWeight.Medium))
+            val g = info.guests
+            Text(
+                if (g.isEmpty()) "Samma wifi som TV:n" else g.take(4).joinToString(", ") + if (g.size > 4) " +${g.size - 4}" else "",
+                style = Yt.body(13.sp, Yt.Muted), maxLines = 2
+            )
+        }
+    }
+}
+
+@Composable
+private fun QueueList(now: YtNowPlaying, onPick: (YtVideo) -> Unit) {
+    Text("I kön", style = NeonType.rowTitle(18.sp).copy(color = Yt.Text), modifier = Modifier.padding(bottom = 8.dp))
+    if (now.upNext.isEmpty()) {
+        Text("YouTube väljer nästa låt åt dig", style = Yt.body(14.sp, Yt.Muted))
+        return
+    }
+    val list = rememberLazyListState()
+    LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
+        itemsIndexed(now.upNext.take(60), key = { i, v -> "${v.id}#$i" }) { i, v ->
+            if (i == now.queued && now.queued > 0) {
+                Text("Sen spelar YouTube", style = NeonType.eyebrow(10.sp, Yt.Muted), modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+            }
+            QueueRow(v, now.addedBy[v.id], i, onPick)
+        }
+    }
+}
+
+@Composable
+private fun QueueRow(v: YtVideo, by: String?, index: Int, onPick: (YtVideo) -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "q")
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { delay((index.coerceAtMost(10) * 35).toLong()); enter.animateTo(1f, tween(360)) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .graphicsLayer { alpha = enter.value; translationX = 24.dp.toPx() * (1 - enter.value); val s = 1f + 0.03f * f; scaleX = s; scaleY = s }
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.10f * f))
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(remember { MutableInteractionSource() }, indication = null) { onPick(v) }
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AsyncImage(v.thumb ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg", null, contentScale = ContentScale.Crop,
+            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(v.title, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(v.channel.ifBlank { null }, by?.let { "♪ $it" }).joinToString("  ·  "), style = Yt.body(12.sp, if (by != null) Yt.Sun else Yt.Muted), maxLines = 1)
+        }
+        if (v.durationMs > 0) Text(formatDuration(v.durationMs), style = Yt.body(12.sp, Yt.Muted))
+    }
+}

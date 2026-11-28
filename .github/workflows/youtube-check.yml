@@ -1,0 +1,40 @@
+name: YouTube engine check
+
+# Quick compile check for the YouTube mode's branches: SmartTube's engine modules and the app's
+# Kotlin, without the Rust engine, APK or TV test that build.yml runs on dev and main
+on:
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'third_party/smarttube/**'
+      - 'app/src/main/java/com/lumera/app/youtube/**'
+      - 'app/build.gradle.kts'
+      - 'settings.gradle.kts'
+      - '.github/workflows/youtube-check.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: yt-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch assrender module
+        run: git clone --depth 1 https://github.com/LumeraD3v/assrender ../assrender
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install NDK
+        run: |
+          for i in 1 2 3 4; do
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973" > /dev/null && break
+            rm -rf "$ANDROID_HOME/ndk/27.0.12077973"; sleep $((i * 10))
+          done
+      - name: Compile engine and app
+        run: ./gradlew :st-youtubeapi:compileReleaseKotlin :st-youtubeapi:compileReleaseJavaWithJavac :app:compileReleaseKotlin --stacktrace --continue

@@ -1,0 +1,416 @@
+package com.lumera.app.youtube.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Subscriptions
+import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.lumera.app.ui.components.NeonType
+import com.lumera.app.youtube.Feed
+import com.lumera.app.youtube.YtAccount
+import com.lumera.app.youtube.YtModel
+import com.lumera.app.youtube.YtRow
+import com.lumera.app.youtube.YtScreen
+import com.lumera.app.youtube.YtTab
+import com.lumera.app.youtube.YtVideo
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+
+/** Opens a card: plays a video or song, or goes into a channel or playlist. */
+typealias OpenCard = (video: YtVideo, row: YtRow?, music: Boolean) -> Unit
+
+/** The tabs: a neon rail down the left, the chosen tab's rows beside it, a backdrop of the focused video behind. */
+@Composable
+fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifier = Modifier) {
+    val tab by model.tab.collectAsState()
+    LaunchedEffect(tab) { model.ensure(tab) }
+    Box(modifier.fillMaxSize()) {
+        YtBackground()
+        Backdrop(model)
+        Row(Modifier.fillMaxSize()) {
+            YtRail(tab, account, onPick = { model.tab.value = it })
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                AnimatedContent(
+                    targetState = tab,
+                    transitionSpec = {
+                        val down = targetState.ordinal > initialState.ordinal
+                        (fadeIn(tween(260, 60)) + slideInVertically(tween(320)) { h -> if (down) h / 14 else -h / 14 }) togetherWith
+                            (fadeOut(tween(160)) + slideOutVertically(tween(220)) { h -> if (down) -h / 20 else h / 20 })
+                    },
+                    label = "tab"
+                ) { t ->
+                    when (t) {
+                        YtTab.Home -> FeedScreen(model, model.home, open, hero = true, music = false, empty = "Inga videor just nu")
+                        YtTab.Subscriptions -> FeedScreen(model, model.subscriptions, open, hero = true, music = false, empty = "Logga in för att se dina prenumerationer")
+                        YtTab.Music -> FeedScreen(model, model.music, open, hero = true, music = true, empty = "Ingen musik just nu")
+                        YtTab.Library -> FeedScreen(model, model.library, open, hero = true, music = false, empty = "Logga in för att se ditt bibliotek")
+                        YtTab.Search -> YtSearch(model, open)
+                        YtTab.Account -> YtAccountScreen(model, account)
+                    }
+                }
+            }
+        }
+        MiniPlayer(Modifier.align(Alignment.BottomEnd).padding(28.dp), onOpen = { model.push(it) })
+    }
+}
+
+/** The focused video, large and dim behind the top of the screen. Changes only once focus rests. */
+@Composable
+private fun Backdrop(model: YtModel) {
+    val focused by model.focused.collectAsState()
+    var shown by remember { mutableStateOf<YtVideo?>(null) }
+    LaunchedEffect(focused) {
+        delay(280)
+        shown = focused
+    }
+    val context = LocalContext.current
+    AnimatedContent(shown, transitionSpec = { fadeIn(tween(700)) togetherWith fadeOut(tween(700)) }, label = "backdrop") { v ->
+        if (v != null) {
+            Box(Modifier.fillMaxSize()) {
+                AsyncImage(
+                    model = remember(v.key) { ImageRequest.Builder(context).data(v.wideThumb).size(1280, 720).build() },
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .fillMaxWidth(0.68f)
+                        .fillMaxHeight(0.72f)
+                        .graphicsLayer { alpha = 0.5f }
+                )
+                // Night closes in from the left and from below, so text stays readable
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0.25f to Yt.Deep, 0.62f to Yt.Deep.copy(alpha = 0.55f), 1f to Color.Transparent)))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 0.75f to Yt.Night)))
+            }
+        }
+    }
+}
+
+private data class RailItem(val tab: YtTab, val icon: ImageVector)
+
+private val railItems = listOf(
+    RailItem(YtTab.Search, Icons.Rounded.Search),
+    RailItem(YtTab.Home, Icons.Rounded.Home),
+    RailItem(YtTab.Subscriptions, Icons.Rounded.Subscriptions),
+    RailItem(YtTab.Music, Icons.Rounded.LibraryMusic),
+    RailItem(YtTab.Library, Icons.Rounded.VideoLibrary),
+    RailItem(YtTab.Account, Icons.Rounded.AccountCircle)
+)
+
+/**
+ * The rail: slim icons that open into a glass panel with names while it has focus, the chosen
+ * tab marked by a neon bar that glides between them.
+ */
+@Composable
+private fun YtRail(selected: YtTab, account: YtAccount?, onPick: (YtTab) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val width by animateDpAsState(if (open) 228.dp else 84.dp, spring(dampingRatio = 0.85f, stiffness = 420f), label = "rail")
+    val labels by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 260 else 120), label = "labels")
+    Column(
+        Modifier
+            .width(width)
+            .fillMaxHeight()
+            .background(Brush.horizontalGradient(listOf(Yt.Deep.copy(alpha = 0.92f), Yt.Deep.copy(alpha = 0.6f * labels + 0.2f), Color.Transparent)))
+            .onFocusChanged { open = it.hasFocus }
+            .padding(vertical = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(Modifier.padding(start = 26.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(32.dp).background(Brush.linearGradient(listOf(Yt.Magenta, Yt.Red)), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
+                Text("▶", style = Yt.body(14.sp, Color.White, FontWeight.Bold))
+            }
+            Text(
+                "YouTube", style = NeonType.headline(20.sp), maxLines = 1,
+                modifier = Modifier.padding(start = 12.dp).graphicsLayer { alpha = labels; translationX = -12.dp.toPx() * (1 - labels) }
+            )
+        }
+        railItems.forEach { item ->
+            RailButton(item, selected == item.tab, labels, account, onPick)
+        }
+    }
+}
+
+@Composable
+private fun RailButton(item: RailItem, selected: Boolean, labels: Float, account: YtAccount?, onPick: (YtTab) -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val lit by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "lit")
+    val mark by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 380f), label = "mark")
+    Row(
+        Modifier
+            .padding(horizontal = 14.dp)
+            .fillMaxWidth()
+            .height(48.dp)
+            .graphicsLayer { scaleX = 1f + 0.04f * lit; scaleY = 1f + 0.04f * lit }
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.10f * lit))
+            .onFocusChanged {
+                focused = it.isFocused
+                // Moving along the rail switches tabs at once, as the YouTube TV app does
+                if (it.isFocused && !selected) onPick(item.tab)
+            }
+            .clickable(remember { MutableInteractionSource() }, indication = null) { onPick(item.tab) },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .padding(start = 2.dp)
+                .width(4.dp)
+                .height(22.dp)
+                .graphicsLayer { scaleY = mark; alpha = mark }
+                .background(Brush.verticalGradient(listOf(Yt.Magenta, Yt.Cyan)), RoundedCornerShape(2.dp))
+        )
+        Box(Modifier.padding(start = 14.dp).size(26.dp), contentAlignment = Alignment.Center) {
+            if (item.tab == YtTab.Account && account?.avatar != null) {
+                AsyncImage(account.avatar, null, Modifier.size(26.dp).clip(CircleShape))
+            } else {
+                Icon(item.icon, null, tint = if (selected || focused) Yt.Text else Yt.Muted, modifier = Modifier.size(24.dp))
+            }
+        }
+        Text(
+            item.tab.label,
+            style = Yt.body(15.sp, if (selected || focused) Yt.Text else Yt.Muted, FontWeight.Medium),
+            maxLines = 1,
+            modifier = Modifier.padding(start = 16.dp).graphicsLayer { alpha = labels; translationX = -10.dp.toPx() * (1 - labels) }
+        )
+    }
+}
+
+/**
+ * A tab of rows. With [hero], the focused card's title and details stand large above the rows.
+ */
+@Composable
+fun FeedScreen(
+    model: YtModel,
+    feed: MutableStateFlow<Feed>,
+    open: OpenCard,
+    hero: Boolean,
+    music: Boolean,
+    empty: String
+) {
+    val state by feed.collectAsState()
+    val list = rememberLazyListState()
+    val first = remember { FocusRequester() }
+    Column(Modifier.fillMaxSize()) {
+        if (hero) Hero(model, music)
+        when {
+            state.rows.isEmpty() && state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
+            state.rows.isEmpty() -> EmptyNote(state.error ?: empty)
+            else -> LazyColumn(
+                state = list,
+                contentPadding = PaddingValues(top = 4.dp, bottom = 120.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                itemsIndexed(state.rows, key = { i, r -> "${r.title}#$i" }) { i, row ->
+                    val squareRow = music && row.items.firstOrNull()?.kind != YtVideo.Kind.Channel
+                    YtRowView(
+                        row,
+                        onOpen = { v, r -> open(v, r, music) },
+                        onFocused = { model.focused.value = it },
+                        onNeedMore = { model.more(feed, it) },
+                        square = squareRow,
+                        firstRequester = if (i == 0) first else null
+                    )
+                }
+                if (state.loading) item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 36.dp) } }
+            }
+        }
+    }
+}
+
+/** The big title above the rows: what the focused card is, in neon. */
+@Composable
+private fun Hero(model: YtModel, music: Boolean) {
+    val focused by model.focused.collectAsState()
+    Box(Modifier.fillMaxWidth().height(196.dp).padding(start = 56.dp, top = 44.dp, end = 120.dp)) {
+        AnimatedContent(
+            focused,
+            transitionSpec = { (fadeIn(tween(240)) + slideInVertically(tween(300)) { it / 6 }) togetherWith fadeOut(tween(140)) },
+            contentKey = { it?.key },
+            label = "hero"
+        ) { v ->
+            if (v == null) {
+                Column {
+                    Text(if (music) "MUSIK" else "YOUTUBE", style = NeonType.eyebrow(12.sp))
+                    Text(if (music) "Din musik" else "För dig", style = NeonType.display(44.sp))
+                }
+            } else {
+                Column {
+                    val eyebrow = when {
+                        v.isLive -> "● LIVE"
+                        v.kind == YtVideo.Kind.Channel -> "KANAL"
+                        v.kind == YtVideo.Kind.Playlist -> "SPELLISTA"
+                        v.kind == YtVideo.Kind.Music || music -> "MUSIK"
+                        else -> "VIDEO"
+                    }
+                    Text(eyebrow, style = NeonType.eyebrow(12.sp, if (v.isLive) Yt.Red else Yt.Cyan))
+                    Text(
+                        v.title, style = NeonType.headline(32.sp, if (music) Yt.Cyan else Yt.Magenta),
+                        maxLines = 2, overflow = TextOverflow.Ellipsis
+                    )
+                    val meta = listOf(v.channel, v.subtitle.takeIf { it != v.channel }.orEmpty(), formatDuration(v.durationMs))
+                        .filter { it.isNotBlank() }.joinToString("  •  ")
+                    if (meta.isNotEmpty()) Text(meta, style = Yt.body(15.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+        }
+    }
+}
+
+/** A grid of one group: a playlist, history, a channel's videos. */
+@Composable
+fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
+    var row by remember(screen) { mutableStateOf<YtRow?>(null) }
+    var loading by remember(screen) { mutableStateOf(true) }
+    val scope = rememberCoroutineScope()
+    val first = remember { FocusRequester() }
+    LaunchedEffect(screen) {
+        row = runCatching { screen.load() }.getOrNull()
+        loading = false
+    }
+    LaunchedEffect(row != null) { if (row != null) runCatching { delay(60); first.requestFocus() } }
+    Box(Modifier.fillMaxSize()) {
+        YtBackground()
+        Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
+            SectionTitle(screen.title, screen.eyebrow, Modifier.padding(start = 56.dp, bottom = 18.dp))
+            val r = row
+            when {
+                r == null && loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
+                r == null -> EmptyNote("Det här gick inte att hämta just nu")
+                else -> {
+                    val music = r.items.count { it.kind == YtVideo.Kind.Music } > r.items.size / 2
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(if (music) 5 else 4),
+                        contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 12.dp, bottom = 96.dp),
+                        horizontalArrangement = Arrangement.spacedBy(22.dp),
+                        verticalArrangement = Arrangement.spacedBy(26.dp)
+                    ) {
+                        itemsIndexed(r.items, key = { i, v -> "${v.key}#$i" }) { i, v ->
+                            if (i >= r.items.size - 8 && r.canGrow) {
+                                LaunchedEffect(r.items.size) {
+                                    val more = runCatching { com.lumera.app.youtube.YtEngine.more(r) }.getOrNull()
+                                    row = r.grownBy(more)
+                                }
+                            }
+                            YtCard(
+                                v,
+                                onClick = { open(v, r.copy(items = r.items.drop(i + 1)), music) },
+                                onFocused = { model.focused.value = v },
+                                square = music,
+                                modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
+                                fill = true
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A channel: its avatar and name, then its shelves (videos, playlists, live) as rows. */
+@Composable
+fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard) {
+    val feed = remember(screen) { MutableStateFlow(Feed(loading = true)) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(screen) {
+        val rows = mutableListOf<YtRow>()
+        runCatching {
+            com.lumera.app.youtube.YtEngine.channel(screen.channelId).collect { chunk ->
+                rows += chunk
+                feed.value = Feed(rows.toList().take(16), loading = true, loadedAt = 1)
+                if (rows.size >= 16) return@collect
+            }
+        }
+        feed.value = feed.value.copy(loading = false, error = if (rows.isEmpty()) "Kanalen gick inte att öppna" else null)
+    }
+    val state by feed.collectAsState()
+    val first = remember { FocusRequester() }
+    LaunchedEffect(state.rows.isNotEmpty()) { if (state.rows.isNotEmpty()) runCatching { delay(80); first.requestFocus() } }
+    Box(Modifier.fillMaxSize()) {
+        YtBackground()
+        Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
+            SectionTitle(screen.title, "KANAL", Modifier.padding(start = 56.dp, bottom = 18.dp))
+            when {
+                state.rows.isEmpty() && state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
+                state.rows.isEmpty() -> EmptyNote(state.error ?: "Kanalen är tom")
+                else -> LazyColumn(contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    itemsIndexed(state.rows, key = { i, r -> "${r.title}#$i" }) { i, row ->
+                        YtRowView(
+                            row,
+                            onOpen = { v, r -> open(v, r, false) },
+                            onFocused = { model.focused.value = it },
+                            onNeedMore = { r -> scope.launch { model.more(feed, r) } },
+                            firstRequester = if (i == 0) first else null
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
