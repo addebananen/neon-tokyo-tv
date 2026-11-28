@@ -170,15 +170,17 @@ object YtParty {
             }
             override fun deliveryComplete(token: IMqttDeliveryToken?) = Unit
         })
+        val listener = object : IMqttActionListener {
+            override fun onSuccess(asyncActionToken: IMqttToken?) = Unit
+            override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) {
+                Log.w(TAG, "connect failed $uri", exception)
+                // The first connect is not covered by automatic reconnect: try again a bit later
+                val self = this
+                scope?.launch { delay(5_000); if (clients.contains(client) && !client.isConnected) runCatching { client.connect(opts, null, self) } }
+            }
+        }
         try {
-            client.connect(opts, null, object : IMqttActionListener {
-                override fun onSuccess(asyncActionToken: IMqttToken?) = Unit
-                override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) {
-                    Log.w(TAG, "connect failed $uri", exception)
-                    // The first connect is not covered by automatic reconnect: try again a bit later
-                    scope?.launch { delay(5_000); if (clients.contains(client) && !client.isConnected) runCatching { client.connect(opts, null, this@object) } }
-                }
-            })
+            client.connect(opts, null, listener)
         } catch (e: Exception) {
             Log.w(TAG, "connect $uri", e)
         }
