@@ -1,0 +1,66 @@
+name: SmartTube engine sync
+
+# Every night: takes in SmartTube's latest engine fixes (YouTube changes something, SmartTube fixes
+# it, usually within a day), checks that everything still compiles, puts the update on dev and
+# starts the full build + TV test there. A release to main still goes the usual dev → main way.
+on:
+  schedule:
+    - cron: '17 2 * * *'   # 03:17 Swedish winter time
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: smarttube-sync
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 0
+      - name: Take in upstream
+        id: sync
+        run: |
+          result=$(tools/sync-smarttube.sh | tail -1)
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+          echo "SmartTube engine: $result"
+          git diff --stat -- third_party/smarttube | tail -3 || true
+      - name: Fetch assrender module
+        if: steps.sync.outputs.result == 'changed'
+        run: git clone --depth 1 https://github.com/LumeraD3v/assrender ../assrender
+      - uses: actions/setup-java@v4
+        if: steps.sync.outputs.result == 'changed'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.sync.outputs.result == 'changed'
+      - name: Install NDK
+        if: steps.sync.outputs.result == 'changed'
+        run: |
+          for i in 1 2 3 4; do
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973" > /dev/null && break
+            rm -rf "$ANDROID_HOME/ndk/27.0.12077973"; sleep $((i * 10))
+          done
+      - name: Still compiles with Neon Tokyo's screens
+        if: steps.sync.outputs.result == 'changed'
+        run: ./gradlew :app:compileReleaseKotlin --stacktrace
+      - name: Put it on dev and start the build + TV test
+        if: steps.sync.outputs.result == 'changed'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "neon-tokyo-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add third_party/smarttube
+          git commit -m "SmartTube engine: take in upstream fixes ($(head -1 third_party/smarttube/UPSTREAM | cut -c18-24))"
+          git push origin HEAD:dev
+          # Pushes made with this token start no workflows by themselves, so start the build by hand;
+          # a passing TV test publishes a test release
+          gh workflow run build.yml --ref dev -f prerelease=true
