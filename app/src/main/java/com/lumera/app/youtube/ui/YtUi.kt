@@ -148,7 +148,7 @@ fun YtCard(
     val lift by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "lift")
     val channel = video.kind == YtVideo.Kind.Channel
     val width = if (square || channel) Yt.SquareCard else Yt.CardWidth
-    val shape = if (channel) CircleShape else RoundedCornerShape(Yt.CardCorner)
+    val cardShape = if (channel) CircleShape else RoundedCornerShape(Yt.CardCorner)
     val density = LocalDensity.current
     val context = LocalContext.current
     val pxW = with(density) { width.roundToPx() }
@@ -180,11 +180,11 @@ fun YtCard(
                     scaleX = s; scaleY = s
                     translationY = -6.dp.toPx() * lift
                     shadowElevation = 18.dp.toPx() * lift
-                    this.shape = shape
+                    shape = cardShape
                     clip = false
                 }
                 .neonFocusRing(if (video.kind == YtVideo.Kind.Music) Yt.Cyan else Yt.Magenta, if (channel) width / 2 else Yt.CardCorner) { lift }
-                .clip(shape)
+                .clip(cardShape)
                 .background(Color(0xFF1B0F38))
         ) {
             AsyncImage(
