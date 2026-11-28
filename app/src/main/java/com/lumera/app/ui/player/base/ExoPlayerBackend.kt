@@ -1147,8 +1147,6 @@ class ExoPlayerBackend(
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
         player.setAudioAttributes(audioAttributes, true)
-        // Neon Tokyo's YouTube music stops when a film starts, so they never play at once
-        com.lumera.app.youtube.YtPlayback.pauseForOther()
         player.setHandleAudioBecomingNoisy(true)
         if (frameRateManager != null) {
             player.videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
