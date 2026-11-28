@@ -274,7 +274,8 @@ class SeekThumbnailer(
                     b.toInt().coerceIn(0, 255)
             }
         }
-        return Bitmap.createBitmap(pixels, outW, outH, Bitmap.Config.ARGB_8888)
+        // 16-bit colour: half the memory, and a thumbnail this small can't tell the difference
+        return Bitmap.createBitmap(pixels, outW, outH, Bitmap.Config.RGB_565)
     }
 
     private fun closeReader() {
