@@ -500,7 +500,8 @@ private fun buildSourcePayload(
             title = stream.title,
             description = stream.description,
             fileIdx = stream.fileIdx ?: -1,
-            fileName = stream.behaviorHints?.filename ?: ""
+            fileName = stream.behaviorHints?.filename ?: "",
+            singleConnection = stream.addonTransportUrl == com.lumera.app.livetv.VodLibrary.TRANSPORT
         )
     }
         .distinctBy { it.url }
@@ -2259,7 +2260,8 @@ class MainActivity : ComponentActivity() {
                                             title = stream.title,
                                             description = stream.description,
                                             fileIdx = stream.fileIdx ?: -1,
-                                            fileName = stream.behaviorHints?.filename ?: ""
+                                            fileName = stream.behaviorHints?.filename ?: "",
+                                            singleConnection = stream.addonTransportUrl == com.lumera.app.livetv.VodLibrary.TRANSPORT
                                         )
                                     }?.distinctBy { it.url }
                                 },
