@@ -128,8 +128,11 @@ fun LiveTvPlayer(
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
         val sources = DefaultMediaSourceFactory(OkHttpDataSource.Factory(streamHttp).setUserAgent("NeonTokyoTV"))
+        // Takes audio focus, so music in other apps pauses, and stops Neon Tokyo's own YouTube music
+        com.lumera.app.youtube.YtPlayback.pauseForOther()
         ExoPlayer.Builder(context, renderers)
             .setMediaSourceFactory(sources)
+            .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .build()
             .apply {
                 setWakeMode(C.WAKE_MODE_NETWORK)

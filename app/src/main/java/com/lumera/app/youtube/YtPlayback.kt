@@ -437,6 +437,19 @@ object YtPlayback {
     }
 
     /** Lets go of the player when nothing is playing and no screen needs it. */
+    /**
+     * Another player in the app (a film, a trailer) is about to start: the music stops so the two
+     * never play over each other. Audio focus does the same for other apps; this covers the film
+     * player even on TVs whose audio focus is slow to hand over.
+     */
+    fun pauseForOther() {
+        val p = exo ?: return
+        if (p.isPlaying || p.playWhenReady) {
+            Log.i("NeonYouTube", "paused for another player")
+            p.pause()
+        }
+    }
+
     fun releaseIfIdle() {
         val player = exo ?: return
         if (player.isPlaying) return

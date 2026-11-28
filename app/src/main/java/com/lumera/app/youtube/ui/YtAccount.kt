@@ -353,6 +353,7 @@ fun MiniPlayer(modifier: Modifier = Modifier, onOpen: (YtScreen) -> Unit) {
                 Text(now.title, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(now.channel, style = Yt.body(12.sp, Yt.Muted), maxLines = 1)
             }
+            QueueBadge(now.queued, Modifier.padding(end = 8.dp))
             Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Yt.Text, modifier = Modifier.padding(end = 10.dp).size(26.dp))
         }
     }

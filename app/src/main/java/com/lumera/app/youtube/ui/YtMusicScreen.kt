@@ -51,7 +51,10 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -109,7 +112,7 @@ import kotlinx.coroutines.delay
  * so the rest of the screen is never redrawn by them.
  */
 @Composable
-fun YtMusicScreen(onBack: () -> Unit, onShowVideo: () -> Unit) {
+fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> Unit) {
     val context = LocalContext.current
     val player = remember { YtPlayback.player(context) }
     val now by YtPlayback.state.collectAsState()
@@ -188,6 +191,7 @@ fun YtMusicScreen(onBack: () -> Unit, onShowVideo: () -> Unit) {
                     }
                     DeckButton(Icons.Rounded.SkipNext, "Nästa") { YtPlayback.next(context) }
                     DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) "Gillad" else "Gilla", lit = now.liked) { YtPlayback.toggleLike() }
+                    DeckButton(Icons.Rounded.Search, "Sök & köa", onClick = onSearch)
                     DeckButton(Icons.Rounded.Tv, "Visa video") { YtPlayback.setVideoShown(true); onShowVideo() }
                     DeckButton(Icons.Rounded.Celebration, if (party != null) "Party på" else "Party", lit = party != null) {
                         if (party == null) YtParty.start(context) else YtParty.stop()
@@ -379,18 +383,28 @@ private fun PartyCard(info: YtParty.Info) {
 
 @Composable
 private fun QueueList(now: YtNowPlaying, onPick: (YtVideo) -> Unit) {
-    Text("I kön", style = NeonType.rowTitle(18.sp).copy(color = Yt.Text), modifier = Modifier.padding(bottom = 8.dp))
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
+        Text(if (now.queued > 0) "Din kö" else "Härnäst", style = NeonType.rowTitle(18.sp).copy(color = Yt.Text))
+        Spacer(Modifier.width(10.dp))
+        QueueBadge(now.queued)
+    }
     if (now.upNext.isEmpty()) {
         Text("YouTube väljer nästa låt åt dig", style = Yt.body(14.sp, Yt.Muted))
         return
     }
+    if (now.queued == 0) {
+        Text("Tryck på Sök & köa för att lägga till låtar medan musiken spelar", style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(bottom = 8.dp))
+    }
     val list = rememberLazyListState()
     LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
-        itemsIndexed(now.upNext.take(60), key = { i, v -> "${v.id}#$i" }) { i, v ->
-            if (i == now.queued && now.queued > 0) {
-                Text("Sen spelar YouTube", style = NeonType.eyebrow(10.sp, Yt.Muted), modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+        // Keyed by song, so a new song slides the others down with a spring instead of redrawing all
+        itemsIndexed(now.upNext.take(60).distinctBy { it.id }, key = { _, v -> v.id }) { i, v ->
+            Column(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = tween(160), placementSpec = spring(dampingRatio = 0.72f, stiffness = 420f, visibilityThreshold = IntOffset.VisibilityThreshold))) {
+                if (i == now.queued && now.queued > 0) {
+                    Text("Sen spelar YouTube", style = NeonType.eyebrow(10.sp, Yt.Muted), modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                }
+                QueueRow(v, now.addedBy[v.id], i, onPick)
             }
-            QueueRow(v, now.addedBy[v.id], i, onPick)
         }
     }
 }
@@ -399,12 +413,11 @@ private fun QueueList(now: YtNowPlaying, onPick: (YtVideo) -> Unit) {
 private fun QueueRow(v: YtVideo, by: String?, index: Int, onPick: (YtVideo) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "q")
-    val enter = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { delay((index.coerceAtMost(10) * 35).toLong()); enter.animateTo(1f, tween(360)) }
+    val enter = rememberQueueEntrance(index)
     Row(
         Modifier
             .fillMaxWidth()
-            .graphicsLayer { alpha = enter.value; translationX = 24.dp.toPx() * (1 - enter.value); val s = 1f + 0.03f * f; scaleX = s; scaleY = s }
+            .graphicsLayer { alpha = enter.value.coerceIn(0f, 1f); translationX = 28.dp.toPx() * (1 - enter.value); val s = 1f + 0.03f * f; scaleX = s; scaleY = s }
             .clip(RoundedCornerShape(12.dp))
             .background(Color.White.copy(alpha = 0.10f * f))
             .onFocusChanged { focused = it.isFocused }

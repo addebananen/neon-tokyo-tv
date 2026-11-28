@@ -34,7 +34,16 @@ import com.lumera.app.youtube.ui.YtMusicScreen
 import com.lumera.app.youtube.ui.YtPlayerScreen
 import com.lumera.app.youtube.ui.YtSignInScreen
 import com.lumera.app.youtube.ui.YtTabs
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import com.lumera.app.youtube.ui.AddToQueueSheet
+import com.lumera.app.youtube.ui.QueueChoice
+import com.lumera.app.youtube.ui.QueueToast
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -45,6 +54,7 @@ class YouTubeActivity : ComponentActivity() {
     private lateinit var model: YtModel
     private var controller: ListenableFuture<MediaController>? = null
     private var shownEmail: String? = UNSET
+    private var pendingAsMusic = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,6 +64,7 @@ class YouTubeActivity : ComponentActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (model.pendingAdd.value != null) { closeAddSheet(); return }
                 val top = model.stack.value.lastOrNull()
                 if (top == YtScreen.Player) {
                     // Leaving a video stops it; leaving the music screen keeps the music going
@@ -112,14 +123,47 @@ class YouTubeActivity : ComponentActivity() {
                             )
                             YtScreen.NowPlaying -> YtMusicScreen(
                                 onBack = { onBackPressedDispatcher.onBackPressed() },
+                                onSearch = { model.popTo { it == YtScreen.NowPlaying }; model.tab.value = YtTab.Search },
                                 onShowVideo = { model.popTo { it == YtScreen.NowPlaying }; model.push(YtScreen.Player) }
                             )
                             YtScreen.SignIn -> YtSignInScreen(onDone = { model.pop(); model.tab.value = YtTab.Home; model.resetAll() })
                         }
                     }
+                    val pending by model.pendingAdd.collectAsState()
+                    val queued by remember { derivedQueued() }.collectAsState(0)
+                    AddToQueueSheet(pending?.first, queued, onChoice = { c -> choose(c) }, onDismiss = { closeAddSheet() })
+                    val toast by model.toast.collectAsState()
+                    QueueToast(toast, Modifier.align(Alignment.TopCenter).padding(top = 28.dp))
                 }
             }
         }
+    }
+
+    private fun derivedQueued() = YtPlayback.state.map { it.queued }.distinctUntilChanged()
+
+    private fun closeAddSheet() {
+        model.pendingAdd.value = null
+        lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() } }
+    }
+
+    private fun choose(choice: QueueChoice) {
+        val (video, row) = model.pendingAdd.value ?: return
+        when (choice) {
+            QueueChoice.Last -> {
+                YtPlayback.enqueue(this, video, next = false)
+                model.toast("Tillagd i kön  ·  nr ${YtPlayback.state.value.queued}")
+            }
+            QueueChoice.Next -> {
+                YtPlayback.enqueue(this, video, next = true)
+                model.toast("Spelas härnäst")
+            }
+            QueueChoice.Now -> {
+                model.pendingAdd.value = null
+                playNow(video, row, pendingAsMusic)
+                return
+            }
+        }
+        closeAddSheet()
     }
 
     private fun openCard(video: YtVideo, row: YtRow?, music: Boolean) {
@@ -132,14 +176,26 @@ class YouTubeActivity : ComponentActivity() {
                     return
                 }
                 val asMusic = music || video.kind == YtVideo.Kind.Music
-                // Music plays on through the rest of its row (an album, a playlist, your liked songs)
-                // ...and so does a video playlist opened on its own page
-                val fromList = model.stack.value.lastOrNull() is YtScreen.Grid
-                val queue = if ((asMusic || fromList) && row != null) row.items.dropWhile { it.key != video.key }.drop(1).filter { it.playable } else emptyList()
-                YtPlayback.play(this, video, queue, asMusic)
-                model.push(if (asMusic) YtScreen.NowPlaying else YtScreen.Player)
+                // Music already playing: a song never cuts it off, it asks where in the queue it goes
+                val s = YtPlayback.state.value
+                // (any song or video you could listen to: most search hits are plain videos)
+                if (s.music && s.video != null && s.video.id != video.id && !video.isLive && model.stack.value.lastOrNull() != YtScreen.NowPlaying) {
+                    pendingAsMusic = asMusic
+                    model.pendingAdd.value = video to row
+                    return
+                }
+                playNow(video, row, asMusic)
             }
         }
+    }
+
+    private fun playNow(video: YtVideo, row: YtRow?, asMusic: Boolean) {
+        // Music plays on through the rest of its row (an album, a playlist, your liked songs)
+        // ...and so does a video playlist opened on its own page
+        val fromList = model.stack.value.lastOrNull() is YtScreen.Grid
+        val queue = if ((asMusic || fromList) && row != null) row.items.dropWhile { it.key != video.key }.drop(1).filter { it.playable } else emptyList()
+        YtPlayback.play(this, video, queue, asMusic)
+        model.push(if (asMusic) YtScreen.NowPlaying else YtScreen.Player)
     }
 
     private fun applyIntent(intent: Intent?) {

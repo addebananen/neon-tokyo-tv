@@ -48,6 +48,13 @@ class YtModel(private val scope: CoroutineScope) {
     val stack = MutableStateFlow<List<YtScreen>>(emptyList())
     val focused = MutableStateFlow<YtVideo?>(null)
 
+    /** A song picked while music plays, waiting for "in the queue / next / now". */
+    val pendingAdd = MutableStateFlow<Pair<YtVideo, YtRow?>?>(null)
+
+    /** A short note at the top ("Tillagd i kön"), with the time so the same text shows again. */
+    val toast = MutableStateFlow<Pair<String, Long>?>(null)
+    fun toast(text: String) { toast.value = text to System.nanoTime() }
+
     /** The card that had focus before a screen opened on top, to give it back afterwards. */
     var lastFocus: FocusRequester? = null
 
