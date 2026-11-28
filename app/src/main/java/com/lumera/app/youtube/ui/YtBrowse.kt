@@ -256,6 +256,10 @@ fun FeedScreen(
     val state by feed.collectAsState()
     val list = rememberLazyListState()
     val first = remember { FocusRequester() }
+    // The first visit lands on the first card, as YouTube does; coming back keeps where you were
+    LaunchedEffect(state.rows.isNotEmpty()) {
+        if (state.rows.isNotEmpty() && model.lastFocus == null) runCatching { delay(120); first.requestFocus() }
+    }
     Column(Modifier.fillMaxSize()) {
         if (hero) Hero(model, music)
         when {
@@ -337,8 +341,17 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
     Box(Modifier.fillMaxSize()) {
         YtBackground()
         Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
-            SectionTitle(screen.title, screen.eyebrow, Modifier.padding(start = 56.dp, bottom = 18.dp))
+            SectionTitle(screen.title, screen.eyebrow, Modifier.padding(start = 56.dp, bottom = 12.dp))
             val r = row
+            // A playlist plays straight through, or mixed up, from here
+            val playable = r?.items?.filter { it.playable }.orEmpty()
+            if (playable.size > 1) {
+                val asMusic = playable.count { it.kind == YtVideo.Kind.Music } > playable.size / 2
+                Row(Modifier.padding(start = 56.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TextChip("▶  Spela allt", lit = true) { open(playable.first(), r!!.copy(items = playable), asMusic) }
+                    TextChip("⤮  Blanda") { val mixed = playable.shuffled(); open(mixed.first(), r!!.copy(items = mixed), asMusic) }
+                }
+            }
             when {
                 r == null && loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
                 r == null -> EmptyNote("Det här gick inte att hämta just nu")

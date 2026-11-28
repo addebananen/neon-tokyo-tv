@@ -1937,6 +1937,65 @@ adb forward --remove tcp:18765 > /dev/null 2>&1
 adb logcat -d -s PhoneRemote:I PhoneRemote:W | tail -20 >> "$pr"
 cat "$pr"
 
+# --- YouTube mode: SmartTube's engine under Neon Tokyo's screens ------------------
+# Signed out on the emulator, so this checks YouTube's public feed, a real video playing through
+# the engine's streams, the music player and the sign-in code; Adrian's account only on the TV
+yt_log() { grep "NeonYouTube" "$OUT/logcat-full.txt" 2>/dev/null; }
+yt_wait_log() { # <pattern> <seconds>
+  local t=0
+  while [ "$t" -lt "$2" ]; do
+    if yt_log | grep -q "$1"; then return 0; fi
+    sleep 3; t=$((t + 3))
+  done
+  return 1
+}
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > "$OUT/youtube-start.txt" 2>&1
+if yt_wait_log "feed rows=[1-9]" 60; then
+  sleep 4
+  shot youtube-home
+  key KEYCODE_DPAD_RIGHT
+  sleep 2
+  shot youtube-home-focus
+  key KEYCODE_DPAD_CENTER
+  if yt_wait_log "playing " 60; then
+    sleep 8
+    adb exec-out screencap -p > "$OUT/youtube-player.png"
+    key KEYCODE_DPAD_UP
+    sleep 1
+    shot youtube-player-controls
+  else
+    fail "YouTube: the first home video did not start ($(yt_log | grep problem | tail -1))"
+    shot youtube-player-problem
+  fi
+  key KEYCODE_BACK KEYCODE_BACK
+  sleep 2
+else
+  fail "YouTube: home feed never arrived ($(yt_log | tail -2 | tr '\n' ' '))"
+  shot youtube-home-empty
+fi
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music > /dev/null 2>&1
+if yt_wait_log "music rows=[1-9]" 60; then
+  sleep 4
+  shot youtube-music
+  key KEYCODE_DPAD_CENTER
+  if yt_wait_log "playing .*video=null" 60 || yt_wait_log "playing " 10; then
+    sleep 6
+    shot youtube-music-player
+  else
+    fail "YouTube: music did not start ($(yt_log | grep problem | tail -1))"
+  fi
+  key KEYCODE_BACK
+else
+  fail "YouTube: music tab stayed empty"
+  shot youtube-music-empty
+fi
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez signin true > /dev/null 2>&1
+sleep 12
+shot youtube-sign-in
+key KEYCODE_BACK KEYCODE_BACK KEYCODE_BACK
+yt_log > "$OUT/youtube-log.txt" || true
+adb shell am force-stop "$PKG" > /dev/null 2>&1 || true
+
 # --- Siri Remote bridge: runs as the shell user, sees Bluetooth, injects keys --
 # The emulator has no remote to pair, so this checks everything up to the remote itself
 if [ -n "${SIRI_LIB:-}" ] && [ -f "$SIRI_LIB" ]; then

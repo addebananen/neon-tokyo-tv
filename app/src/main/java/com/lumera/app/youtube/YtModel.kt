@@ -126,8 +126,9 @@ class YtModel(private val scope: CoroutineScope) {
                     if (rows.size >= maxRows) throw StopFeed()
                 }
             target.update { it.copy(loading = false, loadedAt = System.currentTimeMillis()) }
+            Log.i("NeonYouTube", "feed rows=${target.value.rows.size}")
         }.also { job ->
-            job.invokeOnCompletion { e -> if (e is StopFeed) target.update { it.copy(loading = false) } }
+            job.invokeOnCompletion { e -> if (e is StopFeed) { target.update { it.copy(loading = false) }; Log.i("NeonYouTube", "feed rows=${target.value.rows.size}") } }
         }
     }
 
@@ -144,7 +145,7 @@ class YtModel(private val scope: CoroutineScope) {
             var rows = emptyList<YtRow>()
             fun publish(loading: Boolean) {
                 val all = buildList {
-                    rows.firstOrNull()?.let { add(it) }
+                    rows.firstOrNull()?.let { add(if (signedIn) it.copy(title = "Gillade låtar") else it) }
                     playlists?.let { add(it) }
                     addAll(rows.drop(1))
                 }
@@ -158,6 +159,7 @@ class YtModel(private val scope: CoroutineScope) {
                 }
             }.onFailure { Log.w(tag, "Music failed", it) }
             publish(false)
+            Log.i("NeonYouTube", "music rows=${music.value.rows.size}")
             if (music.value.rows.isEmpty()) music.update { it.copy(error = "Ingen musik kunde hämtas just nu") }
         }
     }

@@ -132,7 +132,10 @@ object YtPlayback {
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) onEnded()
-                if (playbackState == Player.STATE_READY) _state.update { it.copy(loading = false) }
+                if (playbackState == Player.STATE_READY) {
+                    if (_state.value.loading) Log.i("NeonYouTube", "playing ${_state.value.video?.id} video=${exo?.videoFormat?.let { f -> "${f.sampleMimeType} ${f.height}p" }} audio=${exo?.audioFormat?.sampleMimeType}")
+                    _state.update { it.copy(loading = false) }
+                }
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -140,7 +143,7 @@ object YtPlayback {
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                Log.w(TAG, "Playback failed", error)
+                Log.w("NeonYouTube", "problem ${_state.value.video?.id}: player ${error.errorCodeName}", error)
                 _state.update { it.copy(loading = false, problem = "Videon gick inte att spela (${error.errorCodeName})") }
             }
         })
@@ -208,6 +211,7 @@ object YtPlayback {
                 .getOrNull()
             if (formats == null || formats.isUnplayable || !formats.containsMedia()) {
                 val why = formats?.playabilityReason?.takeIf { it.isNotBlank() } ?: "YouTube svarade inte"
+                Log.w("NeonYouTube", "problem ${video.id}: $why")
                 _state.update { it.copy(loading = false, problem = why) }
                 applyMetadata(meta.await())
                 return@launch

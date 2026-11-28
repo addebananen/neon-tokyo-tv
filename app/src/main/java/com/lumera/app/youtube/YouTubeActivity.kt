@@ -133,7 +133,9 @@ class YouTubeActivity : ComponentActivity() {
                 }
                 val asMusic = music || video.kind == YtVideo.Kind.Music
                 // Music plays on through the rest of its row (an album, a playlist, your liked songs)
-                val queue = if (asMusic && row != null) row.items.dropWhile { it.key != video.key }.drop(1).filter { it.playable } else emptyList()
+                // ...and so does a video playlist opened on its own page
+                val fromList = model.stack.value.lastOrNull() is YtScreen.Grid
+                val queue = if ((asMusic || fromList) && row != null) row.items.dropWhile { it.key != video.key }.drop(1).filter { it.playable } else emptyList()
                 YtPlayback.play(this, video, queue, asMusic)
                 model.push(if (asMusic) YtScreen.NowPlaying else YtScreen.Player)
             }
@@ -145,6 +147,7 @@ class YouTubeActivity : ComponentActivity() {
             "music" -> model.tab.value = YtTab.Music
             "search" -> model.tab.value = YtTab.Search
         }
+        if (intent?.getBooleanExtra(EXTRA_SIGN_IN, false) == true) model.push(YtScreen.SignIn)
         intent?.getStringExtra(EXTRA_VIDEO)?.let { id ->
             YtPlayback.play(this, YtVideo.bare(id), emptyList(), music = false)
             model.push(YtScreen.Player)
@@ -185,6 +188,7 @@ class YouTubeActivity : ComponentActivity() {
     companion object {
         const val EXTRA_TAB = "tab"
         const val EXTRA_VIDEO = "video"
+        const val EXTRA_SIGN_IN = "signin"
         private const val UNSET = "\u0000"
 
         fun open(context: Context, tab: String? = null) {
