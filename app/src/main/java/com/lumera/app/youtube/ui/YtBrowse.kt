@@ -1,5 +1,9 @@
 package com.lumera.app.youtube.ui
 
+import androidx.compose.foundation.focusGroup
+
+import androidx.compose.ui.focus.focusProperties
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -167,9 +171,12 @@ private val railItems = listOf(
  * The rail: slim icons that open into a glass panel with names while it has focus, the chosen
  * tab marked by a neon bar that glides between them.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun YtRail(selected: YtTab, account: YtAccount?, onPick: (YtTab) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    // Coming into the rail lands on the tab you are on, never on Search just because it is on top
+    val requesters = remember { railItems.associate { it.tab to FocusRequester() } }
     val width by animateDpAsState(if (open) 228.dp else 84.dp, spring(dampingRatio = 0.85f, stiffness = 420f), label = "rail")
     val labels by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 260 else 120), label = "labels")
     Column(
@@ -178,6 +185,8 @@ private fun YtRail(selected: YtTab, account: YtAccount?, onPick: (YtTab) -> Unit
             .fillMaxHeight()
             .background(Brush.horizontalGradient(listOf(Yt.Deep.copy(alpha = 0.92f), Yt.Deep.copy(alpha = 0.6f * labels + 0.2f), Color.Transparent)))
             .onFocusChanged { open = it.hasFocus }
+            .focusProperties { enter = { requesters[selected] ?: FocusRequester.Default } }
+            .focusGroup()
             .padding(vertical = 40.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -191,18 +200,18 @@ private fun YtRail(selected: YtTab, account: YtAccount?, onPick: (YtTab) -> Unit
             )
         }
         railItems.forEach { item ->
-            RailButton(item, selected == item.tab, labels, account, onPick)
+            RailButton(item, selected == item.tab, labels, account, onPick, Modifier.focusRequester(requesters.getValue(item.tab)))
         }
     }
 }
 
 @Composable
-private fun RailButton(item: RailItem, selected: Boolean, labels: Float, account: YtAccount?, onPick: (YtTab) -> Unit) {
+private fun RailButton(item: RailItem, selected: Boolean, labels: Float, account: YtAccount?, onPick: (YtTab) -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "lit")
     val mark by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 380f), label = "mark")
     Row(
-        Modifier
+        modifier
             .padding(horizontal = 14.dp)
             .fillMaxWidth()
             .height(48.dp)

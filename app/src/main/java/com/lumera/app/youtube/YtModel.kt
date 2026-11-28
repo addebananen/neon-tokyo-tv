@@ -75,7 +75,8 @@ class YtModel(private val scope: CoroutineScope) {
     fun ensure(t: YtTab) {
         if (!ready) return
         when (t) {
-            YtTab.Home -> if (home.value.stale) load(home, maxRows = 24) { YtEngine.home() }
+            // Signed out, YouTube's TV home can come back empty: trending fills it instead
+            YtTab.Home -> if (home.value.stale) load(home, maxRows = 24, fallback = { YtEngine.trending() }) { YtEngine.home() }
             YtTab.Music -> if (music.value.stale) loadMusic()
             YtTab.Library -> if (library.value.stale) loadLibrary()
             YtTab.Subscriptions -> if (subscriptions.value.stale) loadSubscriptions()
@@ -117,7 +118,7 @@ class YtModel(private val scope: CoroutineScope) {
 
     private val growing = HashSet<String>()
 
-    private fun load(target: MutableStateFlow<Feed>, maxRows: Int, source: () -> Flow<List<YtRow>>) {
+    private fun load(target: MutableStateFlow<Feed>, maxRows: Int, fallback: (() -> Flow<List<YtRow>>)? = null, source: () -> Flow<List<YtRow>>) {
         jobs[target]?.cancel()
         target.value = Feed(loading = true)
         jobs[target] = scope.launch {
@@ -132,7 +133,13 @@ class YtModel(private val scope: CoroutineScope) {
                     target.value = Feed(rows.take(maxRows), loading = true, loadedAt = System.currentTimeMillis())
                     if (rows.size >= maxRows) throw StopFeed()
                 }
-            target.update { it.copy(loading = false, loadedAt = System.currentTimeMillis()) }
+            if (rows.isEmpty() && fallback != null) {
+                fallback().catch { e -> Log.w(tag, "Fallback failed", e) }.collect { chunk ->
+                    rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
+                    target.value = Feed(rows.take(maxRows), loading = true, loadedAt = System.currentTimeMillis())
+                }
+            }
+            target.update { it.copy(loading = false, loadedAt = System.currentTimeMillis(), error = if (rows.isEmpty()) "YouTube svarar inte just nu" else null) }
             Log.i("NeonYouTube", "feed rows=${target.value.rows.size}")
         }.also { job ->
             job.invokeOnCompletion { e -> if (e is StopFeed) { target.update { it.copy(loading = false) }; Log.i("NeonYouTube", "feed rows=${target.value.rows.size}") } }
