@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.next.v2.gen
 
 import com.liskovsoft.youtubeapi.browse.v2.gen.ChipItemWrapper

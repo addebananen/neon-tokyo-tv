@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.search.v2
 
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup

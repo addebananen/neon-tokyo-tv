@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.channelgroups.importing.grayjay.gen
 
 internal data class GrayJayGroup(

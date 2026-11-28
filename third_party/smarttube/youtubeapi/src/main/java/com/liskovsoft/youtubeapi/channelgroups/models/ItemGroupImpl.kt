@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.channelgroups.models
 
 import com.liskovsoft.googleapi.youtubedata3.impl.ItemMetadata

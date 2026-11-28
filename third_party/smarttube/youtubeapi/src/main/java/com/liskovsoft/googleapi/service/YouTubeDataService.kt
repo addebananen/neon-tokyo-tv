@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.googleapi.service
 
 import com.liskovsoft.googleapi.youtubedata3.YouTubeDataServiceInt

@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.app.potokennp2.visitor
 
 import com.liskovsoft.youtubeapi.app.potokennp2.visitor.data.getVisitorData

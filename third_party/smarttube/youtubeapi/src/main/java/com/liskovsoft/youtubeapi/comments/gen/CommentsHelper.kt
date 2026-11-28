@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.comments.gen
 
 import com.liskovsoft.youtubeapi.common.models.gen.getAccessibilityLabel

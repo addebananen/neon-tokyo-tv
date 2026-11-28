@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.videoinfo.models
 
 import com.liskovsoft.googlecommon.common.helpers.YouTubeHelper

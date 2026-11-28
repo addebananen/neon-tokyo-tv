@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.googlecommon.common.api
 
 import com.liskovsoft.googlecommon.common.converters.regexp.WithRegExp

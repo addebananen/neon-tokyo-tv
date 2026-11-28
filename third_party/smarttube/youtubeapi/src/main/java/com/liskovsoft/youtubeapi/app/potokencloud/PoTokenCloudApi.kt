@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.app.potokencloud
 
 import com.liskovsoft.googlecommon.common.converters.gson.WithGson

@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.app.nsigsolver.provider
 
 import com.liskovsoft.youtubeapi.app.nsigsolver.common.YouTubeInfoExtractor

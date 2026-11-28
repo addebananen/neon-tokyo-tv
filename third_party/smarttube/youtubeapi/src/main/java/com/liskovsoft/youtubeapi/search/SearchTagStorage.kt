@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.search
 
 import com.liskovsoft.sharedutils.helpers.Helpers

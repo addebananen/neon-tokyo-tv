@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.innertube.initialresponse
 
 import com.google.gson.Gson

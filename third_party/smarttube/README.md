@@ -15,7 +15,9 @@ Tokyo's own.
 The upstream commits in use are in `UPSTREAM`. The source is unchanged except for:
 
 - each module's `AndroidManifest.xml` (no `package`, which AGP 8 refuses; no `usb.host` feature),
-- `sharedutils/.../okhttp/OkHttpCommons.java`: the debug-only OkHttpProfiler left out.
+- `sharedutils/.../okhttp/OkHttpCommons.java`: the debug-only OkHttpProfiler left out,
+- every Kotlin file gets `@file:Suppress("DEPRECATION_ERROR")` (`tools/smarttube-okhttp4.py`): the engine
+  is written for OkHttp 3, whose calls OkHttp 4 still has but marks as errors for Kotlin.
 
 The build files (`build.gradle.kts`) and `consumer-rules.pro` are ours.
 

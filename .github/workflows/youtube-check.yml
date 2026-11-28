@@ -37,4 +37,9 @@ jobs:
             rm -rf "$ANDROID_HOME/ndk/27.0.12077973"; sleep $((i * 10))
           done
       - name: Compile engine and app
-        run: ./gradlew :st-youtubeapi:compileReleaseKotlin :st-youtubeapi:compileReleaseJavaWithJavac :app:compileReleaseKotlin --stacktrace --continue
+        run: |
+          set -o pipefail
+          ./gradlew :st-youtubeapi:compileReleaseKotlin :st-youtubeapi:compileReleaseJavaWithJavac :app:compileReleaseKotlin --continue 2>&1 | tee build.log
+      - name: Compile errors only
+        if: failure()
+        run: grep -E "^e: |error:|What went wrong|Could not resolve|> Could not" -A3 build.log | head -300

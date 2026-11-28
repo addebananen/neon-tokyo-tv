@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.playlistgroups
 
 import com.liskovsoft.mediaserviceinterfaces.data.ItemGroup

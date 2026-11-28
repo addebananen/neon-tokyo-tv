@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.googlecommon.common.helpers
 
 import com.google.net.cronet.okhttptransport.CronetInterceptor

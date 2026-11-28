@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.next.v2.impl
 
 import com.liskovsoft.mediaserviceinterfaces.data.*

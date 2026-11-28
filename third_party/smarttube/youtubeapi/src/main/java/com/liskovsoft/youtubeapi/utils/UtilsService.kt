@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.utils
 
 import com.liskovsoft.googlecommon.common.helpers.RetrofitHelper

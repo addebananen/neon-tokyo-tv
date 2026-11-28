@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.innertube.utils
 
 import com.liskovsoft.youtubeapi.innertube.models.InnertubeContext

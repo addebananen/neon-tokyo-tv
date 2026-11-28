@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.comments
 
 import com.liskovsoft.youtubeapi.common.helpers.PostDataHelper

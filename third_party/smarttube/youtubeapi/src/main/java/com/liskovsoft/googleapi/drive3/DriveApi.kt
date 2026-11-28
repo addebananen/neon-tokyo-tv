@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.googleapi.drive3
 
 import com.liskovsoft.googleapi.drive3.data.FileMetadata

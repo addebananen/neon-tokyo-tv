@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.service.internal
 
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo

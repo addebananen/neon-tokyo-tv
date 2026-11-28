@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.googlecommon.common.models.gen
 
 internal data class ErrorResponse(

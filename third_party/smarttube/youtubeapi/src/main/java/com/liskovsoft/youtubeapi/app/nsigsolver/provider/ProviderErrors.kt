@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.app.nsigsolver.provider
 
 internal class InfoExtractorError(message: String, cause: Exception? = null): Exception(message, cause)

@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.app.nsigsolver.common
 
 import com.liskovsoft.sharedutils.prefs.SharedPreferencesBase

@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.channelgroups.importing.newpipe.gen
 
 internal data class NewPipeSubscriptionsGroup(

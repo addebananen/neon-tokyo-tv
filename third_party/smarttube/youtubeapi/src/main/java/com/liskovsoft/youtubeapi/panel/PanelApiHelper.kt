@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.panel
 
 import com.liskovsoft.youtubeapi.common.helpers.AppClient

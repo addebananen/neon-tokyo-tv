@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.chat.gen
 
 internal fun LiveChatResult.getActions() = continuationContents?.liveChatContinuation?.actions

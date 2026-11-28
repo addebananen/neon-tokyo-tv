@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.sharedutils.okhttp
 
 import okhttp3.Dns

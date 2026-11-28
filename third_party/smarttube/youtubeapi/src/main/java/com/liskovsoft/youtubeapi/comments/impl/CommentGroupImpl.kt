@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.comments.impl
 
 import com.liskovsoft.mediaserviceinterfaces.data.CommentGroup

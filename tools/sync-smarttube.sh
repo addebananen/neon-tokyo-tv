@@ -31,6 +31,9 @@ P="$T/sharedutils/src/main/java/com/liskovsoft/sharedutils/okhttp/OkHttpCommons.
 sed -i '/import com.localebro.okhttpprofiler.OkHttpProfilerInterceptor;/d' "$P"
 sed -i 's|okBuilder.addInterceptor(new OkHttpProfilerInterceptor());|// Neon Tokyo: OkHttpProfiler left out (debug-only tool)|' "$P"
 
+# OkHttp 4 marks the engine's OkHttp 3 calls as errors for Kotlin; let them through
+python3 tools/smarttube-okhttp4.py "$T"
+
 printf 'MediaServiceCore %s\nSharedModules %s\n' "$MSC" "$SHARED" > "$T/UPSTREAM"
 
 if git diff --quiet -- "$T" && [ -z "$(git ls-files --others --exclude-standard -- "$T")" ]; then

@@ -1,3 +1,4 @@
+@file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.app.potokennp2
 
 import com.liskovsoft.googlecommon.common.helpers.DefaultHeaders
