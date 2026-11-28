@@ -284,23 +284,24 @@ private fun Step(n: Int, text: String) {
 /** The code, one neon tile per letter, dropping in one after the other. */
 @Composable
 private fun CodeTiles(code: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Google's codes are up to 11 characters (ABC-DEF-GHI): sized so all fit beside the QR
         code.forEachIndexed { i, ch ->
             val drop = remember(code) { Animatable(0f) }
             LaunchedEffect(code) { delay(i * 70L); drop.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 300f)) }
             if (ch == '-' || ch == ' ') {
-                Text("–", style = NeonType.display(40.sp, Yt.Cyan), modifier = Modifier.padding(horizontal = 4.dp).graphicsLayer { alpha = drop.value })
+                Text("–", style = NeonType.display(30.sp, Yt.Cyan), modifier = Modifier.padding(horizontal = 2.dp).graphicsLayer { alpha = drop.value })
             } else {
                 Box(
                     Modifier
-                        .size(width = 54.dp, height = 70.dp)
+                        .size(width = 38.dp, height = 54.dp)
                         .graphicsLayer { alpha = drop.value.coerceIn(0f, 1f); translationY = -30.dp.toPx() * (1 - drop.value) }
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(Yt.Panel)
                         .border(1.5.dp, Brush.verticalGradient(listOf(Yt.Magenta, Yt.Cyan)), RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(ch.toString(), style = NeonType.display(38.sp))
+                    Text(ch.toString(), style = NeonType.display(28.sp))
                 }
             }
         }
