@@ -3,8 +3,10 @@ package com.lumera.app.launcher
 import android.content.Context
 import android.net.Uri
 import android.view.Gravity
+import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.widget.FrameLayout
+import androidx.annotation.OptIn
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,6 +36,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.lumera.app.dream.videoFrame
 import kotlinx.coroutines.delay
@@ -73,29 +77,49 @@ internal class Plane {
  * The video chip's picture, under everything drawn after it. A new [media] waits until what is
  * drawn for it has faded in over the old one, so the change never shows as a cut.
  *
- * While an app is open the film only pauses, so coming back it carries on from the same frame
- * at once instead of loading again from the start; after [PLANE_KEEP_MS] away it lets go of the
- * TV's video decoder for good, and the TV can take it back sooner for the app in front if it
- * needs it. A film that stops moving while it should play is started again.
+ * While an app is open in front the film lets go of the TV's video decoder at once, and coming
+ * back it loads again from the frame it was on; until its first frame is on the screen the
+ * painting stands in, so the screen is never black. It never keeps a decoder while its surface is
+ * gone: on a TV like the TCL, moving a paused decoder off the screen and back again (to the
+ * player's stand-in surface while away) could leave the picture black and the decoder stuck, and
+ * every later surface change then held the whole app for seconds. A film that shows no frame, or
+ * stops moving while it should play, is loaded again, then given a whole new player, and in the
+ * end the painting stays.
  */
+@OptIn(UnstableApi::class)
 @Composable
 internal fun PlaneSurface(plane: Plane, media: PlaneMedia?) {
     val context = LocalContext.current
     val view = remember { PlaneView(context) }
-    val player = remember { quietPlayer(context) }
+    // Goes up for a whole new player, when the old one got stuck on the TV's decoder
+    var generation by remember { mutableIntStateOf(0) }
+    val player = remember(generation) { quietPlayer(context) }
     var started by remember { mutableStateOf(false) }
-    // Goes up to load the film again after the TV took the decoder or the film got stuck
-    var reload by remember { mutableStateOf(0) }
+    // Goes up to load the film again after an error or when it got stuck
+    var reload by remember { mutableIntStateOf(0) }
     val errors = remember { intArrayOf(0) }
-    // The reload last done, and the claim on the video chip this film made last
-    val reloaded = remember { intArrayOf(0) }
+    // New players given in a row without a frame showing, and the claim on the chip made last
+    val renewals = remember { intArrayOf(0) }
     val mine = remember { intArrayOf(-1) }
+    val held = remember { Held() }
     val claims = PlaneClaim.claims
     val startedNow = remember { booleanArrayOf(false) }
+
+    /** Lets go of the decoder, keeping the place in a film to carry on from. */
+    fun letGo() {
+        held.keep(player)
+        plane.shown = null
+        player.stop()
+    }
+
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() {
+                // Only a frame on our own surface on the screen counts: the player also reports
+                // one drawn to its stand-in surface while the window is gone
+                if (!startedNow[0] || !view.live) return
                 plane.shown = player.currentMediaItem?.localConfiguration?.uri
+                renewals[0] = 0
                 android.util.Log.i("PlaneSurface", "showing ${plane.shown?.lastPathSegment}")
             }
 
@@ -122,18 +146,21 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?) {
         }
         player.addListener(listener)
         player.setVideoSurfaceView(view.surface)
+        // The surface goes just after the window hides: the decoder has let go of it by then
+        view.onGone = { letGo() }
         onDispose {
+            view.onGone = null
             player.removeListener(listener)
             player.release()
         }
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle) {
+    DisposableEffect(lifecycle, player) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> {
-                    // This film takes the chip: another one of ours, held while away or paused
-                    // under a screensaver, lets go of it
+                    // This film takes the chip: another one of ours, paused under a screensaver,
+                    // lets go of it
                     if (mine[0] != PlaneClaim.claims) {
                         PlaneClaim.claims++
                         mine[0] = PlaneClaim.claims
@@ -141,9 +168,7 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?) {
                     started = true
                     startedNow[0] = true
                 }
-                // An app is opening over the home screen: the film holds its frame and gives the
-                // decoder and the memory it reads through back to that app at once, not only
-                // once it covers the screen
+                // An app is opening over the home screen: the film holds its frame until it is gone
                 Lifecycle.Event.ON_PAUSE -> player.pause()
                 Lifecycle.Event.ON_RESUME -> {
                     // Back in front without having stopped, as from under a screensaver
@@ -154,9 +179,11 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?) {
                         player.play()
                     }
                 }
+                // Gone behind an app: the decoder goes back to it now, before the surface goes
                 Lifecycle.Event.ON_STOP -> {
                     started = false
                     startedNow[0] = false
+                    letGo()
                 }
                 else -> Unit
             }
@@ -164,57 +191,53 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?) {
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(media, started, reload, claims) {
+    val surfaces = view.surfaces
+    LaunchedEffect(media, started, reload, claims, surfaces, player) {
         if (media == null || media.uri in plane.failed) {
             player.stop()
             player.clearMediaItems()
             plane.shown = null
             return@LaunchedEffect
         }
-        val owner = claims == mine[0]
-        if (!started || !owner) {
-            // An app is in front: hold the frame, and let go of the decoder only after a while, or
-            // at once when another film of ours (the screensaver) has taken the chip
-            player.pause()
+        if (!started || claims != mine[0] || !view.live) {
+            // Not in front, another film of ours (the screensaver) has the chip, or there is no
+            // surface yet: nothing may hold the decoder
+            if (player.playbackState != Player.STATE_IDLE) letGo()
             plane.shown = null
-            if (owner) delay(PLANE_KEEP_MS)
-            player.stop()
-            player.clearMediaItems()
             return@LaunchedEffect
         }
         // Plays only while in front; started but not yet resumed, it shows its frame and waits
         val front = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-        fun fresh() {
+        val loaded = player.currentMediaItem?.localConfiguration?.uri == media.uri &&
+            player.playbackState != Player.STATE_IDLE && view.loadedOn == surfaces && reload == held.reload
+        if (loaded) {
+            player.playWhenReady = front
+        } else {
+            if (plane.shown != null && plane.shown != media.uri) delay(PLANE_SWITCH_MS)
+            held.reload = reload
+            view.loadedOn = surfaces
             player.repeatMode = if (media.loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-            player.setMediaItem(MediaItem.fromUri(media.uri))
+            // A film carries on from where it was; a still is one frame
+            player.setMediaItem(MediaItem.fromUri(media.uri), if (media.loop) held.at(media.uri) else 0L)
             player.prepare()
             player.playWhenReady = front
-        }
-        val loaded = player.currentMediaItem?.localConfiguration?.uri == media.uri &&
-            player.playbackState != Player.STATE_IDLE
-        if (loaded && reload == reloaded[0]) {
-            // Back from an app within the while: on from the same frame
-            if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
-            player.playWhenReady = front
-            // It shows again within a moment on the new surface; if not, it loads afresh
+            // Its first frame has to reach the screen, or the painting would fade out over black
             var waited = 0L
-            while (plane.shown != media.uri && waited < PLANE_BACK_MS) {
-                delay(50)
-                waited += 50
+            while (plane.shown != media.uri && waited < PLANE_FIRST_FRAME_MS) {
+                delay(100)
+                waited += 100
             }
             if (plane.shown != media.uri) {
-                android.util.Log.i("PlaneSurface", "no frame on return, loading again")
-                player.stop()
-                fresh()
+                stuck(media, "no frame on the screen", plane, renewals, onReload = { reload++ }, onRenew = { generation++ })
+                return@LaunchedEffect
             }
-        } else {
-            reloaded[0] = reload
-            if (plane.shown != null && plane.shown != media.uri) delay(PLANE_SWITCH_MS)
-            fresh()
         }
         if (!media.loop) return@LaunchedEffect
-        // A film must never freeze: when it has stood still while it should play, it starts over
+        // A film must never freeze or go black: when neither its place nor the frames it puts on
+        // the screen have moved while it should play, it is loaded again
         var last = -1L
+        var lastFrames = -1
+        var lastCounters: Any? = null
         var still = 0
         while (true) {
             delay(PLANE_CHECK_MS)
@@ -223,24 +246,71 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?) {
                 continue
             }
             val at = player.currentPosition
-            still = if (player.playbackState != Player.STATE_READY || at == last) still + 1 else 0
-            if (player.playbackState == Player.STATE_READY && at != last) errors[0] = 0
+            val counters = player.videoDecoderCounters
+            val frames = counters?.let { it.ensureUpdated(); it.renderedOutputBufferCount } ?: -1
+            val moving = player.playbackState == Player.STATE_READY && at != last &&
+                (counters == null || counters !== lastCounters || frames != lastFrames)
+            still = if (moving) 0 else still + 1
+            if (moving) {
+                errors[0] = 0
+                renewals[0] = 0
+            }
             last = at
+            lastFrames = frames
+            lastCounters = counters
             if (still >= PLANE_STUCK_CHECKS) {
-                android.util.Log.w("PlaneSurface", "the film stood still, starting it again")
-                still = 0
-                last = -1L
-                player.stop()
-                player.setMediaItem(MediaItem.fromUri(media.uri))
-                player.prepare()
-                player.play()
+                held.keep(player)
+                stuck(media, "the film stood still", plane, renewals, onReload = { reload++ }, onRenew = { generation++ })
+                return@LaunchedEffect
             }
         }
     }
     AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
 }
 
-/** Which film last took the video chip: one starting tells the others, held while away, to let go. */
+/**
+ * A film that shows nothing or stopped: first loaded again in the same player, then once more in
+ * a new one, since a decoder stuck on the TV's side keeps its player stuck too; after that the
+ * painting stays for good rather than a black screen.
+ */
+private fun stuck(media: PlaneMedia, why: String, plane: Plane, renewals: IntArray, onReload: () -> Unit, onRenew: () -> Unit) {
+    plane.shown = null
+    renewals[0]++
+    when {
+        renewals[0] == 1 -> {
+            android.util.Log.w("PlaneSurface", "$why, loading it again")
+            onReload()
+        }
+        renewals[0] <= 1 + PLANE_RENEWALS -> {
+            android.util.Log.w("PlaneSurface", "$why, starting a new player")
+            onRenew()
+        }
+        else -> {
+            android.util.Log.w("PlaneSurface", "$why, the painting stays")
+            plane.failed = plane.failed + media.uri
+        }
+    }
+}
+
+/** Where a film was when its decoder was let go, and the reload it was loaded for. */
+private class Held {
+    private var uri: Uri? = null
+    private var position = 0L
+    var reload = -1
+
+    fun keep(player: Player) {
+        val now = player.currentMediaItem?.localConfiguration?.uri ?: return
+        if (player.playbackState == Player.STATE_IDLE) return
+        uri = now
+        position = player.currentPosition.coerceAtLeast(0L)
+        val length = player.duration
+        if (length != C.TIME_UNSET && length > 0) position %= length
+    }
+
+    fun at(media: Uri): Long = if (media == uri) position else 0L
+}
+
+/** Which film last took the video chip: one starting tells the others, paused under it, to let go. */
 private object PlaneClaim {
     var claims by mutableStateOf(0)
 }
@@ -248,11 +318,8 @@ private object PlaneClaim {
 // Long enough for the Crossfade between two styles to finish
 private const val PLANE_SWITCH_MS = 700L
 
-// How long an app may be in front before the film lets go of the decoder for good
-private const val PLANE_KEEP_MS = 30_000L
-
-// How long a film held while away may take to show again before it is loaded afresh
-private const val PLANE_BACK_MS = 1_500L
+// How long a film may take to put its first frame on the screen before it counts as stuck
+private const val PLANE_FIRST_FRAME_MS = 6_000L
 
 // How often a playing film is checked, and how many checks in a row it may stand still
 private const val PLANE_CHECK_MS = 2_000L
@@ -260,6 +327,9 @@ private const val PLANE_STUCK_CHECKS = 3
 
 // Tries again after an error, before the painting stands in for good
 private const val PLANE_TRIES = 3
+
+// New players a stuck film gets, after loading it again in the same one did not help
+private const val PLANE_RENEWALS = 1
 
 /**
  * How much of what is drawn for [media] still shows over the video chip: all of it until the chip
@@ -309,12 +379,38 @@ internal fun VideoShade() {
  * The SurfaceView, centred: it fills the screen when that only trims the edges a little, and
  * shows a phone's upright film whole rather than as a strip, as the video screensaver does.
  */
-private class PlaneView(context: Context) : FrameLayout(context) {
+private class PlaneView(context: Context) : FrameLayout(context), SurfaceHolder.Callback {
     val surface = SurfaceView(context)
     private var aspect = 0f
 
+    /** Whether the surface is there to show a picture on, and how many it has had so far. */
+    var live = false
+        private set
+    var surfaces by mutableIntStateOf(0)
+        private set
+
+    /** The surface a film was last loaded for. */
+    var loadedOn = -1
+
+    /** Called as the surface goes, before the player hears of it. */
+    var onGone: (() -> Unit)? = null
+
     init {
+        // Before the player's own callback, so the decoder is let go before the surface goes
+        surface.holder.addCallback(this)
         addView(surface, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER))
+    }
+
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        live = true
+        surfaces++
+    }
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        live = false
+        onGone?.invoke()
     }
 
     fun fit(videoAspect: Float) {
