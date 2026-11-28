@@ -545,13 +545,10 @@ private fun DetailsScreenBody(
                         )
                         if (currentMovie.type == "movie" && it in 20..400) {
                             Text(
-                                text = "Ends " + remember(minuteTick, it) { com.lumera.app.ui.player.base.clockIn(detailsContext, it * 60_000L) },
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = accentColor,
-                                modifier = Modifier
-                                    .padding(start = 2.dp)
-                                    .background(accentColor.copy(alpha = 0.14f), RoundedCornerShape(50))
-                                    .padding(horizontal = 9.dp, vertical = 2.dp)
+                                text = "Ends at " + remember(minuteTick, it) { com.lumera.app.ui.player.base.clockIn(detailsContext, it * 60_000L) },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = Color.White.copy(alpha = 0.72f),
+                                modifier = Modifier.padding(start = 2.dp)
                             )
                         }
                     }

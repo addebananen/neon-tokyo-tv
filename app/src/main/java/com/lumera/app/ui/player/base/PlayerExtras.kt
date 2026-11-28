@@ -54,6 +54,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.tv.material3.Icon
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -310,7 +315,7 @@ internal fun CinematicPauseOverlay(
                         Modifier
                             .fillMaxHeight()
                             .fillMaxWidth(played)
-                            .background(Brush.horizontalGradient(listOf(accent, lerp(accent, Color.White, 0.45f))))
+                            .background(Color.White.copy(alpha = 0.92f))
                     )
                 }
                 Text(
@@ -360,7 +365,7 @@ internal fun QualityChips(accent: Color) {
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
             color = Color.White.copy(alpha = 0.92f),
             modifier = Modifier
-                .border(1.dp, lerp(accent, Color.White, 0.5f).copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(4.dp))
                 .padding(horizontal = 6.dp, vertical = 1.dp)
         )
     }
@@ -417,9 +422,9 @@ internal fun SeekPreviewBubble(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(117.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF0E0B1A))
-                        .border(1.5.dp, Brush.linearGradient(listOf(accent, lerp(accent, Color.White, 0.6f))), RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF111114))
+                        .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
                 ) {
                     AnimatedContent(
                         targetState = frame,
@@ -443,12 +448,12 @@ internal fun SeekPreviewBubble(
             }
             Text(
                 text = formatClock(positionMs),
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .padding(horizontal = 10.dp, vertical = 3.dp)
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum",
+                    shadow = Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1f), 8f)
+                ),
+                color = Color.White
             )
         }
     }
@@ -471,7 +476,7 @@ private fun ScanShimmer(accent: Color) {
                 val x = size.width * (sweep.value * 1.4f - 0.2f)
                 drawRect(
                     Brush.horizontalGradient(
-                        listOf(Color.Transparent, accent.copy(alpha = 0.22f), Color.Transparent),
+                        listOf(Color.Transparent, Color.White.copy(alpha = 0.1f), Color.Transparent),
                         startX = x - size.width * 0.25f,
                         endX = x + size.width * 0.25f
                     )
@@ -516,7 +521,8 @@ internal fun NextUpCard(
         animationSpec = if (running) tween(1000, easing = androidx.compose.animation.core.LinearEasing) else tween(200),
         label = "nextRing"
     )
-    val scale by animateFloatAsState(if (focused) 1.04f else 1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium), label = "nextScale")
+    val scale by animateFloatAsState(if (focused) 1.05f else 1f, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow), label = "nextScale")
+    val plate by androidx.compose.animation.animateColorAsState(if (focused) PlayerGlass.FillFocused else PlayerGlass.Fill, label = "nextPlate")
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -531,13 +537,9 @@ internal fun NextUpCard(
                 scaleY = scale
             }
             .width(400.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xCC120E22))
-            .border(
-                if (focused) 2.dp else 1.dp,
-                if (focused) accent else Color.White.copy(alpha = 0.18f),
-                RoundedCornerShape(16.dp)
-            )
+            .clip(RoundedCornerShape(18.dp))
+            .background(plate)
+            .border(1.dp, if (focused) PlayerGlass.HairlineFocused else PlayerGlass.Hairline, RoundedCornerShape(18.dp))
             .clickable(interactionSource = interaction, indication = null) { onPlayNow() }
             .focusRequester(focusRequester)
             .focusable(interactionSource = interaction)
@@ -548,7 +550,7 @@ internal fun NextUpCard(
                 .width(150.dp)
                 .height(84.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.6f), Color(0xFF2A1655))))
+                .background(Color(0xFF1C1C22))
         ) {
             if (!info.thumbnail.isNullOrBlank()) {
                 AsyncImage(
@@ -561,9 +563,9 @@ internal fun NextUpCard(
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
-                text = "NEXT EPISODE",
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp),
-                color = lerp(accent, Color.White, 0.35f)
+                text = "Up next",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = Color.White.copy(alpha = 0.6f)
             )
             Text(
                 text = "S${info.seasonNumber} · E${info.episodeNumber}",
@@ -578,7 +580,7 @@ internal fun NextUpCard(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = if (running) "Plays in $countdownSeconds s · Back to stay" else "Paused · OK to play",
+                text = if (running) "Plays in $countdownSeconds s  ·  Back to stay" else "Paused  ·  OK to play",
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.55f)
             )
@@ -593,11 +595,11 @@ internal fun NextUpCard(
                     val arcSize = Size(size.width - stroke, size.height - stroke)
                     onDrawBehind {
                         drawArc(Color.White.copy(alpha = 0.18f), 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
-                        drawArc(accent, -90f, 360f * ring, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+                        drawArc(Color.White, -90f, 360f * ring, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
                     }
                 }
         ) {
-            Text("▶", color = Color.White, style = MaterialTheme.typography.labelMedium)
+            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -620,8 +622,8 @@ internal fun PlayerNoticePill(text: String, accent: Color, modifier: Modifier = 
                 translationX = (1f - t) * 30.dp.toPx()
             }
             .clip(RoundedCornerShape(22.dp))
-            .background(Color(0xD9120E22))
-            .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
+            .background(PlayerGlass.Fill)
+            .border(1.dp, PlayerGlass.Hairline, RoundedCornerShape(22.dp))
             .padding(horizontal = 16.dp, vertical = 9.dp)
     ) {
         Box(
@@ -674,21 +676,21 @@ internal fun PlayerStatsPanel(controller: PlayerPlaybackController, accent: Colo
     Column(
         verticalArrangement = Arrangement.spacedBy(3.dp),
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xCC0B0816))
-            .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(PlayerGlass.Fill)
+            .border(1.dp, PlayerGlass.Hairline, RoundedCornerShape(14.dp))
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .widthIn(min = 260.dp, max = 420.dp)
     ) {
         Text(
-            "TECHNICAL INFO",
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp),
-            color = lerp(accent, Color.White, 0.35f)
+            "Technical info",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = Color.White.copy(alpha = 0.6f)
         )
         lines.forEach { (k, v) ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(k, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.55f), modifier = Modifier.width(72.dp))
-                Text(v, style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(v, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -794,7 +796,7 @@ internal fun StartCurtain(
                         val x = (size.width - w) * breathe.value
                         drawRect(
                             Brush.horizontalGradient(
-                                listOf(Color.Transparent, accent, Color.Transparent),
+                                listOf(Color.Transparent, Color.White.copy(alpha = 0.7f), Color.Transparent),
                                 startX = x, endX = x + w
                             ),
                             topLeft = Offset(x, 0f),
@@ -803,5 +805,72 @@ internal fun StartCurtain(
                     }
             )
         }
+    }
+}
+
+/**
+ * The player's one glass: a dark, slightly see-through plate with a hairline edge. Every card,
+ * pill and panel over the film uses it, so the player reads as one calm surface; the film's
+ * colour is kept for small accents only.
+ */
+internal object PlayerGlass {
+    val Fill = Color(0xCC16161C)
+    val FillFocused = Color(0xF02A2A33)
+    val Hairline = Color(0x24FFFFFF)
+    val HairlineFocused = Color(0x59FFFFFF)
+}
+
+/**
+ * The pill buttons that appear over the film (Skip intro, Play next episode): glass at rest,
+ * white with dark text in focus, lifting on a soft spring, the way Apple TV does it.
+ */
+@Composable
+internal fun PlayerPillButton(
+    label: String,
+    onClick: () -> Unit,
+    focusRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+    requestFocusOnShow: Boolean = true
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (focused) 1.07f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
+        label = "pillScale"
+    )
+    val fill by androidx.compose.animation.animateColorAsState(
+        if (focused) Color(0xFFF5F5F7) else PlayerGlass.Fill, label = "pillFill"
+    )
+    val ink by androidx.compose.animation.animateColorAsState(
+        if (focused) Color(0xFF111114) else Color.White, label = "pillInk"
+    )
+    val rise = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { rise.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 300f)) }
+    if (requestFocusOnShow) LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    val shape = RoundedCornerShape(50)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .padding(32.dp)
+            .graphicsLayer {
+                val t = rise.value
+                alpha = t.coerceIn(0f, 1f)
+                translationY = (1f - t) * 24.dp.toPx()
+                scaleX = scale
+                scaleY = scale
+            }
+            .height(44.dp)
+            .clip(shape)
+            .background(fill)
+            .border(1.dp, if (focused) Color.Transparent else PlayerGlass.Hairline, shape)
+            .clickable(interactionSource = interaction, indication = null) { onClick() }
+            .focusRequester(focusRequester)
+            .focusable(interactionSource = interaction)
+            .padding(start = 16.dp, end = 20.dp)
+    ) {
+        Icon(Icons.Default.SkipNext, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+        Text(label, color = ink, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
     }
 }
