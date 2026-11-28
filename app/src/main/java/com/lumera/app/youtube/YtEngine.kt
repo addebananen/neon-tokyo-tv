@@ -151,7 +151,11 @@ object YtEngine {
     // ── Helpers ───────────────────────────────────────────────────────────────────────
 
     private fun rows(source: Observable<List<MediaGroup>>): Flow<List<YtRow>> = source.asFlow()
-        .map { groups -> groups.mapNotNull { YtRow.from(it) } }
+        .map { groups ->
+            val kept = groups.mapNotNull { YtRow.from(it) }
+            if (kept.size < groups.size) Log.i("NeonYouTube", "chunk groups=${groups.size} kept=${kept.size} items=${groups.sumOf { it?.mediaItems?.size ?: 0 }}")
+            kept
+        }
         .flowOn(Dispatchers.IO)
 
     private suspend fun group(source: Observable<MediaGroup>): YtRow? = io {

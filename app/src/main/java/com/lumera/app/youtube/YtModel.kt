@@ -8,6 +8,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -82,7 +84,10 @@ class YtModel(private val scope: CoroutineScope) {
         if (!ready) return
         when (t) {
             // Signed out, YouTube's TV home can come back empty: trending fills it instead
-            YtTab.Home -> if (home.value.stale) load(home, maxRows = 24, fallback = { YtEngine.trending() }) { YtEngine.home() }
+            YtTab.Home -> if (home.value.stale) load(home, maxRows = 24, fallback = {
+                // Trending first; if YouTube sends nothing signed out, what's popular in search and music
+                flow { for (f in listOf({ YtEngine.trending() }, { YtEngine.search("populärt idag") }, { YtEngine.music() })) emitAll(f().catch { }) }
+            }) { YtEngine.home() }
             YtTab.Music -> if (music.value.stale) loadMusic()
             YtTab.Library -> if (library.value.stale) loadLibrary()
             YtTab.Subscriptions -> if (subscriptions.value.stale) loadSubscriptions()
@@ -152,6 +157,7 @@ class YtModel(private val scope: CoroutineScope) {
                 fallback().catch { e -> Log.w(tag, "Fallback failed", e) }.collect { chunk ->
                     rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
                     target.value = Feed(rows.take(maxRows), loading = true, loadedAt = System.currentTimeMillis())
+                    if (rows.size >= 8) throw StopFeed()
                 }
             }
             target.update { it.copy(loading = false, loadedAt = System.currentTimeMillis(), error = if (rows.isEmpty()) "YouTube svarar inte just nu" else null) }
