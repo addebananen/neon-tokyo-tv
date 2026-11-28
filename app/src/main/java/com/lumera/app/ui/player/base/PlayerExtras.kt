@@ -91,7 +91,6 @@ object NowPlayingMeta {
     @Volatile var accent: Int? = null
 
     fun set(item: MetaItem, aliases: Set<String>) {
-        if (meta?.id != item.id) accent = null
         meta = item
         ids = (aliases + item.id).filter { it.isNotBlank() }.toSet()
     }
@@ -709,6 +708,99 @@ internal fun GoodNightOverlay(accent: Color) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Good night", style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold), color = Color.White.copy(alpha = 0.85f))
             Text("おやすみ", style = MaterialTheme.typography.titleMedium, color = accent.copy(alpha = 0.8f))
+        }
+    }
+}
+
+/**
+ * The opening of a film: until the first picture is ready the screen holds the title's logo
+ * (or name) in a soft glow of its colour, breathing slowly, instead of a bare spinner on black.
+ * When the picture arrives the curtain lifts: the logo grows a touch and fades as the film
+ * fades up underneath. Shown once per source, not on later buffering.
+ */
+@Composable
+internal fun StartCurtain(
+    logoUrl: String?,
+    title: String,
+    accent: Color,
+    lifted: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val lift by animateFloatAsState(
+        targetValue = if (lifted) 1f else 0f,
+        animationSpec = tween(durationMillis = 750, easing = FastOutSlowInEasing),
+        label = "curtain_lift"
+    )
+    if (lift >= 0.999f) return
+    val breathe = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            breathe.animateTo(1f, tween(1_400, easing = FastOutSlowInEasing))
+            breathe.animateTo(0f, tween(1_400, easing = FastOutSlowInEasing))
+        }
+    }
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = 1f - lift }
+            .background(Color.Black)
+            .drawBehind {
+                drawRect(
+                    Brush.radialGradient(
+                        colors = listOf(accent.copy(alpha = 0.16f + 0.06f * breathe.value), Color.Transparent),
+                        center = Offset(size.width / 2f, size.height / 2f),
+                        radius = size.minDimension * 0.62f
+                    )
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.graphicsLayer {
+                val s = 1f + 0.08f * lift + 0.012f * breathe.value
+                scaleX = s
+                scaleY = s
+            }
+        ) {
+            if (!logoUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = logoUrl,
+                    contentDescription = title,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.widthIn(max = 460.dp).height(120.dp)
+                )
+            } else {
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = 40.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.height(28.dp))
+            // A thin line of light running back and forth: something is happening
+            Box(
+                modifier = Modifier
+                    .width(160.dp)
+                    .height(2.dp)
+                    .clip(RoundedCornerShape(1.dp))
+                    .background(Color.White.copy(alpha = 0.12f))
+                    .drawBehind {
+                        val w = size.width * 0.35f
+                        val x = (size.width - w) * breathe.value
+                        drawRect(
+                            Brush.horizontalGradient(
+                                listOf(Color.Transparent, accent, Color.Transparent),
+                                startX = x, endX = x + w
+                            ),
+                            topLeft = Offset(x, 0f),
+                            size = Size(w, size.height)
+                        )
+                    }
+            )
         }
     }
 }

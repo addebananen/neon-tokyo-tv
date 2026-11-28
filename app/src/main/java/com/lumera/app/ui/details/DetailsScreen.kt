@@ -157,6 +157,52 @@ fun DetailsScreen(
     trailerReturnToken: Int = 0,
     viewModel: DetailsViewModel = hiltViewModel(key = "details_${type}_${id}")
 ) {
+    // The page in the film's own colour, read from its poster
+    val posterForTint = viewModel.state.collectAsState().value.meta?.poster
+    FilmTint(posterUrl = posterForTint) {
+        DetailsScreenBody(
+            type = type,
+            id = id,
+            addonBaseUrl = addonBaseUrl,
+            resumePlaybackHint = resumePlaybackHint,
+            autoPlay = autoPlay,
+            onAutoPlayStarted = onAutoPlayStarted,
+            autoSelectSource = autoSelectSource,
+            rememberSourceSelection = rememberSourceSelection,
+            onPlayClick = onPlayClick,
+            onNavigateToDetails = onNavigateToDetails,
+            onNavigateToCastDetail = onNavigateToCastDetail,
+            onNavigateToStudioDetail = onNavigateToStudioDetail,
+            onPosterResolved = onPosterResolved,
+            onTrailerClick = onTrailerClick,
+            isTrailerLoading = isTrailerLoading,
+            trailerReturnToken = trailerReturnToken,
+            viewModel = viewModel
+        )
+    }
+}
+
+@Composable
+private fun DetailsScreenBody(
+    type: String,
+    id: String,
+    addonBaseUrl: String? = null,
+    resumePlaybackHint: String? = null,
+    /** "Fortsätt på TV:n": play as soon as the page is open, with the best source, no picking. */
+    autoPlay: Boolean = false,
+    onAutoPlayStarted: () -> Unit = {},
+    autoSelectSource: Boolean = false,
+    rememberSourceSelection: Boolean = true,
+    onPlayClick: (String, String, String, String, String, String, Stream, List<AddonSubtitle>, List<Stream>, List<MetaVideo>) -> Unit,
+    onNavigateToDetails: (type: String, id: String) -> Unit = { _, _ -> },
+    onNavigateToCastDetail: (personId: Int, personName: String) -> Unit = { _, _ -> },
+    onNavigateToStudioDetail: (entityId: Int, entityKind: String, entityName: String, sourceType: String) -> Unit = { _, _, _, _ -> },
+    onPosterResolved: (poster: String) -> Unit = {},
+    onTrailerClick: (youtubeKey: String, trailerName: String) -> Unit = { _, _ -> },
+    isTrailerLoading: Boolean = false,
+    trailerReturnToken: Int = 0,
+    viewModel: DetailsViewModel
+) {
     LaunchedEffect(type, id) { viewModel.loadDetails(type, id, addonBaseUrl) }
 
     val state by viewModel.state.collectAsState()
@@ -307,6 +353,20 @@ fun DetailsScreen(
         animationSpec = tween(durationMillis = 400),
         label = "content_reveal"
     )
+    // The artwork settles from a touch closer while the page comes in, like a camera finding focus
+    val backdropScale by animateFloatAsState(
+        targetValue = if (contentReady) 1f else 1.06f,
+        animationSpec = tween(durationMillis = 1_600, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        label = "backdrop_settle"
+    )
+    // The title, facts and story come in one after another, once per page
+    val heroPlayed = remember(type, id) { mutableStateOf(false) }
+    LaunchedEffect(contentReady) {
+        if (contentReady && !heroPlayed.value) {
+            delay(1_000L)
+            heroPlayed.value = true
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(bg)) {
         // Loading sweep — solid bg with subtle light sweep while data loads
@@ -325,7 +385,10 @@ fun DetailsScreen(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 // The artwork in its own colours on the right, where nothing is written over it
-                modifier = Modifier.fillMaxSize().alpha(if (backdrop?.wash == true) 0.5f else 0.84f)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { scaleX = backdropScale; scaleY = backdropScale }
+                    .alpha(if (backdrop?.wash == true) 0.5f else 0.84f)
             )
 
             Box(
@@ -381,6 +444,7 @@ fun DetailsScreen(
             ) {
                 val titleStyle = NeonType.headline(36.sp, glow = MaterialTheme.colorScheme.primary).themed()
 
+                Box(modifier = Modifier.entranceStep(0, heroPlayed)) {
                 if (!currentMovie.logo.isNullOrEmpty()) {
                     TitleLogo(
                         url = currentMovie.logo.orEmpty(),
@@ -409,6 +473,7 @@ fun DetailsScreen(
                         softWrap = true
                     )
                 }
+                }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
@@ -420,11 +485,19 @@ fun DetailsScreen(
 
                 val ageRating = enrichment?.ageRating
                 val runtimeMin = enrichment?.runtimeMinutes
-                    ?: currentMovie.runtime?.filter { it.isDigit() }?.toIntOrNull()
+                    ?: com.lumera.app.domain.SmartHome.runtimeMinutes(currentMovie.runtime)
+                // "Ends 22:47": when the film is over if it starts now; ticks with the clock
+                val minuteTick by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
+                    while (true) {
+                        delay(60_000L - System.currentTimeMillis() % 60_000L)
+                        value = System.currentTimeMillis()
+                    }
+                }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.entranceStep(1, heroPlayed)
                 ) {
                     Text(
                         text = typeLabel,
@@ -470,6 +543,17 @@ fun DetailsScreen(
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                             color = textColor.copy(alpha = 0.95f)
                         )
+                        if (currentMovie.type == "movie" && it in 20..400) {
+                            Text(
+                                text = "Ends " + remember(minuteTick, it) { com.lumera.app.ui.player.base.clockIn(detailsContext, it * 60_000L) },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = accentColor,
+                                modifier = Modifier
+                                    .padding(start = 2.dp)
+                                    .background(accentColor.copy(alpha = 0.14f), RoundedCornerShape(50))
+                                    .padding(horizontal = 9.dp, vertical = 2.dp)
+                            )
+                        }
                     }
 
                     currentMovie.imdbRating?.takeIf { it.isNotBlank() }?.let { rating ->
@@ -494,7 +578,7 @@ fun DetailsScreen(
                     color = textColor,
                     maxLines = 4,
                     // About seventy letters a line, which reads easily from the sofa
-                    modifier = Modifier.widthIn(max = 560.dp)
+                    modifier = Modifier.widthIn(max = 560.dp).entranceStep(2, heroPlayed)
                 )
                 Spacer(modifier = Modifier.height(32.dp))
 

@@ -427,6 +427,16 @@ fun BasePlayerScaffold(
     val isPlaybackIntended = uiState.playWhenReady
     val showLoadingOverlay = uiState.errorMessage.isNullOrBlank() &&
         (uiState.isBuffering || !uiState.hasRenderedFirstFrame)
+    // The opening curtain lifts on the first picture of a source, or when something goes wrong
+    var curtainLifted by remember(playbackController) { mutableStateOf(false) }
+    LaunchedEffect(uiState.hasRenderedFirstFrame, uiState.errorMessage) {
+        if (uiState.hasRenderedFirstFrame) {
+            delay(140L)
+            curtainLifted = true
+        } else if (!uiState.errorMessage.isNullOrBlank()) {
+            curtainLifted = true
+        }
+    }
     val canShowPauseOverlay = !isPlaybackIntended &&
         !uiState.isBuffering &&
         uiState.isReady &&
@@ -768,8 +778,17 @@ fun BasePlayerScaffold(
             }
         }
 
+        if (!isTrailer) {
+            StartCurtain(
+                logoUrl = pauseInfo?.logoUrl,
+                title = pauseInfo?.title ?: title,
+                accent = accent,
+                lifted = curtainLifted
+            )
+        }
+
         AnimatedVisibility(
-            visible = showLoadingOverlay,
+            visible = showLoadingOverlay && (curtainLifted || isTrailer || torrentProgress != null),
             enter = fadeIn(animationSpec = tween(150)),
             exit = fadeOut(animationSpec = tween(120))
         ) {

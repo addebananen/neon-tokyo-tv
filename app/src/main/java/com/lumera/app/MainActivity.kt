@@ -1810,6 +1810,8 @@ class MainActivity : ComponentActivity() {
                         if (view == "grid" || view == "details") {
                             com.lumera.app.ui.navigation.ProfileBadge(currentProfile)
                         }
+                        // A picked poster flies into its page, above everything for half a second
+                        com.lumera.app.ui.components.PosterFlightLayer()
                         if (view == "player") {
                             if (selectedVideoUrl.isBlank() && torrentProgress == null) {
                                 LaunchedEffect(Unit) { activeView = "details" }
