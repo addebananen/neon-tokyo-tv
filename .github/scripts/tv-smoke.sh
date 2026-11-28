@@ -1989,6 +1989,32 @@ else
   fail "YouTube: music tab stayed empty"
   shot youtube-music-empty
 fi
+# Two short films of it in use, for people to look at: browsing into a video, and the music player
+yt_film() { # <name> <seconds> then the steps run while it records
+  local name=$1 secs=$2; shift 2
+  adb shell screenrecord --time-limit "$secs" --size 1280x720 --bit-rate 8000000 "/sdcard/$name.mp4" > /dev/null 2>&1 &
+  local rec=$!
+  "$@"
+  wait "$rec" 2>/dev/null || true
+  adb pull "/sdcard/$name.mp4" "$OUT/$name.mp4" > /dev/null 2>&1 || true
+}
+yt_video_tour() {
+  sleep 3
+  key KEYCODE_DPAD_RIGHT; sleep 1.2; key KEYCODE_DPAD_RIGHT; sleep 1.2; key KEYCODE_DPAD_DOWN; sleep 1.5
+  key KEYCODE_DPAD_UP; sleep 1.2; key KEYCODE_DPAD_CENTER; sleep 14
+  key KEYCODE_DPAD_RIGHT; sleep 2; key KEYCODE_DPAD_UP; sleep 5
+  key KEYCODE_DPAD_DOWN; sleep 5; key KEYCODE_BACK; sleep 1; key KEYCODE_BACK; sleep 3
+}
+yt_music_tour() {
+  sleep 4
+  key KEYCODE_DPAD_RIGHT; sleep 1.2; key KEYCODE_DPAD_CENTER; sleep 14
+  key KEYCODE_DPAD_RIGHT; sleep 1.2; key KEYCODE_DPAD_RIGHT; sleep 1.2; key KEYCODE_DPAD_RIGHT; sleep 3
+  key KEYCODE_BACK; sleep 3
+}
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1
+yt_film youtube-video 50 yt_video_tour
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music > /dev/null 2>&1
+yt_film youtube-music 36 yt_music_tour
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez signin true > /dev/null 2>&1
 sleep 12
 shot youtube-sign-in
