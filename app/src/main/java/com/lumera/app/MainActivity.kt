@@ -1540,6 +1540,7 @@ class MainActivity : ComponentActivity() {
                             GridViewScreen(
                                 title = gridViewTitle,
                                 items = gridViewItems,
+                                sortKey = gridViewConfigId.ifEmpty { "grid" },
                                 lastFocusedIndex = gridRestoreState.focusedIndex,
                                 onFocusChange = { gridRestoreState.focusedIndex = it },
                                 onMovieClick = { movie ->

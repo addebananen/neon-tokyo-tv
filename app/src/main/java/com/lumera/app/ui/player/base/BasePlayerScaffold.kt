@@ -221,24 +221,6 @@ fun BasePlayerScaffold(
         if (uiState.hasRenderedFirstFrame && !isTrailer) playbackController.seekThumbnailer() else null
     }
 
-    fun notify(text: String) {
-        noticeText = text
-        noticeSignal++
-    }
-    LaunchedEffect(notice) {
-        if (!notice.isNullOrBlank()) notify(notice)
-    }
-    LaunchedEffect(noticeSignal) {
-        if (noticeText == null) return@LaunchedEffect
-        delay(4_200L)
-        noticeText = null
-    }
-    LaunchedEffect(barSeekSignal) {
-        if (barSeekPreviewMs == null) return@LaunchedEffect
-        delay(1_400L)
-        barSeekPreviewMs = null
-    }
-
     val containerFocusRequester = remember { FocusRequester() }
     val playPauseFocusRequester = remember { FocusRequester() }
     val seekBarFocusRequester = remember { FocusRequester() }
@@ -266,6 +248,24 @@ fun BasePlayerScaffold(
     var hideControlsSignal by remember { mutableIntStateOf(0) }
     var hideSeekOverlaySignal by remember { mutableIntStateOf(0) }
     var interactionSignal by remember { mutableIntStateOf(0) }
+
+    fun notify(text: String) {
+        noticeText = text
+        noticeSignal++
+    }
+    LaunchedEffect(notice) {
+        if (!notice.isNullOrBlank()) notify(notice)
+    }
+    LaunchedEffect(noticeSignal) {
+        if (noticeText == null) return@LaunchedEffect
+        delay(4_200L)
+        noticeText = null
+    }
+    LaunchedEffect(barSeekSignal) {
+        if (barSeekPreviewMs == null) return@LaunchedEffect
+        delay(1_400L)
+        barSeekPreviewMs = null
+    }
 
     var consumeNextBackHandler by remember { mutableStateOf(false) }
 

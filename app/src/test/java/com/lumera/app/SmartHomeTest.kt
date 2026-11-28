@@ -103,4 +103,25 @@ class SmartHomeTest {
         val merged = SmartHome.interleave(listOf(listOf("s1", "s2"), listOf("f1", "s1", "f2"))) { it }
         assertEquals(listOf("s1", "f1", "s2", "f2"), merged)
     }
+
+    @Test
+    fun theEveningPicksTheMood() {
+        assertEquals("suspense", SmartHome.moodFor(now).key) // Friday 19:30
+        assertEquals("cozy", SmartHome.moodFor(ZonedDateTime.of(2026, 11, 8, 20, 0, 0, 0, stockholm)).key) // Sunday
+        assertEquals("short", SmartHome.moodFor(ZonedDateTime.of(2026, 11, 10, 22, 15, 0, 0, stockholm)).key) // Tuesday late
+        assertEquals("laugh", SmartHome.moodFor(ZonedDateTime.of(2026, 11, 10, 14, 0, 0, 0, stockholm)).key)
+        val fresh = SmartHome.moodFor(ZonedDateTime.of(2026, 11, 10, 18, 0, 0, 0, stockholm))
+        assertEquals("new", fresh.key)
+        assertEquals(2025, fresh.minYear)
+    }
+
+    @Test
+    fun runtimesReadEveryWay() {
+        assertEquals(118, SmartHome.runtimeMinutes("118 min"))
+        assertEquals(118, SmartHome.runtimeMinutes("1h 58m"))
+        assertEquals(120, SmartHome.runtimeMinutes("2h"))
+        assertEquals(95, SmartHome.runtimeMinutes("95"))
+        assertNull(SmartHome.runtimeMinutes(null))
+        assertEquals("1 h 32 min", SmartHome.runtimeBadge(92))
+    }
 }

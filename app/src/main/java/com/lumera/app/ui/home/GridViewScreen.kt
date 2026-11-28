@@ -25,6 +25,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import com.lumera.app.ui.components.BrowseDecade
+import com.lumera.app.ui.components.BrowseMinRatings
+import com.lumera.app.ui.components.BrowsePill
+import com.lumera.app.ui.components.BrowsePrefs
+import com.lumera.app.ui.components.BrowseSort
+import com.lumera.app.ui.components.filteredFor
+import com.lumera.app.ui.components.minRatingLabel
+import com.lumera.app.ui.components.sortedFor
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -57,6 +65,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -96,6 +106,8 @@ private class GridFocusPivotSpec(
 fun GridViewScreen(
     title: String,
     items: List<MetaItem>,
+    /** Remembers the chosen order per kind of list ("movie", "series"). */
+    sortKey: String = "grid",
     lastFocusedIndex: Int?,
     onFocusChange: (Int) -> Unit,
     onMovieClick: (MetaItem) -> Unit,
@@ -109,7 +121,31 @@ fun GridViewScreen(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
+
+    // ── Sort and filter: per profile, applied to what's loaded; more pages keep coming in
+    var sort by remember { mutableStateOf(BrowsePrefs.sort(context, sortKey)) }
+    var decade by remember { mutableStateOf(BrowseDecade.ANY) }
+    var minRating by remember { mutableStateOf(0f) }
+    var hideWatched by remember { mutableStateOf(BrowsePrefs.hideWatched(context)) }
+    val catalogItems = items
+    val shown = remember(catalogItems, sort, decade, minRating, hideWatched, watchedIds) {
+        catalogItems
+            .filteredFor(decade = decade, minRating = minRating, hideIds = if (hideWatched) watchedIds else emptySet())
+            .sortedFor(sort)
+    }
+    // Stable keys so a new order glides the posters to their new places instead of popping
+    val shownKeys = remember(shown) {
+        val seen = HashMap<String, Int>()
+        shown.map { item ->
+            val n = seen.merge(item.id, 1, Int::plus) ?: 1
+            if (n == 1) item.id else "${item.id}#$n"
+        }
+    }
+    val narrowed = decade != BrowseDecade.ANY || minRating > 0f || hideWatched
     
+    @Suppress("NAME_SHADOWING")
+    val items = shown
+
     val startPadding = 50.dp
     
     // Header height for pivot calculation
@@ -188,6 +224,26 @@ fun GridViewScreen(
         mutableIntStateOf((lastFocusedIndex ?: 0).coerceIn(0, (items.lastIndex).coerceAtLeast(0)))
     }
     
+    // A new order or filter starts at the top so you see what changed
+    var filterGeneration by remember { mutableIntStateOf(0) }
+    LaunchedEffect(filterGeneration) {
+        if (filterGeneration > 0) {
+            lastFocusedPosterIndex = 0
+            pendingDirectionalTargetIndex = null
+            gridState.animateScrollToItem(0)
+        }
+    }
+    val pillsDown: (androidx.compose.ui.input.key.KeyEvent) -> Boolean = { event ->
+        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+            if (items.isNotEmpty()) {
+                val target = lastFocusedPosterIndex.coerceIn(0, items.lastIndex)
+                val requester = cardRequesters[target]
+                if (requester != null) requester.requestFocus() else pendingDirectionalTargetIndex = target
+            }
+            true
+        } else event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp
+    }
+
     // Prefetch image URLs list
     val imageUrls = remember(items) { items.map { it.poster } }
     
@@ -249,7 +305,7 @@ fun GridViewScreen(
             ) {
                 itemsIndexed(
                     items = items,
-                    key = { index, item -> "${item.id}_$index" }
+                    key = { index, _ -> shownKeys.getOrElse(index) { "i$index" } }
                 ) { index, item ->
                     
                     val shouldRequestFocus = if (lastFocusedIndex != null) {
@@ -275,6 +331,15 @@ fun GridViewScreen(
                         isWatched = item.id in watchedIds,
                         badge = item.badge,
                         modifier = Modifier
+                            .animateItem(
+                                fadeInSpec = androidx.compose.animation.core.tween(260),
+                                placementSpec = androidx.compose.animation.core.spring(
+                                    dampingRatio = 0.82f,
+                                    stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+                                    visibilityThreshold = IntOffset.VisibilityThreshold
+                                ),
+                                fadeOutSpec = androidx.compose.animation.core.tween(160)
+                            )
                             .aspectRatio(2f / 3f)
                             .onPreviewKeyEvent { keyEvent ->
                                 if (dpadRepeatGate.shouldConsume(keyEvent)) return@onPreviewKeyEvent true
@@ -353,6 +418,22 @@ fun GridViewScreen(
             }
         }
         
+        if (items.isEmpty() && catalogItems.isNotEmpty()) {
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                NeonText("NOTHING MATCHES", style = NeonType.eyebrow(13.sp).themed())
+                Spacer(Modifier.height(8.dp))
+                androidx.tv.material3.Text(
+                    text = "Loosen a filter above to see more.",
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 16.sp
+                )
+            }
+            LaunchedEffect(Unit) { backIconRequester.requestFocus() }
+        }
+
         // ══════════════════════════════════════════════════════════════
         // FIXED HEADER - Overlays grid with gradient fade
         // ══════════════════════════════════════════════════════════════
@@ -447,6 +528,56 @@ fun GridViewScreen(
                     text = title,
                     style = NeonType.headline(28.sp, glow = MaterialTheme.colorScheme.primary).themed()
                 )
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                if (narrowed || sort != BrowseSort.POPULAR) {
+                    androidx.tv.material3.Text(
+                        text = if (items.size == 1) "1 title" else "${items.size} titles",
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(end = 14.dp)
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.onPreviewKeyEvent(pillsDown)
+                ) {
+                    BrowsePill(
+                        label = sort.label,
+                        leading = "⇅",
+                        active = sort != BrowseSort.POPULAR,
+                        onClick = {
+                            sort = sort.next()
+                            BrowsePrefs.setSort(context, sortKey, sort)
+                            filterGeneration++
+                        }
+                    )
+                    BrowsePill(
+                        label = decade.label,
+                        active = decade != BrowseDecade.ANY,
+                        onClick = { decade = decade.next(); filterGeneration++ }
+                    )
+                    BrowsePill(
+                        label = minRatingLabel(minRating),
+                        active = minRating > 0f,
+                        onClick = {
+                            val i = BrowseMinRatings.indexOf(minRating)
+                            minRating = BrowseMinRatings[(i + 1) % BrowseMinRatings.size]
+                            filterGeneration++
+                        }
+                    )
+                    BrowsePill(
+                        label = if (hideWatched) "Watched hidden" else "Hide watched",
+                        active = hideWatched,
+                        onClick = {
+                            hideWatched = !hideWatched
+                            BrowsePrefs.setHideWatched(context, hideWatched)
+                            filterGeneration++
+                        }
+                    )
+                }
             }
         }
     }

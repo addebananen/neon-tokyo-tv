@@ -96,9 +96,10 @@ class SmartHomeRepository @Inject constructor(
             val newEpisodes = async { runCatching { newEpisodesRow(profileId, history, watchedIds) }.getOrNull() }
             val topSweden = async { runCatching { topSwedenRow() }.getOrNull() }
             val genres = async { runCatching { genreRows(history, seenTitles) }.getOrDefault(emptyList()) }
+            val mood = async { runCatching { moodRow(seenTitles) }.getOrNull() }
 
             SmartRows(
-                top = listOfNotNull(newEpisodes.await(), topSweden.await()),
+                top = listOfNotNull(newEpisodes.await(), mood.await(), topSweden.await()),
                 genres = genres.await()
             ).also {
                 val stamp = history.maxOfOrNull { h -> h.lastWatched } ?: 0L
@@ -207,6 +208,44 @@ class SmartHomeRepository @Inject constructor(
             .filter { it.id != null && it.name != null && it.type != null && it.poster != null }
         if (metas.isNotEmpty()) catalogCache[url] = Timed(System.currentTimeMillis(), metas)
         return metas
+    }
+
+    // ── Tonight's mood ──────────────────────────────────────────────────────────
+
+    /**
+     * A row for the kind of evening it is (see [SmartHome.moodFor]): films from the mood's
+     * genres, best first, one genre after another, nothing the profile has seen, and for a
+     * short night only films whose length is known to fit.
+     */
+    private suspend fun moodRow(seenTitles: Set<String>): CategoryRow? = coroutineScope {
+        val mood = SmartHome.moodFor(java.time.ZonedDateTime.now())
+        val lists = mood.genres.map { g ->
+            async { catalog(CatalogUrls.catalog(NeonTokyoStarterPack.CINEMETA_URL, "movie", "top", CatalogUrls.genreExtra(g))) }
+        }.awaitAll()
+        val unseen = SmartHome.interleave(lists) { it.id }.filter { it.id !in seenTitles }
+        var title = mood.title
+        var picked = unseen
+            .filter { item ->
+                val minutes = SmartHome.runtimeMinutes(item.runtime)
+                (mood.maxMinutes == null || (minutes != null && minutes in 40..mood.maxMinutes)) &&
+                    (mood.minYear == null || (item.releaseInfo?.take(4)?.toIntOrNull() ?: 0) >= mood.minYear)
+            }
+            .take(GENRE_ROW_SIZE)
+        // The catalog may not tell film lengths or years: the same genres still make the row
+        if (picked.size < 6 && (mood.maxMinutes != null || mood.minYear != null)) {
+            picked = unseen.take(GENRE_ROW_SIZE)
+            title = "Something light tonight"
+        }
+        if (picked.size < 6) return@coroutineScope null
+        CategoryRow(
+            id = SmartHome.MOOD_ID,
+            title = title,
+            order = Int.MIN_VALUE + 1,
+            items = picked.map { item ->
+                val badge = if (mood.maxMinutes != null) SmartHome.runtimeMinutes(item.runtime)?.let(SmartHome::runtimeBadge) else null
+                item.copy(addonBaseUrl = NeonTokyoStarterPack.CINEMETA_URL, badge = badge)
+            }
+        )
     }
 
     // ── Most-watched genres ─────────────────────────────────────────────────────

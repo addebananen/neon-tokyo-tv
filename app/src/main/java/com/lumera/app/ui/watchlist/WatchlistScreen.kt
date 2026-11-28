@@ -46,8 +46,12 @@ fun WatchlistScreen(
     watchedIds: Set<String> = emptySet(),
     viewModel: WatchlistViewModel = hiltViewModel()
 ) {
-    val movies by viewModel.movieItems.collectAsState()
-    val series by viewModel.seriesItems.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val savedMovies by viewModel.movieItems.collectAsState()
+    val savedSeries by viewModel.seriesItems.collectAsState()
+    var order by remember { mutableStateOf(WatchlistOrder.fromSaved(context)) }
+    val movies = remember(savedMovies, order, watchedIds) { order.apply(savedMovies, watchedIds) }
+    val series = remember(savedSeries, order, watchedIds) { order.apply(savedSeries, watchedIds) }
 
     androidx.activity.compose.BackHandler { drawerRequester.requestFocus() }
 
@@ -120,12 +124,29 @@ fun WatchlistScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 // Takes the place of the old top gap, so both rows still fit on the screen
-                NeonText(
-                    text = watchlistCount(movies.size, series.size),
-                    style = NeonType.eyebrow(13.sp).themed(),
-                    maxLines = 1,
-                    modifier = Modifier.padding(start = startPadding)
-                )
+                androidx.compose.foundation.layout.Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(start = startPadding, end = 50.dp)
+                ) {
+                    NeonText(
+                        text = watchlistCount(movies.size, series.size),
+                        style = NeonType.eyebrow(13.sp).themed(),
+                        maxLines = 1
+                    )
+                    Spacer(Modifier.weight(1f))
+                    com.lumera.app.ui.components.BrowsePill(
+                        label = order.label,
+                        leading = "⇅",
+                        active = order != WatchlistOrder.RECENT,
+                        onClick = {
+                            order = order.next()
+                            order.save(context)
+                            // Back to the start of each row so the new first title is in view
+                            viewModel.movieRowState.requestScrollToItem(0)
+                            viewModel.seriesRowState.requestScrollToItem(0)
+                        }
+                    )
+                }
 
                 if (movies.isNotEmpty()) {
                     InfiniteLoopRow(
@@ -188,3 +209,30 @@ internal fun watchlistCount(movies: Int, series: Int): String = buildList {
     if (movies > 0) add(if (movies == 1) "1 MOVIE" else "$movies MOVIES")
     if (series > 0) add("$series SERIES")
 }.joinToString("  ·  ")
+
+/** How the watchlist is ordered; remembered per profile. */
+internal enum class WatchlistOrder(val label: String) {
+    RECENT("Recently added"),
+    UNWATCHED("Unwatched first"),
+    AZ("A–Z"),
+    OLDEST("Oldest saved");
+
+    fun next(): WatchlistOrder = entries[(ordinal + 1) % entries.size]
+
+    /** [saved] arrives newest first from the database. */
+    fun apply(saved: List<MetaItem>, watched: Set<String>): List<MetaItem> = when (this) {
+        RECENT -> saved
+        UNWATCHED -> saved.sortedBy { it.id in watched }
+        AZ -> saved.sortedBy { it.name.removePrefix("The ").lowercase() }
+        OLDEST -> saved.asReversed()
+    }
+
+    fun save(context: android.content.Context) =
+        com.lumera.app.ui.components.BrowsePrefs.setChoice(context, "watchlist_order", name)
+
+    companion object {
+        fun fromSaved(context: android.content.Context): WatchlistOrder =
+            com.lumera.app.ui.components.BrowsePrefs.choice(context, "watchlist_order")
+                ?.let { saved -> entries.firstOrNull { it.name == saved } } ?: RECENT
+    }
+}

@@ -71,6 +71,7 @@ import com.lumera.app.data.model.ProfileEntity
 import com.lumera.app.ui.components.LumeraBackground
 import com.lumera.app.ui.components.LumeraCard
 import com.lumera.app.ui.details.FilterDropdown
+import com.lumera.app.ui.components.filteredFor
 import com.lumera.app.ui.home.DpadRepeatGate
 import com.lumera.app.ui.home.ViewMoreCard
 import com.lumera.app.ui.utils.ImagePrefetcher
@@ -273,7 +274,31 @@ fun SearchScreen(
                                 modifier = Modifier.fillMaxWidth().then(filterRightInterceptor),
                                 onSelect = { viewModel.selectGenre(it) }
                             )
+                            Spacer(modifier = Modifier.height(filterGap))
                         }
+
+                        // Decade and lowest rating: narrow what the catalog gave
+                        FilterDropdown(
+                            currentValue = state.decade.label,
+                            options = com.lumera.app.ui.components.BrowseDecade.entries.map { it.label },
+                            modifier = Modifier.fillMaxWidth().then(filterRightInterceptor),
+                            onSelect = { label ->
+                                com.lumera.app.ui.components.BrowseDecade.entries
+                                    .firstOrNull { it.label == label }
+                                    ?.let { viewModel.selectDecade(it) }
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(filterGap))
+                        FilterDropdown(
+                            currentValue = com.lumera.app.ui.components.minRatingLabel(state.minRating),
+                            options = com.lumera.app.ui.components.BrowseMinRatings.map { com.lumera.app.ui.components.minRatingLabel(it) },
+                            modifier = Modifier.fillMaxWidth().then(filterRightInterceptor),
+                            onSelect = { label ->
+                                com.lumera.app.ui.components.BrowseMinRatings
+                                    .firstOrNull { com.lumera.app.ui.components.minRatingLabel(it) == label }
+                                    ?.let { viewModel.selectMinRating(it) }
+                            }
+                        )
                     }
                 }
             }
@@ -299,6 +324,15 @@ fun SearchScreen(
                     }
                 } else if (state.query.length < 3) {
                     // DISCOVER MODE
+                    val discoverShown = remember(state.discoverItems, state.decade, state.minRating) {
+                        state.discoverItems.filteredFor(decade = state.decade, minRating = state.minRating)
+                    }
+                    // A tight filter may leave few on the first pages: keep fetching a little
+                    LaunchedEffect(discoverShown.size, state.discoverItems.size, state.hasMoreDiscover) {
+                        if (discoverShown.size < 18 && state.discoverItems.isNotEmpty() && state.hasMoreDiscover &&
+                            (state.decade != com.lumera.app.ui.components.BrowseDecade.ANY || state.minRating > 0f)
+                        ) viewModel.loadMoreDiscover()
+                    }
                     if (state.discoverCatalogs.isEmpty()) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text("Search for movies, series, and more", color = Color.White.copy(0.3f))
@@ -311,9 +345,16 @@ fun SearchScreen(
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text("No content available", color = Color.White.copy(0.3f))
                         }
+                    } else if (discoverShown.isEmpty()) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                if (state.hasMoreDiscover) "Looking further for matches…" else "Nothing here matches the year and rating filters",
+                                color = Color.White.copy(0.45f)
+                            )
+                        }
                     } else {
                         DiscoverGrid(
-                            items = state.discoverItems,
+                            items = discoverShown,
                             onItemClick = { item ->
                                 onFocusedIdChange(item.id)
                                 onDiscoverClick(item)
