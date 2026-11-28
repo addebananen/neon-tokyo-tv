@@ -372,7 +372,7 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
                             }
                             YtCard(
                                 v,
-                                onClick = { open(v, r.copy(items = r.items.drop(i + 1)), music) },
+                                onClick = { open(v, r, music) },
                                 onFocused = { model.focused.value = v },
                                 square = music,
                                 modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
