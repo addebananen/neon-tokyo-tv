@@ -96,11 +96,13 @@ class SmartHomeRepository @Inject constructor(
             val newEpisodes = async { runCatching { newEpisodesRow(profileId, history, watchedIds) }.getOrNull() }
             val topSweden = async { runCatching { topSwedenRow() }.getOrNull() }
             val genres = async { runCatching { genreRows(history, seenTitles) }.getOrDefault(emptyList()) }
-            val mood = async { runCatching { moodRow(seenTitles) }.getOrNull() }
+            // A brand-new profile starts with its own rows; the mood row joins once it has watched a little
+            val mood = async { if (seenTitles.size < 2) null else runCatching { moodRow(seenTitles) }.getOrNull() }
 
             SmartRows(
-                top = listOfNotNull(newEpisodes.await(), mood.await(), topSweden.await()),
-                genres = genres.await()
+                top = listOfNotNull(newEpisodes.await(), topSweden.await()),
+                // Tonight's mood sits among the page's own rows, first of the suggestion rows
+                genres = listOfNotNull(mood.await()) + genres.await()
             ).also {
                 val stamp = history.maxOfOrNull { h -> h.lastWatched } ?: 0L
                 rowsCache[profileId] = stamp to Timed(System.currentTimeMillis(), it)
@@ -240,7 +242,7 @@ class SmartHomeRepository @Inject constructor(
         CategoryRow(
             id = SmartHome.MOOD_ID,
             title = title,
-            order = Int.MIN_VALUE + 1,
+            order = Int.MIN_VALUE + 2,
             items = picked.map { item ->
                 val badge = if (mood.maxMinutes != null) SmartHome.runtimeMinutes(item.runtime)?.let(SmartHome::runtimeBadge) else null
                 item.copy(addonBaseUrl = NeonTokyoStarterPack.CINEMETA_URL, badge = badge)
