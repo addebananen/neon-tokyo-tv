@@ -1,0 +1,32 @@
+R_DEF: Internal format may change without notice
+local
+color dialog_bg_color
+color dialog_bg_color_old
+color dialog_text_color
+color youtube_background
+color youtube_background_high_contrast
+color youtube_background_new
+color youtube_background_old
+dimen dialog_text_size
+drawable dialog_item_background
+drawable list_selector_disabled_dark
+drawable list_selector_disabled_light
+drawable list_selector_pressed_light
+drawable progress_large_holo
+drawable spinner_76_inner_holo
+drawable spinner_76_outer_holo
+id content
+id root
+id title
+layout dialog_check_item_multi
+layout dialog_check_item_single
+layout dialog_custom_title
+layout dialog_edit_text
+layout generic_selection_dialog
+string log_stored_in_path
+string log_to_file_started
+string no_btn
+string yes_btn
+style AppDialog
+style AppDialogBase
+style AppDialogButtonStyle
