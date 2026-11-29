@@ -1,0 +1,424 @@
+package com.lumera.app.youtube
+
+import android.content.Context
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.eclipse.paho.client.mqttv3.IMqttActionListener
+import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken
+import org.eclipse.paho.client.mqttv3.IMqttToken
+import org.eclipse.paho.client.mqttv3.MqttAsyncClient
+import org.eclipse.paho.client.mqttv3.MqttCallbackExtended
+import org.eclipse.paho.client.mqttv3.MqttConnectOptions
+import org.eclipse.paho.client.mqttv3.MqttMessage
+import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * Party mode over the internet. The TV shows a short room code; friends open Neon Tokyo's party
+ * page on their phones (any network, 4G too), type the code once, and can search, add songs, paste
+ * Spotify or YouTube links and dig through the host's liked songs and playlists. Many at once.
+ *
+ * Phones and TV meet on two free public MQTT brokers at the same time, so one going down does not
+ * end the party; both sides reconnect on their own and the room stays the same for 12 hours.
+ * Everything sent is encrypted with a key made from the room code (AES-GCM), and the topic name is
+ * a hash of it, so the brokers only ever see noise.
+ */
+object YtParty {
+    private const val TAG = "YtParty"
+    private const val PAGE = "https://addebananen.github.io/neon-tokyo-tv/party/"
+    private val BROKERS = listOf("ssl://broker.emqx.io:8883", "ssl://broker.hivemq.com:8883")
+    private const val ROOM_HOURS = 12L
+    private const val ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+    data class Info(
+        val code: String,
+        val url: String,
+        val guests: List<String>,
+        val online: Boolean,
+        val lastEvent: String? = null
+    ) {
+        /** KX742M as KX7-42M, easier to read out loud. */
+        val pretty: String get() = code.take(3) + "-" + code.drop(3)
+        val shortUrl: String get() = PAGE.removePrefix("https://").trimEnd('/')
+    }
+
+    private val _info = MutableStateFlow<Info?>(null)
+    val info: StateFlow<Info?> = _info.asStateFlow()
+
+    private var scope: CoroutineScope? = null
+    private var clients = emptyList<MqttAsyncClient>()
+    private var crypto: PartyCrypto? = null
+    private var base = ""
+    private var app: Context? = null
+
+    private class Guest(var name: String, var seen: Long, val adds: ArrayDeque<Long> = ArrayDeque())
+    private val guests = LinkedHashMap<String, Guest>()
+    private val seenMessages = object : LinkedHashMap<String, Boolean>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?) = size > 400
+    }
+    private val lists = HashMap<String, YtVideo>()
+
+    private val http by lazy {
+        OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).followRedirects(true).build()
+    }
+
+    fun start(context: Context): Info? {
+        _info.value?.let { return it }
+        val ctx = context.applicationContext
+        app = ctx
+        val code = roomCode(ctx)
+        val c = PartyCrypto(code)
+        crypto = c
+        base = "neontokyo/party/" + c.topic
+        val info = Info(code, "$PAGE#$code", emptyList(), online = false)
+        _info.value = info
+        val s = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        scope = s
+        clients = BROKERS.mapIndexed { i, uri -> connect(uri, "neontv-" + code.lowercase() + "-" + i + "-" + System.currentTimeMillis() % 100000) }
+        s.launch { YtPlayback.state.collectLatest { delay(300); publishState() } }
+        s.launch { while (isActive) { delay(15_000); pruneGuests(); publishState() } }
+        s.launch { publishLibrary() }
+        Log.i("NeonYouTube", "party room ${info.pretty}")
+        return info
+    }
+
+    fun stop() {
+        val c = clients
+        clients = emptyList()
+        // Clears the room on the brokers so phones see it has ended
+        c.forEach { client ->
+            runCatching {
+                if (client.isConnected) {
+                    publishRaw(client, "$base/state", encrypt(JSONObject().put("v", 1).put("ended", true)), retained = true)
+                    publishRaw(client, "$base/lib", ByteArray(0), retained = true)
+                }
+            }
+        }
+        scope?.launch(Dispatchers.IO) { c.forEach { runCatching { it.disconnect(2_000).waitForCompletion(2_500) }; runCatching { it.close() } } }
+            ?: c.forEach { runCatching { it.disconnectForcibly(500) } }
+        val s = scope
+        scope = null
+        s?.launch { delay(4_000); s.coroutineContext[Job]?.cancel() }
+        app?.getSharedPreferences("neon_party", Context.MODE_PRIVATE)?.edit()?.clear()?.apply()
+        guests.clear()
+        lists.clear()
+        _info.value = null
+    }
+
+    /** The same room for 12 hours, even if the app restarts in between; a new one after. */
+    private fun roomCode(ctx: Context): String {
+        val prefs = ctx.getSharedPreferences("neon_party", Context.MODE_PRIVATE)
+        val old = prefs.getString("code", null)
+        val made = prefs.getLong("made", 0)
+        if (old != null && System.currentTimeMillis() - made < TimeUnit.HOURS.toMillis(ROOM_HOURS)) return old
+        val rnd = SecureRandom()
+        val code = (1..6).map { ALPHABET[rnd.nextInt(ALPHABET.length)] }.joinToString("")
+        prefs.edit().putString("code", code).putLong("made", System.currentTimeMillis()).apply()
+        return code
+    }
+
+    // ---- Broker connections ----
+
+    private fun connect(uri: String, id: String): MqttAsyncClient {
+        val client = MqttAsyncClient(uri, id, MemoryPersistence())
+        val opts = MqttConnectOptions().apply {
+            isAutomaticReconnect = true
+            isCleanSession = true
+            keepAliveInterval = 30
+            connectionTimeout = 15
+            maxInflight = 50
+            setWill("$base/tv", ByteArray(0), 1, true)
+        }
+        client.setCallback(object : MqttCallbackExtended {
+            override fun connectComplete(reconnect: Boolean, serverURI: String?) {
+                Log.i(TAG, "connected $serverURI reconnect=$reconnect")
+                runCatching { client.subscribe("$base/in", 1) }
+                runCatching { publishRaw(client, "$base/tv", "1".toByteArray(), retained = true) }
+                scope?.launch { updateOnline(); publishState(); if (reconnect) publishLibrary() }
+            }
+            override fun connectionLost(cause: Throwable?) {
+                Log.w(TAG, "lost $uri", cause)
+                scope?.launch { updateOnline() }
+            }
+            override fun messageArrived(topic: String?, message: MqttMessage?) {
+                val bytes = message?.payload ?: return
+                val json = runCatching { crypto?.decrypt(bytes)?.let { JSONObject(it) } }.getOrNull() ?: return
+                scope?.launch { handle(json) }
+            }
+            override fun deliveryComplete(token: IMqttDeliveryToken?) = Unit
+        })
+        val listener = object : IMqttActionListener {
+            override fun onSuccess(asyncActionToken: IMqttToken?) = Unit
+            override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) {
+                Log.w(TAG, "connect failed $uri", exception)
+                // The first connect is not covered by automatic reconnect: try again a bit later
+                val self = this
+                scope?.launch { delay(5_000); if (clients.contains(client) && !client.isConnected) runCatching { client.connect(opts, null, self) } }
+            }
+        }
+        try {
+            client.connect(opts, null, listener)
+        } catch (e: Exception) {
+            Log.w(TAG, "connect $uri", e)
+        }
+        return client
+    }
+
+    private fun updateOnline() {
+        val online = clients.any { it.isConnected }
+        _info.value = _info.value?.copy(online = online)
+    }
+
+    private fun publishRaw(client: MqttAsyncClient, topic: String, payload: ByteArray, retained: Boolean) {
+        if (!client.isConnected) return
+        client.publish(topic, payload, 1, retained)
+    }
+
+    private fun send(topic: String, json: JSONObject, retained: Boolean = false) {
+        val bytes = encrypt(json)
+        clients.forEach { runCatching { publishRaw(it, "$base/$topic", bytes, retained) } }
+    }
+
+    private fun encrypt(json: JSONObject): ByteArray = crypto!!.encrypt(json.toString())
+
+    // ---- What the phones see ----
+
+    private fun song(v: YtVideo, by: String? = null, title: String = v.title, channel: String = v.channel) = JSONObject()
+        .put("id", v.id).put("t", title).put("c", channel)
+        .apply {
+            if (v.durationMs > 0) put("d", v.durationMs / 1000)
+            if (!by.isNullOrBlank()) put("by", by)
+        }
+
+    private var lastState = ""
+
+    private fun publishState() {
+        if (_info.value == null || clients.none { it.isConnected }) return
+        val s = YtPlayback.state.value
+        val p = YtPlayback.playerOrNull
+        val o = JSONObject().put("v", 1).put("host", YtEngine.account.value?.name ?: "TV:n")
+        s.video?.takeIf { s.music || s.showVideo }?.let { v ->
+            o.put("np", song(v, s.addedBy[v.id], s.title.ifBlank { v.title }, s.channel.ifBlank { v.channel })
+                .put("p", p?.currentPosition?.coerceAtLeast(0) ?: 0)
+                .put("dur", p?.duration?.takeIf { it > 0 } ?: s.video.durationMs)
+                .put("pl", p?.isPlaying == true)
+                .put("at", System.currentTimeMillis()))
+        }
+        val q = JSONArray()
+        s.upNext.take(40).forEachIndexed { i, v -> q.put(song(v, s.addedBy[v.id]).apply { if (i < s.queued) put("m", 1) }) }
+        o.put("q", q)
+        o.put("g", JSONArray(activeGuests()))
+        val text = o.toString()
+        // The position moves every time; skip sending when nothing but that changed recently
+        val key = text.replace(Regex("\"(p|at)\":\\d+"), "")
+        if (key == lastState && System.currentTimeMillis() - lastStateAt < 14_000) return
+        lastState = key
+        lastStateAt = System.currentTimeMillis()
+        send("state", o, retained = true)
+    }
+    private var lastStateAt = 0L
+
+    /** The host's liked songs and playlists, for the phones' "Från TV:n" tab. */
+    private suspend fun publishLibrary() {
+        if (YtEngine.account.value == null) return
+        val liked = withTimeoutOrNull(15_000) { YtEngine.music().firstOrNull()?.firstOrNull() }
+        val playlists = runCatching { withTimeoutOrNull(15_000) { YtEngine.playlists() } }.getOrNull()
+        val o = JSONObject().put("v", 1)
+        o.put("liked", JSONArray().apply { liked?.items?.filter { it.playable }?.take(80)?.forEach { put(song(it)) } })
+        o.put("lists", JSONArray().apply {
+            playlists?.items?.take(30)?.forEach { pl ->
+                val id = pl.playlistId ?: pl.id
+                lists[id] = pl
+                put(JSONObject().put("id", id).put("t", pl.title).put("th", pl.thumb ?: "").put("s", pl.subtitle))
+            }
+        })
+        send("lib", o, retained = true)
+    }
+
+    // ---- What the phones ask for ----
+
+    private suspend fun handle(m: JSONObject) {
+        val mid = m.optString("m")
+        if (mid.isNotEmpty()) { if (seenMessages.containsKey(mid)) return; seenMessages[mid] = true }
+        val g = m.optString("g").take(40)
+        if (g.isEmpty()) return
+        val name = m.optString("n").trim().take(24).ifEmpty { "Gäst" }
+        val guest = guests.getOrPut(g) { Guest(name, 0) }
+        val isNew = guest.seen == 0L
+        guest.name = name
+        guest.seen = System.currentTimeMillis()
+        if (isNew) { event("$name är med"); publishState() }
+        val ctx = app ?: return
+        when (m.optString("op")) {
+            "hello" -> {
+                reply(g, JSONObject().put("op", "welcome"))
+                if (!isNew) publishState()
+            }
+            "bye" -> { guests.remove(g); updateGuests(); publishState() }
+            "add" -> {
+                val id = m.optString("id")
+                if (!ID.matches(id)) return
+                if (!allow(guest)) { reply(g, JSONObject().put("op", "note").put("text", "Lugn, lugn! Vänta en stund innan du lägger till fler.")); return }
+                val v = YtVideo.bare(id, m.optString("t").take(200)).copy(channel = m.optString("c").take(120), kind = YtVideo.Kind.Music)
+                add(ctx, g, v, m.optBoolean("next"), name)
+            }
+            "link" -> {
+                if (!allow(guest)) return
+                val url = m.optString("url").trim().take(500)
+                reply(g, JSONObject().put("op", "note").put("text", "Letar upp låten…").put("busy", true))
+                val v = withContext(Dispatchers.IO) { resolveLink(url) }
+                if (v == null) reply(g, JSONObject().put("op", "note").put("text", "Hittade ingen låt i länken"))
+                else add(ctx, g, v, m.optBoolean("next"), name)
+            }
+            "search" -> {
+                val q = m.optString("q").trim().take(120)
+                if (q.isEmpty()) return
+                val rows = withTimeoutOrNull(12_000) { YtEngine.search(q).firstOrNull() }.orEmpty()
+                val items = JSONArray()
+                rows.flatMap { it.items }.filter { it.playable && !it.isLive }.distinctBy { it.id }.take(24).forEach { items.put(song(it)) }
+                reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", items))
+            }
+            "list" -> {
+                val pl = lists[m.optString("id")] ?: return
+                val row = runCatching { withTimeoutOrNull(15_000) { YtEngine.open(pl) } }.getOrNull()
+                val items = JSONArray()
+                row?.items?.filter { it.playable }?.take(100)?.forEach { items.put(song(it)) }
+                reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", items))
+            }
+            "skip" -> {
+                if (YtPlayback.state.value.video == null) return
+                event("$name hoppade över")
+                YtPlayback.next(ctx)
+            }
+        }
+    }
+
+    private val ID = Regex("[A-Za-z0-9_-]{11}")
+
+    private fun add(ctx: Context, g: String, v: YtVideo, next: Boolean, name: String) {
+        YtPlayback.enqueue(ctx, v, next, name)
+        val pos = YtPlayback.state.value.upNext.indexOfFirst { it.id == v.id } + 1
+        reply(g, JSONObject().put("op", "added").put("id", v.id).put("t", v.title).put("pos", pos))
+        event("$name la till ${v.title.take(40)}")
+        publishState()
+    }
+
+    /** At most 25 songs per guest per ten minutes, so nobody floods the queue. */
+    private fun allow(g: Guest): Boolean {
+        val now = System.currentTimeMillis()
+        while (g.adds.isNotEmpty() && now - g.adds.first() > 600_000) g.adds.removeFirst()
+        if (g.adds.size >= 25) return false
+        g.adds.addLast(now)
+        return true
+    }
+
+    private fun reply(g: String, o: JSONObject) = send("out/$g", o)
+
+    private fun event(text: String) {
+        _info.value = _info.value?.copy(lastEvent = text)
+        updateGuests()
+    }
+
+    private fun activeGuests(): List<String> {
+        val cutoff = System.currentTimeMillis() - 5 * 60_000
+        return guests.values.filter { it.seen > cutoff }.map { it.name }.distinct()
+    }
+
+    private fun updateGuests() { _info.value = _info.value?.copy(guests = activeGuests()) }
+
+    private fun pruneGuests() {
+        val cutoff = System.currentTimeMillis() - 60 * 60_000
+        guests.entries.removeAll { it.value.seen < cutoff }
+        updateGuests()
+    }
+
+    // ---- Links from other apps ----
+
+    /** A YouTube, YouTube Music or Spotify link to a song on YouTube. Runs off the main thread. */
+    private suspend fun resolveLink(url: String): YtVideo? {
+        Regex("(?:v=|youtu\\.be/|shorts/|embed/)([A-Za-z0-9_-]{11})").find(url)?.groupValues?.get(1)?.let { id ->
+            val meta = runCatching { getJson("https://www.youtube.com/oembed?format=json&url=" + enc("https://www.youtube.com/watch?v=$id")) }.getOrNull()
+            return YtVideo.bare(id, meta?.optString("title").orEmpty()).copy(channel = meta?.optString("author_name").orEmpty(), kind = YtVideo.Kind.Music)
+        }
+        if (!url.contains("spotify")) return null
+        val (song, artist) = spotifySong(url) ?: return null
+        Log.i(TAG, "spotify -> $artist - $song")
+        val rows = withTimeoutOrNull(12_000) { YtEngine.search("$artist $song").firstOrNull() }.orEmpty()
+        val hits = rows.flatMap { it.items }.filter { it.playable && !it.isLive && !it.isShorts }
+        val best = hits.firstOrNull { it.kind == YtVideo.Kind.Music } ?: hits.firstOrNull() ?: return null
+        return best.copy(kind = YtVideo.Kind.Music)
+    }
+
+    /** Song and artist from a Spotify track page, the way link previews read it. */
+    private fun spotifySong(url: String): Pair<String, String>? {
+        val html = runCatching {
+            http.newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (compatible; facebookexternalhit/1.1)").build())
+                .execute().use { it.body?.string() }
+        }.getOrNull() ?: return null
+        fun meta(name: String) = Regex("<meta[^>]+(?:property|name)=\"$name\"[^>]+content=\"([^\"]*)\"").find(html)?.groupValues?.get(1)?.let(::unescape)
+        val title = Regex("<title>([^<]*)</title>").find(html)?.groupValues?.get(1)?.let(::unescape)
+        // "Song - song and lyrics by Artist | Spotify"
+        title?.let { Regex("^(.*?) - song(?: and lyrics)? by (.*?) \\| Spotify").find(it) }?.let { return it.groupValues[1] to it.groupValues[2] }
+        val og = meta("og:title") ?: return null
+        val desc = meta("og:description").orEmpty()
+        // "Artist · Album · Song · 2021" or "Listen to Song on Spotify. Artist · Song · 2021."
+        val artist = desc.substringAfter("Spotify. ", desc).split(" · ").firstOrNull().orEmpty()
+        return og to artist
+    }
+
+    private fun getJson(url: String): JSONObject? =
+        http.newCall(Request.Builder().url(url).build()).execute().use { r -> r.body?.string()?.let { JSONObject(it) } }
+
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+    private fun unescape(s: String) = s.replace("&amp;", "&").replace("&#x27;", "'").replace("&#39;", "'").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">")
+}
+
+/**
+ * AES-GCM with a key made from the room code, the same as the party page does with WebCrypto:
+ * key = SHA-256("neon-party|" + code), message = 12-byte IV + ciphertext with its 16-byte tag.
+ * The topic is the first 24 hex digits of SHA-256("neon-topic|" + code).
+ */
+private class PartyCrypto(code: String) {
+    private val key = SecretKeySpec(sha256("neon-party|$code"), "AES")
+    val topic: String = sha256("neon-topic|$code").joinToString("") { "%02x".format(it) }.take(24)
+    private val rnd = SecureRandom()
+
+    fun encrypt(text: String): ByteArray {
+        val iv = ByteArray(12).also { rnd.nextBytes(it) }
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, iv))
+        return iv + c.doFinal(text.toByteArray(Charsets.UTF_8))
+    }
+
+    fun decrypt(bytes: ByteArray): String? {
+        if (bytes.size < 29) return null
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, bytes, 0, 12))
+        return String(c.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8)
+    }
+
+    private fun sha256(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8))
+}

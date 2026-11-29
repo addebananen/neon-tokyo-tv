@@ -69,3 +69,6 @@ __pycache__/
 
 # mpv, fetched by CI into the Windows installer
 desktop/app-resources/windows/
+
+# SmartTube engine sources live under org/ and the like: keep every file there
+!third_party/smarttube/**

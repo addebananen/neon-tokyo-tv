@@ -1,0 +1,26 @@
+# SmartTube's engine parses YouTube's answers by reflection (Gson, JsonPath annotations, Retrofit)
+# and runs YouTube's player JS in V8: keep it whole, as SmartTube itself does (-dontobfuscate there).
+-keep class com.liskovsoft.** { *; }
+-keep interface com.liskovsoft.** { *; }
+-keep class com.eclipsesource.v8.** { *; }
+-keep class com.florianingerl.util.regex.** { *; }
+-keep class com.jayway.jsonpath.** { *; }
+-keep class com.grack.nanojson.** { *; }
+-keep class org.chromium.net.** { *; }
+-keep class org.xbill.DNS.** { *; }
+-keep class org.apache.commons.io.** { *; }
+-keepattributes Signature,*Annotation*,InnerClasses,EnclosingMethod
+-dontwarn com.jayway.jsonpath.**
+-dontwarn org.slf4j.**
+-dontwarn net.minidev.**
+-dontwarn org.codehaus.mojo.animal_sniffer.**
+-dontwarn javax.annotation.**
+-dontwarn org.conscrypt.**
+-dontwarn org.chromium.**
+-dontwarn org.xbill.**
+-dontwarn info.guardianproject.**
+-dontwarn com.florianingerl.**
+-dontwarn org.apache.commons.io.**
+-dontwarn java.lang.management.**
+-dontwarn sun.**
+-dontwarn org.brotli.**

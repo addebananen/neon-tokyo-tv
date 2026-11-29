@@ -1,0 +1,73 @@
+package com.lumera.app.youtube
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment
+
+/** The YouTube mode's own choices, kept on the TV. */
+class YtSettings private constructor(private val prefs: SharedPreferences) {
+
+    /** SponsorBlock: which kinds of segment are skipped by themselves. */
+    var skipCategories: Set<String>
+        get() = prefs.getStringSet(KEY_SKIP, DEFAULT_SKIP) ?: DEFAULT_SKIP
+        set(value) = prefs.edit().putStringSet(KEY_SKIP, value).apply()
+
+    var sponsorBlock: Boolean
+        get() = prefs.getBoolean(KEY_SB, true)
+        set(value) = prefs.edit().putBoolean(KEY_SB, value).apply()
+
+    /** The tallest picture to stream: 0 lets the TV take what it can show (up to 4K). */
+    var maxHeight: Int
+        get() = prefs.getInt(KEY_MAX_HEIGHT, 0)
+        set(value) = prefs.edit().putInt(KEY_MAX_HEIGHT, value).apply()
+
+    /** Plays the next video when one ends, as YouTube's autoplay does. */
+    var autoplay: Boolean
+        get() = prefs.getBoolean(KEY_AUTOPLAY, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTOPLAY, value).apply()
+
+    /** The YouTube and YT Music tiles on Neon Home open this mode instead of Google's apps. */
+    var homeTilesOpenNeon: Boolean
+        get() = prefs.getBoolean(KEY_TILES, true)
+        set(value) = prefs.edit().putBoolean(KEY_TILES, value).apply()
+
+    /** Music keeps playing on Neon Home and in other apps until it is paused. */
+    var musicInBackground: Boolean
+        get() = prefs.getBoolean(KEY_BG_MUSIC, true)
+        set(value) = prefs.edit().putBoolean(KEY_BG_MUSIC, value).apply()
+
+    companion object {
+        private const val KEY_SKIP = "sb_skip"
+        private const val KEY_SB = "sb_on"
+        private const val KEY_MAX_HEIGHT = "max_height"
+        private const val KEY_AUTOPLAY = "autoplay"
+        private const val KEY_TILES = "home_tiles_neon"
+        private const val KEY_BG_MUSIC = "music_background"
+
+        val DEFAULT_SKIP = setOf(
+            SponsorSegment.CATEGORY_SPONSOR,
+            SponsorSegment.CATEGORY_SELF_PROMO,
+            SponsorSegment.CATEGORY_INTERACTION,
+            SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC
+        )
+
+        /** Every kind SponsorBlock knows, with the Swedish name shown in settings and on the skip toast. */
+        val CATEGORIES = linkedMapOf(
+            SponsorSegment.CATEGORY_SPONSOR to "Sponsor",
+            SponsorSegment.CATEGORY_SELF_PROMO to "Egenreklam",
+            SponsorSegment.CATEGORY_INTERACTION to "Gilla och prenumerera",
+            SponsorSegment.CATEGORY_INTRO to "Intro",
+            SponsorSegment.CATEGORY_OUTRO to "Eftertexter",
+            SponsorSegment.CATEGORY_PREVIEW_RECAP to "Förhandstitt och repris",
+            SponsorSegment.CATEGORY_FILLER to "Utfyllnad",
+            SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC to "Prat i musikvideor"
+        )
+
+        val QUALITIES = listOf(0 to "Auto (upp till 4K)", 2160 to "4K", 1440 to "1440p", 1080 to "1080p", 720 to "720p")
+
+        @Volatile private var instance: YtSettings? = null
+        fun get(context: Context): YtSettings = instance ?: synchronized(this) {
+            instance ?: YtSettings(context.applicationContext.getSharedPreferences("neon_youtube", Context.MODE_PRIVATE)).also { instance = it }
+        }
+    }
+}

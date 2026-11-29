@@ -75,3 +75,7 @@
 # ─── General ───
 -dontwarn javax.annotation.**
 -dontwarn kotlin.reflect.jvm.internal.**
+
+# Party mode (Eclipse Paho MQTT): network modules are found by ServiceLoader, logging by name
+-keep class org.eclipse.paho.client.mqttv3.** { *; }
+-dontwarn org.eclipse.paho.client.mqttv3.**

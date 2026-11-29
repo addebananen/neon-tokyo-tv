@@ -192,6 +192,11 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
 
+    // YouTube mode: SmartTube's engine (third_party/smarttube) under Neon Tokyo's own screens
+    implementation(project(":st-youtubeapi"))
+    implementation(project(":st-sharedutils"))
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-rx2:1.8.1")
+
     // 2. Networking
     implementation("com.squareup.retrofit2:retrofit:2.9.0")
     implementation("com.squareup.retrofit2:converter-gson:2.9.0")
@@ -237,6 +242,8 @@ dependencies {
 
     // OkHttp is already available via Retrofit, but declare explicitly for TorrServer API
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Party mode: phones and TV meet on public MQTT brokers
+    implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")
 
     // --- LOCAL WEB SERVER (used by remote input hub) ---
     implementation("org.nanohttpd:nanohttpd:2.3.1")
