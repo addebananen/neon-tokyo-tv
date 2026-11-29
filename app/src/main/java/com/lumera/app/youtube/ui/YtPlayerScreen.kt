@@ -1,0 +1,517 @@
+package com.lumera.app.youtube.ui
+
+import android.content.Intent
+import android.net.Uri
+import android.view.ViewGroup
+import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import coil.compose.AsyncImage
+import com.lumera.app.ui.components.NeonType
+import com.lumera.app.youtube.YtChapter
+import com.lumera.app.youtube.YtNowPlaying
+import com.lumera.app.youtube.YtPlayback
+import com.lumera.app.youtube.YtSegment
+import com.lumera.app.youtube.YtSettings
+import com.lumera.app.youtube.YtVideo
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** How the player's position looks to the screen, read four times a second while controls show. */
+private data class Clock(val pos: Long = 0, val dur: Long = 0, val buffered: Long = 0, val playing: Boolean = false, val buffering: Boolean = false)
+
+/**
+ * The video player: full-screen picture, and over it on any key a neon control deck: title, a
+ * seek bar with chapters and SponsorBlock's segments drawn on it, buttons and what plays next.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String, String) -> Unit) {
+    val context = LocalContext.current
+    val player = remember { YtPlayback.player(context) }
+    val now by YtPlayback.state.collectAsState()
+
+    var controls by remember { mutableStateOf(true) }
+    var upNext by remember { mutableStateOf(false) }
+    var poke by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var clock by remember { mutableStateOf(Clock()) }
+    var seekBubble by remember { mutableStateOf<Long?>(null) }
+    var seekAt by remember { mutableLongStateOf(0L) }
+    val root = remember { FocusRequester() }
+    val playButton = remember { FocusRequester() }
+    val bar = remember { FocusRequester() }
+
+    fun readClock() {
+        clock = Clock(
+            player.currentPosition.coerceAtLeast(0),
+            player.duration.takeIf { it > 0 } ?: now.video?.durationMs ?: 0,
+            player.bufferedPosition,
+            player.isPlaying,
+            player.playbackState == Player.STATE_BUFFERING
+        )
+    }
+
+    // The clock only ticks while something on screen shows it
+    LaunchedEffect(controls, upNext, seekBubble != null) {
+        readClock()
+        while (controls || upNext || seekBubble != null) { delay(250); readClock() }
+    }
+    DisposableEffect(player) {
+        val l = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { readClock() }
+            override fun onPlaybackStateChanged(playbackState: Int) { readClock() }
+        }
+        player.addListener(l)
+        onDispose { player.removeListener(l) }
+    }
+    // Controls fade away after a few quiet seconds while playing
+    LaunchedEffect(poke, controls, clock.playing, upNext) {
+        if (controls && clock.playing && !upNext) { delay(4500); controls = false; runCatching { root.requestFocus() } }
+    }
+    LaunchedEffect(seekAt) { if (seekAt > 0) { delay(1100); seekBubble = null } }
+    LaunchedEffect(Unit) { runCatching { root.requestFocus() } }
+    LaunchedEffect(controls) { if (controls) runCatching { delay(40); playButton.requestFocus() } }
+
+    fun seekBy(delta: Long) {
+        val dur = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+        val target = (player.currentPosition + delta).coerceIn(0, dur)
+        player.seekTo(target)
+        seekBubble = (seekBubble ?: 0) + delta
+        seekAt = System.currentTimeMillis()
+        readClock()
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .focusRequester(root)
+            .onPreviewKeyEvent { e ->
+                poke = System.currentTimeMillis()
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val repeat = e.nativeKeyEvent.repeatCount
+                when (e.key) {
+                    Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { player.playWhenReady = !player.playWhenReady; true }
+                    Key.MediaNext -> { YtPlayback.next(context); true }
+                    Key.MediaPrevious -> { YtPlayback.previous(context); true }
+                    Key.MediaFastForward -> { seekBy(10_000); true }
+                    Key.MediaRewind -> { seekBy(-10_000); true }
+                    Key.Back, Key.Escape -> when {
+                        upNext -> { upNext = false; controls = true; true }
+                        controls && clock.playing -> { controls = false; runCatching { root.requestFocus() }; true }
+                        else -> false
+                    }
+                    else -> if (!controls && !upNext) {
+                        when (e.key) {
+                            Key.DirectionLeft -> { seekBy(-(if (repeat > 8) 30_000L else 10_000L)); true }
+                            Key.DirectionRight -> { seekBy(if (repeat > 8) 30_000L else 10_000L); true }
+                            Key.DirectionDown -> { upNext = true; true }
+                            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                                if (player.isPlaying) player.pause() else player.play()
+                                controls = true; true
+                            }
+                            else -> { controls = true; true }
+                        }
+                    } else false
+                }
+            }
+            .focusable()
+    ) {
+        AndroidView(
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    useController = false
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    setShutterBackgroundColor(android.graphics.Color.BLACK)
+                    keepScreenOn = true
+                    isFocusable = false
+                    this.player = player
+                }
+            },
+            onRelease = { it.player = null },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Loading: the video's own picture, dim, with the neon ring running over it
+        val waiting = now.loading || (clock.buffering && clock.pos < 1000)
+        AnimatedVisibility(waiting && now.problem == null, enter = fadeIn(tween(120)), exit = fadeOut(tween(420))) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                now.video?.let { v ->
+                    AsyncImage(v.wideThumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.35f })
+                }
+                Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color.Transparent, Color(0xCC000000)))))
+                NeonSpinner(size = 72.dp)
+            }
+        }
+        if (!waiting && clock.buffering) NeonSpinner(Modifier.align(Alignment.Center), size = 56.dp)
+
+        // Seek bubble when skipping with the D-pad and no controls showing
+        AnimatedVisibility(
+            seekBubble != null && !controls, enter = fadeIn(tween(90)), exit = fadeOut(tween(260)),
+            modifier = Modifier.align(Alignment.Center)
+        ) {
+            val d = seekBubble ?: 0
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text((if (d >= 0) "+" else "−") + "${kotlin.math.abs(d) / 1000} s", style = NeonType.display(48.sp, if (d >= 0) Yt.Cyan else Yt.Magenta))
+                Text(formatDuration(clock.pos.coerceAtLeast(1)), style = Yt.body(18.sp, Yt.Text))
+            }
+        }
+
+        SkipToast(now, Modifier.align(Alignment.TopEnd).padding(36.dp))
+
+        AnimatedVisibility(
+            controls && now.problem == null,
+            enter = fadeIn(tween(160)) + slideInVertically(tween(260)) { it / 10 },
+            exit = fadeOut(tween(260)) + slideOutVertically(tween(320)) { it / 12 }
+        ) {
+            ControlDeck(
+                now, clock, playButton, bar,
+                onPlayPause = { if (player.isPlaying) player.pause() else player.play(); poke = System.currentTimeMillis() },
+                onSeek = { seekBy(it) },
+                onListen = onListen,
+                onChannel = { now.channelId?.let { id -> onChannel(id, now.channel) } },
+                onUpNext = { upNext = true; controls = false }
+            )
+        }
+
+        AnimatedVisibility(
+            upNext && now.upNext.isNotEmpty(),
+            enter = fadeIn(tween(160)) + slideInVertically(tween(320)) { it / 3 },
+            exit = fadeOut(tween(200)) + slideOutVertically(tween(260)) { it / 3 },
+            modifier = Modifier.align(Alignment.BottomStart)
+        ) {
+            UpNextShelf(now.upNext) { v ->
+                upNext = false
+                YtPlayback.play(context, v, now.upNext.dropWhile { it != v }.drop(1).takeIf { now.music } ?: emptyList(), v.kind == YtVideo.Kind.Music && now.music)
+            }
+        }
+
+        now.problem?.let { why -> ProblemPanel(why, now.video, onRetry = { now.video?.let { YtPlayback.play(context, it, now.upNext, now.music) } }, onNext = { YtPlayback.next(context) }) }
+    }
+}
+
+@Composable
+private fun ControlDeck(
+    now: YtNowPlaying,
+    clock: Clock,
+    playButton: FocusRequester,
+    bar: FocusRequester,
+    onPlayPause: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onListen: () -> Unit,
+    onChannel: () -> Unit,
+    onUpNext: () -> Unit
+) {
+    val context = LocalContext.current
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.verticalGradient(listOf(Color(0xD9000000), Color.Transparent))))
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(340.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6070318)))))
+
+        // Top: who and what
+        Row(Modifier.padding(start = 56.dp, top = 40.dp, end = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (now.channelAvatar != null) {
+                AsyncImage(now.channelAvatar, null, Modifier.size(48.dp).clip(CircleShape))
+                Spacer(Modifier.width(16.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(now.title, style = NeonType.headline(26.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val meta = listOf(now.channel, now.views, now.published).filter { it.isNotBlank() }.joinToString("  •  ")
+                Text(meta, style = Yt.body(15.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            WallClock()
+        }
+
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 56.dp, vertical = 40.dp)) {
+            val chapter = now.chapters.lastOrNull { it.startMs <= clock.pos }
+            if (chapter != null) Text(chapter.title, style = Yt.body(15.sp, Yt.Cyan, FontWeight.Medium), modifier = Modifier.padding(bottom = 8.dp))
+            SeekBar(clock, now.chapters, now.segments, bar, onSeek, onPlayPause)
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Text(formatDuration(clock.pos.coerceAtLeast(1)), style = Yt.body(14.sp, Yt.Text))
+                Spacer(Modifier.weight(1f))
+                Text(if (now.video?.isLive == true) "LIVE" else formatDuration(clock.dur), style = Yt.body(14.sp, if (now.video?.isLive == true) Yt.Red else Yt.Muted))
+            }
+            Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                DeckButton(Icons.Rounded.SkipPrevious, "Föregående") { YtPlayback.previous(context) }
+                DeckButton(if (clock.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (clock.playing) "Pausa" else "Spela", big = true, requester = playButton, onClick = onPlayPause)
+                DeckButton(Icons.Rounded.SkipNext, "Nästa") { YtPlayback.next(context) }
+                Spacer(Modifier.width(18.dp))
+                DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) "Gillad" else "Gilla", lit = now.liked) { YtPlayback.toggleLike() }
+                if (now.channelId != null) TextChip(if (now.subscribed) "Prenumererar" else "Prenumerera", lit = !now.subscribed) { YtPlayback.toggleSubscribe() }
+                if (now.channelId != null) TextChip("Kanal") { onChannel() }
+                DeckButton(Icons.Rounded.Headphones, "Lyssna", onClick = onListen)
+                Spacer(Modifier.weight(1f))
+                if (now.upNext.isNotEmpty()) TextChip("Härnäst ▾") { onUpNext() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WallClock() {
+    var time by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        val f = SimpleDateFormat("HH:mm", Locale.getDefault())
+        while (true) { time = f.format(Date()); delay(15_000) }
+    }
+    Text(time, style = NeonType.headline(24.sp, Yt.Cyan))
+}
+
+/**
+ * The seek bar. Chapters cut small gaps in it, SponsorBlock's segments glow green, and while it has
+ * focus Left and Right scrub, faster the longer they are held.
+ */
+@Composable
+private fun SeekBar(
+    clock: Clock,
+    chapters: List<YtChapter>,
+    segments: List<YtSegment>,
+    requester: FocusRequester,
+    onSeek: (Long) -> Unit,
+    onPlayPause: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val lit by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "bar")
+    val dur = clock.dur.coerceAtLeast(1)
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(22.dp)
+            .focusRequester(requester)
+            .onFocusChanged { focused = it.isFocused }
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val r = e.nativeKeyEvent.repeatCount
+                val step = when { r > 20 -> 60_000L; r > 8 -> 30_000L; else -> 10_000L }
+                when (e.key) {
+                    Key.DirectionLeft -> { onSeek(-step); true }
+                    Key.DirectionRight -> { onSeek(step); true }
+                    Key.DirectionCenter, Key.Enter -> { onPlayPause(); true }
+                    else -> false
+                }
+            }
+            .focusable()
+    ) {
+        val h = (4 + 4 * lit).dp.toPx()
+        val y = size.height / 2 - h / 2
+        val r = CornerRadius(h / 2)
+        drawRoundRect(Color.White.copy(alpha = 0.22f), Offset(0f, y), Size(size.width, h), r)
+        drawRoundRect(Color.White.copy(alpha = 0.32f), Offset(0f, y), Size(size.width * (clock.buffered.toFloat() / dur).coerceIn(0f, 1f), h), r)
+        val played = size.width * (clock.pos.toFloat() / dur).coerceIn(0f, 1f)
+        drawRoundRect(Brush.horizontalGradient(listOf(Yt.Magenta, Yt.Red)), Offset(0f, y), Size(played, h), r)
+        segments.forEach { s ->
+            val x0 = size.width * (s.startMs.toFloat() / dur)
+            val x1 = size.width * (s.endMs.toFloat() / dur)
+            drawRect(Yt.Sponsor.copy(alpha = 0.9f), Offset(x0, y), Size((x1 - x0).coerceAtLeast(2f), h))
+        }
+        chapters.drop(1).forEach { c ->
+            val x = size.width * (c.startMs.toFloat() / dur)
+            drawRect(Color.Black, Offset(x - 1.5f, y - 1f), Size(3f, h + 2f))
+        }
+        val knob = (6 + 5 * lit).dp.toPx()
+        drawCircle(Yt.Magenta.copy(alpha = 0.35f * lit), knob * 2.2f, Offset(played, size.height / 2))
+        drawCircle(Color.White, knob, Offset(played, size.height / 2))
+    }
+}
+
+@Composable
+fun DeckButton(
+    icon: ImageVector,
+    label: String,
+    big: Boolean = false,
+    lit: Boolean = false,
+    requester: FocusRequester? = null,
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "btn")
+    val size = if (big) 64.dp else 52.dp
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .size(size)
+                .graphicsLayer { val s = 1f + 0.12f * f; scaleX = s; scaleY = s }
+                .clip(CircleShape)
+                .background(
+                    if (f > 0.01f) Brush.linearGradient(listOf(Yt.Magenta.copy(alpha = 0.55f + 0.45f * f), Yt.Red.copy(alpha = 0.55f + 0.45f * f)))
+                    else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.08f)))
+                )
+                .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
+                .onFocusChanged { focused = it.isFocused }
+                .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, label, tint = if (lit && !focused) Yt.Magenta else Color.White, modifier = Modifier.size(if (big) 34.dp else 26.dp))
+        }
+        Text(label, style = Yt.body(11.sp, Yt.Text), modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = f })
+    }
+}
+
+@Composable
+fun TextChip(text: String, lit: Boolean = false, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "chip")
+    Text(
+        text,
+        style = Yt.body(15.sp, if (focused) Yt.Night else Yt.Text, FontWeight.Medium),
+        modifier = Modifier
+            .padding(bottom = 18.dp)
+            .graphicsLayer { val s = 1f + 0.06f * f; scaleX = s; scaleY = s }
+            .clip(RoundedCornerShape(26.dp))
+            .background(if (focused) Color.White else if (lit) Yt.Magenta.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.12f))
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+    )
+}
+
+/** SponsorBlock's "skipped" note: slides in, says what was skipped, slides out. */
+@Composable
+fun SkipToast(now: YtNowPlaying, modifier: Modifier = Modifier) {
+    var shown by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(now.skipped) {
+        val s = now.skipped ?: return@LaunchedEffect
+        if (System.currentTimeMillis() - s.second > 3000) return@LaunchedEffect
+        shown = YtSettings.CATEGORIES[s.first] ?: s.first
+        delay(2600)
+        shown = null
+    }
+    AnimatedVisibility(
+        shown != null, modifier = modifier,
+        enter = fadeIn(tween(160)) + slideInHorizontally(tween(320)) { it / 2 },
+        exit = fadeOut(tween(260)) + slideOutHorizontally(tween(320)) { it / 2 }
+    ) {
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(28.dp))
+                .background(Color(0xE6071A12))
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(10.dp).background(Yt.Sponsor, CircleShape))
+            Spacer(Modifier.width(12.dp))
+            Text("Hoppade över ${shown ?: ""}", style = Yt.body(16.sp, Color.White, FontWeight.Medium))
+        }
+    }
+}
+
+@Composable
+private fun UpNextShelf(items: List<YtVideo>, onPick: (YtVideo) -> Unit) {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { delay(60); first.requestFocus() } }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF2070318))))
+            .padding(top = 60.dp, bottom = 30.dp)
+    ) {
+        Text("Härnäst", style = NeonType.rowTitle(20.sp).copy(color = Yt.Text), modifier = Modifier.padding(start = 56.dp, bottom = 6.dp))
+        LazyRow(contentPadding = PaddingValues(horizontal = 56.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            itemsIndexed(items.take(20), key = { i, v -> "${v.key}#$i" }) { i, v ->
+                YtCard(v, onClick = { onPick(v) }, onFocused = {}, modifier = if (i == 0) Modifier.focusRequester(first) else Modifier)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNext: () -> Unit) {
+    val context = LocalContext.current
+    val first = remember { FocusRequester() }
+    LaunchedEffect(why) { runCatching { delay(60); first.requestFocus() } }
+    Box(Modifier.fillMaxSize().background(Color(0xE6070318)), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(620.dp)) {
+            Text("Hoppsan", style = NeonType.display(44.sp))
+            Text(why, style = Yt.body(17.sp, Yt.Muted), modifier = Modifier.padding(top = 10.dp, bottom = 26.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.focusRequester(first)) { TextChip("Försök igen", lit = true, onClick = onRetry) }
+                if (video != null) TextChip("Öppna i YouTube-appen") {
+                    // The safety net: Google's own app plays anything ours can't
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=${video.id}"))
+                        .setPackage("com.google.android.youtube.tv").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(intent) }
+                }
+                TextChip("Nästa video", onClick = onNext)
+            }
+        }
+    }
+}

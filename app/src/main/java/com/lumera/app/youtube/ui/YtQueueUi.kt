@@ -1,0 +1,211 @@
+package com.lumera.app.youtube.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.lumera.app.ui.components.NeonType
+import com.lumera.app.youtube.YtVideo
+import kotlinx.coroutines.delay
+
+/** The bouncy spring the home screen uses: a little overshoot, settles fast. */
+internal val bounce = spring<Float>(dampingRatio = 0.58f, stiffness = 420f)
+
+/** What to do with a song picked while music is already playing. */
+enum class QueueChoice { Next, Last, Now }
+
+/**
+ * Picking a song while music plays never cuts the music off: a small card rises from the bottom
+ * and asks where it goes. "I kön" is focused, so OK twice adds it last without thinking.
+ */
+@Composable
+fun AddToQueueSheet(video: YtVideo?, queued: Int, onChoice: (QueueChoice) -> Unit, onDismiss: () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        AnimatedVisibility(video != null, enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).clickable(remember { MutableInteractionSource() }, indication = null, onClick = onDismiss))
+        }
+        AnimatedVisibility(
+            video != null,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(spring(dampingRatio = 0.7f, stiffness = 380f)) { it } + fadeIn(tween(120)),
+            exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(160))
+        ) {
+            // Keeps the last song on screen while the card slides away
+            var shown by remember { mutableStateOf(video) }
+            if (video != null) shown = video
+            val v = shown ?: return@AnimatedVisibility
+            val first = remember { FocusRequester() }
+            LaunchedEffect(v.key) { delay(60); runCatching { first.requestFocus() } }
+            Column(
+                Modifier
+                    .padding(bottom = 48.dp)
+                    .width(720.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xF21A0B33), Color(0xF20E0620))))
+                    .border(1.dp, Brush.horizontalGradient(listOf(Yt.Magenta.copy(alpha = 0.55f), Yt.Cyan.copy(alpha = 0.45f))), RoundedCornerShape(28.dp))
+                    .padding(24.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AsyncImage(v.thumb ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg", null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)))
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("MUSIKEN FORTSÄTTER", style = NeonType.eyebrow(10.sp, Yt.Cyan))
+                        Text(v.title, style = Yt.body(20.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(v.channel, style = Yt.body(14.sp, Yt.Muted), maxLines = 1)
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+                // Focus stays inside the card until a choice is made or Back closes it
+                val stay = Modifier.focusProperties { up = FocusRequester.Cancel; down = FocusRequester.Cancel }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ChoiceButton(Icons.AutoMirrored.Rounded.PlaylistAdd, "I kön", if (queued > 0) "som nr ${queued + 1}" else "efter den här",
+                        Modifier.weight(1f).focusRequester(first).then(stay).focusProperties { left = FocusRequester.Cancel }) { onChoice(QueueChoice.Last) }
+                    ChoiceButton(Icons.AutoMirrored.Rounded.QueueMusic, "Spela härnäst", "direkt efter", Modifier.weight(1f).then(stay)) { onChoice(QueueChoice.Next) }
+                    ChoiceButton(Icons.Rounded.PlayArrow, "Spela nu", "byter låt", Modifier.weight(1f).then(stay).focusProperties { right = FocusRequester.Cancel }) { onChoice(QueueChoice.Now) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChoiceButton(icon: ImageVector, label: String, hint: String, modifier: Modifier, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val f by animateFloatAsState(if (focused) 1f else 0f, bounce, label = "choice")
+    Column(
+        modifier
+            .graphicsLayer { val s = 1f + 0.06f * f; scaleX = s; scaleY = s }
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (focused) Color.White else Color.White.copy(alpha = 0.07f))
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(vertical = 14.dp, horizontal = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(icon, null, tint = if (focused) Yt.Night else Yt.Text, modifier = Modifier.size(28.dp))
+        Spacer(Modifier.height(6.dp))
+        Text(label, style = Yt.body(16.sp, if (focused) Yt.Night else Yt.Text, FontWeight.SemiBold), maxLines = 1)
+        Text(hint, style = Yt.body(12.sp, if (focused) Yt.Night.copy(alpha = 0.6f) else Yt.Muted), maxLines = 1)
+    }
+}
+
+/** A pill that pops in at the top when a song lands in the queue, then floats away. */
+@Composable
+fun QueueToast(message: Pair<String, Long>?, modifier: Modifier = Modifier) {
+    var shown by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(message?.second) {
+        val m = message ?: return@LaunchedEffect
+        shown = m.first
+        delay(2200)
+        shown = null
+    }
+    AnimatedVisibility(
+        shown != null,
+        modifier = modifier,
+        enter = scaleIn(spring(dampingRatio = 0.5f, stiffness = 500f), initialScale = 0.6f) + fadeIn(tween(120)),
+        exit = scaleOut(tween(180), targetScale = 0.9f) + fadeOut(tween(180))
+    ) {
+        var last by remember { mutableStateOf("") }
+        shown?.let { last = it }
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xF0FFFFFF))
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = Yt.Night, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(last, style = Yt.body(15.sp, Yt.Night, FontWeight.SemiBold), maxLines = 1)
+        }
+    }
+}
+
+/**
+ * The number of songs you queued, as a small badge that jumps every time it changes, so adding a
+ * song from anywhere is felt without looking.
+ */
+@Composable
+fun QueueBadge(count: Int, modifier: Modifier = Modifier) {
+    val pop = remember { Animatable(1f) }
+    var last by remember { mutableStateOf(count) }
+    LaunchedEffect(count) {
+        if (count > last) { pop.snapTo(1.35f); pop.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium)) }
+        last = count
+    }
+    AnimatedVisibility(count > 0, modifier = modifier, enter = scaleIn(bounce) + fadeIn(), exit = scaleOut() + fadeOut()) {
+        Row(
+            Modifier
+                .graphicsLayer { scaleX = pop.value; scaleY = pop.value }
+                .clip(RoundedCornerShape(12.dp))
+                .background(Brush.horizontalGradient(listOf(Yt.Magenta, Color(0xFFFF5FA2))))
+                .padding(horizontal = 9.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = Color.White, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("$count", style = Yt.body(12.sp, Color.White, FontWeight.Bold))
+        }
+    }
+}
+
+/** For the rows of the music queue: springs in from the side, staggered. */
+@Composable
+fun rememberQueueEntrance(index: Int): Animatable<Float, *> {
+    val a = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { delay((index.coerceAtMost(8) * 30).toLong()); a.animateTo(1f, bounce) }
+    return a
+}

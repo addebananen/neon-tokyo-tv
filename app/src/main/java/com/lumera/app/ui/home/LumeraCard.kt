@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -78,6 +79,8 @@ fun LumeraCard(
     onFocused: (() -> Unit)? = null
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    // Where the card sits, so a pick can fly the poster into its page
+    val flightAnchor = remember { com.lumera.app.ui.components.PosterFlight.Anchor() }
     val glowColor = MaterialTheme.colorScheme.primary
     val roundCorners = LocalRoundCorners.current
     val glass = isGlass
@@ -92,9 +95,13 @@ fun LumeraCard(
             .aspectRatio(2f / 3f)
             .zIndex(if (isFocused) 10f else 0f)
             .then(if (glass) Modifier.glassLift(isFocused, cardShape) else Modifier.graphicsLayer { clip = false })
+            .onPlaced { flightAnchor.coordinates = it }
     ) {
         Surface(
-            onClick = onClick,
+            onClick = {
+                com.lumera.app.ui.components.PosterFlight.launch(posterUrl, flightAnchor)
+                onClick()
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .onFocusChanged {

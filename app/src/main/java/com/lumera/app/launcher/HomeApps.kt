@@ -75,8 +75,29 @@ object HomeApps {
 
     fun isInstalled(context: Context, app: KnownApp): Boolean = app.packages.any { launchIntent(context, it) != null }
 
+    /**
+     * YouTube and YT Music open Neon Tokyo's own YouTube mode while that setting is on (the
+     * default; YouTube › Konto turns it off for Google's apps). Now-playing taps on our own
+     * music land on the music screen too.
+     */
+    private fun openNeonYouTube(context: Context, packageName: String): Boolean {
+        val tab = when (packageName) {
+            "com.google.android.youtube.tv" -> null
+            "com.google.android.youtube.tvmusic" -> "music"
+            context.packageName -> if (com.lumera.app.youtube.YtPlayback.state.value.music) "music" else return false
+            else -> return false
+        }
+        if (packageName != context.packageName && !com.lumera.app.youtube.YtSettings.get(context).homeTilesOpenNeon) return false
+        return runCatching {
+            val intent = Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java)
+                .apply { if (tab != null) putExtra(com.lumera.app.youtube.YouTubeActivity.EXTRA_TAB, tab) }
+            start(context, intent)
+        }.getOrDefault(false)
+    }
+
     /** Opens [app], or its Play Store page when it is not installed. */
     fun open(context: Context, app: KnownApp) {
+        if (app.packages.any { openNeonYouTube(context, it) }) return
         val pkg = app.packages.firstOrNull { launchIntent(context, it) != null }
         if (pkg != null) {
             open(context, pkg)
@@ -87,6 +108,7 @@ object HomeApps {
 
     /** Opens the app with [packageName], or its Play Store page when it has gone from the TV. */
     fun open(context: Context, packageName: String) {
+        if (openNeonYouTube(context, packageName)) return
         val intent = launchIntent(context, packageName)
         if (intent != null) {
             start(context, intent)

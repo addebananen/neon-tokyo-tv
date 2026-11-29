@@ -13,6 +13,8 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 private const val WATCHED_THRESHOLD = 0.90 // 90% — above Trakt's 80% minimum
+private const val REWIND_AFTER_MS = 20 * 60 * 60_000L
+private const val REWIND_MS = 10_000L
 
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
@@ -95,6 +97,20 @@ class PlayerViewModel @Inject constructor(
             // Watched to the end: it starts over, as the details page's Play promises,
             // instead of dropping in at the credits
             if (item == null || item.watched || item.isShare) 0L else item.position.coerceAtLeast(0L)
+        }
+    }
+
+    /**
+     * Where to pick up, and whether it stepped back 10 seconds to get back into the scene:
+     * it does after more than a day away.
+     */
+    suspend fun getResumePoint(id: String): Pair<Long, Boolean> {
+        return withContext(Dispatchers.IO) {
+            val item = dao.getHistoryItem(id)
+            if (item == null || item.watched || item.isShare) return@withContext 0L to false
+            val position = item.position.coerceAtLeast(0L)
+            val away = System.currentTimeMillis() - item.lastWatched
+            if (position > 60_000L && away > REWIND_AFTER_MS) (position - REWIND_MS) to true else position to false
         }
     }
 

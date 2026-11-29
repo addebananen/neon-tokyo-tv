@@ -115,6 +115,9 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.filled.Tune
 
 private const val CONTROLS_AUTO_HIDE_MS = 3_000L
 private const val SEEK_OVERLAY_AUTO_HIDE_MS = 1_500L
@@ -126,7 +129,8 @@ private enum class PlayerPanel {
     SOURCES,
     AUDIO,
     SUBTITLES,
-    EPISODES
+    EPISODES,
+    TOOLS
 }
 
 private data class PanelItem(
@@ -184,14 +188,38 @@ fun BasePlayerScaffold(
     onEpisodeSwitchDismissed: (() -> Unit)? = null,
     torrentProgress: TorrentProgress? = null,
     isTrailer: Boolean = false,
+    pauseInfo: PauseInfo? = null,
+    accentOverride: Color? = null,
+    /** The title (a series for its episodes): picture fit is remembered per title. */
+    titleKey: String? = null,
+    notice: String? = null,
+    cinemaLightsAvailable: Boolean = false,
+    cinemaLightsOn: Boolean = false,
+    onCinemaLightsChange: ((Boolean) -> Unit)? = null,
+    onSleepNow: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val accent = accentOverride ?: MaterialTheme.colorScheme.primary
     val uiState by playbackController.uiState.collectAsState()
     val sources by playbackController.sourceOptions.collectAsState()
     val audioTracks by playbackController.audioTracks.collectAsState()
     val subtitleTracks by playbackController.subtitleTracks.collectAsState()
 
     val currentSourceUrl = sources.firstOrNull { it.id == uiState.currentSourceId }?.url
+
+    // What this TV and title had last time: night mode, sound sync, picture fit
+    LaunchedEffect(playbackController) {
+        if (isTrailer) return@LaunchedEffect
+        if (PlayerPrefs.nightMode(context)) playbackController.setNightMode(true)
+        PlayerPrefs.audioDelayMs(context).takeIf { it != 0L }?.let { playbackController.setAudioDelay(it) }
+        PlayerPrefs.resizeMode(context, titleKey).takeIf { it != ResizeModes.FIT }?.let { playbackController.setResizeMode(it) }
+    }
+
+    // Seek pictures for the source on screen, once it shows its first frame
+    val thumbnailer = remember(playbackController, uiState.currentSourceId, uiState.hasRenderedFirstFrame) {
+        if (uiState.hasRenderedFirstFrame && !isTrailer) playbackController.seekThumbnailer() else null
+    }
 
     val containerFocusRequester = remember { FocusRequester() }
     val playPauseFocusRequester = remember { FocusRequester() }
@@ -208,10 +236,36 @@ fun BasePlayerScaffold(
     var showSubtitleSizeBar by remember { mutableStateOf(false) }
     var showSubtitleDelayBar by remember { mutableStateOf(false) }
     var showSubtitleColorBar by remember { mutableStateOf(false) }
+    var showAudioDelayBar by remember { mutableStateOf(false) }
+    var showStats by remember { mutableStateOf(PlayerPrefs.statsOn(context)) }
+    var sleepAfterThis by remember { mutableStateOf(false) }
+    var goodNight by remember { mutableStateOf(false) }
+    var noticeText by remember { mutableStateOf<String?>(null) }
+    var noticeSignal by remember { mutableIntStateOf(0) }
+    var barSeekPreviewMs by remember { mutableStateOf<Long?>(null) }
+    var barSeekSignal by remember { mutableIntStateOf(0) }
     var pendingPreviewSeekPosition by remember { mutableStateOf<Long?>(null) }
     var hideControlsSignal by remember { mutableIntStateOf(0) }
     var hideSeekOverlaySignal by remember { mutableIntStateOf(0) }
     var interactionSignal by remember { mutableIntStateOf(0) }
+
+    fun notify(text: String) {
+        noticeText = text
+        noticeSignal++
+    }
+    LaunchedEffect(notice) {
+        if (!notice.isNullOrBlank()) notify(notice)
+    }
+    LaunchedEffect(noticeSignal) {
+        if (noticeText == null) return@LaunchedEffect
+        delay(4_200L)
+        noticeText = null
+    }
+    LaunchedEffect(barSeekSignal) {
+        if (barSeekPreviewMs == null) return@LaunchedEffect
+        delay(1_400L)
+        barSeekPreviewMs = null
+    }
 
     var consumeNextBackHandler by remember { mutableStateOf(false) }
 
@@ -259,7 +313,45 @@ fun BasePlayerScaffold(
         start > 0 && end > start && uiState.positionMs in start..end
     }
 
+    val showSkipRecap = remember(uiState.positionMs, skipSegmentInfo, hasError) {
+        if (hasError) return@remember false
+        val info = skipSegmentInfo ?: return@remember false
+        val start = info.recapStartMs ?: return@remember false
+        val end = info.recapEndMs ?: return@remember false
+        end > start && uiState.positionMs in start..end
+    }
+
+    // A show whose intro (or recap) was skipped by hand twice skips it by itself
+    var autoSkippedIntro by remember(playbackController) { mutableStateOf(false) }
+    var autoSkippedRecap by remember(playbackController) { mutableStateOf(false) }
+    LaunchedEffect(showSkipIntro) {
+        if (!showSkipIntro || autoSkippedIntro) return@LaunchedEffect
+        if (!PlayerPrefs.autoSkip(context, titleKey, "intro")) return@LaunchedEffect
+        autoSkippedIntro = true
+        skipSegmentInfo?.introEndMs?.let { playbackController.seekTo(it) }
+        notify("Skipped the intro")
+    }
+    LaunchedEffect(showSkipRecap) {
+        if (!showSkipRecap || autoSkippedRecap) return@LaunchedEffect
+        if (!PlayerPrefs.autoSkip(context, titleKey, "recap")) return@LaunchedEffect
+        autoSkippedRecap = true
+        skipSegmentInfo?.recapEndMs?.let { playbackController.seekTo(it) }
+        notify("Skipped the recap")
+    }
+
+    // Sleep after this one: at the credits (or the end) the picture fades out and the TV sleeps
+    LaunchedEffect(sleepAfterThis, isNearCompletion, uiState.isEnded) {
+        if (!sleepAfterThis || goodNight) return@LaunchedEffect
+        if (!isNearCompletion && !uiState.isEnded) return@LaunchedEffect
+        goodNight = true
+        delay(2_800L)
+        playbackController.pause()
+        delay(3_500L)
+        onSleepNow?.invoke()
+    }
+
     val shouldShowNextEpisode = autoplayEnabled &&
+        !sleepAfterThis &&
         isNearCompletion &&
         nextEpisodeInfo != null &&
         onAutoplayNextEpisode != null &&
@@ -335,6 +427,16 @@ fun BasePlayerScaffold(
     val isPlaybackIntended = uiState.playWhenReady
     val showLoadingOverlay = uiState.errorMessage.isNullOrBlank() &&
         (uiState.isBuffering || !uiState.hasRenderedFirstFrame)
+    // The opening curtain lifts on the first picture of a source, or when something goes wrong
+    var curtainLifted by remember(playbackController) { mutableStateOf(false) }
+    LaunchedEffect(uiState.hasRenderedFirstFrame, uiState.errorMessage) {
+        if (uiState.hasRenderedFirstFrame) {
+            delay(140L)
+            curtainLifted = true
+        } else if (!uiState.errorMessage.isNullOrBlank()) {
+            curtainLifted = true
+        }
+    }
     val canShowPauseOverlay = !isPlaybackIntended &&
         !uiState.isBuffering &&
         uiState.isReady &&
@@ -343,7 +445,7 @@ fun BasePlayerScaffold(
         !showSubtitleOffsetBar &&
         !showSubtitleSizeBar &&
         !showSubtitleDelayBar &&
-        !showSubtitleColorBar &&
+        !showSubtitleColorBar && !showAudioDelayBar &&
         uiState.errorMessage.isNullOrBlank()
 
     fun markInteraction() {
@@ -382,6 +484,16 @@ fun BasePlayerScaffold(
                 showControls = true
             }
             !uiState.errorMessage.isNullOrBlank() && !panelOpen -> onBack()
+            goodNight -> {
+                // Still awake: the film comes back
+                goodNight = false
+                sleepAfterThis = false
+                playbackController.play()
+            }
+            showAudioDelayBar -> {
+                markInteraction()
+                showAudioDelayBar = false
+            }
             showSubtitleDelayBar -> {
                 markInteraction()
                 showSubtitleDelayBar = false
@@ -450,12 +562,12 @@ fun BasePlayerScaffold(
 
     val episodeSwitchOpen = episodeSwitchSources != null || isEpisodeSwitchLoading
 
-    LaunchedEffect(showControls, isPlaybackIntended, panelOpen, showSubtitleOffsetBar, showSubtitleSizeBar, showSubtitleDelayBar, showSubtitleColorBar, hideControlsSignal, episodeSwitchOpen) {
-        if (!showControls || !isPlaybackIntended || panelOpen || showSubtitleOffsetBar || showSubtitleSizeBar || showSubtitleDelayBar || showSubtitleColorBar) return@LaunchedEffect
+    LaunchedEffect(showControls, isPlaybackIntended, panelOpen, showSubtitleOffsetBar, showSubtitleSizeBar, showSubtitleDelayBar, showSubtitleColorBar, showAudioDelayBar, hideControlsSignal, episodeSwitchOpen) {
+        if (!showControls || !isPlaybackIntended || panelOpen || showSubtitleOffsetBar || showSubtitleSizeBar || showSubtitleDelayBar || showSubtitleColorBar || showAudioDelayBar) return@LaunchedEffect
         if (!uiState.errorMessage.isNullOrBlank()) return@LaunchedEffect
         if (episodeSwitchOpen) return@LaunchedEffect
         delay(CONTROLS_AUTO_HIDE_MS)
-        if (showControls && isPlaybackIntended && !panelOpen && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar) {
+        if (showControls && isPlaybackIntended && !panelOpen && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && !showAudioDelayBar) {
             showControls = false
         }
     }
@@ -481,8 +593,8 @@ fun BasePlayerScaffold(
         }
     }
 
-    LaunchedEffect(showControls, panelOpen, showSubtitleOffsetBar, showSubtitleSizeBar, showSubtitleDelayBar, showSubtitleColorBar, hasError, episodeSwitchOpen) {
-        if (showSubtitleOffsetBar || showSubtitleSizeBar || showSubtitleDelayBar || showSubtitleColorBar) return@LaunchedEffect
+    LaunchedEffect(showControls, panelOpen, showSubtitleOffsetBar, showSubtitleSizeBar, showSubtitleDelayBar, showSubtitleColorBar, showAudioDelayBar, hasError, episodeSwitchOpen) {
+        if (showSubtitleOffsetBar || showSubtitleSizeBar || showSubtitleDelayBar || showSubtitleColorBar || showAudioDelayBar) return@LaunchedEffect
         if (overlayVisible || showPlayNextButton || showSkipIntro || hasError) return@LaunchedEffect
         if (episodeSwitchOpen) return@LaunchedEffect
 
@@ -651,14 +763,32 @@ fun BasePlayerScaffold(
             enter = fadeIn(animationSpec = tween(320)),
             exit = fadeOut(animationSpec = tween(220))
         ) {
-            PauseBrandOverlay(
-                logoUrl = logoUrl,
-                primaryText = headerInfo.primaryText
+            if (pauseInfo != null) {
+                CinematicPauseOverlay(
+                    info = pauseInfo,
+                    positionMs = uiState.positionMs,
+                    durationMs = uiState.durationMs,
+                    accent = accent
+                )
+            } else {
+                PauseBrandOverlay(
+                    logoUrl = logoUrl,
+                    primaryText = headerInfo.primaryText
+                )
+            }
+        }
+
+        if (!isTrailer) {
+            StartCurtain(
+                logoUrl = pauseInfo?.logoUrl,
+                title = pauseInfo?.title ?: title,
+                accent = accent,
+                lifted = curtainLifted
             )
         }
 
         AnimatedVisibility(
-            visible = showLoadingOverlay,
+            visible = showLoadingOverlay && (curtainLifted || isTrailer || torrentProgress != null),
             enter = fadeIn(animationSpec = tween(150)),
             exit = fadeOut(animationSpec = tween(120))
         ) {
@@ -666,7 +796,7 @@ fun BasePlayerScaffold(
         }
 
         AnimatedVisibility(
-            visible = !isTrailer && showControls && !panelOpen && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && uiState.errorMessage.isNullOrBlank(),
+            visible = !isTrailer && showControls && !panelOpen && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && !showAudioDelayBar && uiState.errorMessage.isNullOrBlank(),
             enter = slideInVertically(animationSpec = tween(200)) { -it } + fadeIn(animationSpec = tween(200)),
             exit = slideOutVertically(animationSpec = tween(200)) { -it } + fadeOut(animationSpec = tween(200)),
             modifier = Modifier
@@ -682,11 +812,21 @@ fun BasePlayerScaffold(
         }
 
         AnimatedVisibility(
-            visible = showControls && !panelOpen && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && uiState.errorMessage.isNullOrBlank(),
-            enter = slideInVertically(animationSpec = tween(200)) { it } + fadeIn(animationSpec = tween(200)),
-            exit = slideOutVertically(animationSpec = tween(200)) { it } + fadeOut(animationSpec = tween(200))
+            visible = showControls && !panelOpen && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && !showAudioDelayBar && uiState.errorMessage.isNullOrBlank(),
+            enter = slideInVertically(animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f)) { it / 2 } + fadeIn(animationSpec = tween(180)),
+            exit = slideOutVertically(animationSpec = tween(200)) { it / 2 } + fadeOut(animationSpec = tween(160))
         ) {
             PlayerControlsOverlay(
+                accent = accent,
+                thumbnailer = thumbnailer,
+                barSeekPreviewMs = barSeekPreviewMs,
+                showToolsControl = !isTrailer,
+                onShowToolsPanel = {
+                    markInteraction()
+                    activePanel = PlayerPanel.TOOLS
+                    showControls = true
+                    showSeekOverlay = false
+                },
                 currentPositionMs = displayPositionMs,
                 durationMs = uiState.durationMs,
                 isPlaying = isPlaybackIntended,
@@ -703,6 +843,10 @@ fun BasePlayerScaffold(
                 onSeekBy = { deltaMs ->
                     markInteraction()
                     pendingPreviewSeekPosition = null
+                    val base = barSeekPreviewMs ?: uiState.positionMs
+                    val max = uiState.durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE
+                    barSeekPreviewMs = (base + deltaMs).coerceIn(0L, max)
+                    barSeekSignal++
                     playbackController.seekBy(deltaMs)
                     scheduleHideControls()
                 },
@@ -746,7 +890,10 @@ fun BasePlayerScaffold(
         ) {
             SeekOverlay(
                 currentPositionMs = displayPositionMs,
-                durationMs = uiState.durationMs
+                durationMs = uiState.durationMs,
+                thumbnailer = thumbnailer,
+                previewing = pendingPreviewSeekPosition != null,
+                accent = accent
             )
         }
 
@@ -954,8 +1101,117 @@ fun BasePlayerScaffold(
             }
         )
 
+        val toolsItems = run {
+            val fitLabel = when (uiState.resizeMode) {
+                ResizeModes.FILL -> "Fill the screen"
+                ResizeModes.STRETCH -> "Stretch"
+                else -> "Fit"
+            }
+            val passthrough = com.lumera.app.overlay.PlaybackSignal.current?.audioPassthrough == true
+            buildList {
+                add(PanelItem("fit", "Picture", "$fitLabel · OK to change"))
+                add(PanelItem("night", "Night mode", when {
+                    passthrough -> "Sound goes straight to the soundbar: use its night mode"
+                    uiState.nightMode -> "On · quieter bangs, clearer voices"
+                    else -> "Off"
+                }))
+                add(PanelItem("sync", "Sound sync", formatSyncLabel(uiState.audioDelayMs)))
+                add(PanelItem("sleep", "Sleep", if (sleepAfterThis) "After this ${if (mediaType.equals("series", true)) "episode" else "film"}" else "Off"))
+                if (cinemaLightsAvailable) add(PanelItem("lights", "Cinema lights", if (cinemaLightsOn) "On · lights dim while it plays" else "Off"))
+                add(PanelItem("stats", "Technical info", if (showStats) "On" else "Off"))
+            }
+        }
+        SelectionSidePanel(
+            visible = activePanel == PlayerPanel.TOOLS,
+            title = "Picture & sound",
+            items = toolsItems,
+            selectedId = null,
+            onClose = { closePanel() },
+            onSelect = { item ->
+                markInteraction()
+                when (item.id) {
+                    "fit" -> {
+                        val next = (uiState.resizeMode + 1) % 3
+                        playbackController.setResizeMode(next)
+                        PlayerPrefs.setResizeMode(context, titleKey, next)
+                    }
+                    "night" -> {
+                        val on = !uiState.nightMode
+                        val ok = playbackController.setNightMode(on)
+                        PlayerPrefs.setNightMode(context, on && ok)
+                        if (on && !ok) notify("Night mode isn't available for this sound")
+                    }
+                    "sync" -> {
+                        closePanel()
+                        showAudioDelayBar = true
+                    }
+                    "sleep" -> {
+                        sleepAfterThis = !sleepAfterThis
+                        if (sleepAfterThis) notify("The TV sleeps after this ${if (mediaType.equals("series", true)) "episode" else "film"}")
+                    }
+                    "lights" -> onCinemaLightsChange?.invoke(!cinemaLightsOn)
+                    "stats" -> {
+                        showStats = !showStats
+                        PlayerPrefs.setStatsOn(context, showStats)
+                    }
+                }
+            }
+        )
+
+        SubtitleDelayTopBar(
+            visible = showAudioDelayBar,
+            delayMs = uiState.audioDelayMs,
+            isPlaying = isPlaybackIntended,
+            label = "Sound sync",
+            inMilliseconds = true,
+            onPlayPause = {
+                markInteraction()
+                playbackController.togglePlayPause()
+            },
+            onDecrement = {
+                markInteraction()
+                val v = uiState.audioDelayMs - 25L
+                playbackController.setAudioDelay(v)
+                PlayerPrefs.setAudioDelayMs(context, v.coerceIn(-2_000L, 2_000L))
+            },
+            onIncrement = {
+                markInteraction()
+                val v = uiState.audioDelayMs + 25L
+                playbackController.setAudioDelay(v)
+                PlayerPrefs.setAudioDelayMs(context, v.coerceIn(-2_000L, 2_000L))
+            },
+            onClose = {
+                markInteraction()
+                showAudioDelayBar = false
+                showControls = true
+                scheduleHideControls()
+                runCatching { playPauseFocusRequester.requestFocus() }
+            }
+        )
+
+        if (showStats && !isTrailer && uiState.errorMessage.isNullOrBlank()) {
+            PlayerStatsPanel(
+                controller = playbackController,
+                accent = accent,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = 28.dp, start = 28.dp)
+            )
+        }
+
+        AnimatedVisibility(
+            visible = noticeText != null && !goodNight,
+            enter = fadeIn(tween(200)),
+            exit = fadeOut(tween(300)),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 28.dp, end = 32.dp)
+        ) {
+            noticeText?.let { PlayerNoticePill(it, accent) }
+        }
+
         // Animate bottom padding so buttons move above controls when visible
-        val controlsVisible = showControls && !panelOpen && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && uiState.errorMessage.isNullOrBlank()
+        val controlsVisible = showControls && !panelOpen && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && !showAudioDelayBar && uiState.errorMessage.isNullOrBlank()
         val buttonBottomPadding by animateDpAsState(
             targetValue = if (controlsVisible) 120.dp else 32.dp,
             animationSpec = tween(200),
@@ -976,6 +1232,26 @@ fun BasePlayerScaffold(
                     skipSegmentInfo?.introEndMs?.let { endMs ->
                         playbackController.seekTo(endMs)
                     }
+                    PlayerPrefs.countSkip(context, titleKey, "intro")
+                },
+                focusRequester = skipIntroFocusRequester
+            )
+        }
+
+        // Skip recap button
+        AnimatedVisibility(
+            visible = showSkipRecap && !showSkipIntro && !overlayVisible,
+            enter = fadeIn(animationSpec = tween(300)),
+            exit = fadeOut(animationSpec = tween(200)),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(bottom = buttonBottomPadding)
+        ) {
+            SkipIntroButton(
+                label = "SKIP RECAP",
+                onSkip = {
+                    skipSegmentInfo?.recapEndMs?.let { endMs -> playbackController.seekTo(endMs) }
+                    PlayerPrefs.countSkip(context, titleKey, "recap")
                 },
                 focusRequester = skipIntroFocusRequester
             )
@@ -991,10 +1267,18 @@ fun BasePlayerScaffold(
                 .padding(bottom = buttonBottomPadding)
         ) {
             nextEpisodeInfo?.let { info ->
-                NextEpisodeButton(
+                NextUpCard(
                     info = info,
                     countdownSeconds = countdownSeconds,
-                    onPlayNow = { onAutoplayNextEpisode?.invoke(currentSourceUrl) },
+                    totalSeconds = 10,
+                    running = uiState.isPlaying,
+                    accent = accent,
+                    onPlayNow = {
+                        if (!autoplayFired) {
+                            autoplayFired = true
+                            onAutoplayNextEpisode?.invoke(currentSourceUrl)
+                        }
+                    },
                     focusRequester = nextEpisodeFocusRequester
                 )
             }
@@ -1014,7 +1298,15 @@ fun BasePlayerScaffold(
                 focusRequester = playNextFocusRequester
             )
         }
+
+        if (goodNight) GoodNightOverlay(accent)
     }
+}
+
+private fun formatSyncLabel(ms: Long): String = when {
+    ms > 0L -> "Sound ${ms} ms later"
+    ms < 0L -> "Sound ${-ms} ms earlier"
+    else -> "In sync"
 }
 
 @Composable
@@ -1129,6 +1421,7 @@ private fun PlayNextEpisodeButton(
 
 @Composable
 private fun SkipIntroButton(
+    label: String = "SKIP INTRO",
     onSkip: () -> Unit,
     focusRequester: FocusRequester = remember { FocusRequester() }
 ) {
@@ -1168,7 +1461,7 @@ private fun SkipIntroButton(
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(
-            "SKIP INTRO",
+            label,
             color = if (isFocused) accentColor else Color.White.copy(0.8f),
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
             maxLines = 1
@@ -1178,6 +1471,11 @@ private fun SkipIntroButton(
 
 @Composable
 private fun PlayerControlsOverlay(
+    accent: Color,
+    thumbnailer: SeekThumbnailer?,
+    barSeekPreviewMs: Long?,
+    showToolsControl: Boolean,
+    onShowToolsPanel: () -> Unit,
     currentPositionMs: Long,
     durationMs: Long,
     isPlaying: Boolean,
@@ -1223,6 +1521,18 @@ private fun PlayerControlsOverlay(
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 28.dp, vertical = 20.dp)
         ) {
+            // The picture of the spot just sought to floats over the bar for a moment
+            Box(Modifier.fillMaxWidth().height(if (barSeekPreviewMs != null) 150.dp else 0.dp)) {
+                if (barSeekPreviewMs != null) {
+                    SeekPreviewBubble(
+                        thumbnailer = thumbnailer,
+                        positionMs = barSeekPreviewMs,
+                        durationMs = durationMs,
+                        accent = accent,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 6.dp)
+                    )
+                }
+            }
             FocusableSeekBar(
                 currentPosition = currentPositionMs,
                 duration = durationMs,
@@ -1281,6 +1591,17 @@ private fun PlayerControlsOverlay(
                             icon = Icons.Default.VideoLibrary,
                             contentDescription = "Episodes",
                             onClick = onShowEpisodesPanel,
+                            onFocused = onResetHideTimer,
+                            buttonSize = 36.dp,
+                            iconSize = 18.dp
+                        )
+                    }
+
+                    if (showToolsControl) {
+                        ControlButton(
+                            icon = Icons.Default.Tune,
+                            contentDescription = "Picture and sound",
+                            onClick = onShowToolsPanel,
                             onFocused = onResetHideTimer,
                             buttonSize = 36.dp,
                             iconSize = 18.dp
@@ -1463,13 +1784,26 @@ private fun ProgressBar(
 @Composable
 private fun SeekOverlay(
     currentPositionMs: Long,
-    durationMs: Long
+    durationMs: Long,
+    thumbnailer: SeekThumbnailer? = null,
+    previewing: Boolean = false,
+    accent: Color = MaterialTheme.colorScheme.primary
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f))))
             .padding(horizontal = 32.dp, vertical = 24.dp)
     ) {
+        if (previewing) {
+            SeekPreviewBubble(
+                thumbnailer = thumbnailer,
+                positionMs = currentPositionMs,
+                durationMs = durationMs,
+                accent = accent,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
         ProgressBar(
             currentPosition = currentPositionMs,
             duration = durationMs
@@ -1520,10 +1854,8 @@ private fun PlayerHeader(
         }
         if (durationMs > 0L) {
             val remainingMs = (durationMs - positionMs).coerceAtLeast(0L)
-            val endTime = remember(remainingMs / 60_000) {
-                val formatter = java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
-                formatter.format(java.util.Date(System.currentTimeMillis() + remainingMs))
-            }
+            val headerContext = LocalContext.current
+            val endTime = remember(remainingMs / 60_000) { clockIn(headerContext, remainingMs) }
             Text(
                 text = "Ends at $endTime",
                 style = MaterialTheme.typography.bodySmall,
@@ -3757,6 +4089,8 @@ private fun BoxScope.SubtitleDelayTopBar(
     visible: Boolean,
     delayMs: Long,
     isPlaying: Boolean,
+    label: String? = null,
+    inMilliseconds: Boolean = false,
     onPlayPause: () -> Unit,
     onDecrement: () -> Unit,
     onIncrement: () -> Unit,
@@ -3774,9 +4108,10 @@ private fun BoxScope.SubtitleDelayTopBar(
         runCatching { decrementFocus.requestFocus() }
     }
 
-    val delayText = remember(delayMs) {
+    val delayText = remember(delayMs, inMilliseconds) {
         val seconds = delayMs / 1000.0
         when {
+            inMilliseconds -> if (delayMs > 0L) "+" + delayMs + " ms" else delayMs.toString() + " ms"
             delayMs > 0L -> "+%.1fs".format(seconds)
             delayMs < 0L -> "%.1fs".format(seconds)
             else -> "0.0s"
@@ -3824,6 +4159,15 @@ private fun BoxScope.SubtitleDelayTopBar(
                 )
             }
 
+            if (label != null) {
+                Text(
+                    text = label,
+                    color = Color.White.copy(alpha = 0.8f),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1
+                )
+            }
+
             IconButton(
                 onClick = onDecrement,
                 colors = IconButtonDefaults.colors(
@@ -3852,7 +4196,7 @@ private fun BoxScope.SubtitleDelayTopBar(
                 color = Color.White,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.width(64.dp),
+                modifier = Modifier.width(if (inMilliseconds) 84.dp else 64.dp),
                 maxLines = 1,
                 overflow = TextOverflow.Clip,
                 textAlign = TextAlign.Center

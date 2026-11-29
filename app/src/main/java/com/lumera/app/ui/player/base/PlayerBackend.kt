@@ -33,6 +33,16 @@ interface PlayerPlaybackController {
     fun setSubtitleTextColor(color: Int)
     fun setSubtitleBackgroundColor(color: Int)
 
+    /** Sound sync in milliseconds; positive plays the sound later. */
+    fun setAudioDelay(delayMs: Long) {}
+    /** Night mode on or off; false when the TV couldn't do it. */
+    fun setNightMode(on: Boolean): Boolean = false
+    /** [ResizeModes]: fit, fill or stretch. */
+    fun setResizeMode(mode: Int) {}
+    /** Pictures for seeking in the current source, or null when it can't have them. */
+    fun seekThumbnailer(): SeekThumbnailer? = null
+    fun playbackStats(): PlaybackStats? = null
+
     fun release()
 }
 

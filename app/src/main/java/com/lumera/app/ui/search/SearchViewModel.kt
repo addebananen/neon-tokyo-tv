@@ -40,7 +40,10 @@ class SearchViewModel @Inject constructor(
         val selectedGenre: String? = null,
         val discoverItems: List<MetaItem> = emptyList(),
         val isDiscoverLoading: Boolean = false,
-        val hasMoreDiscover: Boolean = true
+        val hasMoreDiscover: Boolean = true,
+        /** Narrowing on what the catalog gave: decade and lowest rating. */
+        val decade: com.lumera.app.ui.components.BrowseDecade = com.lumera.app.ui.components.BrowseDecade.ANY,
+        val minRating: Float = 0f
     )
 
     private val _state = MutableStateFlow(SearchState())
@@ -163,6 +166,18 @@ class SearchViewModel @Inject constructor(
             hasMoreDiscover = true
         )
         loadDiscoverContent()
+    }
+
+    fun selectDecade(decade: com.lumera.app.ui.components.BrowseDecade) {
+        discoverScrollIndex = 0
+        discoverScrollOffset = 0
+        _state.value = _state.value.copy(decade = decade)
+    }
+
+    fun selectMinRating(min: Float) {
+        discoverScrollIndex = 0
+        discoverScrollOffset = 0
+        _state.value = _state.value.copy(minRating = min)
     }
 
     fun selectGenre(genre: String) {

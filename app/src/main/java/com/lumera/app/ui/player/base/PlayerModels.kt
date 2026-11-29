@@ -11,7 +11,9 @@ data class PlayerSourceOption(
     val title: String? = null,
     val description: String? = null,
     val fileIdx: Int = -1,
-    val fileName: String = ""
+    val fileName: String = "",
+    /** The household IPTV service allows one connection at a time: nothing may open a second one. */
+    val singleConnection: Boolean = false
 )
 
 @Immutable
@@ -82,7 +84,9 @@ data class SkipSegmentInfo(
     val introStartMs: Long? = null,
     val introEndMs: Long? = null,
     val outroStartMs: Long? = null,
-    val outroEndMs: Long? = null
+    val outroEndMs: Long? = null,
+    val recapStartMs: Long? = null,
+    val recapEndMs: Long? = null
 )
 
 data class PlayerUiState(
@@ -104,5 +108,23 @@ data class PlayerUiState(
     val subtitleTextColor: Int = 0xFFFFFFFF.toInt(),
     val subtitleBackgroundColor: Int = 0x00000000,
     val isEnded: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    /** Sound sync: positive plays the sound later than the picture. */
+    val audioDelayMs: Long = 0L,
+    val nightMode: Boolean = false,
+    /** 0 fits the picture in, 1 fills the screen (crops), 2 stretches. */
+    val resizeMode: Int = 0
 )
+
+/** How the stream is doing, for the technical info panel. */
+data class PlaybackStats(
+    val bandwidthBps: Long,
+    val bufferAheadMs: Long,
+    val host: String?
+)
+
+object ResizeModes {
+    const val FIT = 0
+    const val FILL = 1
+    const val STRETCH = 2
+}

@@ -31,6 +31,9 @@ import com.lumera.app.ui.player.base.PlayerSubtitleSource
 import com.lumera.app.ui.player.base.SkipSegmentInfo
 import com.lumera.app.data.model.stremio.MetaVideo
 import com.lumera.app.data.torrent.TorrentProgress
+import com.lumera.app.launcher.CinemaLights
+import com.lumera.app.ui.player.base.NowPlayingMeta
+import com.lumera.app.ui.player.base.PauseInfo
 
 data class PlayerSessionResult(
     val positionMs: Long,
@@ -73,10 +76,12 @@ fun PlayerScreen(
     onEpisodeSwitchDismissed: (() -> Unit)? = null,
     onMagnetSourceSelected: ((magnetUrl: String, fileIdx: Int, fileName: String, onReady: (localUrl: String) -> Unit) -> Unit)? = null,
     torrentProgress: TorrentProgress? = null,
+    profileId: Int? = null,
     viewModel: PlayerViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
+    val isTrailer = movieId.startsWith("trailer_")
     val lifecycleOwner = LocalLifecycleOwner.current
     val runtime = remember(movieId, backendType, playbackSettings) {
         PlayerBackendFactory.create(context, backendType, playbackSettings)
@@ -182,9 +187,13 @@ fun PlayerScreen(
         }
     }
 
+    var resumeNotice by remember(movieId) { mutableStateOf<String?>(null) }
     LaunchedEffect(movieId, videoUrl, backendType) {
         if (videoUrl.isBlank()) return@LaunchedEffect // Wait for torrent stream URL
-        val resumePosition = viewModel.getResumePosition(movieId)
+        val (resumePosition, rewound) = viewModel.getResumePoint(movieId)
+        if (resumePosition > 0L && !isTrailer) {
+            resumeNotice = "Picking up at ${clockFor(resumePosition)}" + if (rewound) " · 10 s back into the scene" else ""
+        }
         // Only the share watched is known (Trakt, another device): go there once the length is
         val resumeFraction = viewModel.getResumeFraction(movieId)
         playbackController.load(
@@ -293,6 +302,45 @@ fun PlayerScreen(
         }
     }
 
+    // The series for its episodes, the film itself otherwise
+    val titleKey = remember(movieId, mediaType) {
+        if (mediaType.equals("series", true)) movieId.split(":").let { parts -> if (parts.size >= 3) parts.dropLast(2).joinToString(":") else movieId } else movieId
+    }
+    val accent = remember(titleKey) {
+        NowPlayingMeta.accent?.takeIf { NowPlayingMeta.forId(titleKey) != null }?.let { androidx.compose.ui.graphics.Color(it) }
+    }
+    val pauseInfo = remember(movieId, title, seriesTitle, logoUrl, episodes) {
+        val meta = NowPlayingMeta.forId(titleKey)
+        val episode = episodes.firstOrNull { it.id == movieId }
+        val year = meta?.releaseInfo?.take(4)?.takeIf { it.all(Char::isDigit) }
+        val genres = meta?.genres?.take(2)?.joinToString(", ")
+        val runtime = meta?.runtime?.takeIf { !mediaType.equals("series", true) }
+        PauseInfo(
+            logoUrl = logoUrl ?: meta?.logo,
+            title = seriesTitle ?: meta?.name ?: title,
+            episodeLine = episode?.let { "S${it.season} · E${it.episode}  ${it.title}" },
+            factsLine = listOfNotNull(year, runtime, genres).filter { it.isNotBlank() }.joinToString("  ·  ").ifBlank { null },
+            description = episode?.overview?.takeIf { it.isNotBlank() } ?: meta?.description,
+            rating = meta?.imdbRating?.takeIf { it.isNotBlank() && it != "0" }
+        )
+    }
+
+    // Cinema lights: the Today row's lights follow the film
+    val lightsAvailable = remember { !isTrailer && CinemaLights.available(context) }
+    var lightsOn by remember { mutableStateOf(lightsAvailable && CinemaLights.enabled(context, profileId)) }
+    val inCredits = uiState.isEnded || (uiState.durationMs > 0L && uiState.positionMs >= uiState.durationMs * 96 / 100)
+    LaunchedEffect(lightsOn, uiState.isPlaying, inCredits, uiState.hasRenderedFirstFrame) {
+        if (!lightsAvailable) return@LaunchedEffect
+        when {
+            !lightsOn || inCredits -> CinemaLights.restore(context)
+            !uiState.hasRenderedFirstFrame -> Unit
+            else -> CinemaLights.follow(context, uiState.isPlaying)
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { if (lightsAvailable) CinemaLights.restore(context) }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         BasePlayerScaffold(
             playbackController = playbackController,
@@ -318,7 +366,33 @@ fun PlayerScreen(
             onEpisodeSwitchSourceSelected = onEpisodeSwitchSourceSelected,
             onEpisodeSwitchDismissed = onEpisodeSwitchDismissed,
             torrentProgress = torrentProgress,
-            isTrailer = movieId.startsWith("trailer_")
+            isTrailer = isTrailer,
+            pauseInfo = pauseInfo,
+            accentOverride = accent,
+            titleKey = titleKey,
+            notice = resumeNotice,
+            cinemaLightsAvailable = lightsAvailable,
+            cinemaLightsOn = lightsOn,
+            onCinemaLightsChange = { on ->
+                lightsOn = on
+                CinemaLights.setEnabled(context, profileId, on)
+            },
+            onSleepNow = {
+                hostView.keepScreenOn = false
+                // Neon Tokyo's helper can put the TV to sleep; without it the TV's own timer does
+                val service = com.lumera.app.overlay.NeonOverlayService.current
+                if (service != null && android.os.Build.VERSION.SDK_INT >= 28) {
+                    service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
+                }
+            }
         )
     }
+}
+
+private fun clockFor(ms: Long): String {
+    val total = ms.coerceAtLeast(0L) / 1000L
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val sec = total % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
 }
