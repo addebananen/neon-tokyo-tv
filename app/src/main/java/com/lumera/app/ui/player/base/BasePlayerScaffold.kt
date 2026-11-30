@@ -1897,7 +1897,7 @@ private fun LoadingOverlay(torrentProgress: TorrentProgress? = null) {
         contentAlignment = Alignment.Center
     ) {
         // One small white spinner, as calm as the rest of the player; always centred, the text
-        // placed below without shifting it, text placed below without shifting it
+        // placed below without shifting it
         val progress = torrentProgress?.progress
         if (progress != null) {
             val animatedProgress by animateFloatAsState(
