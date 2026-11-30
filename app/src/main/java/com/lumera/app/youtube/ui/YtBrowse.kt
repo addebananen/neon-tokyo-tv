@@ -392,7 +392,13 @@ private fun Hero(model: YtModel, music: Boolean) {
             focused = v
         }
     }
-    Box(Modifier.fillMaxWidth().height(196.dp).padding(start = 56.dp, top = 44.dp, end = 120.dp)) {
+    // The glowing title is drawn once into a layer of its own and reused while the rows scroll
+    // under it; its text shadow (a blur) used to be redrawn on every frame of every scroll
+    Box(
+        Modifier.fillMaxWidth().height(196.dp)
+            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+            .padding(start = 56.dp, top = 44.dp, end = 120.dp)
+    ) {
         AnimatedContent(
             focused,
             transitionSpec = { (fadeIn(tween(240)) + slideInVertically(tween(300)) { it / 6 }) togetherWith fadeOut(tween(140)) },

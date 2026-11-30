@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
@@ -194,6 +195,10 @@ fun NeonText(
         maxLines = maxLines,
         modifier = modifier
             .overhang(margin)
+            // The glow is a blur, the costliest thing to draw on the TV's graphics chip, and it
+            // was blurred again on every frame anything on screen moved. In a layer of its own it
+            // is drawn once and then only reused, until the text or its glow changes
+            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
             .drawBehind {
                 val result = layout.value ?: return@drawBehind
                 val strength = glow().coerceIn(0f, 1f)
