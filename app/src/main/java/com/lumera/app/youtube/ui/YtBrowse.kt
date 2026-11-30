@@ -77,8 +77,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.lumera.app.ui.components.NeonType
-import com.lumera.app.ui.components.glowLayer
 import com.lumera.app.youtube.Feed
 import com.lumera.app.youtube.YtAccount
 import com.lumera.app.youtube.YtModel
@@ -102,7 +100,7 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
     LaunchedEffect(tab) { model.ensure(tab) }
     Box(modifier.fillMaxSize()) {
         YtBackground()
-        Backdrop(model)
+        var railOpen by remember { mutableStateOf(false) }
         // The rail opens over the rows instead of pushing them: the feed keeps its width, so
         // opening the menu never re-measures every row and picture on each frame
         Box(Modifier.fillMaxSize()) {
@@ -137,78 +135,18 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                     }
                 }
             }
-            YtRail(tab, account, onPick = { model.tab.value = it })
+            // While the menu is open the page dims behind it, so the panel reads as a layer above
+            // the rows instead of text written over them
+            val scrim by animateFloatAsState(if (railOpen) 1f else 0f, tween(if (railOpen) 220 else 160), label = "scrim")
+            if (scrim > 0.005f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = scrim }.background(Color.Black.copy(alpha = 0.62f)))
+            YtRail(tab, account, onOpen = { railOpen = it }, onPick = { model.tab.value = it })
         }
         MiniPlayer(Modifier.align(Alignment.BottomEnd).padding(28.dp), onOpen = { model.push(it) })
     }
 }
 
-/**
- * The focused video, large and dim behind the top of the screen. Changes only once focus rests.
- * The next picture fades in over the one showing; alpha is applied per draw (no offscreen
- * layers) and the shade over it is drawn once, not once per picture, so the fade costs the
- * TV's GPU little more than the picture itself.
- */
-@Composable
-private fun Backdrop(model: YtModel) {
-    val focused by model.focused.collectAsState()
-    var below by remember { mutableStateOf<YtVideo?>(null) }
-    var above by remember { mutableStateOf<YtVideo?>(null) }
-    val fade = remember { androidx.compose.animation.core.Animatable(1f) }
-    val context = LocalContext.current
-    LaunchedEffect(focused) {
-        delay(280)
-        val next = focused
-        if (next?.key == above?.key) return@LaunchedEffect
-        // Fades in only once its picture is in memory, never as an empty frame over the last one
-        if (next != null) {
-            kotlinx.coroutines.withTimeoutOrNull(1_500) {
-                coil.Coil.imageLoader(context).execute(ImageRequest.Builder(context).data(next.wideThumb).size(1280, 720).build())
-            }
-        }
-        // An unfinished fade leaves whichever picture shows most underneath
-        below = if (fade.value >= 0.5f) above else below
-        above = next
-        fade.snapTo(0f)
-        fade.animateTo(1f, tween(600))
-        below = null
-    }
-    val modulate = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
-    Box(Modifier.fillMaxSize()) {
-        below?.let { v ->
-            androidx.compose.runtime.key(v.key) { BackdropPicture(v, context) { if (above == null) 1f - fade.value else 1f } }
-        }
-        above?.let { v ->
-            androidx.compose.runtime.key(v.key) { BackdropPicture(v, context) { fade.value } }
-        }
-        if (above != null || below != null) {
-            // Night closes in from the left and from below, so text stays readable
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = if (above == null) 1f - fade.value else if (below == null) fade.value else 1f; compositingStrategy = modulate }
-                    .background(Brush.horizontalGradient(0.25f to Yt.Deep, 0.62f to Yt.Deep.copy(alpha = 0.55f), 1f to Color.Transparent))
-                    .background(Brush.verticalGradient(0.35f to Color.Transparent, 0.75f to Yt.Night))
-            )
-        }
-    }
-}
-
-@Composable
-private fun BoxScope.BackdropPicture(v: YtVideo, context: android.content.Context, alpha: () -> Float) {
-    AsyncImage(
-        model = remember(v.key) { ImageRequest.Builder(context).data(v.wideThumb).size(1280, 720).build() },
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = Modifier
-            .align(Alignment.TopEnd)
-            .fillMaxWidth(0.46f)
-            .fillMaxHeight(0.40f)
-            .graphicsLayer { this.alpha = 0.32f * alpha(); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
-    )
-}
-
 private val RailClosed = 84.dp
+private val RailOpen = 248.dp
 
 private data class RailItem(val tab: YtTab, val icon: ImageVector)
 
@@ -222,86 +160,112 @@ private val railItems = listOf(
 )
 
 /**
- * The rail: slim icons that open into a glass panel with names while it has focus, the chosen
- * tab marked by a neon bar that glides between them.
+ * The menu down the left. Closed, a quiet column of icons; with focus it opens into a solid
+ * panel over the dimmed page, names beside the icons, the one in focus a white pill as in
+ * YouTube's own TV app. The account sits at the bottom, out of the way.
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun YtRail(selected: YtTab, account: YtAccount?, onPick: (YtTab) -> Unit) {
+private fun YtRail(selected: YtTab, account: YtAccount?, onOpen: (Boolean) -> Unit, onPick: (YtTab) -> Unit) {
     var open by remember { mutableStateOf(false) }
     // Coming into the rail lands on the tab you are on, never on Search just because it is on top
     val requesters = remember { railItems.associate { it.tab to FocusRequester() } }
-    val width by animateDpAsState(if (open) 228.dp else RailClosed, spring(dampingRatio = 0.85f, stiffness = 420f), label = "rail")
-    val labels by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 260 else 120), label = "labels")
+    val width by animateDpAsState(if (open) RailOpen else RailClosed, spring(dampingRatio = 0.9f, stiffness = 520f), label = "rail")
+    val labels by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 220 else 110), label = "labels")
     Column(
         Modifier
             .width(width)
             .fillMaxHeight()
-            .drawBehind { drawRect(Brush.horizontalGradient(listOf(Yt.Deep.copy(alpha = 0.92f), Yt.Deep.copy(alpha = 0.6f * labels + 0.2f), Color.Transparent))) }
-            .onFocusChanged { open = it.hasFocus }
+            .drawBehind {
+                val l = labels
+                if (l > 0.01f) {
+                    drawRect(Yt.Panel, alpha = l)
+                    drawRect(Yt.Line, androidx.compose.ui.geometry.Offset(size.width - 1.dp.toPx(), 0f), androidx.compose.ui.geometry.Size(1.dp.toPx(), size.height), alpha = l)
+                }
+            }
+            .onFocusChanged {
+                if (open != it.hasFocus) {
+                    open = it.hasFocus
+                    onOpen(it.hasFocus)
+                }
+            }
             .focusProperties { enter = { requesters[selected] ?: FocusRequester.Default } }
             .focusGroup()
-            .padding(vertical = 40.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(top = 34.dp, bottom = 28.dp, start = 14.dp, end = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Row(Modifier.padding(start = 26.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(32.dp).background(Brush.linearGradient(listOf(Yt.Magenta, Yt.Red)), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
-                Text("▶", style = Yt.body(14.sp, Color.White, FontWeight.Bold))
-            }
+        Row(Modifier.height(40.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            YtLogo()
             Text(
-                "YouTube", style = NeonType.headline(20.sp), maxLines = 1,
-                modifier = Modifier.padding(start = 12.dp).graphicsLayer { alpha = labels; translationX = -12.dp.toPx() * (1 - labels) }
+                "YouTube", style = Yt.body(18.sp, Yt.Text, FontWeight.Bold), maxLines = 1,
+                modifier = Modifier.padding(start = 12.dp).graphicsLayer { alpha = labels }
             )
         }
-        railItems.forEach { item ->
+        Spacer(Modifier.height(18.dp))
+        railItems.filter { it.tab != YtTab.Account }.forEach { item ->
             RailButton(item, selected == item.tab, { labels }, account, onPick, Modifier.focusRequester(requesters.getValue(item.tab)))
         }
+        Spacer(Modifier.weight(1f))
+        railItems.first { it.tab == YtTab.Account }.let { item ->
+            RailButton(item, selected == item.tab, { labels }, account, onPick, Modifier.focusRequester(requesters.getValue(item.tab)))
+        }
+    }
+}
+
+/** YouTube's mark: a red rounded square with a white play triangle, drawn, not typed. */
+@Composable
+private fun YtLogo(size: androidx.compose.ui.unit.Dp = 30.dp) {
+    androidx.compose.foundation.Canvas(Modifier.size(size, size * 0.72f)) {
+        drawRoundRect(Yt.Red, cornerRadius = androidx.compose.ui.geometry.CornerRadius(this.size.height * 0.28f))
+        val h = this.size.height * 0.40f
+        val cx = this.size.width * 0.52f
+        val cy = this.size.height / 2f
+        val tri = androidx.compose.ui.graphics.Path().apply {
+            moveTo(cx - h * 0.45f, cy - h / 2f); lineTo(cx + h * 0.55f, cy); lineTo(cx - h * 0.45f, cy + h / 2f); close()
+        }
+        drawPath(tri, Color.White)
     }
 }
 
 @Composable
 private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, account: YtAccount?, onPick: (YtTab) -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
-    val lit by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "lit")
-    val mark by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 380f), label = "mark")
+    val lit by animateFloatAsState(if (focused) 1f else 0f, tween(140), label = "lit")
+    val ink = androidx.compose.ui.graphics.lerp(if (selected) Yt.Text else Yt.Muted, Color.Black, lit)
     Row(
         modifier
-            .padding(horizontal = 14.dp)
             .fillMaxWidth()
-            .height(48.dp)
-            .graphicsLayer { scaleX = 1f + 0.04f * lit; scaleY = 1f + 0.04f * lit }
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.10f * lit))
+            .height(44.dp)
+            .drawBehind {
+                val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+                // Focus: a white pill. The tab you are on, with the menu closed: a faint one round the icon
+                if (lit > 0.01f) drawRoundRect(Color.White, cornerRadius = r, alpha = lit)
+                val quiet = (if (selected) 1f else 0f) * (1f - lit) * (1f - labels())
+                if (quiet > 0.01f) drawRoundRect(Color.White, size = androidx.compose.ui.geometry.Size(size.height, size.height), cornerRadius = r, alpha = 0.12f * quiet)
+            }
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null) { onPick(item.tab) },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            Modifier
-                .padding(start = 2.dp)
-                .width(4.dp)
-                .height(22.dp)
-                .graphicsLayer { scaleY = mark; alpha = mark }
-                .background(Brush.verticalGradient(listOf(Yt.Magenta, Yt.Cyan)), RoundedCornerShape(2.dp))
-        )
-        Box(Modifier.padding(start = 14.dp).size(26.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
             if (item.tab == YtTab.Account && account?.avatar != null) {
                 AsyncImage(account.avatar, null, Modifier.size(26.dp).clip(CircleShape))
             } else {
-                Icon(item.icon, null, tint = if (selected || focused) Yt.Text else Yt.Muted, modifier = Modifier.size(24.dp))
+                Icon(item.icon, null, tint = ink, modifier = Modifier.size(24.dp))
             }
         }
         Text(
-            item.tab.label,
-            style = Yt.body(15.sp, if (selected || focused) Yt.Text else Yt.Muted, FontWeight.Medium),
+            if (item.tab == YtTab.Account) account?.name?.takeIf { it.isNotBlank() } ?: "Logga in" else item.tab.label,
+            style = Yt.body(15.sp, ink, if (selected) FontWeight.Bold else FontWeight.Medium),
             maxLines = 1,
-            modifier = Modifier.padding(start = 16.dp).graphicsLayer { val l = labels(); alpha = l; translationX = -10.dp.toPx() * (1 - l) }
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 10.dp, end = 12.dp).graphicsLayer { alpha = labels() }
         )
     }
     // Moving along the rail switches tabs as the YouTube TV app does, once focus rests on one:
     // passing over three tabs no longer builds three whole pages on the way
     LaunchedEffect(focused, selected) {
-        if (focused && !selected) {
+        if (focused && !selected && item.tab != YtTab.Account) {
             delay(220)
             onPick(item.tab)
         }
@@ -345,16 +309,16 @@ fun FeedScreen(
         val loader = coil.Coil.imageLoader(context)
         state.rows.take(8).forEach { row ->
             val square = music && row.items.firstOrNull()?.kind != YtVideo.Kind.Channel
-            row.items.take(6).forEach { v ->
+            val vertical = !music && com.lumera.app.youtube.HomeRows.isShorts(row)
+            row.items.take(if (vertical) 9 else 6).forEach { v ->
                 // Each picture once: the rows arrive in pieces and the same ones were asked again
-                val url = v.thumb ?: return@forEach
+                val url = (if (square) com.lumera.app.youtube.CoverArt.known(v) else null) ?: v.thumb ?: return@forEach
                 if (!fetched.add(url)) return@forEach
                 val channel = v.kind == YtVideo.Kind.Channel
-                val w = with(density) { (if (square || channel) Yt.SquareCard else Yt.CardWidth).roundToPx() }
-                loader.enqueue(
-                    coil.request.ImageRequest.Builder(context).data(v.thumb)
-                        .size(w, if (square || channel) w else w * 9 / 16).build()
-                )
+                // The very size the card will ask for, so the card finds it in memory
+                val w = with(density) { (if (vertical) Yt.ShortCard else if (square || channel) Yt.SquareCard else Yt.CardWidth).roundToPx() }
+                val ratio = if (vertical) 9f / 16f else if (square || channel) 1f else 16f / 9f
+                loader.enqueue(coil.request.ImageRequest.Builder(context).data(url).size(w, (w / ratio).toInt()).build())
             }
         }
     }
@@ -363,7 +327,7 @@ fun FeedScreen(
         if (state.rows.isNotEmpty() && model.lastFocus == null) runCatching { delay(120); first.requestFocus() }
     }
     Column(Modifier.fillMaxSize()) {
-        if (hero) Hero(model, music, onSearch = { model.tab.value = com.lumera.app.youtube.YtTab.Search })
+        if (hero) Header(model.tab.collectAsState().value.label, onSearch = { model.tab.value = com.lumera.app.youtube.YtTab.Search })
         when {
             state.rows.isEmpty() && state.loading -> YtSkeletonRows(square = music)
             state.rows.isEmpty() -> EmptyNote(state.error ?: empty)
@@ -392,61 +356,17 @@ fun FeedScreen(
 }
 
 /**
- * A slim line above the rows: what the focused card is, and the search. It used to be a big
- * two-line headline taking a fifth of the screen; now the rows start high and more of them show.
+ * The top of a tab: its name, and the search. The title of the card in focus is already written
+ * under the card itself, so it isn't repeated large up here: the rows start high and three of
+ * them fit on the screen at once.
  */
 @Composable
-private fun Hero(model: YtModel, music: Boolean, onSearch: () -> Unit) {
-    // The title follows focus once it rests (140 ms), so a held arrow doesn't stack a dozen
-    // half-faded titles and relayout the headline on every card it passes
-    var focused by remember { mutableStateOf(model.focused.value) }
-    LaunchedEffect(model) {
-        model.focused.collectLatest { v ->
-            if (focused != null) delay(140)
-            focused = v
-        }
-    }
+private fun Header(title: String, onSearch: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(96.dp).padding(start = 56.dp, top = 26.dp, end = 40.dp),
+        Modifier.fillMaxWidth().height(78.dp).padding(start = 56.dp, top = 22.dp, end = 44.dp),
         verticalAlignment = Alignment.Top
     ) {
-        Box(Modifier.weight(1f)) {
-            AnimatedContent(
-                focused,
-                transitionSpec = { (fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 5 }) togetherWith fadeOut(tween(120)) },
-                contentKey = { it?.key },
-                label = "hero"
-            ) { v ->
-                // The glowing title is drawn once into a layer of its own and reused while rows scroll
-                Column(Modifier.glowLayer()) {
-                    if (v == null) {
-                        Text(if (music) "MUSIK" else "YOUTUBE", style = NeonType.eyebrow(11.sp))
-                        Text(if (music) "Din musik" else "För dig", style = NeonType.headline(24.sp, if (music) Yt.Cyan else Yt.Magenta))
-                    } else {
-                        val eyebrow = when {
-                            v.isLive -> "● LIVE"
-                            v.isShorts -> "SHORTS"
-                            v.kind == YtVideo.Kind.Channel -> "KANAL"
-                            v.kind == YtVideo.Kind.Playlist -> "SPELLISTA"
-                            v.kind == YtVideo.Kind.Music || music -> "MUSIK"
-                            else -> "VIDEO"
-                        }
-                        val meta = listOf(v.channel, v.subtitle.takeIf { it != v.channel }.orEmpty(), formatDuration(v.durationMs))
-                            .filter { it.isNotBlank() }.joinToString("  •  ")
-                        Text(
-                            if (meta.isEmpty()) eyebrow else "$eyebrow   ·   $meta",
-                            style = NeonType.eyebrow(11.sp, if (v.isLive) Yt.Red else Yt.Cyan),
-                            maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            v.title, style = NeonType.headline(24.sp, if (music) Yt.Cyan else Yt.Magenta),
-                            maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.width(24.dp))
+        Text(title, style = YtType.headline(24.sp), maxLines = 1, modifier = Modifier.weight(1f).padding(top = 6.dp))
         SearchPill(onSearch)
     }
 }

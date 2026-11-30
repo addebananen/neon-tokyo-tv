@@ -55,7 +55,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.lumera.app.ui.components.NeonType
 import com.lumera.app.youtube.YtEngine
 import com.lumera.app.youtube.YtModel
 import com.lumera.app.youtube.YtVideo
@@ -84,7 +83,7 @@ fun YtSearch(model: YtModel, open: OpenCard) {
     }
 
     Column(Modifier.fillMaxSize().padding(top = 48.dp)) {
-        Text("SÖK", style = NeonType.eyebrow(12.sp), modifier = Modifier.padding(start = 56.dp))
+        Text("SÖK", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(start = 56.dp))
         Row(
             Modifier
                 .padding(start = 56.dp, end = 120.dp, top = 10.dp)
@@ -92,7 +91,7 @@ fun YtSearch(model: YtModel, open: OpenCard) {
                 .height(64.dp)
                 .clip(RoundedCornerShape(32.dp))
                 .background(Color.White.copy(alpha = 0.06f + 0.06f * glow))
-                .border(1.5.dp, Brush.horizontalGradient(listOf(Yt.Magenta.copy(alpha = 0.3f + 0.7f * glow), Yt.Cyan.copy(alpha = 0.3f + 0.7f * glow))), RoundedCornerShape(32.dp))
+                .border(1.5.dp, Color.White.copy(alpha = 0.18f + 0.82f * glow), RoundedCornerShape(32.dp))
                 .padding(horizontal = 22.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -105,7 +104,7 @@ fun YtSearch(model: YtModel, open: OpenCard) {
                     onValueChange = { query = it },
                     singleLine = true,
                     textStyle = Yt.body(20.sp, Yt.Text),
-                    cursorBrush = SolidColor(Yt.Cyan),
+                    cursorBrush = SolidColor(Color.White),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { go(query) }),
                     modifier = Modifier.fillMaxWidth().onFocusChanged { fieldFocused = it.isFocused }

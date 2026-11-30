@@ -70,10 +70,6 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.lumera.app.R
-import com.lumera.app.ui.components.NeonPalette
-import com.lumera.app.ui.components.NeonType
-import com.lumera.app.ui.components.glowLayer
-import com.lumera.app.ui.components.neonFocusRing
 import com.lumera.app.youtube.YtRow
 import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
@@ -83,17 +79,26 @@ import kotlinx.coroutines.flow.filter
 /** Where a card reports that it took focus, so focus can come back to it after the player closes. */
 val LocalFocusSink = androidx.compose.runtime.staticCompositionLocalOf<(FocusRequester) -> Unit> { {} }
 
-/** The YouTube mode's look: Neon Tokyo night, with YouTube's red turned into the app's magenta. */
+/**
+ * The YouTube mode's look: clean and quiet, the way a streaming app on an Apple TV or YouTube's
+ * own TV app looks. Near-black, white type, grey for what matters less, YouTube's red only where
+ * YouTube uses it (progress, live). No glow, no italics, no neon: the pictures carry the colour.
+ */
 object Yt {
-    val Night = NeonPalette.Night
-    val Deep = Color(0xFF07031A)
-    val Panel = Color(0xCC160A2E)
-    val Text = NeonPalette.Text
-    val Muted = NeonPalette.Lilac
-    val Magenta = NeonPalette.Magenta
-    val Cyan = NeonPalette.Cyan
-    val Sun = NeonPalette.Sun
-    val Red = Color(0xFFFF2E63)
+    val Night = Color(0xFF0F0F0F)
+    val Deep = Color(0xFF0A0A0A)
+    val Panel = Color(0xF2181818)
+    val Raised = Color(0xFF212121)
+    val Line = Color(0x1FFFFFFF)
+    val Text = Color(0xFFF1F1F1)
+    val Muted = Color(0xFFA0A0A0)
+    val Faint = Color(0xFF6E6E6E)
+    /** YouTube's red: progress bars, live, the logo. */
+    val Red = Color(0xFFFF0033)
+    /** The accents the screens used to light in neon; both are quiet now. */
+    val Magenta = Red
+    val Cyan = Color(0xFFF1F1F1)
+    val Sun = Color(0xFFFFC46B)
     val Sponsor = Color(0xFF00D26A)
 
     val Body = FontFamily(
@@ -109,11 +114,55 @@ object Yt {
     val CardWidth = 188.dp
     val SquareCard = 138.dp
     val ShortCard = 104.dp
-    val CardCorner = 14.dp
+    val CardCorner = 12.dp
 
     /** The springs every focus change uses: quick to arrive, a touch of give, no wobble. */
-    val focusSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 520f)
+    val focusSpring = spring<Float>(dampingRatio = 0.8f, stiffness = 560f)
 }
+
+/**
+ * The type of the YouTube screens: the same calls the neon type had, so every screen changed at
+ * once, but plain upright weights with no glow. The colour a caller passes for the old glow is
+ * ignored on purpose; only red (live) and grey stay as they come.
+ */
+object YtType {
+    fun display(size: TextUnit = 40.sp, @Suppress("UNUSED_PARAMETER") glow: Color = Yt.Text) =
+        TextStyle(fontFamily = Yt.Body, fontSize = size, fontWeight = FontWeight.Bold, color = Yt.Text, letterSpacing = (-0.5).sp)
+
+    fun headline(size: TextUnit = 26.sp, @Suppress("UNUSED_PARAMETER") glow: Color = Yt.Text) =
+        TextStyle(fontFamily = Yt.Body, fontSize = size, fontWeight = FontWeight.Bold, color = Yt.Text, letterSpacing = (-0.2).sp)
+
+    fun rowTitle(size: TextUnit = 16.sp) =
+        TextStyle(fontFamily = Yt.Body, fontSize = size, fontWeight = FontWeight.Medium, color = Yt.Text)
+
+    fun eyebrow(size: TextUnit = 11.sp, color: Color = Yt.Muted) =
+        TextStyle(
+            fontFamily = Yt.Body, fontSize = size, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp,
+            color = if (color == Yt.Red) Yt.Red else Yt.Muted
+        )
+}
+
+/**
+ * Focus on a card: a crisp white rim, as on Apple TV and YouTube's TV app, and nothing that glows.
+ * [lit] is read while drawing, so focus never recomposes the card.
+ */
+fun Modifier.ytFocusRing(@Suppress("UNUSED_PARAMETER") color: Color, corner: Dp, lit: () -> Float): Modifier =
+    androidx.compose.ui.draw.drawWithCache {
+        val gap = 3.dp.toPx()
+        val width = 2.5.dp.toPx()
+        val radius = androidx.compose.ui.geometry.CornerRadius(corner.toPx() + gap)
+        val stroke = Stroke(width)
+        onDrawWithContent {
+            drawContent()
+            val a = lit().coerceIn(0f, 1f)
+            if (a > 0.01f) {
+                drawRoundRect(
+                    Color.White, Offset(-gap, -gap), Size(size.width + gap * 2, size.height + gap * 2),
+                    radius, style = stroke, alpha = a
+                )
+            }
+        }
+    }
 
 fun formatDuration(ms: Long): String {
     if (ms <= 0) return ""
@@ -124,13 +173,13 @@ fun formatDuration(ms: Long): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
 
-/** Night sky behind every YouTube screen. */
+/** Behind every YouTube screen: YouTube's own near-black, with the faintest lift at the top. */
 @Composable
 fun YtBackground(modifier: Modifier = Modifier) {
     Box(
         modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Yt.Deep, Yt.Night, Color(0xFF12082B))))
+            .background(Brush.verticalGradient(listOf(Color(0xFF161616), Yt.Night, Yt.Deep)))
     )
 }
 
@@ -190,13 +239,12 @@ fun YtCard(
                 .fillMaxWidth()
                 .aspectRatio(ratio)
                 .graphicsLayer {
-                    val s = 1f + 0.075f * lift
+                    val s = 1f + 0.06f * lift
                     scaleX = s; scaleY = s
-                    translationY = -6.dp.toPx() * lift
                 }
-                .neonFocusRing(if (video.kind == YtVideo.Kind.Music) Yt.Cyan else Yt.Magenta, if (channel) width / 2 else Yt.CardCorner) { lift }
+                .ytFocusRing(Color.White, if (channel) width / 2 else Yt.CardCorner) { lift }
                 .clip(cardShape)
-                .background(Color(0xFF1B0F38))
+                .background(Yt.Raised)
         ) {
             AsyncImage(
                 model = request,
@@ -224,14 +272,14 @@ fun YtCard(
                         if (l < 0.01f) return@drawBehind
                         val w = size.width
                         drawRect(
-                            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f * l), Color.Transparent), 0f, size.height * 0.45f)
+                            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.06f * l), Color.Transparent), 0f, size.height * 0.45f)
                         )
                         val p = sweep.value
                         if (p > 0f && p < 1f) {
                             val x = -0.4f * w + p * 1.8f * w
                             drawRect(
                                 Brush.linearGradient(
-                                    listOf(Color.Transparent, Color.White.copy(alpha = 0.26f * l), Color.Transparent),
+                                    listOf(Color.Transparent, Color.White.copy(alpha = 0.14f * l), Color.Transparent),
                                     start = Offset(x - w * 0.3f, 0f),
                                     end = Offset(x + w * 0.3f, size.height)
                                 )
@@ -249,15 +297,17 @@ fun YtCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.graphicsLayer { alpha = 0.78f + 0.22f * lift; translationY = 4.dp.toPx() * lift }
         )
+        // Under the title, as on YouTube: the channel, the views and how long ago, on one grey line
         val sub = when {
             channel -> video.subtitle
-            video.channel.isNotEmpty() -> video.channel
-            else -> video.subtitle
+            video.subtitle.isEmpty() -> video.channel
+            video.channel.isEmpty() || video.subtitle.contains(video.channel) -> video.subtitle
+            else -> "${video.channel} • ${video.subtitle}"
         }
         if (sub.isNotEmpty() && !vertical) {
             Text(
                 sub,
-                style = Yt.body(12.sp, Yt.Muted),
+                style = Yt.body(11.5.sp, Yt.Muted),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp).graphicsLayer { translationY = 4.dp.toPx() * lift }
@@ -276,12 +326,12 @@ private fun androidx.compose.foundation.layout.BoxScope.CardBadges(video: YtVide
         video.badge != null && video.kind != YtVideo.Kind.Channel -> Pill(video.badge, Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
     }
     if (video.watchedPercent > 0) {
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x66FFFFFF))) {
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x59FFFFFF))) {
             Box(
                 Modifier
                     .fillMaxWidth(video.watchedPercent / 100f)
-                    .height(4.dp)
-                    .background(Brush.horizontalGradient(listOf(Yt.Magenta, Yt.Red)))
+                    .height(3.dp)
+                    .background(Yt.Red)
             )
         }
     }
@@ -325,7 +375,7 @@ fun YtRowView(
         if (row.title.isNotBlank()) {
             Text(
                 row.title,
-                style = NeonType.rowTitle(16.sp).copy(color = Yt.Text),
+                style = YtType.rowTitle(16.sp).copy(color = Yt.Text),
                 modifier = Modifier.padding(start = 56.dp, bottom = 4.dp)
             )
         }
@@ -354,21 +404,15 @@ fun YtRowView(
     }
 }
 
-/** A ring of neon light that runs round while something loads. */
+/** A thin white arc turning while something loads. */
 @Composable
-fun NeonSpinner(modifier: Modifier = Modifier, size: Dp = 56.dp, color: Color = Yt.Magenta) {
-    val t = rememberInfiniteTransition(label = "spin")
-    val angle by t.animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "a")
-    val sweep by t.animateFloat(40f, 250f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "s")
+fun NeonSpinner(modifier: Modifier = Modifier, size: Dp = 40.dp, color: Color = Yt.Text) {
+    val angle by rememberInfiniteTransition(label = "spin").animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "a")
     Canvas(modifier.size(size)) {
-        val w = 4.dp.toPx()
-        val inset = w * 2
-        val arcSize = Size(this.size.width - inset * 2, this.size.height - inset * 2)
-        drawArc(color.copy(alpha = 0.18f), 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(w * 3))
-        drawArc(
-            Brush.sweepGradient(listOf(Yt.Cyan, color, Yt.Cyan)), angle, sweep, false,
-            Offset(inset, inset), arcSize, style = Stroke(w, cap = StrokeCap.Round)
-        )
+        val w = 3.dp.toPx()
+        val arcSize = Size(this.size.width - w * 2, this.size.height - w * 2)
+        drawArc(Color.White.copy(alpha = 0.14f), 0f, 360f, false, Offset(w, w), arcSize, style = Stroke(w))
+        drawArc(Color.White, angle, 90f, false, Offset(w, w), arcSize, style = Stroke(w, cap = StrokeCap.Round))
     }
 }
 
@@ -382,10 +426,9 @@ fun rememberEntrance(key: Any?): Animatable<Float, *> {
 
 @Composable
 fun SectionTitle(text: String, eyebrow: String? = null, modifier: Modifier = Modifier) {
-    // Glowing text in a layer of its own: blurred once, not on every frame the page scrolls
-    Column(modifier.glowLayer()) {
-        if (eyebrow != null) Text(eyebrow, style = NeonType.eyebrow(12.sp))
-        Text(text, style = NeonType.headline(30.sp))
+    Column(modifier) {
+        if (eyebrow != null) Text(eyebrow, style = YtType.eyebrow(11.sp))
+        Text(text, style = YtType.headline(28.sp))
     }
 }
 
@@ -415,9 +458,9 @@ fun YtSkeletonRows(square: Boolean = false, modifier: Modifier = Modifier) {
             }
     ) {
         repeat(3) { r ->
-            Box(Modifier.padding(start = 56.dp, bottom = 14.dp).width(if (r == 0) 220.dp else 160.dp).height(16.dp).background(Color(0x22FFFFFF), RoundedCornerShape(8.dp)))
-            Row(Modifier.padding(start = 56.dp, bottom = 30.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                repeat(5) {
+            Box(Modifier.padding(start = 56.dp, top = 6.dp, bottom = 12.dp).width(if (r == 0) 180.dp else 130.dp).height(14.dp).background(Color(0x1FFFFFFF), RoundedCornerShape(7.dp)))
+            Row(Modifier.padding(start = 56.dp, bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                repeat(6) {
                     Column(Modifier.width(if (square) Yt.SquareCard else Yt.CardWidth)) {
                         Box(
                             Modifier.fillMaxWidth().aspectRatio(if (square) 1f else 16f / 9f)

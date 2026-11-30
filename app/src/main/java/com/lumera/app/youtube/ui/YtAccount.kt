@@ -69,7 +69,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
-import com.lumera.app.ui.components.NeonType
 import com.lumera.app.youtube.YtAccount
 import com.lumera.app.youtube.YtEngine
 import com.lumera.app.youtube.YtModel
@@ -92,14 +91,14 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
 
     LazyColumn(contentPadding = PaddingValues(start = 56.dp, end = 160.dp, top = 48.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Text("KONTO", style = NeonType.eyebrow(12.sp))
+            Text("KONTO", style = YtType.eyebrow(12.sp))
             Row(Modifier.padding(top = 10.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (account?.avatar != null) {
-                    AsyncImage(account.avatar, null, Modifier.size(72.dp).clip(CircleShape).border(2.dp, Brush.linearGradient(listOf(Yt.Magenta, Yt.Cyan)), CircleShape))
+                    AsyncImage(account.avatar, null, Modifier.size(72.dp).clip(CircleShape))
                     Spacer(Modifier.width(20.dp))
                 }
                 Column {
-                    Text(account?.name?.ifBlank { null } ?: "Inte inloggad", style = NeonType.headline(30.sp))
+                    Text(account?.name?.ifBlank { null } ?: "Inte inloggad", style = YtType.headline(30.sp))
                     Text(account?.email?.ifBlank { null } ?: "Logga in för dina rekommendationer, prenumerationer och din musik", style = Yt.body(15.sp, Yt.Muted))
                 }
             }
@@ -160,7 +159,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
 
 @Composable
 private fun Group(text: String) {
-    Text(text, style = NeonType.eyebrow(11.sp, Yt.Muted), modifier = Modifier.padding(top = 22.dp, bottom = 2.dp))
+    Text(text, style = YtType.eyebrow(11.sp, Yt.Muted), modifier = Modifier.padding(top = 22.dp, bottom = 2.dp))
 }
 
 @Composable
@@ -174,9 +173,9 @@ fun SettingRow(title: String, subtitle: String?, accent: Boolean = false, enable
             .clip(RoundedCornerShape(16.dp))
             .background(
                 when {
-                    focused -> Brush.horizontalGradient(listOf(Yt.Magenta.copy(alpha = 0.32f), Yt.Cyan.copy(alpha = 0.14f)))
-                    accent -> Brush.horizontalGradient(listOf(Yt.Magenta.copy(alpha = 0.16f), Color.Transparent))
-                    else -> Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.05f), Color.White.copy(alpha = 0.03f)))
+                    focused -> androidx.compose.ui.graphics.SolidColor(Color.White)
+                    accent -> androidx.compose.ui.graphics.SolidColor(Color.White.copy(alpha = 0.10f))
+                    else -> androidx.compose.ui.graphics.SolidColor(Color.White.copy(alpha = 0.05f))
                 }
             )
             .onFocusChanged { focused = it.isFocused }
@@ -185,8 +184,9 @@ fun SettingRow(title: String, subtitle: String?, accent: Boolean = false, enable
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = Yt.body(17.sp, Yt.Text, FontWeight.Medium))
-            if (!subtitle.isNullOrBlank()) Text(subtitle, style = Yt.body(13.sp, Yt.Muted), maxLines = 2)
+            // Focused, the row turns white and its words dark, as on Apple TV's settings
+            Text(title, style = Yt.body(17.sp, if (focused) Color.Black else Yt.Text, FontWeight.Medium))
+            if (!subtitle.isNullOrBlank()) Text(subtitle, style = Yt.body(13.sp, if (focused) Color(0xFF555555) else Yt.Muted), maxLines = 2)
         }
         trailing?.invoke()
     }
@@ -205,7 +205,7 @@ private fun NeonSwitch(on: Boolean) {
             .width(54.dp)
             .height(30.dp)
             .clip(RoundedCornerShape(15.dp))
-            .background(Brush.horizontalGradient(listOf(Yt.Magenta.copy(alpha = 0.25f + 0.75f * t), Yt.Cyan.copy(alpha = 0.15f + 0.6f * t))))
+            .background(androidx.compose.ui.graphics.lerp(Color(0xFF5A5A5A), Color(0xFF34C759), t))
     ) {
         Box(
             Modifier
@@ -248,8 +248,8 @@ fun YtSignInScreen(onDone: () -> Unit) {
         YtBackground()
         Row(Modifier.fillMaxSize().padding(horizontal = 96.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("LOGGA IN", style = NeonType.eyebrow(13.sp))
-                Text("Ditt YouTube,\npå Neon Tokyo", style = NeonType.display(46.sp))
+                Text("LOGGA IN", style = YtType.eyebrow(13.sp))
+                Text("Ditt YouTube,\npå Neon Tokyo", style = YtType.display(46.sp))
                 Spacer(Modifier.height(24.dp))
                 Step(1, "Öppna youtube.com/activate på mobilen eller datorn (eller skanna koden)")
                 Step(2, "Skriv in koden här nedanför")
@@ -262,7 +262,7 @@ fun YtSignInScreen(onDone: () -> Unit) {
             }
             if (qr != null) {
                 Box(contentAlignment = Alignment.Center) {
-                    Image(qr.asImageBitmap(), "youtube.com/activate", Modifier.size(260.dp).clip(RoundedCornerShape(22.dp)).border(3.dp, Brush.linearGradient(listOf(Yt.Magenta, Yt.Cyan)), RoundedCornerShape(22.dp)))
+                    Image(qr.asImageBitmap(), "youtube.com/activate", Modifier.size(260.dp).clip(RoundedCornerShape(22.dp)))
                     ScanLine(Modifier.size(260.dp))
                 }
             }
@@ -273,7 +273,7 @@ fun YtSignInScreen(onDone: () -> Unit) {
 @Composable
 private fun Step(n: Int, text: String) {
     Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(30.dp).background(Brush.linearGradient(listOf(Yt.Magenta, Yt.Red)), CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(30.dp).background(Color.White.copy(alpha = 0.14f), CircleShape), contentAlignment = Alignment.Center) {
             Text("$n", style = Yt.body(14.sp, Color.White, FontWeight.Bold))
         }
         Spacer(Modifier.width(14.dp))
@@ -290,7 +290,7 @@ private fun CodeTiles(code: String) {
             val drop = remember(code) { Animatable(0f) }
             LaunchedEffect(code) { delay(i * 70L); drop.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 300f)) }
             if (ch == '-' || ch == ' ') {
-                Text("–", style = NeonType.display(30.sp, Yt.Cyan), modifier = Modifier.padding(horizontal = 2.dp).graphicsLayer { alpha = drop.value })
+                Text("–", style = YtType.display(30.sp), modifier = Modifier.padding(horizontal = 2.dp).graphicsLayer { alpha = drop.value })
             } else {
                 Box(
                     Modifier
@@ -298,10 +298,10 @@ private fun CodeTiles(code: String) {
                         .graphicsLayer { alpha = drop.value.coerceIn(0f, 1f); translationY = -30.dp.toPx() * (1 - drop.value) }
                         .clip(RoundedCornerShape(10.dp))
                         .background(Yt.Panel)
-                        .border(1.5.dp, Brush.verticalGradient(listOf(Yt.Magenta, Yt.Cyan)), RoundedCornerShape(12.dp)),
+                        .border(1.dp, Yt.Line, RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(ch.toString(), style = NeonType.display(28.sp))
+                    Text(ch.toString(), style = YtType.display(28.sp))
                 }
             }
         }
@@ -314,7 +314,7 @@ private fun ScanLine(modifier: Modifier) {
     val y by t.animateFloat(0.05f, 0.95f, infiniteRepeatable(tween(2200, easing = LinearEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "y")
     Canvas(modifier.graphicsLayer()) {
         val yy = size.height * y
-        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Yt.Cyan.copy(alpha = 0.35f), Color.Transparent), yy - 24f, yy + 24f), Offset(0f, yy - 24f), androidx.compose.ui.geometry.Size(size.width, 48f))
+        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.22f), Color.Transparent), yy - 24f, yy + 24f), Offset(0f, yy - 24f), androidx.compose.ui.geometry.Size(size.width, 48f))
     }
 }
 
@@ -340,8 +340,8 @@ fun MiniPlayer(modifier: Modifier = Modifier, onOpen: (YtScreen) -> Unit) {
             Modifier
                 .graphicsLayer { val s = 1f + 0.05f * f; scaleX = s; scaleY = s }
                 .clip(RoundedCornerShape(36.dp))
-                .background(Brush.horizontalGradient(listOf(Color(0xF0160A2E), Color(0xF02A0F4F))))
-                .border(1.5.dp, Brush.horizontalGradient(listOf(Yt.Magenta.copy(alpha = 0.4f + 0.6f * f), Yt.Cyan.copy(alpha = 0.3f + 0.6f * f))), RoundedCornerShape(36.dp))
+                .background(Yt.Panel)
+                .border(1.5.dp, Color.White.copy(alpha = 0.12f + 0.88f * f), RoundedCornerShape(36.dp))
                 .onFocusChanged { focused = it.isFocused }
                 .clickable(remember { MutableInteractionSource() }, indication = null) { onOpen(YtScreen.NowPlaying) }
                 .padding(8.dp)

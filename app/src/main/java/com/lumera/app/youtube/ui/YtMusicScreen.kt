@@ -98,8 +98,6 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.lumera.app.ui.components.NeonType
-import com.lumera.app.ui.components.glowLayer
 import com.lumera.app.youtube.YtNowPlaying
 import com.lumera.app.youtube.YtParty
 import com.lumera.app.youtube.YtPlayback
@@ -178,11 +176,10 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
                     transitionSpec = { (fadeIn(tween(300, 120)) + slideInHorizontally(tween(420)) { it / 8 }) togetherWith (fadeOut(tween(160)) + slideOutHorizontally(tween(240)) { -it / 10 }) },
                     label = "song"
                 ) { _ ->
-                    // Its glow drawn once into a layer, not again on each frame the record turns
-                    Column(Modifier.glowLayer()) {
-                        Text(now.title, style = NeonType.display(40.sp, Yt.Magenta), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Column {
+                        Text(now.title, style = YtType.display(36.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                            Text(now.channel, style = Yt.body(20.sp, Yt.Cyan, FontWeight.Medium), maxLines = 1)
+                            Text(now.channel, style = Yt.body(19.sp, Yt.Muted, FontWeight.Medium), maxLines = 1)
                             now.video?.let { v -> now.addedBy[v.id] }?.let { by ->
                                 Spacer(Modifier.width(12.dp))
                                 Pill("♪ $by", Yt.Sun, dark = true)
@@ -217,11 +214,11 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
             }
             Spacer(Modifier.width(36.dp))
             // Right: party code and queue
-            // A dark glass pane, so the sun behind never runs through the song names
+            // A dark pane, so the cover behind never runs through the song names
             Column(
                 Modifier.width(400.dp).fillMaxHeight()
                     .clip(RoundedCornerShape(24.dp))
-                    .background(Brush.verticalGradient(listOf(Yt.Deep.copy(alpha = 0.82f), Color(0xFF12052A).copy(alpha = 0.9f))))
+                    .background(Color.Black.copy(alpha = 0.42f))
                     .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
                     .padding(horizontal = 14.dp, vertical = 14.dp)
             ) {
@@ -236,72 +233,28 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
 }
 
 /**
- * Behind everything: the cover, huge and faint; a striped sun low on the horizon; a neon floor
- * whose lines roll towards the viewer while the music plays.
+ * Behind everything: the song's cover, filling the screen softly out of focus, as Apple Music
+ * and YouTube Music do on a TV. The softness is free: a 40-pixel picture stretched to the screen
+ * is already a blur, so nothing is blurred each frame and nothing moves behind the music.
  */
 @Composable
-private fun CityPopSky(cover: String?, playing: Boolean) {
+private fun CityPopSky(cover: String?, @Suppress("UNUSED_PARAMETER") playing: Boolean) {
     val context = LocalContext.current
     Box(Modifier.fillMaxSize()) {
         // The next cover fades in over the last one, alpha per draw (no offscreen buffers)
         com.lumera.app.ui.motion.LayeredFade(cover, Modifier.fillMaxSize(), durationMs = 900) { c, alpha ->
             AsyncImage(
-                model = remember(c) { ImageRequest.Builder(context).data(c).size(480, 360).build() },
+                model = remember(c) { ImageRequest.Builder(context).data(c).size(40, 40).build() },
                 contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().graphicsLayer {
-                    this.alpha = 0.22f * alpha(); scaleX = 1.3f; scaleY = 1.3f
+                    this.alpha = 0.55f * alpha(); scaleX = 1.2f; scaleY = 1.2f
                     compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                 }
             )
         }
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Yt.Deep.copy(alpha = 0.55f), Color(0xFF1A0838).copy(alpha = 0.85f), Yt.Deep))))
-
-        // The floor rolls only while playing; paused, it rests where it was
-        val roll = remember { Animatable(0f) }
-        LaunchedEffect(playing) {
-            if (playing) while (true) {
-                roll.animateTo(1f, tween(2400, easing = LinearEasing))
-                roll.snapTo(0f)
-            }
-        }
-        Canvas(Modifier.fillMaxSize().graphicsLayer()) {
-            val horizon = size.height * 0.62f
-            // Sun: a disc fading sun-yellow to magenta, cut by dark stripes that thicken towards the bottom
-            val r = size.height * 0.26f
-            val c = Offset(size.width * 0.70f, horizon)
-            drawCircle(Brush.radialGradient(listOf(Yt.Magenta.copy(alpha = 0.35f), Color.Transparent), c, r * 1.9f), r * 1.9f, c)
-            clipRect(top = 0f, bottom = horizon) {
-                drawCircle(Brush.verticalGradient(listOf(Yt.Sun, Color(0xFFFF7A59), Yt.Magenta), c.y - r, c.y), r, c, alpha = 0.85f)
-                var y = c.y - r * 0.45f
-                var gap = 2f
-                while (y < c.y) {
-                    drawRect(Color(0xFF1A0838), Offset(c.x - r, y), Size(r * 2, gap))
-                    y += gap * 3.2f; gap += 1.6f
-                }
-            }
-            // Floor
-            drawRect(Brush.verticalGradient(listOf(Color(0xFF240A45), Yt.Deep), horizon, size.height), Offset(0f, horizon), Size(size.width, size.height - horizon))
-            val lineColor = Yt.Magenta
-            val vanishing = Offset(size.width * 0.70f, horizon)
-            for (i in -14..14) {
-                val xBottom = vanishing.x + i * size.width * 0.09f
-                drawLine(lineColor.copy(alpha = 0.32f), vanishing, Offset(xBottom, size.height), strokeWidth = 1.5f)
-            }
-            drawLine(Yt.Cyan.copy(alpha = 0.7f), Offset(0f, horizon), Offset(size.width, horizon), strokeWidth = 2f)
-        }
-        // Only the rolling lines redraw each frame, in a layer the size of the floor alone
-        // (the sun, the gradients and the fan of lines above stay recorded as they are)
-        Canvas(Modifier.fillMaxWidth().fillMaxHeight(0.38f).align(Alignment.BottomStart).graphicsLayer()) {
-            val t = roll.value
-            val lineColor = Yt.Magenta
-            for (k in 0 until 9) {
-                val p = ((k + t) / 9f)
-                val y = size.height * p * p
-                drawLine(lineColor.copy(alpha = 0.12f + 0.4f * p), Offset(0f, y), Offset(size.width, y), strokeWidth = 1f + 2f * p)
-            }
-        }
-        // Night at the left keeps the song's name readable over the sun
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Yt.Deep.copy(alpha = 0.85f), 0.55f to Color.Transparent)))
+        // Dark enough for white type anywhere, darkest at the left where the song's name is
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.72f), 0.6f to Color.Black.copy(alpha = 0.45f), 1f to Color.Black.copy(alpha = 0.6f))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))))
     }
 }
 
@@ -331,7 +284,8 @@ private fun Record(cover: String?, playing: Boolean, loading: Boolean) {
             for (i in 1..14) drawCircle(Color.White.copy(alpha = 0.035f), r * (0.42f + i * 0.04f), style = Stroke(1f))
             // A sheen that turns with the record
             drawArc(Brush.sweepGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.14f), Color.Transparent, Color.Transparent, Color.White.copy(alpha = 0.10f), Color.Transparent)), 0f, 360f, true)
-            drawCircle(Brush.linearGradient(listOf(Yt.Magenta, Yt.Sun)), r * 0.34f)
+            drawCircle(Color(0xFF2B2B2B), r * 0.34f)
+            drawCircle(Color.White.copy(alpha = 0.16f), r * 0.34f, style = Stroke(1.5f))
             drawCircle(Color(0xFF0B0B10), r * 0.04f)
         }
         // Sleeve with the cover
@@ -339,13 +293,13 @@ private fun Record(cover: String?, playing: Boolean, loading: Boolean) {
             Modifier
                 .size(sleeve)
                 .graphicsLayer { shadowElevation = 30.dp.toPx(); shape = RoundedCornerShape(10.dp); clip = true }
-                .background(Color(0xFF1B0F38))
+                .background(Yt.Raised)
         ) {
             // A video's picture has black bars round the cover: zoom past them; a real cover fills as it is
             val zoom = if (cover?.contains("ytimg") == true) 1.34f else 1f
             AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom })
             Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.12f), Color.Transparent, Color.Transparent))))
-            if (loading) NeonSpinner(Modifier.align(Alignment.Center), color = Yt.Cyan)
+            if (loading) NeonSpinner(Modifier.align(Alignment.Center))
         }
     }
 }
@@ -376,7 +330,7 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, onSeekBy: (Long) -> 
             val d = dur()
             val p = if (d > 0) (pos().toFloat() / d).coerceIn(0f, 1f) else 0f
             drawRoundRect(Color.White.copy(alpha = 0.18f), Offset(0f, y), Size(size.width, h), CornerRadius(h))
-            drawRoundRect(Brush.horizontalGradient(listOf(Yt.Cyan, Yt.Magenta)), Offset(0f, y), Size(size.width * p, h), CornerRadius(h))
+            drawRoundRect(Color.White, Offset(0f, y), Size(size.width * p, h), CornerRadius(h))
             drawCircle(Color.White, (5 + 4 * lit).dp.toPx(), Offset(size.width * p, size.height / 2))
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
@@ -398,7 +352,7 @@ private fun PartyCard(info: YtParty.Info) {
             .fillMaxWidth()
             .padding(bottom = 18.dp)
             .clip(RoundedCornerShape(22.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xE61E0B3A), Color(0xE6120624))))
+            .background(Color.White.copy(alpha = 0.07f))
             .padding(18.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -407,11 +361,11 @@ private fun PartyCard(info: YtParty.Info) {
                     // Green while the TV reaches the internet relay, amber while it reconnects
                     Box(Modifier.size(8.dp).clip(CircleShape).background(if (info.online) Color(0xFF3DFFA8) else Yt.Sun))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (info.online) "PARTY · ÖPPET" else "PARTY · ANSLUTER", style = NeonType.eyebrow(11.sp, Yt.Sun))
+                    Text(if (info.online) "PARTY · ÖPPET" else "PARTY · ANSLUTER", style = YtType.eyebrow(11.sp, Yt.Sun))
                 }
                 Spacer(Modifier.height(6.dp))
-                Text(info.pretty, style = NeonType.display(44.sp, Yt.Text), maxLines = 1)
-                Text(info.shortUrl, style = Yt.body(14.sp, Yt.Cyan, FontWeight.Medium), maxLines = 1)
+                Text(info.pretty, style = YtType.display(44.sp, Yt.Text), maxLines = 1)
+                Text(info.shortUrl, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1)
             }
             if (qr != null) Image(qr.asImageBitmap(), null, Modifier.size(96.dp).clip(RoundedCornerShape(10.dp)))
         }
@@ -431,7 +385,7 @@ private fun PartyCard(info: YtParty.Info) {
 @Composable
 private fun QueueList(now: YtNowPlaying, onPick: (YtVideo) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
-        Text(if (now.queued > 0) "Din kö" else "Härnäst", style = NeonType.rowTitle(18.sp).copy(color = Yt.Text))
+        Text(if (now.queued > 0) "Din kö" else "Härnäst", style = YtType.rowTitle(18.sp).copy(color = Yt.Text))
         Spacer(Modifier.width(10.dp))
         QueueBadge(now.queued)
     }
@@ -448,7 +402,7 @@ private fun QueueList(now: YtNowPlaying, onPick: (YtVideo) -> Unit) {
         itemsIndexed(now.upNext.take(60).distinctBy { it.id }, key = { _, v -> v.id }) { i, v ->
             Column(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = tween(160), placementSpec = spring(dampingRatio = 0.72f, stiffness = 420f, visibilityThreshold = IntOffset.VisibilityThreshold))) {
                 if (i == now.queued && now.queued > 0) {
-                    Text("Sen spelar YouTube", style = NeonType.eyebrow(10.sp, Yt.Muted), modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                    Text("Sen spelar YouTube", style = YtType.eyebrow(10.sp, Yt.Muted), modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                 }
                 QueueRow(v, now.addedBy[v.id], i, onPick)
             }
@@ -472,8 +426,8 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, onPick: (YtVideo) -> U
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AsyncImage(v.thumb ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg", null, contentScale = ContentScale.Crop,
-            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)))
+        AsyncImage(com.lumera.app.youtube.CoverArt.known(v) ?: v.thumb ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg", null, contentScale = ContentScale.Crop,
+            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(v.title, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
