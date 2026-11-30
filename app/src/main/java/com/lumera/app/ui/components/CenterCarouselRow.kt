@@ -29,8 +29,9 @@ import kotlin.math.abs
 class CenterPivotSpec : BringIntoViewSpec {
 
     @Deprecated("", level = DeprecationLevel.HIDDEN)
-    override val scrollAnimationSpec = spring<Float>(
-        stiffness = Spring.StiffnessLow,
+    override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float>
+        get() = spring(
+        stiffness = com.lumera.app.ui.motion.Glide.stiffness(),
         dampingRatio = Spring.DampingRatioNoBouncy
     )
 

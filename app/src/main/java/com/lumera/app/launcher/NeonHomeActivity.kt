@@ -125,6 +125,10 @@ class NeonHomeActivity : ComponentActivity() {
         (cover.parent as? ViewGroup)?.removeView(cover)
     }
 
+    // A held arrow moves at a steady pace instead of 20 cards a second (see KeyPace)
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
+        com.lumera.app.ui.motion.KeyPace.drop(event) || super.dispatchKeyEvent(event)
+
     override fun onDestroy() {
         runCatching { unregisterReceiver(screen) }
         super.onDestroy()
@@ -165,7 +169,7 @@ class NeonHomeActivity : ComponentActivity() {
         HomeToday.demo = preview && intent.getStringExtra(EXTRA_TODAY) == "demo"
         if (preview) previewBluetooth = intent.getStringExtra(EXTRA_BLUETOOTH)
         if (preview) previewBluetoothList = intent.getStringExtra(EXTRA_BLUETOOTH_LIST)
-        setContent {
+        setContent { com.lumera.app.ui.motion.GlideScroll {
             NeonHome(
                 homePresses = homePresses.intValue,
                 switcherOpens = switcherOpens.intValue,
@@ -182,7 +186,7 @@ class NeonHomeActivity : ComponentActivity() {
                 previewBluetoothList = previewBluetoothList,
                 previewSwitcher = previewSwitcher
             )
-        }
+        }}
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -112,6 +112,12 @@ HSPLcom/lumera/app/projectivy/**;->**(**)**
 HSPLcom/lumera/app/overlay/**;->**(**)**
 HSPLcom/lumera/app/control/**;->**(**)**
 HSPLcom/lumera/app/livetv/**;->**(**)**
+# YouTube and YouTube Music open cold from Neon Home; the held-key pace runs on every press
+HSPLcom/lumera/app/youtube/**;->**(**)**
+HSPLcom/lumera/app/ui/motion/**;->**(**)**
+HSPLandroidx/compose/foundation/gestures/**;->**(**)**
+HSPLandroidx/compose/foundation/relocation/**;->**(**)**
+HSPLandroidx/compose/ui/focus/**;->**(**)**
 
 # ============================================================================
 # LUMERA UI - Secondary screens

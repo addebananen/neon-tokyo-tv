@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
@@ -176,6 +177,8 @@ private object TodayDemo {
 }
 
 private val TodayHeight = 92.dp
+// Room at the row's start for a focused card's growth and glow
+private val TodayRoom = 24.dp
 private val LiveRed = Color(0xFFFF3B4E)
 private val LuleaRed = Color(0xFFE5243B)
 
@@ -391,8 +394,18 @@ internal fun TodayRow(
 
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         RowTitle("Today")
+        // A scrolling row clips at its own edges: it reaches out past the row's start, with the
+        // same room inside, so a focused card grows and glows without a cut along its side
         Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(end = Side),
+            modifier = Modifier
+                .layout { measurable, constraints ->
+                    val out = TodayRoom.roundToPx()
+                    val wide = if (constraints.hasBoundedWidth) constraints.maxWidth + out else constraints.maxWidth
+                    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = wide))
+                    layout((placeable.width - out).coerceAtLeast(0), placeable.height) { placeable.place(-out, 0) }
+                }
+                .horizontalScroll(rememberScrollState())
+                .padding(start = TodayRoom, end = Side),
             horizontalArrangement = Arrangement.spacedBy(Gap)
         ) {
             if (showWeather && forecast != null) key("weather") {

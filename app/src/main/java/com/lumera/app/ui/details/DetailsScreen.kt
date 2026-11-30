@@ -313,7 +313,7 @@ private fun DetailsScreenBody(
         FocusPivotSpec(
             customOffset = pivotPx,
             skipScrollProvider = { heroHasFocus },
-            stiffnessProvider = { Spring.StiffnessLow }
+            stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }
         )
     }
 
@@ -1310,7 +1310,7 @@ private fun CastRow(
     val pivotSpec = remember(paddingPx) {
         FocusPivotSpec(
             customOffset = paddingPx,
-            stiffnessProvider = { Spring.StiffnessLow }
+            stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }
         )
     }
 
@@ -1461,7 +1461,7 @@ private fun StudioRow(
     val pivotSpec = remember(paddingPx) {
         FocusPivotSpec(
             customOffset = paddingPx,
-            stiffnessProvider = { Spring.StiffnessLow }
+            stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }
         )
     }
 
@@ -1553,7 +1553,7 @@ private fun RecommendationRow(
     val pivotSpec = remember(paddingPx) {
         FocusPivotSpec(
             customOffset = paddingPx,
-            stiffnessProvider = { Spring.StiffnessLow }
+            stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }
         )
     }
 
