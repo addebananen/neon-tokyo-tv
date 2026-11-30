@@ -1215,8 +1215,22 @@ fun CinematicBackground(item: MetaItem?) {
             // fades and grain are drawn once over both: a focus change no longer composites two
             // offscreen copies of the whole hero for 0.7 s on the TV's GPU
             val context = LocalContext.current
+            // The next backdrop waits until its picture is decoded and in memory, then fades in
+            // over the last: it used to fade in while still loading, so the old one went away
+            // over an empty frame and the hero blinked to the bare background
+            var ready by remember { mutableStateOf(item) }
+            LaunchedEffect(item) {
+                val next = item
+                if (next != null) {
+                    val request = backdropRequest(context, next.background, next.poster)?.request
+                    if (request != null) {
+                        kotlinx.coroutines.withTimeoutOrNull(1_500) { coil.Coil.imageLoader(context).execute(request) }
+                    }
+                }
+                ready = next
+            }
             com.lumera.app.ui.motion.LayeredFade(
-                target = item,
+                target = ready,
                 durationMs = 700,
                 modifier = Modifier.fillMaxSize().then(if (glass) Modifier.backdropFades(backgroundColor, mask = true) else Modifier)
             ) { currentItem, alpha ->
@@ -1233,7 +1247,7 @@ fun CinematicBackground(item: MetaItem?) {
                         .fadeLayer { alpha() * wash }
                 )
             }
-            val presence = com.lumera.app.ui.motion.rememberFadePresence(item)
+            val presence = com.lumera.app.ui.motion.rememberFadePresence(ready)
             Box(Modifier.fillMaxSize().fadeLayer(presence)) {
                 if (!glass) Spacer(modifier = Modifier.fillMaxSize().backdropFades(backgroundColor))
                 com.lumera.app.ui.components.NoiseOverlay()

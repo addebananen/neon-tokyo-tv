@@ -154,10 +154,17 @@ private fun Backdrop(model: YtModel) {
     var below by remember { mutableStateOf<YtVideo?>(null) }
     var above by remember { mutableStateOf<YtVideo?>(null) }
     val fade = remember { androidx.compose.animation.core.Animatable(1f) }
+    val context = LocalContext.current
     LaunchedEffect(focused) {
         delay(280)
         val next = focused
         if (next?.key == above?.key) return@LaunchedEffect
+        // Fades in only once its picture is in memory, never as an empty frame over the last one
+        if (next != null) {
+            kotlinx.coroutines.withTimeoutOrNull(1_500) {
+                coil.Coil.imageLoader(context).execute(ImageRequest.Builder(context).data(next.wideThumb).size(1280, 720).build())
+            }
+        }
         // An unfinished fade leaves whichever picture shows most underneath
         below = if (fade.value >= 0.5f) above else below
         above = next
@@ -165,7 +172,6 @@ private fun Backdrop(model: YtModel) {
         fade.animateTo(1f, tween(600))
         below = null
     }
-    val context = LocalContext.current
     val modulate = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
     Box(Modifier.fillMaxSize()) {
         below?.let { v ->
