@@ -1450,7 +1450,7 @@ private fun PlayerControlsOverlay(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ControlButton(
@@ -1470,8 +1470,8 @@ private fun PlayerControlsOverlay(
                             contentDescription = "Subtitles",
                             onClick = onShowSubtitlePanel,
                             onFocused = onResetHideTimer,
-                            buttonSize = 36.dp,
-                            iconSize = 18.dp
+                            buttonSize = 42.dp,
+                            iconSize = 20.dp
                         )
                     }
 
@@ -1481,8 +1481,8 @@ private fun PlayerControlsOverlay(
                             contentDescription = "Audio tracks",
                             onClick = onShowAudioPanel,
                             onFocused = onResetHideTimer,
-                            buttonSize = 36.dp,
-                            iconSize = 20.dp
+                            buttonSize = 42.dp,
+                            iconSize = 22.dp
                         )
                     }
 
@@ -1492,8 +1492,8 @@ private fun PlayerControlsOverlay(
                             contentDescription = "Episodes",
                             onClick = onShowEpisodesPanel,
                             onFocused = onResetHideTimer,
-                            buttonSize = 36.dp,
-                            iconSize = 18.dp
+                            buttonSize = 42.dp,
+                            iconSize = 20.dp
                         )
                     }
 
@@ -1503,19 +1503,20 @@ private fun PlayerControlsOverlay(
                             contentDescription = "Picture and sound",
                             onClick = onShowToolsPanel,
                             onFocused = onResetHideTimer,
-                            buttonSize = 36.dp,
-                            iconSize = 18.dp
+                            buttonSize = 42.dp,
+                            iconSize = 20.dp
                         )
                     }
 
-                    if (showSourceControl || showAudioControl || showSubtitleControl) {
+                    // Only when there is another source to switch to
+                    if (showSourceControl) {
                         ControlButton(
                             icon = Icons.Default.SwapHoriz,
                             contentDescription = "More sources",
                             onClick = onShowSourcesPanel,
                             onFocused = onResetHideTimer,
-                            buttonSize = 36.dp,
-                            iconSize = 18.dp
+                            buttonSize = 42.dp,
+                            iconSize = 20.dp
                         )
                     }
                 }
@@ -3697,10 +3698,9 @@ private fun BoxScope.SubtitleOffsetTopBar(
     ) {
         Row(
             modifier = Modifier
-                .background(
-                    color = Color.Black.copy(alpha = 0.75f),
-                    shape = RoundedCornerShape(16.dp)
-                )
+                // The player's one glass, like the cards and pills over the film
+                .background(color = PlayerGlass.Fill, shape = RoundedCornerShape(22.dp))
+                .border(1.dp, PlayerGlass.Hairline, RoundedCornerShape(22.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -3844,10 +3844,9 @@ private fun BoxScope.SubtitleSizeTopBar(
     ) {
         Row(
             modifier = Modifier
-                .background(
-                    color = Color.Black.copy(alpha = 0.75f),
-                    shape = RoundedCornerShape(16.dp)
-                )
+                // The player's one glass, like the cards and pills over the film
+                .background(color = PlayerGlass.Fill, shape = RoundedCornerShape(22.dp))
+                .border(1.dp, PlayerGlass.Hairline, RoundedCornerShape(22.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -4003,10 +4002,9 @@ private fun BoxScope.SubtitleDelayTopBar(
     ) {
         Row(
             modifier = Modifier
-                .background(
-                    color = Color.Black.copy(alpha = 0.75f),
-                    shape = RoundedCornerShape(16.dp)
-                )
+                // The player's one glass, like the cards and pills over the film
+                .background(color = PlayerGlass.Fill, shape = RoundedCornerShape(22.dp))
+                .border(1.dp, PlayerGlass.Hairline, RoundedCornerShape(22.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -4162,10 +4160,9 @@ private fun BoxScope.SubtitleColorTopBar(
     ) {
         Row(
             modifier = Modifier
-                .background(
-                    color = Color.Black.copy(alpha = 0.75f),
-                    shape = RoundedCornerShape(16.dp)
-                )
+                // The player's one glass, like the cards and pills over the film
+                .background(color = PlayerGlass.Fill, shape = RoundedCornerShape(22.dp))
+                .border(1.dp, PlayerGlass.Hairline, RoundedCornerShape(22.dp))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -4243,7 +4240,7 @@ private fun BoxScope.SubtitleColorTopBar(
                     }
                 ) {
                     Text(
-                        text = "BG",
+                        text = "Box",
                         color = Color.White.copy(alpha = 0.6f),
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.width(32.dp)
