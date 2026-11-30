@@ -1317,7 +1317,8 @@ fun BasePlayerScaffold(
                             onAutoplayNextEpisode?.invoke(currentSourceUrl)
                         }
                     },
-                    focusRequester = nextEpisodeFocusRequester
+                    focusRequester = nextEpisodeFocusRequester,
+                    requestFocusOnShow = !showControls
                 )
             }
         }
@@ -1333,7 +1334,8 @@ fun BasePlayerScaffold(
         ) {
             PlayNextEpisodeButton(
                 onPlayNext = { onAutoplayNextEpisode?.invoke(currentSourceUrl) },
-                focusRequester = playNextFocusRequester
+                focusRequester = playNextFocusRequester,
+                takeFocus = !showControls
             )
         }
 
@@ -1350,9 +1352,10 @@ private fun formatSyncLabel(ms: Long): String = when {
 @Composable
 private fun PlayNextEpisodeButton(
     onPlayNext: () -> Unit,
-    focusRequester: FocusRequester = remember { FocusRequester() }
+    focusRequester: FocusRequester = remember { FocusRequester() },
+    takeFocus: Boolean = true
 ) {
-    PlayerPillButton(label = "Play next episode", onClick = onPlayNext, focusRequester = focusRequester)
+    PlayerPillButton(label = "Play next episode", onClick = onPlayNext, focusRequester = focusRequester, requestFocusOnShow = takeFocus)
 }
 
 @Composable

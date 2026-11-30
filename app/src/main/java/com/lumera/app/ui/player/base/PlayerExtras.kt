@@ -506,7 +506,9 @@ internal fun NextUpCard(
     running: Boolean,
     accent: Color,
     onPlayNow: () -> Unit,
-    focusRequester: FocusRequester
+    focusRequester: FocusRequester,
+    /** False while the controls are up (someone is scrubbing to the end): it shows, and waits */
+    requestFocusOnShow: Boolean = true
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -514,7 +516,7 @@ internal fun NextUpCard(
     LaunchedEffect(Unit) {
         rise.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 260f))
     }
-    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    if (requestFocusOnShow) LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
     // The ring moves smoothly between the seconds
     val target = if (totalSeconds > 0) 1f - countdownSeconds.toFloat() / totalSeconds else 1f
     val ring by animateFloatAsState(
