@@ -392,6 +392,7 @@ private fun ListPage(model: CcModel, page: CcPage) {
                     CcPage.Wifi -> "Wi-Fi"
                     CcPage.Profiles -> "Who's watching?"
                     CcPage.Sleep -> "Sleep Timer"
+                    CcPage.Eq -> "Equalizer"
                     CcPage.Main -> ""
                 },
                 style = TextStyle(fontFamily = Body, fontSize = 14.sp, color = Color.White, shadow = shade(0f))
@@ -400,6 +401,11 @@ private fun ListPage(model: CcModel, page: CcPage) {
             BasicText(model.clock, style = TextStyle(fontFamily = Numbers, fontSize = 16.sp, color = Color.White, shadow = shade(0f)))
         }
         Spacer(Modifier.height(8.dp))
+        if (page == CcPage.Eq) {
+            val focusedId = rows.getOrNull(model.row)?.key?.takeIf { it.startsWith("eq:") }?.removePrefix("eq:")
+            EqCurve(EqRules.preset(focusedId ?: model.eqPreset), model.eqOutput, live = focusedId == null || focusedId == model.eqPreset)
+            Spacer(Modifier.height(8.dp))
+        }
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
@@ -452,6 +458,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                 CcRow.Kind.Speaker -> Glyph.Speaker
                 CcRow.Kind.Wifi -> Glyph.Wifi
                 CcRow.Kind.Timer -> Glyph.Timer
+                CcRow.Kind.Eq -> Glyph.Sliders
                 CcRow.Kind.Settings -> Glyph.Gear
                 else -> Glyph.Ring
             }
@@ -574,6 +581,66 @@ internal fun SleepWarning(model: CcModel, shown: Boolean) {
         Column {
             BasicText("Turning off in ${SleepRules.left(model.sleepLeft)}", style = TextStyle(fontFamily = Body, fontSize = 16.sp, color = Color.White))
             BasicText("Press any button to keep watching", style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = Soft))
+        }
+    }
+}
+
+
+/**
+ * The shape of the preset in focus, as a glowing line over the ten bands: it glides from one
+ * preset to the next as the focus moves, so each sound can be seen before it is picked.
+ */
+@Composable
+private fun EqCurve(preset: EqPreset, output: EqOutput, live: Boolean) {
+    val gains = FloatArray(10)
+    for (i in 0 until 10) {
+        val g by animateFloatAsState(preset.gains[i], spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow), label = "EqBand$i")
+        gains[i] = g
+    }
+    val glow by animateFloatAsState(if (live) 1f else 0.55f, tween(200), label = "EqLive")
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp)
+            .ccPane(RoundedCornerShape(18.dp)) { 0f }
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BasicText(
+                "FOR ${output.title.uppercase()}",
+                style = TextStyle(fontFamily = Body, fontSize = 8.5.sp, letterSpacing = 1.3.sp, color = Color.White.copy(alpha = 0.72f), shadow = shade(0f))
+            )
+            Spacer(Modifier.weight(1f))
+            BasicText(
+                if (live) preset.title else "${preset.title} · OK to hear",
+                style = TextStyle(fontFamily = Body, fontSize = 9.sp, color = Color.White.copy(alpha = 0.9f), shadow = shade(0f))
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Canvas(Modifier.fillMaxWidth().height(46.dp)) {
+            val mid = size.height / 2f
+            val perDb = (size.height / 2f - 4f) / 7f
+            // The 0 dB line, faint
+            drawLine(Color.White.copy(alpha = 0.18f), Offset(0f, mid), Offset(size.width, mid), 1.dp.toPx())
+            val step = size.width / 9f
+            val pts = List(10) { i -> Offset(i * step, mid - gains[i].coerceIn(-7f, 7f) * perDb) }
+            val line = androidx.compose.ui.graphics.Path().apply {
+                moveTo(pts[0].x, pts[0].y)
+                for (i in 1 until pts.size) {
+                    val a = pts[i - 1]; val b = pts[i]
+                    val cx = (a.x + b.x) / 2f
+                    cubicTo(cx, a.y, cx, b.y, b.x, b.y)
+                }
+            }
+            val fill = androidx.compose.ui.graphics.Path().apply {
+                addPath(line)
+                lineTo(size.width, size.height); lineTo(0f, size.height); close()
+            }
+            val neon = Brush.horizontalGradient(listOf(NeonPalette.Cyan, NeonPalette.Magenta))
+            drawPath(fill, Brush.verticalGradient(listOf(NeonPalette.Magenta.copy(alpha = 0.22f * glow), Color.Transparent)))
+            drawPath(line, neon, alpha = 0.35f * glow, style = Stroke(width = 6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            drawPath(line, neon, alpha = glow, style = Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            pts.forEach { drawCircle(Color.White.copy(alpha = 0.8f * glow), 1.6.dp.toPx(), it) }
         }
     }
 }

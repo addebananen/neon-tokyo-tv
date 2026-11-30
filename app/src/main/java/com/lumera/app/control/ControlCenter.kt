@@ -45,7 +45,7 @@ import java.text.DateFormat
 import java.util.Date
 
 /** The pages of the Control Center: the buttons, and the lists some of them open. */
-enum class CcPage { Main, Audio, Wifi, Profiles, Sleep }
+enum class CcPage { Main, Audio, Wifi, Profiles, Sleep, Eq }
 
 /** A row of a list page. A [header] row only names the rows under it and never takes the focus. */
 data class CcRow(
@@ -60,7 +60,7 @@ data class CcRow(
     val secure: Boolean = false,
     val profile: HomeProfile? = null
 ) {
-    enum class Kind { Plain, Tv, Headphones, Earbuds, Speaker, Wifi, Profile, Timer, Settings, Note }
+    enum class Kind { Plain, Tv, Headphones, Earbuds, Speaker, Wifi, Profile, Timer, Settings, Note, Eq }
 }
 
 /** Everything the Control Center shows, as Compose state, so the panel follows it as it changes. */
@@ -83,6 +83,12 @@ class CcModel {
     /** The button just pressed, for its little press, with when, so a second press shows again. */
     var pressed by mutableStateOf<Pair<CcItem, Long>?>(null)
     var poweringOff by mutableStateOf(false)
+    /** The equalizer: where the sound goes, the preset it has there, and whether the TV took it. */
+    var eqOutput by mutableStateOf(EqOutput.Tv)
+    var eqPreset by mutableStateOf("off")
+    var eqGlobal by mutableStateOf<Boolean?>(null)
+    /** A row of the list just pressed, so a preset can flash as it takes. */
+    var rowPressed by mutableStateOf<Pair<String, Long>?>(null)
 
     val connected: BtDevice? get() = devices.firstOrNull { it.connected }
 
@@ -98,7 +104,23 @@ class CcModel {
             CcPage.Sleep -> SleepRules.CHOICES.map { m ->
                 CcRow("sleep:$m", SleepRules.label(m), if (m == 0) "The TV stays on" else null, CcRow.Kind.Timer, checked = m == sleepMinutes)
             }
+            CcPage.Eq -> eqRows()
         }
+
+    private fun eqRows(): List<CcRow> {
+        val list = mutableListOf<CcRow>()
+        var group: EqGroup? = null
+        EqRules.PRESETS.forEach { p ->
+            if (p.group != group) {
+                group = p.group
+                if (p.group.title.isNotEmpty()) list += CcRow("h:${p.group.name}", p.group.title, header = true)
+            }
+            list += CcRow("eq:${p.id}", p.title, p.detail, CcRow.Kind.Eq, checked = p.id == eqPreset)
+        }
+        if (eqGlobal == false) list += CcRow("eq-note", "This TV only lets apps shape players that announce themselves (Spotify, YouTube in Neon, films)", kind = CcRow.Kind.Note, header = true)
+        list += CcRow("eq-tv", "TV sound settings…", "The TV's own sound modes", CcRow.Kind.Settings)
+        return list
+    }
 
     private fun audioRows(): List<CcRow> {
         val now = connected
@@ -122,6 +144,7 @@ class CcModel {
         }
         add("HEADPHONES", phones)
         add("SPEAKERS", speakers)
+        list += CcRow("eq-open", "Equalizer", EqRules.preset(eqPreset).title, CcRow.Kind.Eq)
         if (!btReady) list += CcRow("note", "Bluetooth is off, or Neon Home hasn't asked for it yet", kind = CcRow.Kind.Note, header = true)
         list += CcRow("bt-settings", "Pair a new device…", kind = CcRow.Kind.Settings)
         return list
@@ -261,6 +284,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         }
         if (code == KeyEvent.KEYCODE_HOME) return onHome(event)
         if (code == KeyEvent.KEYCODE_SETTINGS) return onSettings(event)
+        if (code in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) onDigit(event)?.let { return it }
         // The last minute before the sleep timer turns the TV off: any button keeps it on
         if (warning != null && action == KeyEvent.ACTION_DOWN && !isOpen) {
             setSleep(0, quiet = true)
@@ -331,6 +355,34 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             if (model.poweringOff) return true
             lastKey = SystemClock.uptimeMillis()
             toggle()
+        }
+        return true
+    }
+
+    /** A number key: its shortcut, over any app. The same key again puts its page away. */
+    private fun onDigit(event: KeyEvent): Boolean? {
+        val shortcut = Shortcuts.of(event.keyCode - KeyEvent.KEYCODE_0) ?: return null
+        if (!OverlayPrefs.numberKeys(service)) return null
+        if (power?.isInteractive == false) return null
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return true
+        if (model.poweringOff) return true
+        lastKey = SystemClock.uptimeMillis()
+        val page = Shortcuts.page(shortcut)
+        if (page != null) {
+            if (isOpen && model.page == page) close() else open(page)
+            return true
+        }
+        when (shortcut) {
+            Shortcut.Quiet -> {
+                val on = !Quiet.on(service)
+                Quiet.set(service, on)
+                model.quiet = on
+                Toast.makeText(service, if (on) "Do Not Disturb on" else "Do Not Disturb off", Toast.LENGTH_SHORT).show()
+            }
+            Shortcut.Picture -> { closeNow(); actions.diagnostics() }
+            Shortcut.Gaming -> { closeNow(); actions.hud() }
+            Shortcut.Screensaver -> { closeNow(); startScreensaver() }
+            else -> Unit
         }
         return true
     }
@@ -435,6 +487,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             CcPage.Wifi -> CcItem.Wifi
             CcPage.Profiles -> CcItem.Profile
             CcPage.Sleep -> CcItem.Sleep
+            CcPage.Eq -> CcItem.Audio
             CcPage.Main -> model.focus
         }
         model.page = CcPage.Main
@@ -503,6 +556,14 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 refresh()
                 back()
             }
+            row.key == "eq-open" -> show(CcPage.Eq)
+            row.key.startsWith("eq:") -> {
+                // The sound changes at once and the list stays, to hear the next one
+                NeonEq.pick(service, row.key.removePrefix("eq:"))
+                model.rowPressed = row.key to SystemClock.uptimeMillis()
+                readEq()
+            }
+            row.key == "eq-tv" -> { closeNow(); start(Intent(Settings.ACTION_SOUND_SETTINGS)) }
             row.key.startsWith("sleep:") -> {
                 setSleep(row.key.removePrefix("sleep:").toIntOrNull() ?: 0, quiet = false)
                 back()
@@ -597,6 +658,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         model.profiles = profiles.profiles.value
         model.profile = profiles.active()
         model.quiet = Quiet.on(service)
+        readEq()
         previewDevices?.let { list ->
             model.devices = list
             model.btReady = true
@@ -604,11 +666,18 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         }
     }
 
+    private fun readEq() {
+        model.eqOutput = NeonEq.outputNow
+        model.eqPreset = NeonEq.presetNow.id
+        model.eqGlobal = NeonEq.global
+    }
+
     private fun startLive() {
         if (live?.isActive == true) return
         val bt = if (previewDevices == null) HomeBluetooth(service).also { it.start() } else null
         bluetooth = bt
         stopWatching = net.watch { handler.post { if (isOpen) refresh() } }
+        NeonEq.onChange = { handler.post { if (isOpen) readEq() } }
         live = scope.launch {
             if (bt != null) {
                 launch {
@@ -639,6 +708,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         live = null
         stopWatching?.invoke()
         stopWatching = null
+        NeonEq.onChange = null
         bluetooth?.stop()
         bluetooth = null
     }
