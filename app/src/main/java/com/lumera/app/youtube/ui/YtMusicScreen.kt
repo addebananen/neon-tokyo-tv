@@ -184,7 +184,14 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
                     }
                 }
                 Spacer(Modifier.height(22.dp))
-                MusicProgress({ pos.longValue }, { dur.longValue }, onSeek = { player.seekTo(it) })
+                MusicProgress({ pos.longValue }, { dur.longValue }, onSeekBy = { d ->
+                    // From the player's own place (it already counts a seek just made), so held
+                    // presses add up instead of all starting from the last clock read
+                    val end = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+                    val t = (player.currentPosition + d).coerceIn(0, end)
+                    player.seekTo(t)
+                    pos.longValue = t
+                })
                 Spacer(Modifier.height(18.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
                     DeckButton(Icons.Rounded.Shuffle, "Blanda") { YtPlayback.shuffle() }
@@ -335,7 +342,7 @@ private fun Record(cover: String?, playing: Boolean, loading: Boolean) {
 }
 
 @Composable
-private fun MusicProgress(pos: () -> Long, dur: () -> Long, onSeek: (Long) -> Unit) {
+private fun MusicProgress(pos: () -> Long, dur: () -> Long, onSeekBy: (Long) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "mp")
     Column(Modifier.width(560.dp)) {
@@ -348,8 +355,8 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, onSeek: (Long) -> Un
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     val step = if (e.nativeKeyEvent.repeatCount > 6) 15_000L else 5_000L
                     when (e.key) {
-                        Key.DirectionLeft -> { onSeek((pos() - step).coerceAtLeast(0)); true }
-                        Key.DirectionRight -> { onSeek((pos() + step).coerceAtMost(dur())); true }
+                        Key.DirectionLeft -> { onSeekBy(-step); true }
+                        Key.DirectionRight -> { onSeekBy(step); true }
                         else -> false
                     }
                 }

@@ -93,6 +93,7 @@ import com.lumera.app.youtube.YtSegment
 import com.lumera.app.youtube.YtSettings
 import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -126,9 +127,16 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
     val playButton = remember { FocusRequester() }
     val bar = remember { FocusRequester() }
 
+    // While Left/Right are pressed the place moves here first and the player seeks once they
+    // rest, as on an Apple TV: twenty seeks a second each flushed the decoder and asked YouTube
+    // for a new piece, which stalled the picture and the remote alike
+    val seekScope = androidx.compose.runtime.rememberCoroutineScope()
+    val pendingSeek = remember { longArrayOf(-1L) }
+    val seekCommit = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+
     fun readClock() {
         clock = Clock(
-            player.currentPosition.coerceAtLeast(0),
+            (if (pendingSeek[0] >= 0) pendingSeek[0] else player.currentPosition).coerceAtLeast(0),
             player.duration.takeIf { it > 0 } ?: now.video?.durationMs ?: 0,
             player.bufferedPosition,
             player.isPlaying,
@@ -159,8 +167,15 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
 
     fun seekBy(delta: Long) {
         val dur = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
-        val target = (player.currentPosition + delta).coerceIn(0, dur)
-        player.seekTo(target)
+        val from = if (pendingSeek[0] >= 0) pendingSeek[0] else player.currentPosition
+        val target = (from + delta).coerceIn(0, dur)
+        pendingSeek[0] = target
+        seekCommit[0]?.cancel()
+        seekCommit[0] = seekScope.launch {
+            delay(320)
+            player.seekTo(pendingSeek[0])
+            pendingSeek[0] = -1L
+        }
         seekBubble = (seekBubble ?: 0) + delta
         seekAt = System.currentTimeMillis()
         readClock()
