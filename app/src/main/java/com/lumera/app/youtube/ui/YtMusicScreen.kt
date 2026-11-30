@@ -227,14 +227,16 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
 private fun CityPopSky(cover: String?, playing: Boolean) {
     val context = LocalContext.current
     Box(Modifier.fillMaxSize()) {
-        AnimatedContent(cover, transitionSpec = { fadeIn(tween(900)) togetherWith fadeOut(tween(900)) }, label = "sky") { c ->
-            if (c != null) {
-                AsyncImage(
-                    model = remember(c) { ImageRequest.Builder(context).data(c).size(480, 360).build() },
-                    contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.22f; scaleX = 1.3f; scaleY = 1.3f }
-                )
-            }
+        // The next cover fades in over the last one, alpha per draw (no offscreen buffers)
+        com.lumera.app.ui.motion.LayeredFade(cover, Modifier.fillMaxSize(), durationMs = 900) { c, alpha ->
+            AsyncImage(
+                model = remember(c) { ImageRequest.Builder(context).data(c).size(480, 360).build() },
+                contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    this.alpha = 0.22f * alpha(); scaleX = 1.3f; scaleY = 1.3f
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                }
+            )
         }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Yt.Deep.copy(alpha = 0.55f), Color(0xFF1A0838).copy(alpha = 0.85f), Yt.Deep))))
 
