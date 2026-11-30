@@ -358,7 +358,7 @@ fun CinematicLayout(
         FocusPivotSpec(
             customOffset = titleHeadroomPx,
             skipScrollProvider = { skipVerticalScroll },
-            stiffnessProvider = { Spring.StiffnessLow }
+            stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }
         )
     }
     
@@ -913,7 +913,7 @@ fun SimpleLayout(
         FocusPivotSpec(
             customOffset = verticalPivotPx,
             skipScrollProvider = { skipVerticalScroll },
-            stiffnessProvider = { Spring.StiffnessLow }
+            stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }
         )
     }
 

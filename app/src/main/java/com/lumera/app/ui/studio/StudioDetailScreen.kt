@@ -164,7 +164,7 @@ private fun StudioContent(
     val verticalPivot = remember(verticalPivotPx) {
         FocusPivotSpec(
             customOffset = verticalPivotPx,
-            stiffnessProvider = { Spring.StiffnessLow }
+            stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }
         )
     }
 
@@ -301,7 +301,7 @@ private fun DiscoverRailSection(
     val pivotSpec = remember(paddingPx) {
         FocusPivotSpec(
             customOffset = paddingPx,
-            stiffnessProvider = { Spring.StiffnessLow }
+            stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }
         )
     }
 

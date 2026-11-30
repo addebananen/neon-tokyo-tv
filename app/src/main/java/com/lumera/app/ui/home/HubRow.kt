@@ -113,7 +113,7 @@ fun HubRow(
         FocusPivotSpec(
             customOffset = paddingPx,
             skipScrollProvider = { skipBringIntoViewScroll },
-            stiffnessProvider = { Spring.StiffnessLow }
+            stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }
         ) 
     }
     

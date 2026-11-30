@@ -84,6 +84,7 @@ import com.lumera.app.youtube.YtScreen
 import com.lumera.app.youtube.YtTab
 import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -274,7 +275,7 @@ fun FeedScreen(
         when {
             state.rows.isEmpty() && state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
             state.rows.isEmpty() -> EmptyNote(state.error ?: empty)
-            else -> LazyColumn(
+            else -> YtRowsPivot { LazyColumn(
                 state = list,
                 contentPadding = PaddingValues(top = 4.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -291,7 +292,7 @@ fun FeedScreen(
                     )
                 }
                 if (state.loading) item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 36.dp) } }
-            }
+            } }
         }
     }
 }
@@ -299,7 +300,15 @@ fun FeedScreen(
 /** The big title above the rows: what the focused card is, in neon. */
 @Composable
 private fun Hero(model: YtModel, music: Boolean) {
-    val focused by model.focused.collectAsState()
+    // The title follows focus once it rests (140 ms), so a held arrow doesn't stack a dozen
+    // half-faded titles and relayout the 32 sp headline on every card it passes
+    var focused by remember { mutableStateOf(model.focused.value) }
+    LaunchedEffect(model) {
+        model.focused.collectLatest { v ->
+            if (focused != null) delay(140)
+            focused = v
+        }
+    }
     Box(Modifier.fillMaxWidth().height(196.dp).padding(start = 56.dp, top = 44.dp, end = 120.dp)) {
         AnimatedContent(
             focused,
@@ -421,7 +430,7 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard) {
             when {
                 state.rows.isEmpty() && state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
                 state.rows.isEmpty() -> EmptyNote(state.error ?: "Kanalen är tom")
-                else -> LazyColumn(contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                else -> YtRowsPivot { LazyColumn(contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     itemsIndexed(state.rows, key = { i, r -> "${r.title}#$i" }) { i, row ->
                         YtRowView(
                             row,
@@ -431,8 +440,17 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard) {
                             firstRequester = if (i == 0) first else null
                         )
                     }
-                }
+                } }
             }
         }
     }
+}
+
+/** Rows glide up so the focused row (its title included) sits at one calm place near the top. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun YtRowsPivot(content: @Composable () -> Unit) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val pivot = remember(density) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { 48.dp.toPx() }) }
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot, content = content)
 }

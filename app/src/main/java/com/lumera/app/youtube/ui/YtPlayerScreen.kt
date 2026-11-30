@@ -106,6 +106,7 @@ private data class Clock(val pos: Long = 0, val dur: Long = 0, val buffered: Lon
 @OptIn(UnstableApi::class)
 @Composable
 fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String, String) -> Unit) {
+    com.lumera.app.ui.motion.FreeKeys()
     val context = LocalContext.current
     val player = remember { YtPlayback.player(context) }
     val now by YtPlayback.state.collectAsState()

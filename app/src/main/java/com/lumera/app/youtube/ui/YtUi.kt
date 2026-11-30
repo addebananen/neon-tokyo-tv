@@ -264,6 +264,7 @@ fun Pill(text: String, color: Color, modifier: Modifier = Modifier, dark: Boolea
 /**
  * A titled row of cards. Asks for the next page when focus gets near the end, as YouTube does.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun YtRowView(
     row: YtRow,
@@ -290,6 +291,10 @@ fun YtRowView(
                 modifier = Modifier.padding(start = 56.dp, bottom = 10.dp)
             )
         }
+        // The focused card glides to one place at the row's start, as in the film rows
+        val density = LocalDensity.current
+        val pivot = remember(density) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { 56.dp.toPx() }) }
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot) {
         LazyRow(
             state = state,
             contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 10.dp, bottom = 12.dp),
@@ -305,6 +310,7 @@ fun YtRowView(
                     modifier = m
                 )
             }
+        }
         }
     }
 }

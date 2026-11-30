@@ -88,7 +88,7 @@ private class GridFocusPivotSpec(
     @Deprecated("", level = DeprecationLevel.HIDDEN)
     override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float>
         get() = androidx.compose.animation.core.spring(
-            stiffness = stiffnessProvider?.invoke() ?: androidx.compose.animation.core.Spring.StiffnessLow,
+            stiffness = stiffnessProvider?.invoke() ?: com.lumera.app.ui.motion.Glide.stiffness(),
             dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
             visibilityThreshold = 0.1f
         )
@@ -163,7 +163,7 @@ fun GridViewScreen(
     val pivotSpec = remember(headerHeightPx) { 
         GridFocusPivotSpec(
             pivotOffset = headerHeightPx + 16f,
-            stiffnessProvider = { androidx.compose.animation.core.Spring.StiffnessLow }
+            stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }
         )
     }
     
