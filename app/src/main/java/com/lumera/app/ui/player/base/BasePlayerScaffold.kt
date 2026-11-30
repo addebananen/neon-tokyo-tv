@@ -346,7 +346,7 @@ fun BasePlayerScaffold(
     }
     // Going back into a skipped intro means you want to see it: it plays from now on for this
     // show, and the Skip button is there again for when you don't
-    LaunchedEffect(uiState.positionMs / 1000L) {
+    LaunchedEffect(if (skipSegmentInfo != null) uiState.positionMs / 1000L else -1L) {
         val info = skipSegmentInfo ?: return@LaunchedEffect
         val now = android.os.SystemClock.elapsedRealtime()
         val pos = uiState.positionMs
@@ -998,7 +998,7 @@ fun BasePlayerScaffold(
 
         AudioSelectionSidePanel(
             visible = activePanel == PlayerPanel.AUDIO,
-            title = "Audio Tracks",
+            title = "Audio",
             audioTracks = audioTracks,
             selectedAudioId = uiState.selectedAudioTrackId,
             onClose = { closePanel() },
@@ -2265,7 +2265,7 @@ private fun AudioLanguageListItem(
 
     val targetBackground = when {
         isFocused -> Color.White.copy(alpha = 0.95f)
-        selectedLanguage -> MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
+        selectedLanguage -> Color.White.copy(alpha = 0.14f)
         else -> Color.Transparent
     }
 
@@ -2299,9 +2299,9 @@ private fun AudioLanguageListItem(
         modifier = Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .fillMaxWidth()
-            .clip(RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(background)
-            .border(1.dp, borderColor, RoundedCornerShape(4.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(10.dp))
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .focusProperties {
                 if (rightFocusRequester != null) right = rightFocusRequester
@@ -2350,7 +2350,7 @@ private fun AudioVariantListItem(
 
     val targetBackground = when {
         isFocused -> Color.White.copy(alpha = 0.93f)
-        selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.44f)
+        selected -> Color.White.copy(alpha = 0.14f)
         else -> Color.Transparent
     }
 
@@ -2369,7 +2369,7 @@ private fun AudioVariantListItem(
     )
     val borderColor by animateColorAsState(
         targetValue = when {
-            isFocused -> MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
+            isFocused -> Color.Transparent
             selected -> Color.White.copy(alpha = 0.3f)
             else -> Color.Transparent
         },
@@ -2397,9 +2397,9 @@ private fun AudioVariantListItem(
         modifier = Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .fillMaxWidth()
-            .clip(RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(background)
-            .border(1.dp, borderColor, RoundedCornerShape(4.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(10.dp))
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .focusProperties {
                 if (leftFocusRequester != null) left = leftFocusRequester
@@ -2816,7 +2816,7 @@ private fun SubtitleLanguageListItem(
 
     val targetBackground = when {
         isFocused -> Color.White.copy(alpha = 0.95f)
-        selectedLanguage -> MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
+        selectedLanguage -> Color.White.copy(alpha = 0.14f)
         else -> Color.Transparent
     }
 
@@ -2850,9 +2850,9 @@ private fun SubtitleLanguageListItem(
         modifier = Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .fillMaxWidth()
-            .clip(RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(background)
-            .border(1.dp, borderColor, RoundedCornerShape(4.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(10.dp))
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .focusProperties {
                 if (rightFocusRequester != null) right = rightFocusRequester
@@ -2903,7 +2903,7 @@ private fun SubtitleVariantListItem(
     val targetBackground = when {
         !enabled -> Color.White.copy(alpha = 0.06f)
         isFocused -> Color.White.copy(alpha = 0.93f)
-        selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.44f)
+        selected -> Color.White.copy(alpha = 0.14f)
         else -> Color.Transparent
     }
 
@@ -2923,7 +2923,7 @@ private fun SubtitleVariantListItem(
     )
     val borderColor by animateColorAsState(
         targetValue = when {
-            isFocused && enabled -> MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
+            isFocused && enabled -> Color.Transparent
             selected -> Color.White.copy(alpha = 0.3f)
             else -> Color.Transparent
         },
@@ -2955,9 +2955,9 @@ private fun SubtitleVariantListItem(
         modifier = Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .fillMaxWidth()
-            .clip(RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(background)
-            .border(1.dp, borderColor, RoundedCornerShape(4.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(10.dp))
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .focusProperties {
                 if (leftFocusRequester != null) left = leftFocusRequester
@@ -3204,11 +3204,11 @@ private fun BoxScope.SelectionSidePanel(
     onClose: () -> Unit,
     onSelect: (PanelItem) -> Unit
 ) {
-    if (!visible) return
-
     val firstItemFocusRequester = remember { FocusRequester() }
 
-    LaunchedEffect(visible, items) {
+    // Only when the panel opens: a row that changes its words (Night mode On/Off) must keep the
+    // focus where it is, not throw it back to the top
+    LaunchedEffect(visible) {
         if (!visible || items.isEmpty()) return@LaunchedEffect
         delay(120)
         runCatching { firstItemFocusRequester.requestFocus() }
@@ -3273,25 +3273,26 @@ private fun PanelListItem(
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
 
+    // Focus is the player's white plate with dark ink, like every other list over the film
     val targetBackground = when {
-        isFocused -> MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
-        selected -> Color.White.copy(alpha = 0.18f)
+        isFocused -> Color(0xFFF5F5F7)
+        selected -> Color.White.copy(alpha = 0.14f)
         else -> Color.White.copy(alpha = 0.06f)
     }
+    val ink by animateColorAsState(
+        targetValue = if (isFocused) Color(0xFF111114) else Color.White,
+        animationSpec = tween(durationMillis = 120),
+        label = "panelItemInk"
+    )
 
     val background by animateColorAsState(
         targetValue = targetBackground,
         animationSpec = tween(durationMillis = 120),
         label = "panelItemBackground"
     )
-    val borderColor by animateColorAsState(
-        targetValue = if (isFocused) MaterialTheme.colorScheme.primary else Color.Transparent,
-        animationSpec = tween(durationMillis = 120),
-        label = "panelItemBorder"
-    )
     val scale by animateFloatAsState(
         targetValue = if (isFocused) 1.02f else 1f,
-        animationSpec = tween(durationMillis = 120),
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 600f),
         label = "panelItemScale"
     )
 
@@ -3301,7 +3302,6 @@ private fun PanelListItem(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(background)
-            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .clickable(
                 interactionSource = interactionSource,
@@ -3321,15 +3321,15 @@ private fun PanelListItem(
             ) {
                 Text(
                     text = item.title,
-                    color = Color.White,
-                    style = MaterialTheme.typography.bodyLarge,
+                    color = ink,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (!item.subtitle.isNullOrBlank()) {
                     Text(
                         text = item.subtitle,
-                        color = Color.White.copy(alpha = 0.72f),
+                        color = ink.copy(alpha = 0.66f),
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -3340,7 +3340,7 @@ private fun PanelListItem(
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = ink,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -3683,8 +3683,9 @@ private fun BoxScope.SubtitleOffsetTopBar(
         runCatching { decrementFocus.requestFocus() }
     }
 
+    // Starts hidden so the bar really fades in when it opens
     AnimatedVisibility(
-        visible = true,
+        visibleState = remember { androidx.compose.animation.core.MutableTransitionState(false) }.apply { targetState = true },
         enter = fadeIn(animationSpec = tween(180)),
         exit = fadeOut(animationSpec = tween(140)),
         modifier = Modifier
@@ -3829,8 +3830,9 @@ private fun BoxScope.SubtitleSizeTopBar(
         runCatching { decrementFocus.requestFocus() }
     }
 
+    // Starts hidden so the bar really fades in when it opens
     AnimatedVisibility(
-        visible = true,
+        visibleState = remember { androidx.compose.animation.core.MutableTransitionState(false) }.apply { targetState = true },
         enter = fadeIn(animationSpec = tween(180)),
         exit = fadeOut(animationSpec = tween(140)),
         modifier = Modifier
@@ -3987,8 +3989,9 @@ private fun BoxScope.SubtitleDelayTopBar(
         }
     }
 
+    // Starts hidden so the bar really fades in when it opens
     AnimatedVisibility(
-        visible = true,
+        visibleState = remember { androidx.compose.animation.core.MutableTransitionState(false) }.apply { targetState = true },
         enter = fadeIn(animationSpec = tween(180)),
         exit = fadeOut(animationSpec = tween(140)),
         modifier = Modifier
@@ -4145,8 +4148,9 @@ private fun BoxScope.SubtitleColorTopBar(
         runCatching { firstTextChipFocus.requestFocus() }
     }
 
+    // Starts hidden so the bar really fades in when it opens
     AnimatedVisibility(
-        visible = true,
+        visibleState = remember { androidx.compose.animation.core.MutableTransitionState(false) }.apply { targetState = true },
         enter = fadeIn(animationSpec = tween(180)),
         exit = fadeOut(animationSpec = tween(140)),
         modifier = Modifier

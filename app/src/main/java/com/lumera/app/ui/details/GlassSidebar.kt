@@ -82,9 +82,15 @@ fun GlassSidebarScaffold(
     exit: ExitTransition = slideOutHorizontally { it },
     content: @Composable ColumnScope.() -> Unit
 ) {
-    if (visible) {
+    // The veil over the film fades with the panel instead of switching on and off
+    androidx.compose.animation.AnimatedVisibility(
+        visible = visible,
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)),
+        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)),
+        modifier = modifier.fillMaxSize()
+    ) {
         Box(
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = overlayAlpha))
                 .clickable(onClick = onDismiss)
