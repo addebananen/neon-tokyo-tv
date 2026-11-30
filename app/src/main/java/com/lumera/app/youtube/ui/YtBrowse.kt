@@ -202,9 +202,9 @@ private fun BoxScope.BackdropPicture(v: YtVideo, context: android.content.Contex
         contentScale = ContentScale.Crop,
         modifier = Modifier
             .align(Alignment.TopEnd)
-            .fillMaxWidth(0.68f)
-            .fillMaxHeight(0.72f)
-            .graphicsLayer { this.alpha = 0.5f * alpha(); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
+            .fillMaxWidth(0.46f)
+            .fillMaxHeight(0.40f)
+            .graphicsLayer { this.alpha = 0.32f * alpha(); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
     )
 }
 
@@ -320,7 +320,11 @@ fun FeedScreen(
     music: Boolean,
     empty: String
 ) {
-    val state by feed.collectAsState()
+    val raw by feed.collectAsState()
+    // Home: where you left off first, then your recommendations, with one row of Shorts a few rows down
+    val isHome = feed === model.home
+    val extras by model.homeExtras.collectAsState()
+    val state = remember(raw, extras, isHome) { if (isHome) raw.copy(rows = com.lumera.app.youtube.HomeRows.arrange(raw.rows, extras)) else raw }
     val list = rememberLazyListState()
     val first = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
@@ -359,23 +363,25 @@ fun FeedScreen(
         if (state.rows.isNotEmpty() && model.lastFocus == null) runCatching { delay(120); first.requestFocus() }
     }
     Column(Modifier.fillMaxSize()) {
-        if (hero) Hero(model, music)
+        if (hero) Hero(model, music, onSearch = { model.tab.value = com.lumera.app.youtube.YtTab.Search })
         when {
             state.rows.isEmpty() && state.loading -> YtSkeletonRows(square = music)
             state.rows.isEmpty() -> EmptyNote(state.error ?: empty)
             else -> YtRowsPivot { LazyColumn(
                 state = list,
-                contentPadding = PaddingValues(top = 4.dp, bottom = 120.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                contentPadding = PaddingValues(top = 0.dp, bottom = 120.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 itemsIndexed(state.rows, key = { i, r -> "${r.title}#$i" }) { i, row ->
                     val squareRow = music && row.items.firstOrNull()?.kind != YtVideo.Kind.Channel
+                    val shortsRow = !music && com.lumera.app.youtube.HomeRows.isShorts(row)
                     YtRowView(
                         row,
                         onOpen = { v, r -> open(v, r, music) },
                         onFocused = { model.focused.value = it },
                         onNeedMore = { model.more(feed, it) },
                         square = squareRow,
+                        vertical = shortsRow,
                         firstRequester = if (i == 0) first else null
                     )
                 }
@@ -385,11 +391,14 @@ fun FeedScreen(
     }
 }
 
-/** The big title above the rows: what the focused card is, in neon. */
+/**
+ * A slim line above the rows: what the focused card is, and the search. It used to be a big
+ * two-line headline taking a fifth of the screen; now the rows start high and more of them show.
+ */
 @Composable
-private fun Hero(model: YtModel, music: Boolean) {
+private fun Hero(model: YtModel, music: Boolean, onSearch: () -> Unit) {
     // The title follows focus once it rests (140 ms), so a held arrow doesn't stack a dozen
-    // half-faded titles and relayout the 32 sp headline on every card it passes
+    // half-faded titles and relayout the headline on every card it passes
     var focused by remember { mutableStateOf(model.focused.value) }
     LaunchedEffect(model) {
         model.focused.collectLatest { v ->
@@ -397,40 +406,74 @@ private fun Hero(model: YtModel, music: Boolean) {
             focused = v
         }
     }
-    // The glowing title is drawn once into a layer of its own (glowLayer) and reused while the
-    // rows scroll under it; its text shadow (a blur) used to be redrawn on every frame of every scroll
-    Box(Modifier.fillMaxWidth().height(196.dp).padding(start = 56.dp, top = 44.dp, end = 120.dp)) {
-        AnimatedContent(
-            focused,
-            transitionSpec = { (fadeIn(tween(240)) + slideInVertically(tween(300)) { it / 6 }) togetherWith fadeOut(tween(140)) },
-            contentKey = { it?.key },
-            label = "hero"
-        ) { v ->
-            if (v == null) {
+    Row(
+        Modifier.fillMaxWidth().height(96.dp).padding(start = 56.dp, top = 26.dp, end = 40.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Box(Modifier.weight(1f)) {
+            AnimatedContent(
+                focused,
+                transitionSpec = { (fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 5 }) togetherWith fadeOut(tween(120)) },
+                contentKey = { it?.key },
+                label = "hero"
+            ) { v ->
+                // The glowing title is drawn once into a layer of its own and reused while rows scroll
                 Column(Modifier.glowLayer()) {
-                    Text(if (music) "MUSIK" else "YOUTUBE", style = NeonType.eyebrow(12.sp))
-                    Text(if (music) "Din musik" else "För dig", style = NeonType.display(44.sp))
-                }
-            } else {
-                Column(Modifier.glowLayer()) {
-                    val eyebrow = when {
-                        v.isLive -> "● LIVE"
-                        v.kind == YtVideo.Kind.Channel -> "KANAL"
-                        v.kind == YtVideo.Kind.Playlist -> "SPELLISTA"
-                        v.kind == YtVideo.Kind.Music || music -> "MUSIK"
-                        else -> "VIDEO"
+                    if (v == null) {
+                        Text(if (music) "MUSIK" else "YOUTUBE", style = NeonType.eyebrow(11.sp))
+                        Text(if (music) "Din musik" else "För dig", style = NeonType.headline(24.sp, if (music) Yt.Cyan else Yt.Magenta))
+                    } else {
+                        val eyebrow = when {
+                            v.isLive -> "● LIVE"
+                            v.isShorts -> "SHORTS"
+                            v.kind == YtVideo.Kind.Channel -> "KANAL"
+                            v.kind == YtVideo.Kind.Playlist -> "SPELLISTA"
+                            v.kind == YtVideo.Kind.Music || music -> "MUSIK"
+                            else -> "VIDEO"
+                        }
+                        val meta = listOf(v.channel, v.subtitle.takeIf { it != v.channel }.orEmpty(), formatDuration(v.durationMs))
+                            .filter { it.isNotBlank() }.joinToString("  •  ")
+                        Text(
+                            if (meta.isEmpty()) eyebrow else "$eyebrow   ·   $meta",
+                            style = NeonType.eyebrow(11.sp, if (v.isLive) Yt.Red else Yt.Cyan),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            v.title, style = NeonType.headline(24.sp, if (music) Yt.Cyan else Yt.Magenta),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
                     }
-                    Text(eyebrow, style = NeonType.eyebrow(12.sp, if (v.isLive) Yt.Red else Yt.Cyan))
-                    Text(
-                        v.title, style = NeonType.headline(32.sp, if (music) Yt.Cyan else Yt.Magenta),
-                        maxLines = 2, overflow = TextOverflow.Ellipsis
-                    )
-                    val meta = listOf(v.channel, v.subtitle.takeIf { it != v.channel }.orEmpty(), formatDuration(v.durationMs))
-                        .filter { it.isNotBlank() }.joinToString("  •  ")
-                    if (meta.isNotEmpty()) Text(meta, style = Yt.body(15.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                 }
             }
         }
+        Spacer(Modifier.width(24.dp))
+        SearchPill(onSearch)
+    }
+}
+
+/** The search, always at the top right: Up from the first row lands on it. */
+@Composable
+private fun SearchPill(onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val lit by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "searchLit")
+    Row(
+        Modifier
+            .padding(top = 4.dp)
+            .graphicsLayer { val sc = 1f + 0.06f * lit; scaleX = sc; scaleY = sc }
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onClick)
+            .drawBehind {
+                val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+                drawRoundRect(androidx.compose.ui.graphics.lerp(Color(0x26FFFFFF), Color.White, lit), cornerRadius = r)
+                drawRoundRect(Color.White.copy(alpha = 0.22f * (1f - lit)), cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+            }
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val ink = androidx.compose.ui.graphics.lerp(Color.White, Yt.Night, lit)
+        Icon(Icons.Rounded.Search, null, tint = ink, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text("Sök på YouTube", style = Yt.body(14.sp, ink, FontWeight.Medium))
     }
 }
 

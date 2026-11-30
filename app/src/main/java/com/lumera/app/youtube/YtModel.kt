@@ -28,6 +28,52 @@ data class Feed(
     }
 }
 
+/** What Home adds to YouTube's own feed: where you left off (on any device), and the Shorts. */
+data class HomeExtras(val resume: YtRow? = null, val shorts: YtRow? = null)
+
+/** How Home is laid out, apart from Compose so the tests can read it. */
+object HomeRows {
+    /** A row of Shorts: named so, or mostly Shorts. */
+    fun isShorts(row: YtRow): Boolean =
+        row.title.contains("shorts", ignoreCase = true) ||
+            (row.items.size >= 3 && row.items.count { it.isShorts } * 2 >= row.items.size)
+
+    /** Videos started and not finished, here or on the phone: YouTube keeps the place for the account. */
+    fun resume(history: YtRow?): YtRow? {
+        val items = history?.items.orEmpty().filter { it.playable && !it.isLive && it.watchedPercent in 3..95 }.take(20)
+        return if (items.isEmpty()) null else history!!.copy(title = "Fortsätt titta", items = items, raw = null)
+    }
+
+    /**
+     * Your own recommendations as YouTube sends them, with where you left off first and one row
+     * of Shorts a few rows down ([SHORTS_AT]), whether YouTube put it there or not.
+     */
+    fun arrange(rows: List<YtRow>, extras: HomeExtras): List<YtRow> {
+        val inFeed = rows.firstOrNull { isShorts(it) }
+        val rest = rows.filterNot { isShorts(it) }.filterNot { extras.resume != null && it.title.equals(extras.resume.title, ignoreCase = true) }
+        val shorts = (inFeed ?: extras.shorts)?.let { it.copy(title = "Shorts") }
+        return buildList {
+            extras.resume?.let { add(it) }
+            addAll(rest.take(SHORTS_AT))
+            if (shorts != null && rest.isNotEmpty()) add(shorts)
+            addAll(rest.drop(SHORTS_AT))
+        }
+    }
+
+    const val SHORTS_AT = 3
+
+    private val LIKED = Regex("liked music|gillad musik|gillade låtar|liked songs|liked videos|gillade videor|videor jag gillar", RegexOption.IGNORE_CASE)
+
+    /** The liked-music playlist among the account's playlists: YouTube Music's own first, then liked videos. */
+    fun liked(playlists: YtRow?): YtVideo? {
+        val list = playlists?.items.orEmpty()
+        return list.firstOrNull { it.title.contains("music", true) && LIKED.containsMatchIn(it.title) }
+            ?: list.firstOrNull { it.title.contains("musik", true) && LIKED.containsMatchIn(it.title) }
+            ?: list.firstOrNull { LIKED.containsMatchIn(it.title) || it.playlistId == "LM" || it.id == "LM" }
+            ?: list.firstOrNull { it.playlistId == "LL" || it.id == "LL" }
+    }
+}
+
 /** The screens on top of the tabs. */
 sealed interface YtScreen {
     data class Grid(val title: String, val eyebrow: String?, val load: suspend () -> YtRow?) : YtScreen
@@ -53,6 +99,7 @@ class YtModel(private val scope: CoroutineScope) {
     val library = Kept.library
     val subscriptions = Kept.subscriptions
     val searchResults = Kept.searchResults
+    val homeExtras = Kept.homeExtras
 
     private object Kept {
         val home = MutableStateFlow(Feed())
@@ -60,6 +107,7 @@ class YtModel(private val scope: CoroutineScope) {
         val library = MutableStateFlow(Feed())
         val subscriptions = MutableStateFlow(Feed())
         val searchResults = MutableStateFlow(Feed())
+        val homeExtras = MutableStateFlow(HomeExtras())
         /** Whose feeds these are; null until a visit has read the account. */
         var email: String? = null
         var known = false
@@ -111,10 +159,13 @@ class YtModel(private val scope: CoroutineScope) {
         if (!ready) return
         when (t) {
             // Signed out, YouTube's TV home can come back empty: trending fills it instead
-            YtTab.Home -> if (home.value.stale) load(home, maxRows = 24, fallback = {
+            YtTab.Home -> if (home.value.stale) {
+                loadHomeExtras()
+                load(home, maxRows = 40, fallback = {
                 // Trending first; if YouTube sends nothing signed out, what's popular in search and music
                 flow { for (f in listOf({ YtEngine.trending() }, { YtEngine.search("populärt idag") }, { YtEngine.music() })) emitAll(f().catch { }) }
             }) { YtEngine.home() }
+            }
             YtTab.Music -> if (music.value.stale) loadMusic()
             YtTab.Library -> if (library.value.stale) loadLibrary()
             YtTab.Subscriptions -> if (subscriptions.value.stale) loadSubscriptions()
@@ -125,6 +176,7 @@ class YtModel(private val scope: CoroutineScope) {
     /** Throws away everything, for a new account. */
     fun resetAll() {
         listOf(home, music, library, subscriptions, searchResults).forEach { jobs[it]?.cancel(); it.value = Feed() }
+        homeExtras.value = HomeExtras()
         ensure(tab.value)
     }
 
@@ -195,6 +247,24 @@ class YtModel(private val scope: CoroutineScope) {
         }
     }
 
+    private var extrasJob: Job? = null
+
+    /** Where you left off and the Shorts, beside YouTube's own home feed. */
+    private fun loadHomeExtras() {
+        extrasJob?.cancel()
+        extrasJob = scope.launch {
+            val signedIn = YtEngine.account.value != null
+            val shorts = launch {
+                runCatching { YtEngine.shorts() }.getOrNull()?.let { s -> homeExtras.update { it.copy(shorts = s) } }
+            }
+            if (signedIn) {
+                val resume = HomeRows.resume(runCatching { YtEngine.history() }.getOrNull())
+                homeExtras.update { it.copy(resume = resume) }
+            } else homeExtras.update { it.copy(resume = null) }
+            shorts.join()
+        }
+    }
+
     private class StopFeed : kotlinx.coroutines.CancellationException("enough rows")
 
     private fun loadMusic() {
@@ -204,13 +274,16 @@ class YtModel(private val scope: CoroutineScope) {
             val signedIn = YtEngine.account.value != null
             // Your own music first: liked songs arrive as the first row of the music feed, your
             // playlists (YT Music's ones are YouTube playlists too) right after
-            val playlists = if (signedIn) runCatching { YtEngine.playlists() }.getOrNull()?.copy(title = "Dina spellistor") else null
+            val all = if (signedIn) runCatching { YtEngine.playlists() }.getOrNull() else null
+            val likedCard = HomeRows.liked(all)
+            val liked = likedCard?.let { c -> runCatching { YtEngine.open(c) }.getOrNull()?.copy(title = "Gillade låtar") }
+            val playlists = all?.let { p -> p.copy(title = "Dina spellistor", items = p.items.filterNot { it === likedCard && liked != null }) }?.takeIf { it.items.isNotEmpty() }
             var rows = emptyList<YtRow>()
             fun publish(loading: Boolean) {
                 val all = buildList {
-                    rows.firstOrNull()?.let { add(if (signedIn) it.copy(title = "Gillade låtar") else it) }
+                    liked?.let { add(it) }
                     playlists?.let { add(it) }
-                    addAll(rows.drop(1))
+                    addAll(rows)
                 }
                 music.value = Feed(all.take(24), loading = loading, loadedAt = System.currentTimeMillis())
             }

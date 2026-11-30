@@ -143,7 +143,12 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
     }
 
     val video = now.video
-    val cover = video?.let { "https://i.ytimg.com/vi/${it.id}/hqdefault.jpg" }
+    // The album's own cover when it can be found; otherwise the middle of the video's picture
+    val realCover by androidx.compose.runtime.produceState(video?.let { com.lumera.app.youtube.CoverArt.known(it) }, video?.id) {
+        val v = video
+        value = if (v == null) null else com.lumera.app.youtube.CoverArt.known(v) ?: com.lumera.app.youtube.CoverArt.find(v)
+    }
+    val cover = realCover ?: video?.let { "https://i.ytimg.com/vi/${it.id}/hqdefault.jpg" }
 
     Box(
         Modifier
@@ -336,7 +341,9 @@ private fun Record(cover: String?, playing: Boolean, loading: Boolean) {
                 .graphicsLayer { shadowElevation = 30.dp.toPx(); shape = RoundedCornerShape(10.dp); clip = true }
                 .background(Color(0xFF1B0F38))
         ) {
-            AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.34f; scaleY = 1.34f })
+            // A video's picture has black bars round the cover: zoom past them; a real cover fills as it is
+            val zoom = if (cover?.contains("ytimg") == true) 1.34f else 1f
+            AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom })
             Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.12f), Color.Transparent, Color.Transparent))))
             if (loading) NeonSpinner(Modifier.align(Alignment.Center), color = Yt.Cyan)
         }

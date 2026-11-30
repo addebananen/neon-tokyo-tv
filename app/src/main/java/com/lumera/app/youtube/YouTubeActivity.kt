@@ -60,6 +60,7 @@ class YouTubeActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         YtEngine.init(this)
         YtPlayback.warm()
+        CoverArt.init(this)
         model = YtModel(lifecycleScope)
         applyIntent(intent)
 

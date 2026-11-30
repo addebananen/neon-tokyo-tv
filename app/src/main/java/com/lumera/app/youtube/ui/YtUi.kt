@@ -105,8 +105,10 @@ object Yt {
     fun body(size: TextUnit = 14.sp, color: Color = Text, weight: FontWeight = FontWeight.Normal) =
         TextStyle(fontFamily = Body, fontSize = size, color = color, fontWeight = weight)
 
-    val CardWidth = 216.dp
-    val SquareCard = 156.dp
+    // Sized so five videos (six songs, nine Shorts) show across: more to see, less to walk
+    val CardWidth = 188.dp
+    val SquareCard = 138.dp
+    val ShortCard = 104.dp
     val CardCorner = 14.dp
 
     /** The springs every focus change uses: quick to arrive, a touch of give, no wobble. */
@@ -144,22 +146,30 @@ fun YtCard(
     onFocused: () -> Unit,
     modifier: Modifier = Modifier,
     square: Boolean = false,
-    fill: Boolean = false
+    fill: Boolean = false,
+    vertical: Boolean = false
 ) {
     var focused by remember { mutableStateOf(false) }
     val selfRequester = remember { FocusRequester() }
     val focusSink = LocalFocusSink.current
     val lift by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "lift")
     val channel = video.kind == YtVideo.Kind.Channel
-    val width = if (square || channel) Yt.SquareCard else Yt.CardWidth
+    val width = if (vertical) Yt.ShortCard else if (square || channel) Yt.SquareCard else Yt.CardWidth
+    val ratio = if (vertical) 9f / 16f else if (square || channel) 1f else 16f / 9f
+    // Songs show their album's cover, looked up once, instead of a frame of their video
+    val cover by if (square && !channel && com.lumera.app.youtube.CoverArt.wanted(video)) {
+        androidx.compose.runtime.produceState(com.lumera.app.youtube.CoverArt.known(video), video.id) {
+            if (value == null) value = com.lumera.app.youtube.CoverArt.find(video)
+        }
+    } else remember { mutableStateOf<String?>(null) }
     val cardShape = if (channel) CircleShape else RoundedCornerShape(Yt.CardCorner)
     val density = LocalDensity.current
     val context = LocalContext.current
     val pxW = with(density) { width.roundToPx() }
-    val request = remember(video.thumb, pxW) {
+    val request = remember(video.thumb, cover, pxW) {
         ImageRequest.Builder(context)
-            .data(video.thumb)
-            .size(pxW, if (square || channel) pxW else pxW * 9 / 16)
+            .data(cover ?: video.thumb)
+            .size(pxW, (pxW / ratio).toInt())
             .crossfade(180)
             .build()
     }
@@ -178,7 +188,7 @@ fun YtCard(
         Box(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(if (square || channel) 1f else 16f / 9f)
+                .aspectRatio(ratio)
                 .graphicsLayer {
                     val s = 1f + 0.075f * lift
                     scaleX = s; scaleY = s
@@ -231,11 +241,11 @@ fun YtCard(
             )
             CardBadges(video)
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             video.title,
-            style = Yt.body(13.5.sp, Yt.Text, FontWeight.Medium),
-            maxLines = 2,
+            style = Yt.body(if (vertical) 12.sp else 13.sp, Yt.Text, FontWeight.Medium),
+            maxLines = if (vertical) 1 else 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.graphicsLayer { alpha = 0.78f + 0.22f * lift; translationY = 4.dp.toPx() * lift }
         )
@@ -244,7 +254,7 @@ fun YtCard(
             video.channel.isNotEmpty() -> video.channel
             else -> video.subtitle
         }
-        if (sub.isNotEmpty()) {
+        if (sub.isNotEmpty() && !vertical) {
             Text(
                 sub,
                 style = Yt.body(12.sp, Yt.Muted),
@@ -300,7 +310,8 @@ fun YtRowView(
     onNeedMore: (YtRow) -> Unit,
     modifier: Modifier = Modifier,
     square: Boolean = false,
-    firstRequester: FocusRequester? = null
+    firstRequester: FocusRequester? = null,
+    vertical: Boolean = false
 ) {
     val state = com.lumera.app.ui.motion.rememberRowState(cards = 5)
     var focusedIndex by remember { mutableStateOf(0) }
@@ -314,8 +325,8 @@ fun YtRowView(
         if (row.title.isNotBlank()) {
             Text(
                 row.title,
-                style = NeonType.rowTitle(18.sp).copy(color = Yt.Text),
-                modifier = Modifier.padding(start = 56.dp, bottom = 10.dp)
+                style = NeonType.rowTitle(16.sp).copy(color = Yt.Text),
+                modifier = Modifier.padding(start = 56.dp, bottom = 4.dp)
             )
         }
         // The focused card glides to one place at the row's start, as in the film rows
@@ -324,8 +335,8 @@ fun YtRowView(
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot) {
         LazyRow(
             state = state,
-            contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 10.dp, bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp)
+            contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 8.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (vertical) 12.dp else 16.dp)
         ) {
             itemsIndexed(row.items, key = { i, v -> "${v.key}#$i" }) { i, v ->
                 val m = if (i == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier
@@ -334,6 +345,7 @@ fun YtRowView(
                     onClick = { onOpen(v, row) },
                     onFocused = { focusedIndex = i; onFocused(v) },
                     square = square,
+                    vertical = vertical,
                     modifier = m
                 )
             }
