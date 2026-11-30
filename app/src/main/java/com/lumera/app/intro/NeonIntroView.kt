@@ -128,8 +128,13 @@ class NeonIntroView(
             var frames = 0
             try {
                 while (running) {
-                    // No canvas while the window is hidden: try again until it is back or the intro is over
-                    val canvas = holder.lockHardwareCanvas() ?: continue
+                    // No canvas while the window is hidden: try again until it is back or the intro is
+                    // over, a frame apart, so the wait doesn't spin a whole core of the TV meanwhile
+                    val canvas = holder.lockHardwareCanvas()
+                    if (canvas == null) {
+                        Thread.sleep(8)
+                        continue
+                    }
                     val now = System.nanoTime()
                     if (first == 0L) first = now
                     // The clock starts as the window comes on screen, a few frames after it first drew;
