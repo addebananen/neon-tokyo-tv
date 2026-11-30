@@ -99,6 +99,7 @@ import androidx.media3.common.Player
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.lumera.app.ui.components.NeonType
+import com.lumera.app.ui.components.glowLayer
 import com.lumera.app.youtube.YtNowPlaying
 import com.lumera.app.youtube.YtParty
 import com.lumera.app.youtube.YtPlayback
@@ -172,7 +173,8 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
                     transitionSpec = { (fadeIn(tween(300, 120)) + slideInHorizontally(tween(420)) { it / 8 }) togetherWith (fadeOut(tween(160)) + slideOutHorizontally(tween(240)) { -it / 10 }) },
                     label = "song"
                 ) { _ ->
-                    Column {
+                    // Its glow drawn once into a layer, not again on each frame the record turns
+                    Column(Modifier.glowLayer()) {
                         Text(now.title, style = NeonType.display(40.sp, Yt.Magenta), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                             Text(now.channel, style = Yt.body(20.sp, Yt.Cyan, FontWeight.Medium), maxLines = 1)

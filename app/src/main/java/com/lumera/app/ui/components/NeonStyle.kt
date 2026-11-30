@@ -319,6 +319,15 @@ internal fun shorten(text: String, fits: (String) -> Boolean): String {
 }
 
 /** Lays the content out with [margin] of room on every side that hangs over its neighbours. */
+/**
+ * Draws glowing content once into a layer of its own, [margin] wider on every side so the glow
+ * is not cut off, and reuses it until the content changes. Takes no room in the layout.
+ */
+fun Modifier.glowLayer(margin: Dp = 16.dp): Modifier = this
+    .overhang(margin)
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .padding(margin)
+
 private fun Modifier.overhang(margin: Dp): Modifier = layout { measurable, constraints ->
     val room = margin.roundToPx()
     val placeable = measurable.measure(constraints.offset(2 * room, 2 * room))

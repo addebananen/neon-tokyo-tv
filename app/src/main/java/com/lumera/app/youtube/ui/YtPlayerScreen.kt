@@ -86,6 +86,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.lumera.app.ui.components.NeonType
+import com.lumera.app.ui.components.glowLayer
 import com.lumera.app.youtube.YtChapter
 import com.lumera.app.youtube.YtNowPlaying
 import com.lumera.app.youtube.YtPlayback
@@ -309,8 +310,9 @@ private fun ControlDeck(
         Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.verticalGradient(listOf(Color(0xD9000000), Color.Transparent))))
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(340.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6070318)))))
 
-        // Top: who and what
-        Row(Modifier.padding(start = 56.dp, top = 40.dp, end = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Top: who and what (in a layer of its own: the glowing title is blurred once, not on
+        // every frame the seek bar moves)
+        Row(Modifier.padding(start = 56.dp, top = 40.dp, end = 56.dp).glowLayer(), verticalAlignment = Alignment.CenterVertically) {
             if (now.channelAvatar != null) {
                 AsyncImage(now.channelAvatar, null, Modifier.size(48.dp).clip(CircleShape))
                 Spacer(Modifier.width(16.dp))

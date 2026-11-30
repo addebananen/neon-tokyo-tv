@@ -72,6 +72,7 @@ import coil.request.ImageRequest
 import com.lumera.app.R
 import com.lumera.app.ui.components.NeonPalette
 import com.lumera.app.ui.components.NeonType
+import com.lumera.app.ui.components.glowLayer
 import com.lumera.app.ui.components.neonFocusRing
 import com.lumera.app.youtube.YtRow
 import com.lumera.app.youtube.YtVideo
@@ -369,7 +370,8 @@ fun rememberEntrance(key: Any?): Animatable<Float, *> {
 
 @Composable
 fun SectionTitle(text: String, eyebrow: String? = null, modifier: Modifier = Modifier) {
-    Column(modifier) {
+    // Glowing text in a layer of its own: blurred once, not on every frame the page scrolls
+    Column(modifier.glowLayer()) {
         if (eyebrow != null) Text(eyebrow, style = NeonType.eyebrow(12.sp))
         Text(text, style = NeonType.headline(30.sp))
     }
