@@ -355,3 +355,49 @@ private fun DrawScope.dusk(t: Float, light: ImageBitmap?) {
         drawCircle(Color(0xFFFFF2C8), unit * 1.6f, c, alpha = 0.85f * blink)
     }
 }
+
+/**
+ * A value going round from [from] to [to] every [periodMs] (and back again with [reverse]), moved
+ * on the [awaitBeat] like the rest of the slow home-screen motion. Takes the place of
+ * rememberInfiniteTransition there: that one asks for every frame (60 a second) for as long as it
+ * shows, so one breathing light on a lit console tile kept the TV's graphics chip redrawing the
+ * whole home screen at full pace, with no room left over when focus moved.
+ */
+@Composable
+internal fun rememberBeatLoop(
+    from: Float,
+    to: Float,
+    periodMs: Int,
+    easing: androidx.compose.animation.core.Easing = androidx.compose.animation.core.LinearEasing,
+    reverse: Boolean = false
+): State<Float> {
+    val value = remember { mutableFloatStateOf(from) }
+    LaunchedEffect(from, to, periodMs, reverse) {
+        val start = withFrameNanos { it }
+        while (true) {
+            val now = awaitBeat()
+            val cycles = (now - start) / 1_000_000f / periodMs
+            val whole = floor(cycles)
+            var f = cycles - whole
+            if (reverse && whole.toLong() % 2L == 1L) f = 1f - f
+            value.floatValue = from + (to - from) * easing.transform(f)
+        }
+    }
+    return value
+}
+
+/** Plays [this] Animatable to [target] over [durationMs] on the [awaitBeat]. */
+internal suspend fun androidx.compose.animation.core.Animatable<Float, *>.beatTo(
+    target: Float,
+    durationMs: Int,
+    easing: androidx.compose.animation.core.Easing = androidx.compose.animation.core.LinearEasing
+) {
+    val from = value
+    val start = withFrameNanos { it }
+    while (true) {
+        val now = awaitBeat()
+        val f = ((now - start) / 1_000_000f / durationMs).coerceIn(0f, 1f)
+        snapTo(from + (target - from) * easing.transform(f))
+        if (f >= 1f) return
+    }
+}

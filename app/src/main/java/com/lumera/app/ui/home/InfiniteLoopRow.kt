@@ -165,7 +165,7 @@ fun InfiniteLoopRow(
     }
 
     // Use external state if provided, otherwise create local state
-    val internalListState = rememberLazyListState()
+    val internalListState = com.lumera.app.ui.motion.rememberRowState()
     val listState = externalListState ?: internalListState
 
     // Calculate the max valid index based on current mode

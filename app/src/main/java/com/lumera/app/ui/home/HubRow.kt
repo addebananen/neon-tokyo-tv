@@ -89,7 +89,7 @@ fun HubRow(
     val paddingPx = remember(density, startPadding) { with(density) { startPadding.toPx() } }
 
     // Use external state if provided, otherwise create local state
-    val internalListState = rememberLazyListState()
+    val internalListState = com.lumera.app.ui.motion.rememberRowState()
     val listState = externalListState ?: internalListState
     
     // Detect if this is a restoration (coming back from details screen)

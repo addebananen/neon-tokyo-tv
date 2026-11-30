@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -115,6 +116,10 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
     var upNext by remember { mutableStateOf(false) }
     var poke by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var clock by remember { mutableStateOf(Clock()) }
+    // The clock changes four times a second; the screen itself only cares when these flip
+    val playing by remember { derivedStateOf { clock.playing } }
+    val buffering by remember { derivedStateOf { clock.buffering } }
+    val startBuffering by remember { derivedStateOf { clock.buffering && clock.pos < 1000 } }
     var seekBubble by remember { mutableStateOf<Long?>(null) }
     var seekAt by remember { mutableLongStateOf(0L) }
     val root = remember { FocusRequester() }
@@ -145,8 +150,8 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
         onDispose { player.removeListener(l) }
     }
     // Controls fade away after a few quiet seconds while playing
-    LaunchedEffect(poke, controls, clock.playing, upNext) {
-        if (controls && clock.playing && !upNext) { delay(4500); controls = false; runCatching { root.requestFocus() } }
+    LaunchedEffect(poke, controls, playing, upNext) {
+        if (controls && playing && !upNext) { delay(4500); controls = false; runCatching { root.requestFocus() } }
     }
     LaunchedEffect(seekAt) { if (seekAt > 0) { delay(1100); seekBubble = null } }
     LaunchedEffect(Unit) { runCatching { root.requestFocus() } }
@@ -214,7 +219,7 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
         )
 
         // Loading: the video's own picture, dim, with the neon ring running over it
-        val waiting = now.loading || (clock.buffering && clock.pos < 1000)
+        val waiting = now.loading || startBuffering
         AnimatedVisibility(waiting && now.problem == null, enter = fadeIn(tween(120)), exit = fadeOut(tween(420))) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 now.video?.let { v ->
@@ -224,7 +229,7 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
                 NeonSpinner(size = 72.dp)
             }
         }
-        if (!waiting && clock.buffering) NeonSpinner(Modifier.align(Alignment.Center), size = 56.dp)
+        if (!waiting && buffering) NeonSpinner(Modifier.align(Alignment.Center), size = 56.dp)
 
         // Seek bubble when skipping with the D-pad and no controls showing
         AnimatedVisibility(
@@ -246,7 +251,7 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
             exit = fadeOut(tween(260)) + slideOutVertically(tween(320)) { it / 12 }
         ) {
             ControlDeck(
-                now, clock, playButton, bar,
+                now, { clock }, playing, playButton, bar,
                 onPlayPause = { if (player.isPlaying) player.pause() else player.play(); poke = System.currentTimeMillis() },
                 onSeek = { seekBy(it) },
                 onListen = onListen,
@@ -274,7 +279,8 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
 @Composable
 private fun ControlDeck(
     now: YtNowPlaying,
-    clock: Clock,
+    clock: () -> Clock,
+    playing: Boolean,
     playButton: FocusRequester,
     bar: FocusRequester,
     onPlayPause: () -> Unit,
@@ -303,17 +309,20 @@ private fun ControlDeck(
         }
 
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 56.dp, vertical = 40.dp)) {
-            val chapter = now.chapters.lastOrNull { it.startMs <= clock.pos }
-            if (chapter != null) Text(chapter.title, style = Yt.body(15.sp, Yt.Cyan, FontWeight.Medium), modifier = Modifier.padding(bottom = 8.dp))
+            val chapter by remember(now.chapters) { derivedStateOf { now.chapters.lastOrNull { it.startMs <= clock().pos } } }
+            chapter?.let { chapter -> Text(chapter.title, style = Yt.body(15.sp, Yt.Cyan, FontWeight.Medium), modifier = Modifier.padding(bottom = 8.dp)) }
             SeekBar(clock, now.chapters, now.segments, bar, onSeek, onPlayPause)
             Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Text(formatDuration(clock.pos.coerceAtLeast(1)), style = Yt.body(14.sp, Yt.Text))
+                // Whole seconds: the text changes once a second, not on every clock read
+                val shownPos by remember { derivedStateOf { formatDuration(clock().pos.coerceAtLeast(1)) } }
+                val shownDur by remember { derivedStateOf { formatDuration(clock().dur) } }
+                Text(shownPos, style = Yt.body(14.sp, Yt.Text))
                 Spacer(Modifier.weight(1f))
-                Text(if (now.video?.isLive == true) "LIVE" else formatDuration(clock.dur), style = Yt.body(14.sp, if (now.video?.isLive == true) Yt.Red else Yt.Muted))
+                Text(if (now.video?.isLive == true) "LIVE" else shownDur, style = Yt.body(14.sp, if (now.video?.isLive == true) Yt.Red else Yt.Muted))
             }
             Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 DeckButton(Icons.Rounded.SkipPrevious, "Föregående") { YtPlayback.previous(context) }
-                DeckButton(if (clock.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (clock.playing) "Pausa" else "Spela", big = true, requester = playButton, onClick = onPlayPause)
+                DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pausa" else "Spela", big = true, requester = playButton, onClick = onPlayPause)
                 DeckButton(Icons.Rounded.SkipNext, "Nästa") { YtPlayback.next(context) }
                 Spacer(Modifier.width(18.dp))
                 DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) "Gillad" else "Gilla", lit = now.liked) { YtPlayback.toggleLike() }
@@ -343,7 +352,7 @@ private fun WallClock() {
  */
 @Composable
 private fun SeekBar(
-    clock: Clock,
+    clock: () -> Clock,
     chapters: List<YtChapter>,
     segments: List<YtSegment>,
     requester: FocusRequester,
@@ -352,7 +361,6 @@ private fun SeekBar(
 ) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "bar")
-    val dur = clock.dur.coerceAtLeast(1)
     Canvas(
         Modifier
             .fillMaxWidth()
@@ -372,12 +380,15 @@ private fun SeekBar(
             }
             .focusable()
     ) {
+        // The clock is read while drawing: the bar moves without recomposing anything
+        val c = clock()
+        val dur = c.dur.coerceAtLeast(1)
         val h = (4 + 4 * lit).dp.toPx()
         val y = size.height / 2 - h / 2
         val r = CornerRadius(h / 2)
         drawRoundRect(Color.White.copy(alpha = 0.22f), Offset(0f, y), Size(size.width, h), r)
-        drawRoundRect(Color.White.copy(alpha = 0.32f), Offset(0f, y), Size(size.width * (clock.buffered.toFloat() / dur).coerceIn(0f, 1f), h), r)
-        val played = size.width * (clock.pos.toFloat() / dur).coerceIn(0f, 1f)
+        drawRoundRect(Color.White.copy(alpha = 0.32f), Offset(0f, y), Size(size.width * (c.buffered.toFloat() / dur).coerceIn(0f, 1f), h), r)
+        val played = size.width * (c.pos.toFloat() / dur).coerceIn(0f, 1f)
         drawRoundRect(Brush.horizontalGradient(listOf(Yt.Magenta, Yt.Red)), Offset(0f, y), Size(played, h), r)
         segments.forEach { s ->
             val x0 = size.width * (s.startMs.toFloat() / dur)

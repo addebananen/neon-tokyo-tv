@@ -538,7 +538,7 @@ fun CinematicLayout(
                                 // Reset scroll position when focus was redirected (cleared item removed)
                                 val savedPosition = if (historyFocusRedirected) Pair(0, 0)
                                     else rowScrollPositions["history"] ?: Pair(0, 0)
-                                val historyRowState = rememberLazyListState(
+                                val historyRowState = com.lumera.app.ui.motion.rememberRowState(
                                     initialFirstVisibleItemIndex = savedPosition.first,
                                     initialFirstVisibleItemScrollOffset = savedPosition.second
                                 )
@@ -607,7 +607,7 @@ fun CinematicLayout(
                                     val hubKey = "hub_${item.id}"
                                     val resetScroll = historyFocusRedirected && historyItems.isEmpty() && index == 0
                                     val savedHubPosition = if (resetScroll) null else rowScrollPositions[hubKey]
-                                    val hubListState = rememberLazyListState(
+                                    val hubListState = com.lumera.app.ui.motion.rememberRowState(
                                         initialFirstVisibleItemIndex = savedHubPosition?.first ?: 0,
                                         initialFirstVisibleItemScrollOffset = savedHubPosition?.second ?: 0
                                     )
@@ -657,7 +657,7 @@ fun CinematicLayout(
                                     val initialIndex = savedPosition?.first ?: 0
                                     val initialOffset = savedPosition?.second ?: 0
 
-                                    val rowListState = rememberLazyListState(
+                                    val rowListState = com.lumera.app.ui.motion.rememberRowState(
                                         initialFirstVisibleItemIndex = initialIndex,
                                         initialFirstVisibleItemScrollOffset = initialOffset
                                     )
@@ -984,7 +984,7 @@ fun SimpleLayout(
                     // Reset scroll position when focus was redirected (cleared item removed)
                     val savedPosition = if (historyFocusRedirected) Pair(0, 0)
                         else rowScrollPositions["history"] ?: Pair(0, 0)
-                    val historyRowState = rememberLazyListState(
+                    val historyRowState = com.lumera.app.ui.motion.rememberRowState(
                         initialFirstVisibleItemIndex = savedPosition.first,
                         initialFirstVisibleItemScrollOffset = savedPosition.second
                     )
@@ -1051,7 +1051,7 @@ fun SimpleLayout(
                         val hubKey = "hub_${item.id}"
                         val resetScroll = historyFocusRedirected && historyItems.isEmpty() && rowIndex == 0
                         val savedHubPosition = if (resetScroll) null else rowScrollPositions[hubKey]
-                        val hubListState = rememberLazyListState(
+                        val hubListState = com.lumera.app.ui.motion.rememberRowState(
                             initialFirstVisibleItemIndex = savedHubPosition?.first ?: 0,
                             initialFirstVisibleItemScrollOffset = savedHubPosition?.second ?: 0
                         )
@@ -1094,7 +1094,7 @@ fun SimpleLayout(
                         val initialIndex = savedPosition?.first ?: 0
                         val initialOffset = savedPosition?.second ?: 0
 
-                        val rowListState = rememberLazyListState(
+                        val rowListState = com.lumera.app.ui.motion.rememberRowState(
                             initialFirstVisibleItemIndex = initialIndex,
                             initialFirstVisibleItemScrollOffset = initialOffset
                         )

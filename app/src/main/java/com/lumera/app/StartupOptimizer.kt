@@ -49,6 +49,10 @@ class StartupOptimizer @Inject constructor(
                 // 2. Pre-fill a small portion of memory cache
                 // This ensures the cache data structures are allocated
                 primeMemoryCache()
+
+                // 3. Read what the TV decodes (lists every codec, slow): the source list and
+                // the details screen ask for it, and must never be the first to pay for it
+                com.lumera.app.data.stream.DevicePlaybackCaps.get(context)
                 
                 if (com.lumera.app.BuildConfig.DEBUG) Log.d(TAG, "Warmup complete - decoder pool primed")
             } catch (e: Exception) {

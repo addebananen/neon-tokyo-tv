@@ -179,9 +179,6 @@ fun YtCard(
                     val s = 1f + 0.075f * lift
                     scaleX = s; scaleY = s
                     translationY = -6.dp.toPx() * lift
-                    shadowElevation = 18.dp.toPx() * lift
-                    shape = cardShape
-                    clip = false
                 }
                 .neonFocusRing(if (video.kind == YtVideo.Kind.Music) Yt.Cyan else Yt.Magenta, if (channel) width / 2 else Yt.CardCorner) { lift }
                 .clip(cardShape)
@@ -275,7 +272,7 @@ fun YtRowView(
     square: Boolean = false,
     firstRequester: FocusRequester? = null
 ) {
-    val state = rememberLazyListState()
+    val state = com.lumera.app.ui.motion.rememberRowState(cards = 5)
     var focusedIndex by remember { mutableStateOf(0) }
     LaunchedEffect(row.items.size, row.canGrow) {
         snapshotFlow { focusedIndex }

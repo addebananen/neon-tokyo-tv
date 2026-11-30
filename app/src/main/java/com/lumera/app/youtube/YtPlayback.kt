@@ -162,14 +162,25 @@ object YtPlayback {
     }
 
     /** AV1 only when the TV has a hardware decoder for it; otherwise VP9, then H.264. */
-    private fun preferredVideoTypes(): Array<String> {
+    private fun preferredVideoTypes(): Array<String> = videoTypes
+
+    /**
+     * Asking the TV for its decoders takes a good while (it lists every codec), which once froze
+     * the first video's opening on the main thread. Asked once, early, off the main thread ([warm]).
+     */
+    private val videoTypes: Array<String> by lazy {
         val hardwareAv1 = Build.VERSION.SDK_INT >= 29 && runCatching {
             MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
                 !info.isEncoder && info.isHardwareAccelerated && info.supportedTypes.any { it.equals(MimeTypes.VIDEO_AV1, true) }
             }
         }.getOrDefault(false)
-        return if (hardwareAv1) arrayOf(MimeTypes.VIDEO_AV1, MimeTypes.VIDEO_VP9, MimeTypes.VIDEO_H264)
+        if (hardwareAv1) arrayOf(MimeTypes.VIDEO_AV1, MimeTypes.VIDEO_VP9, MimeTypes.VIDEO_H264)
         else arrayOf(MimeTypes.VIDEO_VP9, MimeTypes.VIDEO_H264)
+    }
+
+    /** Does the slow, one-time parts of starting a video ahead, off the main thread. */
+    fun warm() {
+        scope.launch(Dispatchers.Default) { videoTypes }
     }
 
     /** Re-reads the quality setting. */

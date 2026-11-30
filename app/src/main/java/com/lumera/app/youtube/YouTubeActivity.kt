@@ -59,6 +59,7 @@ class YouTubeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         YtEngine.init(this)
+        YtPlayback.warm()
         model = YtModel(lifecycleScope)
         applyIntent(intent)
 
