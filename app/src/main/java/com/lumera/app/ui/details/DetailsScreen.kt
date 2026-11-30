@@ -938,6 +938,7 @@ private fun DetailsScreenBody(
 
         GlassSidebar(
             state = sidebarState,
+            startEpisodeId = state.resumePlaybackId,
             episodeProgressMap = state.episodeProgressMap,
             episodeEnrichmentMap = state.episodeEnrichmentMap,
             onToggleWatched = { episode -> viewModel.toggleEpisodeWatched(episode) },
