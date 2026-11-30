@@ -25,8 +25,13 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import android.content.ComponentName
+import com.google.common.util.concurrent.ListenableFuture
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -96,6 +101,22 @@ object YtPlayback {
     private val skippedOnce = HashSet<Long>()
     private var lastSaveAt = 0L
 
+    /** A stream that broke mid-song is fetched again, at most twice per song, from where it stopped. */
+    private var recoverJob: Job? = null
+    private var recoveries = 0
+    private var lastRecoveryAt = 0L
+
+    /**
+     * The next song's streams, fetched in the last seconds of the one playing, so the next one
+     * starts at once instead of after a second or two of silence.
+     */
+    private class Prefetched(val id: String, val formats: MediaItemFormatInfo, val at: Long)
+    private var prefetched: Prefetched? = null
+    private var prefetchJob: Job? = null
+
+    /** Keeps the media session (Neon Home's now-playing card, the remote's media keys) alive while there is something to play. */
+    private var sessionLink: ListenableFuture<MediaController>? = null
+
     private val http: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -147,6 +168,9 @@ object YtPlayback {
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                Log.w(TAG, "player error ${_state.value.video?.id}: ${error.errorCodeName}", error)
+                // Most stream errors heal with fresh streams; only one that does not is a problem to show
+                if (recover(error)) return
                 Log.w("NeonYouTube", "problem ${_state.value.video?.id}: player ${error.errorCodeName}", error)
                 _state.update { it.copy(loading = false, problem = "Videon gick inte att spela (${error.errorCodeName})") }
             }
@@ -203,6 +227,14 @@ object YtPlayback {
         saveNow()
         loadJob?.cancel()
         skippedOnce.clear()
+        recoverJob?.cancel()
+        recoveries = 0
+        ensureSession(context)
+        val type = if (music) C.AUDIO_CONTENT_TYPE_MUSIC else C.AUDIO_CONTENT_TYPE_MOVIE
+        // Songs as music, videos as films: the TV's sound modes and the audio focus treat them right
+        if (player.audioAttributes.contentType != type) {
+            player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(type).build(), true)
+        }
         val previous = _state.value.video
         val history = (listOfNotNull(previous) + _state.value.history).distinctBy { it.id }.take(30)
         val keep = _state.value.addedBy
@@ -221,9 +253,8 @@ object YtPlayback {
             val segments = async {
                 if (settings.sponsorBlock && !video.isLive) YtEngine.sponsorSegments(video.id, settings.skipCategories) else emptyList()
             }
-            val formats = runCatching { YtEngine.formats(video.id) }
-                .onFailure { Log.w(TAG, "No formats for ${video.id}", it) }
-                .getOrNull()
+            val formats = takePrefetched(video.id)?.also { Log.i("NeonYouTube", "prefetched streams for ${video.id}") }
+                ?: fetchFormats(video)
             if (formats == null || formats.isUnplayable || !formats.containsMedia()) {
                 val why = formats?.playabilityReason?.takeIf { it.isNotBlank() } ?: "YouTube svarade inte"
                 Log.w("NeonYouTube", "problem ${video.id}: $why")
@@ -242,7 +273,8 @@ object YtPlayback {
             val lengthMs = (formats.lengthSeconds?.toLongOrNull() ?: 0L) * 1000
             val startMs = resumeAt(video, lengthMs)
             player.setMediaSource(source, startMs)
-            if (inBackground) {
+            // Music may start behind other apps (a party guest's song, the queue going on); a video waits for the screen
+            if (inBackground && !(music && settings.musicInBackground)) {
                 // Home was pressed while it opened: it waits, without the decoder, for the return
                 suspended = true
                 player.playWhenReady = false
@@ -270,6 +302,126 @@ object YtPlayback {
         val pct = video.watchedPercent
         if (pct in 3..94 && lengthMs > 0) return lengthMs * pct / 100
         return 0
+    }
+
+    /**
+     * The streams for [video]. When YouTube refuses the client the engine asked as (its bot check),
+     * answers nothing, or sends only SABR streams this player cannot read, the engine asks again
+     * as another kind of client, up to twice, the way SmartTube gets past those.
+     */
+    private suspend fun fetchFormats(video: YtVideo): MediaItemFormatInfo? {
+        var last: MediaItemFormatInfo? = null
+        for (attempt in 0..2) {
+            val f = runCatching { YtEngine.formats(video.id) }
+                .onFailure { if (it is CancellationException) throw it; Log.w(TAG, "No formats for ${video.id}", it) }
+                .getOrNull()
+            last = f
+            if (f != null && !f.isUnplayable && f.containsMedia() && !onlySabr(f)) return f
+            val reason = f?.playabilityReason.orEmpty()
+            val worthAnotherTry = f == null || f.isUnknownError || onlySabr(f) || !f.containsMedia() ||
+                reason.contains("bot", true) || reason.contains("sign in", true) || reason.contains("logga in", true)
+            if (!worthAnotherTry || attempt == 2) break
+            Log.i("NeonYouTube", "asking again as another client for ${video.id} (${reason.ifBlank { "no streams" }})")
+            withContext(Dispatchers.IO) { YtEngine.freshStreams(otherClient = true) }
+        }
+        return last
+    }
+
+    private fun onlySabr(f: MediaItemFormatInfo): Boolean =
+        f.containsSabrFormats() && !f.containsDashFormats() && !f.containsDashUrl() && !f.containsHlsUrl() && !f.containsUrlFormats()
+
+    private fun takePrefetched(id: String): MediaItemFormatInfo? {
+        val p = prefetched
+        prefetched = null
+        return p?.takeIf { it.id == id && System.currentTimeMillis() - it.at < 20 * 60_000L }?.formats
+    }
+
+    /** In a song's last 25 seconds, fetches the next one's streams so it starts without a pause. */
+    private fun maybePrefetch(player: ExoPlayer) {
+        val s = _state.value
+        val next = s.upNext.firstOrNull() ?: return
+        if (next.isLive || prefetched?.id == next.id || prefetchJob?.isActive == true || recoverJob?.isActive == true) return
+        val duration = player.duration
+        if (duration == C.TIME_UNSET || duration <= 0 || duration - player.currentPosition > 25_000) return
+        val ctx = app ?: return
+        if (s.queued == 0 && !YtSettings.get(ctx).autoplay) return
+        prefetchJob = scope.launch {
+            val f = runCatching { YtEngine.formats(next.id) }.getOrNull() ?: return@launch
+            if (!f.isUnplayable && f.containsMedia() && !onlySabr(f)) prefetched = Prefetched(next.id, f, System.currentTimeMillis())
+        }
+    }
+
+    /**
+     * A stream that stops mid-way (its address ran out after hours paused, YouTube refused a
+     * piece, the network dropped) gets fresh streams and goes on from the same second, instead of
+     * stopping on an error. Twice per song at most; a live stream jumps back to now.
+     */
+    private fun recover(error: PlaybackException): Boolean {
+        val player = exo ?: return false
+        val video = _state.value.video ?: return false
+        if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+            player.seekToDefaultPosition()
+            player.prepare()
+            return true
+        }
+        val network = error.errorCode in NETWORK_ERRORS
+        val refused = error.errorCode in REFUSED_ERRORS
+        // The count starts over once a song has played well for a while (paused overnight, say)
+        if (System.currentTimeMillis() - lastRecoveryAt > 10 * 60_000L) recoveries = 0
+        if (!(network || refused) || recoveries >= 2) return false
+        recoveries++
+        lastRecoveryAt = System.currentTimeMillis()
+        val pos = player.currentPosition
+        val wanted = player.playWhenReady
+        Log.i("NeonYouTube", "recovering ${video.id} after ${error.errorCodeName} at ${pos / 1000}s (try $recoveries)")
+        _state.update { it.copy(loading = true, problem = null) }
+        recoverJob?.cancel()
+        recoverJob = scope.launch {
+            // A dropped network gets a moment to come back; a refused stream is asked for at once
+            if (network) delay(1_500L * recoveries)
+            // Refused twice: ask as another client, as SmartTube does
+            withContext(Dispatchers.IO) { YtEngine.freshStreams(otherClient = refused && recoveries > 1) }
+            val formats = fetchFormats(video)
+            if (_state.value.video?.id != video.id) return@launch
+            val source = formats?.takeIf { !it.isUnplayable && it.containsMedia() }
+                ?.let { f -> runCatching { withContext(Dispatchers.IO) { sourceFor(f, video) } }.getOrNull() }
+            if (source == null) {
+                _state.update { it.copy(loading = false, problem = "Videon gick inte att spela (${error.errorCodeName})") }
+                return@launch
+            }
+            player.setMediaSource(source, if (video.isLive) C.TIME_UNSET else pos)
+            player.prepare()
+            player.playWhenReady = wanted && !(inBackground && !_state.value.music)
+        }
+        return true
+    }
+
+    private val NETWORK_ERRORS = setOf(
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+        PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+        PlaybackException.ERROR_CODE_TIMEOUT
+    )
+    private val REFUSED_ERRORS = setOf(
+        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+        PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
+        PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
+        PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
+    )
+
+    /** Binds the media session service while something plays, also when YouTube's screen is closed (a party song). */
+    private fun ensureSession(context: Context) {
+        if (sessionLink != null) return
+        val ctx = context.applicationContext
+        sessionLink = runCatching {
+            MediaController.Builder(ctx, SessionToken(ctx, ComponentName(ctx, YtPlaybackService::class.java))).buildAsync()
+        }.onFailure { Log.w(TAG, "No media session", it) }.getOrNull()
+    }
+
+    private fun releaseSession() {
+        sessionLink?.let { MediaController.releaseFuture(it) }
+        sessionLink = null
     }
 
     private fun sourceFor(formats: MediaItemFormatInfo, video: YtVideo): MediaSource {
@@ -334,8 +486,9 @@ object YtPlayback {
 
     /** Next in the queue; with [auto], only when autoplay is on. */
     fun next(context: Context, auto: Boolean = false) {
-        if (auto && !YtSettings.get(context).autoplay) return
         val s = _state.value
+        // Autoplay is about YouTube's own suggestions: a queue someone made always goes on
+        if (auto && s.queued == 0 && !YtSettings.get(context).autoplay) return
         val nextVideo = s.upNext.firstOrNull() ?: return
         val by = s.addedBy
         val left = (s.queued - 1).coerceAtLeast(0)
@@ -349,7 +502,9 @@ object YtPlayback {
      */
     fun enqueue(context: Context, video: YtVideo, next: Boolean, by: String? = null) {
         val s = _state.value
-        if (s.video == null) {
+        // Nothing left playing (the queue ran out at a party): the added song starts right away
+        val finished = exo == null || exo?.playbackState == Player.STATE_ENDED || (s.problem != null && exo?.isPlaying != true)
+        if (s.video == null || (finished && s.upNext.isEmpty())) {
             play(context, video, emptyList(), music = true)
             if (by != null) _state.update { it.copy(addedBy = it.addedBy + (video.id to by)) }
             return
@@ -415,6 +570,10 @@ object YtPlayback {
         saveNow()
         loadJob?.cancel()
         tickJob?.cancel()
+        recoverJob?.cancel()
+        prefetchJob?.cancel()
+        prefetched = null
+        releaseSession()
         exo?.stop()
         exo?.clearMediaItems()
         _state.value = YtNowPlaying(history = _state.value.history)
@@ -427,6 +586,7 @@ object YtPlayback {
                 val player = exo ?: break
                 if (!player.isPlaying) break
                 skipSegments(player)
+                maybePrefetch(player)
                 val now = System.currentTimeMillis()
                 if (now - lastSaveAt > SAVE_EVERY_MS) saveNow()
                 delay(250)
@@ -490,7 +650,6 @@ object YtPlayback {
         }
     }
 
-    /** Lets go of the player when nothing is playing and no screen needs it. */
     /**
      * Another player in the app (a film, a trailer) is about to start: the music stops so the two
      * never play over each other. Audio focus does the same for other apps; this covers the film
@@ -504,12 +663,22 @@ object YtPlayback {
         }
     }
 
+    /** Lets go of the player when nothing is playing and no screen needs it. */
     fun releaseIfIdle() {
         val player = exo ?: return
-        if (player.isPlaying) return
+        // playWhenReady, not isPlaying: between two songs, buffering or healing a stream, music is
+        // still on; an ended queue or a stopped error keeps playWhenReady but has nothing to play
+        val between = player.playWhenReady && (player.playbackState == Player.STATE_BUFFERING || player.playbackState == Player.STATE_READY)
+        if (player.isPlaying || between || recoverJob?.isActive == true || loadJob?.isActive == true) return
         saveNow()
         loadJob?.cancel()
         tickJob?.cancel()
+        recoverJob?.cancel()
+        prefetchJob?.cancel()
+        prefetched = null
+        releaseSession()
+        inBackground = false
+        suspended = false
         player.release()
         exo = null
         _state.value = YtNowPlaying(history = _state.value.history)
