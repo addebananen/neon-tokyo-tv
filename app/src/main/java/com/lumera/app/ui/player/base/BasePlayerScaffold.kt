@@ -37,6 +37,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -426,7 +428,7 @@ fun BasePlayerScaffold(
             when {
                 overlayVisible -> runCatching { nextEpisodeFocusRequester.requestFocus() }
                 showPlayNextButton -> runCatching { playNextFocusRequester.requestFocus() }
-                showSkipIntro -> runCatching { skipIntroFocusRequester.requestFocus() }
+                showSkipIntro || showSkipRecap -> runCatching { skipIntroFocusRequester.requestFocus() }
             }
         }
     }
@@ -618,7 +620,7 @@ fun BasePlayerScaffold(
 
     LaunchedEffect(showControls, panelOpen, showSubtitleOffsetBar, showSubtitleSizeBar, showSubtitleDelayBar, showSubtitleColorBar, showAudioDelayBar, hasError, episodeSwitchOpen) {
         if (showSubtitleOffsetBar || showSubtitleSizeBar || showSubtitleDelayBar || showSubtitleColorBar || showAudioDelayBar) return@LaunchedEffect
-        if (overlayVisible || showPlayNextButton || showSkipIntro || hasError) return@LaunchedEffect
+        if (overlayVisible || showPlayNextButton || showSkipIntro || showSkipRecap || hasError) return@LaunchedEffect
         if (episodeSwitchOpen) return@LaunchedEffect
 
         if (showControls && !panelOpen) {
@@ -627,6 +629,15 @@ fun BasePlayerScaffold(
         } else if (!showControls && !panelOpen) {
             runCatching { containerFocusRequester.requestFocus() }
         }
+    }
+
+    // The pills over the film hold the focus while they show; when one goes away (skipped, or its
+    // moment passed) the focus must come back to the player, or the next press does nothing
+    LaunchedEffect(overlayVisible, showPlayNextButton, showSkipIntro, showSkipRecap) {
+        if (overlayVisible || showPlayNextButton || showSkipIntro || showSkipRecap) return@LaunchedEffect
+        if (showControls || panelOpen || hasError || episodeSwitchOpen) return@LaunchedEffect
+        if (showSubtitleOffsetBar || showSubtitleSizeBar || showSubtitleDelayBar || showSubtitleColorBar || showAudioDelayBar) return@LaunchedEffect
+        runCatching { containerFocusRequester.requestFocus() }
     }
 
     // Close panels when episode switch source sidebar or loading spinner appears
@@ -649,7 +660,9 @@ fun BasePlayerScaffold(
             .focusable()
             .onPreviewKeyEvent { keyEvent ->
                 if (isBackKey(keyEvent.nativeKeyEvent.keyCode)) {
-                    if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
+                    // One step back per press: a held Back key repeats, and must not run through
+                    // every layer (bar, panel, controls) and out of the film at once
+                    if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN && keyEvent.nativeKeyEvent.repeatCount == 0) {
                         handleBackAction()
                         consumeNextBackHandler = true
                     }
@@ -979,7 +992,7 @@ fun BasePlayerScaffold(
         // Centered loading spinner for auto-resolve paths (binge group, auto-select)
         if (isEpisodeSwitchLoading && episodeSwitchSources == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                CircularProgressIndicator(color = Color.White.copy(alpha = 0.92f), strokeWidth = 3.dp, strokeCap = StrokeCap.Round, modifier = Modifier.size(36.dp))
             }
         }
 
@@ -1257,7 +1270,8 @@ fun BasePlayerScaffold(
                     }
                     PlayerPrefs.countSkip(context, titleKey, "intro")
                 },
-                focusRequester = skipIntroFocusRequester
+                focusRequester = skipIntroFocusRequester,
+                takeFocus = !showControls
             )
         }
 
@@ -1276,7 +1290,8 @@ fun BasePlayerScaffold(
                     skipSegmentInfo?.recapEndMs?.let { endMs -> playbackController.seekTo(endMs) }
                     PlayerPrefs.countSkip(context, titleKey, "recap")
                 },
-                focusRequester = skipIntroFocusRequester
+                focusRequester = skipIntroFocusRequester,
+                takeFocus = !showControls
             )
         }
 
@@ -1344,9 +1359,11 @@ private fun PlayNextEpisodeButton(
 private fun SkipIntroButton(
     label: String = "Skip intro",
     onSkip: () -> Unit,
-    focusRequester: FocusRequester = remember { FocusRequester() }
+    focusRequester: FocusRequester = remember { FocusRequester() },
+    // While the controls are up the remote is busy there: the pill shows without taking the focus
+    takeFocus: Boolean = true
 ) {
-    PlayerPillButton(label = label, onClick = onSkip, focusRequester = focusRequester)
+    PlayerPillButton(label = label, onClick = onSkip, focusRequester = focusRequester, requestFocusOnShow = takeFocus)
 }
 
 @Composable
@@ -1500,10 +1517,12 @@ private fun PlayerControlsOverlay(
                     }
                 }
 
+                // Played on the left of the slash, the length on the right; even-width digits keep
+                // the text still while the seconds tick
                 Text(
-                    text = "${formatTime(currentPositionMs)} \u2022 ${formatTime(durationMs)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.95f)
+                    text = "${formatTime(currentPositionMs)}  /  ${formatTime(durationMs)}",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium),
+                    color = Color.White.copy(alpha = 0.9f)
                 )
             }
         }
@@ -1608,9 +1627,10 @@ private fun FocusableSeekBar(
 }
 
 /**
- * The video's progress as a neon line: the part played glows in the theme colour and ends in a
- * white hot playhead, which grows a halo while the bar has the focus. It is all drawn, and the
- * position is read while drawing, so playing and seeking never lay anything out again.
+ * The video's progress as one calm white line on a faint track, the way Apple TV draws it: the
+ * part played is white, and a small white playhead grows (with a soft shadow) while the bar has
+ * the focus. It is all drawn, and the position is read while drawing, so playing and seeking
+ * never lay anything out again.
  */
 @Composable
 private fun ProgressBar(
@@ -1629,33 +1649,32 @@ private fun ProgressBar(
         animationSpec = tween(100),
         label = "progress"
     )
-    val focus = animateFloatAsState(if (isFocused) 1f else 0f, tween(160), label = "SeekFocus")
-    val primaryColor = MaterialTheme.colorScheme.primary
+    val focus = animateFloatAsState(
+        targetValue = if (isFocused) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 520f),
+        label = "SeekFocus"
+    )
 
     Spacer(
         modifier = Modifier
             .fillMaxWidth()
             .height(18.dp)
-            .drawWithCache {
-                val hot = lerp(primaryColor, Color.White, 0.55f)
-                onDrawBehind {
-                    val f = focus.value
-                    val played = animatedProgress.value.coerceIn(0f, 1f)
-                    val track = (4.dp + 1.dp * f).toPx()
-                    val thumb = (4.5.dp + 1.5.dp * f).toPx()
-                    val y = size.height / 2f
-                    val start = Offset(track / 2f, y)
-                    val end = Offset(size.width - track / 2f, y)
-                    // The playhead stays inside the bar at both ends
-                    val head = Offset(thumb + (size.width - 2 * thumb) * played, y)
-                    drawLine(Color.White.copy(alpha = 0.3f), start, end, track, StrokeCap.Round)
-                    if (head.x > start.x) {
-                        drawLine(primaryColor.copy(alpha = 0.28f), start, head, track * 3f, StrokeCap.Round)
-                        drawLine(primaryColor, start, head, track, StrokeCap.Round)
-                    }
-                    if (f > 0f) drawCircle(primaryColor.copy(alpha = 0.3f * f), radius = thumb * 2.3f, center = head)
-                    drawCircle(primaryColor, radius = thumb, center = head)
-                    drawCircle(hot, radius = thumb * 0.55f, center = head)
+            .drawBehind {
+                val f = focus.value
+                val played = animatedProgress.value.coerceIn(0f, 1f)
+                val track = (4.dp + 2.dp * f).toPx()
+                val y = size.height / 2f
+                val start = Offset(track / 2f, y)
+                val end = Offset(size.width - track / 2f, y)
+                val headX = start.x + (end.x - start.x) * played
+                val head = Offset(headX, y)
+                drawLine(Color.White.copy(alpha = 0.26f + 0.06f * f), start, end, track, StrokeCap.Round)
+                if (played > 0f) drawLine(Color.White.copy(alpha = 0.94f), start, head, track, StrokeCap.Round)
+                // The playhead only shows while the bar is in focus, like a finger on the line
+                if (f > 0.01f) {
+                    val r = 7.dp.toPx() * f
+                    drawCircle(Color.Black.copy(alpha = 0.28f * f), radius = r + 2.dp.toPx(), center = head + Offset(0f, 1.dp.toPx()))
+                    drawCircle(Color.White, radius = r, center = head)
                 }
             }
     )
@@ -1697,8 +1716,8 @@ private fun SeekOverlay(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "${formatTime(currentPositionMs)} / ${formatTime(durationMs)}",
-                style = MaterialTheme.typography.bodyMedium,
+                text = "${formatTime(currentPositionMs)}  /  ${formatTime(durationMs)}",
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium),
                 color = Color.White.copy(alpha = 0.9f)
             )
         }
@@ -1735,10 +1754,17 @@ private fun PlayerHeader(
         if (durationMs > 0L) {
             val remainingMs = (durationMs - positionMs).coerceAtLeast(0L)
             val headerContext = LocalContext.current
-            val endTime = remember(remainingMs / 60_000) { clockIn(headerContext, remainingMs) }
+            // Paused, the remaining time stands still but the clock doesn't: tick each minute
+            val minute by androidx.compose.runtime.produceState(System.currentTimeMillis() / 60_000L) {
+                while (true) {
+                    delay(60_000L - System.currentTimeMillis() % 60_000L + 50L)
+                    value = System.currentTimeMillis() / 60_000L
+                }
+            }
+            val endTime = remember(remainingMs / 60_000, minute) { clockIn(headerContext, remainingMs) }
             Text(
                 text = "Ends at $endTime",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 color = Color.White.copy(alpha = 0.7f)
             )
         }
@@ -1789,114 +1815,72 @@ private fun PlayerErrorOverlay(
     onBack: () -> Unit,
     onSwitchSource: (() -> Unit)? = null
 ) {
-    val backFocusRequester = remember { FocusRequester() }
+    val firstFocus = remember { FocusRequester() }
+    val secondFocus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
         delay(100)
-        runCatching { backFocusRequester.requestFocus() }
+        runCatching { firstFocus.requestFocus() }
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(
+                Brush.radialGradient(
+                    listOf(Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.8f))
+                )
+            )
             .focusable(),
         contentAlignment = Alignment.Center
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .widthIn(max = 560.dp)
+                .padding(horizontal = 32.dp)
         ) {
-            PlayerStatusPill(
-                text = errorMessage,
-                background = Color(0xFF8B1E1E).copy(alpha = 0.85f)
+            Text(
+                text = "This source didn't play",
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = Color.White,
+                textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(24.dp))
+            Text(
+                text = errorMessage,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.66f),
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(8.dp))
             Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                PlayerErrorButton(
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    label = "BACK",
-                    onClick = onBack,
-                    focusRequester = backFocusRequester
-                )
+                // The way out of the problem comes first and holds the focus
                 if (onSwitchSource != null) {
-                    PlayerErrorButton(
+                    PlayerPillButton(
+                        label = "Try another source",
                         icon = Icons.Default.SwapHoriz,
-                        label = "SWITCH SOURCE",
-                        onClick = onSwitchSource
+                        onClick = onSwitchSource,
+                        focusRequester = firstFocus,
+                        requestFocusOnShow = false,
+                        outerPadding = 0.dp
                     )
                 }
+                PlayerPillButton(
+                    label = "Back",
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    onClick = onBack,
+                    focusRequester = if (onSwitchSource != null) secondFocus else firstFocus,
+                    requestFocusOnShow = false,
+                    outerPadding = 0.dp
+                )
             }
         }
-    }
-}
-
-@Composable
-private fun PlayerErrorButton(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    focusRequester: FocusRequester = remember { FocusRequester() }
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
-    val scale by animateFloatAsState(if (isFocused) 1.05f else 1f, label = "errorBtnScale")
-    val accentColor = MaterialTheme.colorScheme.primary
-
-    Row(
-        modifier = Modifier
-            .height(40.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color.White.copy(0.07f))
-            .border(
-                if (isFocused) 2.dp else 1.dp,
-                if (isFocused) accentColor else Color.White.copy(0.15f),
-                RoundedCornerShape(8.dp)
-            )
-            .clickable(interactionSource = interactionSource, indication = null) { onClick() }
-            .focusRequester(focusRequester)
-            .focusable(interactionSource = interactionSource)
-            .padding(horizontal = 14.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = if (isFocused) accentColor else Color.White.copy(0.8f),
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            label,
-            color = if (isFocused) accentColor else Color.White.copy(0.8f),
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-private fun PlayerStatusPill(
-    text: String,
-    background: Color
-) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(background)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-    ) {
-        Text(
-            text = text,
-            color = Color.White,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 
@@ -1905,10 +1889,11 @@ private fun LoadingOverlay(torrentProgress: TorrentProgress? = null) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.22f)),
+            .background(Color.Black.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center
     ) {
-        // Spinner always centered, text placed below without shifting it
+        // One small white spinner, as calm as the rest of the player; always centred, the text
+        // placed below without shifting it, text placed below without shifting it
         val progress = torrentProgress?.progress
         if (progress != null) {
             val animatedProgress by animateFloatAsState(
@@ -1919,9 +1904,10 @@ private fun LoadingOverlay(torrentProgress: TorrentProgress? = null) {
             Box(contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(
                     progress = { animatedProgress },
-                    color = MaterialTheme.colorScheme.primary,
+                    color = Color.White.copy(alpha = 0.92f),
                     trackColor = Color.White.copy(alpha = 0.15f),
-                    strokeWidth = 4.dp
+                    strokeWidth = 3.dp,
+                    strokeCap = StrokeCap.Round
                 )
                 Text(
                     text = "${(animatedProgress * 100).toInt()}%",
@@ -1931,7 +1917,10 @@ private fun LoadingOverlay(torrentProgress: TorrentProgress? = null) {
             }
         } else {
             CircularProgressIndicator(
-                color = MaterialTheme.colorScheme.primary
+                color = Color.White.copy(alpha = 0.92f),
+                strokeWidth = 3.dp,
+                strokeCap = StrokeCap.Round,
+                modifier = Modifier.size(36.dp)
             )
         }
         if (torrentProgress != null) {
