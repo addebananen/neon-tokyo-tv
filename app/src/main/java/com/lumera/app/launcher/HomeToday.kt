@@ -571,9 +571,7 @@ private fun BoxScope.WeatherCard(forecast: Forecast, color: Color, focused: Bool
 /** The sky on the card in focus: the sun breathing, rain or snow falling, stars, or cloud drifting. */
 @Composable
 private fun BoxScope.Sky(kind: WeatherKind, day: Boolean, color: Color) {
-    val time by rememberInfiniteTransition(label = "Sky").animateFloat(
-        0f, 1f, infiniteRepeatable(tween(6000, easing = LinearEasing)), label = "SkyTime"
-    )
+    val time by rememberBeatLoop(0f, 1f, 6000)
     val come by animateFloatAsState(1f, tween(500), label = "SkyIn")
     Box(
         Modifier
@@ -766,9 +764,7 @@ private fun BoxScope.HockeyCard(now: HockeyNow, color: Color, focused: Boolean, 
 /** A cold light sweeping along the ice, on the card in focus. */
 @Composable
 private fun BoxScope.Ice(color: Color) {
-    val sweep by rememberInfiniteTransition(label = "Ice").animateFloat(
-        -0.3f, 1.3f, infiniteRepeatable(tween(3200, easing = FastOutSlowInEasing)), label = "IceSweep"
-    )
+    val sweep by rememberBeatLoop(-0.3f, 1.3f, 3200, FastOutSlowInEasing)
     Box(
         Modifier.matchParentSize().clip(RoundedCornerShape(LocalHomeLook.current.corner)).drawBehind {
             val x = sweep * size.width
@@ -779,9 +775,7 @@ private fun BoxScope.Ice(color: Color) {
 
 @Composable
 private fun LiveDot() {
-    val pulse by rememberInfiniteTransition(label = "Live").animateFloat(
-        0.35f, 1f, infiniteRepeatable(tween(700, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "LivePulse"
-    )
+    val pulse by rememberBeatLoop(0.35f, 1f, 700, FastOutSlowInEasing, reverse = true)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(7.dp).graphicsLayer { alpha = pulse }.background(LiveRed, CircleShape))
         Spacer(Modifier.width(5.dp))
@@ -957,7 +951,7 @@ private fun ArtImage(art: Bitmap, modifier: Modifier) {
 @Composable
 private fun Equalizer(moving: Boolean, playing: Boolean, color: Color, modifier: Modifier) {
     val time = if (moving) {
-        rememberInfiniteTransition(label = "Eq").animateFloat(0f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "EqTime")
+        rememberBeatLoop(0f, 1f, 1200)
     } else null
     Box(
         modifier.drawBehind {

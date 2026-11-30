@@ -342,6 +342,7 @@ fun ServiceCardArt(
             HubShape.VERTICAL -> 15.sp
         }
         NeonText(
+            cacheGlow = false,
             text = title,
             modifier = Modifier
                 .align(Alignment.BottomCenter)

@@ -7,6 +7,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -60,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -76,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.lumera.app.ui.components.NeonType
+import com.lumera.app.ui.components.glowLayer
 import com.lumera.app.youtube.Feed
 import com.lumera.app.youtube.YtAccount
 import com.lumera.app.youtube.YtModel
@@ -92,6 +95,7 @@ import kotlinx.coroutines.launch
 typealias OpenCard = (video: YtVideo, row: YtRow?, music: Boolean) -> Unit
 
 /** The tabs: a neon rail down the left, the chosen tab's rows beside it, a backdrop of the focused video behind. */
+@OptIn(androidx.compose.animation.ExperimentalAnimationApi::class)
 @Composable
 fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifier = Modifier) {
     val tab by model.tab.collectAsState()
@@ -107,11 +111,21 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                     targetState = tab,
                     transitionSpec = {
                         val down = targetState.ordinal > initialState.ordinal
-                        (fadeIn(tween(260, 60)) + slideInVertically(tween(320)) { h -> if (down) h / 14 else -h / 14 }) togetherWith
-                            (fadeOut(tween(160)) + slideOutVertically(tween(220)) { h -> if (down) -h / 20 else h / 20 })
+                        // The fade is done below, per draw: AnimatedContent's own fade copied the whole
+                        // page into an offscreen buffer every frame of the switch
+                        slideInVertically(tween(320)) { h -> if (down) h / 14 else -h / 14 } togetherWith
+                            slideOutVertically(tween(220)) { h -> if (down) -h / 20 else h / 20 }
                     },
                     label = "tab"
                 ) { t ->
+                    val shown by transition.animateFloat(
+                        transitionSpec = { if (targetState == androidx.compose.animation.EnterExitState.Visible) tween(260, 60) else tween(160) },
+                        label = "tabFade"
+                    ) { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
+                    Box(Modifier.fillMaxSize().graphicsLayer {
+                        alpha = shown
+                        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                    }) {
                     when (t) {
                         YtTab.Home -> FeedScreen(model, model.home, open, hero = true, music = false, empty = "Inga videor just nu")
                         YtTab.Subscriptions -> FeedScreen(model, model.subscriptions, open, hero = true, music = false, empty = "Logga in för att se dina prenumerationer")
@@ -119,6 +133,7 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                         YtTab.Library -> FeedScreen(model, model.library, open, hero = true, music = false, empty = "Logga in för att se ditt bibliotek")
                         YtTab.Search -> YtSearch(model, open)
                         YtTab.Account -> YtAccountScreen(model, account)
+                    }
                     }
                 }
             }
@@ -140,10 +155,17 @@ private fun Backdrop(model: YtModel) {
     var below by remember { mutableStateOf<YtVideo?>(null) }
     var above by remember { mutableStateOf<YtVideo?>(null) }
     val fade = remember { androidx.compose.animation.core.Animatable(1f) }
+    val context = LocalContext.current
     LaunchedEffect(focused) {
         delay(280)
         val next = focused
         if (next?.key == above?.key) return@LaunchedEffect
+        // Fades in only once its picture is in memory, never as an empty frame over the last one
+        if (next != null) {
+            kotlinx.coroutines.withTimeoutOrNull(1_500) {
+                coil.Coil.imageLoader(context).execute(ImageRequest.Builder(context).data(next.wideThumb).size(1280, 720).build())
+            }
+        }
         // An unfinished fade leaves whichever picture shows most underneath
         below = if (fade.value >= 0.5f) above else below
         above = next
@@ -151,7 +173,6 @@ private fun Backdrop(model: YtModel) {
         fade.animateTo(1f, tween(600))
         below = null
     }
-    val context = LocalContext.current
     val modulate = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
     Box(Modifier.fillMaxSize()) {
         below?.let { v ->
@@ -216,7 +237,7 @@ private fun YtRail(selected: YtTab, account: YtAccount?, onPick: (YtTab) -> Unit
         Modifier
             .width(width)
             .fillMaxHeight()
-            .background(Brush.horizontalGradient(listOf(Yt.Deep.copy(alpha = 0.92f), Yt.Deep.copy(alpha = 0.6f * labels + 0.2f), Color.Transparent)))
+            .drawBehind { drawRect(Brush.horizontalGradient(listOf(Yt.Deep.copy(alpha = 0.92f), Yt.Deep.copy(alpha = 0.6f * labels + 0.2f), Color.Transparent))) }
             .onFocusChanged { open = it.hasFocus }
             .focusProperties { enter = { requesters[selected] ?: FocusRequester.Default } }
             .focusGroup()
@@ -233,13 +254,13 @@ private fun YtRail(selected: YtTab, account: YtAccount?, onPick: (YtTab) -> Unit
             )
         }
         railItems.forEach { item ->
-            RailButton(item, selected == item.tab, labels, account, onPick, Modifier.focusRequester(requesters.getValue(item.tab)))
+            RailButton(item, selected == item.tab, { labels }, account, onPick, Modifier.focusRequester(requesters.getValue(item.tab)))
         }
     }
 }
 
 @Composable
-private fun RailButton(item: RailItem, selected: Boolean, labels: Float, account: YtAccount?, onPick: (YtTab) -> Unit, modifier: Modifier = Modifier) {
+private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, account: YtAccount?, onPick: (YtTab) -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "lit")
     val mark by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 380f), label = "mark")
@@ -251,11 +272,7 @@ private fun RailButton(item: RailItem, selected: Boolean, labels: Float, account
             .graphicsLayer { scaleX = 1f + 0.04f * lit; scaleY = 1f + 0.04f * lit }
             .clip(RoundedCornerShape(14.dp))
             .background(Color.White.copy(alpha = 0.10f * lit))
-            .onFocusChanged {
-                focused = it.isFocused
-                // Moving along the rail switches tabs at once, as the YouTube TV app does
-                if (it.isFocused && !selected) onPick(item.tab)
-            }
+            .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null) { onPick(item.tab) },
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -278,8 +295,16 @@ private fun RailButton(item: RailItem, selected: Boolean, labels: Float, account
             item.tab.label,
             style = Yt.body(15.sp, if (selected || focused) Yt.Text else Yt.Muted, FontWeight.Medium),
             maxLines = 1,
-            modifier = Modifier.padding(start = 16.dp).graphicsLayer { alpha = labels; translationX = -10.dp.toPx() * (1 - labels) }
+            modifier = Modifier.padding(start = 16.dp).graphicsLayer { val l = labels(); alpha = l; translationX = -10.dp.toPx() * (1 - l) }
         )
+    }
+    // Moving along the rail switches tabs as the YouTube TV app does, once focus rests on one:
+    // passing over three tabs no longer builds three whole pages on the way
+    LaunchedEffect(focused, selected) {
+        if (focused && !selected) {
+            delay(220)
+            onPick(item.tab)
+        }
     }
 }
 
@@ -307,6 +332,28 @@ fun FeedScreen(
             runCatching { first.requestFocus() }
         }
     }
+    // The pictures of the first cards of each row are fetched as soon as the rows arrive, so
+    // stepping down shows each row whole instead of its pictures popping in one by one
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val fetched = remember { HashSet<String>() }
+    LaunchedEffect(state.rows) {
+        val loader = coil.Coil.imageLoader(context)
+        state.rows.take(8).forEach { row ->
+            val square = music && row.items.firstOrNull()?.kind != YtVideo.Kind.Channel
+            row.items.take(6).forEach { v ->
+                // Each picture once: the rows arrive in pieces and the same ones were asked again
+                val url = v.thumb ?: return@forEach
+                if (!fetched.add(url)) return@forEach
+                val channel = v.kind == YtVideo.Kind.Channel
+                val w = with(density) { (if (square || channel) Yt.SquareCard else Yt.CardWidth).roundToPx() }
+                loader.enqueue(
+                    coil.request.ImageRequest.Builder(context).data(v.thumb)
+                        .size(w, if (square || channel) w else w * 9 / 16).build()
+                )
+            }
+        }
+    }
     // The first visit lands on the first card, as YouTube does; coming back keeps where you were
     LaunchedEffect(state.rows.isNotEmpty()) {
         if (state.rows.isNotEmpty() && model.lastFocus == null) runCatching { delay(120); first.requestFocus() }
@@ -314,7 +361,7 @@ fun FeedScreen(
     Column(Modifier.fillMaxSize()) {
         if (hero) Hero(model, music)
         when {
-            state.rows.isEmpty() && state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
+            state.rows.isEmpty() && state.loading -> YtSkeletonRows(square = music)
             state.rows.isEmpty() -> EmptyNote(state.error ?: empty)
             else -> YtRowsPivot { LazyColumn(
                 state = list,
@@ -350,6 +397,8 @@ private fun Hero(model: YtModel, music: Boolean) {
             focused = v
         }
     }
+    // The glowing title is drawn once into a layer of its own (glowLayer) and reused while the
+    // rows scroll under it; its text shadow (a blur) used to be redrawn on every frame of every scroll
     Box(Modifier.fillMaxWidth().height(196.dp).padding(start = 56.dp, top = 44.dp, end = 120.dp)) {
         AnimatedContent(
             focused,
@@ -358,12 +407,12 @@ private fun Hero(model: YtModel, music: Boolean) {
             label = "hero"
         ) { v ->
             if (v == null) {
-                Column {
+                Column(Modifier.glowLayer()) {
                     Text(if (music) "MUSIK" else "YOUTUBE", style = NeonType.eyebrow(12.sp))
                     Text(if (music) "Din musik" else "För dig", style = NeonType.display(44.sp))
                 }
             } else {
-                Column {
+                Column(Modifier.glowLayer()) {
                     val eyebrow = when {
                         v.isLive -> "● LIVE"
                         v.kind == YtVideo.Kind.Channel -> "KANAL"
@@ -469,7 +518,7 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard) {
         Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
             SectionTitle(screen.title, "KANAL", Modifier.padding(start = 56.dp, bottom = 18.dp))
             when {
-                state.rows.isEmpty() && state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
+                state.rows.isEmpty() && state.loading -> YtSkeletonRows()
                 state.rows.isEmpty() -> EmptyNote(state.error ?: "Kanalen är tom")
                 else -> YtRowsPivot { LazyColumn(contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     itemsIndexed(state.rows, key = { i, r -> "${r.title}#$i" }) { i, row ->

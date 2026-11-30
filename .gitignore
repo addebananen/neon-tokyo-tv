@@ -72,3 +72,6 @@ desktop/app-resources/windows/
 
 # SmartTube engine sources live under org/ and the like: keep every file there
 !third_party/smarttube/**
+
+# SmartTube engine modules: never commit their Gradle outputs
+third_party/smarttube/**/build/

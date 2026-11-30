@@ -59,6 +59,7 @@ class YouTubeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         YtEngine.init(this)
+        YtPlayback.warm()
         model = YtModel(lifecycleScope)
         applyIntent(intent)
 
@@ -83,6 +84,7 @@ class YouTubeActivity : ComponentActivity() {
             // Feeds wait for the account, so the first one fetched is already the right one
             YtEngine.refreshAccount()
             shownEmail = YtEngine.account.value?.email
+            model.accountSeen(shownEmail)
             model.ready = true
             model.ensure(model.tab.value)
         }
@@ -95,6 +97,7 @@ class YouTubeActivity : ComponentActivity() {
                 // A different account (or signing in) means a different feed
                 if (shownEmail != UNSET && shownEmail != account?.email) model.resetAll()
                 shownEmail = account?.email
+                if (shownEmail != UNSET) model.accountSeen(account?.email)
             }
 
             val open: OpenCard = { video, row, music -> openCard(video, row, music) }
@@ -102,7 +105,18 @@ class YouTubeActivity : ComponentActivity() {
             CompositionLocalProvider(LocalFocusSink provides { model.lastFocus = it }) {
                 Box(Modifier.fillMaxSize()) {
                     // The tabs stay underneath so going back lands where you were; hidden, they cost nothing to draw
-                    YtTabs(model, account, open, Modifier.graphicsLayer { alpha = if (top == null) 1f else 0f })
+                    // The tabs ease out under a screen opening on top and back in when it closes, instead
+                    // of vanishing in one frame (which flashed black behind the fading screen). Alpha per
+                    // draw, no offscreen copy of the whole page; at 0 they are not drawn at all.
+                    val tabsShown by androidx.compose.animation.core.animateFloatAsState(
+                        if (top == null) 1f else 0f,
+                        tween(if (top == null) 240 else 200, delayMillis = if (top == null) 0 else 80),
+                        label = "tabs"
+                    )
+                    YtTabs(model, account, open, Modifier.graphicsLayer {
+                        alpha = tabsShown
+                        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                    })
                     AnimatedContent(
                         top,
                         transitionSpec = {
@@ -224,14 +238,17 @@ class YouTubeActivity : ComponentActivity() {
         // Connecting to the session service keeps music alive once this screen goes away
         controller = MediaController.Builder(this, SessionToken(this, ComponentName(this, YtPlaybackService::class.java))).buildAsync()
         if (YtPlayback.state.value.music && model.stack.value.lastOrNull() == YtScreen.Player) YtPlayback.setVideoShown(true)
+        YtPlayback.resumeFromBackground()
     }
 
     override fun onStop() {
         super.onStop()
         val s = YtPlayback.state.value
         val player = YtPlayback.playerOrNull
-        if (player != null && player.isPlaying) {
-            if (s.music && YtSettings.get(this).musicInBackground) YtPlayback.setVideoShown(false) else player.pause()
+        if (player != null) {
+            // playWhenReady, not isPlaying: music between two songs or buffering is still playing
+            if (player.playWhenReady && s.music && YtSettings.get(this).musicInBackground) YtPlayback.setVideoShown(false)
+            else YtPlayback.suspendForBackground()
         }
         controller?.let { MediaController.releaseFuture(it) }
         controller = null
