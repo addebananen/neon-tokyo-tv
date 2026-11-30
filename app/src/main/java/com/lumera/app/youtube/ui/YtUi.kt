@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -147,7 +148,7 @@ object YtType {
  * [lit] is read while drawing, so focus never recomposes the card.
  */
 fun Modifier.ytFocusRing(@Suppress("UNUSED_PARAMETER") color: Color, corner: Dp, lit: () -> Float): Modifier =
-    androidx.compose.ui.draw.drawWithCache {
+    drawWithCache {
         val gap = 3.dp.toPx()
         val width = 2.5.dp.toPx()
         val radius = androidx.compose.ui.geometry.CornerRadius(corner.toPx() + gap)
