@@ -126,12 +126,7 @@ internal fun BluetoothCard(
         dismiss(focused, false)
     }
     // Waves of signal going out from the device, three at a time, as it calls for the TV
-    val wave by rememberInfiniteTransition(label = "BtWave").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2100, easing = LinearEasing), RepeatMode.Restart),
-        label = "BtWaveValue"
-    )
+    val wave by rememberBeatLoop(0f, 1f, 2100)
     BackHandler(enabled = focused) { dismiss(true, true) }
 
     Column(

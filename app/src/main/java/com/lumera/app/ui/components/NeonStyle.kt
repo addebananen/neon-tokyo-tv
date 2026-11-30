@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
@@ -143,6 +144,8 @@ fun NeonText(
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Clip,
     softWrap: Boolean = true,
+    /** Off for text on a card that scales in focus: the cached layer would be stretched and look soft. */
+    cacheGlow: Boolean = true,
     glow: () -> Float = { 1f }
 ) {
     val style = style.themed()
@@ -194,6 +197,10 @@ fun NeonText(
         maxLines = maxLines,
         modifier = modifier
             .overhang(margin)
+            // The glow is a blur, the costliest thing to draw on the TV's graphics chip, and it
+            // was blurred again on every frame anything on screen moved. In a layer of its own it
+            // is drawn once and then only reused, until the text or its glow changes
+            .then(if (cacheGlow) Modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen } else Modifier)
             .drawBehind {
                 val result = layout.value ?: return@drawBehind
                 val strength = glow().coerceIn(0f, 1f)
@@ -314,6 +321,15 @@ internal fun shorten(text: String, fits: (String) -> Boolean): String {
 }
 
 /** Lays the content out with [margin] of room on every side that hangs over its neighbours. */
+/**
+ * Draws glowing content once into a layer of its own, [margin] wider on every side so the glow
+ * is not cut off, and reuses it until the content changes. Takes no room in the layout.
+ */
+fun Modifier.glowLayer(margin: Dp = 16.dp): Modifier = this
+    .overhang(margin)
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .padding(margin)
+
 private fun Modifier.overhang(margin: Dp): Modifier = layout { measurable, constraints ->
     val room = margin.roundToPx()
     val placeable = measurable.measure(constraints.offset(2 * room, 2 * room))

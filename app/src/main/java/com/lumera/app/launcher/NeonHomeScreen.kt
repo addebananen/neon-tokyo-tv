@@ -1774,9 +1774,7 @@ internal fun NeonTile(
     }
     // Breathe: the light inside rises and falls slowly while the tile is in focus
     val breath = if (motion == GlassFocus.Breathe && focused) {
-        rememberInfiniteTransition(label = "GlassBreath").animateFloat(
-            1f, 0.45f, infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "Breath"
-        )
+        rememberBeatLoop(1f, 0.45f, 1600, FastOutSlowInEasing, reverse = true)
     } else null
     val tube by animateFloatAsState(if (focused || isLifted) 1f else 0f, tween(if (focused) 150 else 240), label = "TileTube")
     val faded by animateFloatAsState(if (lift == Lift.Other) 0.45f else 1f, tween(220), label = "TileFade")
@@ -2074,13 +2072,7 @@ private fun BoxScope.HoldLight(shape: RoundedCornerShape, color: Color, progress
 /** Small arrows that breathe at the sides of a lifted tile, pointing where it can go. */
 @Composable
 private fun BoxScope.LiftArrows(color: Color) {
-    val breath = rememberInfiniteTransition(label = "LiftArrows")
-    val pulse by breath.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(700, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "LiftPulse"
-    )
+    val pulse by rememberBeatLoop(0f, 1f, 700, FastOutSlowInEasing, reverse = true)
     Spacer(
         Modifier
             .matchParentSize()
@@ -2577,9 +2569,10 @@ private fun rememberLiveLight(on: Boolean): Animatable<Float, AnimationVector1D>
                 0.6f at 364
                 1f at 700
             })
+            // The slow breath keeps the home screen's 30 fps beat, not every frame
             while (true) {
-                light.animateTo(0.55f, tween(1400, easing = FastOutSlowInEasing))
-                light.animateTo(1f, tween(1400, easing = FastOutSlowInEasing))
+                light.beatTo(0.55f, 1400, FastOutSlowInEasing)
+                light.beatTo(1f, 1400, FastOutSlowInEasing)
             }
         } else {
             light.animateTo(0f, tween(300))
@@ -2601,7 +2594,7 @@ private fun LiveStar(on: Boolean, modifier: Modifier = Modifier) {
             delay(1000)
             while (true) {
                 twinkle.snapTo(0f)
-                twinkle.animateTo(1f, tween(3400, easing = LinearEasing))
+                twinkle.beatTo(1f, 3400)
             }
         } else {
             twinkle.snapTo(0f)

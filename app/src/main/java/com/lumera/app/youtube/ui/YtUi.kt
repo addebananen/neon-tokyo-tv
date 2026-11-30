@@ -1,6 +1,7 @@
 package com.lumera.app.youtube.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -43,6 +44,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -70,9 +72,11 @@ import coil.request.ImageRequest
 import com.lumera.app.R
 import com.lumera.app.ui.components.NeonPalette
 import com.lumera.app.ui.components.NeonType
+import com.lumera.app.ui.components.glowLayer
 import com.lumera.app.ui.components.neonFocusRing
 import com.lumera.app.youtube.YtRow
 import com.lumera.app.youtube.YtVideo
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
@@ -179,9 +183,6 @@ fun YtCard(
                     val s = 1f + 0.075f * lift
                     scaleX = s; scaleY = s
                     translationY = -6.dp.toPx() * lift
-                    shadowElevation = 18.dp.toPx() * lift
-                    shape = cardShape
-                    clip = false
                 }
                 .neonFocusRing(if (video.kind == YtVideo.Kind.Music) Yt.Cyan else Yt.Magenta, if (channel) width / 2 else Yt.CardCorner) { lift }
                 .clip(cardShape)
@@ -195,12 +196,38 @@ fun YtCard(
                     .fillMaxSize()
                     .graphicsLayer { val z = 1f + 0.04f * lift; scaleX = z; scaleY = z }
             )
-            // A faint sheen over the picture while it has focus
+            // Light catching the card as it lifts: one band sweeps across it, as on an Apple TV
+            // poster, then a faint gloss stays along the top. Drawn only on the card in focus.
+            val sweep = remember { Animatable(0f) }
+            LaunchedEffect(focused) {
+                if (focused) {
+                    sweep.snapTo(0f)
+                    delay(70)
+                    sweep.animateTo(1f, tween(620, easing = FastOutSlowInEasing))
+                } else sweep.snapTo(0f)
+            }
             Box(
                 Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = 0.18f * lift }
-                    .background(Brush.linearGradient(listOf(Color.Transparent, Color.White, Color.Transparent), start = Offset.Zero, end = Offset.Infinite))
+                    .drawBehind {
+                        val l = lift.coerceIn(0f, 1f)
+                        if (l < 0.01f) return@drawBehind
+                        val w = size.width
+                        drawRect(
+                            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f * l), Color.Transparent), 0f, size.height * 0.45f)
+                        )
+                        val p = sweep.value
+                        if (p > 0f && p < 1f) {
+                            val x = -0.4f * w + p * 1.8f * w
+                            drawRect(
+                                Brush.linearGradient(
+                                    listOf(Color.Transparent, Color.White.copy(alpha = 0.26f * l), Color.Transparent),
+                                    start = Offset(x - w * 0.3f, 0f),
+                                    end = Offset(x + w * 0.3f, size.height)
+                                )
+                            )
+                        }
+                    }
             )
             CardBadges(video)
         }
@@ -275,7 +302,7 @@ fun YtRowView(
     square: Boolean = false,
     firstRequester: FocusRequester? = null
 ) {
-    val state = rememberLazyListState()
+    val state = com.lumera.app.ui.motion.rememberRowState(cards = 5)
     var focusedIndex by remember { mutableStateOf(0) }
     LaunchedEffect(row.items.size, row.canGrow) {
         snapshotFlow { focusedIndex }
@@ -343,7 +370,8 @@ fun rememberEntrance(key: Any?): Animatable<Float, *> {
 
 @Composable
 fun SectionTitle(text: String, eyebrow: String? = null, modifier: Modifier = Modifier) {
-    Column(modifier) {
+    // Glowing text in a layer of its own: blurred once, not on every frame the page scrolls
+    Column(modifier.glowLayer()) {
         if (eyebrow != null) Text(eyebrow, style = NeonType.eyebrow(12.sp))
         Text(text, style = NeonType.headline(30.sp))
     }
@@ -353,5 +381,41 @@ fun SectionTitle(text: String, eyebrow: String? = null, modifier: Modifier = Mod
 fun EmptyNote(text: String, modifier: Modifier = Modifier) {
     Row(modifier.padding(56.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = Yt.body(16.sp, Yt.Muted))
+    }
+}
+
+/**
+ * Rows of empty cards in the feed's own layout while it loads, so the page has its shape from the
+ * first moment and the cards simply fill in, rather than a lone spinner and then a jump.
+ */
+@Composable
+fun YtSkeletonRows(square: Boolean = false, modifier: Modifier = Modifier) {
+    val glow by rememberInfiniteTransition(label = "skeleton").animateFloat(
+        0.45f, 0.8f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "glow"
+    )
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .graphicsLayer {
+                alpha = glow
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+            }
+    ) {
+        repeat(3) { r ->
+            Box(Modifier.padding(start = 56.dp, bottom = 14.dp).width(if (r == 0) 220.dp else 160.dp).height(16.dp).background(Color(0x22FFFFFF), RoundedCornerShape(8.dp)))
+            Row(Modifier.padding(start = 56.dp, bottom = 30.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                repeat(5) {
+                    Column(Modifier.width(if (square) Yt.SquareCard else Yt.CardWidth)) {
+                        Box(
+                            Modifier.fillMaxWidth().aspectRatio(if (square) 1f else 16f / 9f)
+                                .background(Color(0x1FFFFFFF), RoundedCornerShape(Yt.CardCorner))
+                        )
+                        Box(Modifier.padding(top = 10.dp).fillMaxWidth(0.85f).height(11.dp).background(Color(0x1AFFFFFF), RoundedCornerShape(6.dp)))
+                        Box(Modifier.padding(top = 6.dp).fillMaxWidth(0.5f).height(9.dp).background(Color(0x14FFFFFF), RoundedCornerShape(5.dp)))
+                    }
+                }
+            }
+        }
     }
 }

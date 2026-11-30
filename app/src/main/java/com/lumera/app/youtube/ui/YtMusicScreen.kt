@@ -62,6 +62,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -98,6 +99,7 @@ import androidx.media3.common.Player
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.lumera.app.ui.components.NeonType
+import com.lumera.app.ui.components.glowLayer
 import com.lumera.app.youtube.YtNowPlaying
 import com.lumera.app.youtube.YtParty
 import com.lumera.app.youtube.YtPlayback
@@ -119,8 +121,9 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
     val now by YtPlayback.state.collectAsState()
     val party by YtParty.info.collectAsState()
     var playing by remember { mutableStateOf(player.isPlaying) }
-    var pos by remember { mutableLongStateOf(0L) }
-    var dur by remember { mutableLongStateOf(0L) }
+    // Read only by the progress bar and its times, so the clock never recomposes the whole screen
+    val pos = remember { mutableLongStateOf(0L) }
+    val dur = remember { mutableLongStateOf(0L) }
     val playRequester = remember { FocusRequester() }
 
     DisposableEffect(player) {
@@ -133,8 +136,8 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
     LaunchedEffect(Unit) {
         runCatching { delay(80); playRequester.requestFocus() }
         while (true) {
-            pos = player.currentPosition.coerceAtLeast(0)
-            dur = player.duration.takeIf { it > 0 } ?: now.video?.durationMs ?: 0
+            pos.longValue = player.currentPosition.coerceAtLeast(0)
+            dur.longValue = player.duration.takeIf { it > 0 } ?: YtPlayback.state.value.video?.durationMs ?: 0
             delay(500)
         }
     }
@@ -170,7 +173,8 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
                     transitionSpec = { (fadeIn(tween(300, 120)) + slideInHorizontally(tween(420)) { it / 8 }) togetherWith (fadeOut(tween(160)) + slideOutHorizontally(tween(240)) { -it / 10 }) },
                     label = "song"
                 ) { _ ->
-                    Column {
+                    // Its glow drawn once into a layer, not again on each frame the record turns
+                    Column(Modifier.glowLayer()) {
                         Text(now.title, style = NeonType.display(40.sp, Yt.Magenta), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                             Text(now.channel, style = Yt.body(20.sp, Yt.Cyan, FontWeight.Medium), maxLines = 1)
@@ -182,7 +186,14 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
                     }
                 }
                 Spacer(Modifier.height(22.dp))
-                MusicProgress(pos, dur, onSeek = { player.seekTo(it) })
+                MusicProgress({ pos.longValue }, { dur.longValue }, onSeekBy = { d ->
+                    // From the player's own place (it already counts a seek just made), so held
+                    // presses add up instead of all starting from the last clock read
+                    val end = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+                    val t = (player.currentPosition + d).coerceIn(0, end)
+                    player.seekTo(t)
+                    pos.longValue = t
+                })
                 Spacer(Modifier.height(18.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
                     DeckButton(Icons.Rounded.Shuffle, "Blanda") { YtPlayback.shuffle() }
@@ -271,13 +282,18 @@ private fun CityPopSky(cover: String?, playing: Boolean) {
                 val xBottom = vanishing.x + i * size.width * 0.09f
                 drawLine(lineColor.copy(alpha = 0.32f), vanishing, Offset(xBottom, size.height), strokeWidth = 1.5f)
             }
+            drawLine(Yt.Cyan.copy(alpha = 0.7f), Offset(0f, horizon), Offset(size.width, horizon), strokeWidth = 2f)
+        }
+        // Only the rolling lines redraw each frame, in a layer the size of the floor alone
+        // (the sun, the gradients and the fan of lines above stay recorded as they are)
+        Canvas(Modifier.fillMaxWidth().fillMaxHeight(0.38f).align(Alignment.BottomStart).graphicsLayer()) {
             val t = roll.value
+            val lineColor = Yt.Magenta
             for (k in 0 until 9) {
                 val p = ((k + t) / 9f)
-                val y = horizon + (size.height - horizon) * p * p
+                val y = size.height * p * p
                 drawLine(lineColor.copy(alpha = 0.12f + 0.4f * p), Offset(0f, y), Offset(size.width, y), strokeWidth = 1f + 2f * p)
             }
-            drawLine(Yt.Cyan.copy(alpha = 0.7f), Offset(0f, horizon), Offset(size.width, horizon), strokeWidth = 2f)
         }
         // Night at the left keeps the song's name readable over the sun
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Yt.Deep.copy(alpha = 0.85f), 0.55f to Color.Transparent)))
@@ -328,7 +344,7 @@ private fun Record(cover: String?, playing: Boolean, loading: Boolean) {
 }
 
 @Composable
-private fun MusicProgress(pos: Long, dur: Long, onSeek: (Long) -> Unit) {
+private fun MusicProgress(pos: () -> Long, dur: () -> Long, onSeekBy: (Long) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "mp")
     Column(Modifier.width(560.dp)) {
@@ -341,8 +357,8 @@ private fun MusicProgress(pos: Long, dur: Long, onSeek: (Long) -> Unit) {
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     val step = if (e.nativeKeyEvent.repeatCount > 6) 15_000L else 5_000L
                     when (e.key) {
-                        Key.DirectionLeft -> { onSeek((pos - step).coerceAtLeast(0)); true }
-                        Key.DirectionRight -> { onSeek((pos + step).coerceAtMost(dur)); true }
+                        Key.DirectionLeft -> { onSeekBy(-step); true }
+                        Key.DirectionRight -> { onSeekBy(step); true }
                         else -> false
                     }
                 }
@@ -350,15 +366,19 @@ private fun MusicProgress(pos: Long, dur: Long, onSeek: (Long) -> Unit) {
         ) {
             val h = (4 + 3 * lit).dp.toPx()
             val y = size.height / 2 - h / 2
-            val p = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
+            val d = dur()
+            val p = if (d > 0) (pos().toFloat() / d).coerceIn(0f, 1f) else 0f
             drawRoundRect(Color.White.copy(alpha = 0.18f), Offset(0f, y), Size(size.width, h), CornerRadius(h))
             drawRoundRect(Brush.horizontalGradient(listOf(Yt.Cyan, Yt.Magenta)), Offset(0f, y), Size(size.width * p, h), CornerRadius(h))
             drawCircle(Color.White, (5 + 4 * lit).dp.toPx(), Offset(size.width * p, size.height / 2))
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-            Text(formatDuration(pos.coerceAtLeast(1)), style = Yt.body(13.sp, Yt.Muted))
+            // Whole seconds only: the text changes once a second, not on every clock read
+            val shownPos by remember { derivedStateOf { formatDuration(pos().coerceAtLeast(1)) } }
+            val shownDur by remember { derivedStateOf { formatDuration(dur()) } }
+            Text(shownPos, style = Yt.body(13.sp, Yt.Muted))
             Spacer(Modifier.weight(1f))
-            Text(formatDuration(dur), style = Yt.body(13.sp, Yt.Muted))
+            Text(shownDur, style = Yt.body(13.sp, Yt.Muted))
         }
     }
 }

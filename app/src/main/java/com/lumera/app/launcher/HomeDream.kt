@@ -257,12 +257,7 @@ private fun DreamClock(look: HomeLook) {
             delay(60_000L - now % 60_000L + 50L)
         }
     }
-    val breath by rememberInfiniteTransition(label = "DreamClock").animateFloat(
-        initialValue = 0.82f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(4_000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "DreamClockBreath"
-    )
+    val breath by rememberBeatLoop(0.82f, 1f, 4_000, FastOutSlowInEasing, reverse = true)
     // A few dp further each minute, eased over seconds, so nothing stands still on the panel for hours
     val minute = (now / 60_000L).toInt()
     val driftX by animateDpAsState((minute % 5 * 5).toInt().dp, tween(3_000, easing = FastOutSlowInEasing), label = "DreamClockX")

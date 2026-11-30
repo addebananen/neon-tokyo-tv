@@ -119,6 +119,10 @@ object YtPlayback {
         val load = DefaultLoadControl.Builder()
             // Starts fast (1 s buffered), then keeps up to 50 s ahead, as YouTube's own TV app does
             .setBufferDurationsMs(15_000, 50_000, 1_000, 2_500)
+            // At most 48 MB of video held ahead (a 4K stream otherwise fills ~130 MB of the
+            // TV's 2.4 GB), so the rest of the TV keeps room to breathe
+            .setTargetBufferBytes(48 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(false)
             .build()
         val player = ExoPlayer.Builder(ctx, renderers)
             .setTrackSelector(selector)
@@ -162,14 +166,25 @@ object YtPlayback {
     }
 
     /** AV1 only when the TV has a hardware decoder for it; otherwise VP9, then H.264. */
-    private fun preferredVideoTypes(): Array<String> {
+    private fun preferredVideoTypes(): Array<String> = videoTypes
+
+    /**
+     * Asking the TV for its decoders takes a good while (it lists every codec), which once froze
+     * the first video's opening on the main thread. Asked once, early, off the main thread ([warm]).
+     */
+    private val videoTypes: Array<String> by lazy {
         val hardwareAv1 = Build.VERSION.SDK_INT >= 29 && runCatching {
             MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
                 !info.isEncoder && info.isHardwareAccelerated && info.supportedTypes.any { it.equals(MimeTypes.VIDEO_AV1, true) }
             }
         }.getOrDefault(false)
-        return if (hardwareAv1) arrayOf(MimeTypes.VIDEO_AV1, MimeTypes.VIDEO_VP9, MimeTypes.VIDEO_H264)
+        if (hardwareAv1) arrayOf(MimeTypes.VIDEO_AV1, MimeTypes.VIDEO_VP9, MimeTypes.VIDEO_H264)
         else arrayOf(MimeTypes.VIDEO_VP9, MimeTypes.VIDEO_H264)
+    }
+
+    /** Does the slow, one-time parts of starting a video ahead, off the main thread. */
+    fun warm() {
+        scope.launch(Dispatchers.Default) { videoTypes }
     }
 
     /** Re-reads the quality setting. */
@@ -227,8 +242,14 @@ object YtPlayback {
             val lengthMs = (formats.lengthSeconds?.toLongOrNull() ?: 0L) * 1000
             val startMs = resumeAt(video, lengthMs)
             player.setMediaSource(source, startMs)
-            player.prepare()
-            player.playWhenReady = true
+            if (inBackground) {
+                // Home was pressed while it opened: it waits, without the decoder, for the return
+                suspended = true
+                player.playWhenReady = false
+            } else {
+                player.prepare()
+                player.playWhenReady = true
+            }
             _state.update {
                 it.copy(
                     title = formats.title?.takeIf { t -> t.isNotBlank() } ?: it.title,
@@ -434,6 +455,39 @@ object YtPlayback {
         lastSaveAt = System.currentTimeMillis()
         val id = video.id
         scope.launch { YtEngine.saveProgress(id, pos / 1000f) }
+    }
+
+    private var suspended = false
+    /** True from Home pressed until back: a video still opening must not start behind the home screen. */
+    @Volatile private var inBackground = false
+
+    /**
+     * YouTube went behind another app (Home pressed): pause, and give the TV back the video
+     * decoder and the buffered video, keeping the place. Holding them while paused left the home
+     * screen without a decoder for its own film and short of memory: black, then frozen.
+     */
+    fun suspendForBackground() {
+        val player = exo ?: return
+        // Ended (autoplay off): stopping and preparing again would end once more and play the next
+        if (player.playbackState == Player.STATE_ENDED) return
+        inBackground = true
+        saveNow()
+        player.pause()
+        if (player.playbackState != Player.STATE_IDLE) player.stop()
+        suspended = true
+    }
+
+    /** Back in YouTube: picks up at the same place, paused, ready to play. */
+    fun resumeFromBackground() {
+        inBackground = false
+        if (!suspended) return
+        suspended = false
+        val player = exo ?: return
+        if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) {
+            // A live stream carries on from now, not from where it stood (that part is gone)
+            if (_state.value.video?.isLive == true) player.seekToDefaultPosition()
+            player.prepare()
+        }
     }
 
     /** Lets go of the player when nothing is playing and no screen needs it. */

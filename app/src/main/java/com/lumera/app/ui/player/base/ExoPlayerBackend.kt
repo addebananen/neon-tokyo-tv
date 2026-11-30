@@ -655,6 +655,25 @@ class ExoPlayerBackend(
         exoPlayer?.pause()
     }
 
+    private var suspendedInBackground = false
+
+    override fun suspendForBackground() {
+        if (released) return
+        val player = exoPlayer ?: return
+        // Idle holds nothing; ended would end again on return and play the next episode
+        if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) return
+        player.pause()
+        // stop() lets go of the decoders and the buffer but keeps the film and the position
+        player.stop()
+        suspendedInBackground = true
+    }
+
+    override fun resumeFromBackground() {
+        if (released || !suspendedInBackground) return
+        suspendedInBackground = false
+        exoPlayer?.prepare()
+    }
+
     override fun seekTo(positionMs: Long) {
         if (released) return
         pendingStartPositionMs = 0L
@@ -1201,7 +1220,12 @@ class ExoPlayerBackend(
                 )
                 .build()
         } else {
-            DefaultLoadControl.Builder().build()
+            // A 4K remux fills the default ~130 MB of buffer; 100 MB still holds ~8 s of a
+            // 100 Mbps remux (far more of anything lighter) and leaves the 2.4 GB TV more room
+            DefaultLoadControl.Builder()
+                .setTargetBufferBytes(100 * 1024 * 1024)
+                .setPrioritizeTimeOverSizeThresholds(false)
+                .build()
         }
 
         val renderersFactory = NeonRenderersFactory(

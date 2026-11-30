@@ -129,12 +129,7 @@ internal fun ConsoleWakeCard(
         dismiss(focused)
     }
     // Once booted the ring breathes, as a console's lit tile on Källor does
-    val breath by rememberInfiniteTransition(label = "WakeBreath").animateFloat(
-        initialValue = 1f,
-        targetValue = 0.55f,
-        animationSpec = infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "WakeBreathValue"
-    )
+    val breath by rememberBeatLoop(1f, 0.55f, 1400, FastOutSlowInEasing, reverse = true)
     BackHandler(enabled = focused) { dismiss(true) }
 
     Column(
