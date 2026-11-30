@@ -632,7 +632,7 @@ private class DiscoverPivotSpec(
     @Deprecated("", level = DeprecationLevel.HIDDEN)
     override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float>
         get() = androidx.compose.animation.core.spring(
-            stiffness = androidx.compose.animation.core.Spring.StiffnessLow,
+            stiffness = com.lumera.app.ui.motion.Glide.stiffness(),
             dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
             visibilityThreshold = 0.1f
         )

@@ -1,5 +1,6 @@
 package com.lumera.app.ui.home
 
+import com.lumera.app.ui.motion.fadeLayer
 import com.lumera.app.ui.theme.themed
 
 import androidx.activity.compose.BackHandler
@@ -358,7 +359,7 @@ fun CinematicLayout(
         FocusPivotSpec(
             customOffset = titleHeadroomPx,
             skipScrollProvider = { skipVerticalScroll },
-            stiffnessProvider = { Spring.StiffnessLow }
+            stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }
         )
     }
     
@@ -913,7 +914,7 @@ fun SimpleLayout(
         FocusPivotSpec(
             customOffset = verticalPivotPx,
             skipScrollProvider = { skipVerticalScroll },
-            stiffnessProvider = { Spring.StiffnessLow }
+            stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }
         )
     }
 
@@ -1210,30 +1211,32 @@ fun CinematicBackground(item: MetaItem?) {
 
     Box(modifier = Modifier.fillMaxSize().zIndex(0f)) {
         Box(modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth(0.65f).fillMaxHeight(0.65f)) {
-            Crossfade(
-                targetState = item, 
-                animationSpec = tween(700), 
-                label = "HeroBg"
-            ) { currentItem ->
-                if (currentItem != null) {
-                    val context = LocalContext.current
-                    val backdrop = remember(currentItem.background, currentItem.poster) {
-                        backdropRequest(context, currentItem.background, currentItem.poster)
-                    }
-
-                    Box(modifier = Modifier.fillMaxSize().then(if (glass) Modifier.backdropFades(backgroundColor, mask = true) else Modifier)) {
-                        AsyncImage(
-                            model = backdrop?.request,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .alpha(if (backdrop?.wash == true) 0.7f else 1f)
-                        )
-                        if (!glass) Spacer(modifier = Modifier.fillMaxSize().backdropFades(backgroundColor))
-                        com.lumera.app.ui.components.NoiseOverlay()
-                    }
+            // The next backdrop fades in over the one showing, alpha applied per draw, and the
+            // fades and grain are drawn once over both: a focus change no longer composites two
+            // offscreen copies of the whole hero for 0.7 s on the TV's GPU
+            val context = LocalContext.current
+            com.lumera.app.ui.motion.LayeredFade(
+                target = item,
+                durationMs = 700,
+                modifier = Modifier.fillMaxSize().then(if (glass) Modifier.backdropFades(backgroundColor, mask = true) else Modifier)
+            ) { currentItem, alpha ->
+                val backdrop = remember(currentItem.background, currentItem.poster) {
+                    backdropRequest(context, currentItem.background, currentItem.poster)
                 }
+                val wash = if (backdrop?.wash == true) 0.7f else 1f
+                AsyncImage(
+                    model = backdrop?.request,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .fadeLayer { alpha() * wash }
+                )
+            }
+            val presence = com.lumera.app.ui.motion.rememberFadePresence(item)
+            Box(Modifier.fillMaxSize().fadeLayer(presence)) {
+                if (!glass) Spacer(modifier = Modifier.fillMaxSize().backdropFades(backgroundColor))
+                com.lumera.app.ui.components.NoiseOverlay()
             }
         }
     }

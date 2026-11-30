@@ -324,10 +324,13 @@ fun BasePlayerScaffold(
     // A show whose intro (or recap) was skipped by hand twice skips it by itself
     var autoSkippedIntro by remember(playbackController) { mutableStateOf(false) }
     var autoSkippedRecap by remember(playbackController) { mutableStateOf(false) }
+    var introAutoSkipAt by remember(playbackController) { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var recapAutoSkipAt by remember(playbackController) { androidx.compose.runtime.mutableLongStateOf(0L) }
     LaunchedEffect(showSkipIntro) {
         if (!showSkipIntro || autoSkippedIntro) return@LaunchedEffect
         if (!PlayerPrefs.autoSkip(context, titleKey, "intro")) return@LaunchedEffect
         autoSkippedIntro = true
+        introAutoSkipAt = android.os.SystemClock.elapsedRealtime()
         skipSegmentInfo?.introEndMs?.let { playbackController.seekTo(it) }
         notify("Skipped the intro")
     }
@@ -335,8 +338,28 @@ fun BasePlayerScaffold(
         if (!showSkipRecap || autoSkippedRecap) return@LaunchedEffect
         if (!PlayerPrefs.autoSkip(context, titleKey, "recap")) return@LaunchedEffect
         autoSkippedRecap = true
+        recapAutoSkipAt = android.os.SystemClock.elapsedRealtime()
         skipSegmentInfo?.recapEndMs?.let { playbackController.seekTo(it) }
         notify("Skipped the recap")
+    }
+    // Going back into a skipped intro means you want to see it: it plays from now on for this
+    // show, and the Skip button is there again for when you don't
+    LaunchedEffect(uiState.positionMs / 1000L) {
+        val info = skipSegmentInfo ?: return@LaunchedEffect
+        val now = android.os.SystemClock.elapsedRealtime()
+        val pos = uiState.positionMs
+        fun wentBack(at: Long, start: Long?, end: Long?): Boolean =
+            at > 0L && now - at > 2_500L && start != null && end != null && end - start > 4_000L && pos in start until end - 3_000L
+        if (wentBack(introAutoSkipAt, info.introStartMs, info.introEndMs)) {
+            introAutoSkipAt = 0L
+            PlayerPrefs.stopAutoSkip(context, titleKey, "intro")
+            notify("The intro plays from now on")
+        }
+        if (wentBack(recapAutoSkipAt, info.recapStartMs, info.recapEndMs)) {
+            recapAutoSkipAt = 0L
+            PlayerPrefs.stopAutoSkip(context, titleKey, "recap")
+            notify("The recap plays from now on")
+        }
     }
 
     // Sleep after this one: at the credits (or the end) the picture fades out and the TV sleeps
@@ -1220,7 +1243,7 @@ fun BasePlayerScaffold(
 
         // Skip intro button
         AnimatedVisibility(
-            visible = showSkipIntro && !overlayVisible,
+            visible = showSkipIntro && introAutoSkipAt == 0L && !overlayVisible,
             enter = fadeIn(animationSpec = tween(300)),
             exit = fadeOut(animationSpec = tween(200)),
             modifier = Modifier
@@ -1240,7 +1263,7 @@ fun BasePlayerScaffold(
 
         // Skip recap button
         AnimatedVisibility(
-            visible = showSkipRecap && !showSkipIntro && !overlayVisible,
+            visible = showSkipRecap && recapAutoSkipAt == 0L && !showSkipIntro && !overlayVisible,
             enter = fadeIn(animationSpec = tween(300)),
             exit = fadeOut(animationSpec = tween(200)),
             modifier = Modifier
@@ -1248,7 +1271,7 @@ fun BasePlayerScaffold(
                 .padding(bottom = buttonBottomPadding)
         ) {
             SkipIntroButton(
-                label = "SKIP RECAP",
+                label = "Skip recap",
                 onSkip = {
                     skipSegmentInfo?.recapEndMs?.let { endMs -> playbackController.seekTo(endMs) }
                     PlayerPrefs.countSkip(context, titleKey, "recap")
@@ -1310,163 +1333,20 @@ private fun formatSyncLabel(ms: Long): String = when {
 }
 
 @Composable
-private fun NextEpisodeButton(
-    info: NextEpisodeInfo,
-    countdownSeconds: Int,
-    onPlayNow: () -> Unit,
-    focusRequester: FocusRequester = remember { FocusRequester() }
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
-    val scale by animateFloatAsState(if (isFocused) 1.05f else 1f, label = "nextEpScale")
-    val accentColor = MaterialTheme.colorScheme.primary
-
-    LaunchedEffect(Unit) {
-        runCatching { focusRequester.requestFocus() }
-    }
-
-    Column(
-        modifier = Modifier.padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Row(
-            modifier = Modifier
-                .height(40.dp)
-                .graphicsLayer { scaleX = scale; scaleY = scale }
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color.White.copy(0.07f))
-                .border(
-                    if (isFocused) 2.dp else 1.dp,
-                    if (isFocused) accentColor else Color.White.copy(0.15f),
-                    RoundedCornerShape(8.dp)
-                )
-                .clickable(interactionSource = interactionSource, indication = null) { onPlayNow() }
-                .focusRequester(focusRequester)
-                .focusable(interactionSource = interactionSource)
-                .padding(horizontal = 14.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                Icons.Default.SkipNext,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                "NEXT EPISODE IN $countdownSeconds...",
-                color = if (isFocused) accentColor else Color.White.copy(0.8f),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                maxLines = 1
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = "Press back to cancel",
-            style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(0.5f)
-        )
-    }
-}
-
-@Composable
 private fun PlayNextEpisodeButton(
     onPlayNext: () -> Unit,
     focusRequester: FocusRequester = remember { FocusRequester() }
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
-    val scale by animateFloatAsState(if (isFocused) 1.05f else 1f, label = "playNextScale")
-    val accentColor = MaterialTheme.colorScheme.primary
-
-    LaunchedEffect(Unit) {
-        runCatching { focusRequester.requestFocus() }
-    }
-
-    Row(
-        modifier = Modifier
-            .padding(32.dp)
-            .height(40.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color.White.copy(0.07f))
-            .border(
-                if (isFocused) 2.dp else 1.dp,
-                if (isFocused) accentColor else Color.White.copy(0.15f),
-                RoundedCornerShape(8.dp)
-            )
-            .clickable(interactionSource = interactionSource, indication = null) { onPlayNext() }
-            .focusRequester(focusRequester)
-            .focusable(interactionSource = interactionSource)
-            .padding(horizontal = 14.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            Icons.Default.SkipNext,
-            contentDescription = null,
-            tint = accentColor,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            "PLAY NEXT EPISODE",
-            color = if (isFocused) accentColor else Color.White.copy(0.8f),
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-            maxLines = 1
-        )
-    }
+    PlayerPillButton(label = "Play next episode", onClick = onPlayNext, focusRequester = focusRequester)
 }
 
 @Composable
 private fun SkipIntroButton(
-    label: String = "SKIP INTRO",
+    label: String = "Skip intro",
     onSkip: () -> Unit,
     focusRequester: FocusRequester = remember { FocusRequester() }
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
-    val scale by animateFloatAsState(if (isFocused) 1.05f else 1f, label = "skipIntroScale")
-    val accentColor = MaterialTheme.colorScheme.primary
-
-    LaunchedEffect(Unit) {
-        runCatching { focusRequester.requestFocus() }
-    }
-
-    Row(
-        modifier = Modifier
-            .padding(32.dp)
-            .height(40.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color.White.copy(0.07f))
-            .border(
-                if (isFocused) 2.dp else 1.dp,
-                if (isFocused) accentColor else Color.White.copy(0.15f),
-                RoundedCornerShape(8.dp)
-            )
-            .clickable(interactionSource = interactionSource, indication = null) { onSkip() }
-            .focusRequester(focusRequester)
-            .focusable(interactionSource = interactionSource)
-            .padding(horizontal = 14.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            Icons.Default.SkipNext,
-            contentDescription = null,
-            tint = accentColor,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            label,
-            color = if (isFocused) accentColor else Color.White.copy(0.8f),
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-            maxLines = 1
-        )
-    }
+    PlayerPillButton(label = label, onClick = onSkip, focusRequester = focusRequester)
 }
 
 @Composable

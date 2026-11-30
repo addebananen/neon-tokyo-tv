@@ -88,7 +88,7 @@ private class GridFocusPivotSpec(
     @Deprecated("", level = DeprecationLevel.HIDDEN)
     override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float>
         get() = androidx.compose.animation.core.spring(
-            stiffness = stiffnessProvider?.invoke() ?: androidx.compose.animation.core.Spring.StiffnessLow,
+            stiffness = stiffnessProvider?.invoke() ?: com.lumera.app.ui.motion.Glide.stiffness(),
             dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
             visibilityThreshold = 0.1f
         )
@@ -163,7 +163,7 @@ fun GridViewScreen(
     val pivotSpec = remember(headerHeightPx) { 
         GridFocusPivotSpec(
             pivotOffset = headerHeightPx + 16f,
-            stiffnessProvider = { androidx.compose.animation.core.Spring.StiffnessLow }
+            stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }
         )
     }
     
@@ -204,10 +204,12 @@ fun GridViewScreen(
     
     // Lazy pagination: load more items when scrolling near the end
     val lastVisibleIndex = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-    LaunchedEffect(lastVisibleIndex, items.size) {
-        if (items.size > 0 && lastVisibleIndex >= items.size - 12) {
-            onLoadMore()
-        }
+    // While a filter leaves only a few, keep fetching pages so the matches fill in by themselves
+    LaunchedEffect(lastVisibleIndex, items.size, catalogItems.size) {
+        if (catalogItems.isEmpty()) return@LaunchedEffect
+        val nearEnd = items.isNotEmpty() && lastVisibleIndex >= items.size - 12
+        val thin = narrowed && items.size < 24 && catalogItems.size < 800
+        if (nearEnd || thin) onLoadMore()
     }
     
     // Entry focus requester
@@ -226,6 +228,7 @@ fun GridViewScreen(
     
     // A new order or filter starts at the top so you see what changed
     var filterGeneration by remember { mutableIntStateOf(0) }
+    val sortPillRequester = remember { FocusRequester() }
     LaunchedEffect(filterGeneration) {
         if (filterGeneration > 0) {
             lastFocusedPosterIndex = 0
@@ -431,7 +434,9 @@ fun GridViewScreen(
                     fontSize = 16.sp
                 )
             }
-            LaunchedEffect(Unit) { backIconRequester.requestFocus() }
+            // Opened with nothing to show (all watched and hidden): start on the filters, not on a
+            // card that isn't there. A filter changed from the pills keeps its focus.
+            LaunchedEffect(Unit) { if (filterGeneration == 0) runCatching { sortPillRequester.requestFocus() } }
         }
 
         // ══════════════════════════════════════════════════════════════
@@ -548,6 +553,7 @@ fun GridViewScreen(
                         label = sort.label,
                         leading = "⇅",
                         active = sort != BrowseSort.POPULAR,
+                        modifier = Modifier.focusRequester(sortPillRequester),
                         onClick = {
                             sort = sort.next()
                             BrowsePrefs.setSort(context, sortKey, sort)

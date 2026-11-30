@@ -87,7 +87,7 @@ class YouTubeActivity : ComponentActivity() {
             model.ensure(model.tab.value)
         }
 
-        setContent {
+        setContent { com.lumera.app.ui.motion.GlideScroll {
             val account by YtEngine.account.collectAsState()
             val stack by model.stack.collectAsState()
             val top = stack.lastOrNull()
@@ -136,7 +136,7 @@ class YouTubeActivity : ComponentActivity() {
                     QueueToast(toast, Modifier.align(Alignment.TopCenter).padding(top = 28.dp))
                 }
             }
-        }
+        }}
     }
 
     private fun derivedQueued() = YtPlayback.state.map { it.queued }.distinctUntilChanged()
@@ -209,6 +209,10 @@ class YouTubeActivity : ComponentActivity() {
             model.push(YtScreen.Player)
         }
     }
+
+    // A held arrow moves at a steady pace instead of 20 cards a second (see KeyPace)
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
+        com.lumera.app.ui.motion.KeyPace.drop(event) || super.dispatchKeyEvent(event)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

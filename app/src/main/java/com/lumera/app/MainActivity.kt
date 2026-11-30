@@ -834,7 +834,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
-        poweringOff || super.dispatchKeyEvent(event)
+        poweringOff || com.lumera.app.ui.motion.KeyPace.drop(event) || super.dispatchKeyEvent(event)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Sanitize saved state: R8 can obfuscate Parcelable class names, causing
@@ -868,7 +868,7 @@ class MainActivity : ComponentActivity() {
         val showSplash = splashEnabledInProfile && !shownLately && NeonIntroView.animationsOn(this)
         if (!showSplash) _splashFinished.value = true
 
-        setContent {
+        setContent { com.lumera.app.ui.motion.GlideScroll {
 
             val mainViewModel = hiltViewModel<MainViewModel>()
             val themeManager = hiltViewModel<ThemeManager>()
@@ -1813,6 +1813,7 @@ class MainActivity : ComponentActivity() {
                         // A picked poster flies into its page, above everything for half a second
                         com.lumera.app.ui.components.PosterFlightLayer()
                         if (view == "player") {
+                            com.lumera.app.ui.motion.FreeKeys()
                             if (selectedVideoUrl.isBlank() && torrentProgress == null) {
                                 LaunchedEffect(Unit) { activeView = "details" }
                             } else {
@@ -2496,7 +2497,7 @@ class MainActivity : ComponentActivity() {
                 }
                 }
             }
-        }
+        }}
 
         // Attach native splash overlay on top of Compose content — renders immediately
         if (showSplash) {

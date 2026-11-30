@@ -84,6 +84,7 @@ import com.lumera.app.youtube.YtScreen
 import com.lumera.app.youtube.YtTab
 import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -98,9 +99,10 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
     Box(modifier.fillMaxSize()) {
         YtBackground()
         Backdrop(model)
-        Row(Modifier.fillMaxSize()) {
-            YtRail(tab, account, onPick = { model.tab.value = it })
-            Box(Modifier.weight(1f).fillMaxHeight()) {
+        // The rail opens over the rows instead of pushing them: the feed keeps its width, so
+        // opening the menu never re-measures every row and picture on each frame
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().padding(start = RailClosed)) {
                 AnimatedContent(
                     targetState = tab,
                     transitionSpec = {
@@ -120,41 +122,72 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                     }
                 }
             }
+            YtRail(tab, account, onPick = { model.tab.value = it })
         }
         MiniPlayer(Modifier.align(Alignment.BottomEnd).padding(28.dp), onOpen = { model.push(it) })
     }
 }
 
-/** The focused video, large and dim behind the top of the screen. Changes only once focus rests. */
+/**
+ * The focused video, large and dim behind the top of the screen. Changes only once focus rests.
+ * The next picture fades in over the one showing; alpha is applied per draw (no offscreen
+ * layers) and the shade over it is drawn once, not once per picture, so the fade costs the
+ * TV's GPU little more than the picture itself.
+ */
 @Composable
 private fun Backdrop(model: YtModel) {
     val focused by model.focused.collectAsState()
-    var shown by remember { mutableStateOf<YtVideo?>(null) }
+    var below by remember { mutableStateOf<YtVideo?>(null) }
+    var above by remember { mutableStateOf<YtVideo?>(null) }
+    val fade = remember { androidx.compose.animation.core.Animatable(1f) }
     LaunchedEffect(focused) {
         delay(280)
-        shown = focused
+        val next = focused
+        if (next?.key == above?.key) return@LaunchedEffect
+        // An unfinished fade leaves whichever picture shows most underneath
+        below = if (fade.value >= 0.5f) above else below
+        above = next
+        fade.snapTo(0f)
+        fade.animateTo(1f, tween(600))
+        below = null
     }
     val context = LocalContext.current
-    AnimatedContent(shown, transitionSpec = { fadeIn(tween(700)) togetherWith fadeOut(tween(700)) }, label = "backdrop") { v ->
-        if (v != null) {
-            Box(Modifier.fillMaxSize()) {
-                AsyncImage(
-                    model = remember(v.key) { ImageRequest.Builder(context).data(v.wideThumb).size(1280, 720).build() },
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .fillMaxWidth(0.68f)
-                        .fillMaxHeight(0.72f)
-                        .graphicsLayer { alpha = 0.5f }
-                )
-                // Night closes in from the left and from below, so text stays readable
-                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0.25f to Yt.Deep, 0.62f to Yt.Deep.copy(alpha = 0.55f), 1f to Color.Transparent)))
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 0.75f to Yt.Night)))
-            }
+    val modulate = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+    Box(Modifier.fillMaxSize()) {
+        below?.let { v ->
+            androidx.compose.runtime.key(v.key) { BackdropPicture(v, context) { if (above == null) 1f - fade.value else 1f } }
+        }
+        above?.let { v ->
+            androidx.compose.runtime.key(v.key) { BackdropPicture(v, context) { fade.value } }
+        }
+        if (above != null || below != null) {
+            // Night closes in from the left and from below, so text stays readable
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = if (above == null) 1f - fade.value else if (below == null) fade.value else 1f; compositingStrategy = modulate }
+                    .background(Brush.horizontalGradient(0.25f to Yt.Deep, 0.62f to Yt.Deep.copy(alpha = 0.55f), 1f to Color.Transparent))
+                    .background(Brush.verticalGradient(0.35f to Color.Transparent, 0.75f to Yt.Night))
+            )
         }
     }
 }
+
+@Composable
+private fun BoxScope.BackdropPicture(v: YtVideo, context: android.content.Context, alpha: () -> Float) {
+    AsyncImage(
+        model = remember(v.key) { ImageRequest.Builder(context).data(v.wideThumb).size(1280, 720).build() },
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .fillMaxWidth(0.68f)
+            .fillMaxHeight(0.72f)
+            .graphicsLayer { this.alpha = 0.5f * alpha(); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
+    )
+}
+
+private val RailClosed = 84.dp
 
 private data class RailItem(val tab: YtTab, val icon: ImageVector)
 
@@ -177,7 +210,7 @@ private fun YtRail(selected: YtTab, account: YtAccount?, onPick: (YtTab) -> Unit
     var open by remember { mutableStateOf(false) }
     // Coming into the rail lands on the tab you are on, never on Search just because it is on top
     val requesters = remember { railItems.associate { it.tab to FocusRequester() } }
-    val width by animateDpAsState(if (open) 228.dp else 84.dp, spring(dampingRatio = 0.85f, stiffness = 420f), label = "rail")
+    val width by animateDpAsState(if (open) 228.dp else RailClosed, spring(dampingRatio = 0.85f, stiffness = 420f), label = "rail")
     val labels by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 260 else 120), label = "labels")
     Column(
         Modifier
@@ -265,6 +298,15 @@ fun FeedScreen(
     val state by feed.collectAsState()
     val list = rememberLazyListState()
     val first = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+    // Back from deep in the feed glides up to the first row first, as on YouTube's TV app
+    val deep by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 } }
+    androidx.activity.compose.BackHandler(enabled = deep) {
+        scope.launch {
+            list.animateScrollToItem(0)
+            runCatching { first.requestFocus() }
+        }
+    }
     // The first visit lands on the first card, as YouTube does; coming back keeps where you were
     LaunchedEffect(state.rows.isNotEmpty()) {
         if (state.rows.isNotEmpty() && model.lastFocus == null) runCatching { delay(120); first.requestFocus() }
@@ -274,7 +316,7 @@ fun FeedScreen(
         when {
             state.rows.isEmpty() && state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
             state.rows.isEmpty() -> EmptyNote(state.error ?: empty)
-            else -> LazyColumn(
+            else -> YtRowsPivot { LazyColumn(
                 state = list,
                 contentPadding = PaddingValues(top = 4.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -291,7 +333,7 @@ fun FeedScreen(
                     )
                 }
                 if (state.loading) item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 36.dp) } }
-            }
+            } }
         }
     }
 }
@@ -299,7 +341,15 @@ fun FeedScreen(
 /** The big title above the rows: what the focused card is, in neon. */
 @Composable
 private fun Hero(model: YtModel, music: Boolean) {
-    val focused by model.focused.collectAsState()
+    // The title follows focus once it rests (140 ms), so a held arrow doesn't stack a dozen
+    // half-faded titles and relayout the 32 sp headline on every card it passes
+    var focused by remember { mutableStateOf(model.focused.value) }
+    LaunchedEffect(model) {
+        model.focused.collectLatest { v ->
+            if (focused != null) delay(140)
+            focused = v
+        }
+    }
     Box(Modifier.fillMaxWidth().height(196.dp).padding(start = 56.dp, top = 44.dp, end = 120.dp)) {
         AnimatedContent(
             focused,
@@ -421,7 +471,7 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard) {
             when {
                 state.rows.isEmpty() && state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
                 state.rows.isEmpty() -> EmptyNote(state.error ?: "Kanalen är tom")
-                else -> LazyColumn(contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                else -> YtRowsPivot { LazyColumn(contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     itemsIndexed(state.rows, key = { i, r -> "${r.title}#$i" }) { i, row ->
                         YtRowView(
                             row,
@@ -431,8 +481,17 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard) {
                             firstRequester = if (i == 0) first else null
                         )
                     }
-                }
+                } }
             }
         }
     }
+}
+
+/** Rows glide up so the focused row (its title included) sits at one calm place near the top. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun YtRowsPivot(content: @Composable () -> Unit) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val pivot = remember(density) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { 48.dp.toPx() }) }
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot, content = content)
 }

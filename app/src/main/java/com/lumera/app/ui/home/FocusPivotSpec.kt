@@ -53,7 +53,7 @@ class FocusPivotSpec(
     @Deprecated("", level = DeprecationLevel.HIDDEN)
     override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float>
         get() = spring(
-            stiffness = stiffnessProvider?.invoke() ?: Spring.StiffnessLow,
+            stiffness = stiffnessProvider?.invoke() ?: com.lumera.app.ui.motion.Glide.stiffness(),
             dampingRatio = Spring.DampingRatioNoBouncy,
             visibilityThreshold = 0.1f
         )
