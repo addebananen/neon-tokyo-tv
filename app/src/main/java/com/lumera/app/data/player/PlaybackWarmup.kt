@@ -45,6 +45,7 @@ object PlaybackWarmup {
     private const val RESOLVED_TTL_MS = 20 * 60_000L
     private const val HEADER_BYTES = 2L * 1024 * 1024
     private const val CACHE_BYTES = 48L * 1024 * 1024
+    private const val DWELL_MS = 1_100L
     const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
         "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
@@ -110,6 +111,9 @@ object PlaybackWarmup {
      */
     suspend fun warm(context: Context, url: String) = withContext(Dispatchers.IO) {
         if (!eligible(url)) return@withContext
+        // Only for a page that is really being read (about two seconds with the caller's own
+        // wait): paging through titles never asks a debrid service to fetch anything
+        kotlinx.coroutines.delay(DWELL_MS)
         val started = SystemClock.elapsedRealtime()
         try {
             val known = resolved[url]
