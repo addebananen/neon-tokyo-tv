@@ -376,10 +376,10 @@ internal fun rememberBeatLoop(
         val start = withFrameNanos { it }
         while (true) {
             val now = awaitBeat()
-            val cycles = (now - start) / 1_000_000f / periodMs
-            val whole = floor(cycles)
-            var f = cycles - whole
-            if (reverse && whole.toLong() % 2L == 1L) f = 1f - f
+            // In whole milliseconds, so a home screen left on for days stays as smooth as on day one
+            val ms = (now - start) / 1_000_000L
+            var f = (ms % periodMs).toFloat() / periodMs
+            if (reverse && (ms / periodMs) % 2L == 1L) f = 1f - f
             value.floatValue = from + (to - from) * easing.transform(f)
         }
     }

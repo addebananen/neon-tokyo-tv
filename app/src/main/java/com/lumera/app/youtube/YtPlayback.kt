@@ -242,8 +242,14 @@ object YtPlayback {
             val lengthMs = (formats.lengthSeconds?.toLongOrNull() ?: 0L) * 1000
             val startMs = resumeAt(video, lengthMs)
             player.setMediaSource(source, startMs)
-            player.prepare()
-            player.playWhenReady = true
+            if (inBackground) {
+                // Home was pressed while it opened: it waits, without the decoder, for the return
+                suspended = true
+                player.playWhenReady = false
+            } else {
+                player.prepare()
+                player.playWhenReady = true
+            }
             _state.update {
                 it.copy(
                     title = formats.title?.takeIf { t -> t.isNotBlank() } ?: it.title,
@@ -452,6 +458,8 @@ object YtPlayback {
     }
 
     private var suspended = false
+    /** True from Home pressed until back: a video still opening must not start behind the home screen. */
+    @Volatile private var inBackground = false
 
     /**
      * YouTube went behind another app (Home pressed): pause, and give the TV back the video
@@ -460,19 +468,26 @@ object YtPlayback {
      */
     fun suspendForBackground() {
         val player = exo ?: return
-        if (player.playbackState == Player.STATE_IDLE) return
+        // Ended (autoplay off): stopping and preparing again would end once more and play the next
+        if (player.playbackState == Player.STATE_ENDED) return
+        inBackground = true
         saveNow()
         player.pause()
-        player.stop()
+        if (player.playbackState != Player.STATE_IDLE) player.stop()
         suspended = true
     }
 
     /** Back in YouTube: picks up at the same place, paused, ready to play. */
     fun resumeFromBackground() {
+        inBackground = false
         if (!suspended) return
         suspended = false
         val player = exo ?: return
-        if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) player.prepare()
+        if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) {
+            // A live stream carries on from now, not from where it stood (that part is gone)
+            if (_state.value.video?.isLive == true) player.seekToDefaultPosition()
+            player.prepare()
+        }
     }
 
     /** Lets go of the player when nothing is playing and no screen needs it. */

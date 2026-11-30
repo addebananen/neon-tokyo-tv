@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.lumera.app.ui.components.NeonType
+import com.lumera.app.ui.components.glowLayer
 import com.lumera.app.youtube.Feed
 import com.lumera.app.youtube.YtAccount
 import com.lumera.app.youtube.YtModel
@@ -335,11 +336,15 @@ fun FeedScreen(
     // stepping down shows each row whole instead of its pictures popping in one by one
     val context = androidx.compose.ui.platform.LocalContext.current
     val density = androidx.compose.ui.platform.LocalDensity.current
-    LaunchedEffect(state.rows.size) {
+    val fetched = remember { HashSet<String>() }
+    LaunchedEffect(state.rows) {
         val loader = coil.Coil.imageLoader(context)
         state.rows.take(8).forEach { row ->
             val square = music && row.items.firstOrNull()?.kind != YtVideo.Kind.Channel
             row.items.take(6).forEach { v ->
+                // Each picture once: the rows arrive in pieces and the same ones were asked again
+                val url = v.thumb ?: return@forEach
+                if (!fetched.add(url)) return@forEach
                 val channel = v.kind == YtVideo.Kind.Channel
                 val w = with(density) { (if (square || channel) Yt.SquareCard else Yt.CardWidth).roundToPx() }
                 loader.enqueue(
@@ -392,13 +397,9 @@ private fun Hero(model: YtModel, music: Boolean) {
             focused = v
         }
     }
-    // The glowing title is drawn once into a layer of its own and reused while the rows scroll
-    // under it; its text shadow (a blur) used to be redrawn on every frame of every scroll
-    Box(
-        Modifier.fillMaxWidth().height(196.dp)
-            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-            .padding(start = 56.dp, top = 44.dp, end = 120.dp)
-    ) {
+    // The glowing title is drawn once into a layer of its own (glowLayer) and reused while the
+    // rows scroll under it; its text shadow (a blur) used to be redrawn on every frame of every scroll
+    Box(Modifier.fillMaxWidth().height(196.dp).padding(start = 56.dp, top = 44.dp, end = 120.dp)) {
         AnimatedContent(
             focused,
             transitionSpec = { (fadeIn(tween(240)) + slideInVertically(tween(300)) { it / 6 }) togetherWith fadeOut(tween(140)) },
@@ -406,12 +407,12 @@ private fun Hero(model: YtModel, music: Boolean) {
             label = "hero"
         ) { v ->
             if (v == null) {
-                Column {
+                Column(Modifier.glowLayer()) {
                     Text(if (music) "MUSIK" else "YOUTUBE", style = NeonType.eyebrow(12.sp))
                     Text(if (music) "Din musik" else "För dig", style = NeonType.display(44.sp))
                 }
             } else {
-                Column {
+                Column(Modifier.glowLayer()) {
                     val eyebrow = when {
                         v.isLive -> "● LIVE"
                         v.kind == YtVideo.Kind.Channel -> "KANAL"

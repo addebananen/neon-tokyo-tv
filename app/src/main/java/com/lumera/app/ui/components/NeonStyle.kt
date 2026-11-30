@@ -144,6 +144,8 @@ fun NeonText(
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Clip,
     softWrap: Boolean = true,
+    /** Off for text on a card that scales in focus: the cached layer would be stretched and look soft. */
+    cacheGlow: Boolean = true,
     glow: () -> Float = { 1f }
 ) {
     val style = style.themed()
@@ -198,7 +200,7 @@ fun NeonText(
             // The glow is a blur, the costliest thing to draw on the TV's graphics chip, and it
             // was blurred again on every frame anything on screen moved. In a layer of its own it
             // is drawn once and then only reused, until the text or its glow changes
-            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+            .then(if (cacheGlow) Modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen } else Modifier)
             .drawBehind {
                 val result = layout.value ?: return@drawBehind
                 val strength = glow().coerceIn(0f, 1f)

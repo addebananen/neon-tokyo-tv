@@ -99,6 +99,7 @@ fun NeonCardArt(
         // Poster placeholders skip the glow: there can be many of them while a row loads
         if (glow) {
             NeonText(
+                cacheGlow = false,
                 text = title,
                 modifier = textModifier,
                 style = textStyle.copy(shadow = Shadow(color = accent, blurRadius = 22f)),

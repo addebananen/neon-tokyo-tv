@@ -229,7 +229,9 @@ fun LiveTvPlayer(
     LaunchedEffect(index, problem) {
         if (problem == null) return@LaunchedEffect
         delay(8_000)
-        if (problem != null && problem?.startsWith("Your provider refused") != true) { attempt[0] = 0; tune(channel, triedHls[0]) }
+        // Never behind the home screen: that would take the TV's decoder back while away
+        val inFront = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+        if (inFront && problem != null && problem?.startsWith("Your provider refused") != true) { attempt[0] = 0; tune(channel, triedHls[0]) }
     }
     LaunchedEffect(banner, poke) {
         if (!banner) return@LaunchedEffect

@@ -60,12 +60,22 @@ class YtModel(private val scope: CoroutineScope) {
         val library = MutableStateFlow(Feed())
         val subscriptions = MutableStateFlow(Feed())
         val searchResults = MutableStateFlow(Feed())
+        /** Whose feeds these are; null until a visit has read the account. */
+        var email: String? = null
+        var known = false
+    }
+
+    /** The account this visit found: kept feeds of another account are thrown away. */
+    fun accountSeen(email: String?) {
+        if (Kept.known && Kept.email != email) resetAll()
+        Kept.email = email
+        Kept.known = true
     }
 
     init {
         // A fetch cut off when the last visit ended would otherwise read as loading for good
         listOf(home, music, library, subscriptions, searchResults).forEach { f ->
-            f.update { if (it.loading) it.copy(loading = false, loadedAt = if (it.rows.size < 6) 0L else it.loadedAt) else it }
+            f.update { if (it.loading) it.copy(loading = false, loadedAt = 0L) else it }
         }
     }
 
