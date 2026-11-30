@@ -196,6 +196,25 @@ fun LiveTvPlayer(
         }
     }
 
+    // Home pressed: the channel stops and gives its decoder back (it kept playing behind Neon
+    // Home and Google's home, holding the TV's video decoder); back again, it tunes in live
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, player) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> player.stop()
+                androidx.lifecycle.Lifecycle.Event.ON_START -> if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) {
+                    player.seekToDefaultPosition()
+                    player.prepare()
+                    player.play()
+                }
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+
     LaunchedEffect(index) {
         attempt[0] = 0
         triedHls[0] = false

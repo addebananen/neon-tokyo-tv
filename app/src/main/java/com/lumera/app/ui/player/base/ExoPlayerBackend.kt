@@ -655,6 +655,24 @@ class ExoPlayerBackend(
         exoPlayer?.pause()
     }
 
+    private var suspendedInBackground = false
+
+    override fun suspendForBackground() {
+        if (released) return
+        val player = exoPlayer ?: return
+        if (player.playbackState == Player.STATE_IDLE) return
+        player.pause()
+        // stop() lets go of the decoders and the buffer but keeps the film and the position
+        player.stop()
+        suspendedInBackground = true
+    }
+
+    override fun resumeFromBackground() {
+        if (released || !suspendedInBackground) return
+        suspendedInBackground = false
+        exoPlayer?.prepare()
+    }
+
     override fun seekTo(positionMs: Long) {
         if (released) return
         pendingStartPositionMs = 0L
@@ -1201,7 +1219,12 @@ class ExoPlayerBackend(
                 )
                 .build()
         } else {
-            DefaultLoadControl.Builder().build()
+            // A 4K remux fills the default ~130 MB of buffer; 72 MB still holds 10+ s of the
+            // heaviest film and leaves the 2.4 GB TV room for Neon Home and the system
+            DefaultLoadControl.Builder()
+                .setTargetBufferBytes(72 * 1024 * 1024)
+                .setPrioritizeTimeOverSizeThresholds(false)
+                .build()
         }
 
         val renderersFactory = NeonRenderersFactory(

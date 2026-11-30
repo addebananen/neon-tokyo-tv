@@ -43,6 +43,15 @@ interface PlayerPlaybackController {
     fun seekThumbnailer(): SeekThumbnailer? = null
     fun playbackStats(): PlaybackStats? = null
 
+    /**
+     * The app went behind another (Home pressed): give the TV back its video decoder and the
+     * buffered film, keeping the place. A paused player that held on to them left Neon Home and
+     * Google's home without a decoder for their own film and short of memory: a black screen and
+     * a frozen TV. [resumeFromBackground] picks up at the same spot, paused.
+     */
+    fun suspendForBackground() {}
+    fun resumeFromBackground() {}
+
     fun release()
 }
 

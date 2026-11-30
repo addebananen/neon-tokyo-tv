@@ -119,6 +119,10 @@ object YtPlayback {
         val load = DefaultLoadControl.Builder()
             // Starts fast (1 s buffered), then keeps up to 50 s ahead, as YouTube's own TV app does
             .setBufferDurationsMs(15_000, 50_000, 1_000, 2_500)
+            // At most 48 MB of video held ahead (a 4K stream otherwise fills ~130 MB of the
+            // TV's 2.4 GB), so the rest of the TV keeps room to breathe
+            .setTargetBufferBytes(48 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(false)
             .build()
         val player = ExoPlayer.Builder(ctx, renderers)
             .setTrackSelector(selector)
@@ -445,6 +449,30 @@ object YtPlayback {
         lastSaveAt = System.currentTimeMillis()
         val id = video.id
         scope.launch { YtEngine.saveProgress(id, pos / 1000f) }
+    }
+
+    private var suspended = false
+
+    /**
+     * YouTube went behind another app (Home pressed): pause, and give the TV back the video
+     * decoder and the buffered video, keeping the place. Holding them while paused left the home
+     * screen without a decoder for its own film and short of memory: black, then frozen.
+     */
+    fun suspendForBackground() {
+        val player = exo ?: return
+        if (player.playbackState == Player.STATE_IDLE) return
+        saveNow()
+        player.pause()
+        player.stop()
+        suspended = true
+    }
+
+    /** Back in YouTube: picks up at the same place, paused, ready to play. */
+    fun resumeFromBackground() {
+        if (!suspended) return
+        suspended = false
+        val player = exo ?: return
+        if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) player.prepare()
     }
 
     /** Lets go of the player when nothing is playing and no screen needs it. */

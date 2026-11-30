@@ -314,7 +314,7 @@ fun FeedScreen(
     Column(Modifier.fillMaxSize()) {
         if (hero) Hero(model, music)
         when {
-            state.rows.isEmpty() && state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
+            state.rows.isEmpty() && state.loading -> YtSkeletonRows(square = music)
             state.rows.isEmpty() -> EmptyNote(state.error ?: empty)
             else -> YtRowsPivot { LazyColumn(
                 state = list,
@@ -469,7 +469,7 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard) {
         Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
             SectionTitle(screen.title, "KANAL", Modifier.padding(start = 56.dp, bottom = 18.dp))
             when {
-                state.rows.isEmpty() && state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
+                state.rows.isEmpty() && state.loading -> YtSkeletonRows()
                 state.rows.isEmpty() -> EmptyNote(state.error ?: "Kanalen är tom")
                 else -> YtRowsPivot { LazyColumn(contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     itemsIndexed(state.rows, key = { i, r -> "${r.title}#$i" }) { i, row ->

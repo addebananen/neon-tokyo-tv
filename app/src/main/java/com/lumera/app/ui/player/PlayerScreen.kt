@@ -149,6 +149,7 @@ fun PlayerScreen(
 
     DisposableEffect(lifecycleOwner, playbackController) {
         val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) playbackController.resumeFromBackground()
             if (event == Lifecycle.Event.ON_STOP) {
                 playbackController.pause()
                 val state = playbackController.uiState.value
@@ -162,6 +163,7 @@ fun PlayerScreen(
                     position = pos,
                     duration = dur
                 )
+                playbackController.suspendForBackground()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)

@@ -30,7 +30,9 @@ object ImageLoaderModule {
             // Large memory cache for TV (25% of available memory for smooth scrolling)
             .memoryCache {
                 MemoryCache.Builder(context)
-                    .maxSizePercent(0.25)
+                    // A fixed size: 25 % of the large heap was up to ~128 MB of pictures, held for good
+                    // because Neon Home keeps the app in front; ~140 posters is plenty
+                    .maxSizeBytes(80L * 1024 * 1024)
                     .strongReferencesEnabled(true)
                     .build()
             }
