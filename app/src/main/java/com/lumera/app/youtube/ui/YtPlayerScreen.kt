@@ -307,7 +307,7 @@ private fun ControlDeck(
     val context = LocalContext.current
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.verticalGradient(listOf(Color(0xD9000000), Color.Transparent))))
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(340.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6070318)))))
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(340.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))))
 
         // Top: who and what (in a layer of its own: the glowing title is blurred once, not on
         // every frame the seek bar moves)
@@ -506,7 +506,7 @@ private fun UpNextShelf(items: List<YtVideo>, onPick: (YtVideo) -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF2070318))))
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF2000000))))
             .padding(top = 60.dp, bottom = 30.dp)
     ) {
         Text("Härnäst", style = YtType.rowTitle(20.sp).copy(color = Yt.Text), modifier = Modifier.padding(start = 56.dp, bottom = 6.dp))
@@ -523,7 +523,7 @@ private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNe
     val context = LocalContext.current
     val first = remember { FocusRequester() }
     LaunchedEffect(why) { runCatching { delay(60); first.requestFocus() } }
-    Box(Modifier.fillMaxSize().background(Color(0xE6070318)), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(Color(0xE6000000)), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(620.dp)) {
             Text("Hoppsan", style = YtType.display(44.sp))
             Text(why, style = Yt.body(17.sp, Yt.Muted), modifier = Modifier.padding(top = 10.dp, bottom = 26.dp))

@@ -116,6 +116,8 @@ object NeonEq {
 
     private var context: Context? = null
     private val effects = HashMap<Int, AudioEffect>()
+    /** Players that announced their sound: shaped one by one only while the whole mix can't be. */
+    private val players = LinkedHashSet<Int>()
     private val own = ArrayDeque<Int>()
     private var output = EqOutput.Tv
     private var current: EqPreset = EqRules.PRESETS.first()
@@ -136,8 +138,8 @@ object NeonEq {
             val id = intent.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, AudioEffect.ERROR_BAD_VALUE)
             if (id <= 0) return
             when (intent.action) {
-                AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION -> attach(id)
-                AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION -> detach(id)
+                AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION -> announced(id)
+                AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION -> { players.remove(id); detach(id) }
             }
         }
     }
@@ -194,17 +196,36 @@ object NeonEq {
             // Old players of ours are long gone: their effects go, so a night of films never piles them up
             own.remove(sessionId)
             own.addLast(sessionId)
-            while (own.size > OWN_KEPT) detach(own.removeFirst())
-            attach(sessionId)
+            while (own.size > OWN_KEPT) own.removeFirst().let { players.remove(it); detach(it) }
+            announced(sessionId)
         }
     }
 
     private fun saved(c: Context, o: EqOutput): String =
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(o.name, null) ?: EqRules.defaultFor(o)
 
-    private fun readOutput(c: Context): EqOutput {
-        val am = c.getSystemService(AudioManager::class.java) ?: return EqOutput.Tv
-        return EqRules.output(am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.type })
+    /**
+     * Where films and music actually play now. A TV lists its optical and ARC outputs all the time,
+     * so the list of outputs says little; Android 13 and later name the one media is routed to.
+     */
+    private fun routed(c: Context): List<AudioDeviceInfo> {
+        val am = c.getSystemService(AudioManager::class.java) ?: return emptyList()
+        if (Build.VERSION.SDK_INT >= 33) {
+            val media = android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).build()
+            runCatching { am.getAudioDevicesForAttributes(media) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
+        }
+        return am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
+    }
+
+    private fun readOutput(c: Context): EqOutput = EqRules.output(routed(c).map { it.type })
+
+    /** How many channels the output takes (2 for speakers, 6 or 8 for a surround receiver). */
+    private fun channels(c: Context): Int =
+        routed(c).flatMap { d -> d.channelCounts.toList() }.maxOrNull()?.coerceIn(2, 8) ?: 2
+
+    /** Reads the output again: the panel calls it as it opens, routing can change with no device coming or going. */
+    fun refresh() {
+        main.post { outputChanged() }
     }
 
     private fun outputChanged() {
@@ -214,6 +235,11 @@ object NeonEq {
         output = now
         current = EqRules.preset(saved(c, now))
         Log.i(TAG, "Sound now on ${now.title}: ${current.title}")
+        // The whole-mix effect was made for the last output's channels: made again for this one's
+        if (global == true) {
+            detach(0)
+            global = null
+        }
         applyAll()
         onChange?.invoke()
     }
@@ -223,8 +249,15 @@ object NeonEq {
             effects.values.forEach { runCatching { it.enabled = false } }
             return
         }
-        if (!effects.containsKey(0)) attach(0)
+        if (!effects.containsKey(0) && global != false) attach(0)
+        if (global != true) players.forEach { if (!effects.containsKey(it)) attach(it) }
         effects.forEach { (_, e) -> shape(e, current) }
+    }
+
+    /** A player said it is playing: shaped on its own only when the whole mix isn't, never both (that would double every boost). */
+    private fun announced(session: Int) {
+        players += session
+        if (global != true) attach(session)
     }
 
     private fun attach(session: Int) {
@@ -233,7 +266,11 @@ object NeonEq {
             return
         }
         val e = make(session)
-        if (session == 0) global = e != null
+        if (session == 0) {
+            global = e != null
+            // The whole mix is shaped now: the players' own effects go, or each boost would count twice
+            if (e != null) players.forEach { detach(it) }
+        }
         if (e == null) return
         effects[session] = e
         shape(e, current)
@@ -247,8 +284,10 @@ object NeonEq {
     private fun make(session: Int): AudioEffect? {
         if (Build.VERSION.SDK_INT >= 28) {
             runCatching {
+                // As many channels as the output has, so a 5.1 receiver's centre and surrounds are shaped too
+                val n = context?.let { channels(it) } ?: 2
                 val config = DynamicsProcessing.Config.Builder(
-                    DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, CHANNELS,
+                    DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, n,
                     true, EqRules.BANDS.size, false, 0, false, 0, true
                 ).setPreferredFrameDuration(10f).build()
                 return DynamicsProcessing(PRIORITY, session, config)
@@ -283,7 +322,8 @@ object NeonEq {
                     val (lo, hi) = e.bandLevelRange.let { it[0].toInt() to it[1].toInt() }
                     for (b in 0 until e.numberOfBands) {
                         val hz = e.getCenterFreq(b.toShort()) / 1000f
-                        val mb = (EqRules.gainAt(p, hz) * 100f).roundToInt().coerceIn(lo, hi)
+                        // No input gain on this one: the headroom comes off every band instead
+                        val mb = ((EqRules.gainAt(p, hz) + EqRules.headroom(p)) * 100f).roundToInt().coerceIn(lo, hi)
                         e.setBandLevel(b.toShort(), mb.toShort())
                     }
                 }
@@ -296,6 +336,5 @@ object NeonEq {
     fun working(): Boolean = effects.values.any { runCatching { it.enabled }.getOrDefault(false) }
 
     private const val PRIORITY = Int.MAX_VALUE
-    private const val CHANNELS = 2
     private const val OWN_KEPT = 3
 }

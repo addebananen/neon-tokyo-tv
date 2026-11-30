@@ -249,7 +249,7 @@ fun YtSignInScreen(onDone: () -> Unit) {
         Row(Modifier.fillMaxSize().padding(horizontal = 96.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("LOGGA IN", style = YtType.eyebrow(13.sp))
-                Text("Ditt YouTube,\npå Neon Tokyo", style = YtType.display(46.sp))
+                Text("Logga in på YouTube", style = YtType.display(40.sp))
                 Spacer(Modifier.height(24.dp))
                 Step(1, "Öppna youtube.com/activate på mobilen eller datorn (eller skanna koden)")
                 Step(2, "Skriv in koden här nedanför")

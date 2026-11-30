@@ -30,7 +30,12 @@ object Shortcuts {
     )
 
     /** Apps where the number keys pick a channel, so they stay theirs. */
-    val CHANNEL_APPS = setOf("com.tcl.tv", "com.android.tv", "com.google.android.tv", "com.mediatek.wwtv.tvcenter")
+    val CHANNEL_APPS = setOf(
+        "com.tcl.tv", "com.android.tv", "com.google.android.tv", "com.mediatek.wwtv.tvcenter",
+        // IPTV players, where the numbers pick channels
+        "ar.tvplayer.tv", "ar.tvplayer.tvplus", "com.nst.iptvsmarterstvbox", "com.perfect.player",
+        "ru.iptvremote.android.iptv", "com.ottplay.ottplay", "se.hedekonsult.sparkle"
+    )
 
     fun of(digit: Int): Shortcut? = KEYS[digit]
 

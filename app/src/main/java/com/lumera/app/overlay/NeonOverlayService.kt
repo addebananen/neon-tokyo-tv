@@ -242,14 +242,17 @@ class NeonOverlayService : AccessibilityService() {
 
     /**
      * The number keys are shortcuts over any app (1 sound, 2 equalizer...), except where they pick
-     * a channel: the TV's own tuner app, unless a console Neon Home started is what shows there.
+     * a channel (the TV's tuner and IPTV apps, unless a console Neon Home started is what shows
+     * there) and while a text field has the focus.
      */
     private fun digitIsOurs(code: Int): Boolean {
         if (code !in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) return false
         if (!OverlayPrefs.numberKeys(this)) return false
-        val front = foreground ?: return true
-        if (front !in Shortcuts.CHANNEL_APPS) return true
-        return ConsoleSession.last?.tvApp == front
+        val front = foreground
+        if (front != null && front in Shortcuts.CHANNEL_APPS) return ConsoleSession.last?.tvApp == front
+        // Typing digits (a PIN, a Wi-Fi password, a number in a search) keeps them: a field has the focus
+        if (focusedField() != null) return false
+        return true
     }
 
     /** On the main thread: the Control Center's and diagnostics' share of the remote, null when neither wants [event]. */

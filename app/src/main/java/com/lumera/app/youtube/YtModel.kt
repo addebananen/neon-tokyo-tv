@@ -29,7 +29,7 @@ data class Feed(
 }
 
 /** What Home adds to YouTube's own feed: where you left off (on any device), and the Shorts. */
-data class HomeExtras(val resume: YtRow? = null, val shorts: YtRow? = null)
+data class HomeExtras(val resume: YtRow? = null, val shorts: YtRow? = null, val ready: Boolean = false)
 
 /** How Home is laid out, apart from Compose so the tests can read it. */
 object HomeRows {
@@ -40,7 +40,7 @@ object HomeRows {
 
     /** Videos started and not finished, here or on the phone: YouTube keeps the place for the account. */
     fun resume(history: YtRow?): YtRow? {
-        val items = history?.items.orEmpty().filter { it.playable && !it.isLive && it.watchedPercent in 3..95 }.take(20)
+        val items = history?.items.orEmpty().filter { it.playable && !it.isLive && !it.isShorts && it.watchedPercent in 3..95 }.take(20)
         return if (items.isEmpty()) null else history!!.copy(title = "Fortsätt titta", items = items, raw = null)
     }
 
@@ -50,7 +50,8 @@ object HomeRows {
      */
     fun arrange(rows: List<YtRow>, extras: HomeExtras): List<YtRow> {
         val inFeed = rows.firstOrNull { isShorts(it) }
-        val rest = rows.filterNot { isShorts(it) }.filterNot { extras.resume != null && it.title.equals(extras.resume.title, ignoreCase = true) }
+        // YouTube's own "continue watching" row goes when ours is there, whatever language it came in
+        val rest = rows.filterNot { isShorts(it) }.filterNot { extras.resume != null && RESUME.containsMatchIn(it.title) }
         val shorts = (inFeed ?: extras.shorts)?.let { it.copy(title = "Shorts") }
         return buildList {
             extras.resume?.let { add(it) }
@@ -62,7 +63,29 @@ object HomeRows {
 
     const val SHORTS_AT = 3
 
+    private val RESUME = Regex("continue watching|fortsätt titta|fortsätt att titta|keep watching", RegexOption.IGNORE_CASE)
+
+    /**
+     * Keys for the rows that stay the same while rows arrive and move: a row keeps its key when
+     * "Fortsätt titta" or the Shorts come in above it, so the card in focus and each row's place
+     * survive. Two rows alike get a counter.
+     */
+    fun keys(rows: List<YtRow>): List<String> {
+        val seen = HashMap<String, Int>()
+        return rows.map { r ->
+            val base = "${r.title}|${r.items.firstOrNull()?.key.orEmpty()}"
+            val n = seen.merge(base, 1, Int::plus)!!
+            if (n == 1) base else "$base#$n"
+        }
+    }
+
     private val LIKED = Regex("liked music|gillad musik|gillade låtar|liked songs|liked videos|gillade videor|videor jag gillar", RegexOption.IGNORE_CASE)
+
+    fun likedTitle(title: String): Boolean = LIKED.containsMatchIn(title)
+
+    /** YouTube Music's liked songs (rather than all liked videos). */
+    fun isMusicLikes(card: YtVideo): Boolean =
+        card.id == "LM" || card.playlistId == "LM" || card.title.contains("music", true) || card.title.contains("musik", true) || card.title.contains("låtar", true)
 
     /** The liked-music playlist among the account's playlists: YouTube Music's own first, then liked videos. */
     fun liked(playlists: YtRow?): YtVideo? {
@@ -130,6 +153,13 @@ class YtModel(private val scope: CoroutineScope) {
     val tab = MutableStateFlow(YtTab.Home)
     val stack = MutableStateFlow<List<YtScreen>>(emptyList())
     val focused = MutableStateFlow<YtVideo?>(null)
+
+    /** Asked to put the focus in the search field (from the Search pill, or OK on Search in the menu). */
+    val searchFocus = MutableStateFlow(0L)
+    fun openSearch() {
+        tab.value = YtTab.Search
+        searchFocus.value = System.nanoTime()
+    }
 
     /** A song picked while music plays, waiting for "in the queue / next / now". */
     val pendingAdd = MutableStateFlow<Pair<YtVideo, YtRow?>?>(null)
@@ -202,6 +232,8 @@ class YtModel(private val scope: CoroutineScope) {
         scope.launch {
             val more = runCatching { YtEngine.more(row) }.getOrNull()
             feed.update { f -> f.copy(rows = f.rows.map { if (it.raw === row.raw) it.grownBy(more) else it }) }
+            // The Shorts fetched beside the home feed grow in their own place
+            if (feed === home) homeExtras.update { x -> if (x.shorts?.raw === row.raw) x.copy(shorts = x.shorts!!.grownBy(more)) else x }
             growing -= key
         }
     }
@@ -259,8 +291,8 @@ class YtModel(private val scope: CoroutineScope) {
             }
             if (signedIn) {
                 val resume = HomeRows.resume(runCatching { YtEngine.history() }.getOrNull())
-                homeExtras.update { it.copy(resume = resume) }
-            } else homeExtras.update { it.copy(resume = null) }
+                homeExtras.update { it.copy(resume = resume, ready = true) }
+            } else homeExtras.update { it.copy(resume = null, ready = true) }
             shorts.join()
         }
     }
@@ -272,28 +304,45 @@ class YtModel(private val scope: CoroutineScope) {
         music.value = Feed(loading = true)
         jobs[music] = scope.launch {
             val signedIn = YtEngine.account.value != null
-            // Your own music first: liked songs arrive as the first row of the music feed, your
-            // playlists (YT Music's ones are YouTube playlists too) right after
-            val all = if (signedIn) runCatching { YtEngine.playlists() }.getOrNull() else null
-            val likedCard = HomeRows.liked(all)
-            val liked = likedCard?.let { c -> runCatching { YtEngine.open(c) }.getOrNull()?.copy(title = "Gillade låtar") }
-            val playlists = all?.let { p -> p.copy(title = "Dina spellistor", items = p.items.filterNot { it === likedCard && liked != null }) }?.takeIf { it.items.isNotEmpty() }
+            // Your own music first: liked music on top, your playlists under it, then YouTube's
+            // music feed. All three are fetched at once and each shows the moment it arrives.
+            var liked: YtRow? = null
+            var playlists: YtRow? = null
             var rows = emptyList<YtRow>()
             fun publish(loading: Boolean) {
+                val firstLiked = liked?.items?.firstOrNull()?.key
                 val all = buildList {
                     liked?.let { add(it) }
                     playlists?.let { add(it) }
-                    addAll(rows)
+                    // The feed's own liked row would only repeat ours
+                    addAll(rows.filterNot { r -> liked != null && (HomeRows.likedTitle(r.title) || (firstLiked != null && r.items.firstOrNull()?.key == firstLiked)) })
                 }
                 music.value = Feed(all.take(24), loading = loading, loadedAt = System.currentTimeMillis())
             }
             publish(true)
+            val own = if (signedIn) launch {
+                val all = runCatching { YtEngine.playlists() }.getOrNull()
+                val card = HomeRows.liked(all)
+                playlists = all?.let { p -> p.copy(title = "Dina spellistor", items = p.items.filterNot { it === card }) }?.takeIf { it.items.isNotEmpty() }
+                publish(true)
+                if (card != null) {
+                    val row = runCatching { YtEngine.open(card) }.getOrNull()
+                    if (row != null) {
+                        liked = row.copy(title = if (HomeRows.isMusicLikes(card)) "Gillade låtar" else "Gillade videor")
+                    } else {
+                        // Couldn't open it: it stays a card among the playlists instead of vanishing
+                        playlists = all.copy(title = "Dina spellistor")
+                    }
+                    publish(true)
+                }
+            } else null
             runCatching {
                 YtEngine.music().collect { chunk ->
                     rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
                     publish(true)
                 }
             }.onFailure { Log.w(tag, "Music failed", it) }
+            own?.join()
             publish(false)
             Log.i("NeonYouTube", "music rows=${music.value.rows.size}")
             if (music.value.rows.isEmpty()) music.update { it.copy(error = "Ingen musik kunde hämtas just nu") }

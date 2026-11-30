@@ -1251,11 +1251,6 @@ class ExoPlayerBackend(
             .setSeekBackIncrementMs(10_000L)
             .setSeekForwardIncrementMs(10_000L)
             .build()
-        // The TV-wide equalizer shapes this player too
-        com.lumera.app.control.NeonEq.ownPlayer(appContext, player.audioSessionId)
-        player.addListener(object : androidx.media3.common.Player.Listener {
-            override fun onAudioSessionIdChanged(audioSessionId: Int) = com.lumera.app.control.NeonEq.ownPlayer(appContext, audioSessionId)
-        })
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)

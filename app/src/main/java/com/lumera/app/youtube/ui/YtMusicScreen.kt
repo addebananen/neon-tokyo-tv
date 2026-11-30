@@ -234,8 +234,8 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
 
 /**
  * Behind everything: the song's cover, filling the screen softly out of focus, as Apple Music
- * and YouTube Music do on a TV. The softness is free: a 40-pixel picture stretched to the screen
- * is already a blur, so nothing is blurred each frame and nothing moves behind the music.
+ * and YouTube Music do on a TV. The blur is made once per cover ([SoftFocus]) and kept with the
+ * picture, so nothing is blurred each frame and nothing moves behind the music.
  */
 @Composable
 private fun CityPopSky(cover: String?, @Suppress("UNUSED_PARAMETER") playing: Boolean) {
@@ -244,7 +244,7 @@ private fun CityPopSky(cover: String?, @Suppress("UNUSED_PARAMETER") playing: Bo
         // The next cover fades in over the last one, alpha per draw (no offscreen buffers)
         com.lumera.app.ui.motion.LayeredFade(cover, Modifier.fillMaxSize(), durationMs = 900) { c, alpha ->
             AsyncImage(
-                model = remember(c) { ImageRequest.Builder(context).data(c).size(40, 40).build() },
+                model = remember(c) { ImageRequest.Builder(context).data(c).size(48, 48).transformations(SoftFocus).build() },
                 contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().graphicsLayer {
                     this.alpha = 0.55f * alpha(); scaleX = 1.2f; scaleY = 1.2f
@@ -255,6 +255,23 @@ private fun CityPopSky(cover: String?, @Suppress("UNUSED_PARAMETER") playing: Bo
         // Dark enough for white type anywhere, darkest at the left where the song's name is
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.72f), 0.6f to Color.Black.copy(alpha = 0.45f), 1f to Color.Black.copy(alpha = 0.6f))))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))))
+    }
+}
+
+/**
+ * A cheap, smooth blur made once: the cover shrunk to a few pixels and grown back in steps, each
+ * step filtered, which reads as soft focus without the blocky grid a single big stretch shows.
+ */
+private object SoftFocus : coil.transform.Transformation {
+    override val cacheKey = "soft-focus-v1"
+    override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
+        var b = android.graphics.Bitmap.createScaledBitmap(input, 12, 12, true)
+        var n = 12
+        while (n < 192) {
+            n *= 2
+            b = android.graphics.Bitmap.createScaledBitmap(b, n, n, true)
+        }
+        return b
     }
 }
 
@@ -296,7 +313,7 @@ private fun Record(cover: String?, playing: Boolean, loading: Boolean) {
                 .background(Yt.Raised)
         ) {
             // A video's picture has black bars round the cover: zoom past them; a real cover fills as it is
-            val zoom = if (cover?.contains("ytimg") == true) 1.34f else 1f
+            val zoom by animateFloatAsState(if (cover?.contains("ytimg") == true) 1.34f else 1f, tween(500), label = "sleeveZoom")
             AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom })
             Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.12f), Color.Transparent, Color.Transparent))))
             if (loading) NeonSpinner(Modifier.align(Alignment.Center))

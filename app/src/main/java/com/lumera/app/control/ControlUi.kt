@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lumera.app.R
+import kotlinx.coroutines.launch
 import com.lumera.app.launcher.Glyph
 import com.lumera.app.launcher.GlassInk
 import com.lumera.app.launcher.HomeGlass
@@ -592,12 +593,13 @@ internal fun SleepWarning(model: CcModel, shown: Boolean) {
  */
 @Composable
 private fun EqCurve(preset: EqPreset, output: EqOutput, live: Boolean) {
-    val gains = FloatArray(10)
-    for (i in 0 until 10) {
-        val g by animateFloatAsState(preset.gains[i], spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow), label = "EqBand$i")
-        gains[i] = g
+    // Ten springs read only while drawing: the curve glides without recomposing the panel
+    val bands = remember { Array(10) { i -> Animatable(preset.gains[i]) } }
+    LaunchedEffect(preset.id) {
+        bands.forEachIndexed { i, a -> launch { a.animateTo(preset.gains[i], spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)) } }
     }
-    val glow by animateFloatAsState(if (live) 1f else 0.55f, tween(200), label = "EqLive")
+    val glow = remember { Animatable(1f) }
+    LaunchedEffect(live) { glow.animateTo(if (live) 1f else 0.55f, tween(200)) }
     Column(
         Modifier
             .fillMaxWidth()
@@ -623,7 +625,8 @@ private fun EqCurve(preset: EqPreset, output: EqOutput, live: Boolean) {
             // The 0 dB line, faint
             drawLine(Color.White.copy(alpha = 0.18f), Offset(0f, mid), Offset(size.width, mid), 1.dp.toPx())
             val step = size.width / 9f
-            val pts = List(10) { i -> Offset(i * step, mid - gains[i].coerceIn(-7f, 7f) * perDb) }
+            val g = glow.value
+            val pts = List(10) { i -> Offset(i * step, mid - bands[i].value.coerceIn(-7f, 7f) * perDb) }
             val line = androidx.compose.ui.graphics.Path().apply {
                 moveTo(pts[0].x, pts[0].y)
                 for (i in 1 until pts.size) {
@@ -636,11 +639,10 @@ private fun EqCurve(preset: EqPreset, output: EqOutput, live: Boolean) {
                 addPath(line)
                 lineTo(size.width, size.height); lineTo(0f, size.height); close()
             }
-            val neon = Brush.horizontalGradient(listOf(NeonPalette.Cyan, NeonPalette.Magenta))
-            drawPath(fill, Brush.verticalGradient(listOf(NeonPalette.Magenta.copy(alpha = 0.22f * glow), Color.Transparent)))
-            drawPath(line, neon, alpha = 0.35f * glow, style = Stroke(width = 6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
-            drawPath(line, neon, alpha = glow, style = Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
-            pts.forEach { drawCircle(Color.White.copy(alpha = 0.8f * glow), 1.6.dp.toPx(), it) }
+            // Clear glass: a white line over a faint white wash, nothing that glows
+            drawPath(fill, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f * g), Color.Transparent)))
+            drawPath(line, Color.White, alpha = g, style = Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            pts.forEach { drawCircle(Color.White.copy(alpha = 0.85f * g), 1.8.dp.toPx(), it) }
         }
     }
 }

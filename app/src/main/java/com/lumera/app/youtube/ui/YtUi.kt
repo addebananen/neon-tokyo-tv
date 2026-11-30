@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -111,10 +112,13 @@ object Yt {
     fun body(size: TextUnit = 14.sp, color: Color = Text, weight: FontWeight = FontWeight.Normal) =
         TextStyle(fontFamily = Body, fontSize = size, color = color, fontWeight = weight)
 
-    // Sized so five videos (six songs, nine Shorts) show across: more to see, less to walk
-    val CardWidth = 188.dp
-    val SquareCard = 138.dp
-    val ShortCard = 104.dp
+    // Beside the closed menu (84 dp) and the gutter, a 1080p TV shows about four and a half
+    // videos across, six songs and seven or eight Shorts: the next one always peeks in
+    val Gutter = 40.dp
+    val CardWidth = 176.dp
+    val SquareCard = 132.dp
+    val ShortCard = 100.dp
+    val CardGap = 14.dp
     val CardCorner = 12.dp
 
     /** The springs every focus change uses: quick to arrive, a touch of give, no wobble. */
@@ -352,7 +356,7 @@ fun Pill(text: String, color: Color, modifier: Modifier = Modifier, dark: Boolea
 /**
  * A titled row of cards. Asks for the next page when focus gets near the end, as YouTube does.
  */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun YtRowView(
     row: YtRow,
@@ -377,17 +381,19 @@ fun YtRowView(
             Text(
                 row.title,
                 style = YtType.rowTitle(16.sp).copy(color = Yt.Text),
-                modifier = Modifier.padding(start = 56.dp, bottom = 4.dp)
+                modifier = Modifier.padding(start = Yt.Gutter, bottom = 4.dp)
             )
         }
         // The focused card glides to one place at the row's start, as in the film rows
         val density = LocalDensity.current
-        val pivot = remember(density) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { 56.dp.toPx() }) }
+        val pivot = remember(density) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { Yt.Gutter.toPx() }) }
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot) {
         LazyRow(
             state = state,
-            contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 8.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (vertical) 12.dp else 16.dp)
+            // Coming back into the row lands on the card you left in it, not the nearest one
+            modifier = Modifier.focusRestorer(),
+            contentPadding = PaddingValues(start = Yt.Gutter, end = Yt.Gutter, top = 8.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (vertical) 12.dp else Yt.CardGap)
         ) {
             itemsIndexed(row.items, key = { i, v -> "${v.key}#$i" }) { i, v ->
                 val m = if (i == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier
@@ -435,7 +441,7 @@ fun SectionTitle(text: String, eyebrow: String? = null, modifier: Modifier = Mod
 
 @Composable
 fun EmptyNote(text: String, modifier: Modifier = Modifier) {
-    Row(modifier.padding(56.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.padding(horizontal = Yt.Gutter, vertical = 40.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = Yt.body(16.sp, Yt.Muted))
     }
 }
@@ -459,8 +465,8 @@ fun YtSkeletonRows(square: Boolean = false, modifier: Modifier = Modifier) {
             }
     ) {
         repeat(3) { r ->
-            Box(Modifier.padding(start = 56.dp, top = 6.dp, bottom = 12.dp).width(if (r == 0) 180.dp else 130.dp).height(14.dp).background(Color(0x1FFFFFFF), RoundedCornerShape(7.dp)))
-            Row(Modifier.padding(start = 56.dp, bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.padding(start = Yt.Gutter, top = 6.dp, bottom = 12.dp).width(if (r == 0) 180.dp else 130.dp).height(14.dp).background(Color(0x1FFFFFFF), RoundedCornerShape(7.dp)))
+            Row(Modifier.padding(start = Yt.Gutter, bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(Yt.CardGap)) {
                 repeat(6) {
                     Column(Modifier.width(if (square) Yt.SquareCard else Yt.CardWidth)) {
                         Box(

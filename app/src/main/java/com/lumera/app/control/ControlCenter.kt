@@ -409,6 +409,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         model.quiet = Quiet.on(service)
         if (scope.coroutineContext[Job]?.isActive != true) scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         refresh()
+        NeonEq.refresh()
         startLive()
         if (sounds == null) sounds = runCatching { HomeSounds(service) }.getOrNull()
         val w = OverlayWindow(service, OverlayWindow.FULL, exitMs = 220L, fullScreen = true) { shown ->
