@@ -46,11 +46,28 @@ enum class YtTab(val label: String) { Search("Sök"), Home("Hem"), Subscriptions
 class YtModel(private val scope: CoroutineScope) {
     private val tag = "YtModel"
 
-    val home = MutableStateFlow(Feed())
-    val music = MutableStateFlow(Feed())
-    val library = MutableStateFlow(Feed())
-    val subscriptions = MutableStateFlow(Feed())
-    val searchResults = MutableStateFlow(Feed())
+    // The feeds outlive one visit: opening YouTube again shows the rows at once (and refreshes
+    // them when they are old) instead of starting over from empty skeletons every time
+    val home = Kept.home
+    val music = Kept.music
+    val library = Kept.library
+    val subscriptions = Kept.subscriptions
+    val searchResults = Kept.searchResults
+
+    private object Kept {
+        val home = MutableStateFlow(Feed())
+        val music = MutableStateFlow(Feed())
+        val library = MutableStateFlow(Feed())
+        val subscriptions = MutableStateFlow(Feed())
+        val searchResults = MutableStateFlow(Feed())
+    }
+
+    init {
+        // A fetch cut off when the last visit ended would otherwise read as loading for good
+        listOf(home, music, library, subscriptions, searchResults).forEach { f ->
+            f.update { if (it.loading) it.copy(loading = false, loadedAt = if (it.rows.size < 6) 0L else it.loadedAt) else it }
+        }
+    }
 
     val tab = MutableStateFlow(YtTab.Home)
     val stack = MutableStateFlow<List<YtScreen>>(emptyList())
@@ -131,7 +148,8 @@ class YtModel(private val scope: CoroutineScope) {
 
     private fun load(target: MutableStateFlow<Feed>, maxRows: Int, fallback: (() -> Flow<List<YtRow>>)? = null, source: () -> Flow<List<YtRow>>) {
         jobs[target]?.cancel()
-        target.value = Feed(loading = true)
+        // An old feed being refreshed stays on screen until the new rows arrive (no skeleton flash)
+        target.value = if (target !== searchResults && target.value.rows.isNotEmpty()) target.value.copy(loading = true) else Feed(loading = true)
         jobs[target] = scope.launch {
             var rows = emptyList<YtRow>()
             source()
