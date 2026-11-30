@@ -38,6 +38,8 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import com.lumera.app.dream.BACKDROP_DETACH_MS
+import com.lumera.app.dream.backdropLoadControl
 import com.lumera.app.dream.videoFrame
 import kotlinx.coroutines.delay
 import java.io.File
@@ -432,8 +434,12 @@ private class PlaneView(context: Context) : FrameLayout(context), SurfaceHolder.
     }
 }
 
+@OptIn(UnstableApi::class)
 private fun quietPlayer(context: Context): ExoPlayer =
-    ExoPlayer.Builder(context).build().apply {
+    ExoPlayer.Builder(context)
+        .setLoadControl(backdropLoadControl())
+        .setDetachSurfaceTimeoutMs(BACKDROP_DETACH_MS)
+        .build().apply {
         // Only the picture: no sound is decoded, and the TV's audio is left alone
         trackSelectionParameters = trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
