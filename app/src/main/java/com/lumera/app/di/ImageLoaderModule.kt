@@ -32,7 +32,7 @@ object ImageLoaderModule {
                 MemoryCache.Builder(context)
                     // A fixed size: 25 % of the large heap was up to ~128 MB of pictures, held for good
                     // because Neon Home keeps the app in front; ~140 posters is plenty
-                    .maxSizeBytes(80L * 1024 * 1024)
+                    .maxSizeBytes(80 * 1024 * 1024)
                     .strongReferencesEnabled(true)
                     .build()
             }
