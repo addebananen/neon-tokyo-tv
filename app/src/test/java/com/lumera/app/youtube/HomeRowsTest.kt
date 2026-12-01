@@ -1,0 +1,69 @@
+package com.lumera.app.youtube
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HomeRowsTest {
+    private fun v(id: String, pct: Int = 0, shorts: Boolean = false, title: String = id, kind: YtVideo.Kind = YtVideo.Kind.Video, playlist: String? = null) =
+        YtVideo(id, title, "", "", null, null, 0, null, pct, false, false, shorts, kind, playlist, -1, null)
+
+    private fun row(title: String, vararg items: YtVideo) = YtRow(title, items.toList(), null, 0)
+
+    @Test
+    fun shortsSitAFewRowsDownAndResumeFirst() {
+        val feed = listOf(row("Rekommenderat", v("a")), row("Shorts", v("s1", shorts = true)), row("Mixar", v("b")), row("Nytt", v("c")), row("Mer", v("d")))
+        val resume = row("Fortsätt titta", v("r", 40))
+        val out = HomeRows.arrange(feed, HomeExtras(resume = resume))
+        assertEquals(listOf("Fortsätt titta", "Rekommenderat", "Mixar", "Nytt", "Shorts", "Mer"), out.map { it.title })
+    }
+
+    @Test
+    fun shortsFetchedApartWhenTheFeedHasNone() {
+        val feed = listOf(row("A", v("a")), row("B", v("b")))
+        val out = HomeRows.arrange(feed, HomeExtras(shorts = row("Shorts från YouTube", v("s", shorts = true))))
+        assertEquals(listOf("A", "B", "Shorts"), out.map { it.title })
+    }
+
+    @Test
+    fun aGrownRowStaysGrownWhileTheFeedLoads() {
+        val grown = row("Mixar", v("a"), v("b"), v("c"))
+        val fresh = listOf(row("Mixar", v("a")), row("Nytt", v("n")))
+        val out = HomeRows.keepGrown(listOf(grown), fresh)
+        assertEquals(3, out[0].items.size)
+        assertEquals("Nytt", out[1].title)
+        assertEquals(1, HomeRows.keepGrown(listOf(row("Mixar", v("x"), v("y"))), fresh)[0].items.size)
+    }
+
+    @Test
+    fun cardLineNamesTheChannelOnce() {
+        assertEquals("Taylor Swift • 2M views", HomeRows.cardLine("Taylor Swift", "Taylor Swift • @TaylorSwift • Taylor Swift • 2M views"))
+        assertEquals("SVT • 203K views • 9 months ago", HomeRows.cardLine("SVT", "203K views • 9 months ago"))
+        assertEquals("Riks", HomeRows.cardLine("", "Riks"))
+        assertEquals("Shakira", HomeRows.cardLine("Shakira • @Shakira • Shakira", ""))
+        assertEquals("Shakira" to "Dai Dai", CoverRules.query("Dai Dai", "Shakira • @Shakira • Shakira"))
+    }
+
+    @Test
+    fun resumeKeepsOnlyStartedVideos() {
+        val history = row("History", v("done", 99), v("half", 50), v("new", 0), v("start", 5))
+        assertEquals(listOf("half", "start"), HomeRows.resume(history)!!.items.map { it.id })
+        assertNull(HomeRows.resume(row("History", v("x", 0))))
+    }
+
+    @Test
+    fun likedMusicIsFoundAmongPlaylists() {
+        val lists = row("Playlists", v("PL1", title = "Roadtrip", kind = YtVideo.Kind.Playlist), v("LL", title = "Liked videos", kind = YtVideo.Kind.Playlist), v("LM", title = "Liked music", kind = YtVideo.Kind.Playlist))
+        assertEquals("LM", HomeRows.liked(lists)!!.id)
+        assertTrue(HomeRows.isShorts(row("x", v("1", shorts = true), v("2", shorts = true), v("3"))))
+    }
+
+    @Test
+    fun songTitlesTurnIntoArtistAndTrack() {
+        assertEquals("The Weeknd" to "Blinding Lights", CoverRules.query("The Weeknd - Blinding Lights (Official Video)", "TheWeekndVEVO"))
+        assertEquals("Mariya Takeuchi" to "Plastic Love", CoverRules.query("Plastic Love", "Mariya Takeuchi - Topic"))
+        assertEquals("Max Richter" to "On the Nature of Daylight", CoverRules.query("Max Richter - On the Nature of Daylight [Official Audio]", "Max Richter"))
+        assertEquals("Shakira" to "Dai Dai", CoverRules.query("Shakira - Dai Dai ft. Burna Boy", "Shakira"))
+    }
+}
