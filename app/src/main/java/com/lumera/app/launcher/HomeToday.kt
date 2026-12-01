@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
@@ -95,12 +96,14 @@ import coil.decode.SvgDecoder
 import coil.request.ImageRequest
 import com.lumera.app.MainActivity
 import com.lumera.app.livetv.LiveTv
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import kotlin.math.PI
 import kotlin.math.roundToInt
@@ -323,6 +326,9 @@ private fun rememberLights(on: Boolean, bump: Int): LightsState {
 internal object TodayCache {
     @Volatile var bridge: String? = null
     @Volatile var allLights: List<HomeLight> = emptyList()
+    /** Whether the TV lets Neon Tokyo see what plays, and whether Spotify is on it, as last asked. */
+    @Volatile var listening: Boolean? = null
+    @Volatile var spotify: Boolean? = null
 }
 
 private sealed class TodayPanel {
@@ -382,8 +388,14 @@ internal fun TodayRow(
     val switched = remember { mutableStateOf(mapOf<String, HomeLight>()) }
     LaunchedEffect(lights) { switched.value = emptyMap() }
     val scope = rememberCoroutineScope()
-    val musicAllowed = demo || remember(track, minute) { NowPlaying.allowed(context) }
-    val spotify = remember { HomeApps.isInstalled(context, HomeCatalog.Spotify) }
+    // Both are questions to the system, asked off the main thread: the row comes on as Home's tab
+    // slides in, and the answers from the last visit stand in until the new ones come
+    val musicAllowed = demo || produceState(TodayCache.listening ?: true, track, minute) {
+        value = withContext(Dispatchers.IO) { NowPlaying.allowed(context) }.also { TodayCache.listening = it }
+    }.value
+    val spotify = produceState(TodayCache.spotify ?: true) {
+        value = withContext(Dispatchers.IO) { HomeApps.isInstalled(context, HomeCatalog.Spotify) }.also { TodayCache.spotify = it }
+    }.value
 
     val hockeyNow = hockey?.let { HomeHockey.pick(it.games, it.team, System.currentTimeMillis()) }
     val showWeather = TodayCard.Weather in cards && forecast != null

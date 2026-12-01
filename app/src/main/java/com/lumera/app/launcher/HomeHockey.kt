@@ -93,12 +93,23 @@ internal object HomeHockey {
     }
 
     /** The team's games kept from the last fetch, and when they were fetched. */
-    fun kept(context: Context): Pair<List<HockeyGame>, Long>? = runCatching {
-        val o = JSONObject(prefs(context).getString(KEPT, null) ?: return null)
-        if (o.optString("team") != team(context)) return null
-        val list = o.getJSONArray("games")
-        (0 until list.length()).map { gameFrom(list.getJSONObject(it)) } to o.getLong("at")
-    }.getOrNull()
+    fun kept(context: Context): Pair<List<HockeyGame>, Long>? {
+        val text = prefs(context).getString(KEPT, null) ?: return null
+        val team = team(context)
+        // A season of games, parsed once per fetch rather than each time the Today row shows
+        parsedKept?.let { (from, forTeam, games) -> if (from == text && forTeam == team) return games }
+        val games = runCatching {
+            val o = JSONObject(text)
+            if (o.optString("team") != team) return@runCatching null
+            val list = o.getJSONArray("games")
+            (0 until list.length()).map { gameFrom(list.getJSONObject(it)) } to o.getLong("at")
+        }.getOrNull()
+        parsedKept = Triple(text, team, games)
+        return games
+    }
+
+    @Volatile
+    private var parsedKept: Triple<String, String, Pair<List<HockeyGame>, Long>?>? = null
 
     /**
      * The team's games this season, kept if fresh enough for [now]: a game on (or about to be)
