@@ -124,10 +124,10 @@ internal object HomeHockey {
             if (now - at < if (hot) LIVE_FRESH_MS else FRESH_MS) return list
         }
         val fetched = fetch(team) ?: return kept?.first
-        prefs(context).edit().putString(
-            KEPT,
-            JSONObject().put("team", team).put("at", now).put("games", JSONArray(fetched.map(::gameJson))).toString()
-        ).apply()
+        val text = JSONObject().put("team", team).put("at", now).put("games", JSONArray(fetched.map(::gameJson))).toString()
+        prefs(context).edit().putString(KEPT, text).apply()
+        // The next look at the kept games needs no parsing of what was just written
+        parsedKept = Triple(text, team, fetched to now)
         return fetched
     }
 

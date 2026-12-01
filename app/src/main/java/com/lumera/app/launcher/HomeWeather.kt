@@ -150,7 +150,9 @@ internal object HomeWeather {
         val json = get(url) ?: return@withContext null
         val at = System.currentTimeMillis()
         val forecast = runCatching { parse(json, place.name, at) }.getOrNull() ?: return@withContext null
-        prefs(context).edit().putString(FORECAST, JSONObject().put("json", json).put("p", place.name).put("t", at).toString()).apply()
+        val text = JSONObject().put("json", json).put("p", place.name).put("t", at).toString()
+        prefs(context).edit().putString(FORECAST, text).apply()
+        parsedKept = text to forecast
         forecast
     }
 

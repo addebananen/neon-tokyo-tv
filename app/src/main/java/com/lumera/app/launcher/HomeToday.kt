@@ -390,14 +390,17 @@ internal fun TodayRow(
     val scope = rememberCoroutineScope()
     // Both are questions to the system, asked off the main thread: the row comes on as Home's tab
     // slides in, and the answers from the last visit stand in until the new ones come
-    val musicAllowed = demo || produceState(TodayCache.listening ?: true, track, minute) {
+    // The very first time they are asked here, at once (about a millisecond), so the music card
+    // never shows and then goes
+    val musicAllowed = demo || produceState(TodayCache.listening ?: NowPlaying.allowed(context).also { TodayCache.listening = it }, track, minute) {
         value = withContext(Dispatchers.IO) { NowPlaying.allowed(context) }.also { TodayCache.listening = it }
     }.value
-    val spotify = produceState(TodayCache.spotify ?: true) {
+    val spotify = produceState(TodayCache.spotify ?: HomeApps.isInstalled(context, HomeCatalog.Spotify).also { TodayCache.spotify = it }) {
         value = withContext(Dispatchers.IO) { HomeApps.isInstalled(context, HomeCatalog.Spotify) }.also { TodayCache.spotify = it }
     }.value
 
-    val hockeyNow = hockey?.let { HomeHockey.pick(it.games, it.team, System.currentTimeMillis()) }
+    // Three passes over the season: once a minute or when the games change, not on every recomposition
+    val hockeyNow = remember(hockey, minute) { hockey?.let { HomeHockey.pick(it.games, it.team, System.currentTimeMillis()) } }
     val showWeather = TodayCard.Weather in cards && forecast != null
     val showHockey = TodayCard.Hockey in cards && hockeyNow != null
     val showMusic = TodayCard.Music in cards && (track != null || spotify || !musicAllowed)

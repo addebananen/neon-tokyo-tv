@@ -1,5 +1,6 @@
 package com.lumera.app.ui.details
 
+import com.lumera.app.ui.motion.animatedWidth
 import com.lumera.app.ui.theme.themed
 
 import androidx.activity.compose.BackHandler
@@ -1121,7 +1122,7 @@ private fun ExpandableIconButton(
     val expandedWidth = (42 + 8 + (shownLabel.length * (if (glass) 9 else 8))).coerceIn(110, 220).dp
 
     // Bubble width: icon-only → icon + label
-    val bubbleWidth by animateDpAsState(
+    val bubbleWidth = animateDpAsState(
         targetValue = if (showText) expandedWidth else 42.dp,
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "bubbleWidth"
@@ -1181,7 +1182,7 @@ private fun ExpandableIconButton(
 
     Row(
         modifier = modifier
-            .width(bubbleWidth)
+            .animatedWidth(bubbleWidth)
             .height(42.dp)
             // Read while drawing, so the button grows without recomposing on every frame
             .graphicsLayer {
