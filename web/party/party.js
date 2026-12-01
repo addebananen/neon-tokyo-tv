@@ -21,6 +21,13 @@ class Mqtt {
   constructor(url, onMessage, onState) {
     this.url = url; this.onMessage = onMessage; this.onState = onState;
     this.subs = []; this.id = 1; this.buf = new Uint8Array(0); this.up = false; this.tries = 0; this.closed = false;
+    // QoS 1 messages not yet acknowledged, and messages written while the connection was down:
+    // both go out (again) as soon as it is back. The TV drops copies by message id.
+    this.inflight = new Map(); this.waiting = [];
+    this.lastRx = Date.now();
+    // A phone that slept (screen off, app in the background) can keep a socket that looks open
+    // but is dead: no answer to our pings for 65 s means it is closed and opened again
+    this.watch = setInterval(() => { if (this.up && Date.now() - this.lastRx > 65000) { try { this.ws.close(); } catch {} } }, 10000);
     this.open();
   }
   open() {
@@ -36,8 +43,9 @@ class Mqtt {
       // CONNECT: protocol MQTT level 4, clean session, keep-alive 30 s
       ws.send(packet(0x10, concat(str('MQTT'), Uint8Array.of(4, 0x02, 0, 30), str(cid))));
     };
-    ws.onmessage = (e) => { this.buf = concat(this.buf, new Uint8Array(e.data)); this.read(); };
+    ws.onmessage = (e) => { this.lastRx = Date.now(); this.buf = concat(this.buf, new Uint8Array(e.data)); this.read(); };
     ws.onclose = () => {
+      if (this.ws !== ws) return; // an older socket, already replaced
       clearTimeout(timeout); clearInterval(this.ping);
       const was = this.up; this.up = false;
       if (was) this.onState();
@@ -50,8 +58,18 @@ class Mqtt {
     const wait = Math.min(15000, 800 * 2 ** this.tries++) + Math.random() * 500;
     this.retry = setTimeout(() => this.open(), wait);
   }
-  kick() { if (!this.up && !this.closed) { this.tries = 0; try { this.ws?.close(); } catch {} this.open(); } }
-  close() { this.closed = true; clearTimeout(this.retry); clearInterval(this.ping); try { this.ws?.close(); } catch {} }
+  kick() { if (!this.up && !this.closed) this.renew(); }
+  /** Opens a new connection at once, even if the old one still looks fine (after the phone slept). */
+  renew() {
+    if (this.closed) return;
+    const old = this.ws; this.ws = null;
+    clearInterval(this.ping);
+    const was = this.up; this.up = false;
+    try { old?.close(); } catch {}
+    if (was) this.onState();
+    this.tries = 0; this.open();
+  }
+  close() { this.closed = true; clearTimeout(this.retry); clearInterval(this.ping); clearInterval(this.watch); try { this.ws?.close(); } catch {} }
   read() {
     for (;;) {
       const b = this.buf;
@@ -66,6 +84,11 @@ class Mqtt {
         this.up = true; this.tries = 0;
         this.ping = setInterval(() => this.raw(Uint8Array.of(0xC0, 0)), 25000);
         for (const t of this.subs) this.sendSub(t);
+        // What never got its acknowledgement, then what was written while away
+        const now = Date.now();
+        const again = [...this.inflight.values(), ...this.waiting].filter((m) => m.exp > now);
+        this.inflight.clear(); this.waiting = [];
+        for (const m of again) this.publish(m.topic, m.payload, 1, m.exp - now);
         this.onState();
       } else if (type === 3) { // PUBLISH
         const qos = (b[0] >> 1) & 3;
@@ -74,15 +97,24 @@ class Mqtt {
         let p = 2 + tl;
         if (qos > 0) { const id = body.subarray(p, p + 2); p += 2; if (qos === 1) this.raw(concat(Uint8Array.of(0x40, 2), id)); }
         this.onMessage(topic, body.slice(p), !!(b[0] & 1));
+      } else if (type === 4) { // PUBACK
+        this.inflight.delete((body[0] << 8) | body[1]);
       }
     }
   }
   raw(bytes) { if (this.ws?.readyState === 1) this.ws.send(bytes); }
   subscribe(topic) { this.subs.push(topic); if (this.up) this.sendSub(topic); }
   sendSub(topic) { this.raw(packet(0x82, concat(u16(this.nextId()), str(topic), Uint8Array.of(1)))); }
-  publish(topic, payload, qos = 1) {
-    if (!this.up) return false;
-    const head = qos ? concat(str(topic), u16(this.nextId())) : str(topic);
+  /** Sends now, or keeps it for when the connection is back (for [ttl] ms). True when sent now. */
+  publish(topic, payload, qos = 1, ttl = 120000) {
+    const exp = Date.now() + ttl;
+    if (!this.up || this.ws?.readyState !== 1) {
+      if (qos) { this.waiting.push({ topic, payload, exp }); if (this.waiting.length > 60) this.waiting.shift(); }
+      return false;
+    }
+    const id = this.nextId();
+    const head = qos ? concat(str(topic), u16(id)) : str(topic);
+    if (qos) { this.inflight.set(id, { topic, payload, exp }); if (this.inflight.size > 100) this.inflight.delete(this.inflight.keys().next().value); }
     this.raw(packet(qos ? 0x32 : 0x30, concat(head, payload)));
     return true;
   }
@@ -104,7 +136,7 @@ async function sha(s) { return new Uint8Array(await crypto.subtle.digest('SHA-25
 class Room {
   static async open(code, handlers) {
     const r = new Room();
-    r.code = code;
+    r.code = code; r.seen = new Set(); r.outbox = [];
     r.key = await crypto.subtle.importKey('raw', await sha('neon-party|' + code), 'AES-GCM', false, ['encrypt', 'decrypt']);
     r.base = 'neontokyo/party/' + [...await sha('neon-topic|' + code)].map((x) => x.toString(16).padStart(2, '0')).join('').slice(0, 24);
     r.h = handlers;
@@ -120,20 +152,40 @@ class Room {
     try {
       const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: payload.slice(0, 12) }, this.key, payload.slice(12));
       const msg = JSON.parse(dec.decode(plain));
-      if (kind === 'state') this.h.roomState(msg);
+      // Every message comes from both brokers: the second copy is dropped
+      if (msg.m) { if (this.seen.has(msg.m)) return; this.seen.add(msg.m); if (this.seen.size > 300) this.seen.delete(this.seen.values().next().value); }
+      if (kind === 'state') this.h.roomState(msg, retained);
       else if (kind === 'lib') this.h.lib(msg);
       else this.h.reply(msg);
     } catch { if (kind === 'state') this.h.wrong(); }
   }
-  async send(op, extra = {}) {
+  /**
+   * Sends [op] to the TV on both brokers (it drops the copy). With the connection down it goes out
+   * once it is back; songs added while the TV itself is away wait for the TV ([keep] ms).
+   * Resolves to 'sent', 'later' (kept for when the connection is back) or 'tv-away'.
+   */
+  async send(op, extra = {}, keep = 120000) {
     const msg = { op, g: guestId, n: myName, m: Math.random().toString(36).slice(2, 12), ...extra };
+    if (tvOnline === false && (op === 'add' || op === 'link')) { this.outbox.push({ msg, exp: Date.now() + 30 * 60000 }); return 'tv-away'; }
+    const bytes = await this.seal(msg);
+    const now = this.clients.map((c) => c.publish(this.base + '/in', bytes, 1, keep)).some(Boolean);
+    return now ? 'sent' : 'later';
+  }
+  async seal(msg) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, this.key, enc.encode(JSON.stringify(msg))));
-    const bytes = concat(iv, data);
-    // Sent on both brokers: the TV listens on both and drops the copy
-    return this.clients.map((c) => c.publish(this.base + '/in', bytes)).some(Boolean);
+    return concat(iv, data);
+  }
+  /** The TV is back: what was added while it was away goes to it now. */
+  async flush() {
+    const now = Date.now();
+    const out = this.outbox.filter((o) => o.exp > now);
+    this.outbox = [];
+    for (const o of out) { const bytes = await this.seal(o.msg); this.clients.forEach((c) => c.publish(this.base + '/in', bytes)); }
+    return out.length;
   }
   kick() { this.clients.forEach((c) => c.kick()); }
+  renew() { this.clients.forEach((c) => c.renew()); }
   close() { this.clients.forEach((c) => c.close()); }
 }
 
@@ -201,10 +253,19 @@ async function join(code) {
   renderNow(); renderQueue(); renderLib();
   room = await Room.open(code, {
     state: (on) => { $('dot').classList.toggle('on', on && tvOnline !== false); $('offline').hidden = on; if (on) hello(); },
-    tv: (on) => { tvOnline = on; $('dot').classList.toggle('on', on && room.online); if (!on) $('npEyebrow').textContent = 'TV:N ÄR INTE ANSLUTEN'; else renderNow(); },
-    roomState: (s) => {
+    tv: async (on) => {
+      tvOnline = on; $('dot').classList.toggle('on', on && room.online);
+      if (!on) { $('npEyebrow').textContent = 'TV:N ÄR INTE ANSLUTEN'; return; }
+      renderNow();
+      const sent = await room.flush();
+      if (sent) toast(sent === 1 ? 'TV:n är tillbaka, din låt är skickad' : `TV:n är tillbaka, ${sent} låtar skickade`);
+    },
+    roomState: (s, retained) => {
       if (s.ended) { store.del('np_code'); room.close(); room = null; showJoin('Partyt är slut. Tack för låtarna!'); return; }
       const before = state?.np?.id;
+      // Where the song stood, on this phone's clock: a fresh message is "now"; a kept (retained)
+      // one may be up to 15 s old, which the TV's own clock tells, trusted only that far
+      if (s.np) s.np.t0 = Date.now() - (retained ? Math.max(0, Math.min(16000, Date.now() - s.np.at)) : 0);
       state = s;
       renderNow(before !== s.np?.id);
       renderQueue();
@@ -224,10 +285,18 @@ function hello() {
   room?.send('hello');
 }
 // Stays on the guest list while the page is open
-setInterval(() => { if (room && document.visibilityState === 'visible') room.send('hello'); }, 60000);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && room) { room.kick(); hello(); } });
-window.addEventListener('online', () => room?.kick());
-window.addEventListener('pageshow', (e) => { if (e.persisted) room?.kick(); });
+setInterval(() => { if (room && document.visibilityState === 'visible') room.send('hello', {}, 20000); }, 60000);
+// Back from the lock screen or another app: a sleep longer than a few seconds may have left the
+// sockets dead without telling, so they are opened afresh, at once
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+  if (!room) return;
+  if (hiddenAt && Date.now() - hiddenAt > 8000) room.renew(); else room.kick();
+  hello();
+});
+window.addEventListener('online', () => room?.renew());
+window.addEventListener('pageshow', (e) => { if (e.persisted) room?.renew(); });
 
 $('roomPill').addEventListener('click', () => {
   if (!confirm('Lämna partyt och gå med i ett annat rum?')) return;
@@ -259,7 +328,7 @@ function renderNow(changed = false) {
   if ($('npCover').dataset.id !== np.id) { $('npCover').src = thumb(np.id); $('npCover').dataset.id = np.id; }
   clearInterval(progressTimer);
   const tick = () => {
-    const pos = np.p + (np.pl ? Date.now() - np.at : 0);
+    const pos = np.p + (np.pl ? Date.now() - (np.t0 ?? np.at) : 0);
     $('npBar').style.width = np.dur > 0 ? Math.min(100, (pos / np.dur) * 100) + '%' : '0';
   };
   tick();
@@ -269,7 +338,8 @@ function renderNow(changed = false) {
 $('skip').addEventListener('click', () => {
   if (!state?.np) return;
   if (!confirm(`Hoppa över ”${state.np.t}”?`)) return;
-  room?.send('skip'); buzz(20);
+  // A skip that cannot go out within 10 s is dropped: it would land on a later song
+  room?.send('skip', {}, 10000); buzz(20);
 });
 
 // ---- Rows ----
@@ -304,12 +374,13 @@ $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) close
 
 async function addSong(s, next, btn) {
   if (!room) return;
-  const ok = await room.send('add', { id: s.id, t: s.t, c: s.c || '', next });
-  if (!ok) { toast('Ingen anslutning just nu, försöker igen…'); room.kick(); return; }
+  const how = await room.send('add', { id: s.id, t: s.t, c: s.c || '', next });
   buzz();
   if (btn) { btn.textContent = '✓'; btn.classList.add('done'); }
   mine.add(s.id); store.set('np_mine', JSON.stringify([...mine].slice(-200)));
-  toast(next ? `Spelas härnäst: ${s.t}` : `Skickad: ${s.t}`);
+  if (how === 'tv-away') toast('TV:n är inte ansluten. Låten skickas när den är tillbaka');
+  else if (how === 'later') { toast('Ingen anslutning just nu. Låten skickas så fort den är tillbaka'); room.kick(); }
+  else toast(next ? `Spelas härnäst: ${s.t}` : `Skickad: ${s.t}`);
 }
 
 function onReply(m) {
@@ -368,12 +439,22 @@ function renderQueue() {
   if (own > lastCount) { tb.classList.remove('pop'); void tb.offsetWidth; tb.classList.add('pop'); }
   lastCount = own;
   const ul = $('queue');
+  // The TV sends the room every 15 s: a queue that did not change is left alone, and rows that
+  // stay keep their place without playing their entrance again; only new songs rise in
+  const sig = JSON.stringify(q.map((s) => [s.id, s.by, s.m]));
+  if (sig === ul.dataset.sig) return;
+  ul.dataset.sig = sig;
+  const old = new Map([...ul.querySelectorAll('li.row')].map((li) => [li.dataset.k, li]));
   ul.innerHTML = '';
   if (!q.length) { ul.innerHTML = '<li class="emptyNote">Kön är tom. Sök och lägg till något!</li>'; return; }
-  let divided = false;
+  let divided = false, fresh = 0;
   q.forEach((s, i) => {
     if (!s.m && !divided && own > 0) { divided = true; const d = document.createElement('li'); d.className = 'divider'; d.textContent = 'Sen väljer YouTube'; ul.append(d); }
-    ul.append(songRow(s, i, { mine: mine.has(s.id) && s.m }));
+    const k = `${s.id}|${s.by || ''}|${s.m ? 1 : 0}`;
+    let li = old.get(k);
+    if (li) { old.delete(k); li.classList.add('still'); }
+    else { li = songRow(s, fresh++, { mine: mine.has(s.id) && s.m }); li.dataset.k = k; }
+    ul.append(li);
   });
 }
 
@@ -416,9 +497,10 @@ async function sendLink(url) {
   const m = url.match(/https?:\/\/\S+/);
   if (!m) { toast('Ingen länk hittades'); return; }
   if (!/spotify|youtu/.test(m[0])) { toast('Bara Spotify- och YouTube-länkar'); return; }
-  const ok = await room?.send('link', { url: m[0] });
-  if (!ok) { toast('Ingen anslutning just nu'); return; }
-  buzz(); toast('Skickad till TV:n…');
+  const how = await room?.send('link', { url: m[0] });
+  if (!how) return;
+  buzz();
+  toast(how === 'tv-away' ? 'TV:n är inte ansluten. Länken skickas när den är tillbaka' : how === 'later' ? 'Skickas så fort anslutningen är tillbaka' : 'Skickad till TV:n…');
   $('link').value = '';
 }
 $('paste').addEventListener('click', async () => {
@@ -471,4 +553,6 @@ function demo() {
   lib = { liked: state.q, lists: [{ id: 'a', t: 'Fredagsmys', s: '48 låtar', th: thumb('eDdUMyG7tM0') }, { id: 'b', t: 'Synthwave natt', s: '112 låtar', th: thumb('GHdj-vZQXl0') }, { id: 'c', t: 'Gym', s: '35 låtar', th: thumb('JXu3Z4u0VPs') }] };
   renderLib();
 }
-if ('serviceWorker' in navigator && location.hash !== '#demo') navigator.serviceWorker.register('../sw.js').catch(() => {});
+// The party page's own small worker (network first): guests always get the newest page, and it
+// still opens on a bad connection. It does not install the whole Neon Tokyo web app on their phone.
+if ('serviceWorker' in navigator && location.hash !== '#demo') navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
