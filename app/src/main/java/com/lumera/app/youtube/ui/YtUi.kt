@@ -224,6 +224,8 @@ fun YtCard(
         ImageRequest.Builder(context)
             .data(cover ?: video.thumb)
             .size(pxW, (pxW / ratio).toInt())
+            // The video's picture stays up while the real cover comes in over it: no empty blink
+            .apply { if (cover != null) video.thumb?.let { placeholderMemoryCacheKey(it) } }
             .crossfade(180)
             .build()
     }

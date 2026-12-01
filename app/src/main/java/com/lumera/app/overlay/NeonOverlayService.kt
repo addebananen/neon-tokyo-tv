@@ -226,8 +226,10 @@ class NeonOverlayService : AccessibilityService() {
         }
         val code = event.keyCode
         // Only a press the Control Center or diagnostics may want waits for the main thread
+        // A number key is weighed on every press, so its release always follows the press
+        val digit = digitIsOurs(event)
         val theirs = code == KeyEvent.KEYCODE_HOME || code == KeyEvent.KEYCODE_SETTINGS ||
-            control?.engaged == true || (code == KeyEvent.KEYCODE_BACK && backIsOurs) || digitIsOurs(code)
+            control?.engaged == true || (code == KeyEvent.KEYCODE_BACK && backIsOurs) || digit
         if (theirs) onMainNow<Boolean?>(MAIN_WAIT_MS, null) { panelKey(event) }?.let { return it }
         if (!gestures) return false
         val consume = chords.onKey(code, event.action, event.repeatCount, event.eventTime)
@@ -245,8 +247,19 @@ class NeonOverlayService : AccessibilityService() {
      * a channel (the TV's tuner and IPTV apps, unless a console Neon Home started is what shows
      * there) and while a text field has the focus.
      */
-    private fun digitIsOurs(code: Int): Boolean {
+    private fun digitIsOurs(event: KeyEvent): Boolean {
+        val code = event.keyCode
         if (code !in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) return false
+        // Decided once as the key goes down: the release and repeats follow without asking the
+        // app again, and a press and its release never end up in different places
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return code == digitOwned
+        digitOwned = if (digitIsOursNow(code)) code else -1
+        return code == digitOwned
+    }
+
+    @Volatile private var digitOwned = -1
+
+    private fun digitIsOursNow(code: Int): Boolean {
         if (!OverlayPrefs.numberKeys(this)) return false
         val front = foreground
         if (front != null && front in Shortcuts.CHANNEL_APPS) return ConsoleSession.last?.tvApp == front

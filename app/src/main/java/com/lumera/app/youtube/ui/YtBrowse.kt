@@ -360,7 +360,10 @@ fun FeedScreen(
                 if (hero) Header(title, onSearch = { model.openSearch() })
                 EmptyNote(state.error ?: empty)
             }
-            else -> YtRowsPivot { LazyColumn(
+            // With the header on top, the first row's cards rest exactly where they are drawn (under
+            // the header and the row's name), so landing on them never pushes the search half away;
+            // deeper rows glide to that same place
+            else -> YtRowsPivot(at = if (hero) HEADER_H + 37.dp else 48.dp) { LazyColumn(
                 state = list,
                 // Coming back down from the search, or in from the menu, lands on the card you left
                 modifier = Modifier.focusRestorer(),
@@ -393,10 +396,12 @@ fun FeedScreen(
  * under the card itself, so it isn't repeated large up here: the rows start high and three of
  * them fit on the screen at once.
  */
+private val HEADER_H = 70.dp
+
 @Composable
 private fun Header(title: String, onSearch: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(70.dp).padding(start = Yt.Gutter, top = 20.dp, end = 40.dp),
+        Modifier.fillMaxWidth().height(HEADER_H).padding(start = Yt.Gutter, top = 20.dp, end = 40.dp),
         verticalAlignment = Alignment.Top
     ) {
         Text(title, style = YtType.headline(22.sp), maxLines = 1, modifier = Modifier.weight(1f).padding(top = 6.dp))
@@ -535,8 +540,8 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard) {
 /** Rows glide up so the focused row (its title included) sits at one calm place near the top. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-internal fun YtRowsPivot(content: @Composable () -> Unit) {
+internal fun YtRowsPivot(at: androidx.compose.ui.unit.Dp = 48.dp, content: @Composable () -> Unit) {
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val pivot = remember(density) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { 48.dp.toPx() }) }
+    val pivot = remember(density, at) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { at.toPx() }) }
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot, content = content)
 }

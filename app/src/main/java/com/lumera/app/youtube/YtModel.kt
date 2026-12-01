@@ -73,13 +73,26 @@ object HomeRows {
     fun keys(rows: List<YtRow>): List<String> {
         val seen = HashMap<String, Int>()
         return rows.map { r ->
-            val base = "${r.title}|${r.items.firstOrNull()?.key.orEmpty()}"
+            // "Fortsätt titta" is one place whatever was watched last, so a fresh one never moves focus
+            val base = if (r.title == "Fortsätt titta" && r.raw == null) "resume" else "${r.title}|${r.items.firstOrNull()?.key.orEmpty()}"
             val n = seen.merge(base, 1, Int::plus)!!
             if (n == 1) base else "$base#$n"
         }
     }
 
-    private val LIKED = Regex("liked music|gillad musik|gillade låtar|liked songs|liked videos|gillade videor|videor jag gillar", RegexOption.IGNORE_CASE)
+    private val LIKED = Regex("liked music|gillad musik|gillade låtar|liked songs|liked videos|gillade videor|gillade videoklipp|videoklipp jag gillar|låtar du har gillat|videor jag gillar", RegexOption.IGNORE_CASE)
+
+    /**
+     * New rows as they arrive, but a row you already scrolled further into (it grew by more pages
+     * while the rest was loading) stays grown, so the card in focus never disappears under you.
+     */
+    fun keepGrown(now: List<YtRow>, fresh: List<YtRow>): List<YtRow> {
+        if (now.isEmpty()) return fresh
+        return fresh.map { r ->
+            val first = r.items.firstOrNull()?.key
+            now.firstOrNull { it.title == r.title && it.items.firstOrNull()?.key == first && it.items.size > r.items.size } ?: r
+        }
+    }
 
     fun likedTitle(title: String): Boolean = LIKED.containsMatchIn(title)
 
@@ -156,6 +169,9 @@ class YtModel(private val scope: CoroutineScope) {
 
     /** Asked to put the focus in the search field (from the Search pill, or OK on Search in the menu). */
     val searchFocus = MutableStateFlow(0L)
+    /** What is typed in Search, kept while you browse other tabs. */
+    val searchQuery = MutableStateFlow("")
+
     fun openSearch() {
         tab.value = YtTab.Search
         searchFocus.value = System.nanoTime()
@@ -253,7 +269,7 @@ class YtModel(private val scope: CoroutineScope) {
                 }
                 .collect { chunk ->
                     rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
-                    target.value = Feed(rows.take(maxRows), loading = true, loadedAt = System.currentTimeMillis())
+                    target.value = Feed(HomeRows.keepGrown(target.value.rows, rows.take(maxRows)), loading = true, loadedAt = System.currentTimeMillis())
                     if (rows.size >= maxRows) throw StopFeed()
                 }
             if (rows.isEmpty()) {
@@ -261,14 +277,14 @@ class YtModel(private val scope: CoroutineScope) {
                 delay(1_500)
                 source().catch { e -> Log.w(tag, "Feed retry failed", e) }.collect { chunk ->
                     rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
-                    target.value = Feed(rows.take(maxRows), loading = true, loadedAt = System.currentTimeMillis())
+                    target.value = Feed(HomeRows.keepGrown(target.value.rows, rows.take(maxRows)), loading = true, loadedAt = System.currentTimeMillis())
                     if (rows.size >= maxRows) throw StopFeed()
                 }
             }
             if (rows.isEmpty() && fallback != null) {
                 fallback().catch { e -> Log.w(tag, "Fallback failed", e) }.collect { chunk ->
                     rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
-                    target.value = Feed(rows.take(maxRows), loading = true, loadedAt = System.currentTimeMillis())
+                    target.value = Feed(HomeRows.keepGrown(target.value.rows, rows.take(maxRows)), loading = true, loadedAt = System.currentTimeMillis())
                     if (rows.size >= 8) throw StopFeed()
                 }
             }
@@ -280,6 +296,21 @@ class YtModel(private val scope: CoroutineScope) {
     }
 
     private var extrasJob: Job? = null
+    private var resumeJob: Job? = null
+
+    /**
+     * Back from a video: "Fortsätt titta" is fetched again so the one just watched is first, with
+     * its progress. A moment's wait lets YouTube save where you stopped first.
+     */
+    fun refreshResume() {
+        if (YtEngine.account.value == null) return
+        resumeJob?.cancel()
+        resumeJob = scope.launch {
+            delay(2_500)
+            val r = HomeRows.resume(runCatching { YtEngine.history() }.getOrNull()) ?: return@launch
+            homeExtras.update { it.copy(resume = r, ready = true) }
+        }
+    }
 
     /** Where you left off and the Shorts, beside YouTube's own home feed. */
     private fun loadHomeExtras() {
@@ -317,7 +348,7 @@ class YtModel(private val scope: CoroutineScope) {
                     // The feed's own liked row would only repeat ours
                     addAll(rows.filterNot { r -> liked != null && (HomeRows.likedTitle(r.title) || (firstLiked != null && r.items.firstOrNull()?.key == firstLiked)) })
                 }
-                music.value = Feed(all.take(24), loading = loading, loadedAt = System.currentTimeMillis())
+                music.value = Feed(HomeRows.keepGrown(music.value.rows, all.take(24)), loading = loading, loadedAt = System.currentTimeMillis())
             }
             publish(true)
             val own = if (signedIn) launch {

@@ -314,7 +314,17 @@ private fun Record(cover: String?, playing: Boolean, loading: Boolean) {
         ) {
             // A video's picture has black bars round the cover: zoom past them; a real cover fills as it is
             val zoom by animateFloatAsState(if (cover?.contains("ytimg") == true) 1.34f else 1f, tween(500), label = "sleeveZoom")
-            AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom })
+            // The last picture stays up while the next comes in over it, so the sleeve never blinks empty
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val shown = remember { arrayOf<String?>(null) }
+            val request = remember(cover) {
+                coil.request.ImageRequest.Builder(ctx).data(cover)
+                    .apply { shown[0]?.takeIf { it != cover }?.let { placeholderMemoryCacheKey(it) } }
+                    .crossfade(250)
+                    .build()
+            }
+            androidx.compose.runtime.SideEffect { shown[0] = cover }
+            AsyncImage(request, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom })
             Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.12f), Color.Transparent, Color.Transparent))))
             if (loading) NeonSpinner(Modifier.align(Alignment.Center))
         }

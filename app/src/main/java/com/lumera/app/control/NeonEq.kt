@@ -72,13 +72,19 @@ object EqRules {
         EqPreset("s_night", "Surround Night", "For a 5.1 receiver: soft peaks, clear voices", EqGroup.Surround, g(-3, -2, -1, 0, 1, 2.5, 3, 1.5, 0, -1), night = true)
     )
 
+    private val LINE_TYPES = setOf(AudioDeviceInfo.TYPE_LINE_ANALOG, AudioDeviceInfo.TYPE_LINE_DIGITAL, AudioDeviceInfo.TYPE_AUX_LINE)
+
     fun preset(id: String?): EqPreset = PRESETS.firstOrNull { it.id == id } ?: PRESETS.first()
 
     /** What each output starts on before anyone picks: the TV's own speakers gain most from help. */
     fun defaultFor(output: EqOutput): String = "off"
 
-    /** Headroom so a boost never clips: most of the biggest boost comes off the input. */
-    fun headroom(p: EqPreset): Float = -(p.gains.maxOrNull() ?: 0f).coerceAtLeast(0f) * 0.8f
+    /**
+     * Headroom so a boost never clips. With a limiter behind it (the whole-mix path) only a little
+     * comes off, so a preset never sounds quieter than Off; without one most of the boost comes off.
+     */
+    fun headroom(p: EqPreset, limited: Boolean = false): Float =
+        -(p.gains.maxOrNull() ?: 0f).coerceAtLeast(0f) * (if (limited) 0.35f else 0.8f)
 
     /** The gain of [p] at [hz], read off the ten bands on a log scale, for an equalizer with other bands. */
     fun gainAt(p: EqPreset, hz: Float): Float {
@@ -95,7 +101,9 @@ object EqRules {
         types.any { it == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it == 26 /* BLE headset */ || it == 27 /* BLE speaker */ } -> EqOutput.Bluetooth
         types.any { it == AudioDeviceInfo.TYPE_USB_DEVICE || it == AudioDeviceInfo.TYPE_USB_HEADSET } -> EqOutput.Usb
         types.any { it == AudioDeviceInfo.TYPE_HDMI_ARC || it == 29 /* eARC */ } -> EqOutput.Receiver
-        types.any { it == AudioDeviceInfo.TYPE_LINE_ANALOG || it == AudioDeviceInfo.TYPE_LINE_DIGITAL || it == AudioDeviceInfo.TYPE_AUX_LINE || it == AudioDeviceInfo.TYPE_WIRED_HEADPHONES || it == AudioDeviceInfo.TYPE_WIRED_HEADSET } -> EqOutput.Line
+        types.any { it == AudioDeviceInfo.TYPE_WIRED_HEADPHONES || it == AudioDeviceInfo.TYPE_WIRED_HEADSET } -> EqOutput.Line
+        // Optical and line outs are listed all the time: they only count when nothing else plays
+        types.isNotEmpty() && types.all { it in LINE_TYPES } -> EqOutput.Line
         else -> EqOutput.Tv
     }
 }
@@ -205,23 +213,20 @@ object NeonEq {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(o.name, null) ?: EqRules.defaultFor(o)
 
     /**
-     * Where films and music actually play now. A TV lists its optical and ARC outputs all the time,
-     * so the list of outputs says little; Android 13 and later name the one media is routed to.
+     * The one output films and music actually play on now. A TV lists its optical and line outputs
+     * all the time, and often routes media to the speakers and optical at once, so the plain list
+     * says little: the same pick as the picture diagnostics, which leaves the always-there lines out.
      */
-    private fun routed(c: Context): List<AudioDeviceInfo> {
-        val am = c.getSystemService(AudioManager::class.java) ?: return emptyList()
-        if (Build.VERSION.SDK_INT >= 33) {
-            val media = android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).build()
-            runCatching { am.getAudioDevicesForAttributes(media) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
+    private fun routed(c: Context): AudioDeviceInfo? =
+        c.getSystemService(AudioManager::class.java)?.let { am ->
+            runCatching { com.lumera.app.overlay.SignalProbe.mediaDevice(am) }.getOrNull()
         }
-        return am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
-    }
 
-    private fun readOutput(c: Context): EqOutput = EqRules.output(routed(c).map { it.type })
+    private fun readOutput(c: Context): EqOutput = EqRules.output(listOfNotNull(routed(c)?.type))
 
     /** How many channels the output takes (2 for speakers, 6 or 8 for a surround receiver). */
     private fun channels(c: Context): Int =
-        routed(c).flatMap { d -> d.channelCounts.toList() }.maxOrNull()?.coerceIn(2, 8) ?: 2
+        routed(c)?.channelCounts?.maxOrNull()?.coerceIn(2, 8) ?: 2
 
     /** Reads the output again: the panel calls it as it opens, routing can change with no device coming or going. */
     fun refresh() {
@@ -316,7 +321,7 @@ object NeonEq {
                     val limiter = if (p.night) DynamicsProcessing.Limiter(true, true, 0, 2f, 120f, 8f, -18f, 6f)
                     else DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 10f, -1f, 0f)
                     e.setLimiterAllChannelsTo(limiter)
-                    e.setInputGainAllChannelsTo(EqRules.headroom(p))
+                    e.setInputGainAllChannelsTo(EqRules.headroom(p, limited = true))
                 }
                 is Equalizer -> {
                     val (lo, hi) = e.bandLevelRange.let { it[0].toInt() to it[1].toInt() }

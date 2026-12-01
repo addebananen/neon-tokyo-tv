@@ -71,6 +71,7 @@ class YouTubeActivity : ComponentActivity() {
                 if (top == YtScreen.Player) {
                     // Leaving a video stops it; leaving the music screen keeps the music going
                     if (!YtPlayback.state.value.music) YtPlayback.stop()
+                    model.refreshResume()
                 }
                 if (model.pop()) {
                     lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() } }

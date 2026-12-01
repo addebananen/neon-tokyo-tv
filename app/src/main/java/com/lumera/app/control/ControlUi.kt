@@ -439,12 +439,21 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
     val scale by animateFloatAsState(if (focused) 1.05f else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "CcRowScale")
     val shape = RoundedCornerShape(50)
     val ink = lerp(Color.White, Ink, lit)
+    // A picked row gives a short press, so a preset that changes only the sound still answers
+    val pulse = remember { Animatable(0f) }
+    val pressed = model.rowPressed
+    LaunchedEffect(pressed) {
+        if (pressed?.first == row.key) {
+            pulse.snapTo(1f)
+            pulse.animateTo(0f, tween(320))
+        }
+    }
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp)
             .height(if (row.detail != null || row.battery != null) 44.dp else 38.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .graphicsLayer { val s = scale * (1f - 0.05f * pulse.value); scaleX = s; scaleY = s }
             .ccPane(shape) { lit }
             .padding(start = 8.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically

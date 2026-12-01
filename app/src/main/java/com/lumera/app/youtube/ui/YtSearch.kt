@@ -64,7 +64,9 @@ import kotlinx.coroutines.delay
 /** Search: type with the TV's keyboard (or its microphone), pick a suggestion, results as rows. */
 @Composable
 fun YtSearch(model: YtModel, open: OpenCard) {
-    var query by remember { mutableStateOf("") }
+    // Kept in the model too: coming back to Search shows what you searched for above its results.
+    // The field itself reads local state, so fast typing never waits a frame for a flow
+    var query by remember { mutableStateOf(model.searchQuery.value) }
     var suggestions by remember { mutableStateOf(emptyList<String>()) }
     var fieldFocused by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -84,10 +86,23 @@ fun YtSearch(model: YtModel, open: OpenCard) {
         suggestions = YtEngine.suggestions(query).take(8)
     }
 
+    // After a search the focus goes down to the first result, ready to browse
+    val firstResult = remember { androidx.compose.ui.focus.FocusRequester() }
+    var landOnResults by remember { mutableStateOf(false) }
     fun go(q: String) {
         query = q
+        model.searchQuery.value = q
         keyboard?.hide()
+        landOnResults = true
         model.search(q)
+    }
+    val haveResults = results.rows.isNotEmpty()
+    LaunchedEffect(haveResults, landOnResults) {
+        if (haveResults && landOnResults) {
+            delay(90)
+            runCatching { firstResult.requestFocus() }
+            landOnResults = false
+        }
     }
 
     Column(Modifier.fillMaxSize().padding(top = 48.dp)) {
@@ -109,7 +124,7 @@ fun YtSearch(model: YtModel, open: OpenCard) {
                 if (query.isEmpty()) Text("Sök på YouTube", style = Yt.body(20.sp, Yt.Muted))
                 BasicTextField(
                     value = query,
-                    onValueChange = { query = it },
+                    onValueChange = { query = it; model.searchQuery.value = it },
                     singleLine = true,
                     textStyle = Yt.body(20.sp, Yt.Text),
                     cursorBrush = SolidColor(Color.White),
@@ -128,11 +143,20 @@ fun YtSearch(model: YtModel, open: OpenCard) {
             results.rows.isEmpty() && results.loading -> Box(Modifier.fillMaxWidth().padding(60.dp), contentAlignment = Alignment.Center) { NeonSpinner() }
             results.rows.isEmpty() && results.error != null -> EmptyNote(results.error!!)
             results.rows.isEmpty() -> EmptyNote("Sök efter videor, kanaler, låtar och spellistor")
-            else -> LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                itemsIndexed(results.rows, key = { i, r -> "${r.title}|${r.items.firstOrNull()?.key}#$i" }) { _, row ->
-                    YtRowView(row, onOpen = { v, r -> open(v, r, v.kind == YtVideo.Kind.Music) }, onFocused = { model.focused.value = it }, onNeedMore = { model.more(model.searchResults, it) })
+            // Results look like Home: Shorts upright, songs with square covers, the same calm glide
+            else -> YtRowsPivot { LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                itemsIndexed(results.rows, key = { i, r -> "${r.title}|${r.items.firstOrNull()?.key}#$i" }) { i, row ->
+                    YtRowView(
+                        row,
+                        onOpen = { v, r -> open(v, r, v.kind == YtVideo.Kind.Music) },
+                        onFocused = { model.focused.value = it },
+                        onNeedMore = { model.more(model.searchResults, it) },
+                        square = row.items.count { it.kind == YtVideo.Kind.Music } * 2 > row.items.size,
+                        vertical = com.lumera.app.youtube.HomeRows.isShorts(row),
+                        firstRequester = if (i == 0) firstResult else null
+                    )
                 }
-            }
+            } }
         }
     }
 }

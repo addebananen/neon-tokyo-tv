@@ -89,7 +89,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
     var rev by remember { mutableIntStateOf(0) }
     val accounts = remember(account, rev) { YtEngine.allAccounts() }
 
-    LazyColumn(contentPadding = PaddingValues(start = 56.dp, end = 160.dp, top = 48.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(contentPadding = PaddingValues(start = Yt.Gutter, end = 160.dp, top = 48.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text("KONTO", style = YtType.eyebrow(12.sp))
             Row(Modifier.padding(top = 10.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -144,9 +144,11 @@ class CcModel {
         }
         add("HEADPHONES", phones)
         add("SPEAKERS", speakers)
-        list += CcRow("eq-open", "Equalizer", EqRules.preset(eqPreset).title, CcRow.Kind.Eq)
         if (!btReady) list += CcRow("note", "Bluetooth is off, or Neon Home hasn't asked for it yet", kind = CcRow.Kind.Note, header = true)
         list += CcRow("bt-settings", "Pair a new device…", kind = CcRow.Kind.Settings)
+        // The sound's shape under its own name, so it never reads as one of the speakers
+        list += CcRow("h:sound", "SOUND", header = true)
+        list += CcRow("eq-open", "Equalizer", EqRules.preset(eqPreset).title, CcRow.Kind.Eq)
         return list
     }
 
@@ -213,6 +215,10 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     private var live: Job? = null
     private var stopWatching: (() -> Unit)? = null
     private var lastKey = 0L
+    /** The page a number key opened on its own: Back or Left there puts the panel away, as it came. */
+    private var shortcutPage: CcPage? = null
+    /** The equalizer was opened from the sound list: Back goes back there. */
+    private var eqFromAudio = false
     /** Home pressed for the TV by the service: its own press, which must go straight through. */
     private var replayUntil = 0L
     /** A key that cut the sleep warning short: its release is ours too. */
@@ -367,9 +373,18 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return true
         if (model.poweringOff) return true
         lastKey = SystemClock.uptimeMillis()
+        if (isOpen) {
+            handler.removeCallbacks(idle)
+            handler.postDelayed(idle, IDLE_MS)
+        }
         val page = Shortcuts.page(shortcut)
         if (page != null) {
-            if (isOpen && model.page == page) close() else open(page)
+            if (isOpen && model.page == page) close() else {
+                // Opened over an app it stands alone; opened over the panel it is a page of it
+                if (!isOpen) shortcutPage = page
+                eqFromAudio = false
+                open(page)
+            }
             return true
         }
         when (shortcut) {
@@ -428,6 +443,8 @@ class ControlCenter(private val service: AccessibilityService, private val actio
 
     fun close() {
         val w = window ?: return
+        shortcutPage = null
+        eqFromAudio = false
         handler.removeCallbacks(idle)
         w.hide {
             if (window === w) window = null
@@ -436,6 +453,8 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     }
 
     private fun closeNow() {
+        shortcutPage = null
+        eqFromAudio = false
         handler.removeCallbacks(idle)
         window?.close()
         window = null
@@ -483,6 +502,12 @@ class ControlCenter(private val service: AccessibilityService, private val actio
 
     private fun back() {
         if (model.page == CcPage.Main) return close()
+        if (model.page == CcPage.Eq && eqFromAudio) {
+            eqFromAudio = false
+            sounds?.move()
+            return show(CcPage.Audio)
+        }
+        if (model.page == shortcutPage) return close()
         val from = when (model.page) {
             CcPage.Audio -> CcItem.Audio
             CcPage.Wifi -> CcItem.Wifi
@@ -557,7 +582,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 refresh()
                 back()
             }
-            row.key == "eq-open" -> show(CcPage.Eq)
+            row.key == "eq-open" -> { eqFromAudio = true; show(CcPage.Eq) }
             row.key.startsWith("eq:") -> {
                 // The sound changes at once and the list stays, to hear the next one
                 NeonEq.pick(service, row.key.removePrefix("eq:"))

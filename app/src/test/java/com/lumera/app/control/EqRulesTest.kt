@@ -37,6 +37,7 @@ class EqRulesTest {
         assertEquals(EqOutput.Bluetooth, EqRules.output(listOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)))
         assertEquals(EqOutput.Receiver, EqRules.output(listOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_HDMI_ARC)))
         assertEquals(EqOutput.Line, EqRules.output(listOf(AudioDeviceInfo.TYPE_LINE_ANALOG)))
+        assertEquals(EqOutput.Tv, EqRules.output(listOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_LINE_DIGITAL)))
     }
 
     @Test

@@ -311,7 +311,7 @@ private fun ControlDeck(
 
         // Top: who and what (in a layer of its own: the glowing title is blurred once, not on
         // every frame the seek bar moves)
-        Row(Modifier.padding(start = 56.dp, top = 40.dp, end = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = Yt.Gutter, top = 40.dp, end = Yt.Gutter), verticalAlignment = Alignment.CenterVertically) {
             if (now.channelAvatar != null) {
                 AsyncImage(now.channelAvatar, null, Modifier.size(48.dp).clip(CircleShape))
                 Spacer(Modifier.width(16.dp))
@@ -324,7 +324,7 @@ private fun ControlDeck(
             WallClock()
         }
 
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 56.dp, vertical = 40.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = Yt.Gutter, vertical = 40.dp)) {
             val chapter by remember(now.chapters) { derivedStateOf { now.chapters.lastOrNull { it.startMs <= clock().pos } } }
             chapter?.let { chapter -> Text(chapter.title, style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.padding(bottom = 8.dp)) }
             SeekBar(clock, now.chapters, now.segments, bar, onSeek, onPlayPause)
@@ -509,8 +509,8 @@ private fun UpNextShelf(items: List<YtVideo>, onPick: (YtVideo) -> Unit) {
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF2000000))))
             .padding(top = 60.dp, bottom = 30.dp)
     ) {
-        Text("Härnäst", style = YtType.rowTitle(20.sp).copy(color = Yt.Text), modifier = Modifier.padding(start = 56.dp, bottom = 6.dp))
-        LazyRow(contentPadding = PaddingValues(horizontal = 56.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        Text("Härnäst", style = YtType.rowTitle(20.sp).copy(color = Yt.Text), modifier = Modifier.padding(start = Yt.Gutter, bottom = 6.dp))
+        LazyRow(contentPadding = PaddingValues(horizontal = Yt.Gutter, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             itemsIndexed(items.take(20), key = { i, v -> "${v.key}#$i" }) { i, v ->
                 YtCard(v, onClick = { onPick(v) }, onFocused = {}, modifier = if (i == 0) Modifier.focusRequester(first) else Modifier)
             }

@@ -27,6 +27,16 @@ class HomeRowsTest {
     }
 
     @Test
+    fun aGrownRowStaysGrownWhileTheFeedLoads() {
+        val grown = row("Mixar", v("a"), v("b"), v("c"))
+        val fresh = listOf(row("Mixar", v("a")), row("Nytt", v("n")))
+        val out = HomeRows.keepGrown(listOf(grown), fresh)
+        assertEquals(3, out[0].items.size)
+        assertEquals("Nytt", out[1].title)
+        assertEquals(1, HomeRows.keepGrown(listOf(row("Mixar", v("x"), v("y"))), fresh)[0].items.size)
+    }
+
+    @Test
     fun resumeKeepsOnlyStartedVideos() {
         val history = row("History", v("done", 99), v("half", 50), v("new", 0), v("start", 5))
         assertEquals(listOf("half", "start"), HomeRows.resume(history)!!.items.map { it.id })

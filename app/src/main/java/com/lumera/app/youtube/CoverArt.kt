@@ -60,6 +60,8 @@ object CoverArt {
     }
     private val failedAt = HashMap<String, Long>()
     private val inflight = HashMap<String, kotlinx.coroutines.Deferred<String?>>()
+    /** How many cards on screen wait for each song: one that scrolled away gives its turn up. */
+    private val waiting = HashMap<String, Int>()
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
     private val turn = kotlinx.coroutines.sync.Mutex()
     private var lastAsk = 0L
@@ -91,13 +93,19 @@ object CoverArt {
     suspend fun find(v: YtVideo): String? {
         if (!wanted(v)) return null
         synchronized(known) { known[v.id] }?.let { return it.takeIf { u -> u != NONE } }
-        val job = synchronized(inflight) {
-            inflight[v.id] ?: scope.async { lookupOnce(v) }.also { d ->
-                inflight[v.id] = d
-                d.invokeOnCompletion { synchronized(inflight) { inflight.remove(v.id) } }
+        // Counted before the lookup can start, so it never sees nobody waiting for it
+        synchronized(waiting) { waiting[v.id] = (waiting[v.id] ?: 0) + 1 }
+        return try {
+            val job = synchronized(inflight) {
+                inflight[v.id] ?: scope.async { lookupOnce(v) }.also { d ->
+                    inflight[v.id] = d
+                    d.invokeOnCompletion { synchronized(inflight) { inflight.remove(v.id) } }
+                }
             }
+            job.await()
+        } finally {
+            synchronized(waiting) { waiting[v.id]?.let { n -> if (n <= 1) waiting.remove(v.id) else waiting[v.id] = n - 1 } }
         }
-        return job.await()
     }
 
     private suspend fun lookupOnce(v: YtVideo): String? {
@@ -109,6 +117,9 @@ object CoverArt {
         if (failed != null && System.currentTimeMillis() - failed < RETRY_MS) return null
         val (artist, track) = CoverRules.query(v.title, v.channel) ?: run { keep(v.id, NONE); return null }
         val answer = turn.withLock {
+            // Its card scrolled away while it waited: the songs on screen go first, this one is
+            // asked again when its card comes back
+            if (synchronized(waiting) { waiting[v.id] ?: 0 } == 0) return@withLock Answer.Skipped
             val wait = lastAsk + GAP_MS - System.currentTimeMillis()
             if (wait > 0) kotlinx.coroutines.delay(wait)
             lastAsk = System.currentTimeMillis()
@@ -118,6 +129,7 @@ object CoverArt {
             is Answer.Found -> keep(v.id, answer.url)
             Answer.Missing -> keep(v.id, NONE)
             Answer.Failed -> synchronized(failedAt) { failedAt[v.id] = System.currentTimeMillis() }
+            Answer.Skipped -> Unit
         }
         return (answer as? Answer.Found)?.url
     }
@@ -139,6 +151,7 @@ object CoverArt {
         data class Found(val url: String) : Answer
         data object Missing : Answer
         data object Failed : Answer
+        data object Skipped : Answer
     }
 
     private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
