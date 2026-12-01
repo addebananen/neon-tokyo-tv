@@ -123,7 +123,8 @@ fun SearchScreen(
 
     // BACK: Go to Drawer
     BackHandler(enabled = !isTopNav || isContentFocused || !focusEverSet) {
-        drawerRequester.requestFocus()
+        // A requester that isn't on screen just now must never crash the page
+        runCatching { drawerRequester.requestFocus() }
     }
 
     // The phone remote types here: a search it sent, then each letter as it is typed
@@ -148,7 +149,7 @@ fun SearchScreen(
     LaunchedEffect(keepFocused) {
         while (keepFocused) {
             delay(100)
-            searchInputFocusRequester.requestFocus()
+            runCatching { searchInputFocusRequester.requestFocus() }
         }
     }
 
@@ -194,7 +195,7 @@ fun SearchScreen(
                     },
                     onOpenSystemKeyboard = {
                         keepFocused = true
-                        searchInputFocusRequester.requestFocus()
+                        runCatching { searchInputFocusRequester.requestFocus() }
                         try { keyboardController?.show() } catch (_: Exception) { }
                     },
                     entryRequester = entryRequester,
@@ -220,7 +221,8 @@ fun SearchScreen(
                             if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight
                                 && state.discoverItems.isNotEmpty()
                             ) {
-                                discoverGridEntryRequester.requestFocus()
+                                // Filters can leave nothing to land on; then Right stays put
+                                runCatching { discoverGridEntryRequester.requestFocus() }
                                 true
                             } else false
                         }
@@ -600,7 +602,7 @@ fun SearchScreen(
                                     Box(contentAlignment = Alignment.CenterStart) {
                                         if (state.query.isEmpty()) {
                                             Text(
-                                                text = "Type to search...",
+                                                text = "Type to search…",
                                                 style = MaterialTheme.typography.headlineMedium.copy(
                                                     fontSize = 20.sp,
                                                     fontWeight = FontWeight.Normal
@@ -722,7 +724,8 @@ private fun DiscoverGrid(
     LaunchedEffect(lastFocusedId, gridState.layoutInfo.totalItemsCount) {
         if (!focusRestored && lastFocusedId != null && gridState.layoutInfo.totalItemsCount > 0) {
             kotlinx.coroutines.delay(16)
-            discoverRequester.requestFocus()
+            // The title may be filtered out by year or rating now: then just carry on
+            runCatching { discoverRequester.requestFocus() }
             onFocusRestored()
         }
     }
@@ -910,7 +913,7 @@ fun TvKeyboard(
                                 isRightEdge && it.key == Key.DirectionRight -> {
                                     if (!hasResults) return@onPreviewKeyEvent true
                                     if (contentEntryRequester != null) {
-                                        contentEntryRequester.requestFocus()
+                                        runCatching { contentEntryRequester.requestFocus() }
                                         return@onPreviewKeyEvent true
                                     }
                                     false
@@ -975,7 +978,7 @@ fun TvKeyboard(
                         if (it.key == Key.DirectionRight && it.type == KeyEventType.KeyDown) {
                             if (!hasResults) return@onPreviewKeyEvent true
                             if (contentEntryRequester != null) {
-                                contentEntryRequester.requestFocus()
+                                runCatching { contentEntryRequester.requestFocus() }
                                 return@onPreviewKeyEvent true
                             }
                             false

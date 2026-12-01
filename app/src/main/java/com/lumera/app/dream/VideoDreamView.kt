@@ -8,12 +8,16 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.LoadControl
 import com.lumera.app.dream.drive.CityDriveView
 import java.io.File
 
@@ -53,10 +57,14 @@ class VideoDreamView(context: Context, private val video: File) : FrameLayout(co
         }
     }
 
+    @OptIn(UnstableApi::class)
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (player != null) return
-        player = ExoPlayer.Builder(context).build().apply {
+        player = ExoPlayer.Builder(context)
+            .setLoadControl(backdropLoadControl())
+            .setDetachSurfaceTimeoutMs(BACKDROP_DETACH_MS)
+            .build().apply {
             // Only the picture: no sound is decoded, and the TV's audio is left alone
             trackSelectionParameters = trackSelectionParameters.buildUpon()
                 .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
@@ -126,3 +134,23 @@ internal fun videoFrame(w: Int, h: Int, videoAspect: Float): Pair<Int, Int> {
     val wider = videoAspect > screenAspect
     return if (wider == fill) Math.round(h * videoAspect) to h else w to Math.round(w / videoAspect)
 }
+
+/**
+ * How much of a backdrop or screensaver film is read ahead: a few seconds. It is a file on the TV,
+ * so more never helps, and the player's own default (50 s, up to ~130 MB) held tens of megabytes
+ * of a phone film in memory on a TV with little to spare, behind every app.
+ */
+@OptIn(UnstableApi::class)
+internal fun backdropLoadControl(): LoadControl =
+    DefaultLoadControl.Builder()
+        .setBufferDurationsMs(3_000, 8_000, 250, 500)
+        .setTargetBufferBytes(16 * 1024 * 1024)
+        .setPrioritizeTimeOverSizeThresholds(false)
+        .build()
+
+/**
+ * How long the app may wait for the TV's decoder to let go of a film's surface as it goes. The
+ * player's own 2 s held the whole app still when the decoder was stuck; a decoder that misses
+ * this ends the film with an error, and it is loaded again on return.
+ */
+internal const val BACKDROP_DETACH_MS = 750L

@@ -3221,7 +3221,12 @@ internal fun StyleCover(plane: Plane, media: PlaneMedia?, style: HomeStyle, pict
     val showCover = drawn || cover > 0f
     Box(Modifier.fillMaxSize()) {
         when {
-            picture != null && isVideo(picture) -> VideoShade()
+            // A frame of the film stands in until the video chip shows it, so a return from an
+            // app never opens on black; and stays for good on a TV that can't play it
+            picture != null && isVideo(picture) -> {
+                if (showCover) VideoPoster(picture, coverAlpha)
+                VideoShade()
+            }
             picture != null -> PictureBackdrop(picture, showCover, coverAlpha, drift = drawn)
             // A film carries its own motion, so the painting's little lights stay off
             style.video != null -> if (showCover && style.backdrop != null) PaintingBackdrop(style.backdrop, coverAlpha)
@@ -3365,6 +3370,52 @@ internal fun PictureBackdrop(path: String, shown: Boolean, alpha: () -> Float, d
                 )
             }
         )
+    }
+}
+
+/** A frame of a profile's own film, drawn over the video chip at [alpha] until the chip shows the film. */
+@Composable
+private fun VideoPoster(path: String, alpha: () -> Float) {
+    var image by remember(path) { mutableStateOf(OwnVideoPoster.cached(path)) }
+    LaunchedEffect(path) {
+        if (image == null) image = withContext(Dispatchers.IO) { OwnVideoPoster.load(path) }
+    }
+    image?.let {
+        Image(
+            it,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                this.alpha = alpha()
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            }
+        )
+    }
+}
+
+/** The frame last taken from a profile's own film: one, taken once, since it shows on every return. */
+private object OwnVideoPoster {
+    private var key: String? = null
+    private var image: ImageBitmap? = null
+
+    private fun keyOf(path: String): String {
+        val file = java.io.File(path)
+        return "$path|${file.lastModified()}|${file.length()}"
+    }
+
+    @Synchronized
+    fun cached(path: String): ImageBitmap? = image?.takeIf { key == keyOf(path) }
+
+    fun load(path: String): ImageBitmap? {
+        cached(path)?.let { return it }
+        val k = keyOf(path)
+        val frame = com.lumera.app.dream.DreamVideo.frameOf(java.io.File(path), 1920) ?: return null
+        val decoded = frame.asImageBitmap().also { it.prepareToDraw() }
+        synchronized(this) {
+            key = k
+            image = decoded
+        }
+        return decoded
     }
 }
 

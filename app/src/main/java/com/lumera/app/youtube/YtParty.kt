@@ -2,6 +2,7 @@ package com.lumera.app.youtube
 
 import android.content.Context
 import android.util.Log
+import androidx.media3.common.Player
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -51,6 +52,8 @@ object YtParty {
     private const val PAGE = "https://addebananen.github.io/neon-tokyo-tv/party/"
     private val BROKERS = listOf("ssl://broker.emqx.io:8883", "ssl://broker.hivemq.com:8883")
     private const val ROOM_HOURS = 12L
+    /** A party with nobody around and nothing playing for this long closes by itself. */
+    private const val IDLE_END_MS = 3 * 60 * 60_000L
     private const val ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
     data class Info(
@@ -80,6 +83,29 @@ object YtParty {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?) = size > 400
     }
     private val lists = HashMap<String, YtVideo>()
+    private var lastSkipAt = 0L
+    private var lastActivityAt = 0L
+    private var watched: Player? = null
+
+    /** Play, pause and jumps on the TV reach the phones at once, not with the next 15-second update. */
+    private val playerWatch = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) lastActivityAt = System.currentTimeMillis()
+            publishState(force = true)
+        }
+        override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) publishState(force = true)
+        }
+    }
+
+    /** Follows the player the YouTube mode has now (it is made again after being let go). */
+    private fun watchPlayer() {
+        val p = YtPlayback.playerOrNull
+        if (p === watched) return
+        watched?.removeListener(playerWatch)
+        p?.addListener(playerWatch)
+        watched = p
+    }
 
     private val http by lazy {
         OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).followRedirects(true).build()
@@ -95,17 +121,29 @@ object YtParty {
         base = "neontokyo/party/" + c.topic
         val info = Info(code, "$PAGE#$code", emptyList(), online = false)
         _info.value = info
+        lastActivityAt = System.currentTimeMillis()
         val s = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope = s
-        clients = BROKERS.mapIndexed { i, uri -> connect(uri, "neontv-" + code.lowercase() + "-" + i + "-" + System.currentTimeMillis() % 100000) }
-        s.launch { YtPlayback.state.collectLatest { delay(300); publishState() } }
-        s.launch { while (isActive) { delay(15_000); pruneGuests(); publishState() } }
+        // A random client id: public brokers can list who is connected, and the room code must not show there
+        clients = BROKERS.map { uri -> connect(uri, "nt-" + randomHex(8)) }
+        s.launch { YtPlayback.state.collectLatest { delay(300); watchPlayer(); publishState() } }
+        s.launch {
+            while (isActive) {
+                delay(15_000)
+                watchPlayer()
+                pruneGuests()
+                publishState()
+                keepRoom(ctx)
+            }
+        }
         s.launch { publishLibrary() }
         Log.i("NeonYouTube", "party room ${info.pretty}")
         return info
     }
 
     fun stop() {
+        watched?.removeListener(playerWatch)
+        watched = null
         val c = clients
         clients = emptyList()
         // Clears the room on the brokers so phones see it has ended
@@ -140,12 +178,34 @@ object YtParty {
         return code
     }
 
+    /**
+     * While the party runs the room code stays valid (guests who saved it can come back for 12 hours
+     * after it last ran), and a party nobody uses any more closes by itself after three quiet hours.
+     */
+    private fun keepRoom(ctx: Context) {
+        val now = System.currentTimeMillis()
+        if (YtPlayback.playerOrNull?.isPlaying == true || activeGuests().isNotEmpty()) lastActivityAt = now
+        if (now - lastActivityAt > IDLE_END_MS) {
+            Log.i("NeonYouTube", "party closed after three quiet hours")
+            stop()
+            return
+        }
+        ctx.getSharedPreferences("neon_party", Context.MODE_PRIVATE).edit().putLong("made", now).apply()
+    }
+
+    private fun randomHex(bytes: Int): String {
+        val b = ByteArray(bytes).also { SecureRandom().nextBytes(it) }
+        return b.joinToString("") { "%02x".format(it) }
+    }
+
     // ---- Broker connections ----
 
     private fun connect(uri: String, id: String): MqttAsyncClient {
         val client = MqttAsyncClient(uri, id, MemoryPersistence())
         val opts = MqttConnectOptions().apply {
             isAutomaticReconnect = true
+            // Back within 15 s after a dropped network, not Paho's default of up to two minutes
+            maxReconnectDelay = 15_000
             isCleanSession = true
             keepAliveInterval = 30
             connectionTimeout = 15
@@ -198,7 +258,8 @@ object YtParty {
     }
 
     private fun send(topic: String, json: JSONObject, retained: Boolean = false) {
-        val bytes = encrypt(json)
+        // A message id: the same message comes from both brokers, and the phones keep only the first
+        val bytes = encrypt(JSONObject(json.toString()).put("m", randomHex(6)))
         clients.forEach { runCatching { publishRaw(it, "$base/$topic", bytes, retained) } }
     }
 
@@ -215,7 +276,7 @@ object YtParty {
 
     private var lastState = ""
 
-    private fun publishState() {
+    private fun publishState(force: Boolean = false) {
         if (_info.value == null || clients.none { it.isConnected }) return
         val s = YtPlayback.state.value
         val p = YtPlayback.playerOrNull
@@ -234,7 +295,7 @@ object YtParty {
         val text = o.toString()
         // The position moves every time; skip sending when nothing but that changed recently
         val key = text.replace(Regex("\"(p|at)\":\\d+"), "")
-        if (key == lastState && System.currentTimeMillis() - lastStateAt < 14_000) return
+        if (!force && key == lastState && System.currentTimeMillis() - lastStateAt < 14_000) return
         lastState = key
         lastStateAt = System.currentTimeMillis()
         send("state", o, retained = true)
@@ -244,18 +305,32 @@ object YtParty {
     /** The host's liked songs and playlists, for the phones' "Från TV:n" tab. */
     private suspend fun publishLibrary() {
         if (YtEngine.account.value == null) return
-        val liked = withTimeoutOrNull(15_000) { YtEngine.music().firstOrNull()?.firstOrNull() }
         val playlists = runCatching { withTimeoutOrNull(15_000) { YtEngine.playlists() } }.getOrNull()
+        // The liked songs are a playlist of the account's own (YouTube Music's "Liked music", else
+        // "Liked videos"); the music feed's first row is only a fallback, it is not always them
+        val likedCard = likedPlaylist(playlists)
+        val liked = likedCard?.let { c -> runCatching { withTimeoutOrNull(15_000) { YtEngine.open(c) } }.getOrNull() }
+            ?: withTimeoutOrNull(15_000) { YtEngine.music().firstOrNull()?.firstOrNull() }
         val o = JSONObject().put("v", 1)
         o.put("liked", JSONArray().apply { liked?.items?.filter { it.playable }?.take(80)?.forEach { put(song(it)) } })
         o.put("lists", JSONArray().apply {
-            playlists?.items?.take(30)?.forEach { pl ->
+            playlists?.items?.filterNot { it === likedCard }?.take(30)?.forEach { pl ->
                 val id = pl.playlistId ?: pl.id
                 lists[id] = pl
                 put(JSONObject().put("id", id).put("t", pl.title).put("th", pl.thumb ?: "").put("s", pl.subtitle))
             }
         })
         send("lib", o, retained = true)
+    }
+
+    private val LIKED = Regex("liked music|gillad musik|gillade låtar|liked songs|liked videos|gillade videor|videor jag gillar", RegexOption.IGNORE_CASE)
+
+    private fun likedPlaylist(playlists: YtRow?): YtVideo? {
+        val list = playlists?.items.orEmpty()
+        return list.firstOrNull { it.playlistId == "LM" || it.id == "LM" }
+            ?: list.firstOrNull { (it.title.contains("music", true) || it.title.contains("musik", true)) && LIKED.containsMatchIn(it.title) }
+            ?: list.firstOrNull { LIKED.containsMatchIn(it.title) }
+            ?: list.firstOrNull { it.playlistId == "LL" || it.id == "LL" }
     }
 
     // ---- What the phones ask for ----
@@ -270,6 +345,7 @@ object YtParty {
         val isNew = guest.seen == 0L
         guest.name = name
         guest.seen = System.currentTimeMillis()
+        lastActivityAt = guest.seen
         if (isNew) { event("$name är med"); publishState() }
         val ctx = app ?: return
         when (m.optString("op")) {
@@ -286,12 +362,14 @@ object YtParty {
                 add(ctx, g, v, m.optBoolean("next"), name)
             }
             "link" -> {
-                if (!allow(guest)) return
+                if (!allow(guest)) { reply(g, JSONObject().put("op", "note").put("text", "Lugn, lugn! Vänta en stund innan du lägger till fler.")); return }
                 val url = m.optString("url").trim().take(500)
                 reply(g, JSONObject().put("op", "note").put("text", "Letar upp låten…").put("busy", true))
-                val v = withContext(Dispatchers.IO) { resolveLink(url) }
-                if (v == null) reply(g, JSONObject().put("op", "note").put("text", "Hittade ingen låt i länken"))
-                else add(ctx, g, v, m.optBoolean("next"), name)
+                when (val found = withContext(Dispatchers.IO) { runCatching { resolveLink(url) }.getOrElse { LinkResult.Missing } }) {
+                    is LinkResult.Song -> add(ctx, g, found.video, m.optBoolean("next"), name)
+                    LinkResult.NotASong -> reply(g, JSONObject().put("op", "note").put("text", "Det är ett album eller en spellista. Dela en enskild låt."))
+                    LinkResult.Missing -> reply(g, JSONObject().put("op", "note").put("text", "Hittade ingen låt i länken"))
+                }
             }
             "search" -> {
                 val q = m.optString("q").trim().take(120)
@@ -310,6 +388,10 @@ object YtParty {
             }
             "skip" -> {
                 if (YtPlayback.state.value.video == null) return
+                // One skip per eight seconds for the whole party: two guests pressing at once skip one song, not two
+                val now = System.currentTimeMillis()
+                if (now - lastSkipAt < 8_000) { reply(g, JSONObject().put("op", "note").put("text", "Någon hoppade precis över")); return }
+                lastSkipAt = now
                 event("$name hoppade över")
                 YtPlayback.next(ctx)
             }
@@ -357,20 +439,39 @@ object YtParty {
 
     // ---- Links from other apps ----
 
+    private sealed interface LinkResult {
+        data class Song(val video: YtVideo) : LinkResult
+        data object NotASong : LinkResult
+        data object Missing : LinkResult
+    }
+
     /** A YouTube, YouTube Music or Spotify link to a song on YouTube. Runs off the main thread. */
-    private suspend fun resolveLink(url: String): YtVideo? {
-        Regex("(?:v=|youtu\\.be/|shorts/|embed/)([A-Za-z0-9_-]{11})").find(url)?.groupValues?.get(1)?.let { id ->
+    private suspend fun resolveLink(input: String): LinkResult {
+        Regex("(?:v=|youtu\\.be/|shorts/|embed/|live/)([A-Za-z0-9_-]{11})").find(input)?.groupValues?.get(1)?.let { id ->
             val meta = runCatching { getJson("https://www.youtube.com/oembed?format=json&url=" + enc("https://www.youtube.com/watch?v=$id")) }.getOrNull()
-            return YtVideo.bare(id, meta?.optString("title").orEmpty()).copy(channel = meta?.optString("author_name").orEmpty(), kind = YtVideo.Kind.Music)
+            return LinkResult.Song(YtVideo.bare(id, meta?.optString("title").orEmpty()).copy(channel = meta?.optString("author_name").orEmpty(), kind = YtVideo.Kind.Music))
         }
-        if (!url.contains("spotify")) return null
-        val (song, artist) = spotifySong(url) ?: return null
+        if (!input.contains("spotify")) return LinkResult.Missing
+        // Short share links (spotify.link, spoti.fi) lead to the track page; its address names the track
+        val url = if (Regex("open\\.spotify\\.com/").containsMatchIn(input)) input else expandShortLink(input) ?: input
+        if (Regex("open\\.spotify\\.com/(?:intl-[a-z]+/)?(album|playlist|artist|show|episode)/").containsMatchIn(url)) return LinkResult.NotASong
+        val (song, artist) = spotifySong(url) ?: return LinkResult.Missing
         Log.i(TAG, "spotify -> $artist - $song")
         val rows = withTimeoutOrNull(12_000) { YtEngine.search("$artist $song").firstOrNull() }.orEmpty()
         val hits = rows.flatMap { it.items }.filter { it.playable && !it.isLive && !it.isShorts }
-        val best = hits.firstOrNull { it.kind == YtVideo.Kind.Music } ?: hits.firstOrNull() ?: return null
-        return best.copy(kind = YtVideo.Kind.Music)
+        val best = hits.firstOrNull { it.kind == YtVideo.Kind.Music } ?: hits.firstOrNull() ?: return LinkResult.Missing
+        return LinkResult.Song(best.copy(kind = YtVideo.Kind.Music))
     }
+
+    /** Where a short Spotify share link leads: the final address, or the track address written in its page. */
+    private fun expandShortLink(url: String): String? = runCatching {
+        http.newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (compatible; facebookexternalhit/1.1)").build()).execute().use { r ->
+            val final = r.request.url.toString()
+            if (final.contains("open.spotify.com/")) return@use final
+            val body = r.body?.string().orEmpty()
+            Regex("https://open\\.spotify\\.com/(?:intl-[a-z]+/)?(track|album|playlist|artist|show|episode)/[A-Za-z0-9]+").find(body)?.value
+        }
+    }.getOrNull()
 
     /** Song and artist from a Spotify track page, the way link previews read it. */
     private fun spotifySong(url: String): Pair<String, String>? {
@@ -401,7 +502,7 @@ object YtParty {
  * key = SHA-256("neon-party|" + code), message = 12-byte IV + ciphertext with its 16-byte tag.
  * The topic is the first 24 hex digits of SHA-256("neon-topic|" + code).
  */
-private class PartyCrypto(code: String) {
+internal class PartyCrypto(code: String) {
     private val key = SecretKeySpec(sha256("neon-party|$code"), "AES")
     val topic: String = sha256("neon-topic|$code").joinToString("") { "%02x".format(it) }.take(24)
     private val rnd = SecureRandom()

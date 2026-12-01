@@ -264,9 +264,10 @@ fun GridViewScreen(
     // Focus restoration - just request focus, no scrolling needed since grid starts at correct position
     LaunchedEffect(lastFocusedIndex, gridState.layoutInfo.totalItemsCount) {
         if (!focusRestored && gridState.layoutInfo.totalItemsCount > 0) {
-            // Small delay to ensure item is composed
+            // Small delay to ensure item is composed; the card may be gone (hidden as watched),
+            // which must not crash the page
             kotlinx.coroutines.delay(16)
-            entryRequester.requestFocus()
+            runCatching { entryRequester.requestFocus() }
             focusRestored = true
         }
     }
@@ -311,11 +312,8 @@ fun GridViewScreen(
                     key = { index, _ -> shownKeys.getOrElse(index) { "i$index" } }
                 ) { index, item ->
                     
-                    val shouldRequestFocus = if (lastFocusedIndex != null) {
-                        index == lastFocusedIndex
-                    } else {
-                        index == 0
-                    }
+                    // The card to land on: the last one, kept inside what a filter now shows
+                    val shouldRequestFocus = index == (lastFocusedIndex ?: 0).coerceIn(0, items.lastIndex.coerceAtLeast(0))
                     val itemRequester = remember(index) { FocusRequester() }
                     val effectiveRequester = if (shouldRequestFocus) entryRequester else itemRequester
                     DisposableEffect(index, effectiveRequester) {
@@ -426,11 +424,16 @@ fun GridViewScreen(
                 modifier = Modifier.align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                NeonText("NOTHING MATCHES", style = NeonType.eyebrow(13.sp).themed())
-                Spacer(Modifier.height(8.dp))
+                androidx.tv.material3.Text(
+                    text = "Nothing matches",
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(6.dp))
                 androidx.tv.material3.Text(
                     text = "Loosen a filter above to see more.",
-                    color = Color.White.copy(alpha = 0.7f),
+                    color = Color.White.copy(alpha = 0.6f),
                     fontSize = 16.sp
                 )
             }

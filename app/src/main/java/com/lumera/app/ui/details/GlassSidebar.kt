@@ -82,9 +82,15 @@ fun GlassSidebarScaffold(
     exit: ExitTransition = slideOutHorizontally { it },
     content: @Composable ColumnScope.() -> Unit
 ) {
-    if (visible) {
+    // The veil over the film fades with the panel instead of switching on and off
+    androidx.compose.animation.AnimatedVisibility(
+        visible = visible,
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)),
+        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)),
+        modifier = modifier.fillMaxSize()
+    ) {
         Box(
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = overlayAlpha))
                 .clickable(onClick = onDismiss)
@@ -128,6 +134,8 @@ fun GlassSidebarScaffold(
 fun GlassSidebar(
     state: SidebarState,
     currentEpisodeId: String? = null,
+    /** Where the list opens when nothing is playing: the episode you are up to */
+    startEpisodeId: String? = null,
     episodeProgressMap: Map<String, DetailsViewModel.EpisodeProgress> = emptyMap(),
     episodeEnrichmentMap: Map<String, TmdbEpisodeEnrichment> = emptyMap(),
     onToggleWatched: (MetaVideo) -> Unit = {},
@@ -161,10 +169,17 @@ fun GlassSidebar(
                     }
                 }
             } else if (previousState is SidebarState.Closed) {
-                // Fresh open from details screen — reset to first episode
-                savedSeason = null
-                savedIndex = 0
-                runCatching { episodesListState.scrollToItem(0) }
+                // Fresh open from the details page: at the episode you are up to (the one Resume
+                // or Play would start), else at the very first one
+                val start = startEpisodeId?.let { wanted ->
+                    state.videos.filter { it.season > 0 }.groupBy { it.season }.firstNotNullOfOrNull { (season, eps) ->
+                        eps.indexOfFirst { ep -> ep.id == wanted || wanted.endsWith(":${ep.season}:${ep.episode}") }
+                            .takeIf { it >= 0 }?.let { season to it }
+                    }
+                }
+                savedSeason = start?.first
+                savedIndex = start?.second ?: 0
+                if (start == null) runCatching { episodesListState.scrollToItem(0) }
             }
             // Sources→Episodes: keep savedSeason/savedIndex from the episode click
         }
@@ -262,7 +277,7 @@ fun EpisodesContent(
     }
 
     Column {
-        Text("More Episodes", style = MaterialTheme.typography.headlineSmall, color = Color.White, modifier = Modifier.padding(bottom = 16.dp))
+        Text("Episodes", style = MaterialTheme.typography.headlineSmall, color = Color.White, modifier = Modifier.padding(bottom = 16.dp))
 
         if (seasons.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 8.dp)) {
@@ -293,7 +308,7 @@ fun EpisodesContent(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.dpadNavigation(onDismiss, trapLeft = false, repeatGate = repeatGate)
         ) {
-            if (episodes.isEmpty()) item { Text("No episodes found.", color = Color.Gray) }
+            if (episodes.isEmpty()) item { Text("No episodes yet", color = Color.White.copy(alpha = 0.6f)) }
             else {
                 itemsIndexed(episodes, key = { _, ep -> "${ep.season}:${ep.episode}:${ep.id}" }) { index, ep ->
                     // Focus Logic: Attach requester to saved index; Attach 'Up' navigation to first index
@@ -328,6 +343,8 @@ fun EpisodesContent(
 
 // --- CONTENT: SOURCES ---
 
+private const val ALL_ADDONS = "All addons"
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun SourcesContent(
@@ -340,14 +357,14 @@ fun SourcesContent(
     onBack: () -> Unit
 ) {
     val actualStreams = streams ?: emptyList()
-    var filter by remember { mutableStateOf("All Addons") }
+    var filter by remember { mutableStateOf(ALL_ADDONS) }
 
     val addonNames = remember(actualStreams) {
-        listOf("All Addons") + actualStreams.mapNotNull { it.name?.substringAfter("[")?.substringBefore("]") }.distinct()
+        listOf(ALL_ADDONS) + actualStreams.mapNotNull { it.name?.substringAfter("[")?.substringBefore("]") }.distinct()
     }
 
     val filtered = remember(actualStreams, filter) {
-        actualStreams.filter { filter == "All Addons" || (it.name?.contains(filter) == true) }
+        actualStreams.filter { filter == ALL_ADDONS || (it.name?.contains(filter) == true) }
     }
 
     val bestStream = remember(actualStreams) {
@@ -397,8 +414,8 @@ fun SourcesContent(
             }
         }
     ) {
-        Text("Select Source", style = MaterialTheme.typography.titleLarge, color = Color.White)
-        Text(title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        Text("Choose a source", style = MaterialTheme.typography.titleLarge, color = Color.White)
+        Text(title, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Spacer(Modifier.height(16.dp))
 
         if (streams == null) {
@@ -410,9 +427,14 @@ fun SourcesContent(
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    CircularProgressIndicator(
+                        color = Color.White.copy(alpha = 0.92f),
+                        strokeWidth = 3.dp,
+                        strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
+                        modifier = Modifier.size(36.dp)
+                    )
                     Spacer(Modifier.height(16.dp))
-                    Text("Loading streams...", color = Color.LightGray)
+                    Text("Finding sources…", color = Color.White.copy(alpha = 0.6f))
                 }
             }
         } else {
@@ -435,7 +457,7 @@ fun SourcesContent(
                         Modifier.fillMaxWidth().padding(top = 32.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("No streams found.", color = Color.Gray, style = MaterialTheme.typography.bodyLarge)
+                        Text("No sources found", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodyLarge)
                         if (hiddenByFilters > 0) {
                             Spacer(Modifier.height(8.dp))
                             Text(

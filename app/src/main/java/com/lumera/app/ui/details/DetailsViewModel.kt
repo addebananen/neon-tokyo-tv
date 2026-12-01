@@ -96,6 +96,8 @@ class DetailsViewModel @Inject constructor(
         val isLoadingStreams: Boolean = false,
         val resumePlaybackId: String? = null,
         val isMovieWatched: Boolean = false,
+        /** A film started and not finished: how much of it is left, for "Ends at" on the page */
+        val movieLeftMs: Long? = null,
         val autoPlayStream: Stream? = null,
         val addonSubtitles: List<AddonSubtitle> = emptyList(),
         val availableStreams: List<Stream> = emptyList(),
@@ -202,9 +204,8 @@ class DetailsViewModel @Inject constructor(
                     val movieHistory = dao.getHistoryItem(streamFetchId)
                     if (movieHistory?.watched == true) null else movieHistory?.id
                 }
-                val isMovieWatched = if (details.type != "series") {
-                    dao.getHistoryItem(streamFetchId)?.watched == true
-                } else false
+                val movieRecord = if (details.type != "series") dao.getHistoryItem(streamFetchId) else null
+                val isMovieWatched = movieRecord?.watched == true
                 // Build per-episode progress map for the episodes sidebar
                 val episodeProgressMap = if (details.type == "series") {
                     buildEpisodeProgressMap(streamFetchId)
@@ -217,6 +218,7 @@ class DetailsViewModel @Inject constructor(
                     isLoading = false,
                     resumePlaybackId = resumePlaybackId,
                     isMovieWatched = isMovieWatched,
+                    movieLeftMs = movieLeft(movieRecord),
                     episodeProgressMap = episodeProgressMap,
                     autoPlayStream = null,
                     addonSubtitles = emptyList(),
@@ -269,6 +271,13 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
+    /** What is left of a film started and not finished; null when unknown (or only a Trakt share) */
+    private fun movieLeft(record: com.lumera.app.data.model.WatchHistoryEntity?): Long? {
+        if (record == null || record.watched || record.isShare) return null
+        if (record.duration <= 0L || record.position <= 60_000L) return null
+        return (record.duration - record.position).takeIf { it > 60_000L }
+    }
+
     private fun refreshResumeStateIfNeeded(meta: MetaItem?) {
         if (meta == null) {
             if (_state.value.resumePlaybackId != null) {
@@ -278,34 +287,37 @@ class DetailsViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
+            // The history is kept under the id the page loaded streams with (the IMDb id), which
+            // for some catalogs isn't the meta's own id: look under the same one as the first load
+            val historyId = _state.value.resolvedId?.takeIf { _state.value.meta?.id == meta.id } ?: meta.id
             val resumePlaybackId = if (meta.type == "series") {
-                val latest = dao.getLatestSeriesEpisodeHistory("${meta.id}:%")
+                val latest = dao.getLatestSeriesEpisodeHistory("${historyId}:%")
                 if (latest != null && !latest.watched) {
                     latest.id
                 } else {
-                    val nextUp = dao.getSeriesNextUp(meta.id)
+                    val nextUp = dao.getSeriesNextUp(historyId)
                     val today = java.time.LocalDate.now().toString()
                     val hasAired = nextUp != null && !nextUp.isComplete &&
                         (nextUp.nextReleased == null || nextUp.nextReleased <= today)
                     if (hasAired) {
-                        "${meta.id}:${nextUp!!.nextSeason}:${nextUp.nextEpisode}"
+                        "${historyId}:${nextUp!!.nextSeason}:${nextUp.nextEpisode}"
                     } else null
                 }
             } else {
-                val movieHistory = dao.getHistoryItem(meta.id)
+                val movieHistory = dao.getHistoryItem(historyId)
                 if (movieHistory?.watched == true) null else movieHistory?.id
             }
-            val isMovieWatched = if (meta.type != "series") {
-                dao.getHistoryItem(meta.id)?.watched == true
-            } else false
+            val movieRecord = if (meta.type != "series") dao.getHistoryItem(historyId) else null
+            val isMovieWatched = movieRecord?.watched == true
             if (_state.value.meta?.id == meta.id && _state.value.meta?.type == meta.type) {
                 val episodeProgressMap = if (meta.type == "series") {
-                    buildEpisodeProgressMap(meta.id)
+                    buildEpisodeProgressMap(historyId)
                 } else emptyMap()
                 val previousResume = _state.value.resumePlaybackId
                 _state.value = _state.value.copy(
                     resumePlaybackId = resumePlaybackId,
                     isMovieWatched = isMovieWatched,
+                    movieLeftMs = movieLeft(movieRecord),
                     autoPlayStream = null,
                     episodeProgressMap = episodeProgressMap
                 )
@@ -318,7 +330,7 @@ class DetailsViewModel @Inject constructor(
                 }
                 // Update next-up after returning from player
                 if (meta.type == "series") {
-                    computeAndStoreNextUp(meta.id, meta.name, meta.poster, meta.videos)
+                    computeAndStoreNextUp(historyId, meta.name, meta.poster, meta.videos)
                 }
             }
         }
