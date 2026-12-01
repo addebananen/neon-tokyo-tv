@@ -27,7 +27,8 @@ object CoverRules {
         val (artist, track) = if (dash != null) {
             clean.substring(0, dash.range.first) to clean.substring(dash.range.last + 1)
         } else {
-            CHANNEL_NOISE.replace(channel, "").trim() to clean
+            // The channel can come as a whole line ("Shakira • @Shakira • Shakira"): its first part is the artist
+            CHANNEL_NOISE.replace(channel.substringBefore('•').substringBefore('·').trim(), "").trim() to clean
         }
         val a = FEAT.replace(artist, "").replace(Regex("""(\s*[,&]|\s+x)\s+.*$"""), "").trim()
         val t = FEAT.replace(track, "").trim().trim('"', '\'')

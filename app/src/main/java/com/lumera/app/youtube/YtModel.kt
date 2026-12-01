@@ -101,10 +101,9 @@ object HomeRows {
     fun cardLine(channel: String, subtitle: String): String {
         val seen = HashSet<String>()
         fun norm(x: String) = x.lowercase().filter { it.isLetterOrDigit() }
-        val parts = buildList {
-            if (channel.isNotBlank()) add(channel.trim())
-            subtitle.split(Regex("""\s*[•·]\s*""")).map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("@") }.forEach { add(it) }
-        }
+        // Either one can hold the whole line already ("Shakira • @Shakira • Shakira" as the channel)
+        fun pieces(x: String) = x.split(Regex("""\s*[•·|]\s*""")).map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("@") }
+        val parts = pieces(channel) + pieces(subtitle)
         return parts.filter { it.isNotEmpty() && seen.add(norm(it).ifEmpty { it }) }.joinToString(" • ")
     }
 

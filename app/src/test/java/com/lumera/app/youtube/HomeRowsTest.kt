@@ -41,6 +41,8 @@ class HomeRowsTest {
         assertEquals("Taylor Swift • 2M views", HomeRows.cardLine("Taylor Swift", "Taylor Swift • @TaylorSwift • Taylor Swift • 2M views"))
         assertEquals("SVT • 203K views • 9 months ago", HomeRows.cardLine("SVT", "203K views • 9 months ago"))
         assertEquals("Riks", HomeRows.cardLine("", "Riks"))
+        assertEquals("Shakira", HomeRows.cardLine("Shakira • @Shakira • Shakira", ""))
+        assertEquals("Shakira" to "Dai Dai", CoverRules.query("Dai Dai", "Shakira • @Shakira • Shakira"))
     }
 
     @Test

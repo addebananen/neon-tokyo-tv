@@ -128,9 +128,9 @@ internal fun ControlPanel(model: CcModel, shown: Boolean) {
                 drawRect(
                     Brush.horizontalGradient(
                         0f to Color.Transparent,
-                        0.42f to Color.Transparent,
-                        0.64f to Color.Black.copy(alpha = 0.42f),
-                        1f to Color.Black.copy(alpha = 0.62f)
+                        0.40f to Color.Transparent,
+                        0.62f to Color.Black.copy(alpha = 0.58f),
+                        1f to Color.Black.copy(alpha = 0.78f)
                     )
                 )
             }
