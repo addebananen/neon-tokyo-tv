@@ -206,8 +206,12 @@ private fun appName(context: Context, pkg: String?): String? = when (pkg) {
     in HomeCatalog.Spotify.packages -> "Spotify"
     in HomeCatalog.YtMusic.packages -> "YT Music"
     in HomeCatalog.YouTube.packages -> "YouTube"
-    else -> runCatching { context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrNull()
+    // asked of the package manager once per app: the music card recomposes as the track moves
+    else -> appNames[pkg] ?: runCatching { context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString() }
+        .getOrNull()?.also { appNames[pkg] = it }
 }
+
+private val appNames = java.util.concurrent.ConcurrentHashMap<String, String>()
 
 private fun clock(context: Context, time: Long): String =
     java.text.SimpleDateFormat(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a", java.util.Locale.getDefault()).format(time)

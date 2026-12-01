@@ -1248,7 +1248,8 @@ fun BasePlayerScaffold(
 
         // Animate bottom padding so buttons move above controls when visible
         val controlsVisible = showControls && !panelOpen && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && !showAudioDelayBar && uiState.errorMessage.isNullOrBlank()
-        val buttonBottomPadding by animateDpAsState(
+        // read in placement only, so the whole player does not recompose for the 200 ms it moves
+        val buttonBottomPadding = animateDpAsState(
             targetValue = if (controlsVisible) 120.dp else 32.dp,
             animationSpec = tween(200),
             label = "buttonBottomPadding"
@@ -1261,7 +1262,7 @@ fun BasePlayerScaffold(
             exit = fadeOut(animationSpec = tween(200)),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(bottom = buttonBottomPadding)
+                .offset { androidx.compose.ui.unit.IntOffset(0, -buttonBottomPadding.value.roundToPx()) }
         ) {
             SkipIntroButton(
                 onSkip = {
@@ -1282,7 +1283,7 @@ fun BasePlayerScaffold(
             exit = fadeOut(animationSpec = tween(200)),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(bottom = buttonBottomPadding)
+                .offset { androidx.compose.ui.unit.IntOffset(0, -buttonBottomPadding.value.roundToPx()) }
         ) {
             SkipIntroButton(
                 label = "Skip recap",
@@ -1302,7 +1303,7 @@ fun BasePlayerScaffold(
             exit = fadeOut(animationSpec = tween(200)),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(bottom = buttonBottomPadding)
+                .offset { androidx.compose.ui.unit.IntOffset(0, -buttonBottomPadding.value.roundToPx()) }
         ) {
             nextEpisodeInfo?.let { info ->
                 NextUpCard(
@@ -1330,7 +1331,7 @@ fun BasePlayerScaffold(
             exit = fadeOut(animationSpec = tween(200)),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(bottom = buttonBottomPadding)
+                .offset { androidx.compose.ui.unit.IntOffset(0, -buttonBottomPadding.value.roundToPx()) }
         ) {
             PlayNextEpisodeButton(
                 onPlayNext = { onAutoplayNextEpisode?.invoke(currentSourceUrl) },
