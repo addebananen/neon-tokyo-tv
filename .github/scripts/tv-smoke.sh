@@ -1425,9 +1425,18 @@ corner_xml="$OUT/$(printf "%02d" "$step")-bluetooth-corner.xml"
 grep -q 'text="JBL"' "$corner_xml" 2>/dev/null || fail "the Bluetooth corner did not list the devices"
 label=$(focused_text < "$corner_xml" 2>/dev/null)
 case "$label" in *AirPods*) ;; *) fail "the Bluetooth corner does not have the focus on its first device ($label has it)" ;; esac
+# All devices, under the rows, opens the Bluetooth panel; in the preview it lists the same made-up
+# devices, the first connected and the second on nearby
+key DPAD_DOWN DPAD_DOWN
+sleep 1
+key DPAD_CENTER
+sleep 2
+shot bluetooth-panel
+panel_xml="$OUT/$(printf "%02d" "$step")-bluetooth-panel.xml"
+grep -q "Make mine" "$panel_xml" 2>/dev/null || fail "All devices in the Bluetooth corner did not open the panel with the devices"
 key BACK
 sleep 2
-if screen_has "All devices"; then fail "Back did not put the Bluetooth corner away"; fi
+if screen_has "All devices"; then fail "the Bluetooth corner came back after its panel closed"; fi
 # The app switcher with a few made-up apps: cards glide left and right, and Down goes on to the
 # Bluetooth corner
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es switcher "com.netflix.ninja,com.google.android.youtube.tv,com.spotify.tv.android,com.neontokyo.tv" >/dev/null 2>&1
