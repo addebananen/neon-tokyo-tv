@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lumera.app.R
+import kotlinx.coroutines.launch
 import com.lumera.app.launcher.Glyph
 import com.lumera.app.launcher.GlassInk
 import com.lumera.app.launcher.HomeGlass
@@ -120,16 +121,16 @@ private fun Modifier.ccPane(shape: Shape, lit: () -> Float): Modifier =
 internal fun ControlPanel(model: CcModel, shown: Boolean) {
     val enter = entrance(shown)
     Box(Modifier.fillMaxSize()) {
-        // Dim towards the top right, so white text reads over a bright film
+        // Dim down the whole right side the panel hangs on (a long list reaches the bottom), so
+        // the clear glass keeps its look but text behind it never fights the panel's own
         Box(
             Modifier.fillMaxSize().graphicsLayer { alpha = enter }.drawBehind {
                 drawRect(
-                    Brush.radialGradient(
-                        0f to Color.Black.copy(alpha = 0.42f),
-                        0.5f to Color.Black.copy(alpha = 0.16f),
-                        1f to Color.Transparent,
-                        center = Offset(size.width, 0f),
-                        radius = size.width * 0.5f
+                    Brush.horizontalGradient(
+                        0f to Color.Transparent,
+                        0.40f to Color.Transparent,
+                        0.62f to Color.Black.copy(alpha = 0.58f),
+                        1f to Color.Black.copy(alpha = 0.78f)
                     )
                 )
             }
@@ -392,6 +393,7 @@ private fun ListPage(model: CcModel, page: CcPage) {
                     CcPage.Wifi -> "Wi-Fi"
                     CcPage.Profiles -> "Who's watching?"
                     CcPage.Sleep -> "Sleep Timer"
+                    CcPage.Eq -> "Equalizer"
                     CcPage.Main -> ""
                 },
                 style = TextStyle(fontFamily = Body, fontSize = 14.sp, color = Color.White, shadow = shade(0f))
@@ -400,6 +402,11 @@ private fun ListPage(model: CcModel, page: CcPage) {
             BasicText(model.clock, style = TextStyle(fontFamily = Numbers, fontSize = 16.sp, color = Color.White, shadow = shade(0f)))
         }
         Spacer(Modifier.height(8.dp))
+        if (page == CcPage.Eq) {
+            val focusedId = rows.getOrNull(model.row)?.key?.takeIf { it.startsWith("eq:") }?.removePrefix("eq:")
+            EqCurve(EqRules.preset(focusedId ?: model.eqPreset), model.eqOutput, live = focusedId == null || focusedId == model.eqPreset)
+            Spacer(Modifier.height(8.dp))
+        }
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
@@ -432,12 +439,21 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
     val scale by animateFloatAsState(if (focused) 1.05f else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "CcRowScale")
     val shape = RoundedCornerShape(50)
     val ink = lerp(Color.White, Ink, lit)
+    // A picked row gives a short press, so a preset that changes only the sound still answers
+    val pulse = remember { Animatable(0f) }
+    val pressed = model.rowPressed
+    LaunchedEffect(pressed) {
+        if (pressed?.first == row.key) {
+            pulse.snapTo(1f)
+            pulse.animateTo(0f, tween(320))
+        }
+    }
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp)
             .height(if (row.detail != null || row.battery != null) 44.dp else 38.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .graphicsLayer { val s = scale * (1f - 0.05f * pulse.value); scaleX = s; scaleY = s }
             .ccPane(shape) { lit }
             .padding(start = 8.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -452,6 +468,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                 CcRow.Kind.Speaker -> Glyph.Speaker
                 CcRow.Kind.Wifi -> Glyph.Wifi
                 CcRow.Kind.Timer -> Glyph.Timer
+                CcRow.Kind.Eq -> Glyph.Sliders
                 CcRow.Kind.Settings -> Glyph.Gear
                 else -> Glyph.Ring
             }
@@ -478,7 +495,18 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             NeonGlyph(Glyph.Lock, { ink.copy(alpha = 0.7f) }, Modifier.size(12.dp), plain = true)
             Spacer(Modifier.width(8.dp))
         }
-        if (row.kind != CcRow.Kind.Settings && row.kind != CcRow.Kind.Note) Tick(row.checked, ink, lit)
+        if (row.key == "eq-open") Chevron(ink)
+        else if (row.kind != CcRow.Kind.Settings && row.kind != CcRow.Kind.Note) Tick(row.checked, ink, lit)
+    }
+}
+
+/** A row that opens a page of its own ends in a small arrow, not a ring to tick. */
+@Composable
+private fun Chevron(ink: Color) {
+    Canvas(Modifier.size(18.dp)) {
+        val k = size.minDimension / 100f
+        val p = androidx.compose.ui.graphics.Path().apply { moveTo(40f * k, 26f * k); lineTo(64f * k, 50f * k); lineTo(40f * k, 74f * k) }
+        drawPath(p, ink.copy(alpha = 0.8f), style = Stroke(width = 9f * k, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
     }
 }
 
@@ -574,6 +602,67 @@ internal fun SleepWarning(model: CcModel, shown: Boolean) {
         Column {
             BasicText("Turning off in ${SleepRules.left(model.sleepLeft)}", style = TextStyle(fontFamily = Body, fontSize = 16.sp, color = Color.White))
             BasicText("Press any button to keep watching", style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = Soft))
+        }
+    }
+}
+
+
+/**
+ * The shape of the preset in focus, as a glowing line over the ten bands: it glides from one
+ * preset to the next as the focus moves, so each sound can be seen before it is picked.
+ */
+@Composable
+private fun EqCurve(preset: EqPreset, output: EqOutput, live: Boolean) {
+    // Ten springs read only while drawing: the curve glides without recomposing the panel
+    val bands = remember { Array(10) { i -> Animatable(preset.gains[i]) } }
+    LaunchedEffect(preset.id) {
+        bands.forEachIndexed { i, a -> launch { a.animateTo(preset.gains[i], spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)) } }
+    }
+    val glow = remember { Animatable(1f) }
+    LaunchedEffect(live) { glow.animateTo(if (live) 1f else 0.55f, tween(200)) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp)
+            .ccPane(RoundedCornerShape(18.dp)) { 0f }
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BasicText(
+                "FOR ${output.title.uppercase()}",
+                style = TextStyle(fontFamily = Body, fontSize = 8.5.sp, letterSpacing = 1.3.sp, color = Color.White.copy(alpha = 0.72f), shadow = shade(0f))
+            )
+            Spacer(Modifier.weight(1f))
+            BasicText(
+                if (live) preset.title else "${preset.title} · OK to hear",
+                style = TextStyle(fontFamily = Body, fontSize = 9.sp, color = Color.White.copy(alpha = 0.9f), shadow = shade(0f))
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Canvas(Modifier.fillMaxWidth().height(46.dp)) {
+            val mid = size.height / 2f
+            val perDb = (size.height / 2f - 4f) / 7f
+            // The 0 dB line, faint
+            drawLine(Color.White.copy(alpha = 0.18f), Offset(0f, mid), Offset(size.width, mid), 1.dp.toPx())
+            val step = size.width / 9f
+            val g = glow.value
+            val pts = List(10) { i -> Offset(i * step, mid - bands[i].value.coerceIn(-7f, 7f) * perDb) }
+            val line = androidx.compose.ui.graphics.Path().apply {
+                moveTo(pts[0].x, pts[0].y)
+                for (i in 1 until pts.size) {
+                    val a = pts[i - 1]; val b = pts[i]
+                    val cx = (a.x + b.x) / 2f
+                    cubicTo(cx, a.y, cx, b.y, b.x, b.y)
+                }
+            }
+            val fill = androidx.compose.ui.graphics.Path().apply {
+                addPath(line)
+                lineTo(size.width, size.height); lineTo(0f, size.height); close()
+            }
+            // Clear glass: a white line over a faint white wash, nothing that glows
+            drawPath(fill, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f * g), Color.Transparent)))
+            drawPath(line, Color.White, alpha = g, style = Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            pts.forEach { drawCircle(Color.White.copy(alpha = 0.85f * g), 1.8.dp.toPx(), it) }
         }
     }
 }

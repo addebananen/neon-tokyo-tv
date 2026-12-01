@@ -32,6 +32,7 @@ fun OverlaySettings(onGoBack: () -> Unit) {
     var hudSeconds by remember { mutableStateOf(OverlayPrefs.hudSeconds(context)) }
     var hudOnConsole by remember { mutableStateOf(OverlayPrefs.hudOnConsole(context)) }
     var controlCenter by remember { mutableStateOf(OverlayPrefs.controlCenter(context)) }
+    var numberKeys by remember { mutableStateOf(OverlayPrefs.numberKeys(context)) }
     // Comes back from the TV's Accessibility page switched on, or not
     LaunchedEffect(Unit) {
         while (true) {
@@ -101,6 +102,27 @@ fun OverlaySettings(onGoBack: () -> Unit) {
                                 OverlayPrefs.setControlCenter(context, it == 1)
                             }
                         }
+                    },
+                    onBack = onGoBack
+                )
+            }
+        }
+        Spacer(Modifier.height(15.dp))
+        SettingRow("Number keys") {
+            Column {
+                Text(
+                    com.lumera.app.control.Shortcuts.KEYS.entries.joinToString("  ·  ") { (k, v) -> "$k ${v.label}" } +
+                        ". Over any app; the TV's own channels keep their numbers.",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    color = Color.White.copy(0.6f),
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
+                VoidSegmentedControl(
+                    options = listOf("On" to true, "Off" to false),
+                    selectedOption = numberKeys,
+                    onOptionSelected = {
+                        numberKeys = it
+                        OverlayPrefs.setNumberKeys(context, it)
                     },
                     onBack = onGoBack
                 )
