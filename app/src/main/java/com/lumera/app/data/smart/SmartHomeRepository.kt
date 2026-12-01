@@ -236,7 +236,7 @@ class SmartHomeRepository @Inject constructor(
         // The catalog may not tell film lengths or years: the same genres still make the row
         if (picked.size < 6 && (mood.maxMinutes != null || mood.minYear != null)) {
             picked = unseen.take(GENRE_ROW_SIZE)
-            title = "Something light tonight"
+            title = if (mood.maxMinutes != null) "Something light tonight" else "Picked for tonight"
         }
         if (picked.size < 6) return@coroutineScope null
         CategoryRow(

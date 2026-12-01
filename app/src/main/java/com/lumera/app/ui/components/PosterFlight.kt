@@ -5,6 +5,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,7 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -76,32 +76,34 @@ fun PosterFlightLayer() {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val screenW = with(density) { maxWidth.toPx() }
         val screenH = with(density) { maxHeight.toPx() }
-        // The details page's artwork lives on the right: land there, tall
-        val toH = screenH * 0.86f
-        val toW = toH * current.from.width / current.from.height
-        val to = Rect(screenW * 0.70f - toW / 2f, (screenH - toH) / 2f, screenW * 0.70f + toW / 2f, (screenH + toH) / 2f)
+        // The details page's artwork lives on the right: land there, tall. The landing spot keeps
+        // the card's own shape, so the poster only ever grows evenly and is never stretched.
         val from = current.from
+        val toH = screenH * 0.86f
+        val toW = toH * from.width / from.height
+        val toLeft = screenW * 0.70f - toW / 2f
+        val toTop = (screenH - toH) / 2f
+        val corner = with(density) { 12.dp.toPx() }
         AsyncImage(
             model = request,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
+                // Laid out once at the landing size; each frame only moves and scales the layer
+                .size(with(density) { toW.toDp() }, with(density) { toH.toDp() })
                 .graphicsLayer {
                     val p = progress.value
-                    val left = lerp(from.left, to.left, p)
-                    val top = lerp(from.top, to.top, p)
-                    val w = lerp(from.width, to.width, p)
-                    val h = lerp(from.height, to.height, p)
-                    // Laid out full screen, scaled down to the flying rectangle from its corner
+                    val s = lerp(from.width, toW, p) / toW
                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
-                    scaleX = w / screenW
-                    scaleY = h / screenH
-                    translationX = left
-                    translationY = top
+                    scaleX = s
+                    scaleY = s
+                    translationX = lerp(from.left, toLeft, p)
+                    translationY = lerp(from.top, toTop, p)
+                    // Corners stay the same size on screen while it grows
+                    shape = RoundedCornerShape(corner / s.coerceAtLeast(0.05f))
+                    clip = true
                     alpha = if (p < 0.4f) 1f else (1f - (p - 0.4f) / 0.6f).coerceIn(0f, 1f)
                 }
-                .fillMaxSize()
-                .clip(RoundedCornerShape(12.dp))
         )
     }
 }

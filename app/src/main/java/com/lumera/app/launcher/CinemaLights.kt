@@ -7,9 +7,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Cinema lights: the lights on the Today row follow the film. Play dims them slowly, pause
@@ -32,10 +36,12 @@ internal object CinemaLights {
     private enum class Phase { Off, Playing, Paused }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var job: Job? = null
-    private var phase = Phase.Off
+    /** One change to the lights at a time: a cancelled dim can't race the restore that follows it. */
+    private val lock = Mutex()
+    @Volatile private var job: Job? = null
+    @Volatile private var phase = Phase.Off
     /** The lights that were on when the film started, with how bright they were. */
-    private var saved: List<HomeLight> = emptyList()
+    @Volatile private var saved: List<HomeLight> = emptyList()
 
     fun available(context: Context): Boolean = HomeLights.linked(context)
 
@@ -62,12 +68,14 @@ internal object CinemaLights {
     /** The credits started or the player closed: the lights as they were. */
     fun restore(context: Context) {
         val app = context.applicationContext
+        // A dim still on its way has to be undone too, even before it has saved anything
+        val busy = job?.isActive == true
         job?.cancel()
-        if (phase == Phase.Off && saved.isEmpty()) return
+        if (!busy && phase == Phase.Off && saved.isEmpty()) return
         job = scope.launch { withContext(NonCancellable) { apply(app, Phase.Off) } }
     }
 
-    private suspend fun apply(context: Context, want: Phase) {
+    private suspend fun apply(context: Context, want: Phase) = lock.withLock {
         try {
             when (want) {
                 Phase.Playing -> {
@@ -75,11 +83,13 @@ internal object CinemaLights {
                         saved = HomeLights.forRow(context, HomeLights.all(context)).filter { it.on && it.reachable }
                     }
                     saved.forEach { light ->
+                        currentCoroutineContext().ensureActive()
                         if (light.dimmable) HomeLights.set(context, light, brightness = (light.brightness * DIM).coerceAtLeast(0.01f), fadeMs = FADE_DOWN_MS)
                         else HomeLights.set(context, light, on = false, fadeMs = FADE_DOWN_MS)
                     }
                 }
                 Phase.Paused -> saved.forEach { light ->
+                    currentCoroutineContext().ensureActive()
                     if (light.dimmable) HomeLights.set(context, light, brightness = maxOf(light.brightness * PAUSE_SHARE, PAUSE_MIN).coerceAtMost(light.brightness), fadeMs = FADE_UP_MS)
                     else HomeLights.set(context, light, on = true, fadeMs = FADE_UP_MS)
                 }
