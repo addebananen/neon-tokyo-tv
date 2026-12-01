@@ -17,18 +17,18 @@ interface StremioApiService {
     @GET
     suspend fun getCatalog(@Url url: String): CatalogResponse
 
-    // Metadata, streams and subtitles are always checked with the addon (a kept answer it still
-    // vouches for comes back as a cheap 304): a new episode, or a source just cached on a debrid
+    // Metadata, streams and subtitles are always checked with the addon (max-age=0 revalidates with
+    // the addon's ETag, so a kept answer it still vouches for comes back as a cheap 304): a new episode, or a source just cached on a debrid
     // service, must never wait out an hour-long max-age. Catalogs may come from the HTTP cache.
     @GET
-    @Headers("Cache-Control: no-cache")
+    @Headers("Cache-Control: max-age=0")
     suspend fun getMeta(@Url url: String): MetaResponse
 
     @GET
-    @Headers("Cache-Control: no-cache")
+    @Headers("Cache-Control: max-age=0")
     suspend fun getStreams(@Url url: String): StreamResponse
 
     @GET
-    @Headers("Cache-Control: no-cache")
+    @Headers("Cache-Control: max-age=0")
     suspend fun getSubtitles(@Url url: String): SubtitleResponse
 }
