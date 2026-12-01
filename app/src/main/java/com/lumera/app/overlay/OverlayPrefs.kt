@@ -16,6 +16,7 @@ object OverlayPrefs {
     private const val HUD_SECONDS = "hud_seconds"
     private const val HUD_ON_CONSOLE = "hud_on_console"
     private const val CONTROL_CENTER = "control_center"
+    private const val NUMBER_KEYS = "number_keys"
 
     /** How long the gaming HUD stays; 0 keeps it until it is put away. */
     val HUD_CHOICES = listOf(4, 6, 10, 0)
@@ -34,6 +35,10 @@ object OverlayPrefs {
     /** Holding Home opens the Control Center. */
     fun controlCenter(context: Context): Boolean = prefs(context).getBoolean(CONTROL_CENTER, true)
     fun setControlCenter(context: Context, on: Boolean) = prefs(context).edit().putBoolean(CONTROL_CENTER, on).apply()
+
+    /** The remote's number keys as shortcuts over any app: 1 sound, 2 equalizer and so on. */
+    fun numberKeys(context: Context): Boolean = prefs(context).getBoolean(NUMBER_KEYS, true)
+    fun setNumberKeys(context: Context, on: Boolean) = prefs(context).edit().putBoolean(NUMBER_KEYS, on).apply()
 
     /** True while the overlay service runs: the TV turned it on under Accessibility. */
     fun serviceOn(context: Context): Boolean {

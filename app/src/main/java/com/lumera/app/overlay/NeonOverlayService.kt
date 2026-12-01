@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
 import com.lumera.app.control.CcPage
 import com.lumera.app.control.ControlCenter
+import com.lumera.app.control.Shortcuts
 import com.lumera.app.launcher.BluetoothHelper
 import com.lumera.app.launcher.SettingsHand
 import com.lumera.app.remote_input.phone.PhoneRemote
@@ -175,12 +176,13 @@ class NeonOverlayService : AccessibilityService() {
                 "off" -> { hideDiagnostics(); hideHud(); control?.close() }
                 "control" -> control?.toggle()
                 // What diagnostics read now, printed by am broadcast
-                "control:audio", "control:wifi", "control:profiles", "control:sleep", "control:main" -> {
+                "control:audio", "control:wifi", "control:profiles", "control:sleep", "control:eq", "control:main" -> {
                     val page = when (intent.getStringExtra("show")) {
                         "control:audio" -> CcPage.Audio
                         "control:wifi" -> CcPage.Wifi
                         "control:profiles" -> CcPage.Profiles
                         "control:sleep" -> CcPage.Sleep
+                        "control:eq" -> CcPage.Eq
                         else -> CcPage.Main
                     }
                     val devices = intent.getStringExtra("devices")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
@@ -207,6 +209,8 @@ class NeonOverlayService : AccessibilityService() {
             override fun hud() = showHud()
         }).also { it.attach() }
         BluetoothHelper.lent = hand
+        // The equalizer's saved sound comes back with the service, and follows the output from here on
+        com.lumera.app.control.NeonEq.start(this)
         // Only the shell and the system hold DUMP, so no app can open the overlays this way
         runCatching { unregisterReceiver(fromAdb) }
         ContextCompat.registerReceiver(this, fromAdb, IntentFilter(ACTION_ADB), "android.permission.DUMP", handler, ContextCompat.RECEIVER_EXPORTED)
@@ -222,8 +226,10 @@ class NeonOverlayService : AccessibilityService() {
         }
         val code = event.keyCode
         // Only a press the Control Center or diagnostics may want waits for the main thread
+        // A number key is weighed on every press, so its release always follows the press
+        val digit = digitIsOurs(event)
         val theirs = code == KeyEvent.KEYCODE_HOME || code == KeyEvent.KEYCODE_SETTINGS ||
-            control?.engaged == true || (code == KeyEvent.KEYCODE_BACK && backIsOurs)
+            control?.engaged == true || (code == KeyEvent.KEYCODE_BACK && backIsOurs) || digit
         if (theirs) onMainNow<Boolean?>(MAIN_WAIT_MS, null) { panelKey(event) }?.let { return it }
         if (!gestures) return false
         val consume = chords.onKey(code, event.action, event.repeatCount, event.eventTime)
@@ -234,6 +240,32 @@ class NeonOverlayService : AccessibilityService() {
             keyHandler.postDelayed(checkChord, wait)
         }
         return consume
+    }
+
+    /**
+     * The number keys are shortcuts over any app (1 sound, 2 equalizer...), except where they pick
+     * a channel (the TV's tuner and IPTV apps, unless a console Neon Home started is what shows
+     * there) and while a text field has the focus.
+     */
+    private fun digitIsOurs(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (code !in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) return false
+        // Decided once as the key goes down: the release and repeats follow without asking the
+        // app again, and a press and its release never end up in different places
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return code == digitOwned
+        digitOwned = if (digitIsOursNow(code)) code else -1
+        return code == digitOwned
+    }
+
+    @Volatile private var digitOwned = -1
+
+    private fun digitIsOursNow(code: Int): Boolean {
+        if (!OverlayPrefs.numberKeys(this)) return false
+        val front = foreground
+        if (front != null && front in Shortcuts.CHANNEL_APPS) return ConsoleSession.last?.tvApp == front
+        // Typing digits (a PIN, a Wi-Fi password, a number in a search) keeps them: a field has the focus
+        if (focusedField() != null) return false
+        return true
     }
 
     /** On the main thread: the Control Center's and diagnostics' share of the remote, null when neither wants [event]. */

@@ -58,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -85,8 +86,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
-import com.lumera.app.ui.components.NeonType
-import com.lumera.app.ui.components.glowLayer
 import com.lumera.app.youtube.YtChapter
 import com.lumera.app.youtube.YtNowPlaying
 import com.lumera.app.youtube.YtPlayback
@@ -254,7 +253,7 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
         ) {
             val d = seekBubble ?: 0
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text((if (d >= 0) "+" else "−") + "${kotlin.math.abs(d) / 1000} s", style = NeonType.display(48.sp, if (d >= 0) Yt.Cyan else Yt.Magenta))
+                Text((if (d >= 0) "+" else "−") + "${kotlin.math.abs(d) / 1000} s", style = YtType.display(44.sp))
                 Text(formatDuration(clock.pos.coerceAtLeast(1)), style = Yt.body(18.sp, Yt.Text))
             }
         }
@@ -308,26 +307,26 @@ private fun ControlDeck(
     val context = LocalContext.current
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.verticalGradient(listOf(Color(0xD9000000), Color.Transparent))))
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(340.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6070318)))))
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(340.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))))
 
         // Top: who and what (in a layer of its own: the glowing title is blurred once, not on
         // every frame the seek bar moves)
-        Row(Modifier.padding(start = 56.dp, top = 40.dp, end = 56.dp).glowLayer(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = Yt.Gutter, top = 40.dp, end = Yt.Gutter), verticalAlignment = Alignment.CenterVertically) {
             if (now.channelAvatar != null) {
                 AsyncImage(now.channelAvatar, null, Modifier.size(48.dp).clip(CircleShape))
                 Spacer(Modifier.width(16.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text(now.title, style = NeonType.headline(26.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(now.title, style = YtType.headline(26.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val meta = listOf(now.channel, now.views, now.published).filter { it.isNotBlank() }.joinToString("  •  ")
                 Text(meta, style = Yt.body(15.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             WallClock()
         }
 
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 56.dp, vertical = 40.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = Yt.Gutter, vertical = 40.dp)) {
             val chapter by remember(now.chapters) { derivedStateOf { now.chapters.lastOrNull { it.startMs <= clock().pos } } }
-            chapter?.let { chapter -> Text(chapter.title, style = Yt.body(15.sp, Yt.Cyan, FontWeight.Medium), modifier = Modifier.padding(bottom = 8.dp)) }
+            chapter?.let { chapter -> Text(chapter.title, style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.padding(bottom = 8.dp)) }
             SeekBar(clock, now.chapters, now.segments, bar, onSeek, onPlayPause)
             Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 // Whole seconds: the text changes once a second, not on every clock read
@@ -360,7 +359,7 @@ private fun WallClock() {
         val f = SimpleDateFormat("HH:mm", Locale.getDefault())
         while (true) { time = f.format(Date()); delay(15_000) }
     }
-    Text(time, style = NeonType.headline(24.sp, Yt.Cyan))
+    Text(time, style = YtType.headline(22.sp))
 }
 
 /**
@@ -406,7 +405,7 @@ private fun SeekBar(
         drawRoundRect(Color.White.copy(alpha = 0.22f), Offset(0f, y), Size(size.width, h), r)
         drawRoundRect(Color.White.copy(alpha = 0.32f), Offset(0f, y), Size(size.width * (c.buffered.toFloat() / dur).coerceIn(0f, 1f), h), r)
         val played = size.width * (c.pos.toFloat() / dur).coerceIn(0f, 1f)
-        drawRoundRect(Brush.horizontalGradient(listOf(Yt.Magenta, Yt.Red)), Offset(0f, y), Size(played, h), r)
+        drawRoundRect(Yt.Red, Offset(0f, y), Size(played, h), r)
         segments.forEach { s ->
             val x0 = size.width * (s.startMs.toFloat() / dur)
             val x1 = size.width * (s.endMs.toFloat() / dur)
@@ -417,7 +416,6 @@ private fun SeekBar(
             drawRect(Color.Black, Offset(x - 1.5f, y - 1f), Size(3f, h + 2f))
         }
         val knob = (6 + 5 * lit).dp.toPx()
-        drawCircle(Yt.Magenta.copy(alpha = 0.35f * lit), knob * 2.2f, Offset(played, size.height / 2))
         drawCircle(Color.White, knob, Offset(played, size.height / 2))
     }
 }
@@ -440,16 +438,14 @@ fun DeckButton(
                 .size(size)
                 .graphicsLayer { val s = 1f + 0.12f * f; scaleX = s; scaleY = s }
                 .clip(CircleShape)
-                .background(
-                    if (f > 0.01f) Brush.linearGradient(listOf(Yt.Magenta.copy(alpha = 0.55f + 0.45f * f), Yt.Red.copy(alpha = 0.55f + 0.45f * f)))
-                    else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.08f)))
-                )
+                // Focus turns the button white with a dark icon, as on Apple TV; at rest a faint disc
+                .drawBehind { drawCircle(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.12f), Color.White, f)) }
                 .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, label, tint = if (lit && !focused) Yt.Magenta else Color.White, modifier = Modifier.size(if (big) 34.dp else 26.dp))
+            Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) Yt.Red else Color.White, Color.Black, f), modifier = Modifier.size(if (big) 34.dp else 26.dp))
         }
         Text(label, style = Yt.body(11.sp, Yt.Text), modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = f })
     }
@@ -466,7 +462,7 @@ fun TextChip(text: String, lit: Boolean = false, onClick: () -> Unit) {
             .padding(bottom = 18.dp)
             .graphicsLayer { val s = 1f + 0.06f * f; scaleX = s; scaleY = s }
             .clip(RoundedCornerShape(26.dp))
-            .background(if (focused) Color.White else if (lit) Yt.Magenta.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.12f))
+            .background(if (focused) Color.White else if (lit) Color.White.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.12f))
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 12.dp)
@@ -510,11 +506,11 @@ private fun UpNextShelf(items: List<YtVideo>, onPick: (YtVideo) -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF2070318))))
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF2000000))))
             .padding(top = 60.dp, bottom = 30.dp)
     ) {
-        Text("Härnäst", style = NeonType.rowTitle(20.sp).copy(color = Yt.Text), modifier = Modifier.padding(start = 56.dp, bottom = 6.dp))
-        LazyRow(contentPadding = PaddingValues(horizontal = 56.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        Text("Härnäst", style = YtType.rowTitle(20.sp).copy(color = Yt.Text), modifier = Modifier.padding(start = Yt.Gutter, bottom = 6.dp))
+        LazyRow(contentPadding = PaddingValues(horizontal = Yt.Gutter, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             itemsIndexed(items.take(20), key = { i, v -> "${v.key}#$i" }) { i, v ->
                 YtCard(v, onClick = { onPick(v) }, onFocused = {}, modifier = if (i == 0) Modifier.focusRequester(first) else Modifier)
             }
@@ -527,9 +523,9 @@ private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNe
     val context = LocalContext.current
     val first = remember { FocusRequester() }
     LaunchedEffect(why) { runCatching { delay(60); first.requestFocus() } }
-    Box(Modifier.fillMaxSize().background(Color(0xE6070318)), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(Color(0xE6000000)), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(620.dp)) {
-            Text("Hoppsan", style = NeonType.display(44.sp))
+            Text("Hoppsan", style = YtType.display(44.sp))
             Text(why, style = Yt.body(17.sp, Yt.Muted), modifier = Modifier.padding(top = 10.dp, bottom = 26.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Box(Modifier.focusRequester(first)) { TextChip("Försök igen", lit = true, onClick = onRetry) }

@@ -1,0 +1,198 @@
+package com.lumera.app.youtube
+
+import android.content.Context
+import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+/** How a YouTube song's title and channel turn into an artist and a track to look up, apart from Android for the tests. */
+object CoverRules {
+    private val NOISE = Regex(
+        """\s*[\(\[][^)\]]*(official|video|audio|lyric|lyrics|visuali[sz]er|music video|mv|hd|4k|remaster(ed)?|live|explicit|clean)[^)\]]*[\)\]]""",
+        RegexOption.IGNORE_CASE
+    )
+    private val FEAT = Regex("""\s+(feat\.?|ft\.?|featuring)\s+.*$""", RegexOption.IGNORE_CASE)
+    private val CHANNEL_NOISE = Regex("""\s*(- topic|vevo|official)\s*$""", RegexOption.IGNORE_CASE)
+
+    /** "Artist - Song (Official Video)" by "ArtistVEVO" → ("Artist", "Song"). Null when nothing usable is left. */
+    fun query(title: String, channel: String): Pair<String, String>? {
+        val clean = NOISE.replace(title, "").replace("|", "-").trim()
+        val dash = Regex("""\s+[-–—]\s+""").find(clean)
+        val (artist, track) = if (dash != null) {
+            clean.substring(0, dash.range.first) to clean.substring(dash.range.last + 1)
+        } else {
+            // The channel can come as a whole line ("Shakira • @Shakira • Shakira"): its first part is the artist
+            CHANNEL_NOISE.replace(channel.substringBefore('•').substringBefore('·').trim(), "").trim() to clean
+        }
+        val a = FEAT.replace(artist, "").replace(Regex("""(\s*[,&]|\s+x)\s+.*$"""), "").trim()
+        val t = FEAT.replace(track, "").trim().trim('"', '\'')
+        if (a.isBlank() || t.isBlank()) return null
+        return a to t
+    }
+}
+
+/**
+ * The real cover art for a song, instead of a frame of its video: looked up by artist and title
+ * in Deezer's open catalogue (no key needed), once per song, then kept on the TV. A song that
+ * isn't found keeps YouTube's picture.
+ *
+ * Kept in one small file read once off the main thread (at most [KEEP] songs, the oldest go
+ * first). Lookups run in a scope of their own, one at a time with a short gap, so a card that
+ * scrolls away doesn't throw away an answer already on its way and Deezer's limit is never hit.
+ * Only a real "no such song" is remembered as none; a dropped connection or a busy server is
+ * tried again later.
+ */
+object CoverArt {
+    private const val TAG = "CoverArt"
+    private const val FILE = "yt_covers.json"
+    private const val NONE = "-"
+    private const val KEEP = 4_000
+    private const val GAP_MS = 180L
+    private const val RETRY_MS = 10 * 60_000L
+
+    private val known = object : LinkedHashMap<String, String>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > KEEP
+    }
+    private val failedAt = HashMap<String, Long>()
+    private val inflight = HashMap<String, kotlinx.coroutines.Deferred<String?>>()
+    /** How many cards on screen wait for each song: one that scrolled away gives its turn up. */
+    private val waiting = HashMap<String, Int>()
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private val turn = kotlinx.coroutines.sync.Mutex()
+    private var lastAsk = 0L
+    @Volatile private var file: java.io.File? = null
+    @Volatile private var loaded = false
+    private var saveJob: kotlinx.coroutines.Job? = null
+
+    fun init(c: Context) {
+        if (file != null) return
+        file = java.io.File(c.applicationContext.filesDir, FILE)
+        scope.launch {
+            runCatching {
+                val f = file ?: return@runCatching
+                if (f.exists()) {
+                    val o = JSONObject(f.readText())
+                    synchronized(known) { o.keys().forEach { k -> known[k] = o.optString(k) } }
+                }
+            }.onFailure { Log.w(TAG, "Covers file unreadable, starting over: ${it.message}") }
+            loaded = true
+        }
+    }
+
+    /** What is known already, from memory only (never a disk read on the main thread): a cover, or null. */
+    fun known(v: YtVideo): String? = synchronized(known) { known[v.id] }?.takeIf { it != NONE }
+
+    fun wanted(v: YtVideo): Boolean = v.playable && !v.isLive && v.id.isNotEmpty()
+
+    /** The cover for [v], looked up once; null when there is none (or none yet). */
+    suspend fun find(v: YtVideo): String? {
+        if (!wanted(v)) return null
+        synchronized(known) { known[v.id] }?.let { return it.takeIf { u -> u != NONE } }
+        // Counted before the lookup can start, so it never sees nobody waiting for it
+        synchronized(waiting) { waiting[v.id] = (waiting[v.id] ?: 0) + 1 }
+        return try {
+            val job = synchronized(inflight) {
+                inflight[v.id] ?: scope.async { lookupOnce(v) }.also { d ->
+                    inflight[v.id] = d
+                    d.invokeOnCompletion { synchronized(inflight) { inflight.remove(v.id) } }
+                }
+            }
+            job.await()
+        } finally {
+            synchronized(waiting) { waiting[v.id]?.let { n -> if (n <= 1) waiting.remove(v.id) else waiting[v.id] = n - 1 } }
+        }
+    }
+
+    private suspend fun lookupOnce(v: YtVideo): String? {
+        if (file == null) return null
+        // The file first: a cover found on an earlier day is there without asking anyone
+        while (!loaded) kotlinx.coroutines.delay(50)
+        synchronized(known) { known[v.id] }?.let { return it.takeIf { u -> u != NONE } }
+        val failed = synchronized(failedAt) { failedAt[v.id] }
+        if (failed != null && System.currentTimeMillis() - failed < RETRY_MS) return null
+        val (artist, track) = CoverRules.query(v.title, v.channel) ?: run { keep(v.id, NONE); return null }
+        val answer = turn.withLock {
+            // Its card scrolled away while it waited: the songs on screen go first, this one is
+            // asked again when its card comes back
+            if (synchronized(waiting) { waiting[v.id] ?: 0 } == 0) return@withLock Answer.Skipped
+            val wait = lastAsk + GAP_MS - System.currentTimeMillis()
+            if (wait > 0) kotlinx.coroutines.delay(wait)
+            lastAsk = System.currentTimeMillis()
+            lookup(artist, track)
+        }
+        when (answer) {
+            is Answer.Found -> keep(v.id, answer.url)
+            Answer.Missing -> keep(v.id, NONE)
+            Answer.Failed -> synchronized(failedAt) { failedAt[v.id] = System.currentTimeMillis() }
+            Answer.Skipped -> Unit
+        }
+        return (answer as? Answer.Found)?.url
+    }
+
+    private fun keep(id: String, value: String) {
+        synchronized(known) { known[id] = value }
+        // Written a few seconds after the last answer, all at once, off the main thread
+        synchronized(this) {
+            saveJob?.cancel()
+            saveJob = scope.launch {
+                kotlinx.coroutines.delay(3_000)
+                val json = synchronized(known) { JSONObject(HashMap(known) as Map<*, *>).toString() }
+                runCatching { file?.writeText(json) }
+            }
+        }
+    }
+
+    private sealed interface Answer {
+        data class Found(val url: String) : Answer
+        data object Missing : Answer
+        data object Failed : Answer
+        data object Skipped : Answer
+    }
+
+    private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+
+    private fun lookup(artist: String, track: String): Answer {
+        return try {
+            val q = URLEncoder.encode("artist:\"$artist\" track:\"$track\"", "UTF-8")
+            val body = get("https://api.deezer.com/search?limit=5&q=$q") ?: return Answer.Failed
+            val root = JSONObject(body)
+            // Deezer says "busy" with a 200 and an error object: that is a try-again, not a no
+            if (root.has("error")) return Answer.Failed
+            val data = root.optJSONArray("data") ?: return Answer.Failed
+            val a = norm(artist)
+            val t = norm(track)
+            for (i in 0 until data.length()) {
+                val item = data.optJSONObject(i) ?: continue
+                val foundArtist = norm(item.optJSONObject("artist")?.optString("name").orEmpty())
+                val foundTrack = norm(item.optString("title_short").ifEmpty { item.optString("title") })
+                // Both the artist and the song must match: a wrong cover is worse than a video frame
+                val artistOk = foundArtist.isNotEmpty() && (foundArtist.contains(a) || a.contains(foundArtist))
+                val trackOk = foundTrack.isNotEmpty() && (foundTrack.contains(t) || t.contains(foundTrack))
+                if (artistOk && trackOk) {
+                    item.optJSONObject("album")?.optString("cover_big")?.takeIf { it.startsWith("http") }?.let { return Answer.Found(it) }
+                }
+            }
+            Answer.Missing
+        } catch (e: Exception) {
+            Log.w(TAG, "No answer for $artist – $track: ${e.message}")
+            Answer.Failed
+        }
+    }
+
+    private fun get(url: String): String? {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        return try {
+            conn.connectTimeout = 4_000
+            conn.readTimeout = 4_000
+            if (conn.responseCode != 200) null else conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+}

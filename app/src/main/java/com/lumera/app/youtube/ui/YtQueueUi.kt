@@ -56,7 +56,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.lumera.app.ui.components.NeonType
 import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
 
@@ -93,8 +92,8 @@ fun AddToQueueSheet(video: YtVideo?, queued: Int, onChoice: (QueueChoice) -> Uni
                     .padding(bottom = 48.dp)
                     .width(720.dp)
                     .clip(RoundedCornerShape(28.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xF21A0B33), Color(0xF20E0620))))
-                    .border(1.dp, Brush.horizontalGradient(listOf(Yt.Magenta.copy(alpha = 0.55f), Yt.Cyan.copy(alpha = 0.45f))), RoundedCornerShape(28.dp))
+                    .background(Yt.Panel)
+                    .border(1.dp, Yt.Line, RoundedCornerShape(28.dp))
                     .padding(24.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -102,7 +101,7 @@ fun AddToQueueSheet(video: YtVideo?, queued: Int, onChoice: (QueueChoice) -> Uni
                         modifier = Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)))
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("MUSIKEN FORTSÄTTER", style = NeonType.eyebrow(10.sp, Yt.Cyan))
+                        Text("MUSIKEN FORTSÄTTER", style = YtType.eyebrow(10.sp))
                         Text(v.title, style = Yt.body(20.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(v.channel, style = Yt.body(14.sp, Yt.Muted), maxLines = 1)
                     }
@@ -191,7 +190,7 @@ fun QueueBadge(count: Int, modifier: Modifier = Modifier) {
             Modifier
                 .graphicsLayer { scaleX = pop.value; scaleY = pop.value }
                 .clip(RoundedCornerShape(12.dp))
-                .background(Brush.horizontalGradient(listOf(Yt.Magenta, Color(0xFFFF5FA2))))
+                .background(Yt.Red)
                 .padding(horizontal = 9.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

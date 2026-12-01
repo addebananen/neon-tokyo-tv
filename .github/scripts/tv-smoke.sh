@@ -1719,7 +1719,7 @@ adb shell dumpsys activity activities 2>/dev/null | grep -E "mResumedActivity|to
 adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show control:audio --es devices "'AirPods Pro,Erika AirPods,JBL Flip 6'" >/dev/null 2>&1
 sleep 2
 overlay_shot control-sound
-for page in wifi profiles sleep; do
+for page in wifi profiles sleep eq; do
   overlay "control:$page"
   sleep 1.5
   overlay_shot "control-$page"
@@ -1735,7 +1735,7 @@ else
 fi
 sleep 1
 
-adb logcat -d -s NeonOverlay Dumps ControlCenter >> "$OUT/overlay.txt" 2>&1
+adb logcat -d -s NeonOverlay Dumps ControlCenter NeonEq >> "$OUT/overlay.txt" 2>&1
 
 if [ "$MODE" = full ]; then
 # --- Fast scrolling stress: hold-down equivalent ------------------------------
