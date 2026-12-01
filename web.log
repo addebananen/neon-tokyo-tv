@@ -1,0 +1,20 @@
+shot web-intro
+shot web-home
+shot web-home-focus
+shot web-home-slide
+shot web-details
+shot web-series
+console: Failed to load resource: the server responded with a status of 404 ()
+console: Failed to load resource: the server responded with a status of 404 ()
+console: Failed to load resource: the server responded with a status of 404 ()
+console: Failed to load resource: the server responded with a status of 404 ()
+console: Failed to load resource: the server responded with a status of 404 ()
+console: Failed to load resource: the server responded with a status of 404 ()
+console: Failed to load resource: the server responded with a status of 404 ()
+shot web-search
+shot web-settings
+shot web-deep-blue
+shot web-phone-home
+console: Access to fetch at 'https://1fe84bc728af-stremio-anime-catalogs.baby-beamup.club/%7B%22cinemeta%22%3A%22on%22%2C%22myanimelist_top-all-time%22%3A%22on%22%2C%22myanimelist_top-airing%22%3A%22on%22%2C%22anilist_trending-now%22%3A%22on%22%2C%22anilist_top-anime%22%3A%22on%22%2C%22kitsu_most-popular%22%3A%22on%22%7D/manifest.json' from origin 'https://addebananen.github.io' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource. If an opaque response serves your needs, set the request's mode to 'no-cors' to fetch the resource with CORS disabled.
+console: Failed to load resource: net::ERR_FAILED
+shot web-phone-details
