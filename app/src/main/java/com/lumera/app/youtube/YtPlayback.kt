@@ -154,7 +154,11 @@ object YtPlayback {
             .setHandleAudioBecomingNoisy(true)
             .build()
         player.setWakeMode(C.WAKE_MODE_NETWORK)
+        // The TV-wide equalizer shapes this player too
+        com.lumera.app.control.NeonEq.ownPlayer(ctx, player.audioSessionId)
         player.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) = com.lumera.app.control.NeonEq.ownPlayer(ctx, audioSessionId)
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) onEnded()
                 if (playbackState == Player.STATE_READY) {

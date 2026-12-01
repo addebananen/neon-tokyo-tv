@@ -60,6 +60,7 @@ class YouTubeActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         YtEngine.init(this)
         YtPlayback.warm()
+        CoverArt.init(this)
         model = YtModel(lifecycleScope)
         applyIntent(intent)
 
@@ -70,6 +71,7 @@ class YouTubeActivity : ComponentActivity() {
                 if (top == YtScreen.Player) {
                     // Leaving a video stops it; leaving the music screen keeps the music going
                     if (!YtPlayback.state.value.music) YtPlayback.stop()
+                    model.refreshResume()
                 }
                 if (model.pop()) {
                     lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() } }
@@ -256,10 +258,9 @@ class YouTubeActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        if (YtPlayback.playerOrNull?.isPlaying != true) {
-            YtParty.stop()
-            YtPlayback.releaseIfIdle()
-        }
+        // A party ends only from its own button (or after hours of silence), never because the host
+        // paused and went Home; the player lets go of the decoder only when nothing plays or waits.
+        YtPlayback.releaseIfIdle()
     }
 
     companion object {

@@ -28,6 +28,101 @@ data class Feed(
     }
 }
 
+/** What Home adds to YouTube's own feed: where you left off (on any device), and the Shorts. */
+data class HomeExtras(val resume: YtRow? = null, val shorts: YtRow? = null, val ready: Boolean = false)
+
+/** How Home is laid out, apart from Compose so the tests can read it. */
+object HomeRows {
+    /** A row of Shorts: named so, or mostly Shorts. */
+    fun isShorts(row: YtRow): Boolean =
+        row.title.contains("shorts", ignoreCase = true) ||
+            (row.items.size >= 3 && row.items.count { it.isShorts } * 2 >= row.items.size)
+
+    /** Videos started and not finished, here or on the phone: YouTube keeps the place for the account. */
+    fun resume(history: YtRow?): YtRow? {
+        val items = history?.items.orEmpty().filter { it.playable && !it.isLive && !it.isShorts && it.watchedPercent in 3..95 }.take(20)
+        return if (items.isEmpty()) null else history!!.copy(title = "Fortsätt titta", items = items, raw = null)
+    }
+
+    /**
+     * Your own recommendations as YouTube sends them, with where you left off first and one row
+     * of Shorts a few rows down ([SHORTS_AT]), whether YouTube put it there or not.
+     */
+    fun arrange(rows: List<YtRow>, extras: HomeExtras): List<YtRow> {
+        val inFeed = rows.firstOrNull { isShorts(it) }
+        // YouTube's own "continue watching" row goes when ours is there, whatever language it came in
+        val rest = rows.filterNot { isShorts(it) }.filterNot { extras.resume != null && RESUME.containsMatchIn(it.title) }
+        val shorts = (inFeed ?: extras.shorts)?.let { it.copy(title = "Shorts") }
+        return buildList {
+            extras.resume?.let { add(it) }
+            addAll(rest.take(SHORTS_AT))
+            if (shorts != null && rest.isNotEmpty()) add(shorts)
+            addAll(rest.drop(SHORTS_AT))
+        }
+    }
+
+    const val SHORTS_AT = 3
+
+    private val RESUME = Regex("continue watching|fortsätt titta|fortsätt att titta|keep watching", RegexOption.IGNORE_CASE)
+
+    /**
+     * Keys for the rows that stay the same while rows arrive and move: a row keeps its key when
+     * "Fortsätt titta" or the Shorts come in above it, so the card in focus and each row's place
+     * survive. Two rows alike get a counter.
+     */
+    fun keys(rows: List<YtRow>): List<String> {
+        val seen = HashMap<String, Int>()
+        return rows.map { r ->
+            // "Fortsätt titta" is one place whatever was watched last, so a fresh one never moves focus
+            val base = if (r.title == "Fortsätt titta" && r.raw == null) "resume" else "${r.title}|${r.items.firstOrNull()?.key.orEmpty()}"
+            val n = seen.merge(base, 1, Int::plus)!!
+            if (n == 1) base else "$base#$n"
+        }
+    }
+
+    private val LIKED = Regex("liked music|gillad musik|gillade låtar|liked songs|liked videos|gillade videor|gillade videoklipp|videoklipp jag gillar|låtar du har gillat|videor jag gillar", RegexOption.IGNORE_CASE)
+
+    /**
+     * New rows as they arrive, but a row you already scrolled further into (it grew by more pages
+     * while the rest was loading) stays grown, so the card in focus never disappears under you.
+     */
+    fun keepGrown(now: List<YtRow>, fresh: List<YtRow>): List<YtRow> {
+        if (now.isEmpty()) return fresh
+        return fresh.map { r ->
+            val first = r.items.firstOrNull()?.key
+            now.firstOrNull { it.title == r.title && it.items.firstOrNull()?.key == first && it.items.size > r.items.size } ?: r
+        }
+    }
+
+    /**
+     * The small line under a card: the channel once, then views and age. YouTube's own line often
+     * repeats the channel and its @handle ("Taylor Swift • @TaylorSwift • Taylor Swift • 2M views").
+     */
+    fun cardLine(channel: String, subtitle: String): String {
+        val seen = HashSet<String>()
+        fun norm(x: String) = x.lowercase().filter { it.isLetterOrDigit() }
+        // Either one can hold the whole line already ("Shakira • @Shakira • Shakira" as the channel)
+        fun pieces(x: String) = x.split(Regex("""\s*[•·|]\s*""")).map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("@") }
+        val parts = pieces(channel) + pieces(subtitle)
+        return parts.filter { it.isNotEmpty() && seen.add(norm(it).ifEmpty { it }) }.joinToString(" • ")
+    }
+
+    fun likedTitle(title: String): Boolean = LIKED.containsMatchIn(title)
+
+    /** YouTube Music's liked songs (rather than all liked videos). */
+    fun isMusicLikes(card: YtVideo): Boolean =
+        card.id == "LM" || card.playlistId == "LM" || card.title.contains("music", true) || card.title.contains("musik", true) || card.title.contains("låtar", true)
+
+    /** The liked-music playlist among the account's playlists: YouTube Music's own first, then liked videos. */
+    fun liked(playlists: YtRow?): YtVideo? {
+        val list = playlists?.items.orEmpty()
+        return list.firstOrNull { it.title.contains("music", true) && LIKED.containsMatchIn(it.title) }
+            ?: list.firstOrNull { it.title.contains("musik", true) && LIKED.containsMatchIn(it.title) }
+            ?: list.firstOrNull { LIKED.containsMatchIn(it.title) || it.playlistId == "LM" || it.id == "LM" }
+            ?: list.firstOrNull { it.playlistId == "LL" || it.id == "LL" }
+    }
+}
+
 /** The screens on top of the tabs. */
 sealed interface YtScreen {
     data class Grid(val title: String, val eyebrow: String?, val load: suspend () -> YtRow?) : YtScreen
@@ -53,6 +148,7 @@ class YtModel(private val scope: CoroutineScope) {
     val library = Kept.library
     val subscriptions = Kept.subscriptions
     val searchResults = Kept.searchResults
+    val homeExtras = Kept.homeExtras
 
     private object Kept {
         val home = MutableStateFlow(Feed())
@@ -60,6 +156,7 @@ class YtModel(private val scope: CoroutineScope) {
         val library = MutableStateFlow(Feed())
         val subscriptions = MutableStateFlow(Feed())
         val searchResults = MutableStateFlow(Feed())
+        val homeExtras = MutableStateFlow(HomeExtras())
         /** Whose feeds these are; null until a visit has read the account. */
         var email: String? = null
         var known = false
@@ -82,6 +179,16 @@ class YtModel(private val scope: CoroutineScope) {
     val tab = MutableStateFlow(YtTab.Home)
     val stack = MutableStateFlow<List<YtScreen>>(emptyList())
     val focused = MutableStateFlow<YtVideo?>(null)
+
+    /** Asked to put the focus in the search field (from the Search pill, or OK on Search in the menu). */
+    val searchFocus = MutableStateFlow(0L)
+    /** What is typed in Search, kept while you browse other tabs. */
+    val searchQuery = MutableStateFlow("")
+
+    fun openSearch() {
+        tab.value = YtTab.Search
+        searchFocus.value = System.nanoTime()
+    }
 
     /** A song picked while music plays, waiting for "in the queue / next / now". */
     val pendingAdd = MutableStateFlow<Pair<YtVideo, YtRow?>?>(null)
@@ -111,10 +218,13 @@ class YtModel(private val scope: CoroutineScope) {
         if (!ready) return
         when (t) {
             // Signed out, YouTube's TV home can come back empty: trending fills it instead
-            YtTab.Home -> if (home.value.stale) load(home, maxRows = 24, fallback = {
+            YtTab.Home -> if (home.value.stale) {
+                loadHomeExtras()
+                load(home, maxRows = 40, fallback = {
                 // Trending first; if YouTube sends nothing signed out, what's popular in search and music
                 flow { for (f in listOf({ YtEngine.trending() }, { YtEngine.search("populärt idag") }, { YtEngine.music() })) emitAll(f().catch { }) }
             }) { YtEngine.home() }
+            }
             YtTab.Music -> if (music.value.stale) loadMusic()
             YtTab.Library -> if (library.value.stale) loadLibrary()
             YtTab.Subscriptions -> if (subscriptions.value.stale) loadSubscriptions()
@@ -125,6 +235,7 @@ class YtModel(private val scope: CoroutineScope) {
     /** Throws away everything, for a new account. */
     fun resetAll() {
         listOf(home, music, library, subscriptions, searchResults).forEach { jobs[it]?.cancel(); it.value = Feed() }
+        homeExtras.value = HomeExtras()
         ensure(tab.value)
     }
 
@@ -150,6 +261,8 @@ class YtModel(private val scope: CoroutineScope) {
         scope.launch {
             val more = runCatching { YtEngine.more(row) }.getOrNull()
             feed.update { f -> f.copy(rows = f.rows.map { if (it.raw === row.raw) it.grownBy(more) else it }) }
+            // The Shorts fetched beside the home feed grow in their own place
+            if (feed === home) homeExtras.update { x -> if (x.shorts?.raw === row.raw) x.copy(shorts = x.shorts!!.grownBy(more)) else x }
             growing -= key
         }
     }
@@ -169,7 +282,7 @@ class YtModel(private val scope: CoroutineScope) {
                 }
                 .collect { chunk ->
                     rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
-                    target.value = Feed(rows.take(maxRows), loading = true, loadedAt = System.currentTimeMillis())
+                    target.value = Feed(HomeRows.keepGrown(target.value.rows, rows.take(maxRows)), loading = true, loadedAt = System.currentTimeMillis())
                     if (rows.size >= maxRows) throw StopFeed()
                 }
             if (rows.isEmpty()) {
@@ -177,14 +290,14 @@ class YtModel(private val scope: CoroutineScope) {
                 delay(1_500)
                 source().catch { e -> Log.w(tag, "Feed retry failed", e) }.collect { chunk ->
                     rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
-                    target.value = Feed(rows.take(maxRows), loading = true, loadedAt = System.currentTimeMillis())
+                    target.value = Feed(HomeRows.keepGrown(target.value.rows, rows.take(maxRows)), loading = true, loadedAt = System.currentTimeMillis())
                     if (rows.size >= maxRows) throw StopFeed()
                 }
             }
             if (rows.isEmpty() && fallback != null) {
                 fallback().catch { e -> Log.w(tag, "Fallback failed", e) }.collect { chunk ->
                     rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
-                    target.value = Feed(rows.take(maxRows), loading = true, loadedAt = System.currentTimeMillis())
+                    target.value = Feed(HomeRows.keepGrown(target.value.rows, rows.take(maxRows)), loading = true, loadedAt = System.currentTimeMillis())
                     if (rows.size >= 8) throw StopFeed()
                 }
             }
@@ -195,6 +308,39 @@ class YtModel(private val scope: CoroutineScope) {
         }
     }
 
+    private var extrasJob: Job? = null
+    private var resumeJob: Job? = null
+
+    /**
+     * Back from a video: "Fortsätt titta" is fetched again so the one just watched is first, with
+     * its progress. A moment's wait lets YouTube save where you stopped first.
+     */
+    fun refreshResume() {
+        if (YtEngine.account.value == null) return
+        resumeJob?.cancel()
+        resumeJob = scope.launch {
+            delay(2_500)
+            val r = HomeRows.resume(runCatching { YtEngine.history() }.getOrNull()) ?: return@launch
+            homeExtras.update { it.copy(resume = r, ready = true) }
+        }
+    }
+
+    /** Where you left off and the Shorts, beside YouTube's own home feed. */
+    private fun loadHomeExtras() {
+        extrasJob?.cancel()
+        extrasJob = scope.launch {
+            val signedIn = YtEngine.account.value != null
+            val shorts = launch {
+                runCatching { YtEngine.shorts() }.getOrNull()?.let { s -> homeExtras.update { it.copy(shorts = s) } }
+            }
+            if (signedIn) {
+                val resume = HomeRows.resume(runCatching { YtEngine.history() }.getOrNull())
+                homeExtras.update { it.copy(resume = resume, ready = true) }
+            } else homeExtras.update { it.copy(resume = null, ready = true) }
+            shorts.join()
+        }
+    }
+
     private class StopFeed : kotlinx.coroutines.CancellationException("enough rows")
 
     private fun loadMusic() {
@@ -202,25 +348,45 @@ class YtModel(private val scope: CoroutineScope) {
         music.value = Feed(loading = true)
         jobs[music] = scope.launch {
             val signedIn = YtEngine.account.value != null
-            // Your own music first: liked songs arrive as the first row of the music feed, your
-            // playlists (YT Music's ones are YouTube playlists too) right after
-            val playlists = if (signedIn) runCatching { YtEngine.playlists() }.getOrNull()?.copy(title = "Dina spellistor") else null
+            // Your own music first: liked music on top, your playlists under it, then YouTube's
+            // music feed. All three are fetched at once and each shows the moment it arrives.
+            var liked: YtRow? = null
+            var playlists: YtRow? = null
             var rows = emptyList<YtRow>()
             fun publish(loading: Boolean) {
+                val firstLiked = liked?.items?.firstOrNull()?.key
                 val all = buildList {
-                    rows.firstOrNull()?.let { add(if (signedIn) it.copy(title = "Gillade låtar") else it) }
+                    liked?.let { add(it) }
                     playlists?.let { add(it) }
-                    addAll(rows.drop(1))
+                    // The feed's own liked row would only repeat ours
+                    addAll(rows.filterNot { r -> liked != null && (HomeRows.likedTitle(r.title) || (firstLiked != null && r.items.firstOrNull()?.key == firstLiked)) })
                 }
-                music.value = Feed(all.take(24), loading = loading, loadedAt = System.currentTimeMillis())
+                music.value = Feed(HomeRows.keepGrown(music.value.rows, all.take(24)), loading = loading, loadedAt = System.currentTimeMillis())
             }
             publish(true)
+            val own = if (signedIn) launch {
+                val all = runCatching { YtEngine.playlists() }.getOrNull()
+                val card = HomeRows.liked(all)
+                playlists = all?.let { p -> p.copy(title = "Dina spellistor", items = p.items.filterNot { it === card }) }?.takeIf { it.items.isNotEmpty() }
+                publish(true)
+                if (card != null) {
+                    val row = runCatching { YtEngine.open(card) }.getOrNull()
+                    if (row != null) {
+                        liked = row.copy(title = if (HomeRows.isMusicLikes(card)) "Gillade låtar" else "Gillade videor")
+                    } else {
+                        // Couldn't open it: it stays a card among the playlists instead of vanishing
+                        playlists = all?.copy(title = "Dina spellistor")
+                    }
+                    publish(true)
+                }
+            } else null
             runCatching {
                 YtEngine.music().collect { chunk ->
                     rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
                     publish(true)
                 }
             }.onFailure { Log.w(tag, "Music failed", it) }
+            own?.join()
             publish(false)
             Log.i("NeonYouTube", "music rows=${music.value.rows.size}")
             if (music.value.rows.isEmpty()) music.update { it.copy(error = "Ingen musik kunde hämtas just nu") }
