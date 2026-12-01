@@ -111,6 +111,8 @@ object NetworkModule {
         traktAuthInterceptor: TraktAuthInterceptor
     ): Retrofit {
         val authenticatedClient = okHttpClient.newBuilder()
+            // Signed-in answers are the account's own: never kept in the shared HTTP cache
+            .cache(null)
             .addInterceptor(traktAuthInterceptor)
             .build()
         return Retrofit.Builder()

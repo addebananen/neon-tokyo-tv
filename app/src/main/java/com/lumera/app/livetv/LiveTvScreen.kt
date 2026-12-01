@@ -431,6 +431,8 @@ fun LiveTvScreen(
                     // takes that group at once, and the focus goes to its first channel, never to
                     // a row of the old group that is about to go
                     var enterFresh by remember { mutableStateOf(false) }
+                    // Back up in the groups before the list caught up: the focus stays there
+                    LaunchedEffect(selected) { enterFresh = false }
                     LaunchedEffect(enterFresh, made.first) {
                         if (!enterFresh || made.first != shown) return@LaunchedEffect
                         repeat(10) {

@@ -133,8 +133,9 @@ class AppUpdateManager @Inject constructor(
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/vnd.github+json")
-            // Always asked again (a kept answer is checked with its ETag, which is cheap)
-            .cacheControl(okhttp3.CacheControl.FORCE_NETWORK)
+            // Always checked again with its ETag: an unchanged answer is a 304, which is cheap and
+            // does not count against GitHub's hourly limit
+            .cacheControl(okhttp3.CacheControl.Builder().maxAge(0, java.util.concurrent.TimeUnit.SECONDS).build())
             .build()
 
         val response = okHttpClient.newCall(request).execute()

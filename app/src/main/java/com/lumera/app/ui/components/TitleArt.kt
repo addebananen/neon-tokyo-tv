@@ -148,7 +148,10 @@ fun backdropRequest(context: Context, background: String?, poster: String?): Bac
         .crossfade(false)
         // Its own memory cache key: the sharp poster a card already holds would otherwise be
         // handed back for the tiny decode
-        .apply { if (wash) size(36, 54).memoryCacheKey("$url#wash") else size(1920, 1080) }
+        // A backdrop at most as big as the screen, never blown up to it: TMDB's are 1280 wide, and
+        // made exactly 1920 x 1080 each was 8 MB instead of 3.7 MB in memory and on its way to the
+        // graphics chip, which scales it up just as well as it is drawn
+        .apply { if (wash) size(36, 54).memoryCacheKey("$url#wash") else size(1920, 1080).precision(coil.size.Precision.INEXACT) }
         .build()
     return Backdrop(request, wash)
 }
