@@ -331,7 +331,7 @@ class YtModel(private val scope: CoroutineScope) {
                         liked = row.copy(title = if (HomeRows.isMusicLikes(card)) "Gillade låtar" else "Gillade videor")
                     } else {
                         // Couldn't open it: it stays a card among the playlists instead of vanishing
-                        playlists = all.copy(title = "Dina spellistor")
+                        playlists = all?.copy(title = "Dina spellistor")
                     }
                     publish(true)
                 }
