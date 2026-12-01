@@ -544,8 +544,11 @@ private fun DetailsScreenBody(
                             color = textColor.copy(alpha = 0.95f)
                         )
                         if (currentMovie.type == "movie" && it in 20..400) {
+                            // A film already started ends when what is left of it has played
+                            val leftMs = state.movieLeftMs?.takeIf { left -> left < it * 60_000L }
                             Text(
-                                text = "Ends at " + remember(minuteTick, it) { com.lumera.app.ui.player.base.clockIn(detailsContext, it * 60_000L) },
+                                text = (if (leftMs != null) com.lumera.app.ui.player.base.durationWords(leftMs) + " left  ·  " else "") +
+                                    "Ends at " + remember(minuteTick, it, leftMs) { com.lumera.app.ui.player.base.clockIn(detailsContext, leftMs ?: (it * 60_000L)) },
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                 color = Color.White.copy(alpha = 0.72f),
                                 modifier = Modifier.padding(start = 2.dp)
@@ -688,7 +691,7 @@ private fun DetailsScreenBody(
 
                         if (resumePlaybackId != null) {
                             ExpandableIconButton(
-                                label = "Clear Progress",
+                                label = "Clear progress",
                                 icon = Icons.Default.Close,
                                 onClick = { showClearProgressDialog = true }
                             )
@@ -713,7 +716,7 @@ private fun DetailsScreenBody(
                             viewModel.loadStreams(type, streamId, currentMovie.name, autoSelectSource = true, rememberSourceSelection = rememberSourceSelection)
                         }
                         ExpandableIconButton(
-                            label = if (resumePlaybackId != null) "Resume" else "Play Movie",
+                            label = if (resumePlaybackId != null) "Resume" else "Play",
                             icon = Icons.Default.PlayArrow,
                             modifier = Modifier.focusRequester(firstButtonFocusRequester),
                             onClick = {
@@ -756,7 +759,7 @@ private fun DetailsScreenBody(
 
                         if (resumePlaybackId != null) {
                             ExpandableIconButton(
-                                label = "Clear Progress",
+                                label = "Clear progress",
                                 icon = Icons.Default.Close,
                                 onClick = { showClearProgressDialog = true }
                             )
@@ -813,7 +816,7 @@ private fun DetailsScreenBody(
 
                 if (castMembers.isNotEmpty() || leadingCrew.isNotEmpty()) {
                     item(key = "tmdb_cast") {
-                        val title = if (leadingCrew.isNotEmpty() && castMembers.isNotEmpty()) "Director & Cast"
+                        val title = if (leadingCrew.isNotEmpty() && castMembers.isNotEmpty()) "Director & cast"
                             else if (leadingCrew.isNotEmpty()) "Director"
                             else "Cast"
                         Column(modifier = firstSectionModifier().padding(top = 28.dp)) {
@@ -888,7 +891,7 @@ private fun DetailsScreenBody(
                 if (tmdbRecommendations.isNotEmpty()) {
                     item(key = "tmdb_recs") {
                         Column(modifier = Modifier.padding(top = 28.dp)) {
-                            SectionHeader("More Like This", textColor, Modifier.padding(start = 48.dp))
+                            SectionHeader("More like this", textColor, Modifier.padding(start = 48.dp))
                             Spacer(modifier = Modifier.height(10.dp))
                             RecommendationRow(
                                         tmdbRecommendations, accentColor,
@@ -935,6 +938,7 @@ private fun DetailsScreenBody(
 
         GlassSidebar(
             state = sidebarState,
+            startEpisodeId = state.resumePlaybackId,
             episodeProgressMap = state.episodeProgressMap,
             episodeEnrichmentMap = state.episodeEnrichmentMap,
             onToggleWatched = { episode -> viewModel.toggleEpisodeWatched(episode) },
@@ -975,7 +979,12 @@ private fun DetailsScreenBody(
         // Centered loading spinner for auto-resolve paths (remembered source, auto-select)
         if ((state.isLoadingStreams && sidebarState is SidebarState.Closed) || isTrailerLoading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = accentColor)
+                CircularProgressIndicator(
+                    color = Color.White.copy(alpha = 0.92f),
+                    strokeWidth = 3.dp,
+                    strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    modifier = Modifier.size(36.dp)
+                )
             }
         }
 
@@ -996,13 +1005,13 @@ private fun DetailsScreenBody(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            "Clear Progress",
+                            "Clear progress?",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = textColor
                         )
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            "This will remove all watch progress for this title, including on Trakt. This action cannot be undone.",
+                            "All watch progress for this title is removed, on Trakt too. This can't be undone.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = textColor.copy(0.7f),
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center

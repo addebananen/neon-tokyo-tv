@@ -63,17 +63,19 @@ fun WatchlistScreen(
     // Redirect focus when the focused item was removed (e.g., unwatchlisted from details)
     LaunchedEffect(movies, series) {
         val key = lastFocusedKey ?: return@LaunchedEffect
+        // "row_id_index"; an id may itself hold an underscore, so the index is the last part
         val parts = key.split("_")
         val rowIndex = parts.getOrNull(0)?.toIntOrNull()
-        val itemId = parts.getOrNull(1)
-        if (itemId == null) return@LaunchedEffect
+        if (parts.size < 3) return@LaunchedEffect
+        val itemId = parts.subList(1, parts.size - 1).joinToString("_")
+        val oldIndex = parts.last().toIntOrNull() ?: 0
 
         val items = if (rowIndex == 0) movies else series
         val stillExists = items.any { it.id == itemId }
         if (!stillExists && items.isNotEmpty()) {
-            // Focus the last item in the same row (closest to where the removed item was)
-            val fallbackItem = items.last()
-            val fallbackIndex = items.lastIndex
+            // The title that slid into the removed one's place (or the new last one)
+            val fallbackIndex = oldIndex.coerceIn(0, items.lastIndex)
+            val fallbackItem = items[fallbackIndex]
             lastFocusedKey = "${rowIndex}_${fallbackItem.id}_$fallbackIndex"
             viewModel.lastFocusedKey = lastFocusedKey
         } else if (!stillExists && items.isEmpty()) {

@@ -185,13 +185,14 @@ internal fun CinematicPauseOverlay(
 ) {
     val context = LocalContext.current
     val remaining = (durationMs - positionMs).coerceAtLeast(0L)
-    val endsAt = remember(remaining / 60_000L) { clockIn(context, remaining) }
     val nowClock by produceState(clockIn(context, 0L)) {
         while (true) {
             delay(15_000L)
             value = clockIn(context, 0L)
         }
     }
+    // Paused, the time left stands still while the clock moves on, so the end time follows the clock
+    val endsAt = remember(remaining / 60_000L, nowClock) { clockIn(context, remaining) }
     // The veil and each line arrive on their own beat
     val steps = remember { List(6) { Animatable(0f) } }
     LaunchedEffect(Unit) {
@@ -319,7 +320,7 @@ internal fun CinematicPauseOverlay(
                     )
                 }
                 Text(
-                    text = "${durationWords(remaining)} left  ·  Ends $endsAt",
+                    text = "${durationWords(remaining)} left  ·  Ends at $endsAt",
                     style = MaterialTheme.typography.labelLarge,
                     color = Color.White.copy(alpha = 0.85f),
                     modifier = Modifier.step(5)
@@ -505,7 +506,9 @@ internal fun NextUpCard(
     running: Boolean,
     accent: Color,
     onPlayNow: () -> Unit,
-    focusRequester: FocusRequester
+    focusRequester: FocusRequester,
+    /** False while the controls are up (someone is scrubbing to the end): it shows, and waits */
+    requestFocusOnShow: Boolean = true
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -513,7 +516,7 @@ internal fun NextUpCard(
     LaunchedEffect(Unit) {
         rise.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 260f))
     }
-    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    if (requestFocusOnShow) LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
     // The ring moves smoothly between the seconds
     val target = if (totalSeconds > 0) 1f - countdownSeconds.toFloat() / totalSeconds else 1f
     val ring by animateFloatAsState(
@@ -830,7 +833,9 @@ internal fun PlayerPillButton(
     onClick: () -> Unit,
     focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
-    requestFocusOnShow: Boolean = true
+    requestFocusOnShow: Boolean = true,
+    icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Default.SkipNext,
+    outerPadding: androidx.compose.ui.unit.Dp = 32.dp
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -853,7 +858,7 @@ internal fun PlayerPillButton(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
-            .padding(32.dp)
+            .padding(outerPadding)
             .graphicsLayer {
                 val t = rise.value
                 alpha = t.coerceIn(0f, 1f)
@@ -870,7 +875,7 @@ internal fun PlayerPillButton(
             .focusable(interactionSource = interaction)
             .padding(start = 16.dp, end = 20.dp)
     ) {
-        Icon(Icons.Default.SkipNext, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
         Text(label, color = ink, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
     }
 }
