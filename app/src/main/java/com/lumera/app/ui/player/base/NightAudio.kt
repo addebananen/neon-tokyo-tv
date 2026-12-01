@@ -45,7 +45,7 @@ internal class NightAudio {
     private fun build(audioSession: Int): DynamicsProcessing {
         val channels = 8
         val builder = DynamicsProcessing.Config.Builder(
-            DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+            DynamicsProcessing.VARIANT_FAVOR_TIME_RESOLUTION,
             channels,
             /* preEqInUse = */ true, /* preEqBandCount = */ 3,
             /* mbcInUse = */ true, /* mbcBandCount = */ 1,

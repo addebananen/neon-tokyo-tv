@@ -73,13 +73,23 @@ private val YEAR = Regex("""(19|20)\d{2}""")
 private val HOURS = Regex("""(\d+)\s*h""")
 private val MINUTES = Regex("""(\d+)\s*m""")
 
-/** Ordered for [sort]; unknown values sink to the end, ties keep catalog order. */
+/**
+ * Ordered for [sort]; unknown values sink to the end, ties keep catalog order. Each title's
+ * year, rating or length is read once, not on every comparison, so a few hundred posters
+ * reorder in a blink on the TV.
+ */
 fun List<MetaItem>.sortedFor(sort: BrowseSort): List<MetaItem> = when (sort) {
     BrowseSort.POPULAR -> this
-    BrowseSort.NEWEST -> sortedByDescending { it.yearOrNull() ?: Int.MIN_VALUE }
-    BrowseSort.RATING -> sortedByDescending { it.ratingOrNull() ?: -1f }
-    BrowseSort.AZ -> sortedBy { it.name.removePrefix("The ").lowercase() }
-    BrowseSort.SHORTEST -> sortedBy { it.runtimeMinutes() ?: Int.MAX_VALUE }
+    BrowseSort.NEWEST -> keyed { -(it.yearOrNull() ?: Int.MIN_VALUE + 1).toLong() }
+    BrowseSort.RATING -> keyed { -(((it.ratingOrNull() ?: -1f) * 100f).toLong()) }
+    BrowseSort.AZ -> map { it to it.name.removePrefix("The ").lowercase() }.sortedBy { it.second }.map { it.first }
+    BrowseSort.SHORTEST -> keyed { (it.runtimeMinutes() ?: Int.MAX_VALUE).toLong() }
+}
+
+/** Stable sort on a key worked out once per item. */
+private inline fun List<MetaItem>.keyed(key: (MetaItem) -> Long): List<MetaItem> {
+    val keys = LongArray(size) { key(this[it]) }
+    return indices.sortedWith { a, b -> keys[a].compareTo(keys[b]) }.map { this[it] }
 }
 
 fun List<MetaItem>.filteredFor(

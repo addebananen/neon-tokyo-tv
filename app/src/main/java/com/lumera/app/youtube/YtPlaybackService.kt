@@ -3,7 +3,10 @@ package com.lumera.app.youtube
 import android.app.PendingIntent
 import android.content.Intent
 import androidx.annotation.OptIn
+import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 
@@ -22,13 +25,19 @@ class YtPlaybackService : MediaSessionService() {
             Intent(this, YouTubeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        session = MediaSession.Builder(this, YtPlayback.player(this))
+        session = MediaSession.Builder(this, QueuePlayer(YtPlayback.player(this)))
             .setId("neon-youtube")
             .setSessionActivity(open)
             .build()
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
+        val s = session ?: return null
+        // The player is made again after it was let go: the session follows the live one
+        val live = YtPlayback.player(this)
+        if ((s.player as? QueuePlayer)?.wrappedPlayer !== live) s.player = QueuePlayer(live)
+        return s
+    }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = session?.player
@@ -39,5 +48,30 @@ class YtPlaybackService : MediaSessionService() {
         session?.release()
         session = null
         super.onDestroy()
+    }
+
+    /**
+     * The player as the TV sees it, with Neon Tokyo's queue behind next and previous: the remote's
+     * media keys, Bluetooth headphones and Neon Home's now-playing card skip songs in the queue
+     * (ExoPlayer itself only ever holds the one song playing).
+     */
+    private inner class QueuePlayer(player: ExoPlayer) : ForwardingPlayer(player) {
+        private val queueCommands = intArrayOf(
+            Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+            Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM
+        )
+
+        override fun getAvailableCommands(): Player.Commands =
+            super.getAvailableCommands().buildUpon().addAll(*queueCommands).build()
+
+        override fun isCommandAvailable(command: Int): Boolean = command in queueCommands || super.isCommandAvailable(command)
+
+        override fun hasNextMediaItem(): Boolean = YtPlayback.state.value.upNext.isNotEmpty()
+        override fun hasPreviousMediaItem(): Boolean = YtPlayback.state.value.history.isNotEmpty()
+
+        override fun seekToNext() = YtPlayback.next(applicationContext)
+        override fun seekToNextMediaItem() = YtPlayback.next(applicationContext)
+        override fun seekToPrevious() = YtPlayback.previous(applicationContext)
+        override fun seekToPreviousMediaItem() = YtPlayback.previous(applicationContext)
     }
 }

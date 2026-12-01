@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.rx2.asFlow
+import kotlinx.coroutines.rx2.awaitFirst
+import kotlinx.coroutines.rx2.awaitFirstOrNull
 import kotlinx.coroutines.withContext
 
 /**
@@ -52,6 +54,19 @@ object YtEngine {
             GlobalPreferences.instance(context.applicationContext)
             ready = true
         }
+        // Fetches YouTube's player code and keys ahead (in the background, as SmartTube does at
+        // start), so the first video does not wait for them
+        runCatching { manager.warmUpCacheIfNeeded() }.onFailure { Log.w(TAG, "Warm-up failed", it) }
+    }
+
+    /**
+     * A stream stopped working (expired after hours paused, refused): forgets the streams kept for
+     * the last video, so the next ask gets fresh ones. With [otherClient], also asks as another
+     * kind of YouTube client next time, which is how SmartTube gets past a client YouTube refuses.
+     */
+    fun freshStreams(otherClient: Boolean) {
+        runCatching { if (otherClient) manager.switchNextClientNow() else manager.invalidateFormatCache() }
+            .onFailure { Log.w(TAG, "Could not reset streams", it) }
     }
 
     /** Reads the signed-in account again, off the main thread. */
@@ -108,19 +123,25 @@ object YtEngine {
     suspend fun more(row: YtRow): YtRow? = row.raw?.let { group(content.continueGroupObserve(it)) }
 
     suspend fun suggestions(text: String): List<String> = io {
-        runCatching { content.getSearchTagsObserve(text).blockingFirst(emptyList()) }.getOrDefault(emptyList())
+        // Cancellable: each new letter typed drops the request for the one before
+        runCatching { content.getSearchTagsObserve(text).awaitFirstOrNull().orEmpty() }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
     }
 
     // ── Playback ──────────────────────────────────────────────────────────────────────
 
-    suspend fun formats(videoId: String): MediaItemFormatInfo = io { items.getFormatInfoObserve(videoId).blockingFirst() }
+    /**
+     * The streams for [videoId]. Cancellable: skipping through songs quickly drops the requests
+     * of the ones passed by, instead of leaving them running to the end on IO threads.
+     */
+    suspend fun formats(videoId: String): MediaItemFormatInfo = io { items.getFormatInfoObserve(videoId).awaitFirst() }
 
     suspend fun metadata(video: YtVideo): MediaItemMetadata? = io {
         runCatching {
             if (video.playlistId != null) {
-                items.getMetadataObserve(video.id, video.playlistId, video.playlistIndex, video.raw?.params).blockingFirst()
+                items.getMetadataObserve(video.id, video.playlistId, video.playlistIndex, video.raw?.params).awaitFirstOrNull()
             } else {
-                items.getMetadataObserve(video.id).blockingFirst()
+                items.getMetadataObserve(video.id).awaitFirstOrNull()
             }
         }.onFailure { Log.w(TAG, "No metadata for ${video.id}", it) }.getOrNull()
     }
@@ -128,7 +149,7 @@ object YtEngine {
     suspend fun sponsorSegments(videoId: String, categories: Set<String>): List<YtSegment> = io {
         if (categories.isEmpty()) return@io emptyList()
         runCatching {
-            items.getSponsorSegmentsObserve(videoId, categories).blockingFirst(emptyList())
+            items.getSponsorSegmentsObserve(videoId, categories).awaitFirstOrNull().orEmpty()
                 .map { YtSegment(it.startMs, it.endMs, it.category.orEmpty()) }
                 .filter { it.endMs > it.startMs }
         }.onFailure { Log.w(TAG, "SponsorBlock unreachable for $videoId", it) }.getOrDefault(emptyList())
@@ -159,7 +180,7 @@ object YtEngine {
         .flowOn(Dispatchers.IO)
 
     private suspend fun group(source: Observable<MediaGroup>): YtRow? = io {
-        runCatching { source.blockingFirst() }.onFailure { Log.w(TAG, "Group failed", it) }.getOrNull()?.let { YtRow.from(it) }
+        runCatching { source.awaitFirstOrNull() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Log.w(TAG, "Group failed", it) }.getOrNull()?.let { YtRow.from(it) }
     }
 
     private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }

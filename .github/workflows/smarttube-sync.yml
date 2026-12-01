@@ -60,7 +60,11 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add third_party/smarttube
           git commit -m "SmartTube engine: take in upstream fixes ($(head -1 third_party/smarttube/UPSTREAM | cut -c18-24))"
-          git push origin HEAD:dev
+          # dev may have moved on during the build (another merge): take that in and push again
+          for i in 1 2 3; do
+            git push origin HEAD:dev && break
+            git pull --rebase origin dev
+          done
           # Pushes made with this token start no workflows by themselves, so start the build by hand;
           # a passing TV test publishes a test release
           gh workflow run build.yml --ref dev -f prerelease=true
