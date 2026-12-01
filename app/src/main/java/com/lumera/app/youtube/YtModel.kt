@@ -94,6 +94,20 @@ object HomeRows {
         }
     }
 
+    /**
+     * The small line under a card: the channel once, then views and age. YouTube's own line often
+     * repeats the channel and its @handle ("Taylor Swift • @TaylorSwift • Taylor Swift • 2M views").
+     */
+    fun cardLine(channel: String, subtitle: String): String {
+        val seen = HashSet<String>()
+        fun norm(x: String) = x.lowercase().filter { it.isLetterOrDigit() }
+        val parts = buildList {
+            if (channel.isNotBlank()) add(channel.trim())
+            subtitle.split(Regex("""\s*[•·]\s*""")).map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("@") }.forEach { add(it) }
+        }
+        return parts.filter { it.isNotEmpty() && seen.add(norm(it).ifEmpty { it }) }.joinToString(" • ")
+    }
+
     fun likedTitle(title: String): Boolean = LIKED.containsMatchIn(title)
 
     /** YouTube Music's liked songs (rather than all liked videos). */

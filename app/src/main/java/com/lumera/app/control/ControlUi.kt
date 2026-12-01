@@ -121,16 +121,16 @@ private fun Modifier.ccPane(shape: Shape, lit: () -> Float): Modifier =
 internal fun ControlPanel(model: CcModel, shown: Boolean) {
     val enter = entrance(shown)
     Box(Modifier.fillMaxSize()) {
-        // Dim towards the top right, so white text reads over a bright film
+        // Dim down the whole right side the panel hangs on (a long list reaches the bottom), so
+        // the clear glass keeps its look but text behind it never fights the panel's own
         Box(
             Modifier.fillMaxSize().graphicsLayer { alpha = enter }.drawBehind {
                 drawRect(
-                    Brush.radialGradient(
-                        0f to Color.Black.copy(alpha = 0.42f),
-                        0.5f to Color.Black.copy(alpha = 0.16f),
-                        1f to Color.Transparent,
-                        center = Offset(size.width, 0f),
-                        radius = size.width * 0.5f
+                    Brush.horizontalGradient(
+                        0f to Color.Transparent,
+                        0.42f to Color.Transparent,
+                        0.64f to Color.Black.copy(alpha = 0.42f),
+                        1f to Color.Black.copy(alpha = 0.62f)
                     )
                 )
             }
@@ -495,7 +495,18 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             NeonGlyph(Glyph.Lock, { ink.copy(alpha = 0.7f) }, Modifier.size(12.dp), plain = true)
             Spacer(Modifier.width(8.dp))
         }
-        if (row.kind != CcRow.Kind.Settings && row.kind != CcRow.Kind.Note) Tick(row.checked, ink, lit)
+        if (row.key == "eq-open") Chevron(ink)
+        else if (row.kind != CcRow.Kind.Settings && row.kind != CcRow.Kind.Note) Tick(row.checked, ink, lit)
+    }
+}
+
+/** A row that opens a page of its own ends in a small arrow, not a ring to tick. */
+@Composable
+private fun Chevron(ink: Color) {
+    Canvas(Modifier.size(18.dp)) {
+        val k = size.minDimension / 100f
+        val p = androidx.compose.ui.graphics.Path().apply { moveTo(40f * k, 26f * k); lineTo(64f * k, 50f * k); lineTo(40f * k, 74f * k) }
+        drawPath(p, ink.copy(alpha = 0.8f), style = Stroke(width = 9f * k, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
     }
 }
 

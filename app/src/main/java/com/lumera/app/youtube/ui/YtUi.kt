@@ -307,9 +307,7 @@ fun YtCard(
         // Under the title, as on YouTube: the channel, the views and how long ago, on one grey line
         val sub = when {
             channel -> video.subtitle
-            video.subtitle.isEmpty() -> video.channel
-            video.channel.isEmpty() || video.subtitle.contains(video.channel) -> video.subtitle
-            else -> "${video.channel} • ${video.subtitle}"
+            else -> com.lumera.app.youtube.HomeRows.cardLine(video.channel, video.subtitle)
         }
         if (sub.isNotEmpty() && !vertical) {
             Text(

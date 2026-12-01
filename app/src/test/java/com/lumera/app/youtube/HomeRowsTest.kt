@@ -37,6 +37,13 @@ class HomeRowsTest {
     }
 
     @Test
+    fun cardLineNamesTheChannelOnce() {
+        assertEquals("Taylor Swift • 2M views", HomeRows.cardLine("Taylor Swift", "Taylor Swift • @TaylorSwift • Taylor Swift • 2M views"))
+        assertEquals("SVT • 203K views • 9 months ago", HomeRows.cardLine("SVT", "203K views • 9 months ago"))
+        assertEquals("Riks", HomeRows.cardLine("", "Riks"))
+    }
+
+    @Test
     fun resumeKeepsOnlyStartedVideos() {
         val history = row("History", v("done", 99), v("half", 50), v("new", 0), v("start", 5))
         assertEquals(listOf("half", "start"), HomeRows.resume(history)!!.items.map { it.id })
