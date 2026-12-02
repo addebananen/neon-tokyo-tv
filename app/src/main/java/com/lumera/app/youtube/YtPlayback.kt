@@ -262,7 +262,7 @@ object YtPlayback {
             if (formats == null || formats.isUnplayable || !formats.containsMedia()) {
                 val why = formats?.playabilityReason?.takeIf { it.isNotBlank() } ?: "YouTube svarade inte"
                 Log.w("NeonYouTube", "problem ${video.id}: $why")
-                _state.update { it.copy(loading = false, problem = why) }
+                _state.update { it.copy(loading = false, problem = shownReason(why)) }
                 applyMetadata(meta.await())
                 return@launch
             }
@@ -322,13 +322,28 @@ object YtPlayback {
             last = f
             if (f != null && !f.isUnplayable && f.containsMedia() && !onlySabr(f)) return f
             val reason = f?.playabilityReason.orEmpty()
+            // Newer engines give the status name (LOGIN_REQUIRED) where older ones gave YouTube's text
             val worthAnotherTry = f == null || f.isUnknownError || onlySabr(f) || !f.containsMedia() ||
+                reason.equals("LOGIN_REQUIRED", true) ||
                 reason.contains("bot", true) || reason.contains("sign in", true) || reason.contains("logga in", true)
             if (!worthAnotherTry || attempt == 2) break
             Log.i("NeonYouTube", "asking again as another client for ${video.id} (${reason.ifBlank { "no streams" }})")
             withContext(Dispatchers.IO) { YtEngine.freshStreams(otherClient = true) }
         }
         return last
+    }
+
+    /**
+     * What the screen says when a video cannot play. The engine gives either YouTube's own sentence or,
+     * in newer versions, only the status name; a status name is put in words rather than shown raw.
+     */
+    private fun shownReason(reason: String): String = when (reason.trim().uppercase()) {
+        "LOGIN_REQUIRED" -> "YouTube vill att du loggar in för att se den här videon"
+        "AGE_CHECK_REQUIRED", "CONTENT_CHECK_REQUIRED" -> "Den här videon kräver att du bekräftar din ålder på YouTube"
+        "LIVE_STREAM_OFFLINE" -> "Sändningen har inte börjat än"
+        "UNPLAYABLE" -> "Den här videon går inte att spela här"
+        "ERROR" -> "YouTube kunde inte hitta videon"
+        else -> reason
     }
 
     private fun onlySabr(f: MediaItemFormatInfo): Boolean =

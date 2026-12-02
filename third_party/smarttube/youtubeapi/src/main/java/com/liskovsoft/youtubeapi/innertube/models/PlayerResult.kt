@@ -19,7 +19,11 @@ internal data class PlayerResult(
         val status: String?,
         val reason: String?,
         val playableInEmbed: Boolean?,
-        val errorScreen: ErrorScreen?
+        val errorScreen: ErrorScreen?,
+        /**
+         * Of one refused for the viewer's age (see VideoInfo#isAgeGated)
+         */
+        val desktopLegacyAgeGateReason: Int?
     ) {
         data class ErrorScreen(
             val playerLegacyDesktopYpcTrailerRenderer: PlayerLegacyDesktopYpcTrailerRenderer?,
@@ -129,6 +133,7 @@ internal data class StreamingFormat(
     val loudnessDb: Float?,
     val trackAbsoluteLoudnessLkfs: Float?,
     val isDrc: Boolean?,
+    val isVb: Boolean?,
     /**
      * New format type FORMAT_STREAM_TYPE_OTF or null
      */
