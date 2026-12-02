@@ -701,6 +701,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 else drop.snapTo(dropTo)
                 if (homeRowsHeight > 0 || !watchDown) dropSettled[0] = true
             }
+            val screen = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
             // Everything under the floating glass, which the glass blurs while it shows
             Box(Modifier.fillMaxSize().backdropSource(backdrop)) {
                 FocusBackdrop(
@@ -708,7 +709,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     picture = profile.background,
                     leanX = leanX,
                     leanY = leanY,
-                    screen = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()),
+                    screen = screen,
                     wallpaper = { wallpaper },
                     spot = { spot },
                     spotOn = { spotOn },
