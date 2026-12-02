@@ -223,6 +223,7 @@ private val SheenEasing = CubicBezierEasing(0.3f, 0.6f, 0.3f, 1f)
 
 /** The made-up device a preview's Bluetooth card shows. */
 private const val PREVIEW_DEVICE = "preview"
+private const val PREVIEW_CARD_MS = 20_000
 
 /** The keys a TV Surface clicks on. */
 private val SelectKeys = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
@@ -1002,7 +1003,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             btCard = null
                             bt.snooze(device.address, if (pressed) BtRules.SNOOZE_MS else BtRules.QUIET_MS)
                             if (hadFocus) focusFirst++
-                        }
+                        },
+                        // The made-up device of a preview stays longer: a UI dump waits out the
+                        // card's animations, and could otherwise land just as it goes by itself
+                        showMs = if (device.address == PREVIEW_DEVICE) PREVIEW_CARD_MS else BtRules.SHOW_MS
                     )
                 }
             }

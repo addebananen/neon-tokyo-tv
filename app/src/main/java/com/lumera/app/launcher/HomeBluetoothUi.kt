@@ -277,7 +277,8 @@ internal fun BluetoothCard(
     device: BtDevice,
     onConnect: () -> Unit,
     onDismiss: (hadFocus: Boolean, pressed: Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showMs: Int = BtRules.SHOW_MS
 ) {
     val look = LocalHomeLook.current
     val ring = lerp(look.accent2, Color.White, 0.55f)
@@ -299,7 +300,7 @@ internal fun BluetoothCard(
             runCatching { connect.requestFocus() }
         }
         left.snapTo(1f)
-        left.animateTo(0f, tween(BtRules.SHOW_MS, easing = LinearEasing))
+        left.animateTo(0f, tween(showMs, easing = LinearEasing))
         dismiss(focused, false)
     }
     val wave by rememberBeatLoop(0f, 1f, 2400)
