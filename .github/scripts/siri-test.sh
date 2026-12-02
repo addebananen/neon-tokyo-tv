@@ -118,6 +118,27 @@ sleep 4
 [ -z "$(bridge_pid)" ] && ok "stop ends it for good" || fail "the bridge came back after stop"
 adb shell cat /data/local/tmp/neon-siri.log > "$OUT/bridge.log"
 
+# --- the Bluetooth glass on Android 14, where it blurs what lies under it -------
+# The TV test's emulator is Android 11, which has no blur; these shots show the frosted glass as
+# the TVs draw it. The card's timer runs on animations, so they run at normal speed here
+adb shell settings put global animator_duration_scale 1
+# a fresh start, so the app takes the animation speed up
+adb shell am force-stop $PKG
+sleep 1
+adb shell am start -n $PKG/com.lumera.app.launcher.NeonHomeActivity --es bluetooth AirPods > /dev/null
+sleep 8
+adb exec-out screencap -p > "$OUT/bluetooth-card-14.png"
+adb exec-out screencap > "$OUT/bluetooth-card-14.raw"
+python3 .github/scripts/shot-crop.py "$OUT/bluetooth-card-14.raw" card 1180 520 1860 1050 || true
+adb shell am start -n $PKG/com.lumera.app.launcher.NeonHomeActivity --es bluetoothlist "AirPods,JBL" > /dev/null
+sleep 4
+adb exec-out screencap -p > "$OUT/bluetooth-corner-14.png"
+adb exec-out screencap > "$OUT/bluetooth-corner-14.raw"
+python3 .github/scripts/shot-crop.py "$OUT/bluetooth-corner-14.raw" corner 1140 500 1860 1050 || true
+adb shell input keyevent BACK
+sleep 1
+adb shell settings put global animator_duration_scale 0
+
 adb logcat -d > "$OUT/logcat.txt"
 if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt"; then
   grep -A30 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -80
