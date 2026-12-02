@@ -184,6 +184,14 @@ key KEYCODE_DPAD_CENTER
 sleep 10
 shot musikspelare-ko
 tap_text "Party på"; sleep 2
+# out of the player: the music keeps its own pause button in the menu, and the music tab opens
+# a party from its header
+key KEYCODE_BACK; sleep 2.5
+shot musik-pausknapp-i-menyn
+tap_text "Lyssna tillsammans"; sleep 6
+shot musik-lyssna-tillsammans
+tap_text "Avsluta party"; sleep 2
+shot musik-party-avslutat
 
 # --- Films --------------------------------------------------------------------------------
 home_tour() {
