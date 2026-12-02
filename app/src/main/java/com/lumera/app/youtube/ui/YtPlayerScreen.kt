@@ -405,7 +405,9 @@ private fun SeekBar(
         drawRoundRect(Color.White.copy(alpha = 0.22f), Offset(0f, y), Size(size.width, h), r)
         drawRoundRect(Color.White.copy(alpha = 0.32f), Offset(0f, y), Size(size.width * (c.buffered.toFloat() / dur).coerceIn(0f, 1f), h), r)
         val played = size.width * (c.pos.toFloat() / dur).coerceIn(0f, 1f)
-        drawRoundRect(Yt.Red, Offset(0f, y), Size(played, h), r)
+        // what has played glows like the LED, deeper blue at the start, white-hot where it is now
+        drawRoundRect(Yt.Ice, Offset(0f, y - h * 0.6f), Size(played, h * 2.2f), CornerRadius(h * 1.1f), alpha = 0.16f)
+        drawRoundRect(Brush.horizontalGradient(listOf(Yt.IceDeep, Yt.Ice), endX = played.coerceAtLeast(1f)), Offset(0f, y), Size(played, h), r)
         segments.forEach { s ->
             val x0 = size.width * (s.startMs.toFloat() / dur)
             val x1 = size.width * (s.endMs.toFloat() / dur)
@@ -416,7 +418,8 @@ private fun SeekBar(
             drawRect(Color.Black, Offset(x - 1.5f, y - 1f), Size(3f, h + 2f))
         }
         val knob = (6 + 5 * lit).dp.toPx()
-        drawCircle(Color.White, knob, Offset(played, size.height / 2))
+        drawCircle(Yt.Ice, knob * 2.1f, Offset(played, size.height / 2), alpha = 0.18f + 0.12f * lit)
+        drawCircle(Yt.IceCore, knob, Offset(played, size.height / 2))
     }
 }
 
@@ -437,15 +440,21 @@ fun DeckButton(
             Modifier
                 .size(size)
                 .graphicsLayer { val s = 1f + 0.12f * f; scaleX = s; scaleY = s }
+                // Focus lights the button like the LED: white-hot with a blue halo; at rest a faint disc
+                .drawBehind {
+                    if (f > 0.01f) {
+                        drawCircle(Yt.IceDeep, size.minDimension / 2f + 9.dp.toPx(), alpha = 0.10f * f)
+                        drawCircle(Yt.Ice, size.minDimension / 2f + 4.dp.toPx(), alpha = 0.24f * f)
+                    }
+                }
                 .clip(CircleShape)
-                // Focus turns the button white with a dark icon, as on Apple TV; at rest a faint disc
-                .drawBehind { drawCircle(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.12f), Color.White, f)) }
+                .drawBehind { drawCircle(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.12f), Yt.IceCore, f)) }
                 .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) Yt.Red else Color.White, Color.Black, f), modifier = Modifier.size(if (big) 34.dp else 26.dp))
+            Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) Yt.Ice else Color.White, Color.Black, f), modifier = Modifier.size(if (big) 34.dp else 26.dp))
         }
         Text(label, style = Yt.body(11.sp, Yt.Text), modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = f })
     }
@@ -462,7 +471,7 @@ fun TextChip(text: String, lit: Boolean = false, onClick: () -> Unit) {
             .padding(bottom = 18.dp)
             .graphicsLayer { val s = 1f + 0.06f * f; scaleX = s; scaleY = s }
             .clip(RoundedCornerShape(26.dp))
-            .background(if (focused) Color.White else if (lit) Color.White.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.12f))
+            .background(if (focused) Yt.IceCore else if (lit) Yt.Ice.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.12f))
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 12.dp)

@@ -1,6 +1,6 @@
 name: YouTube mode picture tour
 
-# Pictures and short films of every YouTube-mode screen, from the newest APK that passed on dev,
+# Pictures and short films of every YouTube-mode screen, built from the pushed commit,
 # for people to look at. Not a test. Results go to the yt-tour-screens branch.
 on:
   workflow_dispatch:
@@ -9,6 +9,7 @@ on:
     paths:
       - .github/scripts/yt-tour.sh
       - .github/workflows/yt-tour.yml
+      - app/src/main/java/com/lumera/app/youtube/**
 
 permissions:
   contents: write
@@ -16,22 +17,33 @@ permissions:
 
 concurrency:
   group: yt-tour
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   tour:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Newest APK that passed on dev
-        env:
-          GH_TOKEN: ${{ github.token }}
+      # Built from this commit, so the tour shows the look as it is on this branch
+      - name: Fetch assrender module
+        run: git clone --depth 1 https://github.com/LumeraD3v/assrender ../assrender
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install NDK
         run: |
-          run=$(gh api "repos/${{ github.repository }}/actions/workflows/build.yml/runs?branch=dev&status=success&per_page=1" --jq '.workflow_runs[0].id')
-          echo "APK from build run $run"
-          gh run download "$run" -n neon-tokyo-apk -D apk
-          ls apk
+          for i in 1 2 3 4; do
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973" > /dev/null && break
+            rm -rf "$ANDROID_HOME/ndk/27.0.12077973"; sleep $((i * 10))
+          done
+      - name: Build APK
+        run: |
+          touch local.properties
+          ./gradlew :app:assembleRelease -PntVersionCode=1 -PntVersionName=tour --stacktrace
+          mkdir -p apk && cp "$(find app/build/outputs/apk/release -name '*.apk' | head -1)" apk/neon-tokyo-tour.apk
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
