@@ -93,7 +93,6 @@ private val Ink = GlassInk
 private val Soft = Color.White.copy(alpha = 0.64f)
 /** Inside each pane: just enough shade for white text over a bright picture, the glass stays clear. */
 private val Clear = Color(0x2E05060A)
-private val Deep = Color(0xC807080D)
 /** The colour of a device that is on, as the Control Center marks what is on. */
 private val On = Color(0xFF5CE1FF)
 private val Pill = RoundedCornerShape(50)
@@ -116,13 +115,38 @@ private fun Modifier.btPane(shape: Shape, lit: () -> Float, rest: Float = 0f): M
         }
 
 /**
- * The panel everything sits on: darker liquid glass for the writing, a soft shadow round it. With no
- * blur behind it, a deeper tint keeps the tiles' names under the panel from showing through its text.
+ * The panel everything sits on: the same clear liquid glass as the tiles, with only a breath of
+ * smoke under it so the writing holds, and a soft shadow round it.
  */
 private fun Modifier.btPanel(shape: Shape): Modifier =
     glassShadow(shape) { 1f }
-        .drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), Deep) }
-        .glassPane(HomeGlass.Liquid, shape, lit = { 0f }, panel = true)
+        .drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), Clear) }
+        .glassPane(HomeGlass.Liquid, shape, lit = { 0f })
+
+/** The blue of a device's mark: a drop of liquid glass, lighter at its top and lit along its rim. */
+private val BlueTop = Color(0xFFA6F0FF)
+private val BlueFoot = Color(0xFF2BB8EE)
+
+private fun Modifier.blueDisc(dim: () -> Float = { 0f }): Modifier = drawWithCache {
+    val r = size.minDimension / 2f
+    val body = Brush.verticalGradient(listOf(BlueTop, On, BlueFoot))
+    val gloss = Brush.radialGradient(
+        0f to Color.White.copy(alpha = 0.55f), 1f to Color.Transparent,
+        center = Offset(size.width * 0.38f, size.height * 0.22f), radius = r * 0.85f
+    )
+    val rim = Stroke(1.2.dp.toPx())
+    val halo = Brush.radialGradient(
+        0.6f to On.copy(alpha = 0.35f), 1f to Color.Transparent,
+        center = Offset(size.width / 2f, size.height / 2f), radius = r * 1.45f
+    )
+    onDrawBehind {
+        val a = 1f - 0.4f * dim().coerceIn(0f, 1f)
+        drawCircle(halo, r * 1.45f, alpha = a)
+        drawCircle(body, r, alpha = a)
+        drawCircle(gloss, r, alpha = a)
+        drawCircle(Color.White, r - rim.width / 2f, style = rim, alpha = 0.45f * a)
+    }
+}
 
 private fun btText(size: Float, color: Color, lit: Float = 0f, align: TextAlign? = null) = TextStyle(
     fontFamily = Body,
@@ -212,12 +236,10 @@ private fun DeviceLine(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                Modifier.size(32.dp).drawBehind {
-                    drawCircle(if (lit) On else Color.White.copy(alpha = 0.12f + 0.06f * glow))
-                },
+                Modifier.size(32.dp).blueDisc { if (lit) 0f else 1f - glow },
                 contentAlignment = Alignment.Center
             ) {
-                NeonGlyph(device.kind.glyph, { if (lit) Ink else lerp(Color.White, Ink, glow) }, Modifier.size(18.dp), plain = true)
+                NeonGlyph(device.kind.glyph, Ink, Modifier.size(18.dp), plain = true)
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
@@ -280,8 +302,6 @@ internal fun BluetoothCard(
     modifier: Modifier = Modifier,
     showMs: Int = BtRules.SHOW_MS
 ) {
-    val look = LocalHomeLook.current
-    val ring = lerp(look.accent2, Color.White, 0.55f)
     val connect = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
     val dismiss by rememberUpdatedState(onDismiss)
@@ -316,7 +336,7 @@ internal fun BluetoothCard(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(Modifier.size(92.dp), contentAlignment = Alignment.Center) {
-            SignalWaves(ring, inner = 29.dp, progress = { wave }, lit = { mark.value.coerceIn(0f, 1f) })
+            SignalWaves(On, inner = 29.dp, progress = { wave }, lit = { mark.value.coerceIn(0f, 1f) })
             Box(
                 Modifier
                     .size(58.dp)
@@ -326,10 +346,10 @@ internal fun BluetoothCard(
                         scaleX = 0.55f + 0.45f * m
                         scaleY = 0.55f + 0.45f * m
                     }
-                    .btPane(CircleShape, { 0f }),
+                    .blueDisc(),
                 contentAlignment = Alignment.Center
             ) {
-                NeonGlyph(device.kind.glyph, Color.White, Modifier.size(28.dp), plain = true)
+                NeonGlyph(device.kind.glyph, Ink, Modifier.size(28.dp), plain = true)
             }
         }
         Spacer(Modifier.height(4.dp))
@@ -436,8 +456,8 @@ internal fun HomeBluetoothDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 // The mark in its disc over the name, in the middle, as Apple heads a sheet
-                Box(Modifier.size(46.dp).btPane(CircleShape, { 0f }), contentAlignment = Alignment.Center) {
-                    NeonGlyph(Glyph.Bluetooth, Color.White, Modifier.size(22.dp), plain = true)
+                Box(Modifier.size(46.dp).blueDisc(), contentAlignment = Alignment.Center) {
+                    NeonGlyph(Glyph.Bluetooth, Ink, Modifier.size(22.dp), plain = true)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     BasicText("Bluetooth", style = btText(19f, Color.White, align = TextAlign.Center))
