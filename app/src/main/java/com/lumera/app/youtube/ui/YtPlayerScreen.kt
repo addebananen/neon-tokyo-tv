@@ -2,6 +2,7 @@ package com.lumera.app.youtube.ui
 
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.border
 import com.lumera.app.youtube.YtCaption
@@ -572,7 +573,9 @@ private fun CaptionSheet(captions: List<YtCaption>, current: Int, onPick: (Int) 
             .padding(vertical = 14.dp)
     ) {
         Text("UNDERTEXTER", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(start = 22.dp, bottom = 8.dp))
-        LazyColumn(contentPadding = PaddingValues(horizontal = 10.dp)) {
+        // opens scrolled to the track showing, so focus can land on it
+        val list = rememberLazyListState(initialFirstVisibleItemIndex = order.indexOf(current) + 1)
+        LazyColumn(state = list, contentPadding = PaddingValues(horizontal = 10.dp)) {
             item(key = "off") { CaptionRow("Av", current < 0, Modifier.then(if (current < 0) Modifier.focusRequester(start) else Modifier)) { onPick(-1) } }
             items(order, key = { "cc$it" }) { i ->
                 CaptionRow(captions[i].label, current == i, if (current == i) Modifier.focusRequester(start) else Modifier) { onPick(i) }

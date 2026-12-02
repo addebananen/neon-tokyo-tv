@@ -302,7 +302,9 @@ object YtPlayback {
                 player.prepare()
                 player.playWhenReady = true
             }
-            val captions = if (music || video.isLive) emptyList() else captionsOf(formats)
+            // subtitles ride in the manifest the engine writes; the other stream kinds carry none
+            val inManifest = formats.containsDashFormats() && !(formats.isLive && formats.containsHlsUrl())
+            val captions = if (music || video.isLive || !inManifest) emptyList() else captionsOf(formats)
             // the one to show: what was picked last time in this language, the made one before the automatic
             val pref = settings.captionLang
             captionsWanted = if (pref.isEmpty()) -1 else captions.indices
