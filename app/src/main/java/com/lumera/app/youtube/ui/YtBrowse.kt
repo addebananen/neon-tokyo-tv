@@ -249,19 +249,18 @@ private fun YtLogo(size: androidx.compose.ui.unit.Dp = 32.dp) {
         val tl = androidx.compose.ui.geometry.Offset(inset, inset)
         val box = androidx.compose.ui.geometry.Size(this.size.width - inset * 2, this.size.height - inset * 2)
         val r = androidx.compose.ui.geometry.CornerRadius(box.height * 0.30f)
-        val S = androidx.compose.ui.graphics.drawscope.Stroke
         // the tube's light on the dark, then the glass, then its hot core
-        drawRoundRect(Yt.IceDeep, tl, box, r, style = S(8.dp.toPx()), alpha = 0.10f * b)
-        drawRoundRect(Yt.Ice, tl, box, r, style = S(4.5.dp.toPx()), alpha = 0.26f * b)
-        drawRoundRect(Yt.Ice, tl, box, r, style = S(2.2.dp.toPx()), alpha = 0.95f * b)
-        drawRoundRect(Yt.IceCore, tl, box, r, style = S(0.9.dp.toPx()), alpha = b)
+        drawRoundRect(Yt.IceDeep, tl, box, r, style = androidx.compose.ui.graphics.drawscope.Stroke(8.dp.toPx()), alpha = 0.10f * b)
+        drawRoundRect(Yt.Ice, tl, box, r, style = androidx.compose.ui.graphics.drawscope.Stroke(4.5.dp.toPx()), alpha = 0.26f * b)
+        drawRoundRect(Yt.Ice, tl, box, r, style = androidx.compose.ui.graphics.drawscope.Stroke(2.2.dp.toPx()), alpha = 0.95f * b)
+        drawRoundRect(Yt.IceCore, tl, box, r, style = androidx.compose.ui.graphics.drawscope.Stroke(0.9.dp.toPx()), alpha = b)
         val h = this.size.height * 0.36f
         val cx = this.size.width * 0.53f
         val cy = this.size.height / 2f
         val tri = androidx.compose.ui.graphics.Path().apply {
             moveTo(cx - h * 0.45f, cy - h / 2f); lineTo(cx + h * 0.55f, cy); lineTo(cx - h * 0.45f, cy + h / 2f); close()
         }
-        drawPath(tri, Yt.Ice, alpha = 0.30f * b, style = S(4.dp.toPx(), join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        drawPath(tri, Yt.Ice, alpha = 0.30f * b, style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx(), join = androidx.compose.ui.graphics.StrokeJoin.Round))
         drawPath(tri, Yt.IceCore, alpha = b)
     }
 }

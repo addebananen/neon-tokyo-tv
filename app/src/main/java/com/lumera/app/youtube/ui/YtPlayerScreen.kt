@@ -444,8 +444,8 @@ fun DeckButton(
                 // Focus lights the button like the LED: white-hot with a blue halo; at rest a faint disc
                 .drawBehind {
                     if (f > 0.01f) {
-                        drawCircle(Yt.IceDeep, size.minDimension / 2f + 9.dp.toPx(), alpha = 0.10f * f)
-                        drawCircle(Yt.Ice, size.minDimension / 2f + 4.dp.toPx(), alpha = 0.24f * f)
+                        drawCircle(Yt.IceDeep, this.size.minDimension / 2f + 9.dp.toPx(), alpha = 0.10f * f)
+                        drawCircle(Yt.Ice, this.size.minDimension / 2f + 4.dp.toPx(), alpha = 0.24f * f)
                     }
                 }
                 .clip(CircleShape)
