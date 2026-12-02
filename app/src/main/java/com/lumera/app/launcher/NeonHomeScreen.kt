@@ -225,6 +225,9 @@ private val SheenEasing = CubicBezierEasing(0.3f, 0.6f, 0.3f, 1f)
 private const val PREVIEW_DEVICE = "preview"
 private const val PREVIEW_CARD_MS = 20_000
 
+/** The sound corner in a preview: a slow emulator's UI dump can take longer than the corner's own time. */
+private const val PREVIEW_CORNER_MS = 45_000
+
 /** The keys a TV Surface clicks on. */
 private val SelectKeys = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
 private val ArrowKeys = setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)
@@ -1033,6 +1036,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 34.dp, end = Side)
             ) {
                 SoundCorner(
+                    showMs = if (previewCorner != null || previewSwitcher != null) PREVIEW_CORNER_MS else BtRules.CORNER_MS,
                     devices = cornerDevices,
                     nearby = btNearby,
                     wired = wiredSound,

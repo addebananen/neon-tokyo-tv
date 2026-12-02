@@ -642,7 +642,8 @@ internal fun SoundCorner(
     onWired: (WiredOutput) -> Unit,
     onAll: () -> Unit,
     onDismiss: (hadFocus: Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showMs: Int = BtRules.CORNER_MS
 ) {
     val first = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
@@ -659,7 +660,7 @@ internal fun SoundCorner(
     }
     LaunchedEffect(presses) {
         left.snapTo(1f)
-        left.animateTo(0f, tween(BtRules.CORNER_MS, easing = LinearEasing))
+        left.animateTo(0f, tween(showMs, easing = LinearEasing))
         dismiss(focused)
     }
     BackHandler(enabled = focused) { dismiss(true) }
