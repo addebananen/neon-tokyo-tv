@@ -1,5 +1,6 @@
 package com.lumera.app.ui.details
 
+import com.lumera.app.ui.motion.animatedWidth
 import androidx.compose.animation.*
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -798,7 +799,7 @@ private fun WatchedToggleButton(
     val primary = MaterialTheme.colorScheme.primary
 
     val targetWidth = if (isFocused) if (isWatched) 100.dp else 138.dp else 24.dp
-    val animatedWidth by animateDpAsState(
+    val buttonWidth = animateDpAsState(
         targetValue = targetWidth,
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "watchedBtnWidth"
@@ -823,7 +824,7 @@ private fun WatchedToggleButton(
 
     Row(
         modifier = modifier
-            .width(animatedWidth)
+            .animatedWidth(buttonWidth)
             .height(24.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(bgColor)

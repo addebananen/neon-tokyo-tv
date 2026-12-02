@@ -1,5 +1,6 @@
 package com.lumera.app.ui.home
 
+import com.lumera.app.ui.motion.animatedWidth
 import com.lumera.app.ui.theme.themed
 
 import androidx.compose.animation.AnimatedContent
@@ -354,14 +355,14 @@ fun HeroCarousel(
             ) {
                 items.forEachIndexed { index, _ ->
                     val isActive = index == safeCurrentIndex
-                    val width by animateDpAsState(
+                    val width = animateDpAsState(
                         targetValue = if (isActive) 24.dp else 8.dp,
                         label = "indicator_width"
                     )
                     Box(
                         modifier = Modifier
                             .padding(horizontal = 3.dp)
-                            .width(width)
+                            .animatedWidth(width)
                             .height(4.dp)
                             .clip(RoundedCornerShape(2.dp))
                             .background(

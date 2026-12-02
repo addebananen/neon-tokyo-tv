@@ -111,13 +111,21 @@ internal object HomeWeather {
     suspend fun now(context: Context): Weather? = forecast(context)?.now ?: last(context)
 
     /** The forecast kept from the last fetch, at once and without the network, or null. */
-    fun keptForecast(context: Context): Forecast? =
-        prefs(context).getString(FORECAST, null)?.let { text ->
-            runCatching {
-                val o = JSONObject(text)
-                parse(o.getString("json"), o.getString("p"), o.getLong("t"))
-            }.getOrNull()
-        }
+    fun keptForecast(context: Context): Forecast? {
+        val text = prefs(context).getString(FORECAST, null) ?: return null
+        // Parsed once per fetch: the Today row asks for it each time Home's tab shows, on the
+        // main thread, in the middle of the tab sliding in, and the week's forecast is long
+        parsedKept?.let { (from, forecast) -> if (from == text) return forecast }
+        val forecast = runCatching {
+            val o = JSONObject(text)
+            parse(o.getString("json"), o.getString("p"), o.getLong("t"))
+        }.getOrNull()
+        parsedKept = text to forecast
+        return forecast
+    }
+
+    @Volatile
+    private var parsedKept: Pair<String, Forecast?>? = null
 
     /** The forecast: kept if fresh, else fetched. Null when there is no place or no network. */
     suspend fun forecast(context: Context): Forecast? {
@@ -142,7 +150,9 @@ internal object HomeWeather {
         val json = get(url) ?: return@withContext null
         val at = System.currentTimeMillis()
         val forecast = runCatching { parse(json, place.name, at) }.getOrNull() ?: return@withContext null
-        prefs(context).edit().putString(FORECAST, JSONObject().put("json", json).put("p", place.name).put("t", at).toString()).apply()
+        val text = JSONObject().put("json", json).put("p", place.name).put("t", at).toString()
+        prefs(context).edit().putString(FORECAST, text).apply()
+        parsedKept = text to forecast
         forecast
     }
 

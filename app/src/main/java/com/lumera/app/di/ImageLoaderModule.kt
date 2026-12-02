@@ -22,11 +22,14 @@ object ImageLoaderModule {
         @ApplicationContext context: Context,
         okHttpClient: OkHttpClient
     ): ImageLoader {
+        // The shared client's connections and threads, without its HTTP cache: pictures have
+        // Coil's own disk cache and would otherwise be kept twice
+        val pictures = okHttpClient.newBuilder().cache(null).build()
         return ImageLoader.Builder(context)
             // Use shared OkHttpClient with connection pooling
-            .okHttpClient(okHttpClient)
+            .okHttpClient(pictures)
             // Cinemeta artwork falls back to an image cache when images.metahub.space is blocked
-            .components { add(MetahubFallbackInterceptor(okHttpClient)) }
+            .components { add(MetahubFallbackInterceptor(pictures)) }
             // Large memory cache for TV (25% of available memory for smooth scrolling)
             .memoryCache {
                 MemoryCache.Builder(context)

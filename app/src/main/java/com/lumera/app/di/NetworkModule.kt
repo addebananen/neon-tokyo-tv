@@ -35,8 +35,12 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(): OkHttpClient {
+    fun provideOkHttpClient(@dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context): OkHttpClient {
         return OkHttpClient.Builder()
+            // Addon catalogs, metadata and TMDB say how long their answers keep; kept on the TV,
+            // the rows of the film app come back at once on the next start instead of all asking
+            // the network again. Answers that say not to keep (Trakt) are not kept.
+            .cache(okhttp3.Cache(context.cacheDir.resolve("http_cache"), 32L * 1024 * 1024))
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
@@ -107,6 +111,8 @@ object NetworkModule {
         traktAuthInterceptor: TraktAuthInterceptor
     ): Retrofit {
         val authenticatedClient = okHttpClient.newBuilder()
+            // Signed-in answers are the account's own: never kept in the shared HTTP cache
+            .cache(null)
             .addInterceptor(traktAuthInterceptor)
             .build()
         return Retrofit.Builder()

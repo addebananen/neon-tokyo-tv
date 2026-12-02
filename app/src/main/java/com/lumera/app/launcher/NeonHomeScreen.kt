@@ -3323,8 +3323,10 @@ private object PaintingCache {
 
     fun load(context: Context, drawable: Int): ImageBitmap? {
         cached(drawable)?.let { return it }
+        // Sent to the graphics chip here, off the main thread: a full screen picture is 8 MB, and
+        // uploaded on the first frame that draws it, it held up the fade it comes in with
         val image = runCatching { android.graphics.BitmapFactory.decodeResource(context.resources, drawable) }
-            .getOrNull()?.asImageBitmap() ?: return null
+            .getOrNull()?.also { it.prepareToDraw() }?.asImageBitmap() ?: return null
         synchronized(this) { pictures[drawable] = image }
         return image
     }
@@ -3495,6 +3497,9 @@ private object SkylineCache {
         val bitmap = runCatching {
             android.graphics.BitmapFactory.decodeResource(context.resources, wallpaper.drawable)
         }.getOrNull() ?: return null
+        // Uploaded to the graphics chip now, off the main thread, rather than on the first frame of
+        // the colour's fade, which then stuttered as the focus moved along a row
+        bitmap.prepareToDraw()
         val image = bitmap.asImageBitmap()
         synchronized(this) { pictures[wallpaper] = image }
         return image

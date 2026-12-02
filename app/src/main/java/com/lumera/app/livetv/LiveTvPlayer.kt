@@ -62,6 +62,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.UnrecognizedInputFormatException
@@ -130,7 +131,16 @@ fun LiveTvPlayer(
         val sources = DefaultMediaSourceFactory(OkHttpDataSource.Factory(streamHttp).setUserAgent("NeonTokyoTV"))
         // Takes audio focus, so music in other apps pauses, and stops Neon Tokyo's own YouTube music
         com.lumera.app.youtube.YtPlayback.pauseForOther()
+        // Zapping like a TV: a channel starts once a second of it is in rather than the default
+        // two and a half, and a live stream keeps at most 32 MB (the default lets video reach
+        // ~130 MB, which a 2.4 GB TV has no room for behind a live picture)
+        val load = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15_000, 30_000, 1_000, 2_500)
+            .setTargetBufferBytes(32 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .build()
         ExoPlayer.Builder(context, renderers)
+            .setLoadControl(load)
             .setMediaSourceFactory(sources)
             .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .build()

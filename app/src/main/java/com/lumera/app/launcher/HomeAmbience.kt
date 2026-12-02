@@ -69,7 +69,7 @@ fun StyleAmbience(ambience: Ambience, modifier: Modifier = Modifier, light: Int?
     val context = LocalContext.current
     val lightImage by produceState<ImageBitmap?>(null, light) {
         value = light?.let { id ->
-            withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeResource(context.resources, id)?.asImageBitmap() }.getOrNull() }
+            withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeResource(context.resources, id)?.also { it.prepareToDraw() }?.asImageBitmap() }.getOrNull() }
         }
     }
     Spacer(
