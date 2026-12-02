@@ -281,7 +281,7 @@ private fun DeviceLine(
                 Modifier.size(32.dp).blueDisc { if (lit) 0f else 1f - glow },
                 contentAlignment = Alignment.Center
             ) {
-                NeonGlyph(device.kind.glyph, Ink, Modifier.size(18.dp), plain = true)
+                NeonGlyph(device.kind.glyph, Ink, Modifier.size(20.dp), plain = true)
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
@@ -391,7 +391,7 @@ internal fun BluetoothCard(
                     .blueDisc(),
                 contentAlignment = Alignment.Center
             ) {
-                NeonGlyph(device.kind.glyph, Ink, Modifier.size(28.dp), plain = true)
+                NeonGlyph(device.kind.glyph, Ink, Modifier.size(32.dp), plain = true)
             }
         }
         Spacer(Modifier.height(4.dp))

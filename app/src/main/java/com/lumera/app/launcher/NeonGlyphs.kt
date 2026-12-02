@@ -4,14 +4,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
 import java.util.Locale
 
@@ -20,7 +19,7 @@ import java.util.Locale
  * on a 100 by 100 grid, lit as a thin tube with a soft glow around it. None of them copies
  * an app's own logo.
  */
-enum class Glyph(pathData: String) {
+enum class Glyph(pathData: String, solidData: String? = null, private val holes: Boolean = false) {
     YouTube(rect(14, 26, 72, 48, 16) + "M44 39 L62 50 L44 61 Z"),
     YtMusic(circle(50, 50, 32) + circle(50, 50, 19) + "M45 42 L58 50 L45 58 Z"),
     Spotify(circle(50, 50, 33) + "M31 40 Q50 33 70 42 M34 51 Q50 45 66 53 M37 61 Q50 57 62 63"),
@@ -62,9 +61,18 @@ enum class Glyph(pathData: String) {
     Book("M50 26 Q34 16 14 20 V80 Q34 76 50 86 Q66 76 86 80 V20 Q66 16 50 26 Z M50 26 V86 M24 36 H40 M24 48 H40 M60 36 H76 M60 48 H76"),
     Key(circle(30, 50, 16) + circle(30, 50, 5) + "M46 50 H88 M76 50 V62 M86 50 V58"),
     Layers("M50 16 L86 34 L50 52 L14 34 Z M14 50 L50 68 L86 50 M14 66 L50 84 L86 66"),
-    Headphones("M18 62 V50 A32 32 0 0 1 82 50 V62" + rect(12, 56, 18, 28, 7) + rect(70, 56, 18, 28, 7)),
+    Headphones(
+        "M18 62 V50 A32 32 0 0 1 82 50 V62" + rect(12, 56, 18, 28, 7) + rect(70, 56, 18, 28, 7),
+        // Solid: the band as a ribbon over the top, joined to the two cups
+        "M16 62 V50 A34 34 0 0 1 84 50 V62 H77 V50 A27 27 0 0 0 23 50 V62 Z " + rect(10, 54, 22, 32, 8) + rect(68, 54, 22, 32, 8)
+    ),
     Channel(rect(20, 32, 60, 44, 6) + "M28 24 H72 M36 16 H64 M44 44 L60 54 L44 64 Z"),
-    Speaker(rect(28, 10, 44, 80, 8) + circle(50, 62, 15) + circle(50, 62, 4) + circle(50, 29, 7)),
+    Speaker(
+        rect(28, 10, 44, 80, 8) + circle(50, 62, 15) + circle(50, 62, 4) + circle(50, 29, 7),
+        // Solid: the cabinet with the woofer's ring and the tweeter cut out of it
+        rect(27, 9, 46, 82, 10) + circle(50, 62, 15.5f) + circle(50, 62, 9) + circle(50, 29, 6.5f),
+        holes = true
+    ),
     Projector(circle(32, 30, 12) + circle(60, 26, 14) + rect(16, 46, 56, 32, 6) + "M72 56 L88 48 V76 L72 68 M30 78 L24 90 M58 78 L64 90" + circle(32, 30, 3) + circle(60, 26, 3)),
     Lock(rect(24, 44, 52, 42, 8) + "M34 44 V32 A16 16 0 0 1 66 32 V44" + circle(50, 62, 5) + "M50 67 V74"),
     Server(rect(18, 16, 64, 20, 5) + rect(18, 40, 64, 20, 5) + rect(18, 64, 64, 20, 5) + circle(29, 26, 2.5) + circle(29, 50, 2.5) + circle(29, 74, 2.5) + "M58 26 H72 M58 50 H72 M58 74 H72"),
@@ -93,10 +101,12 @@ enum class Glyph(pathData: String) {
 
     Bluetooth("M30 34 L68 66 L50 84 V16 L68 34 L30 66"),
 
-    // Earbuds, as AirPods look: two rounded buds, each with its stem hanging down
+    // Earbuds, as AirPods look: two round heads, each running into its stem in one outline, the
+    // stems on the inner side; solid, each head has its little speaker opening cut out
     Earbuds(
-        "M30 20 A13 13 0 1 1 30 46 A13 13 0 0 1 30 20 Z M37 40 V80 A5 5 0 0 1 27 80 V44 " +
-            "M70 20 A13 13 0 1 0 70 46 A13 13 0 0 0 70 20 Z M63 40 V80 A5 5 0 0 0 73 80 V44"
+        EARBUDS,
+        EARBUDS + circle(22, 28.5f, 4) + circle(78, 28.5f, 4),
+        holes = true
     ),
 
     // The widgets by the clock
@@ -130,7 +140,19 @@ enum class Glyph(pathData: String) {
 
     /** The icon's outline on the 100 by 100 grid, made once. */
     val path: Path by lazy { PathParser().parsePathString(pathData).toPath() }
+
+    /** The icon filled in, as Apple draws device symbols on glass, or null for a line icon. */
+    val solid: Path? by lazy {
+        solidData?.let { d ->
+            PathParser().parsePathString(d).toPath().apply { if (holes) fillType = PathFillType.EvenOdd }
+        }
+    }
 }
+
+/** One AirPod each side: the head (radius 16) and the stem leaving it straight down at its inner edge. */
+private const val EARBUDS =
+    "M44 32 V78 A5.5 5.5 0 0 1 33 78 V47.2 A16 16 0 1 1 44 32 Z " +
+        "M56 32 V78 A5.5 5.5 0 0 0 67 78 V47.2 A16 16 0 1 0 56 32 Z "
 
 private fun rect(x: Number, y: Number, w: Number, h: Number, r: Number): String {
     val l = x.toFloat(); val t = y.toFloat(); val rx = r.toFloat()
@@ -160,7 +182,9 @@ private fun circle(cx: Number, cy: Number, r: Number): String {
 
 /**
  * A neon icon filling its size: a 4 unit tube with a 10 unit glow at a fifth of its strength, or
- * [plain], a firmer line with no glow, as signs on glass. [color] is read as the line is drawn.
+ * [plain], a firmer line with no glow, as signs on glass, filled in where the icon has a solid
+ * form. [color] is read as the line is drawn. The outline is laid out at the drawn size, never
+ * scaled as a picture, so it stays sharp at any size.
  */
 @Composable
 fun NeonGlyph(glyph: Glyph, color: Color, modifier: Modifier = Modifier, plain: Boolean = false) {
@@ -172,16 +196,23 @@ fun NeonGlyph(glyph: Glyph, color: () -> Color, modifier: Modifier = Modifier, p
     Spacer(
         modifier.drawWithCache {
             val k = size.minDimension / 100f
-            val left = (size.width - 100f * k) / 2f
-            val top = (size.height - 100f * k) / 2f
-            val glow = Stroke(width = 10f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            val tube = Stroke(width = if (plain) 6.5f else 4f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val place = Matrix().apply {
+                scale(k, k)
+                translate((size.width / k - 100f) / 2f, (size.height / k - 100f) / 2f)
+            }
+            val solid = if (plain) glyph.solid else null
+            val source = solid ?: glyph.path
+            val line = Path().apply { addPath(source); transform(place); fillType = source.fillType }
+            val glow = Stroke(width = 10f * k, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val tube = Stroke(width = (if (plain) 6.5f else 4f) * k, cap = StrokeCap.Round, join = StrokeJoin.Round)
             onDrawBehind {
                 val c = color()
-                scale(k, k, pivot = Offset.Zero) {
-                    translate(left / k, top / k) {
-                        if (!plain) drawPath(glyph.path, c, alpha = 0.22f, style = glow)
-                        drawPath(glyph.path, c, style = tube)
+                when {
+                    solid != null -> drawPath(line, c)
+                    plain -> drawPath(line, c, style = tube)
+                    else -> {
+                        drawPath(line, c, alpha = 0.22f, style = glow)
+                        drawPath(line, c, style = tube)
                     }
                 }
             }
