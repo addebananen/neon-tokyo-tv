@@ -133,9 +133,11 @@ def guide():
              "sport.neon": ["Allsvenskan Live", "Studio"]}
     out = ['<?xml version="1.0" encoding="UTF-8"?>', '<tv>']
     for cid, (first, second) in shows.items():
-        out.append(f'<programme start="{fmt(now - 1800)}" stop="{fmt(now + 1800)}" channel="{cid}"><title>{first}</title>'
+        # The first show runs at least an hour past any half-hour mark, so a guide fetched just before
+        # one still has it on when the test looks a few minutes later
+        out.append(f'<programme start="{fmt(now - 1800)}" stop="{fmt(now + 5400)}" channel="{cid}"><title>{first}</title>'
                    f'<desc>Live from the smoke test.</desc></programme>')
-        out.append(f'<programme start="{fmt(now + 1800)}" stop="{fmt(now + 5400)}" channel="{cid}"><title>{second}</title></programme>')
+        out.append(f'<programme start="{fmt(now + 5400)}" stop="{fmt(now + 9000)}" channel="{cid}"><title>{second}</title></programme>')
     out.append('</tv>')
     return "\n".join(out).encode()
 
