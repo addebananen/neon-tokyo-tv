@@ -650,7 +650,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         }
     }
 
-    CompositionLocalProvider(LocalHomeLook provides look, LocalIconPack provides (previewIcons ?: profile.icons), LocalIconTint provides (previewTint ?: profile.tint)) {
+    val backdrop = rememberBackdrop()
+    CompositionLocalProvider(LocalHomeLook provides look, LocalIconPack provides (previewIcons ?: profile.icons), LocalIconTint provides (previewTint ?: profile.tint), LocalBackdrop provides backdrop) {
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
@@ -700,256 +701,259 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 else drop.snapTo(dropTo)
                 if (homeRowsHeight > 0 || !watchDown) dropSettled[0] = true
             }
-            FocusBackdrop(
-                style = style,
-                picture = profile.background,
-                leanX = leanX,
-                leanY = leanY,
-                screen = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()),
-                wallpaper = { wallpaper },
-                spot = { spot },
-                spotOn = { spotOn },
-                ignite = { ignite.value }
-            )
+            // Everything under the floating glass, which the glass blurs while it shows
+            Box(Modifier.fillMaxSize().backdropSource(backdrop)) {
+                FocusBackdrop(
+                    style = style,
+                    picture = profile.background,
+                    leanX = leanX,
+                    leanY = leanY,
+                    screen = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()),
+                    wallpaper = { wallpaper },
+                    spot = { spot },
+                    spotOn = { spotOn },
+                    ignite = { ignite.value }
+                )
 
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = Side, end = Side, top = 30.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                Column {
-                    HomeClock({ resumes }, light = { clockLight.value }, ignite = { ignite.value })
-                    // The profile's own widgets, if it picked any: none of the styles has them
-                    val widgetsVersion by HomeWidgets.version.collectAsState()
-                    val widgets = remember(profile.id, widgetsVersion) { HomeWidgets.shown(appContext, profile.id) }
-                    WidgetStrip(
-                        widgets,
-                        interactive = true,
-                        apps = apps,
-                        modifier = Modifier.padding(top = 9.dp).graphicsLayer { alpha = ignite.value },
-                        onFocus = {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = Side, end = Side, top = 30.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Column {
+                        HomeClock({ resumes }, light = { clockLight.value }, ignite = { ignite.value })
+                        // The profile's own widgets, if it picked any: none of the styles has them
+                        val widgetsVersion by HomeWidgets.version.collectAsState()
+                        val widgets = remember(profile.id, widgetsVersion) { HomeWidgets.shown(appContext, profile.id) }
+                        WidgetStrip(
+                            widgets,
+                            interactive = true,
+                            apps = apps,
+                            modifier = Modifier.padding(top = 9.dp).graphicsLayer { alpha = ignite.value },
+                            onFocus = {
+                                focusMoved()
+                                wallpaper = NeonWallpaper.TOKYO
+                                spotOn = false
+                            }
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = ignite.value }
+                    ) {
+                        fun up(paper: NeonWallpaper) {
                             focusMoved()
-                            wallpaper = NeonWallpaper.TOKYO
+                            wallpaper = paper
                             spotOn = false
                         }
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = ignite.value }
-                ) {
-                    fun up(paper: NeonWallpaper) {
-                        focusMoved()
-                        wallpaper = paper
-                        spotOn = false
-                    }
-                    RoundButton(profile.name, namesAlways, Modifier.focusRequester(profilePill), onClick = {
-                        reopen = profilePill
-                        showProfiles = true
-                    }, onFocus = { up(NeonWallpaper.TOKYO) }, round = true) {
-                        ProfileFace(profile, Modifier.size(24.dp), letterSize = 11.sp)
-                    }
-                    RoundButton("Search", namesAlways, onClick = { openSearch(context) }, onFocus = { up(NeonWallpaper.TOKYO) }) { ink ->
-                        ButtonGlyph(Glyph.Search, ink)
-                    }
-                    RoundButton("AirPlay", namesAlways, onClick = { startAirPlay(context) }, onFocus = { up(NeonWallpaper.OCEAN) }) { ink ->
-                        ButtonGlyph(Glyph.AirPlay, ink)
-                    }
-                    RoundButton("Inputs", namesAlways, Modifier.focusRequester(inputsPill), onClick = {
-                        reopen = inputsPill
-                        showInputs = true
-                    }, onFocus = { up(NeonWallpaper.OCEAN) }) { ink ->
-                        ButtonGlyph(Glyph.Hdmi, ink)
-                    }
-                    RoundButton("Bluetooth", namesAlways, Modifier.focusRequester(bluetoothPill), onClick = {
-                        reopen = bluetoothPill
-                        showBluetooth = true
-                    }, onFocus = { up(NeonWallpaper.OCEAN) }) { ink ->
-                        ButtonGlyph(Glyph.Bluetooth, ink)
-                    }
-                    // A newer version says so in words, whatever the profile's buttons show
-                    val newer = updateState is UpdateState.UpdateAvailable
-                    RoundButton(
-                        if (newer) "Update" else shortVersion(),
-                        namesAlways || newer,
-                        Modifier.focusRequester(versionPill),
-                        onClick = {
-                            reopen = versionPill
-                            showUpdates = true
-                        },
-                        onFocus = { up(NeonWallpaper.TOKYO) }
-                    ) { ink ->
-                        ButtonGlyph(Glyph.Update, ink)
-                    }
-                    RoundButton("Motion", namesAlways, Modifier.focusRequester(motionPill), onClick = {
-                        reopen = motionPill
-                        showMotion = true
-                    }, onFocus = { up(NeonWallpaper.TOKYO) }) { ink ->
-                        ButtonGlyph(Glyph.Sparkle, ink)
-                    }
-                    RoundButton("Settings", namesAlways, onClick = { HomeApps.start(context, Intent(Settings.ACTION_SETTINGS)) }, onFocus = { up(NeonWallpaper.TOKYO) }) { ink ->
-                        ButtonGlyph(Glyph.Gear, ink)
+                        RoundButton(profile.name, namesAlways, Modifier.focusRequester(profilePill), onClick = {
+                            reopen = profilePill
+                            showProfiles = true
+                        }, onFocus = { up(NeonWallpaper.TOKYO) }, round = true) {
+                            ProfileFace(profile, Modifier.size(24.dp), letterSize = 11.sp)
+                        }
+                        RoundButton("Search", namesAlways, onClick = { openSearch(context) }, onFocus = { up(NeonWallpaper.TOKYO) }) { ink ->
+                            ButtonGlyph(Glyph.Search, ink)
+                        }
+                        RoundButton("AirPlay", namesAlways, onClick = { startAirPlay(context) }, onFocus = { up(NeonWallpaper.OCEAN) }) { ink ->
+                            ButtonGlyph(Glyph.AirPlay, ink)
+                        }
+                        RoundButton("Inputs", namesAlways, Modifier.focusRequester(inputsPill), onClick = {
+                            reopen = inputsPill
+                            showInputs = true
+                        }, onFocus = { up(NeonWallpaper.OCEAN) }) { ink ->
+                            ButtonGlyph(Glyph.Hdmi, ink)
+                        }
+                        RoundButton("Bluetooth", namesAlways, Modifier.focusRequester(bluetoothPill), onClick = {
+                            reopen = bluetoothPill
+                            showBluetooth = true
+                        }, onFocus = { up(NeonWallpaper.OCEAN) }) { ink ->
+                            ButtonGlyph(Glyph.Bluetooth, ink)
+                        }
+                        // A newer version says so in words, whatever the profile's buttons show
+                        val newer = updateState is UpdateState.UpdateAvailable
+                        RoundButton(
+                            if (newer) "Update" else shortVersion(),
+                            namesAlways || newer,
+                            Modifier.focusRequester(versionPill),
+                            onClick = {
+                                reopen = versionPill
+                                showUpdates = true
+                            },
+                            onFocus = { up(NeonWallpaper.TOKYO) }
+                        ) { ink ->
+                            ButtonGlyph(Glyph.Update, ink)
+                        }
+                        RoundButton("Motion", namesAlways, Modifier.focusRequester(motionPill), onClick = {
+                            reopen = motionPill
+                            showMotion = true
+                        }, onFocus = { up(NeonWallpaper.TOKYO) }) { ink ->
+                            ButtonGlyph(Glyph.Sparkle, ink)
+                        }
+                        RoundButton("Settings", namesAlways, onClick = { HomeApps.start(context, Intent(Settings.ACTION_SETTINGS)) }, onFocus = { up(NeonWallpaper.TOKYO) }) { ink ->
+                            ButtonGlyph(Glyph.Gear, ink)
+                        }
                     }
                 }
-            }
 
-            Box(
-                modifier = Modifier
-                    .padding(start = Side, top = tabsTop)
-                    .offset { IntOffset(0, drop.value.roundToInt()) }
-                    .graphicsLayer {
-                        alpha = ignite.value
-                        translationY = (1f - ignite.value) * 14.dp.toPx()
-                    }
-                    .onFocusChanged { onTabs = it.hasFocus }
-                    // Up from the tiles lands on the open tab, never on the other one, which would open it
-                    .focusProperties {
-                        enter = {
-                            when (tab) {
-                                HomeTab.Home -> homeTab
-                                HomeTab.Apps -> appsTab
-                                HomeTab.Sources -> sourcesTab
+                Box(
+                    modifier = Modifier
+                        .padding(start = Side, top = tabsTop)
+                        .offset { IntOffset(0, drop.value.roundToInt()) }
+                        .graphicsLayer {
+                            alpha = ignite.value
+                            translationY = (1f - ignite.value) * 14.dp.toPx()
+                        }
+                        .onFocusChanged { onTabs = it.hasFocus }
+                        // Up from the tiles lands on the open tab, never on the other one, which would open it
+                        .focusProperties {
+                            enter = {
+                                when (tab) {
+                                    HomeTab.Home -> homeTab
+                                    HomeTab.Apps -> appsTab
+                                    HomeTab.Sources -> sourcesTab
+                                }
                             }
                         }
-                    }
-                    .focusGroup()
-            ) {
-                // The glass lies behind the words, the neon line over the pills
-                if (look.glassy) TabGlide(tabSpots.getValue(tab).value, focused = { onTabs })
-                Row(horizontalArrangement = Arrangement.spacedBy(if (look.glassy) 4.dp else 6.dp)) {
-                    fun placed(of: HomeTab) = Modifier.onPlaced {
-                        tabSpots.getValue(of).value = TabSpot(it.positionInParent().x, it.positionInParent().y, it.size.width.toFloat(), it.size.height.toFloat())
-                    }
-                    TabPill("Home", tab == HomeTab.Home, homeTab, placed(HomeTab.Home), onFocus = {
-                        focusMoved()
-                        tab = HomeTab.Home
-                        spotOn = false
-                    }, onClick = { focusFirst++ })
-                    TabPill("All apps", tab == HomeTab.Apps, appsTab, placed(HomeTab.Apps), onFocus = {
-                        focusMoved()
-                        tab = HomeTab.Apps
-                        spotOn = false
-                    }, onClick = { focusFirst++ })
-                    TabPill("Källor", tab == HomeTab.Sources, sourcesTab, placed(HomeTab.Sources), onFocus = {
-                        focusMoved()
-                        tab = HomeTab.Sources
-                        spotOn = false
-                    }, onClick = { focusFirst++ })
-                }
-                if (!look.glassy) TabGlide(tabSpots.getValue(tab).value, focused = { onTabs })
-            }
-
-            AnimatedContent(
-                targetState = tab,
-                transitionSpec = {
-                    // The next tab comes in from the side it lies on, and the last one gives way
-                    val way = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                    (fadeIn(tween(200, delayMillis = 40)) + slideInHorizontally(tween(340, easing = FastOutSlowInEasing)) { way * it / 18 })
-                        .togetherWith(fadeOut(tween(120)) + slideOutHorizontally(tween(160, easing = FastOutSlowInEasing)) { -way * it / 30 })
-                },
-                label = "HomeTab",
-                modifier = Modifier
-                    .padding(top = rowsTop)
-                    .fillMaxSize()
-                    // Rising by layout rather than by layer, so the light under the focused tile rises with it
-                    .offset { IntOffset(0, ((1f - ignite.value) * 26.dp.toPx() + drop.value).roundToInt()) }
-                    .graphicsLayer { alpha = ignite.value }
-            ) { shown ->
-                when (shown) {
-                    HomeTab.Home -> HomeRows(
-                        slots = slots,
-                        lifted = lifted,
-                        onLift = { row, key -> lift(row, key) },
-                        isInstalled = { slot ->
-                            val known = slot.known
-                            if (known != null && known in HomeCatalog.favourites) known in installed
-                            else apps.isEmpty() || apps.any { it.packageName == slot.key }
-                        },
-                        onChange = { changing = it },
-                        firstFavourite = firstFavourite,
-                        onFocusColor = { pkg, title, color -> focusMoved(); wallpaper = NeonWallpaper.forCard(pkg, title, color.toArgb()) },
-                        onSpot = {
-                            spot = it
-                            spotOn = true
-                        },
-                        onOpenApp = { slot ->
-                            val known = slot.known
-                            if (known != null && known in HomeCatalog.favourites) HomeApps.open(context, known) else HomeApps.open(context, slot.key)
-                        },
-                        watching = watching,
-                        onOpenWatching = { profileId, entry -> HomeWatchingSource.open(context, profileId, entry) },
-                        square = squareIcons,
-                        namesAlways = namesAlways,
-                        down = watchDown,
-                        onHeight = { homeRowsHeight = it },
-                        consoleRow = if (!consolesOnHome) null else ({
-                            ConsoleRow(
-                                consoles = consoles,
-                                square = squareIcons,
-                                namesAlways = namesAlways,
-                                live = { console -> TvInputs.isOn(consoleInputs[console]?.let { states[it.id] }) },
-                                onFocusColor = { title, color -> focusMoved(); wallpaper = NeonWallpaper.forCard(null, title, color.toArgb()) },
-                                onSpot = {
-                                    spot = it
-                                    spotOn = true
-                                },
-                                onOpen = { openConsole(it) },
-                                onLink = { linking = it }
-                            )
-                        }),
-                        todayRow = {
-                            TodayRow(
-                                profileId = profile.id,
-                                shape = RoundedCornerShape(look.corner),
-                                onFocusColor = { pkg, title, color -> focusMoved(); wallpaper = NeonWallpaper.forCard(pkg, title, color.toArgb()) },
-                                onSpot = {
-                                    spot = it
-                                    spotOn = true
-                                }
-                            )
+                        .focusGroup()
+                ) {
+                    // The glass lies behind the words, the neon line over the pills
+                    if (look.glassy) TabGlide(tabSpots.getValue(tab).value, focused = { onTabs })
+                    Row(horizontalArrangement = Arrangement.spacedBy(if (look.glassy) 4.dp else 6.dp)) {
+                        fun placed(of: HomeTab) = Modifier.onPlaced {
+                            tabSpots.getValue(of).value = TabSpot(it.positionInParent().x, it.positionInParent().y, it.size.width.toFloat(), it.size.height.toFloat())
                         }
-                    )
-                    HomeTab.Sources -> Sources(
-                        consoles = consoles,
-                        lifted = lifted?.takeIf { it.row == HomeOrder.Row.Consoles }?.key,
-                        onLift = { lift(HomeOrder.Row.Consoles, it) },
-                        live = { console -> TvInputs.isOn(consoleInputs[console]?.let { states[it.id] }) },
-                        firstConsole = firstConsole,
-                        onFocusColor = { title, color -> focusMoved(); wallpaper = NeonWallpaper.forCard(null, title, color.toArgb()) },
-                        onSpot = {
-                            spot = it
-                            spotOn = true
-                        },
-                        onOpen = { openConsole(it) },
-                        onLink = { linking = it }
-                    )
-                    HomeTab.Apps -> AllApps(
-                        apps = orderedApps,
-                        lifted = lifted?.takeIf { it.row == HomeOrder.Row.Apps }?.key,
-                        onLift = { lift(HomeOrder.Row.Apps, it) },
-                        firstApp = firstApp,
-                        onFocusColor = { pkg, title, color ->
+                        TabPill("Home", tab == HomeTab.Home, homeTab, placed(HomeTab.Home), onFocus = {
                             focusMoved()
-                            wallpaper = NeonWallpaper.forCard(pkg, title, color.toArgb())
+                            tab = HomeTab.Home
                             spotOn = false
-                        },
-                        onOpen = { HomeApps.open(context, it.packageName) },
-                        onPin = { pinning = it },
-                        namesAlways = namesAlways,
-                        hiddenCount = hiddenList.size,
-                        onHidden = { showHidden = true }
-                    )
+                        }, onClick = { focusFirst++ })
+                        TabPill("All apps", tab == HomeTab.Apps, appsTab, placed(HomeTab.Apps), onFocus = {
+                            focusMoved()
+                            tab = HomeTab.Apps
+                            spotOn = false
+                        }, onClick = { focusFirst++ })
+                        TabPill("Källor", tab == HomeTab.Sources, sourcesTab, placed(HomeTab.Sources), onFocus = {
+                            focusMoved()
+                            tab = HomeTab.Sources
+                            spotOn = false
+                        }, onClick = { focusFirst++ })
+                    }
+                    if (!look.glassy) TabGlide(tabSpots.getValue(tab).value, focused = { onTabs })
                 }
-            }
 
-            AnimatedVisibility(
-                visible = lifted != null,
-                enter = fadeIn(tween(220)) + slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 2 },
-                exit = fadeOut(tween(160)),
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp)
-            ) {
-                MoveHint(grid = lifted?.let { columns(it.row) > 0 } == true)
+                AnimatedContent(
+                    targetState = tab,
+                    transitionSpec = {
+                        // The next tab comes in from the side it lies on, and the last one gives way
+                        val way = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                        (fadeIn(tween(200, delayMillis = 40)) + slideInHorizontally(tween(340, easing = FastOutSlowInEasing)) { way * it / 18 })
+                            .togetherWith(fadeOut(tween(120)) + slideOutHorizontally(tween(160, easing = FastOutSlowInEasing)) { -way * it / 30 })
+                    },
+                    label = "HomeTab",
+                    modifier = Modifier
+                        .padding(top = rowsTop)
+                        .fillMaxSize()
+                        // Rising by layout rather than by layer, so the light under the focused tile rises with it
+                        .offset { IntOffset(0, ((1f - ignite.value) * 26.dp.toPx() + drop.value).roundToInt()) }
+                        .graphicsLayer { alpha = ignite.value }
+                ) { shown ->
+                    when (shown) {
+                        HomeTab.Home -> HomeRows(
+                            slots = slots,
+                            lifted = lifted,
+                            onLift = { row, key -> lift(row, key) },
+                            isInstalled = { slot ->
+                                val known = slot.known
+                                if (known != null && known in HomeCatalog.favourites) known in installed
+                                else apps.isEmpty() || apps.any { it.packageName == slot.key }
+                            },
+                            onChange = { changing = it },
+                            firstFavourite = firstFavourite,
+                            onFocusColor = { pkg, title, color -> focusMoved(); wallpaper = NeonWallpaper.forCard(pkg, title, color.toArgb()) },
+                            onSpot = {
+                                spot = it
+                                spotOn = true
+                            },
+                            onOpenApp = { slot ->
+                                val known = slot.known
+                                if (known != null && known in HomeCatalog.favourites) HomeApps.open(context, known) else HomeApps.open(context, slot.key)
+                            },
+                            watching = watching,
+                            onOpenWatching = { profileId, entry -> HomeWatchingSource.open(context, profileId, entry) },
+                            square = squareIcons,
+                            namesAlways = namesAlways,
+                            down = watchDown,
+                            onHeight = { homeRowsHeight = it },
+                            consoleRow = if (!consolesOnHome) null else ({
+                                ConsoleRow(
+                                    consoles = consoles,
+                                    square = squareIcons,
+                                    namesAlways = namesAlways,
+                                    live = { console -> TvInputs.isOn(consoleInputs[console]?.let { states[it.id] }) },
+                                    onFocusColor = { title, color -> focusMoved(); wallpaper = NeonWallpaper.forCard(null, title, color.toArgb()) },
+                                    onSpot = {
+                                        spot = it
+                                        spotOn = true
+                                    },
+                                    onOpen = { openConsole(it) },
+                                    onLink = { linking = it }
+                                )
+                            }),
+                            todayRow = {
+                                TodayRow(
+                                    profileId = profile.id,
+                                    shape = RoundedCornerShape(look.corner),
+                                    onFocusColor = { pkg, title, color -> focusMoved(); wallpaper = NeonWallpaper.forCard(pkg, title, color.toArgb()) },
+                                    onSpot = {
+                                        spot = it
+                                        spotOn = true
+                                    }
+                                )
+                            }
+                        )
+                        HomeTab.Sources -> Sources(
+                            consoles = consoles,
+                            lifted = lifted?.takeIf { it.row == HomeOrder.Row.Consoles }?.key,
+                            onLift = { lift(HomeOrder.Row.Consoles, it) },
+                            live = { console -> TvInputs.isOn(consoleInputs[console]?.let { states[it.id] }) },
+                            firstConsole = firstConsole,
+                            onFocusColor = { title, color -> focusMoved(); wallpaper = NeonWallpaper.forCard(null, title, color.toArgb()) },
+                            onSpot = {
+                                spot = it
+                                spotOn = true
+                            },
+                            onOpen = { openConsole(it) },
+                            onLink = { linking = it }
+                        )
+                        HomeTab.Apps -> AllApps(
+                            apps = orderedApps,
+                            lifted = lifted?.takeIf { it.row == HomeOrder.Row.Apps }?.key,
+                            onLift = { lift(HomeOrder.Row.Apps, it) },
+                            firstApp = firstApp,
+                            onFocusColor = { pkg, title, color ->
+                                focusMoved()
+                                wallpaper = NeonWallpaper.forCard(pkg, title, color.toArgb())
+                                spotOn = false
+                            },
+                            onOpen = { HomeApps.open(context, it.packageName) },
+                            onPin = { pinning = it },
+                            namesAlways = namesAlways,
+                            hiddenCount = hiddenList.size,
+                            onHidden = { showHidden = true }
+                        )
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = lifted != null,
+                    enter = fadeIn(tween(220)) + slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 2 },
+                    exit = fadeOut(tween(160)),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp)
+                ) {
+                    MoveHint(grid = lifted?.let { columns(it.row) > 0 } == true)
+                }
             }
 
             // The card of a console that was just switched on, kept on screen while it slides away

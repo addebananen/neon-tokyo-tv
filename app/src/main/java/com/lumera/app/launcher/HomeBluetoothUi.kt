@@ -74,6 +74,12 @@ import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Surface
 import com.lumera.app.R
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.window.DialogWindowProvider
+import android.view.WindowManager
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
 
 /** "AirPods turned on": the name, cut short when it is long. */
 internal fun btTitle(name: String): String = "${name.take(24).trimEnd()} turned on"
@@ -115,13 +121,49 @@ private fun Modifier.btPane(shape: Shape, lit: () -> Float, rest: Float = 0f): M
         }
 
 /**
- * The panel everything sits on: the same clear liquid glass as the tiles, with only a breath of
- * smoke under it so the writing holds, and a soft shadow round it.
+ * The panel everything sits on: liquid glass as on the tiles, frosted over the home screen blurred
+ * under it as Apple's is, a soft shadow round it. Where nothing can be blurred it stays clear, with
+ * only a breath of smoke under it so the writing holds. A [sheet] lies over the TV's own blur of the
+ * whole screen behind its window, so it takes only the white frost.
  */
-private fun Modifier.btPanel(shape: Shape): Modifier =
-    glassShadow(shape) { 1f }
-        .drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), Clear) }
+@Composable
+private fun Modifier.btPanel(shape: Shape, sheet: Boolean = false): Modifier {
+    val frosted = LocalBackdrop.current != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    return glassShadow(shape) { 1f }
+        .then(
+            when {
+                sheet -> Modifier.drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), Frost) }
+                frosted -> Modifier.backdropBlur(shape)
+                else -> Modifier.drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), Clear) }
+            }
+        )
         .glassPane(HomeGlass.Liquid, shape, lit = { 0f })
+}
+
+private val Frost = Color(0x1FFFFFFF)
+
+/**
+ * The sheet's window blurs the whole screen behind it where the TV can (Android 12 and later, if
+ * the maker left cross-window blur on), and dims it only lightly, so the sheet reads as glass.
+ */
+@Composable
+private fun SheetWindow() {
+    val view = LocalView.current
+    val density = LocalDensity.current
+    DisposableEffect(view) {
+        (view.parent as? DialogWindowProvider)?.window?.let { window ->
+            val blurs = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && window.windowManager.isCrossWindowBlurEnabled
+            if (blurs && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                window.attributes = window.attributes.apply { blurBehindRadius = with(density) { 36.dp.roundToPx() } }
+                window.setDimAmount(0.22f)
+            } else {
+                window.setDimAmount(0.4f)
+            }
+        }
+        onDispose { }
+    }
+}
 
 /** The blue of a device's mark: a drop of liquid glass, lighter at its top and lit along its rim. */
 private val BlueTop = Color(0xFFA6F0FF)
@@ -445,127 +487,131 @@ internal fun HomeBluetoothDialog(
     val names = profiles.associate { it.id to it.name }
     var showOthers by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(
-                modifier = Modifier
-                    .width(452.dp)
-                    .panelIn()
-                    .btPanel(RoundedCornerShape(30.dp))
-                    .padding(horizontal = 22.dp, vertical = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // The mark in its disc over the name, in the middle, as Apple heads a sheet
-                Box(Modifier.size(46.dp).blueDisc(), contentAlignment = Alignment.Center) {
-                    NeonGlyph(Glyph.Bluetooth, Ink, Modifier.size(22.dp), plain = true)
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    BasicText("Bluetooth", style = btText(19f, Color.White, align = TextAlign.Center))
-                    BasicText("${profile.name}'s devices", style = btText(10.5f, Soft, align = TextAlign.Center))
-                }
-                val note = when {
-                    !available -> "This TV has no Bluetooth."
-                    !permitted -> "Neon Tokyo needs Android's OK to see the TV's Bluetooth devices."
-                    !on -> "Bluetooth is off on the TV."
-                    devices.isEmpty() -> "No headphones or speakers are paired yet. Pair one in the TV's settings, then it shows here."
-                    else -> null
-                }
-                if (note != null) {
-                    BasicText(note, style = btText(12.5f, Color.White, align = TextAlign.Center), modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
-                }
-                // Someone else's headphones stay out of the way unless asked for
-                val theirs = devices.filter { d -> owners[d.address].orEmpty().let { it.isNotEmpty() && profile.id !in it } }
-                val shown = if (showOthers) devices else devices - theirs.toSet()
-                if (available && permitted && on && shown.isNotEmpty()) {
-                    Spacer(Modifier.height(2.dp))
-                    shown.forEachIndexed { index, device ->
-                        val who = owners[device.address].orEmpty()
-                        val mine = profile.id in who
-                        val others = who.filter { it != profile.id }.mapNotNull { names[it] }.joinToString(", ")
-                        val lit = device.connected || device.address in nearby
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            DeviceLine(
-                                device = device,
-                                status = { focused ->
-                                    val what = when {
-                                        device.connected && focused -> "Connected · OK disconnects"
-                                        device.connected -> "Connected"
-                                        device.address in nearby -> "On, nearby"
-                                        focused -> "OK to connect"
-                                        mine -> "Off or away"
-                                        else -> null
-                                    }
-                                    val whose = when {
-                                        others.isEmpty() -> null
-                                        mine -> "also $others's"
-                                        else -> "$others's"
-                                    }
-                                    listOfNotNull(what, whose).joinToString(" · ").ifEmpty { null }
-                                },
-                                lit = lit,
-                                onClick = {
-                                    if (!mine) take(device.address, true)
-                                    if (preview != null) return@DeviceLine
-                                    // A device that is connected lets go, and the sound comes back to the TV
-                                    if (device.connected) {
-                                        btConnectNote(bt.connect(device.address, disconnect = true), device.name, disconnect = true)
-                                            ?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
-                                    } else {
-                                        onConnect(device)
-                                    }
-                                },
-                                modifier = Modifier.weight(1f).then(if (index == 0) Modifier.focusRequester(first) else Modifier)
-                            )
-                            GlassButton(
-                                if (mine) "Mine" else "Make mine",
-                                { take(device.address, !mine) },
-                                Modifier.width(104.dp),
-                                glyph = if (mine) Glyph.Check else null,
-                                height = 50.dp
-                            )
+        SheetWindow()
+        // The home screen's layer belongs to its own window: the sheet's glass doesn't reach for it
+        CompositionLocalProvider(LocalBackdrop provides null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(
+                    modifier = Modifier
+                        .width(452.dp)
+                        .panelIn()
+                        .btPanel(RoundedCornerShape(30.dp), sheet = true)
+                        .padding(horizontal = 22.dp, vertical = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // The mark in its disc over the name, in the middle, as Apple heads a sheet
+                    Box(Modifier.size(46.dp).blueDisc(), contentAlignment = Alignment.Center) {
+                        NeonGlyph(Glyph.Bluetooth, Ink, Modifier.size(22.dp), plain = true)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        BasicText("Bluetooth", style = btText(19f, Color.White, align = TextAlign.Center))
+                        BasicText("${profile.name}'s devices", style = btText(10.5f, Soft, align = TextAlign.Center))
+                    }
+                    val note = when {
+                        !available -> "This TV has no Bluetooth."
+                        !permitted -> "Neon Tokyo needs Android's OK to see the TV's Bluetooth devices."
+                        !on -> "Bluetooth is off on the TV."
+                        devices.isEmpty() -> "No headphones or speakers are paired yet. Pair one in the TV's settings, then it shows here."
+                        else -> null
+                    }
+                    if (note != null) {
+                        BasicText(note, style = btText(12.5f, Color.White, align = TextAlign.Center), modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
+                    }
+                    // Someone else's headphones stay out of the way unless asked for
+                    val theirs = devices.filter { d -> owners[d.address].orEmpty().let { it.isNotEmpty() && profile.id !in it } }
+                    val shown = if (showOthers) devices else devices - theirs.toSet()
+                    if (available && permitted && on && shown.isNotEmpty()) {
+                        Spacer(Modifier.height(2.dp))
+                        shown.forEachIndexed { index, device ->
+                            val who = owners[device.address].orEmpty()
+                            val mine = profile.id in who
+                            val others = who.filter { it != profile.id }.mapNotNull { names[it] }.joinToString(", ")
+                            val lit = device.connected || device.address in nearby
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                DeviceLine(
+                                    device = device,
+                                    status = { focused ->
+                                        val what = when {
+                                            device.connected && focused -> "Connected · OK disconnects"
+                                            device.connected -> "Connected"
+                                            device.address in nearby -> "On, nearby"
+                                            focused -> "OK to connect"
+                                            mine -> "Off or away"
+                                            else -> null
+                                        }
+                                        val whose = when {
+                                            others.isEmpty() -> null
+                                            mine -> "also $others's"
+                                            else -> "$others's"
+                                        }
+                                        listOfNotNull(what, whose).joinToString(" · ").ifEmpty { null }
+                                    },
+                                    lit = lit,
+                                    onClick = {
+                                        if (!mine) take(device.address, true)
+                                        if (preview != null) return@DeviceLine
+                                        // A device that is connected lets go, and the sound comes back to the TV
+                                        if (device.connected) {
+                                            btConnectNote(bt.connect(device.address, disconnect = true), device.name, disconnect = true)
+                                                ?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                                        } else {
+                                            onConnect(device)
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f).then(if (index == 0) Modifier.focusRequester(first) else Modifier)
+                                )
+                                GlassButton(
+                                    if (mine) "Mine" else "Make mine",
+                                    { take(device.address, !mine) },
+                                    Modifier.width(104.dp),
+                                    glyph = if (mine) Glyph.Check else null,
+                                    height = 50.dp
+                                )
+                            }
                         }
                     }
-                }
-                Spacer(Modifier.height(4.dp))
-                // The panel's buttons share its width evenly, whatever number of them there is
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val even = Modifier.weight(1f)
-                    if (available && permitted && on && theirs.isNotEmpty()) {
-                        GlassButton(
-                            if (showOthers) "Hide others'" else "Others' (${theirs.size})",
-                            { showOthers = !showOthers },
-                            even.then(if (shown.isEmpty()) Modifier.focusRequester(first) else Modifier)
+                    Spacer(Modifier.height(4.dp))
+                    // The panel's buttons share its width evenly, whatever number of them there is
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val even = Modifier.weight(1f)
+                        if (available && permitted && on && theirs.isNotEmpty()) {
+                            GlassButton(
+                                if (showOthers) "Hide others'" else "Others' (${theirs.size})",
+                                { showOthers = !showOthers },
+                                even.then(if (shown.isEmpty()) Modifier.focusRequester(first) else Modifier)
+                            )
+                        }
+                        if (available && !permitted) {
+                            GlassButton(
+                                "Allow",
+                                { if (Build.VERSION.SDK_INT >= 31) ask.launch(Manifest.permission.BLUETOOTH_CONNECT) },
+                                even.focusRequester(first),
+                                primary = true
+                            )
+                        }
+                        if (available) {
+                            GlassButton(
+                                if (on && permitted) "Pair new device" else "Bluetooth settings",
+                                { HomeApps.start(context, BluetoothHelper.settingsIntent(context)) },
+                                even.then(if (permitted && (!on || devices.isEmpty())) Modifier.focusRequester(first) else Modifier),
+                                primary = permitted && (!on || devices.isEmpty())
+                            )
+                        }
+                        GlassButton("Close", onDismiss, even.then(if (!available) Modifier.focusRequester(first) else Modifier))
+                    }
+                    if (available && permitted && devices.isNotEmpty()) {
+                        BasicText(
+                            "Devices marked as yours pop up in the corner when they're switched on, on your home screen only." +
+                                if (preview == null && Build.VERSION.SDK_INT >= 33 && !BluetoothHelper.available(context)) " This TV connects from its own Bluetooth page; Connect opens it." else "",
+                            style = btText(10f, Soft.copy(alpha = 0.55f), align = TextAlign.Center),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
-                    if (available && !permitted) {
-                        GlassButton(
-                            "Allow",
-                            { if (Build.VERSION.SDK_INT >= 31) ask.launch(Manifest.permission.BLUETOOTH_CONNECT) },
-                            even.focusRequester(first),
-                            primary = true
-                        )
-                    }
-                    if (available) {
-                        GlassButton(
-                            if (on && permitted) "Pair new device" else "Bluetooth settings",
-                            { HomeApps.start(context, BluetoothHelper.settingsIntent(context)) },
-                            even.then(if (permitted && (!on || devices.isEmpty())) Modifier.focusRequester(first) else Modifier),
-                            primary = permitted && (!on || devices.isEmpty())
-                        )
-                    }
-                    GlassButton("Close", onDismiss, even.then(if (!available) Modifier.focusRequester(first) else Modifier))
-                }
-                if (available && permitted && devices.isNotEmpty()) {
-                    BasicText(
-                        "Devices marked as yours pop up in the corner when they're switched on, on your home screen only." +
-                            if (preview == null && Build.VERSION.SDK_INT >= 33 && !BluetoothHelper.available(context)) " This TV connects from its own Bluetooth page; Connect opens it." else "",
-                        style = btText(10f, Soft.copy(alpha = 0.55f), align = TextAlign.Center),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                    )
                 }
             }
         }
