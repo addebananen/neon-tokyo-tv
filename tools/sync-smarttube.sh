@@ -1,8 +1,18 @@
 #!/usr/bin/env bash
 # Copies the latest SmartTube engine (MediaServiceCore + SharedModules) into third_party/smarttube
-# and re-applies Neon Tokyo's small changes. Prints "changed" or "unchanged" as its last line.
+# and re-applies Neon Tokyo's small changes. Prints "changed", "unchanged" or "held" as its last line.
+#
+# An upstream change can break playback (2026-12-01: the playability reason became a status name),
+# so the update may only reach dev after the TV test passes on it. The gated workflow sets
+# SYNC_GATED=1; anything else (an older copy of the workflow that pushed straight to dev) is held.
+# By hand: SYNC_GATED=1 tools/sync-smarttube.sh, then test it on a branch.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [ "${SYNC_GATED:-}" != 1 ]; then
+  echo "SmartTube engine: not taken in, only the gated sync (TV test first) may update it" >&2
+  echo held
+  exit 0
+fi
 T=third_party/smarttube
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT

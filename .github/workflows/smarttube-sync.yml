@@ -1,8 +1,11 @@
 name: SmartTube engine sync
 
 # Every night: takes in SmartTube's latest engine fixes (YouTube changes something, SmartTube fixes
-# it, usually within a day), checks that everything still compiles, puts the update on dev and
-# starts the full build + TV test there. A release to main still goes the usual dev → main way.
+# it, usually within a day) and checks that everything still compiles. The update then goes to its
+# own branch, bot/smarttube-sync, and runs the whole build + TV test there; only when that passes is
+# it merged into dev (which then makes a test release). A failing update stays on the bot branch and
+# this run goes red, so dev never holds an engine the TV test has not passed.
+# A release to main still goes the usual dev → main way.
 on:
   schedule:
     - cron: '17 2 * * *'   # 03:17 Swedish winter time
@@ -15,10 +18,14 @@ permissions:
 concurrency:
   group: smarttube-sync
 
+env:
+  BOT_BRANCH: bot/smarttube-sync
+
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # the build + TV test on the bot branch takes about an hour
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,6 +33,8 @@ jobs:
           fetch-depth: 0
       - name: Take in upstream
         id: sync
+        env:
+          SYNC_GATED: '1'
         run: |
           result=$(tools/sync-smarttube.sh | tail -1)
           echo "result=$result" >> "$GITHUB_OUTPUT"
@@ -51,7 +60,8 @@ jobs:
       - name: Still compiles with Neon Tokyo's screens
         if: steps.sync.outputs.result == 'changed'
         run: ./gradlew :app:compileReleaseKotlin --stacktrace
-      - name: Put it on dev and start the build + TV test
+      - name: Put it on its own branch and run the build + TV test there
+        id: test
         if: steps.sync.outputs.result == 'changed'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -60,11 +70,44 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add third_party/smarttube
           git commit -m "SmartTube engine: take in upstream fixes ($(head -1 third_party/smarttube/UPSTREAM | cut -c18-24))"
-          # dev may have moved on during the build (another merge): take that in and push again
-          for i in 1 2 3; do
-            git push origin HEAD:dev && break
-            git pull --rebase origin dev
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          git push -f origin "HEAD:refs/heads/$BOT_BRANCH"
+          # Pushes made with this token start no workflows by themselves, so start the build by hand
+          started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          gh workflow run build.yml --ref "$BOT_BRANCH"
+          run=""
+          for i in $(seq 1 30); do
+            sleep 10
+            run=$(gh run list --workflow build.yml --branch "$BOT_BRANCH" --event workflow_dispatch --limit 5 \
+              --json databaseId,createdAt --jq "[.[] | select(.createdAt >= \"$started\")][0].databaseId // empty")
+            [ -n "$run" ] && break
           done
-          # Pushes made with this token start no workflows by themselves, so start the build by hand;
-          # a passing TV test publishes a test release
+          [ -n "$run" ] || { echo "::error::The build on $BOT_BRANCH did not start"; exit 1; }
+          echo "Build + TV test: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
+          while :; do
+            sleep 60
+            read -r status conclusion < <(gh run view "$run" --json status,conclusion --jq '"\(.status) \(.conclusion)"')
+            [ "$status" = completed ] && break
+          done
+          if [ "$conclusion" != success ]; then
+            echo "::error::The TV test did not pass on the new engine ($conclusion); it stays on $BOT_BRANCH and dev keeps the engine it has. $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
+            exit 1
+          fi
+      - name: Passed, so merge it into dev and make a test release
+        if: steps.sync.outputs.result == 'changed'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # dev may have moved on during the test (another merge): merge into the newest dev
+          pushed=""
+          for i in 1 2 3; do
+            git fetch -q origin dev
+            git checkout -q -B to-dev FETCH_HEAD
+            git merge --no-edit -m "SmartTube engine: passed the TV test, into dev" "${{ steps.test.outputs.commit }}"
+            git push origin HEAD:dev && { pushed=1; break; }
+            sleep 15
+          done
+          [ -n "$pushed" ] || { echo "::error::Passed, but could not merge into dev; it waits on $BOT_BRANCH"; exit 1; }
+          git push origin --delete "$BOT_BRANCH" || true
+          # a passing TV test on dev publishes a test release
           gh workflow run build.yml --ref dev -f prerelease=true

@@ -176,18 +176,21 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
     ) {
         CityPopSky(cover, playing)
 
-        Row(Modifier.fillMaxSize().padding(start = 72.dp, end = 48.dp, top = 56.dp, bottom = 48.dp)) {
-            // Left: the record and the song
-            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
-                Record(cover, playing, now.loading)
-                Spacer(Modifier.height(30.dp))
+        Row(Modifier.fillMaxSize().padding(start = 72.dp, end = 48.dp, top = 40.dp, bottom = 32.dp)) {
+            // Left: the record and the song. The sleeve takes what the title, the bar and the buttons
+            // leave, so the buttons always stay on the screen (a 260 dp sleeve pushed them off it)
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+            val sleeve = (maxHeight - 300.dp).coerceIn(150.dp, 260.dp)
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+                Record(cover, playing, now.loading, sleeve)
+                Spacer(Modifier.height(20.dp))
                 AnimatedContent(
                     video?.id,
                     transitionSpec = { (fadeIn(tween(300, 120)) + slideInHorizontally(tween(420)) { it / 8 }) togetherWith (fadeOut(tween(160)) + slideOutHorizontally(tween(240)) { -it / 10 }) },
                     label = "song"
                 ) { _ ->
                     Column {
-                        Text(now.title, style = YtType.display(36.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(now.title, style = YtType.display(30.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                             Text(now.channel, style = Yt.body(19.sp, Yt.Muted, FontWeight.Medium), maxLines = 1)
                             now.video?.let { v -> now.addedBy[v.id] }?.let { by ->
@@ -197,7 +200,7 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
                         }
                     }
                 }
-                Spacer(Modifier.height(22.dp))
+                Spacer(Modifier.height(16.dp))
                 MusicProgress({ pos.longValue }, { dur.longValue }, onSeekBy = { d ->
                     // From the player's own place (it already counts a seek just made), so held
                     // presses add up instead of all starting from the last clock read
@@ -206,30 +209,31 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
                     player.seekTo(t)
                     pos.longValue = t
                 })
-                Spacer(Modifier.height(18.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
-                    DeckButton(Icons.Rounded.Shuffle, "Blanda") { YtPlayback.shuffle() }
-                    DeckButton(Icons.Rounded.SkipPrevious, "Föregående") { YtPlayback.previous(context) }
-                    DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pausa" else "Spela", big = true, requester = playRequester) {
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.Top) {
+                    DeckButton(Icons.Rounded.Shuffle, "Blanda", compact = true) { YtPlayback.shuffle() }
+                    DeckButton(Icons.Rounded.SkipPrevious, "Föregående", compact = true) { YtPlayback.previous(context) }
+                    DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pausa" else "Spela", big = true, requester = playRequester, compact = true) {
                         if (player.isPlaying) player.pause() else player.play()
                     }
-                    DeckButton(Icons.Rounded.SkipNext, "Nästa") { YtPlayback.next(context) }
-                    DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) "Gillad" else "Gilla", lit = now.liked) { YtPlayback.toggleLike() }
-                    DeckButton(Icons.Rounded.Search, "Sök & köa", onClick = onSearch)
-                    DeckButton(Icons.Rounded.Tv, "Visa video") { YtPlayback.setVideoShown(true); onShowVideo() }
-                    DeckButton(Icons.Rounded.Celebration, if (party != null) "Party på" else "Party", lit = party != null) {
+                    DeckButton(Icons.Rounded.SkipNext, "Nästa", compact = true) { YtPlayback.next(context) }
+                    DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) "Gillad" else "Gilla", lit = now.liked, compact = true) { YtPlayback.toggleLike() }
+                    DeckButton(Icons.Rounded.Search, "Sök & köa", compact = true, onClick = onSearch)
+                    DeckButton(Icons.Rounded.Tv, "Visa video", compact = true) { YtPlayback.setVideoShown(true); onShowVideo() }
+                    DeckButton(Icons.Rounded.Celebration, if (party != null) "Party på" else "Party", lit = party != null, compact = true) {
                         if (party == null) YtParty.start(context) else YtParty.stop()
                     }
                 }
+            }
             }
             Spacer(Modifier.width(36.dp))
             // Right: party code and queue
             // A dark pane, so the cover behind never runs through the song names
             Column(
-                Modifier.width(400.dp).fillMaxHeight()
+                Modifier.width(370.dp).fillMaxHeight()
                     .clip(RoundedCornerShape(24.dp))
                     .background(Color.Black.copy(alpha = 0.42f))
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
+                    .border(1.dp, Yt.Glow.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
                     .padding(horizontal = 14.dp, vertical = 14.dp)
             ) {
                 AnimatedVisibility(party != null, enter = fadeIn(tween(240)) + scaleIn(spring(dampingRatio = 0.7f), initialScale = 0.9f), exit = fadeOut(tween(200))) {
@@ -287,7 +291,7 @@ private object SoftFocus : coil.transform.Transformation {
 
 /** The sleeve and its record: the record slides out when the song starts and spins while it plays. */
 @Composable
-private fun Record(cover: String?, playing: Boolean, loading: Boolean) {
+private fun Record(cover: String?, playing: Boolean, loading: Boolean, sleeve: androidx.compose.ui.unit.Dp = 260.dp) {
     val out by animateFloatAsState(if (playing) 1f else 0.25f, spring(dampingRatio = 0.75f, stiffness = 90f), label = "out")
     val spin = remember { Animatable(0f) }
     LaunchedEffect(playing) {
@@ -296,15 +300,14 @@ private fun Record(cover: String?, playing: Boolean, loading: Boolean) {
             if (spin.value > 3600f) spin.snapTo(spin.value % 360f)
         }
     }
-    val sleeve = 260.dp
-    Box(Modifier.width(sleeve + 150.dp).height(sleeve)) {
+    Box(Modifier.width(sleeve + sleeve * 0.58f).height(sleeve)) {
         // Record
         Canvas(
             Modifier
                 .size(sleeve - 12.dp)
                 .align(Alignment.CenterStart)
                 .offset(x = 6.dp)
-                .graphicsLayer { translationX = 140.dp.toPx() * out; rotationZ = spin.value }
+                .graphicsLayer { translationX = sleeve.toPx() * 0.54f * out; rotationZ = spin.value }
         ) {
             val r = size.minDimension / 2
             drawCircle(Color(0xFF0B0B10), r)
@@ -367,7 +370,8 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, onSeekBy: (Long) -> 
             val d = dur()
             val p = if (d > 0) (pos().toFloat() / d).coerceIn(0f, 1f) else 0f
             drawRoundRect(Color.White.copy(alpha = 0.18f), Offset(0f, y), Size(size.width, h), CornerRadius(h))
-            drawRoundRect(Color.White, Offset(0f, y), Size(size.width * p, h), CornerRadius(h))
+            drawRoundRect(Yt.Glow, Offset(0f, y - h), Size(size.width * p, h * 3f), CornerRadius(h * 1.5f), alpha = 0.16f)
+            drawRoundRect(Yt.Glow, Offset(0f, y), Size(size.width * p, h), CornerRadius(h))
             drawCircle(Color.White, (5 + 4 * lit).dp.toPx(), Offset(size.width * p, size.height / 2))
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
