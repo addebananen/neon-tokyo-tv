@@ -93,6 +93,7 @@ private val Ink = GlassInk
 private val Soft = Color.White.copy(alpha = 0.64f)
 /** Inside each pane: just enough shade for white text over a bright picture, the glass stays clear. */
 private val Clear = Color(0x2E05060A)
+private val Deep = Color(0x8007080D)
 /** The colour of a device that is on, as the Control Center marks what is on. */
 private val On = Color(0xFF5CE1FF)
 private val Pill = RoundedCornerShape(50)
@@ -114,9 +115,14 @@ private fun Modifier.btPane(shape: Shape, lit: () -> Float, rest: Float = 0f): M
             if (l > 0f) drawOutline(shape.createOutline(size, layoutDirection, this), Color.White.copy(alpha = 0.94f), alpha = l)
         }
 
-/** The panel everything sits on: darker liquid glass for the writing, a soft shadow round it. */
+/**
+ * The panel everything sits on: darker liquid glass for the writing, a soft shadow round it. With no
+ * blur behind it, a deeper tint keeps the tiles' names under the panel from showing through its text.
+ */
 private fun Modifier.btPanel(shape: Shape): Modifier =
-    glassShadow(shape) { 1f }.glassPane(HomeGlass.Liquid, shape, lit = { 0f }, panel = true)
+    glassShadow(shape) { 1f }
+        .drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), Deep) }
+        .glassPane(HomeGlass.Liquid, shape, lit = { 0f }, panel = true)
 
 private fun btText(size: Float, color: Color, lit: Float = 0f, align: TextAlign? = null) = TextStyle(
     fontFamily = Body,
