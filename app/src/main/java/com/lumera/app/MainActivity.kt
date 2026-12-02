@@ -877,6 +877,7 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.DisposableEffect(mainViewModel) {
                 val resumeObserver = androidx.lifecycle.LifecycleEventObserver { _, event ->
                     if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) mainViewModel.onResumed()
+                    if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) mainViewModel.onStopped()
                 }
                 this@MainActivity.lifecycle.addObserver(resumeObserver)
                 onDispose { this@MainActivity.lifecycle.removeObserver(resumeObserver) }

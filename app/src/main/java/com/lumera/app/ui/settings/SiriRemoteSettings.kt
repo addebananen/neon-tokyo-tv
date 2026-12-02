@@ -1,5 +1,6 @@
 package com.lumera.app.ui.settings
 
+import androidx.lifecycle.repeatOnLifecycle
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -38,16 +39,21 @@ fun SiriRemoteSettings(onGoBack: () -> Unit) {
     // self-start after a reboot via Shizuku: (turned on, Shizuku running, Shizuku granted)
     var selfStart by remember { mutableStateOf(Triple(false, false, false)) }
     var starting by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
         val voicePrefs = context.getSharedPreferences(com.lumera.app.siri.VoiceActivity.PREFS, android.content.Context.MODE_PRIVATE)
+        // Only while the page is on screen, and the questions to Shizuku off the main thread
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
         while (true) {
             status = SiriRemoteClient.status()
             voiceLast = voicePrefs.getString(com.lumera.app.siri.VoiceActivity.LAST, null)
-            selfStart = Triple(
-                com.lumera.app.siri.ShizukuBridge.isEnabled(context),
-                com.lumera.app.siri.ShizukuBridge.available(),
-                com.lumera.app.siri.ShizukuBridge.granted()
-            )
+            selfStart = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                Triple(
+                    com.lumera.app.siri.ShizukuBridge.isEnabled(context),
+                    com.lumera.app.siri.ShizukuBridge.available(),
+                    com.lumera.app.siri.ShizukuBridge.granted()
+                )
+            }
             if (status.connected) pairing = false
             // allowed in Shizuku just now, or Shizuku started again after a restart: bring the bridge up
             if (selfStart.first && selfStart.third && !status.running && !starting) {
@@ -58,6 +64,7 @@ fun SiriRemoteSettings(onGoBack: () -> Unit) {
                 }
             }
             delay(1_500L)
+        }
         }
     }
 

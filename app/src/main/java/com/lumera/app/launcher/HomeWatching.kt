@@ -3,9 +3,9 @@ package com.lumera.app.launcher
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lumera.app.MainActivity
 import com.lumera.app.data.local.AddonDao
 import com.lumera.app.data.model.ProfileEntity
@@ -15,12 +15,14 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 /** The app's database, for the home screen, which Hilt does not build. */
@@ -58,6 +60,10 @@ internal object HomeWatchingSource {
                     }
                 }
             }
+            // The player saves where it is every ten seconds, and each save runs this again: off
+            // the main thread, and a row that comes out the same changes nothing on screen
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
 
     /** Opens [entry] in Neon Tokyo, logged in as [profileId], on its details page. */
     fun open(context: Context, profileId: Int, entry: ContinueEntry) {
@@ -84,7 +90,9 @@ internal fun rememberHomeWatching(context: Context, homeName: String): HomeWatch
         val dao = EntryPointAccessors.fromApplication(context.applicationContext, HomeWatchingEntryPoint::class.java).dao()
         HomeWatchingSource.watching(dao, homeName)
     }
-    val watching by flow.collectAsState(initial = null)
+    // Only while Home is in front: watching a film in Neon Tokyo writes the history all the time,
+    // and Home, out of sight, need not follow along until it comes back
+    val watching by flow.collectAsStateWithLifecycle(initialValue = null)
     return watching
 }
 

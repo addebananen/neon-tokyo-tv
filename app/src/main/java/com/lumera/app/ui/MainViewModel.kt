@@ -14,6 +14,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
@@ -41,6 +42,11 @@ class MainViewModel @Inject constructor(
     companion object {
         private const val TRAKT_POLL_INTERVAL_MS = 30_000L // 30 seconds
         private const val STREMIO_POLL_INTERVAL_MS = 120_000L
+        // Behind Neon Home or another app: Home's Continue watching still gets what changed
+        // elsewhere, just without a request every half minute while the app is out of sight
+        private const val TRAKT_POLL_AWAY_MS = 300_000L
+        private const val STREMIO_POLL_AWAY_MS = 600_000L
+        private const val STREMIO_PUSH_GAP_MS = 30_000L
         private const val STREMIO_PUSH_DELAY_MS = 5_000L
     }
 
@@ -95,17 +101,34 @@ class MainViewModel @Inject constructor(
                 dao.getWatchHistory()
                     .drop(1)
                     .debounce(STREMIO_PUSH_DELAY_MS)
-                    .collect { stremioWatchSync.sync() }
+                    // the player saves progress every 10 s: one push per half minute at most while watching
+                    .conflate()
+                    .collect {
+                        stremioWatchSync.sync()
+                        delay(STREMIO_PUSH_GAP_MS)
+                    }
             }
             while (isActive) {
-                delay(STREMIO_POLL_INTERVAL_MS)
+                delay(if (inFront) STREMIO_POLL_INTERVAL_MS else STREMIO_POLL_AWAY_MS)
                 stremioWatchSync.sync()
             }
         }
     }
 
+    /** Whether Neon Tokyo itself is on screen; Home shares the process, so the loops keep running. */
+    @Volatile private var inFront = true
+
+    fun onStopped() {
+        inFront = false
+    }
+
     /** The app came back to the front: what was watched on the phone meanwhile comes in now. */
     fun onResumed() {
+        val wasAway = !inFront
+        inFront = true
+        if (wasAway && traktAuthManager.isConnected.value) {
+            viewModelScope.launch(Dispatchers.IO) { runCatching { traktSyncManager.checkAndSync() } }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             if (stremioWatchSync.appliesNow()) stremioWatchSync.sync()
         }
@@ -131,7 +154,7 @@ class MainViewModel @Inject constructor(
             // Then lightweight activity check every 30 seconds —
             // only triggers a full sync when Trakt detects changes
             while (isActive) {
-                delay(TRAKT_POLL_INTERVAL_MS)
+                delay(if (inFront) TRAKT_POLL_INTERVAL_MS else TRAKT_POLL_AWAY_MS)
                 traktSyncManager.checkAndSync()
             }
         }

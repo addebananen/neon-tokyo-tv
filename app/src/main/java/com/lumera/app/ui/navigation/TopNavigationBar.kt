@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import com.lumera.app.ui.motion.animatedWidth
 import coil.request.ImageRequest
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -392,7 +393,8 @@ fun TopNavItem(
     )
 
     // Dynamic bubble width
-    val bubbleWidth by animateDpAsState(
+    // Read while measuring, so the pill growing never recomposes the item on every frame
+    val bubbleWidth = animateDpAsState(
         targetValue = if (showText) 110.dp else 46.dp,
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "bubbleWidth"
@@ -443,7 +445,7 @@ fun TopNavItem(
         // LAYER 1: Solid background that expands with bubble (makes accent overlay appear opaque)
         Box(
             modifier = Modifier
-                .width(bubbleWidth)
+                .animatedWidth(bubbleWidth)
                 .height(bubbleHeight)
                 .background(
                     color = if (showIndicator) backgroundColor else Color.Transparent,
@@ -455,7 +457,7 @@ fun TopNavItem(
         Surface(
             onClick = onNavigate,
             modifier = Modifier
-                .width(bubbleWidth)
+                .animatedWidth(bubbleWidth)
                 .height(bubbleHeight)
                 .onFocusChanged { isFocused = it.isFocused },
             shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(19.dp)), // Pill shape

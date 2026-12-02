@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import com.lumera.app.ui.motion.animatedWidth
 import coil.request.ImageRequest
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -76,7 +77,8 @@ fun NavDrawer(
 ) {
     var isMenuFocused by remember { mutableStateOf(false) }
 
-    val width by animateDpAsState(
+    // Read while measuring, so the menu sliding open never recomposes it on every frame
+    val width = animateDpAsState(
         targetValue = if (isMenuFocused) 200.dp else 80.dp,
         label = "NavWidth",
         animationSpec = tween(300)
@@ -172,7 +174,7 @@ fun NavDrawer(
         // LAYER 4: Interactive Drawer
         Box(
             modifier = Modifier
-                .width(width)
+                .animatedWidth(width)
                 .fillMaxHeight()
                 .zIndex(2f)
                 .onFocusChanged { isMenuFocused = it.hasFocus }
@@ -314,7 +316,7 @@ fun SidebarItem(
 
     val iconStartPadding = 20.dp
 
-    val indicatorWidth by animateDpAsState(
+    val indicatorWidth = animateDpAsState(
         targetValue = if (showIndicator) 4.dp else 0.dp,
         label = "IndicatorWidth"
     )
@@ -400,7 +402,7 @@ fun SidebarItem(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .height(40.dp)
-                .width(indicatorWidth * 7)
+                .animatedWidth(indicatorWidth, times = 7f)
                 .zIndex(9f)
                 .background(
                     Brush.horizontalGradient(listOf(accentColor.copy(alpha = 0.32f), Color.Transparent))
@@ -410,7 +412,7 @@ fun SidebarItem(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .height(22.dp)
-                .width(indicatorWidth)
+                .animatedWidth(indicatorWidth)
                 .zIndex(10f)
                 .background(
                     color = accentColor,

@@ -66,6 +66,9 @@ import com.lumera.app.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -203,7 +206,13 @@ fun BasePlayerScaffold(
 ) {
     val context = LocalContext.current
     val accent = accentOverride ?: MaterialTheme.colorScheme.primary
-    val uiState by playbackController.uiState.collectAsState()
+    // The backend moves the position on twice a second while playing. The scaffold itself reads a
+    // copy without it, so the whole player recomposes only when something else changes; the
+    // position is read where it shows (inside the controls, which are not there while hidden)
+    val liveUiState = playbackController.uiState.collectAsState()
+    val uiState by remember(liveUiState) {
+        derivedStateOf(structuralEqualityPolicy()) { liveUiState.value.copy(positionMs = 0L, bufferedPositionMs = 0L) }
+    }
     val sources by playbackController.sourceOptions.collectAsState()
     val audioTracks by playbackController.audioTracks.collectAsState()
     val subtitleTracks by playbackController.subtitleTracks.collectAsState()
@@ -280,11 +289,10 @@ fun BasePlayerScaffold(
     // The countdown and the end of the video both start the next episode; only the first one counts
     var autoplayFired by remember(playbackController) { mutableStateOf(false) }
 
-    val isNearCompletion = remember(uiState.positionMs, uiState.durationMs, skipSegmentInfo, autoplayThresholdMode, autoplayThresholdPercent, autoplayThresholdSeconds, hasError) {
-        if (hasError) return@remember false
-        val duration = uiState.durationMs
-        val position = uiState.positionMs
-        if (duration <= 0L) false
+    val isNearCompletion by remember(liveUiState, skipSegmentInfo, autoplayThresholdMode, autoplayThresholdPercent, autoplayThresholdSeconds, hasError) { derivedStateOf {
+        val duration = liveUiState.value.durationMs
+        val position = liveUiState.value.positionMs
+        if (hasError || duration <= 0L) false
         else {
             // Priority 1: Outro timestamp from IntroDB
             val outroStart = skipSegmentInfo?.outroStartMs
@@ -304,24 +312,22 @@ fun BasePlayerScaffold(
                 }
             }
         }
-    }
+    } }
 
     // Skip intro visibility — never show during error
-    val showSkipIntro = remember(uiState.positionMs, skipSegmentInfo, hasError) {
-        if (hasError) return@remember false
-        val info = skipSegmentInfo ?: return@remember false
-        val start = info.introStartMs ?: return@remember false
-        val end = info.introEndMs ?: return@remember false
-        start > 0 && end > start && uiState.positionMs in start..end
-    }
+    val showSkipIntro by remember(liveUiState, skipSegmentInfo, hasError) { derivedStateOf {
+        val info = skipSegmentInfo
+        val start = info?.introStartMs
+        val end = info?.introEndMs
+        !hasError && start != null && end != null && start > 0 && end > start && liveUiState.value.positionMs in start..end
+    } }
 
-    val showSkipRecap = remember(uiState.positionMs, skipSegmentInfo, hasError) {
-        if (hasError) return@remember false
-        val info = skipSegmentInfo ?: return@remember false
-        val start = info.recapStartMs ?: return@remember false
-        val end = info.recapEndMs ?: return@remember false
-        end > start && uiState.positionMs in start..end
-    }
+    val showSkipRecap by remember(liveUiState, skipSegmentInfo, hasError) { derivedStateOf {
+        val info = skipSegmentInfo
+        val start = info?.recapStartMs
+        val end = info?.recapEndMs
+        !hasError && start != null && end != null && end > start && liveUiState.value.positionMs in start..end
+    } }
 
     // A show whose intro (or recap) was skipped by hand twice skips it by itself
     var autoSkippedIntro by remember(playbackController) { mutableStateOf(false) }
@@ -346,10 +352,11 @@ fun BasePlayerScaffold(
     }
     // Going back into a skipped intro means you want to see it: it plays from now on for this
     // show, and the Skip button is there again for when you don't
-    LaunchedEffect(if (skipSegmentInfo != null) uiState.positionMs / 1000L else -1L) {
+    LaunchedEffect(skipSegmentInfo, liveUiState) {
         val info = skipSegmentInfo ?: return@LaunchedEffect
+        snapshotFlow { liveUiState.value.positionMs / 1000L }.collect {
         val now = android.os.SystemClock.elapsedRealtime()
-        val pos = uiState.positionMs
+        val pos = liveUiState.value.positionMs
         fun wentBack(at: Long, start: Long?, end: Long?): Boolean =
             at > 0L && now - at > 2_500L && start != null && end != null && end - start > 4_000L && pos in start until end - 3_000L
         if (wentBack(introAutoSkipAt, info.introStartMs, info.introEndMs)) {
@@ -361,6 +368,7 @@ fun BasePlayerScaffold(
             recapAutoSkipAt = 0L
             PlayerPrefs.stopAutoSkip(context, titleKey, "recap")
             notify("The recap plays from now on")
+        }
         }
     }
 
@@ -448,7 +456,7 @@ fun BasePlayerScaffold(
         )
     }
     val panelOpen = activePanel != PlayerPanel.NONE
-    val displayPositionMs = pendingPreviewSeekPosition ?: uiState.positionMs
+    fun displayPositionMs(): Long = pendingPreviewSeekPosition ?: liveUiState.value.positionMs
     val isPlaybackIntended = uiState.playWhenReady
     val showLoadingOverlay = uiState.errorMessage.isNullOrBlank() &&
         (uiState.isBuffering || !uiState.hasRenderedFirstFrame)
@@ -562,7 +570,7 @@ fun BasePlayerScaffold(
 
     fun previewSeekBy(deltaMs: Long) {
         val maxDuration = uiState.durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE
-        val basePosition = pendingPreviewSeekPosition ?: uiState.positionMs.coerceAtLeast(0L)
+        val basePosition = pendingPreviewSeekPosition ?: liveUiState.value.positionMs.coerceAtLeast(0L)
         val target = (basePosition + deltaMs)
             .coerceAtLeast(0L)
             .coerceAtMost(maxDuration)
@@ -802,7 +810,7 @@ fun BasePlayerScaffold(
             if (pauseInfo != null) {
                 CinematicPauseOverlay(
                     info = pauseInfo,
-                    positionMs = uiState.positionMs,
+                    positionMs = liveUiState.value.positionMs,
                     durationMs = uiState.durationMs,
                     accent = accent
                 )
@@ -843,7 +851,7 @@ fun BasePlayerScaffold(
                 primaryText = headerInfo.primaryText,
                 secondaryText = headerInfo.secondaryText,
                 durationMs = uiState.durationMs,
-                positionMs = displayPositionMs
+                positionMs = displayPositionMs()
             )
         }
 
@@ -863,7 +871,7 @@ fun BasePlayerScaffold(
                     showControls = true
                     showSeekOverlay = false
                 },
-                currentPositionMs = displayPositionMs,
+                currentPositionMs = displayPositionMs(),
                 durationMs = uiState.durationMs,
                 isPlaying = isPlaybackIntended,
                 showSourceControl = !isTrailer && sources.size > 1,
@@ -879,7 +887,7 @@ fun BasePlayerScaffold(
                 onSeekBy = { deltaMs ->
                     markInteraction()
                     pendingPreviewSeekPosition = null
-                    val base = barSeekPreviewMs ?: uiState.positionMs
+                    val base = barSeekPreviewMs ?: liveUiState.value.positionMs
                     val max = uiState.durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE
                     barSeekPreviewMs = (base + deltaMs).coerceIn(0L, max)
                     barSeekSignal++
@@ -925,7 +933,7 @@ fun BasePlayerScaffold(
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             SeekOverlay(
-                currentPositionMs = displayPositionMs,
+                currentPositionMs = displayPositionMs(),
                 durationMs = uiState.durationMs,
                 thumbnailer = thumbnailer,
                 previewing = pendingPreviewSeekPosition != null,
@@ -1248,7 +1256,8 @@ fun BasePlayerScaffold(
 
         // Animate bottom padding so buttons move above controls when visible
         val controlsVisible = showControls && !panelOpen && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && !showAudioDelayBar && uiState.errorMessage.isNullOrBlank()
-        val buttonBottomPadding by animateDpAsState(
+        // read in placement only, so the whole player does not recompose for the 200 ms it moves
+        val buttonBottomPadding = animateDpAsState(
             targetValue = if (controlsVisible) 120.dp else 32.dp,
             animationSpec = tween(200),
             label = "buttonBottomPadding"
@@ -1261,7 +1270,7 @@ fun BasePlayerScaffold(
             exit = fadeOut(animationSpec = tween(200)),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(bottom = buttonBottomPadding)
+                .offset { androidx.compose.ui.unit.IntOffset(0, -buttonBottomPadding.value.roundToPx()) }
         ) {
             SkipIntroButton(
                 onSkip = {
@@ -1282,7 +1291,7 @@ fun BasePlayerScaffold(
             exit = fadeOut(animationSpec = tween(200)),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(bottom = buttonBottomPadding)
+                .offset { androidx.compose.ui.unit.IntOffset(0, -buttonBottomPadding.value.roundToPx()) }
         ) {
             SkipIntroButton(
                 label = "Skip recap",
@@ -1302,7 +1311,7 @@ fun BasePlayerScaffold(
             exit = fadeOut(animationSpec = tween(200)),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(bottom = buttonBottomPadding)
+                .offset { androidx.compose.ui.unit.IntOffset(0, -buttonBottomPadding.value.roundToPx()) }
         ) {
             nextEpisodeInfo?.let { info ->
                 NextUpCard(
@@ -1330,7 +1339,7 @@ fun BasePlayerScaffold(
             exit = fadeOut(animationSpec = tween(200)),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(bottom = buttonBottomPadding)
+                .offset { androidx.compose.ui.unit.IntOffset(0, -buttonBottomPadding.value.roundToPx()) }
         ) {
             PlayNextEpisodeButton(
                 onPlayNext = { onAutoplayNextEpisode?.invoke(currentSourceUrl) },
