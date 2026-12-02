@@ -286,9 +286,11 @@ internal fun BluetoothCard(
         mark.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 260f))
     }
     LaunchedEffect(device.address) {
-        for (attempt in 0 until 10) {
+        // Asked again until the focus has truly landed: the card is still growing in on the first frames
+        for (attempt in 0 until 30) {
             withFrameNanos { }
-            if (focused || runCatching { connect.requestFocus() }.isSuccess) break
+            if (focused) break
+            runCatching { connect.requestFocus() }
         }
         left.snapTo(1f)
         left.animateTo(0f, tween(BtRules.SHOW_MS, easing = LinearEasing))
@@ -566,9 +568,10 @@ internal fun BluetoothCorner(
     var presses by remember { mutableStateOf(0) }
     val left = remember { Animatable(1f) }
     LaunchedEffect(Unit) {
-        for (attempt in 0 until 10) {
+        for (attempt in 0 until 30) {
             withFrameNanos { }
-            if (focused || runCatching { first.requestFocus() }.isSuccess) break
+            if (focused) break
+            runCatching { first.requestFocus() }
         }
     }
     LaunchedEffect(presses) {
