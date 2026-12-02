@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -133,9 +134,9 @@ class DreamFrame internal constructor(
                             minute = System.currentTimeMillis() / 60_000L
                         }
                     }
-                    val driftX by animateDpAsState((minute % 5 * 5).toInt().dp, tween(3_000, easing = FastOutSlowInEasing), label = "DreamWidgetsX")
-                    val driftY by animateDpAsState((minute / 5 % 4 * 4).toInt().dp, tween(3_000, easing = FastOutSlowInEasing), label = "DreamWidgetsY")
-                    DreamWidgets(Modifier.padding(start = start, top = top).offset(driftX, driftY))
+                    val driftX = animateDpAsState((minute % 5 * 5).toInt().dp, tween(3_000, easing = FastOutSlowInEasing), label = "DreamWidgetsX")
+                    val driftY = animateDpAsState((minute / 5 % 4 * 4).toInt().dp, tween(3_000, easing = FastOutSlowInEasing), label = "DreamWidgetsY")
+                    DreamWidgets(Modifier.padding(start = start, top = top).offset { IntOffset(driftX.value.roundToPx(), driftY.value.roundToPx()) })
                 }
             }
         }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
@@ -260,14 +261,14 @@ private fun DreamClock(look: HomeLook) {
     val breath by rememberBeatLoop(0.82f, 1f, 4_000, FastOutSlowInEasing, reverse = true)
     // A few dp further each minute, eased over seconds, so nothing stands still on the panel for hours
     val minute = (now / 60_000L).toInt()
-    val driftX by animateDpAsState((minute % 5 * 5).toInt().dp, tween(3_000, easing = FastOutSlowInEasing), label = "DreamClockX")
-    val driftY by animateDpAsState((minute / 5 % 4 * 5).dp, tween(3_000, easing = FastOutSlowInEasing), label = "DreamClockY")
+    val driftX = animateDpAsState((minute % 5 * 5).toInt().dp, tween(3_000, easing = FastOutSlowInEasing), label = "DreamClockX")
+    val driftY = animateDpAsState((minute / 5 % 4 * 5).dp, tween(3_000, easing = FastOutSlowInEasing), label = "DreamClockY")
     val locale = Locale.getDefault()
     val time = remember(now) { SimpleDateFormat(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm", locale).format(Date(now)) }
     val date = remember(now) {
         SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale).format(Date(now)).uppercase(locale)
     }
-    Column(Modifier.padding(start = 58.dp, top = 34.dp).offset(driftX, driftY).graphicsLayer { alpha = breath }) {
+    Column(Modifier.padding(start = 58.dp, top = 34.dp).offset { IntOffset(driftX.value.roundToPx(), driftY.value.roundToPx()) }.graphicsLayer { alpha = breath }) {
         BasicText(
             time,
             style = TextStyle(

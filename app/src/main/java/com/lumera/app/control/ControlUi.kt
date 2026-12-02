@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -89,15 +90,14 @@ private val UNIT_W = (PANEL_W - 3 * GAP) / 4f
 
 /** 0 to 1 as the panel comes down, back to 0 as it goes. */
 @Composable
-private fun entrance(shown: Boolean): Float {
-    val value by animateFloatAsState(
+private fun entrance(shown: Boolean): State<Float> =
+    // read only inside graphicsLayer blocks, so opening and closing never recomposes the panel
+    animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
         // In on a spring that settles without overshoot, out quicker
         animationSpec = if (shown) spring(dampingRatio = 1f, stiffness = 380f) else tween(160, easing = FastOutSlowInEasing),
         label = "CcEntrance"
     )
-    return value
-}
 
 /** A soft shadow under white text, gone as the button turns white. */
 private fun shade(lit: Float) = Shadow(Color.Black.copy(alpha = 0.5f * (1f - lit)), Offset(0f, 1f), 6f)
@@ -119,7 +119,7 @@ private fun Modifier.ccPane(shape: Shape, lit: () -> Float): Modifier =
  */
 @Composable
 internal fun ControlPanel(model: CcModel, shown: Boolean) {
-    val enter = entrance(shown)
+    val enter by entrance(shown)
     Box(Modifier.fillMaxSize()) {
         // Dim down the whole right side the panel hangs on (a long list reaches the bottom), so
         // the clear glass keeps its look but text behind it never fights the panel's own
@@ -584,7 +584,7 @@ private fun BoxScope.PowerOff() {
 /** The last minute of the sleep timer, in the corner: any button keeps the TV on. */
 @Composable
 internal fun SleepWarning(model: CcModel, shown: Boolean) {
-    val enter = entrance(shown)
+    val enter by entrance(shown)
     val shape = RoundedCornerShape(50)
     Row(
         Modifier

@@ -43,6 +43,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -92,6 +93,9 @@ private const val POPULAR = "\u0000popular"
 private const val LIST = "\u0000list:"
 private const val SPORT = "\u0000sport:"
 
+/** How long the focus rests on a group before the channel list follows it. */
+private const val GROUP_SETTLE_MS = 180L
+
 /**
  * Live TV: the household's IPTV channels in their groups, with each profile's favourites first.
  * The groups are on the left and the selection follows the focus, so moving down the groups
@@ -133,7 +137,8 @@ fun LiveTvScreen(
     LaunchedEffect(Unit) {
         while (true) {
             delay(30_000)
-            now = System.currentTimeMillis()
+            // Behind the full screen player the list waits; it catches up when the player closes
+            if (playing == null) now = System.currentTimeMillis()
         }
     }
 
@@ -196,27 +201,49 @@ fun LiveTvScreen(
             val byId = index.byId
             val groups = index.groups
             val favouriteChannels = remember(favourites, byId) { favourites.mapNotNull { byId[it] } }
+            val favouriteSet = remember(favourites) { favourites.toHashSet() }
+            val listCounts = remember(lists, byId) { lists.mapValues { (_, ids) -> ids.count { it in byId } } }
             val shownGroups = remember(groups, hidden) { groups.filter { it !in hidden } }
             val hiddenGroups = remember(groups, hidden) { groups.filter { it in hidden } }
             val shownCount = remember(index, hidden) { channels.count { it.group !in hidden } }
             val popular = index.popular
             val searchable = index.searchable
             val selected = group ?: if (favouriteChannels.isNotEmpty()) FAVOURITES else ALL
-            val list = remember(selected, channels, favouriteChannels, lists, query, sports, hidden) {
-                when {
-                    selected == FAVOURITES -> favouriteChannels
-                    selected == ALL -> channels.filter { it.group !in hidden }
-                    selected == POPULAR -> popular
-                    selected == SEARCH -> {
+            // The list follows the group once the focus rests on it: running down the groups of a
+            // big provider built a whole page of channel rows, logos and all, on every step
+            var shown by remember(profileId) { mutableStateOf(selected) }
+            LaunchedEffect(selected) {
+                if (shown != selected) {
+                    delay(GROUP_SETTLE_MS)
+                    shown = selected
+                }
+            }
+            // Worked out off the main thread: All channels or a search runs down tens of thousands
+            // of channels. The last list stays up until the next one is ready, so nothing blinks.
+            fun quick(pick: String): List<IptvChannel>? = when {
+                pick == FAVOURITES -> favouriteChannels
+                pick == POPULAR -> popular
+                pick.startsWith(LIST) -> lists[pick.removePrefix(LIST)].orEmpty().mapNotNull { byId[it] }
+                pick.startsWith(SPORT) -> sports[pick.removePrefix(SPORT)].orEmpty()
+                pick == ALL -> channels.takeIf { hidden.isEmpty() }
+                pick != SEARCH -> index.byGroup[pick].orEmpty()
+                else -> null
+            }
+            val made by produceState(remember(profileId) { quick(shown)?.let { shown to it } ?: ("" to emptyList()) }, shown, index, favouriteChannels, lists, query, sports, hidden) {
+                val pick = shown
+                val ready = quick(pick) ?: withContext(Dispatchers.Default) {
+                    if (pick == ALL) channels.filter { it.group !in hidden }
+                    else {
                         val words = query.lowercase().split(' ').filter { it.isNotBlank() }
                         if (words.isEmpty()) emptyList()
                         else channels.filterIndexed { i, _ -> words.all { it in searchable[i] } }.take(400)
                     }
-                    selected.startsWith(LIST) -> lists[selected.removePrefix(LIST)].orEmpty().mapNotNull { byId[it] }
-                    selected.startsWith(SPORT) -> sports[selected.removePrefix(SPORT)].orEmpty()
-                    else -> channels.filter { it.group == selected }
                 }
+                value = pick to ready
             }
+            val list = made.second
+            // "No channels" only once the list for the group shown has been worked out
+            val listReady = made.first == shown
             val counts = index.counts
             // A channel picked on Neon Home: played at once, among the favourites when it is one
             val wanted by LiveTv.wanted.collectAsState()
@@ -258,6 +285,10 @@ fun LiveTvScreen(
             Row(
                 Modifier
                     .fillMaxSize()
+                    // Under the full screen player the list is not drawn at all (its focus and
+                    // place are kept): on a TV's graphics chip it was a whole screen of rows,
+                    // logos and gradients drawn again under every frame of the picture
+                    .graphicsLayer { alpha = if (playing != null) 0f else 1f }
                     .padding(start = startPadding, top = topPadding, end = 48.dp)
             ) {
                 // Groups
@@ -292,7 +323,7 @@ fun LiveTvScreen(
                         }
                         items(lists.keys.toList(), key = { "l:$it" }) { name ->
                             GroupItem(
-                                "✦  $name", lists[name]?.count { it in byId } ?: 0, selected == LIST + name,
+                                "✦  $name", listCounts[name] ?: 0, selected == LIST + name,
                                 onFocus = { group = LIST + name },
                                 onHold = { listMenu = name }
                             )
@@ -353,15 +384,16 @@ fun LiveTvScreen(
 
                 // Channels
                 Column(Modifier.weight(1f).fillMaxHeight()) {
+                    // The heading and hint name the group whose channels are shown
                     NeonText(
                         when {
-                            selected == FAVOURITES -> "Favourites"
-                            selected == ALL -> "All channels"
-                            selected == POPULAR -> "Popular in Sweden"
-                            selected == SEARCH -> if (query.isBlank()) "Search" else "“$query”"
-                            selected.startsWith(LIST) -> selected.removePrefix(LIST)
-                            selected.startsWith(SPORT) -> SportChannels.all.first { SPORT + it.key == selected }.title
-                            else -> selected
+                            shown == FAVOURITES -> "Favourites"
+                            shown == ALL -> "All channels"
+                            shown == POPULAR -> "Popular in Sweden"
+                            shown == SEARCH -> if (query.isBlank()) "Search" else "“$query”"
+                            shown.startsWith(LIST) -> shown.removePrefix(LIST)
+                            shown.startsWith(SPORT) -> SportChannels.all.first { SPORT + it.key == shown }.title
+                            else -> shown
                         },
                         style = NeonType.headline(28.sp),
                         maxLines = 1,
@@ -369,17 +401,17 @@ fun LiveTvScreen(
                     )
                     Text(
                         when {
-                            selected in groups -> "Hold OK on a channel to add it to a list · hold OK on a group to hide it"
-                            selected.startsWith(LIST) -> "Hold OK on a channel to add or remove it · hold OK on the list to delete it"
-                            selected == SEARCH -> "Press OK on Search to type, by name, in any language the provider uses"
-                            selected.startsWith(SPORT) -> "Channels with a match on now come first, then the next match from the guide"
+                            shown in index.groupSet -> "Hold OK on a channel to add it to a list · hold OK on a group to hide it"
+                            shown.startsWith(LIST) -> "Hold OK on a channel to add or remove it · hold OK on the list to delete it"
+                            shown == SEARCH -> "Press OK on Search to type, by name, in any language the provider uses"
+                            shown.startsWith(SPORT) -> "Channels with a match on now come first, then the next match from the guide"
                             else -> "Hold OK on a channel to add it to Favourites or a list of your own"
                         },
                         color = NeonPalette.Lilac.copy(alpha = 0.8f),
                         fontSize = 13.sp,
                         modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
                     )
-                    if (list.isEmpty()) {
+                    if (list.isEmpty() && listReady) {
                         Text(
                             when {
                                 selected == FAVOURITES -> "No favourites yet. Hold OK on a channel to add it here."
@@ -394,13 +426,42 @@ fun LiveTvScreen(
                     }
                     val listState = rememberLazyListState()
                     val firstRow = remember { FocusRequester() }
-                    LaunchedEffect(selected) { if (list.isNotEmpty()) listState.scrollToItem(0) }
+                    LaunchedEffect(made.first) { if (list.isNotEmpty()) listState.scrollToItem(0) }
+                    // Right pressed before the list caught up with the group in focus: the list
+                    // takes that group at once, and the focus goes to its first channel, never to
+                    // a row of the old group that is about to go
+                    var enterFresh by remember { mutableStateOf(false) }
+                    // Back up in the groups before the list caught up: the focus stays there
+                    LaunchedEffect(selected) { enterFresh = false }
+                    LaunchedEffect(enterFresh, made.first) {
+                        if (!enterFresh || made.first != shown) return@LaunchedEffect
+                        repeat(10) {
+                            withFrameNanos { }
+                            if (runCatching { firstRow.requestFocus() }.isSuccess) {
+                                enterFresh = false
+                                return@LaunchedEffect
+                            }
+                        }
+                        enterFresh = false
+                    }
                     LazyColumn(
                         state = listState,
                         // Across from the groups lands on the top of the list, not on whichever row is level with the group
                         modifier = Modifier
                             .weight(1f)
-                            .focusProperties { enter = { if (listState.firstVisibleItemIndex == 0) firstRow else FocusRequester.Default } }
+                            .focusProperties {
+                                enter = {
+                                    when {
+                                        shown != selected -> {
+                                            shown = selected
+                                            enterFresh = true
+                                            FocusRequester.Cancel
+                                        }
+                                        listState.firstVisibleItemIndex == 0 -> firstRow
+                                        else -> FocusRequester.Default
+                                    }
+                                }
+                            }
                             .focusGroup(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(top = 4.dp, bottom = 48.dp, start = 4.dp, end = 4.dp)
@@ -411,7 +472,7 @@ fun LiveTvScreen(
                                 channel = channel,
                                 programmes = guide[channel.epgId],
                                 now = now,
-                                favourite = channel.id in favourites,
+                                favourite = channel.id in favouriteSet,
                                 last = channel.id == lastPlayed,
                                 onClick = { playing = list to list.indexOf(channel) },
                                 onHold = { channelMenu = channel }
@@ -439,7 +500,10 @@ fun LiveTvScreen(
                 LiveTv.setLastChannel(context, profileId, channel.id)
                 lastPlayed = channel.id
             },
-            onClose = { playing = null }
+            onClose = {
+                playing = null
+                now = System.currentTimeMillis()
+            }
         )
     }
 

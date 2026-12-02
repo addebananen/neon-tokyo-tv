@@ -133,6 +133,9 @@ class AppUpdateManager @Inject constructor(
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/vnd.github+json")
+            // Always checked again with its ETag: an unchanged answer is a 304, which is cheap and
+            // does not count against GitHub's hourly limit
+            .cacheControl(okhttp3.CacheControl.Builder().maxAge(0, java.util.concurrent.TimeUnit.SECONDS).build())
             .build()
 
         val response = okHttpClient.newCall(request).execute()
@@ -143,7 +146,8 @@ class AppUpdateManager @Inject constructor(
     }
 
     private fun downloadApk(apkUrl: String): File {
-        val request = Request.Builder().url(apkUrl).build()
+        // The APK goes straight to its file, never through the HTTP cache too
+        val request = Request.Builder().url(apkUrl).cacheControl(okhttp3.CacheControl.Builder().noStore().build()).build()
         val response = okHttpClient.newCall(request).execute()
 
         if (!response.isSuccessful) throw Exception("HTTP ${response.code}")

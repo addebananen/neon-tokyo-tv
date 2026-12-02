@@ -681,9 +681,11 @@ private fun DiscoverGrid(
     val pivotSpec = remember(headerHeightPx) { DiscoverPivotSpec(pivotOffset = headerHeightPx + 16f) }
 
     // Compute restore index from lastFocusedId so the grid starts at the right position
-    val restoreIndex = if (lastFocusedId != null) {
-        items.indexOfFirst { it.id == lastFocusedId }.let { if (it >= 0) it else initialScrollIndex }
-    } else initialScrollIndex
+    val restoreIndex = remember(items, lastFocusedId, initialScrollIndex) {
+        if (lastFocusedId != null) {
+            items.indexOfFirst { it.id == lastFocusedId }.let { if (it >= 0) it else initialScrollIndex }
+        } else initialScrollIndex
+    }
     val restoreOffset = if (lastFocusedId != null && restoreIndex != initialScrollIndex) 0 else initialScrollOffset
 
     val gridState = rememberLazyGridState(
@@ -713,7 +715,10 @@ private fun DiscoverGrid(
     val imageUrls = remember(items) { items.map { it.poster } }
 
     // Pagination trigger
-    val lastVisibleIndex = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+    // Read through derived state: read straight from the layout, the whole grid recomposed on
+    // every frame it scrolled
+    val lastVisibleIndex by remember { derivedStateOf { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 } }
+    val totalItems by remember { derivedStateOf { gridState.layoutInfo.totalItemsCount } }
     LaunchedEffect(lastVisibleIndex, items.size) {
         if (items.isNotEmpty() && lastVisibleIndex >= items.size - 12) {
             onLoadMore()
@@ -721,8 +726,8 @@ private fun DiscoverGrid(
     }
 
     // Focus restoration — only when returning from details (lastFocusedId is set)
-    LaunchedEffect(lastFocusedId, gridState.layoutInfo.totalItemsCount) {
-        if (!focusRestored && lastFocusedId != null && gridState.layoutInfo.totalItemsCount > 0) {
+    LaunchedEffect(lastFocusedId, totalItems) {
+        if (!focusRestored && lastFocusedId != null && totalItems > 0) {
             kotlinx.coroutines.delay(16)
             // The title may be filtered out by year or rating now: then just carry on
             runCatching { discoverRequester.requestFocus() }

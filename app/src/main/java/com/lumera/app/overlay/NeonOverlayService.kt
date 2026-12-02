@@ -534,7 +534,7 @@ class NeonOverlayService : AccessibilityService() {
                     val skip = packageName
                     layer = withContext(Dispatchers.IO) { Dumps.videoLayer(skip) }
                 }
-                report.value = build(layer, audioMs)
+                report.value = buildOffMain(layer, audioMs)
                 tick++
                 delay(1_000L)
             }
@@ -549,12 +549,22 @@ class NeonOverlayService : AccessibilityService() {
     }
 
     private fun build(layer: VideoLayer?, audioMs: Int?): SignalReport =
-        probe.report(consoleNow(), foreground, layer, audioMs, keyLagMs)
+        probe.report(consoleNow(foreground), foreground, layer, audioMs, keyLagMs)
+
+    /**
+     * The same, with the calls to the TV's input, sound and display services off the main thread:
+     * a second of them each tick would otherwise land between a game's frames.
+     */
+    private suspend fun buildOffMain(layer: VideoLayer?, audioMs: Int?): SignalReport {
+        val front = foreground
+        val lag = keyLagMs
+        return withContext(Dispatchers.IO) { probe.report(consoleNow(front), front, layer, audioMs, lag) }
+    }
 
     /** The console in front, when the TV's input app is. */
-    private fun consoleNow(): ConsoleNow? {
+    private fun consoleNow(front: String?): ConsoleNow? {
         val session = ConsoleSession.last ?: return null
-        if (session.tvApp == null || foreground != session.tvApp) return null
+        if (session.tvApp == null || front != session.tvApp) return null
         val tv = getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager
         val inputs = runCatching { tv?.tvInputList }.getOrNull().orEmpty()
         // A device the TV found on that port over HDMI-CEC, by the name it gives itself
