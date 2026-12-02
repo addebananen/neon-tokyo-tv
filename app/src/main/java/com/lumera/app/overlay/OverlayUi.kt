@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -67,14 +68,13 @@ private val Faint = NeonPalette.Lilac.copy(alpha = 0.45f)
 
 /** 0 to 1 as the overlay comes in, back to 0 as it goes. */
 @Composable
-private fun entrance(shown: Boolean, inMs: Int, outMs: Int): Float {
-    val value by animateFloatAsState(
+private fun entrance(shown: Boolean, inMs: Int, outMs: Int): State<Float> =
+    // read only inside graphicsLayer blocks, so opening and closing never recomposes the panel
+    animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
         animationSpec = if (shown) tween(inMs, easing = LinearOutSlowInEasing) else tween(outMs, easing = FastOutSlowInEasing),
         label = "OverlayEntrance"
     )
-    return value
-}
 
 /** Each part comes a beat after the one before it, as the panel opens. */
 private fun stagger(enter: Float, index: Int): Float = ((enter * 1.35f) - index * 0.08f).coerceIn(0f, 1f)
@@ -85,7 +85,7 @@ private fun stagger(enter: Float, index: Int): Float = ((enter * 1.35f) - index 
  */
 @Composable
 internal fun DiagnosticsPanel(report: SignalReport?, shown: Boolean) {
-    val enter = entrance(shown, inMs = 260, outMs = 190)
+    val enter by entrance(shown, inMs = 260, outMs = 190)
     val shape = RoundedCornerShape(20.dp)
     Box(
         Modifier
@@ -325,7 +325,7 @@ private fun LegendText(text: String) {
  */
 @Composable
 internal fun GamingHud(report: SignalReport?, shown: Boolean, color: Long?, left: () -> Float) {
-    val enter = entrance(shown, inMs = 220, outMs = 170)
+    val enter by entrance(shown, inMs = 220, outMs = 170)
     val accent = remember(color) { color?.let { Color(it) } ?: NeonPalette.Magenta }
     val shape = RoundedCornerShape(16.dp)
     Box(

@@ -1,6 +1,7 @@
 package com.lumera.app.ui.settings
 
 import android.widget.Toast
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -34,10 +35,14 @@ fun OverlaySettings(onGoBack: () -> Unit) {
     var controlCenter by remember { mutableStateOf(OverlayPrefs.controlCenter(context)) }
     var numberKeys by remember { mutableStateOf(OverlayPrefs.numberKeys(context)) }
     // Comes back from the TV's Accessibility page switched on, or not
-    LaunchedEffect(Unit) {
-        while (true) {
-            on = NeonOverlayService.running
-            delay(1_000L)
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        // only while the page is on screen
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                on = NeonOverlayService.running
+                delay(1_000L)
+            }
         }
     }
 

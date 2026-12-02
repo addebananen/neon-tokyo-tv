@@ -44,6 +44,7 @@ class MainViewModel @Inject constructor(
         // Behind Neon Home or another app: Home's Continue watching still gets what changed
         // elsewhere, just without a request every half minute while the app is out of sight
         private const val TRAKT_POLL_AWAY_MS = 300_000L
+        private const val STREMIO_POLL_AWAY_MS = 600_000L
         private const val STREMIO_PUSH_DELAY_MS = 5_000L
     }
 
@@ -101,7 +102,7 @@ class MainViewModel @Inject constructor(
                     .collect { stremioWatchSync.sync() }
             }
             while (isActive) {
-                delay(STREMIO_POLL_INTERVAL_MS)
+                delay(if (inFront) STREMIO_POLL_INTERVAL_MS else STREMIO_POLL_AWAY_MS)
                 stremioWatchSync.sync()
             }
         }

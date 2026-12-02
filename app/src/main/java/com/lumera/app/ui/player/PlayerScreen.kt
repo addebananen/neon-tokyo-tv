@@ -100,7 +100,14 @@ fun PlayerScreen(
             (playbackController as? ExoPlayerBackend)?.warmup()
         }
     }
-    val uiState by playbackController.uiState.collectAsState()
+    // The position moves on twice a second: this screen reads a copy without it (see the scaffold),
+    // and the live position only where it is needed at that moment
+    val liveUiState = playbackController.uiState.collectAsState()
+    val uiState by remember(liveUiState) {
+        androidx.compose.runtime.derivedStateOf(androidx.compose.runtime.structuralEqualityPolicy()) {
+            liveUiState.value.copy(positionMs = 0L, bufferedPositionMs = 0L)
+        }
+    }
     val shouldKeepScreenOn = uiState.playWhenReady || uiState.isPlaying || uiState.isBuffering
 
     DisposableEffect(hostView, shouldKeepScreenOn) {
@@ -116,10 +123,12 @@ fun PlayerScreen(
     var lastScrobbleDurationMs by remember { mutableStateOf(0L) }
 
     // Update last known state while playing
-    LaunchedEffect(uiState.positionMs, uiState.durationMs) {
-        if (uiState.durationMs > 0L) {
-            lastScrobblePositionMs = uiState.positionMs
-            lastScrobbleDurationMs = uiState.durationMs
+    LaunchedEffect(liveUiState) {
+        androidx.compose.runtime.snapshotFlow { liveUiState.value.positionMs to liveUiState.value.durationMs }.collect { (position, duration) ->
+            if (duration > 0L) {
+                lastScrobblePositionMs = position
+                lastScrobbleDurationMs = duration
+            }
         }
     }
 
@@ -135,9 +144,9 @@ fun PlayerScreen(
     LaunchedEffect(uiState.isPlaying) {
         if (uiState.durationMs <= 0L) return@LaunchedEffect
         if (uiState.isPlaying) {
-            viewModel.scrobbleStart(movieId, mediaType, uiState.positionMs, uiState.durationMs)
+            viewModel.scrobbleStart(movieId, mediaType, liveUiState.value.positionMs, uiState.durationMs)
         } else if (uiState.isReady) {
-            viewModel.scrobblePause(movieId, mediaType, uiState.positionMs, uiState.durationMs)
+            viewModel.scrobblePause(movieId, mediaType, liveUiState.value.positionMs, uiState.durationMs)
         }
     }
 
@@ -228,7 +237,7 @@ fun PlayerScreen(
 
     val persistAndBack = {
         val hasError = !uiState.errorMessage.isNullOrBlank()
-        val position = uiState.positionMs.coerceAtLeast(0L)
+        val position = liveUiState.value.positionMs.coerceAtLeast(0L)
         val duration = uiState.durationMs.takeIf { it > 0L }
         val remaining = duration?.minus(position) ?: Long.MAX_VALUE
         val completionRatio = if (duration != null && duration > 0L) {
@@ -330,7 +339,12 @@ fun PlayerScreen(
     // Cinema lights: the Today row's lights follow the film
     val lightsAvailable = remember { !isTrailer && CinemaLights.available(context) }
     var lightsOn by remember { mutableStateOf(lightsAvailable && CinemaLights.enabled(context, profileId)) }
-    val inCredits = uiState.isEnded || (uiState.durationMs > 0L && uiState.positionMs >= uiState.durationMs * 96 / 100)
+    val inCredits by remember(liveUiState) {
+        androidx.compose.runtime.derivedStateOf {
+            val state = liveUiState.value
+            state.isEnded || (state.durationMs > 0L && state.positionMs >= state.durationMs * 96 / 100)
+        }
+    }
     LaunchedEffect(lightsOn, uiState.isPlaying, inCredits, uiState.hasRenderedFirstFrame) {
         if (!lightsAvailable) return@LaunchedEffect
         when {

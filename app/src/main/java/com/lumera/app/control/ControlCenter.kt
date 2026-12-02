@@ -702,7 +702,12 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         if (live?.isActive == true) return
         val bt = if (previewDevices == null) HomeBluetooth(service).also { it.start() } else null
         bluetooth = bt
-        stopWatching = net.watch { handler.post { if (isOpen) refresh() } }
+        // Scans, signal changes and network moves come in bursts: read the network once they settle,
+        // off the main thread, so the panel's focus and springs never wait on the system
+        stopWatching = net.watch {
+            handler.removeCallbacks(netRefresh)
+            handler.postDelayed(netRefresh, 400L)
+        }
         NeonEq.onChange = { handler.post { if (isOpen) readEq() } }
         live = scope.launch {
             if (bt != null) {
@@ -724,12 +729,28 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 val end = sleepEndsAt[0]
                 model.sleepLeft = if (end > 0) (end - SystemClock.elapsedRealtime()).coerceAtLeast(0L) else -1L
                 delay(1_000L)
-                if (model.page != CcPage.Wifi) model.net = net.read()
+                // four calls across processes: off the main thread, so the panel's focus never waits on them
+                if (model.page != CcPage.Wifi) {
+                    val read = withContext(Dispatchers.IO) { net.read() }
+                    if (model.page != CcPage.Wifi) model.net = read
+                }
             }
         }
     }
 
+    private val netRefresh = Runnable {
+        if (!isOpen) return@Runnable
+        scope.launch {
+            val (info, list) = withContext(Dispatchers.IO) { net.read().let { it to net.networks(it.ssid) } }
+            if (!isOpen) return@launch
+            model.net = info
+            model.canName = net.canName
+            model.networks = list
+        }
+    }
+
     private fun stopLive() {
+        handler.removeCallbacks(netRefresh)
         live?.cancel()
         live = null
         stopWatching?.invoke()
