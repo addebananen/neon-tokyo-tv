@@ -460,6 +460,14 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     LaunchedEffect(previewCorner) { if (previewCorner != null) btCorner = true }
     val ownCorner = remember(btDevices, btOwners, profile.id) { BtRules.corner(btDevices, btOwners, profile.id) }
     val cornerDevices = previewCorner ?: ownCorner
+    // The TV's own outputs, read each time the corner opens; the preview shows a made-up soundbar
+    var wiredSound by remember { mutableStateOf<WiredSound?>(null) }
+    val offerHdmi = remember { SoundOutputs.isTv(context) }
+    LaunchedEffect(btCorner, previewCorner) {
+        if (!btCorner) return@LaunchedEffect
+        wiredSound = if (previewCorner != null) WiredSound("Soundbar", hdmiOn = true, earc = true, inUse = WiredOutput.Speakers)
+        else runCatching { SoundOutputs.read(context) }.getOrNull()
+    }
     var showBluetooth by remember { mutableStateOf(false) }
     val btBefore = remember { arrayOf<Set<String>>(emptySet()) }
     LaunchedEffect(btNearby, btMine, btDevices) {
@@ -1024,25 +1032,43 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 exit = fadeOut(tween(170)) + scaleOut(tween(200), targetScale = 0.94f, transformOrigin = TransformOrigin(1f, 1f)),
                 modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 34.dp, end = Side)
             ) {
-                BluetoothCorner(
+                SoundCorner(
                     devices = cornerDevices,
                     nearby = btNearby,
+                    wired = wiredSound,
+                    offerHdmi = offerHdmi,
                     note = when {
                         previewCorner != null -> null
                         !bt.available -> "This TV has no Bluetooth."
                         !btPermitted -> "Open All devices to let Neon Tokyo see them."
                         !btOn -> "Bluetooth is off on the TV."
-                        cornerDevices.isEmpty() -> "No headphones or speakers of yours yet."
+                        cornerDevices.isEmpty() -> "No Bluetooth headphones or speakers of yours yet."
                         else -> null
                     },
                     onConnect = { device ->
                         btCorner = false
-                        if (device.address.startsWith(PREVIEW_DEVICE)) return@BluetoothCorner
+                        if (device.address.startsWith(PREVIEW_DEVICE)) return@SoundCorner
                         if (btOwners[device.address].isNullOrEmpty()) bt.take(device.address, profile.id, true)
                         // A device that is connected lets go, and the sound comes back to the TV
                         if (device.connected) disconnectBluetooth(device)
                         else connectBluetooth(device)
                         focusFirst++
+                    },
+                    onWired = { to ->
+                        btCorner = false
+                        focusFirst++
+                        if (previewCorner != null) return@SoundCorner
+                        val playing = btDevices.firstOrNull { it.connected }
+                        val switchWired = wiredSound?.let { it.inUse != to } ?: (to == WiredOutput.Hdmi)
+                        val app = context.applicationContext
+                        if (playing != null) {
+                            // The Bluetooth device lets go first, then the TV's own output is picked if it must change
+                            val next: (() -> Unit)? = if (switchWired) fun() { SoundOutputs.switch(app, to) } else null
+                            val result = bt.connect(playing.address, disconnect = true, then = next)
+                            btConnectNote(result, playing.name, disconnect = true)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                        } else if (switchWired) {
+                            if (!SoundOutputs.switch(app, to)) Toast.makeText(context, "This TV's sound settings wouldn't open", Toast.LENGTH_LONG).show()
+                        }
                     },
                     onAll = {
                         btCorner = false

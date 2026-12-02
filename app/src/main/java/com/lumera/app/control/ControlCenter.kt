@@ -29,6 +29,9 @@ import com.lumera.app.launcher.HomeBluetooth
 import com.lumera.app.launcher.HomeProfile
 import com.lumera.app.launcher.HomeProfiles
 import com.lumera.app.launcher.HomeSounds
+import com.lumera.app.launcher.SoundOutputs
+import com.lumera.app.launcher.WiredOutput
+import com.lumera.app.launcher.WiredSound
 import com.lumera.app.overlay.OverlayPrefs
 import com.lumera.app.overlay.OverlayWindow
 import kotlinx.coroutines.CoroutineScope
@@ -60,7 +63,7 @@ data class CcRow(
     val secure: Boolean = false,
     val profile: HomeProfile? = null
 ) {
-    enum class Kind { Plain, Tv, Headphones, Earbuds, Speaker, Wifi, Profile, Timer, Settings, Note, Eq }
+    enum class Kind { Plain, Tv, Hdmi, Headphones, Earbuds, Speaker, Wifi, Profile, Timer, Settings, Note, Eq }
 }
 
 /** Everything the Control Center shows, as Compose state, so the panel follows it as it changes. */
@@ -75,6 +78,9 @@ class CcModel {
     var devices by mutableStateOf<List<BtDevice>>(emptyList())
     var batteries by mutableStateOf<Map<String, Int>>(emptyMap())
     var btReady by mutableStateOf(true)
+    /** The TV's own outputs (its speakers, a sound system on HDMI), read as the Sound page opens. */
+    var wired by mutableStateOf<WiredSound?>(null)
+    var offerHdmi by mutableStateOf(false)
     var profiles by mutableStateOf<List<HomeProfile>>(emptyList())
     var profile by mutableStateOf<HomeProfile?>(null)
     var quiet by mutableStateOf(false)
@@ -124,7 +130,18 @@ class CcModel {
 
     private fun audioRows(): List<CcRow> {
         val now = connected
-        val list = mutableListOf(CcRow("tv", "TV Speakers", if (now == null) "Playing now" else null, CcRow.Kind.Tv, checked = now == null))
+        val w = wired
+        val onHdmi = now == null && w?.inUse == WiredOutput.Hdmi
+        val list = mutableListOf(CcRow("tv", "TV Speakers", if (now == null && !onHdmi) "Playing now" else null, CcRow.Kind.Tv, checked = now == null && !onHdmi))
+        if (offerHdmi || w?.hdmiOn == true) {
+            val arc = if (w?.earc == true) "HDMI eARC" else "HDMI ARC"
+            val detail = when {
+                onHdmi -> "Playing now · $arc"
+                w?.hdmiOn == false -> "$arc · off or not linked"
+                else -> arc
+            }
+            list += CcRow("hdmi", w?.hdmiName ?: "Sound system", detail, CcRow.Kind.Hdmi, checked = onHdmi)
+        }
         val phones = devices.filter { it.kind == BtKind.Headphones || it.kind == BtKind.Earbuds }
         val speakers = devices - phones.toSet()
         fun add(title: String, group: List<BtDevice>) {
@@ -524,6 +541,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     private fun show(page: CcPage) {
         model.page = page
         if (page == CcPage.Wifi) net.scan()
+        if (page == CcPage.Audio) readWired()
         refresh()
         val rows = model.rows
         // The list opens on what is in use now
@@ -555,10 +573,20 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         }
         val row = model.rows.getOrNull(model.row)?.takeIf { !it.header } ?: return
         when {
-            row.key == "tv" -> {
-                val now = model.connected ?: return back()
+            row.key == "tv" || row.key == "hdmi" -> {
+                val to = if (row.key == "tv") WiredOutput.Speakers else WiredOutput.Hdmi
+                val now = model.connected
+                val switchWired = model.wired?.let { it.inUse != to } ?: (to == WiredOutput.Hdmi)
+                if (now == null && !switchWired) return back()
                 closeNow()
-                sendSound(now, disconnect = true)
+                if (previewDevices != null) return
+                if (now != null) {
+                    // The Bluetooth device lets go first; then the TV's own output, if it must change
+                    val app = service.applicationContext
+                    sendSound(now, disconnect = true, then = if (switchWired) fun() { SoundOutputs.switch(app, to, back = true) } else null)
+                } else if (!SoundOutputs.switch(service, to, back = true)) {
+                    Toast.makeText(service, "Nothing on this TV can open that", Toast.LENGTH_SHORT).show()
+                }
             }
             row.key.startsWith("bt:") -> {
                 val device = model.devices.firstOrNull { "bt:${it.address}" == row.key } ?: return
@@ -597,10 +625,10 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         }
     }
 
-    private fun sendSound(device: BtDevice, disconnect: Boolean) {
+    private fun sendSound(device: BtDevice, disconnect: Boolean, then: (() -> Unit)? = null) {
         if (previewDevices != null) return
         val bt = bluetooth ?: HomeBluetooth(service)
-        val result = bt.connect(device.address, disconnect = disconnect, back = true)
+        val result = bt.connect(device.address, disconnect = disconnect, back = true, then = then)
         val note = when (result) {
             BtConnect.Direct -> "Connecting ${device.name}…"
             BtConnect.Helper -> null
@@ -674,6 +702,22 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     }
 
     // ---- What the panel shows ----
+
+    /** Where the TV's own sound goes, read off the main thread; the rows follow when it comes. */
+    private fun readWired() {
+        model.offerHdmi = SoundOutputs.isTv(service)
+        if (previewDevices != null) {
+            model.wired = WiredSound("Soundbar", hdmiOn = true, earc = true, inUse = WiredOutput.Speakers)
+            return
+        }
+        scope.launch {
+            val read = runCatching { SoundOutputs.read(service) }.getOrNull() ?: return@launch
+            val key = model.rows.getOrNull(model.row)?.key
+            model.wired = read
+            // The focus stays on its row as the HDMI row comes in above the others
+            if (key != null) model.rows.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { model.row = it }
+        }
+    }
 
     private var netKnown = false
 

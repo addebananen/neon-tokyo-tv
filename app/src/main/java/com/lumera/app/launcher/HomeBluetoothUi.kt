@@ -250,7 +250,9 @@ private fun GlassButton(
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun DeviceLine(
-    device: BtDevice,
+    glyph: Glyph,
+    name: String,
+    inUse: Boolean,
     status: (focused: Boolean) -> String?,
     lit: Boolean,
     onClick: () -> Unit,
@@ -281,17 +283,17 @@ private fun DeviceLine(
                 Modifier.size(32.dp).blueDisc { if (lit) 0f else 1f - glow },
                 contentAlignment = Alignment.Center
             ) {
-                NeonGlyph(device.kind.glyph, Ink, Modifier.size(20.dp), plain = true)
+                NeonGlyph(glyph, Ink, Modifier.size(20.dp), plain = true)
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                BasicText(device.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = btText(13f, ink, glow))
+                BasicText(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = btText(13f, ink, glow))
                 status(focused)?.let {
                     BasicText(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = btText(10f, lerp(Soft, Ink.copy(alpha = 0.65f), glow), glow))
                 }
             }
             Spacer(Modifier.width(8.dp))
-            Tick(device.connected, ink, glow)
+            Tick(inUse, ink, glow)
         }
     }
 }
@@ -534,7 +536,9 @@ internal fun HomeBluetoothDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 DeviceLine(
-                                    device = device,
+                                    glyph = device.kind.glyph,
+                                    name = device.name,
+                                    inUse = device.connected,
                                     status = { focused ->
                                         val what = when {
                                             device.connected && focused -> "Connected · OK disconnects"
@@ -619,17 +623,21 @@ internal fun HomeBluetoothDialog(
 }
 
 /**
- * The Bluetooth corner, opened with Down in the app switcher (Home twice): this profile's devices
- * as rows of glass, OK connecting one (or letting it go once connected), for the times a device was
- * on but its card never came. The first device takes the focus; Back or a while without a press
- * put it away.
+ * The sound corner, opened with Down in the app switcher (Home twice): where the sound can go, as
+ * rows of glass. This profile's Bluetooth devices first (OK connects one, or lets it go once
+ * connected), then the TV's own outputs: its speakers and the sound system on HDMI (a soundbar or
+ * an amplifier on ARC). The one playing has the tick. The first row takes the focus; Back or a
+ * while without a press put it away.
  */
 @Composable
-internal fun BluetoothCorner(
+internal fun SoundCorner(
     devices: List<BtDevice>,
     nearby: Set<String>,
+    wired: WiredSound?,
+    offerHdmi: Boolean,
     note: String?,
     onConnect: (BtDevice) -> Unit,
+    onWired: (WiredOutput) -> Unit,
     onAll: () -> Unit,
     onDismiss: (hadFocus: Boolean) -> Unit,
     modifier: Modifier = Modifier
@@ -653,6 +661,13 @@ internal fun BluetoothCorner(
         dismiss(focused)
     }
     BackHandler(enabled = focused) { dismiss(true) }
+    val shown = devices.take(3)
+    // Until the TV has said where its sound goes, no wired row has the tick
+    val onBluetooth = devices.any { it.connected }
+    val tvInUse = wired != null && !onBluetooth && wired.inUse == WiredOutput.Speakers
+    val hdmiInUse = wired != null && !onBluetooth && wired.inUse == WiredOutput.Hdmi
+    val showHdmi = offerHdmi || wired?.hdmiOn == true
+    val hdmiKind = if (wired?.earc == true) "HDMI eARC" else "HDMI ARC"
 
     Column(
         modifier = modifier
@@ -669,20 +684,22 @@ internal fun BluetoothCorner(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(Modifier.height(26.dp), verticalAlignment = Alignment.CenterVertically) {
-            NeonGlyph(Glyph.Bluetooth, Color.White, Modifier.size(14.dp), plain = true)
+            NeonGlyph(Glyph.Speaker, Color.White, Modifier.size(14.dp), plain = true)
             Spacer(Modifier.width(6.dp))
-            BasicText("Bluetooth", style = btText(14f, Color.White))
+            BasicText("Sound", style = btText(14f, Color.White))
         }
         if (note != null) {
             BasicText(note, style = btText(11.5f, Soft, align = TextAlign.Center), modifier = Modifier.padding(horizontal = 6.dp))
         }
-        devices.take(4).forEachIndexed { index, device ->
+        shown.forEachIndexed { index, device ->
             DeviceLine(
-                device = device,
+                glyph = device.kind.glyph,
+                name = device.name,
+                inUse = device.connected,
                 status = { focused ->
                     when {
-                        device.connected && focused -> "Connected · OK disconnects"
-                        device.connected -> "Connected"
+                        device.connected && focused -> "Playing now · OK disconnects"
+                        device.connected -> "Playing now"
                         device.address in nearby -> if (focused) "On, nearby · OK connects" else "On, nearby"
                         focused -> "OK to connect"
                         else -> null
@@ -696,11 +713,46 @@ internal fun BluetoothCorner(
                 modifier = Modifier.fillMaxWidth().then(if (index == 0) Modifier.focusRequester(first) else Modifier)
             )
         }
-        GlassButton(
-            "All devices",
-            onAll,
-            Modifier.fillMaxWidth().then(if (devices.isEmpty()) Modifier.focusRequester(first) else Modifier)
+        DeviceLine(
+            glyph = Glyph.TvScreen,
+            name = "TV Speakers",
+            inUse = tvInUse,
+            status = { focused ->
+                when {
+                    tvInUse -> "Playing now"
+                    focused -> "OK plays the sound here"
+                    else -> null
+                }
+            },
+            lit = true,
+            onClick = {
+                presses++
+                onWired(WiredOutput.Speakers)
+            },
+            modifier = Modifier.fillMaxWidth().then(if (shown.isEmpty()) Modifier.focusRequester(first) else Modifier)
         )
+        if (showHdmi) {
+            DeviceLine(
+                glyph = Glyph.Soundbar,
+                name = wired?.hdmiName ?: "Sound system",
+                inUse = hdmiInUse,
+                status = { focused ->
+                    when {
+                        hdmiInUse -> "Playing now · $hdmiKind"
+                        focused -> "$hdmiKind · OK plays the sound here"
+                        wired?.hdmiOn == false -> "$hdmiKind · off or not linked"
+                        else -> hdmiKind
+                    }
+                },
+                lit = wired?.hdmiOn != false,
+                onClick = {
+                    presses++
+                    onWired(WiredOutput.Hdmi)
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        GlassButton("All Bluetooth devices", onAll, Modifier.fillMaxWidth())
         Spacer(Modifier.height(2.dp))
         TimeLeft { left.value }
     }

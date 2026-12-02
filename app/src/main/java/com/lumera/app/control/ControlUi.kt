@@ -462,7 +462,8 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             ProfileFace(row.profile, Modifier.size(28.dp), letterSize = 13.sp)
         } else {
             val glyph = when (row.kind) {
-                CcRow.Kind.Tv -> Glyph.Tv
+                CcRow.Kind.Tv -> Glyph.TvScreen
+                CcRow.Kind.Hdmi -> Glyph.Soundbar
                 CcRow.Kind.Headphones -> Glyph.Headphones
                 CcRow.Kind.Earbuds -> Glyph.Earbuds
                 CcRow.Kind.Speaker -> Glyph.Speaker

@@ -48,8 +48,8 @@ class BluetoothHelper : AccessibilityService() {
         super.onDestroy()
     }
 
-    /** What the hand is asked to do on the TV's settings page. */
-    enum class Task { Connect, Disconnect, Wifi }
+    /** What the hand is asked to do on the TV's settings page. Output picks where the TV's own sound goes. */
+    enum class Task { Connect, Disconnect, Wifi, Output }
 
     companion object {
         private const val WORK_MS = 15_000L
@@ -71,10 +71,11 @@ class BluetoothHelper : AccessibilityService() {
         /**
          * Asks for [task] to be done on [name]'s row, just before the TV's Bluetooth or Wi-Fi page
          * opens. False when no hand can press, and the press is left to the remote. [back]
-         * leaves the page with Back when done, to the app beneath, rather than going Home.
+         * leaves the page with Back when done, to the app beneath, rather than going Home. [then]
+         * runs in place of leaving once the job is done, to carry on with a next one.
          */
-        fun request(context: Context, name: String, task: Task = Task.Connect, back: Boolean = false): Boolean {
-            val job = SettingsHand.Request(name, SystemClock.uptimeMillis() + WORK_MS, task, back)
+        fun request(context: Context, name: String, task: Task = Task.Connect, back: Boolean = false, then: (() -> Unit)? = null): Boolean {
+            val job = SettingsHand.Request(name, SystemClock.uptimeMillis() + WORK_MS, task, back, then)
             lent?.let { overlay ->
                 SettingsHand.pending = job
                 overlay.begin()
@@ -150,7 +151,7 @@ class BluetoothHelper : AccessibilityService() {
 internal class SettingsHand(private val svc: AccessibilityService, private val onIdle: () -> Unit) {
     private val handler = Handler(Looper.getMainLooper())
 
-    internal class Request(val name: String, val until: Long, val task: BluetoothHelper.Task, val back: Boolean) {
+    internal class Request(val name: String, val until: Long, val task: BluetoothHelper.Task, val back: Boolean, val then: (() -> Unit)? = null) {
         var opened = false
         var openedAt = 0L
         var settingsApp: String? = null
@@ -198,6 +199,7 @@ internal class SettingsHand(private val svc: AccessibilityService, private val o
         val root = svc.rootInActiveWindow ?: return
         // Neon Tokyo's own screens show the same names (the Bluetooth list): never press there
         if (root.packageName == svc.packageName) return
+        if (job.task == BluetoothHelper.Task.Output) return output(job, root)
         val bluetooth = job.task != BluetoothHelper.Task.Wifi
         // The device's page already in front, opened by a press on the remote: carry on from there
         if (bluetooth && !job.opened && row(root, job.name) != null &&
@@ -266,6 +268,50 @@ internal class SettingsHand(private val svc: AccessibilityService, private val o
             job.openedAt = SystemClock.uptimeMillis()
             if (job.task == BluetoothHelper.Task.Wifi) handler.postDelayed({ if (pending === job) step() }, 400L)
         }
+    }
+
+    /**
+     * The TV's sound output: on the page that lists the outputs (the speakers and the HDMI sound
+     * system side by side) the wanted one is pressed; on the way there, the rows that lead to it.
+     * A switch is never pressed, so the eARC toggle and the like stay as they are.
+     */
+    private fun output(job: Request, root: AccessibilityNodeInfo) {
+        val speakers = job.name == SoundOutputs.SPEAKERS
+        val mine = choice(root, if (speakers) SPEAKER_CHOICE else HDMI_CHOICE)
+        val other = choice(root, if (speakers) HDMI_CHOICE else SPEAKER_CHOICE)
+        if (mine != null && other != null) {
+            job.settingsApp = root.packageName?.toString()
+            if (click(mine)) {
+                job.opened = true
+                Log.i(TAG, "Picked ${job.name} as the TV's sound output")
+                finish(job, done = true)
+            }
+            return
+        }
+        if (job.steps >= OUTPUT_STEPS) return
+        TO_OUTPUT.firstNotNullOfOrNull { way -> find(root) { it == way || it.startsWith("$way ") || it.startsWith("$way:") } }?.let { way ->
+            if (click(way)) {
+                job.steps++
+                job.settingsApp = root.packageName?.toString()
+            }
+        }
+    }
+
+    /** A row whose text names one of [words] (a word alone or followed by more), never a switch. */
+    private fun choice(root: AccessibilityNodeInfo, words: List<String>): AccessibilityNodeInfo? = findNode(root) { node ->
+        val text = (node.text ?: node.contentDescription)?.toString()?.let(::plain) ?: return@findNode false
+        if (node.className?.contains("Switch") == true || hasSwitch(node.parent)) return@findNode false
+        words.any { w -> text == w || text.startsWith("$w ") || text.startsWith("$w(") || text.startsWith("$w,") || text.startsWith("$w/") }
+    }
+
+    /** The row holds an on/off switch: pressing it would flip a setting, not pick an output. */
+    private fun hasSwitch(row: AccessibilityNodeInfo?): Boolean {
+        row ?: return false
+        for (i in 0 until row.childCount) {
+            val child = row.getChild(i) ?: continue
+            if (child.className?.contains("Switch") == true) return true
+        }
+        return false
     }
 
     private fun find(node: AccessibilityNodeInfo?, match: (String) -> Boolean): AccessibilityNodeInfo? = findNode(node) {
@@ -341,6 +387,11 @@ internal class SettingsHand(private val svc: AccessibilityService, private val o
             idle()
             return
         }
+        // On to the next job (the sound output after a Bluetooth device let go), from this page
+        job.then?.let { next ->
+            handler.postDelayed({ next() }, LEAVE_AFTER_MS)
+            return
+        }
         // Wi-Fi and a device found already connected leave at once; after a press the TV had its moment in settle
         handler.postDelayed({
             val app = svc.rootInActiveWindow?.packageName?.toString()
@@ -394,6 +445,29 @@ internal class SettingsHand(private val svc: AccessibilityService, private val o
         private val TO_BLUETOOTH = setOf(
             "remotes & accessories", "remotes and accessories", "accessories",
             "fjärrkontroller och tillbehör", "fjärrkontroller & tillbehör", "tillbehör"
+        )
+        private const val OUTPUT_STEPS = 3
+
+        /**
+         * The rows that lead from the top of TV settings, or its sound page, to the list of sound
+         * outputs, most particular first (English and Swedish, as Google TV and TCL write them).
+         */
+        private val TO_OUTPUT = listOf(
+            "audio output", "sound output", "audio out", "ljudutgång", "ljudutgångar", "ljud ut",
+            "speakers", "speaker", "högtalare", "tv speaker settings", "högtalarinställningar",
+            "display & sound", "display and sound", "skärm och ljud", "skärm & ljud", "bild och ljud",
+            "sound", "ljud"
+        )
+
+        /** How the outputs' list names the TV's speakers, and the sound system on HDMI. */
+        private val SPEAKER_CHOICE = listOf(
+            "tv speaker", "tv speakers", "tv-högtalare", "tv-högtalarna", "tv högtalare", "tv:ns högtalare",
+            "internal speaker", "internal speakers", "built-in speaker", "built-in speakers", "inbyggd högtalare", "inbyggda högtalare"
+        )
+        private val HDMI_CHOICE = listOf(
+            "hdmi arc", "hdmi earc", "hdmi arc/earc", "hdmi-arc", "hdmi-earc", "arc", "earc", "arc/earc", "e-arc",
+            "external audio system", "external speaker", "external speakers", "audio system", "sound system", "receiver", "soundbar",
+            "externt ljudsystem", "extern högtalare", "externa högtalare", "ljudsystem", "förstärkare"
         )
         private val WIFI_CONNECT = setOf("connect", "anslut", "connect to network", "anslut till nätverket", "anslut till nätverk")
 
