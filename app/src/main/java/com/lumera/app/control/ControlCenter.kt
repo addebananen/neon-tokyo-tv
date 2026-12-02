@@ -376,11 +376,25 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         if (power?.isInteractive == false) return null
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             if (model.poweringOff) return true
-            lastKey = SystemClock.uptimeMillis()
+            val now = SystemClock.uptimeMillis()
+            lastKey = now
+            // The gear twice, quickly: straight to the sound, where the sound goes (Bluetooth, the
+            // TV's speakers, the sound system on HDMI). Once still opens the panel at once
+            if (isOpen && now - gearOpenedAt < GEAR_TWICE_MS) {
+                gearOpenedAt = 0L
+                eqFromAudio = false
+                show(CcPage.Audio)
+                return true
+            }
+            val wasOpen = isOpen
             toggle()
+            gearOpenedAt = if (wasOpen) 0L else now
         }
         return true
     }
+
+    /** When the gear last opened the panel, for a second press to go on to the sound. */
+    private var gearOpenedAt = 0L
 
     /** A number key: its shortcut, over any app. The same key again puts its page away. */
     private fun onDigit(event: KeyEvent): Boolean? {
@@ -818,6 +832,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         private const val TAG = "ControlCenter"
         /** Left open and forgotten, it goes by itself. */
         private const val IDLE_MS = 45_000L
+        private const val GEAR_TWICE_MS = 600L
         private const val REPLAY_MS = 400L
         private const val POWER_OFF_MS = 560L
     }
