@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.util.Log
 
 /**
  * The hand that presses Connect. Android 13 and later only let the system connect a Bluetooth
@@ -32,7 +33,7 @@ class BluetoothHelper : AccessibilityService() {
     override fun onServiceConnected() {
         instance = this
         // Left on by a run that ended halfway: it only lives for a press
-        if (SettingsHand.pending == null) disableSelf() else hand.step()
+        if (SettingsHand.pending == null) disableSelf() else hand.begin()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -155,13 +156,30 @@ internal class SettingsHand(private val svc: AccessibilityService, private val o
         var settingsApp: String? = null
         /** Rows pressed on the way to the Bluetooth list. */
         var steps = 0
+        /** When Connect or Disconnect was pressed on the device's page: the hand stays until the TV is done. */
+        var pressedAt = 0L
+        /** The hand's last press: the next waits for the page to answer it. */
+        var clickedAt = 0L
+        /** The TV's "are you sure" after Disconnect was answered, once. */
+        var confirmed = false
     }
 
-    /** A job was just set: look now, and give up by itself if the page never shows the row. */
+    /**
+     * A job was just set: look now, and keep looking a few times a second until it is done. The
+     * TV's lists fill in after the page shows and don't always say so, so waiting on the page's
+     * own events alone could miss the row; the job gives up by itself at its time.
+     */
     fun begin() {
-        handler.post { step() }
+        handler.removeCallbacksAndMessages(null)
         val job = pending ?: return
-        handler.postDelayed({ if (pending === job) step() }, job.until - SystemClock.uptimeMillis() + 200)
+        val look = object : Runnable {
+            override fun run() {
+                if (pending !== job) return
+                step()
+                if (pending === job) handler.postDelayed(this, LOOK_MS)
+            }
+        }
+        handler.post(look)
     }
 
     fun stop() = handler.removeCallbacksAndMessages(null)
@@ -172,26 +190,38 @@ internal class SettingsHand(private val svc: AccessibilityService, private val o
 
     fun step() {
         val job = pending ?: return idle()
-        if (SystemClock.uptimeMillis() > job.until) return finish(job, done = false)
+        val now = SystemClock.uptimeMillis()
+        if (job.pressedAt > 0L) return settle(job, now)
+        if (now > job.until) return finish(job, done = false)
+        // A press a moment ago: its page is still coming
+        if (now - job.clickedAt < CLICK_GAP_MS) return
         val root = svc.rootInActiveWindow ?: return
         // Neon Tokyo's own screens show the same names (the Bluetooth list): never press there
         if (root.packageName == svc.packageName) return
+        val bluetooth = job.task != BluetoothHelper.Task.Wifi
+        // The device's page already in front, opened by a press on the remote: carry on from there
+        if (bluetooth && !job.opened && row(root, job.name) != null &&
+            (find(root) { it in CONNECT } != null || find(root) { it in DISCONNECT } != null) && find(root) { it in DEVICE_PAGE } != null
+        ) {
+            job.opened = true
+            job.openedAt = now
+            job.settingsApp = root.packageName?.toString()
+        }
         when (job.task) {
             BluetoothHelper.Task.Connect -> {
                 // The device's own page: Connect, or already connected
                 if (job.opened) {
+                    if (find(root) { it in DISCONNECT } != null) return finish(job, done = true)
                     find(root) { it in CONNECT }?.let { button ->
-                        if (click(button)) finish(job, done = true)
-                        return
+                        if (click(button)) press(job, now)
                     }
-                    if (find(root) { it in DISCONNECT } != null) finish(job, done = true)
                     return
                 }
             }
             BluetoothHelper.Task.Disconnect -> {
                 if (job.opened) {
                     find(root) { it in DISCONNECT }?.let { button ->
-                        if (click(button)) finish(job, done = true)
+                        if (click(button)) press(job, now)
                         return
                     }
                     // Not connected after all
@@ -215,7 +245,8 @@ internal class SettingsHand(private val svc: AccessibilityService, private val o
             }
         }
         // The list: open this one
-        val row = find(root) { it == job.name.lowercase() }
+        // A network is its exact name: "Home" must not open "Home 5G"
+        val row = row(root, job.name, loose = bluetooth)
         if (row == null) {
             // Settings opened at the top, on a TV without a direct link: on to its Bluetooth list
             if (job.task != BluetoothHelper.Task.Wifi && job.steps < MAX_STEPS) {
@@ -238,8 +269,46 @@ internal class SettingsHand(private val svc: AccessibilityService, private val o
     }
 
     private fun find(node: AccessibilityNodeInfo?, match: (String) -> Boolean): AccessibilityNodeInfo? = findNode(node) {
-        val text = (it.text ?: it.contentDescription)?.toString()?.trim()?.lowercase()
+        val text = (it.text ?: it.contentDescription)?.toString()?.let(::plain)
         text != null && match(text)
+    }
+
+    /**
+     * The device's row: its name as the TV writes it, or failing that a row that starts with it
+     * ("AirPods Pro" written "AirPods Pro – Connected" on some TVs).
+     */
+    private fun row(root: AccessibilityNodeInfo, name: String, loose: Boolean = true): AccessibilityNodeInfo? {
+        val want = plain(name)
+        if (want.isEmpty()) return null
+        return find(root) { it == want } ?: if (!loose) null else find(root) { it.startsWith("$want ") || it.startsWith("$want,") }
+    }
+
+    /**
+     * After the press: the hand stays on the device's page until the TV says it is connected (or
+     * let go), so going home doesn't cut the TV off halfway, then leaves.
+     */
+    private fun settle(job: Request, now: Long) {
+        val waited = now - job.pressedAt
+        val root = svc.rootInActiveWindow
+        val page = root?.packageName?.toString()
+        val done = when {
+            // The remote already took the page away: nothing to leave
+            page != null && job.settingsApp != null && page != job.settingsApp -> true
+            root == null -> false
+            job.task == BluetoothHelper.Task.Connect -> find(root) { it in DISCONNECT } != null
+            else -> find(root) { it in CONNECT } != null
+        }
+        // Some TVs ask once more before they let a device go
+        if (job.task == BluetoothHelper.Task.Disconnect && !done && root != null && !job.confirmed && now - job.clickedAt > CLICK_GAP_MS) {
+            job.confirmed = true
+            find(root) { it in CONFIRM }?.let { click(it) }
+        }
+        if (done || waited > SETTLE_MS) finish(job, done = true)
+    }
+
+    private fun press(job: Request, now: Long) {
+        job.pressedAt = now
+        Log.i(TAG, "Pressed ${job.task} for ${job.name}")
     }
 
     private fun findNode(node: AccessibilityNodeInfo?, depth: Int = 0, match: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
@@ -254,7 +323,10 @@ internal class SettingsHand(private val svc: AccessibilityService, private val o
     private fun click(node: AccessibilityNodeInfo): Boolean {
         var at: AccessibilityNodeInfo? = node
         while (at != null) {
-            if (at.isClickable && at.isEnabled) return at.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            if (at.isClickable && at.isEnabled) {
+                pending?.clickedAt = SystemClock.uptimeMillis()
+                return at.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            }
             at = at.parent
         }
         return false
@@ -262,20 +334,23 @@ internal class SettingsHand(private val svc: AccessibilityService, private val o
 
     private fun finish(job: Request, done: Boolean) {
         if (pending === job) pending = null
+        handler.removeCallbacksAndMessages(null)
         if (!done) {
             // The page never showed the device: the remote takes over there
+            Log.i(TAG, "Gave up on ${job.task} for ${job.name}: the page never showed it")
             idle()
             return
         }
-        // A moment on the page so the press takes, then away: the TV keeps connecting in the background
+        // Wi-Fi and a device found already connected leave at once; after a press the TV had its moment in settle
         handler.postDelayed({
-            // Some TVs ask once more before they let a device go
-            if (job.task == BluetoothHelper.Task.Disconnect) svc.rootInActiveWindow?.let { root -> find(root) { it in CONFIRM }?.let { click(it) } }
+            val app = svc.rootInActiveWindow?.packageName?.toString()
+            // Only away from the settings page the hand worked on, never from what the remote opened since
+            if (job.settingsApp != null && app != null && app != job.settingsApp) return@postDelayed idle()
             if (job.back) backOut(job, BACK_TRIES) else {
                 svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
                 idle()
             }
-        }, HOME_AFTER_MS)
+        }, LEAVE_AFTER_MS)
     }
 
     /** Back out of the settings app, to the film or app the Control Center was opened over. */
@@ -293,7 +368,13 @@ internal class SettingsHand(private val svc: AccessibilityService, private val o
     }
 
     companion object {
-        private const val HOME_AFTER_MS = 1_200L
+        private const val TAG = "SettingsHand"
+        /** How often the hand looks at the page while it works. */
+        private const val LOOK_MS = 350L
+        /** The longest the hand waits on the device's page for the TV to finish connecting. */
+        private const val SETTLE_MS = 9_000L
+        private const val LEAVE_AFTER_MS = 600L
+        private const val CLICK_GAP_MS = 900L
         private const val BACK_GAP_MS = 450L
         private const val BACK_TRIES = 5
         private const val WIFI_SETTLE_MS = 3_000L
@@ -302,6 +383,12 @@ internal class SettingsHand(private val svc: AccessibilityService, private val o
         private val CONNECT = setOf("connect", "anslut", "koppla", "koppla till")
         private val DISCONNECT = setOf("disconnect", "koppla från", "koppla bort")
         private val CONFIRM = setOf("ok", "yes", "ja", "disconnect", "koppla från")
+        /** What only a device's own page shows, beside Connect: so its title isn't taken for a row of the list. */
+        private val DEVICE_PAGE = setOf("forget", "glöm", "unpair", "ta bort parkoppling", "rename", "byt namn", "byt namn på enheten")
+
+        /** Lower case, one kind of apostrophe and single spaces: the TV and Android write a name a little differently. */
+        internal fun plain(text: String): String =
+            text.trim().lowercase().replace('\u2019', '\'').replace('\u2018', '\'').replace(Regex("\\s+"), " ")
         private const val MAX_STEPS = 2
         /** The rows that lead from the top of TV settings to its Bluetooth list ("Bluetooth" alone can be the on/off switch). */
         private val TO_BLUETOOTH = setOf(

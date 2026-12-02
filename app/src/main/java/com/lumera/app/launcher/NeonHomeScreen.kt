@@ -45,6 +45,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
@@ -221,6 +223,7 @@ private val SheenEasing = CubicBezierEasing(0.3f, 0.6f, 0.3f, 1f)
 
 /** The made-up device a preview's Bluetooth card shows. */
 private const val PREVIEW_DEVICE = "preview"
+private const val PREVIEW_CARD_MS = 20_000
 
 /** The keys a TV Surface clicks on. */
 private val SelectKeys = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
@@ -981,8 +984,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             btCard?.let { btShown[0] = it }
             AnimatedVisibility(
                 visible = btCard != null && !btCorner && woke == null && lifted == null && linking == null && !showInputs && !showProfiles && !showUpdates && !showBluetooth && !showMotion && pinning == null && changing == null,
-                enter = fadeIn(tween(260)) + slideInHorizontally(tween(420, easing = FastOutSlowInEasing)) { it / 2 },
-                exit = fadeOut(tween(220)) + slideOutHorizontally(tween(260)) { it / 3 },
+                // Grows out of its corner on a spring that settles without a wobble, as Apple's glass does
+                enter = fadeIn(tween(200)) + scaleIn(spring(dampingRatio = 0.86f, stiffness = 420f), initialScale = 0.86f, transformOrigin = TransformOrigin(1f, 1f)),
+                exit = fadeOut(tween(170)) + scaleOut(tween(200), targetScale = 0.94f, transformOrigin = TransformOrigin(1f, 1f)),
                 modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 34.dp, end = Side)
             ) {
                 val device = btShown[0] ?: return@AnimatedVisibility
@@ -999,7 +1003,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             btCard = null
                             bt.snooze(device.address, if (pressed) BtRules.SNOOZE_MS else BtRules.QUIET_MS)
                             if (hadFocus) focusFirst++
-                        }
+                        },
+                        // The made-up device of a preview stays longer: a UI dump waits out the
+                        // card's animations, and could otherwise land just as it goes by itself
+                        showMs = if (device.address == PREVIEW_DEVICE) PREVIEW_CARD_MS else BtRules.SHOW_MS
                     )
                 }
             }
@@ -1007,8 +1014,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             // The Bluetooth corner, after Home pressed twice
             AnimatedVisibility(
                 visible = btCorner && woke == null && lifted == null && linking == null && !showInputs && !showProfiles && !showUpdates && !showBluetooth && !showMotion && pinning == null && changing == null,
-                enter = fadeIn(tween(240)) + slideInHorizontally(tween(380, easing = FastOutSlowInEasing)) { it / 2 },
-                exit = fadeOut(tween(200)) + slideOutHorizontally(tween(240)) { it / 3 },
+                // Grows out of its corner on a spring that settles without a wobble, as Apple's glass does
+                enter = fadeIn(tween(200)) + scaleIn(spring(dampingRatio = 0.86f, stiffness = 420f), initialScale = 0.86f, transformOrigin = TransformOrigin(1f, 1f)),
+                exit = fadeOut(tween(170)) + scaleOut(tween(200), targetScale = 0.94f, transformOrigin = TransformOrigin(1f, 1f)),
                 modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 34.dp, end = Side)
             ) {
                 BluetoothCorner(
@@ -1080,7 +1088,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             HomeUpdatesDialog(updates, onDismiss = { showUpdates = false })
         }
         if (showBluetooth) {
-            HomeBluetoothDialog(bt, profile, profileList, onConnect = { connectBluetooth(it) }, onDismiss = { showBluetooth = false })
+            HomeBluetoothDialog(bt, profile, profileList, onConnect = { connectBluetooth(it) }, onDismiss = { showBluetooth = false }, preview = previewCorner)
         }
         if (showMotion) {
             HomeMotionDialog(appContext, onDismiss = { showMotion = false })

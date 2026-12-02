@@ -329,6 +329,8 @@ class HomeBluetooth(private val context: Context) {
         val adapter = adapter ?: return BtConnect.Failed
         if (!permittedNow()) return BtConnect.Failed
         val device = runCatching { adapter.getRemoteDevice(address) }.getOrNull() ?: return BtConnect.Failed
+        // The TV's radio is the TV's while it connects: no calling on devices from the home screen meanwhile
+        hushUntil = SystemClock.elapsedRealtime() + HUSH_MS
         if (!disconnect && connectDirect(device)) return BtConnect.Direct
         val task = if (disconnect) BluetoothHelper.Task.Disconnect else BluetoothHelper.Task.Connect
         val helper = BluetoothHelper.request(context, nameOf(device), task, back)
@@ -361,6 +363,12 @@ class HomeBluetooth(private val context: Context) {
     private suspend fun probeLoop() {
         delay(START_DELAY_MS)
         while (scope?.isActive == true) {
+            val hush = hushUntil - SystemClock.elapsedRealtime()
+            if (hush > 0L) {
+                rest(hush)
+                refresh()
+                continue
+            }
             val connected = _devices.value.filter { it.connected }.map { it.address }.toSet()
             val targets = watched.filter { it !in connected }
             if (_on.value && permittedNow() && targets.isNotEmpty()) {
@@ -406,5 +414,12 @@ class HomeBluetooth(private val context: Context) {
         private const val GAP_MS = 700L
         private const val PAUSE_MS = 12_000L
         private const val FOUND_PAUSE_MS = 45_000L
+
+        /** How long after Connect the home screen leaves the radio alone: a page to the device would cut in on the TV's link. */
+        private const val HUSH_MS = 30_000L
+
+        /** Shared by the home screen and the Control Center, which each have their own [HomeBluetooth]. */
+        @Volatile
+        private var hushUntil = 0L
     }
 }
