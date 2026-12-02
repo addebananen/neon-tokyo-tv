@@ -120,21 +120,23 @@ wait_log "feed rows=[1-9]" 120
 sleep 5
 key KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT
 mark
+# The cloud emulator never gets the streams (YouTube's bot check), so the player is pictured while
+# it opens, with the video's picture behind; after the retries it shows why it could not play
 key KEYCODE_DPAD_CENTER
-wait_log "playing \|problem " 15 || { key KEYCODE_DPAD_CENTER; sleep 1; }
-wait_log "playing \|problem " 60
-sleep 8
-shot videospelare
-key KEYCODE_DPAD_UP; sleep 1.5
-shot videospelare-kontroller
-tap_text "Härnäst ▾"; sleep 3
+sleep 2.5
+shot videospelare-oppnar
+tap_text "Härnäst ▾"; sleep 2
 shot videospelare-harnast
-key KEYCODE_BACK; sleep 1.5
-key KEYCODE_DPAD_UP; sleep 1
+key KEYCODE_BACK; sleep 1
 tap_text "Kanal"; sleep 8
 shot kanal
 key KEYCODE_DPAD_DOWN; sleep 1.5
 shot kanal-fokus
+key KEYCODE_BACK; sleep 2
+wait_log "problem " 60
+sleep 2
+shot videospelare-gick-inte
+key KEYCODE_BACK KEYCODE_BACK
 
 # --- Music --------------------------------------------------------------------------------
 fresh --es tab music

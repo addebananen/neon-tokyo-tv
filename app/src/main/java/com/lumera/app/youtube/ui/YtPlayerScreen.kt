@@ -430,11 +430,12 @@ fun DeckButton(
     big: Boolean = false,
     lit: Boolean = false,
     requester: FocusRequester? = null,
+    compact: Boolean = false,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "btn")
-    val size = if (big) 64.dp else 52.dp
+    val size = if (compact) (if (big) 58.dp else 46.dp) else if (big) 64.dp else 52.dp
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier
@@ -454,7 +455,7 @@ fun DeckButton(
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) Yt.Ice else Color.White, Color.Black, f), modifier = Modifier.size(if (big) 34.dp else 26.dp))
+            Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) Yt.Ice else Color.White, Color.Black, f), modifier = Modifier.size(if (big) (if (compact) 30.dp else 34.dp) else if (compact) 23.dp else 26.dp))
         }
         Text(label, style = Yt.body(11.sp, Yt.Text), modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = f })
     }
