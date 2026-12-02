@@ -1,0 +1,76 @@
+name: YouTube mode picture tour
+
+# Pictures and short films of every YouTube-mode screen, from the newest APK that passed on dev,
+# for people to look at. Not a test. Results go to the yt-tour-screens branch.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-kss9no]
+    paths:
+      - .github/scripts/yt-tour.sh
+      - .github/workflows/yt-tour.yml
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: yt-tour
+  cancel-in-progress: true
+
+jobs:
+  tour:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Newest APK that passed on dev
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh api "repos/${{ github.repository }}/actions/workflows/build.yml/runs?branch=dev&status=success&per_page=1" --jq '.workflow_runs[0].id')
+          echo "APK from build run $run"
+          gh run download "$run" -n neon-tokyo-apk -D apk
+          ls apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prepare x86 copy of the APK
+        run: |
+          APK=$(ls apk/neon-tokyo-*.apk | head -1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          cp "$APK" stripped.apk
+          zip -q -d stripped.apk 'lib/*' 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.MF' || true
+          curl -sfL -o j2v8.aar https://repo1.maven.org/maven2/com/eclipsesource/j2v8/j2v8/6.2.1/j2v8-6.2.1.aar \
+            && unzip -q -o j2v8.aar 'jni/x86/libj2v8.so' -d j2v8 && mkdir -p lib/x86 && cp j2v8/jni/x86/libj2v8.so lib/x86/ \
+            && zip -q -0 stripped.apk lib/x86/libj2v8.so || echo "no x86 V8"
+          "$BT/zipalign" -f 4 stripped.apk aligned.apk
+          keytool -genkeypair -keystore test.jks -storepass android -keypass android -alias test \
+            -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Neon Tokyo Test"
+          "$BT/apksigner" sign --ks test.jks --ks-pass pass:android --key-pass pass:android --out neon-tokyo-test.apk aligned.apk
+      - name: Tour
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          ram-size: 3072M
+          disk-size: 4096M
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: bash .github/scripts/yt-tour.sh neon-tokyo-test.apk yt-tour
+      - name: Publish to the yt-tour-screens branch
+        if: always()
+        run: |
+          [ -d yt-tour ] || exit 0
+          cd yt-tour
+          echo "run ${{ github.run_number }} · ${{ github.sha }}" > RUN.txt
+          git init -q -b yt-tour-screens
+          git config user.name "neon-tokyo-ci"
+          git config user.email "ci@users.noreply.github.com"
+          git add -A
+          git commit -q -m "YouTube mode tour, run ${{ github.run_number }}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" yt-tour-screens
