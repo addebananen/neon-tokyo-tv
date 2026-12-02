@@ -89,7 +89,7 @@ for round in 1 2 3; do
   step "out of the video ($round)"
 done
 
-key KEYCODE_DPAD_CENTER; sleep 4
+key KEYCODE_DPAD_CENTER; sleep 6
 gfx_reset
 tap_text "Kanal"; sleep 7
 step "into a channel"
@@ -108,10 +108,11 @@ key KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN; sleep 2
 step "scroll the feed"
 
 # Leaving with Back lands on Neon Home: the shared main thread must not stall as it comes back
-key KEYCODE_DPAD_LEFT; sleep 1
+# (focus on the feed, not the menu: Back in the menu only closes it)
+key KEYCODE_DPAD_UP KEYCODE_DPAD_UP KEYCODE_DPAD_UP; sleep 1.5
 gfx_reset
-adb shell input keyevent KEYCODE_BACK; sleep 1
-adb shell dumpsys activity activities 2>/dev/null | grep -E "topResumedActivity|mResumedActivity" | head -2 >> "$REPORT"
+adb shell input keyevent KEYCODE_BACK; sleep 1.5
+adb shell dumpsys activity activities 2>/dev/null | grep -E "ResumedActivity" | head -2 | sed 's/^ */   /' >> "$REPORT"
 sleep 6
 step "leave YouTube with Back (to Neon Home)"
 

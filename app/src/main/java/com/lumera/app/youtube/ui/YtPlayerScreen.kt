@@ -101,6 +101,7 @@ import com.lumera.app.youtube.YtSegment
 import com.lumera.app.youtube.YtSettings
 import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -124,7 +125,9 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
     var controls by remember { mutableStateOf(true) }
     var upNext by remember { mutableStateOf(false) }
     var captionsOpen by remember { mutableStateOf(false) }
-    var poke by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // Every key press: read only by the auto-hide below, never by the screen, so pressing keys
+    // does not recompose the whole player
+    val poke = remember { mutableLongStateOf(System.currentTimeMillis()) }
     var clock by remember { mutableStateOf(Clock()) }
     // The clock changes four times a second; the screen itself only cares when these flip
     val playing by remember { derivedStateOf { clock.playing } }
@@ -167,8 +170,12 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
         onDispose { player.removeListener(l) }
     }
     // Controls fade away after a few quiet seconds while playing
-    LaunchedEffect(poke, controls, playing, upNext, captionsOpen) {
-        if (controls && playing && !upNext && !captionsOpen) { delay(4500); controls = false; runCatching { root.requestFocus() } }
+    LaunchedEffect(controls, playing, upNext, captionsOpen) {
+        if (controls && playing && !upNext && !captionsOpen) {
+            androidx.compose.runtime.snapshotFlow { poke.longValue }.collectLatest {
+                delay(4500); controls = false; runCatching { root.requestFocus() }
+            }
+        }
     }
     LaunchedEffect(seekAt) { if (seekAt > 0) { delay(1100); seekBubble = null } }
     LaunchedEffect(Unit) { runCatching { root.requestFocus() } }
@@ -196,7 +203,7 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
             .background(Color.Black)
             .focusRequester(root)
             .onPreviewKeyEvent { e ->
-                poke = System.currentTimeMillis()
+                poke.longValue = System.currentTimeMillis()
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val repeat = e.nativeKeyEvent.repeatCount
                 when (e.key) {
@@ -285,7 +292,7 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
         ) {
             ControlDeck(
                 now, { clock }, playing, playButton, bar,
-                onPlayPause = { if (player.isPlaying) player.pause() else player.play(); poke = System.currentTimeMillis() },
+                onPlayPause = { if (player.isPlaying) player.pause() else player.play(); poke.longValue = System.currentTimeMillis() },
                 onSeek = { seekBy(it) },
                 onListen = onListen,
                 onChannel = { now.channelId?.let { id -> onChannel(id, now.channel) } },
