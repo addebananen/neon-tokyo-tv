@@ -409,8 +409,11 @@ fun FeedScreen(
     val list = rememberLazyListState()
     val first = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
-    // Back from deep in the feed glides up to the first row first, as on YouTube's TV app
-    val deep by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 } }
+    // Back from deep in the feed glides up to the first row first, as on YouTube's TV app. On the
+    // first row itself (the header just above it scrolled away) Back leaves at once: counting that
+    // as deep made leaving YouTube take two presses, the first seeming to do nothing.
+    val firstRow = if (hero) 1 else 0
+    val deep by remember(firstRow) { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > firstRow } }
     androidx.activity.compose.BackHandler(enabled = deep) {
         scope.launch {
             list.animateScrollToItem(0)
@@ -424,6 +427,10 @@ fun FeedScreen(
     val fetched = remember { HashSet<String>() }
     LaunchedEffect(state.rows) {
         val loader = coil.Coil.imageLoader(context)
+        // After the rows' first frame, a few at a time: fifty requests started at once held the
+        // main thread (where each request begins) just as the feed appeared
+        delay(250)
+        var started = 0
         state.rows.take(8).forEach { row ->
             val square = music && row.items.firstOrNull()?.kind != YtVideo.Kind.Channel
             val vertical = !music && com.lumera.app.youtube.HomeRows.isShorts(row)
@@ -436,6 +443,7 @@ fun FeedScreen(
                 val w = with(density) { (if (vertical) Yt.ShortCard else if (square || channel) Yt.SquareCard else Yt.CardWidth).roundToPx() }
                 val ratio = if (vertical) 9f / 16f else if (square || channel) 1f else 16f / 9f
                 loader.enqueue(coil.request.ImageRequest.Builder(context).data(url).size(w, (w / ratio).toInt()).build())
+                if (++started % 4 == 0) delay(16)
             }
         }
     }
