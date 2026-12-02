@@ -1985,8 +1985,10 @@ yt_wait_log() { # <pattern> <seconds>
   return 1
 }
 yt_play_fail() { # <what>: YouTube asks cloud machines to prove they are not bots, and the x86-only
-  # V8 build can run out of memory; neither happens on the TV, so those count as a note, not a failure
-  if yt_log | grep -q "not a bot\|Response code: 403" || grep -q "libj2v8.so.*OutOfMemory\|libj2v8.so (v8::base::OS::Abort" "$OUT/logcat-full.txt" 2>/dev/null; then
+  # V8 build can run out of memory; neither happens on the TV, so those count as a note, not a failure.
+  # Newer engines report the bot check by its status name (LOGIN_REQUIRED) instead of its text; the
+  # test TV has no account, so a video that asks for one is the same cloud-only refusal
+  if yt_log | grep -q "not a bot\|Response code: 403\|problem [^ ]*: LOGIN_REQUIRED" || grep -q "libj2v8.so.*OutOfMemory\|libj2v8.so (v8::base::OS::Abort" "$OUT/logcat-full.txt" 2>/dev/null; then
     echo "NOTE: YouTube: $1 could not play on the cloud emulator (bot check, 403 for cloud addresses or x86 V8), not a TV problem"
   else
     fail "YouTube: $1 ($(yt_log | grep problem | tail -1))"

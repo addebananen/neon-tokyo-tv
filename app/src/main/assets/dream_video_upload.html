@@ -143,8 +143,9 @@ p { color: var(--lilac); font-size: 15px; line-height: 1.45; margin-top: 10px; }
   </section>
 </main>
 <!-- Keeps the phone's screen on while it sends: a page from the TV's own address isn't allowed the
-     wake lock (that needs https), but a phone stays awake while a video plays on the page -->
-<video id="awake" muted loop playsinline preload="auto" aria-hidden="true"
+     wake lock (that needs https), but a phone stays awake while a video plays on the page. It loads
+     with the page, so it starts at once when sending begins, even while the TV is busy -->
+<video id="awake" src="{{BASE}}/awake.mp4" muted loop playsinline preload="auto" aria-hidden="true"
   style="position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0.01;pointer-events:none"></video>
 
 <script>
