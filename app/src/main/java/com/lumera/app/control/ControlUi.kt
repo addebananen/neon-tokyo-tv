@@ -70,6 +70,7 @@ import com.lumera.app.launcher.GlassInk
 import com.lumera.app.launcher.HomeGlass
 import com.lumera.app.launcher.NeonGlyph
 import com.lumera.app.launcher.ProfileFace
+import com.lumera.app.launcher.WiredOutput
 import com.lumera.app.launcher.blueDisc
 import com.lumera.app.launcher.btPanel
 import com.lumera.app.launcher.glassPane
@@ -313,7 +314,7 @@ private fun Button(model: CcModel, item: CcItem) {
                 ),
                 contentAlignment = Alignment.Center
             ) {
-                NeonGlyph(glyphOf(item), { if (on) Ink else lerp(Color.White, Ink, lit) }, Modifier.size(17.dp), plain = true)
+                NeonGlyph(if (item == CcItem.Audio) soundGlyph(model) else glyphOf(item), { if (on) Ink else lerp(Color.White, Ink, lit) }, Modifier.size(17.dp), plain = true)
             }
             Spacer(Modifier.width(6.dp))
             // As on Apple TV, a button that is off says only its name, over two lines if it needs them
@@ -349,6 +350,10 @@ private fun glyphOf(item: CcItem): Glyph = when (item) {
     CcItem.Settings -> Glyph.Gear
 }
 
+/** The Sound button's mark: what plays the sound now (the device, the soundbar or the TV). */
+private fun soundGlyph(model: CcModel): Glyph = model.connected?.kind?.glyph
+    ?: if (model.wired?.inUse == WiredOutput.Hdmi) Glyph.Soundbar else Glyph.TvScreen
+
 private fun labelOf(item: CcItem): String = when (item) {
     CcItem.Profile -> "Profile"
     CcItem.Power -> "Power Off"
@@ -383,7 +388,8 @@ private fun detailOf(model: CcModel, item: CcItem): String? = when (item) {
         NetInfo.Kind.Offline -> "Not connected"
     }
     CcItem.Quiet -> if (model.quiet) "On" else "Off"
-    CcItem.Audio -> model.connected?.name ?: "TV Speakers"
+    CcItem.Audio -> model.connected?.name
+        ?: if (model.wired?.inUse == WiredOutput.Hdmi) model.wired?.hdmiName ?: "Sound system" else "TV Speakers"
     CcItem.Sleep -> if (model.sleepLeft > 0) SleepRules.left(model.sleepLeft) else "Off"
     else -> null
 }
