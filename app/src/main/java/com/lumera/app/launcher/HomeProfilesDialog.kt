@@ -266,10 +266,21 @@ fun ProfileFace(profile: HomeProfile, modifier: Modifier = Modifier, letterSize:
 /** A picture file decoded small enough for [size] pixels, off the main thread. */
 @Composable
 private fun rememberPicture(path: String?, size: Int): ImageBitmap? {
-    val image by produceState<ImageBitmap?>(null, path) {
-        value = path?.let { withContext(Dispatchers.IO) { decodeSampled(File(it), size) } }
+    // Kept from the last time, so the profile menu opens with its faces instead of letters first
+    val key = path?.let { "$it@$size" }
+    val image by produceState(key?.let { ProfilePictures.cache.get(it) }, key) {
+        if (path == null || key == null) { value = null; return@produceState }
+        ProfilePictures.cache.get(key)?.let { value = it; return@produceState }
+        value = withContext(Dispatchers.IO) {
+            decodeSampled(File(path), size)?.also { it.prepareToDraw(); ProfilePictures.cache.put(key, it) }
+        }
     }
     return image
+}
+
+/** Profile photos decoded at their small size, a few of them. A new photo is a new file, so a new key. */
+private object ProfilePictures {
+    val cache = android.util.LruCache<String, ImageBitmap>(8)
 }
 
 /** [file] decoded at a power of two smaller, while its short side stays at least [size] pixels. */
