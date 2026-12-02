@@ -385,6 +385,43 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, onSeekBy: (Long) -> 
     }
 }
 
+/**
+ * "Listen together" from the music tab: the party opens and this card shows its code and QR over
+ * the tabs, so guests can join before any song plays. Their songs play here in turn.
+ */
+@Composable
+fun PartySheet(visible: Boolean, onClose: () -> Unit) {
+    val party by YtParty.info.collectAsState()
+    AnimatedVisibility(visible, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
+        val done = remember { FocusRequester() }
+        LaunchedEffect(Unit) { runCatching { delay(80); done.requestFocus() } }
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.72f)), contentAlignment = Alignment.Center) {
+            val pop = remember { Animatable(0.92f) }
+            LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 380f)) }
+            Column(
+                Modifier
+                    .width(520.dp)
+                    .graphicsLayer { scaleX = pop.value; scaleY = pop.value }
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(Color(0xF2141416))
+                    .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
+                    .padding(24.dp)
+            ) {
+                Text("Lyssna tillsammans", style = YtType.headline(26.sp))
+                Text(
+                    "Alla med koden lägger till låtar från mobilen, även Spotify-länkar. De spelas här i tur och ordning.",
+                    style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, bottom = 16.dp)
+                )
+                party?.let { PartyCard(it) } ?: Box(Modifier.fillMaxWidth().height(150.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 40.dp) }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.focusRequester(done)) { TextChip("Klar", lit = true, onClick = onClose) }
+                    if (party != null) TextChip("Avsluta party") { YtParty.stop(); onClose() }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun PartyCard(info: YtParty.Info) {
     val qr = remember(info.url) { com.lumera.app.ui.profiles.qrCode(info.url, 300) }

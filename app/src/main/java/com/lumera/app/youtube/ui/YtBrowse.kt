@@ -49,6 +49,9 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Celebration
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -221,6 +224,7 @@ private fun YtRail(selected: YtTab, account: YtAccount?, onOpen: (Boolean) -> Un
             RailButton(item, selected == item.tab, labels, account, onPick, Modifier.focusRequester(requesters.getValue(item.tab)), onSearchClick)
         }
         Spacer(Modifier.weight(1f))
+        RailMusicButton(labels)
         railItems.first { it.tab == YtTab.Account }.let { item ->
             RailButton(item, selected == item.tab, labels, account, onPick, Modifier.focusRequester(requesters.getValue(item.tab)), onSearchClick)
         }
@@ -259,6 +263,71 @@ private fun YtLogo(size: androidx.compose.ui.unit.Dp = 30.dp) {
             moveTo(cx - h * 0.45f, cy - h / 2f); lineTo(cx + h * 0.55f, cy); lineTo(cx - h * 0.45f, cy + h / 2f); close()
         }
         drawPath(tri, Color.White)
+    }
+}
+
+/**
+ * The music, from any tab: while a song plays (or waits paused) a button above the account pauses
+ * and carries it on. Closed, three small bars dance in the neon red while it plays and a play mark
+ * shows while paused; open, the song's name sits beside it. Only drawing moves.
+ */
+@Composable
+private fun RailMusicButton(labels: () -> Float) {
+    val now by com.lumera.app.youtube.YtPlayback.state.collectAsState()
+    val player = com.lumera.app.youtube.YtPlayback.playerOrNull
+    var playing by remember(player) { mutableStateOf(player?.isPlaying == true) }
+    androidx.compose.runtime.DisposableEffect(player) {
+        val l = object : androidx.media3.common.Player.Listener { override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying } }
+        player?.addListener(l)
+        onDispose { player?.removeListener(l) }
+    }
+    val shown = now.music && now.video != null
+    androidx.compose.animation.AnimatedVisibility(shown, enter = androidx.compose.animation.fadeIn(tween(220)) + androidx.compose.animation.expandVertically(), exit = androidx.compose.animation.fadeOut(tween(160)) + androidx.compose.animation.shrinkVertically()) {
+        var focused by remember { mutableStateOf(false) }
+        val lit by animateFloatAsState(if (focused) 1f else 0f, tween(140), label = "musicLit")
+        val bars = androidx.compose.animation.core.rememberInfiniteTransition(label = "bars")
+        // read only while drawing the bars, so the dance never recomposes the menu
+        val phase = bars.animateFloat(0f, 6.2832f, androidx.compose.animation.core.infiniteRepeatable(tween(1100, easing = androidx.compose.animation.core.LinearEasing)), label = "phase")
+        val beat by animateFloatAsState(if (playing) 1f else 0f, tween(260), label = "beat")
+        Row(
+            Modifier
+                .padding(bottom = 6.dp)
+                .fillMaxWidth()
+                .height(44.dp)
+                .drawBehind {
+                    val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+                    if (lit > 0.01f) {
+                        drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.22f * lit, style = androidx.compose.ui.graphics.drawscope.Stroke(5.dp.toPx()))
+                        drawRoundRect(Yt.GlowCore, cornerRadius = r, alpha = lit)
+                    } else {
+                        drawRoundRect(Yt.Glow, size = androidx.compose.ui.geometry.Size(size.height, size.height), cornerRadius = r, alpha = 0.14f * (1f - labels()))
+                    }
+                }
+                .onFocusChanged { focused = it.isFocused }
+                .clickable(remember { MutableInteractionSource() }, indication = null) { com.lumera.app.youtube.YtPlayback.togglePause() },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                val ink = androidx.compose.ui.graphics.lerp(Yt.Glow, Color.Black, lit)
+                if (focused || !playing) {
+                    Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pausa musiken" else "Spela musiken", tint = ink, modifier = Modifier.size(24.dp))
+                } else {
+                    androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
+                        val w = size.width / 5f
+                        for (i in 0..2) {
+                            val wave = 0.5f + 0.5f * kotlin.math.sin(phase.value + i * 2.1f)
+                            val h = size.height * (0.28f + 0.72f * wave * beat)
+                            drawRoundRect(ink, androidx.compose.ui.geometry.Offset(w * (i * 2), size.height - h), androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(w / 2f))
+                        }
+                    }
+                }
+            }
+            Column(Modifier.padding(start = 10.dp, end = 12.dp).graphicsLayer { alpha = labels() }) {
+                val ink = androidx.compose.ui.graphics.lerp(Yt.Text, Color.Black, lit)
+                Text(if (playing) "Pausa musiken" else "Spela musiken", style = Yt.body(14.sp, ink, FontWeight.Bold), maxLines = 1)
+                Text(now.title, style = Yt.body(11.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Color(0xFF555555), lit)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 
@@ -377,11 +446,11 @@ fun FeedScreen(
     Column(Modifier.fillMaxSize()) {
         when {
             (state.rows.isEmpty() && state.loading) || (holding && state.rows.isNotEmpty()) -> {
-                if (hero) Header(title, onSearch = { model.openSearch() })
+                if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null)
                 YtSkeletonRows(square = music)
             }
             state.rows.isEmpty() -> {
-                if (hero) Header(title, onSearch = { model.openSearch() })
+                if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null)
                 EmptyNote(state.error ?: empty)
             }
             // With the header on top, the first row's cards rest exactly where they are drawn (under
@@ -395,7 +464,7 @@ fun FeedScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 // The tab's name and the search scroll away with the rows, so going down shows more of them
-                if (hero) item(key = "header") { Header(title, onSearch = { model.openSearch() }) }
+                if (hero) item(key = "header") { Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null) }
                 itemsIndexed(state.rows, key = { i, _ -> rowKeys[i] }) { i, row ->
                     val squareRow = music && row.items.firstOrNull()?.kind != YtVideo.Kind.Channel
                     val shortsRow = !music && com.lumera.app.youtube.HomeRows.isShorts(row)
@@ -423,13 +492,44 @@ fun FeedScreen(
 private val HEADER_H = 70.dp
 
 @Composable
-private fun Header(title: String, onSearch: () -> Unit) {
+private fun Header(title: String, onSearch: () -> Unit, onParty: (() -> Unit)? = null) {
     Row(
         Modifier.fillMaxWidth().height(HEADER_H).padding(start = Yt.Gutter, top = 20.dp, end = 40.dp),
         verticalAlignment = Alignment.Top
     ) {
         Text(title, style = YtType.headline(22.sp), maxLines = 1, modifier = Modifier.weight(1f).padding(top = 6.dp))
+        if (onParty != null) {
+            HeaderPill(Icons.Rounded.Celebration, "Lyssna tillsammans", onParty)
+            Spacer(Modifier.width(12.dp))
+        }
         SearchPill(onSearch)
+    }
+}
+
+/** A pill beside the search, lit the same way (the music tab's "listen together"). */
+@Composable
+private fun HeaderPill(icon: ImageVector, label: String, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val lit by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "pillLit")
+    Row(
+        Modifier
+            .padding(top = 4.dp)
+            .graphicsLayer { val sc = 1f + 0.06f * lit; scaleX = sc; scaleY = sc }
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onClick)
+            .drawBehind {
+                val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+                if (lit > 0.01f) drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.24f * lit, style = androidx.compose.ui.graphics.drawscope.Stroke(6.dp.toPx()))
+                drawRoundRect(androidx.compose.ui.graphics.lerp(Color(0x1FFFFFFF), Yt.GlowCore, lit), cornerRadius = r)
+                drawRoundRect(Yt.Glow.copy(alpha = 0.30f * (1f - lit)), cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+            }
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val ink = androidx.compose.ui.graphics.lerp(Color.White, Yt.Night, lit)
+        Icon(icon, null, tint = androidx.compose.ui.graphics.lerp(Yt.Glow, Yt.Night, lit), modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(label, style = Yt.body(14.sp, ink, FontWeight.Medium))
     }
 }
 

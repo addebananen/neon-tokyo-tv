@@ -67,6 +67,7 @@ class YouTubeActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (model.pendingAdd.value != null) { closeAddSheet(); return }
+                if (model.partySheet.value) { model.partySheet.value = false; return }
                 val top = model.stack.value.lastOrNull()
                 if (top == YtScreen.Player) {
                     // Leaving a video stops it; leaving the music screen keeps the music going
@@ -122,8 +123,14 @@ class YouTubeActivity : ComponentActivity() {
                     AnimatedContent(
                         top,
                         transitionSpec = {
-                            (fadeIn(tween(220)) + scaleIn(tween(320), initialScale = 0.96f)) togetherWith
-                                (fadeOut(tween(160)) + scaleOut(tween(220), targetScale = 1.02f))
+                            // The video player only fades: scaling it scaled the video's surface on every
+                            // frame of the change, a stutter going into and out of a video
+                            if (targetState == YtScreen.Player || initialState == YtScreen.Player) {
+                                fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                            } else {
+                                (fadeIn(tween(220)) + scaleIn(tween(320), initialScale = 0.96f)) togetherWith
+                                    (fadeOut(tween(160)) + scaleOut(tween(220), targetScale = 1.02f))
+                            }
                         },
                         contentKey = { it?.javaClass to (it as? YtScreen.Grid)?.title + (it as? YtScreen.Channel)?.channelId },
                         label = "screen"
@@ -148,11 +155,30 @@ class YouTubeActivity : ComponentActivity() {
                     val pending by model.pendingAdd.collectAsState()
                     val queued by remember { derivedQueued() }.collectAsState(0)
                     AddToQueueSheet(pending?.first, queued, onChoice = { c -> choose(c) }, onDismiss = { closeAddSheet() })
+                    val partyOpen by model.partySheet.collectAsState()
+                    LaunchedEffect(partyOpen) { if (partyOpen && YtParty.info.value == null) YtParty.start(this@YouTubeActivity) }
+                    com.lumera.app.youtube.ui.PartySheet(partyOpen, onClose = {
+                        model.partySheet.value = false
+                        lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() } }
+                    })
                     val toast by model.toast.collectAsState()
                     QueueToast(toast, Modifier.align(Alignment.TopCenter).padding(top = 28.dp))
                 }
             }
         }}
+    }
+
+    // The remote's play/pause button pauses the music on any screen; the player screens handle it themselves first
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        val media = keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
+            keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY || keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PAUSE
+        if (media && YtPlayback.state.value.video != null) {
+            val playing = YtPlayback.playerOrNull?.isPlaying == true
+            if (keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
+                (keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PAUSE) == playing) YtPlayback.togglePause()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     private fun derivedQueued() = YtPlayback.state.map { it.queued }.distinctUntilChanged()

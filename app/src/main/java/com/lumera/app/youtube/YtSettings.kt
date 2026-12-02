@@ -36,7 +36,13 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean(KEY_BG_MUSIC, true)
         set(value) = prefs.edit().putBoolean(KEY_BG_MUSIC, value).apply()
 
+    /** The language of the subtitles last picked ("" for none): the next videos show the same. */
+    var captionLang: String
+        get() = prefs.getString(KEY_CAPTIONS, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CAPTIONS, value).apply()
+
     companion object {
+        private const val KEY_CAPTIONS = "captions_lang"
         private const val KEY_SKIP = "sb_skip"
         private const val KEY_SB = "sb_on"
         private const val KEY_MAX_HEIGHT = "max_height"
