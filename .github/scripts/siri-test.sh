@@ -125,9 +125,13 @@ adb shell settings put global animator_duration_scale 1
 adb shell am start -n $PKG/com.lumera.app.launcher.NeonHomeActivity --es bluetooth AirPods > /dev/null
 sleep 6
 adb exec-out screencap -p > "$OUT/bluetooth-card-14.png"
+adb exec-out screencap > "$OUT/bluetooth-card-14.raw"
+python3 .github/scripts/shot-crop.py "$OUT/bluetooth-card-14.raw" card 1180 520 1860 1050 || true
 adb shell am start -n $PKG/com.lumera.app.launcher.NeonHomeActivity --es bluetoothlist "AirPods,JBL" > /dev/null
 sleep 4
 adb exec-out screencap -p > "$OUT/bluetooth-corner-14.png"
+adb exec-out screencap > "$OUT/bluetooth-corner-14.raw"
+python3 .github/scripts/shot-crop.py "$OUT/bluetooth-corner-14.raw" corner 1140 500 1860 1050 || true
 adb shell input keyevent BACK
 sleep 1
 adb shell settings put global animator_duration_scale 0
