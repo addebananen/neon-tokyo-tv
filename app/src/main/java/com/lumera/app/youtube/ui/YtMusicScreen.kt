@@ -128,6 +128,11 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
     DisposableEffect(player) {
         val l = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+            // the clock loop rests while paused: a new song or a jump still shows on the bar
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                pos.longValue = player.currentPosition.coerceAtLeast(0)
+                dur.longValue = player.duration.takeIf { it > 0 } ?: YtPlayback.state.value.video?.durationMs ?: 0
+            }
         }
         player.addListener(l)
         onDispose { player.removeListener(l) }
@@ -163,8 +168,8 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
                     Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { player.playWhenReady = !player.playWhenReady; true }
                     Key.MediaNext -> { YtPlayback.next(context); true }
                     Key.MediaPrevious -> { YtPlayback.previous(context); true }
-                    Key.MediaFastForward -> { player.seekTo(player.currentPosition + 10_000); true }
-                    Key.MediaRewind -> { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)); true }
+                    Key.MediaFastForward -> { val t = player.currentPosition + 10_000; player.seekTo(t); pos.longValue = t; true }
+                    Key.MediaRewind -> { val t = (player.currentPosition - 10_000).coerceAtLeast(0); player.seekTo(t); pos.longValue = t; true }
                     else -> false
                 }
             }

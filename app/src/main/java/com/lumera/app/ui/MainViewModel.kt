@@ -14,6 +14,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
@@ -45,6 +46,7 @@ class MainViewModel @Inject constructor(
         // elsewhere, just without a request every half minute while the app is out of sight
         private const val TRAKT_POLL_AWAY_MS = 300_000L
         private const val STREMIO_POLL_AWAY_MS = 600_000L
+        private const val STREMIO_PUSH_GAP_MS = 30_000L
         private const val STREMIO_PUSH_DELAY_MS = 5_000L
     }
 
@@ -99,7 +101,12 @@ class MainViewModel @Inject constructor(
                 dao.getWatchHistory()
                     .drop(1)
                     .debounce(STREMIO_PUSH_DELAY_MS)
-                    .collect { stremioWatchSync.sync() }
+                    // the player saves progress every 10 s: one push per half minute at most while watching
+                    .conflate()
+                    .collect {
+                        stremioWatchSync.sync()
+                        delay(STREMIO_PUSH_GAP_MS)
+                    }
             }
             while (isActive) {
                 delay(if (inFront) STREMIO_POLL_INTERVAL_MS else STREMIO_POLL_AWAY_MS)

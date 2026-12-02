@@ -675,11 +675,21 @@ class ControlCenter(private val service: AccessibilityService, private val actio
 
     // ---- What the panel shows ----
 
+    private var netKnown = false
+
     private fun refresh() {
         model.clock = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
-        model.net = net.read()
-        model.canName = net.canName
-        model.networks = net.networks(model.net.ssid)
+        // The network once, right away, the first time; after that the last reading shows while a
+        // fresh one is made off the main thread, so the panel's opening spring never waits on it
+        if (!netKnown) {
+            model.net = net.read()
+            model.canName = net.canName
+            model.networks = net.networks(model.net.ssid)
+            netKnown = true
+        } else {
+            handler.removeCallbacks(netRefresh)
+            handler.post(netRefresh)
+        }
         val profiles = HomeProfiles.get(service)
         model.profiles = profiles.profiles.value
         model.profile = profiles.active()
