@@ -233,7 +233,7 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
                 Modifier.width(370.dp).fillMaxHeight()
                     .clip(RoundedCornerShape(24.dp))
                     .background(Color.Black.copy(alpha = 0.42f))
-                    .border(1.dp, Yt.Ice.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
+                    .border(1.dp, Yt.Glow.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
                     .padding(horizontal = 14.dp, vertical = 14.dp)
             ) {
                 AnimatedVisibility(party != null, enter = fadeIn(tween(240)) + scaleIn(spring(dampingRatio = 0.7f), initialScale = 0.9f), exit = fadeOut(tween(200))) {
@@ -370,8 +370,8 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, onSeekBy: (Long) -> 
             val d = dur()
             val p = if (d > 0) (pos().toFloat() / d).coerceIn(0f, 1f) else 0f
             drawRoundRect(Color.White.copy(alpha = 0.18f), Offset(0f, y), Size(size.width, h), CornerRadius(h))
-            drawRoundRect(Yt.Ice, Offset(0f, y - h), Size(size.width * p, h * 3f), CornerRadius(h * 1.5f), alpha = 0.16f)
-            drawRoundRect(Yt.Ice, Offset(0f, y), Size(size.width * p, h), CornerRadius(h))
+            drawRoundRect(Yt.Glow, Offset(0f, y - h), Size(size.width * p, h * 3f), CornerRadius(h * 1.5f), alpha = 0.16f)
+            drawRoundRect(Yt.Glow, Offset(0f, y), Size(size.width * p, h), CornerRadius(h))
             drawCircle(Color.White, (5 + 4 * lit).dp.toPx(), Offset(size.width * p, size.height / 2))
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
