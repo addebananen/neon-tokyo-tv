@@ -137,7 +137,7 @@ private fun Modifier.blueDisc(dim: () -> Float = { 0f }): Modifier = drawWithCac
     val rim = Stroke(1.2.dp.toPx())
     val halo = Brush.radialGradient(
         0.6f to On.copy(alpha = 0.35f), 1f to Color.Transparent,
-        center = center, radius = r * 1.45f
+        center = Offset(size.width / 2f, size.height / 2f), radius = r * 1.45f
     )
     onDrawBehind {
         val a = 1f - 0.4f * dim().coerceIn(0f, 1f)
