@@ -80,6 +80,8 @@ import kotlinx.coroutines.flow.filter
 
 /** Where a card reports that it took focus, so focus can come back to it after the player closes. */
 val LocalFocusSink = androidx.compose.runtime.staticCompositionLocalOf<(FocusRequester) -> Unit> { {} }
+/** False while a screen (a video, the music, a channel) covers the tabs: loops under it pause. */
+val LocalTabsShown = androidx.compose.runtime.compositionLocalOf { true }
 
 /**
  * The YouTube mode's look: clean and quiet like YouTube's own TV app, with one touch of Neon Tokyo:

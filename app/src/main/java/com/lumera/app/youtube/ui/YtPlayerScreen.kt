@@ -229,19 +229,15 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
     ) {
         AndroidView(
             factory = { ctx ->
-                PlayerView(ctx).apply {
+                // From a layout with only the picture and the subtitles: building media3's own
+                // controls (never shown here) cost a good part of every video's opening
+                (android.view.LayoutInflater.from(ctx).inflate(com.lumera.app.R.layout.yt_player_view, null) as PlayerView).apply {
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                    useController = false
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    setShutterBackgroundColor(android.graphics.Color.BLACK)
-                    keepScreenOn = true
-                    isFocusable = false
                     // Subtitles as on YouTube's TV app: white on a soft dark box, in the mode's own type
                     subtitleView?.apply {
-                        val face = runCatching { androidx.core.content.res.ResourcesCompat.getFont(ctx, com.lumera.app.R.font.outfit_medium) }.getOrNull()
                         setStyle(androidx.media3.ui.CaptionStyleCompat(
                             android.graphics.Color.WHITE, 0xB3000000.toInt(), android.graphics.Color.TRANSPARENT,
-                            androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE, android.graphics.Color.WHITE, face
+                            androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE, android.graphics.Color.WHITE, captionFace(ctx)
                         ))
                         setApplyEmbeddedStyles(false)
                         setApplyEmbeddedFontSizes(false)
@@ -551,6 +547,11 @@ fun SkipToast(now: YtNowPlaying, modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** The subtitles' type, read from the app once (a font file read on every opening otherwise). */
+private var captionTypeface: android.graphics.Typeface? = null
+private fun captionFace(ctx: android.content.Context): android.graphics.Typeface? = captionTypeface
+    ?: runCatching { androidx.core.content.res.ResourcesCompat.getFont(ctx, com.lumera.app.R.font.outfit_medium) }.getOrNull()?.also { captionTypeface = it }
 
 /**
  * The subtitles: a glass panel at the right, "Av" first and then the video's tracks, YouTube's

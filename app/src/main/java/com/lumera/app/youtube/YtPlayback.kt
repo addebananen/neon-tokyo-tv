@@ -238,6 +238,7 @@ object YtPlayback {
     fun play(context: Context, video: YtVideo, queue: List<YtVideo> = emptyList(), music: Boolean = video.kind == YtVideo.Kind.Music) {
         val player = player(context)
         YtEngine.init(context)
+        stopJob?.cancel()
         saveNow()
         loadJob?.cancel()
         skippedOnce.clear()
@@ -660,8 +661,32 @@ object YtPlayback {
         scope.launch { YtEngine.subscribe(channelId, !s.subscribed) }
     }
 
-    /** Stops and forgets what was playing (leaving the player screen with a video). */
+    private var stopJob: Job? = null
+
+    /**
+     * Leaving the video screen: the video pauses at once and is forgotten, and the player stops a
+     * moment later, once the screen has faded and let go of the picture's surface. Stopping first
+     * kept the player's thread busy handing back the decoder just when the surface went, and the
+     * screen waited for it: a hitch at the end of every way out of a video.
+     */
+    fun leaveVideo() {
+        exo?.pause()
+        forget()
+        stopJob = scope.launch {
+            delay(600)
+            if (_state.value.video == null) { exo?.stop(); exo?.clearMediaItems() }
+        }
+    }
+
+    /** Stops and forgets what was playing. */
     fun stop() {
+        forget()
+        exo?.stop()
+        exo?.clearMediaItems()
+    }
+
+    private fun forget() {
+        stopJob?.cancel()
         saveNow()
         loadJob?.cancel()
         tickJob?.cancel()
@@ -671,8 +696,6 @@ object YtPlayback {
         // The media session stays bound while YouTube is open (released in releaseIfIdle): ending
         // and binding it again around every video stopped and started the service and its
         // notification on the main thread just as the screen changed, a hitch going in and out
-        exo?.stop()
-        exo?.clearMediaItems()
         _state.value = YtNowPlaying(history = _state.value.history)
     }
 
@@ -757,6 +780,23 @@ object YtPlayback {
         if (p.isPlaying || p.playWhenReady) {
             Log.i("NeonYouTube", "paused for another player")
             p.pause()
+        }
+    }
+
+    /** How many YouTube screens exist (from their creation to their end); main thread. */
+    var screens = 0
+    private var releaseJob: Job? = null
+
+    /**
+     * [releaseIfIdle], a few seconds after YouTube closed and only if it did not open again. By
+     * then the decoder went back to the TV (stopped in the background), so letting go is quick, and
+     * it does not land on the frames of the home screen coming back.
+     */
+    fun releaseIfIdleSoon() {
+        releaseJob?.cancel()
+        releaseJob = scope.launch {
+            delay(4_000)
+            if (screens <= 0) releaseIfIdle()
         }
     }
 

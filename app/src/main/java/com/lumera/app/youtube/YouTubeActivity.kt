@@ -1,6 +1,5 @@
 package com.lumera.app.youtube
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -23,9 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.lifecycle.lifecycleScope
-import androidx.media3.session.MediaController
-import androidx.media3.session.SessionToken
-import com.google.common.util.concurrent.ListenableFuture
 import com.lumera.app.youtube.ui.LocalFocusSink
 import com.lumera.app.youtube.ui.OpenCard
 import com.lumera.app.youtube.ui.YtChannelScreen
@@ -52,7 +48,6 @@ import kotlinx.coroutines.launch
  */
 class YouTubeActivity : ComponentActivity() {
     private lateinit var model: YtModel
-    private var controller: ListenableFuture<MediaController>? = null
     private var shownEmail: String? = UNSET
     private var pendingAsMusic = true
 
@@ -60,6 +55,7 @@ class YouTubeActivity : ComponentActivity() {
         val created = android.os.SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
         if (intent?.getBooleanExtra(EXTRA_WATCH_MAIN, false) == true) MainWatch.start()
+        YtPlayback.screens++
         YtEngine.init(this)
         YtPlayback.warm()
         CoverArt.init(this)
@@ -73,7 +69,7 @@ class YouTubeActivity : ComponentActivity() {
                 val top = model.stack.value.lastOrNull()
                 if (top == YtScreen.Player) {
                     // Leaving a video stops it; leaving the music screen keeps the music going
-                    if (!YtPlayback.state.value.music) YtPlayback.stop()
+                    if (!YtPlayback.state.value.music) YtPlayback.leaveVideo()
                     model.refreshResume()
                 }
                 if (model.pop()) {
@@ -107,7 +103,7 @@ class YouTubeActivity : ComponentActivity() {
 
             val open: OpenCard = { video, row, music -> openCard(video, row, music) }
 
-            CompositionLocalProvider(LocalFocusSink provides { model.lastFocus = it }) {
+            CompositionLocalProvider(LocalFocusSink provides { model.lastFocus = it }, com.lumera.app.youtube.ui.LocalTabsShown provides (top == null)) {
                 Box(Modifier.fillMaxSize()) {
                     // The tabs stay underneath so going back lands where you were; hidden, they cost nothing to draw
                     // The tabs ease out under a screen opening on top and back in when it closes, instead
@@ -272,8 +268,9 @@ class YouTubeActivity : ComponentActivity() {
 
     override fun onStart() = timed("onStart") {
         super.onStart()
-        // Connecting to the session service keeps music alive once this screen goes away
-        controller = MediaController.Builder(this, SessionToken(this, ComponentName(this, YtPlaybackService::class.java))).buildAsync()
+        // (The media session is bound by YtPlayback once something plays, which keeps music alive
+        // behind other apps. Binding it here as well started the service, and made a player and a
+        // session, on the main thread on every opening, before the first picture.)
         if (YtPlayback.state.value.music && model.stack.value.lastOrNull() == YtScreen.Player) YtPlayback.setVideoShown(true)
         YtPlayback.resumeFromBackground()
     }
@@ -287,15 +284,15 @@ class YouTubeActivity : ComponentActivity() {
             if (player.playWhenReady && s.music && YtSettings.get(this).musicInBackground) YtPlayback.setVideoShown(false)
             else YtPlayback.suspendForBackground()
         }
-        controller?.let { MediaController.releaseFuture(it) }
-        controller = null
     }
 
     override fun onDestroy() = timed("onDestroy") {
         super.onDestroy()
         // A party ends only from its own button (or after hours of silence), never because the host
         // paused and went Home; the player lets go of the decoder only when nothing plays or waits.
-        YtPlayback.releaseIfIdle()
+        // Seconds later, not now: Neon Home shares this thread and is drawing its first frames.
+        YtPlayback.screens--
+        YtPlayback.releaseIfIdleSoon()
     }
 
     companion object {

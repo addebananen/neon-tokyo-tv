@@ -234,8 +234,8 @@ private fun YtRail(selected: YtTab, account: YtAccount?, onOpen: (Boolean) -> Un
 /**
  * YouTube's own mark, the red rounded square with the white play triangle, with a soft red neon
  * glow round it. The glow flickers on like a sign being switched on when the screen opens, then
- * breathes very slowly; the mark itself stays as it is. Only the glow's brightness moves, read
- * while drawing, so it never recomposes anything.
+ * stays lit; the mark itself stays as it is. Nothing loops: a glow breathing forever here redrew
+ * the screen 60 times a second all the time YouTube was open, under videos too.
  */
 @Composable
 private fun YtLogo(size: androidx.compose.ui.unit.Dp = 30.dp) {
@@ -246,10 +246,8 @@ private fun YtLogo(size: androidx.compose.ui.unit.Dp = 30.dp) {
             0f at 0; 0.9f at 70; 0.15f at 130; 1f at 210; 0.45f at 300; 1f at 420; 0.8f at 620; 1f at 900
         })
     }
-    val breath = androidx.compose.animation.core.rememberInfiniteTransition(label = "neon")
-        .animateFloat(0.78f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(3600, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "breath")
     androidx.compose.foundation.Canvas(Modifier.size(size, size * 0.72f)) {
-        val g = power.value * breath.value
+        val g = power.value
         val r = androidx.compose.ui.geometry.CornerRadius(this.size.height * 0.28f)
         // the glow round the mark, widest and faintest first
         drawRoundRect(Yt.GlowDeep, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(9.dp.toPx()), alpha = 0.12f * g)
@@ -285,9 +283,13 @@ private fun RailMusicButton(labels: () -> Float) {
     androidx.compose.animation.AnimatedVisibility(shown, enter = androidx.compose.animation.fadeIn(tween(220)) + androidx.compose.animation.expandVertically(), exit = androidx.compose.animation.fadeOut(tween(160)) + androidx.compose.animation.shrinkVertically()) {
         var focused by remember { mutableStateOf(false) }
         val lit by animateFloatAsState(if (focused) 1f else 0f, tween(140), label = "musicLit")
-        val bars = androidx.compose.animation.core.rememberInfiniteTransition(label = "bars")
-        // read only while drawing the bars, so the dance never recomposes the menu
-        val phase = bars.animateFloat(0f, 6.2832f, androidx.compose.animation.core.infiniteRepeatable(tween(1100, easing = androidx.compose.animation.core.LinearEasing)), label = "phase")
+        // The bars dance only while they can be seen: under a video or the music screen a loop
+        // would redraw the whole screen every frame for nothing. Read only while drawing.
+        val dancing = playing && !focused && LocalTabsShown.current
+        val phase = if (dancing) {
+            androidx.compose.animation.core.rememberInfiniteTransition(label = "bars")
+                .animateFloat(0f, 6.2832f, androidx.compose.animation.core.infiniteRepeatable(tween(1100, easing = androidx.compose.animation.core.LinearEasing)), label = "phase")
+        } else remember { androidx.compose.runtime.mutableFloatStateOf(1.2f) }
         val beat by animateFloatAsState(if (playing) 1f else 0f, tween(260), label = "beat")
         Row(
             Modifier
