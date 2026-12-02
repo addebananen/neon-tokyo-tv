@@ -231,6 +231,8 @@ internal class SettingsHand(private val svc: AccessibilityService, private val o
                     return
                 }
             }
+            // Handled by output() above, before any of this
+            BluetoothHelper.Task.Output -> return
             BluetoothHelper.Task.Wifi -> {
                 if (job.opened) {
                     // A network it has never joined asks for its password: that is for the remote

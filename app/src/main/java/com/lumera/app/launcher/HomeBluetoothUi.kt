@@ -107,7 +107,7 @@ private val Pill = RoundedCornerShape(50)
 private fun shade(lit: Float) = Shadow(Color.Black.copy(alpha = 0.5f * (1f - lit)), Offset(0f, 1f), 6f)
 
 /** A button or row: clear liquid glass at rest, a white plate in focus, as on Apple TV. */
-private fun Modifier.btPane(shape: Shape, lit: () -> Float, rest: Float = 0f): Modifier =
+internal fun Modifier.btPane(shape: Shape, lit: () -> Float, rest: Float = 0f): Modifier =
     drawBehind {
         val outline = shape.createOutline(size, layoutDirection, this)
         drawOutline(outline, Clear)
@@ -127,7 +127,7 @@ private fun Modifier.btPane(shape: Shape, lit: () -> Float, rest: Float = 0f): M
  * whole screen behind its window, so it takes only the white frost.
  */
 @Composable
-private fun Modifier.btPanel(shape: Shape, sheet: Boolean = false): Modifier {
+internal fun Modifier.btPanel(shape: Shape, sheet: Boolean = false): Modifier {
     val frosted = LocalBackdrop.current != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     return glassShadow(shape) { 1f }
         .then(
@@ -169,16 +169,18 @@ private fun SheetWindow() {
 private val BlueTop = Color(0xFFA6F0FF)
 private val BlueFoot = Color(0xFF2BB8EE)
 
-private fun Modifier.blueDisc(dim: () -> Float = { 0f }): Modifier = drawWithCache {
+internal fun Modifier.blueDisc(tint: Color = On, dim: () -> Float = { 0f }): Modifier = drawWithCache {
     val r = size.minDimension / 2f
-    val body = Brush.verticalGradient(listOf(BlueTop, On, BlueFoot))
+    val top = if (tint == On) BlueTop else lerp(tint, Color.White, 0.45f)
+    val foot = if (tint == On) BlueFoot else lerp(tint, Color.Black, 0.18f)
+    val body = Brush.verticalGradient(listOf(top, tint, foot))
     val gloss = Brush.radialGradient(
         0f to Color.White.copy(alpha = 0.55f), 1f to Color.Transparent,
         center = Offset(size.width * 0.38f, size.height * 0.22f), radius = r * 0.85f
     )
     val rim = Stroke(1.2.dp.toPx())
     val halo = Brush.radialGradient(
-        0.6f to On.copy(alpha = 0.35f), 1f to Color.Transparent,
+        0.6f to tint.copy(alpha = 0.35f), 1f to Color.Transparent,
         center = Offset(size.width / 2f, size.height / 2f), radius = r * 1.45f
     )
     onDrawBehind {

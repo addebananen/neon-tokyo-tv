@@ -70,6 +70,8 @@ import com.lumera.app.launcher.GlassInk
 import com.lumera.app.launcher.HomeGlass
 import com.lumera.app.launcher.NeonGlyph
 import com.lumera.app.launcher.ProfileFace
+import com.lumera.app.launcher.blueDisc
+import com.lumera.app.launcher.btPanel
 import com.lumera.app.launcher.glassPane
 import com.lumera.app.ui.components.NeonPalette
 
@@ -81,9 +83,11 @@ private val Calm = Color(0xFF9B8CFF)
 /** Inside each pane: just enough shade for white text over a bright film, the glass stays clear. */
 private val Clear = Color(0x2E05060A)
 
-// Sized as Apple TV's: a small cluster in the corner, the film all round it
-private const val PANEL_W = 212
-private const val LIST_W = 264
+// Sized as Apple TV's: a small cluster in the corner, the film all round it, on one sheet of
+// frosted glass as the sound corner on Neon Home
+private const val PANEL_W = 236
+private const val LIST_W = 288
+private val Sheet = RoundedCornerShape(28.dp)
 private const val GAP = 8
 private const val UNIT_H = 44
 private val UNIT_W = (PANEL_W - 3 * GAP) / 4f
@@ -149,6 +153,8 @@ internal fun ControlPanel(model: CcModel, shown: Boolean) {
         ) {
             AnimatedContent(
                 targetState = model.page,
+                // The sheet of glass under it all follows each page's size on the same spring
+                modifier = Modifier.btPanel(Sheet, sheet = true).padding(horizontal = 14.dp, vertical = 12.dp),
                 transitionSpec = {
                     val deeper = targetState != CcPage.Main
                     // A quiet cross-fade, the new page settling in from a touch smaller or larger
@@ -294,12 +300,14 @@ private fun Button(model: CcModel, item: CcItem) {
             val tint = accentOf(item)
             // The mark sits in a disc that fills with its colour while the thing is on
             Box(
-                Modifier.size(30.dp).drawBehind {
-                    drawCircle(if (on) tint.copy(alpha = 0.95f) else Color.White.copy(alpha = 0.12f + 0.06f * lit))
-                },
+                Modifier.size(30.dp).then(
+                    // On: the sound corner's drop of blue glass (violet for Do Not Disturb, sun for the timer)
+                    if (on) Modifier.blueDisc(tint = tint)
+                    else Modifier.drawBehind { drawCircle(Color.White.copy(alpha = 0.12f + 0.06f * lit)) }
+                ),
                 contentAlignment = Alignment.Center
             ) {
-                NeonGlyph(glyphOf(item), { if (on) Ink else lerp(Color.White, Ink, lit) }, Modifier.size(16.dp), plain = true)
+                NeonGlyph(glyphOf(item), { if (on) Ink else lerp(Color.White, Ink, lit) }, Modifier.size(17.dp), plain = true)
             }
             Spacer(Modifier.width(6.dp))
             // As on Apple TV, a button that is off says only its name, over two lines if it needs them
@@ -452,7 +460,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp)
-            .height(if (row.detail != null || row.battery != null) 44.dp else 38.dp)
+            .height(if (row.detail != null || row.battery != null) 48.dp else 42.dp)
             .graphicsLayer { val s = scale * (1f - 0.05f * pulse.value); scaleX = s; scaleY = s }
             .ccPane(shape) { lit }
             .padding(start = 8.dp, end = 10.dp),
@@ -473,13 +481,25 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                 CcRow.Kind.Settings -> Glyph.Gear
                 else -> Glyph.Ring
             }
-            Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-                if (row.kind == CcRow.Kind.Wifi && row.bars != null) Bars(row.bars, ink) else NeonGlyph(glyph, { ink }, Modifier.size(18.dp), plain = true)
+            if (row.kind == CcRow.Kind.Settings) {
+                // A way into the TV's own settings: just its mark, no disc
+                Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+                    NeonGlyph(glyph, { ink }, Modifier.size(17.dp), plain = true)
+                }
+            } else {
+                // As in the sound corner: the mark in a drop of blue glass, full while it is in use
+                Box(
+                    Modifier.size(30.dp).blueDisc { if (row.checked) 0f else 1f - lit },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (row.kind == CcRow.Kind.Wifi && row.bars != null) Bars(row.bars, Ink)
+                    else NeonGlyph(glyph, Ink, Modifier.size(19.dp), plain = true)
+                }
             }
         }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            BasicText(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = ink, shadow = shade(lit)))
+            BasicText(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = 13.sp, color = ink, shadow = shade(lit)))
             val small = lerp(Soft, Ink.copy(alpha = 0.65f), lit)
             if (row.battery != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
