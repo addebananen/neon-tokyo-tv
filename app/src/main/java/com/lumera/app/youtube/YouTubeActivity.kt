@@ -57,7 +57,9 @@ class YouTubeActivity : ComponentActivity() {
     private var pendingAsMusic = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val created = android.os.SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
+        if (intent?.getBooleanExtra(EXTRA_WATCH_MAIN, false) == true) MainWatch.start()
         YtEngine.init(this)
         YtPlayback.warm()
         CoverArt.init(this)
@@ -166,6 +168,7 @@ class YouTubeActivity : ComponentActivity() {
                 }
             }
         }}
+        android.util.Log.i("NeonLag", "onCreate took ${android.os.SystemClock.uptimeMillis() - created} ms")
     }
 
     // The remote's play/pause button pauses the music on any screen; the player screens handle it themselves first
@@ -261,7 +264,13 @@ class YouTubeActivity : ComponentActivity() {
         applyIntent(intent)
     }
 
-    override fun onStart() {
+    /** Lifecycle steps' own time on the main thread, for the perf run's log. */
+    private inline fun <T> timed(what: String, block: () -> T): T {
+        val t = android.os.SystemClock.uptimeMillis()
+        return block().also { android.util.Log.i("NeonLag", "$what took ${android.os.SystemClock.uptimeMillis() - t} ms") }
+    }
+
+    override fun onStart() = timed("onStart") {
         super.onStart()
         // Connecting to the session service keeps music alive once this screen goes away
         controller = MediaController.Builder(this, SessionToken(this, ComponentName(this, YtPlaybackService::class.java))).buildAsync()
@@ -269,7 +278,7 @@ class YouTubeActivity : ComponentActivity() {
         YtPlayback.resumeFromBackground()
     }
 
-    override fun onStop() {
+    override fun onStop() = timed("onStop") {
         super.onStop()
         val s = YtPlayback.state.value
         val player = YtPlayback.playerOrNull
@@ -282,7 +291,7 @@ class YouTubeActivity : ComponentActivity() {
         controller = null
     }
 
-    override fun onDestroy() {
+    override fun onDestroy() = timed("onDestroy") {
         super.onDestroy()
         // A party ends only from its own button (or after hours of silence), never because the host
         // paused and went Home; the player lets go of the decoder only when nothing plays or waits.
@@ -293,6 +302,8 @@ class YouTubeActivity : ComponentActivity() {
         const val EXTRA_TAB = "tab"
         const val EXTRA_VIDEO = "video"
         const val EXTRA_SIGN_IN = "signin"
+        /** The CI performance run's lag finder ([MainWatch]). */
+        const val EXTRA_WATCH_MAIN = "watch_main"
         private const val UNSET = "\u0000"
 
         fun open(context: Context, tab: String? = null) {
