@@ -227,18 +227,41 @@ private fun YtRail(selected: YtTab, account: YtAccount?, onOpen: (Boolean) -> Un
     }
 }
 
-/** YouTube's mark: a red rounded square with a white play triangle, drawn, not typed. */
+/**
+ * The play mark as a light-blue LED sign: a glass tube bent round the play button, white-hot in
+ * the middle with its blue light around it. It flickers on like a sign being switched on when the
+ * screen opens, then breathes very slowly. Only the brightness moves, read while drawing.
+ */
 @Composable
-private fun YtLogo(size: androidx.compose.ui.unit.Dp = 30.dp) {
+private fun YtLogo(size: androidx.compose.ui.unit.Dp = 32.dp) {
+    val power = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        power.animateTo(1f, androidx.compose.animation.core.keyframes {
+            durationMillis = 900
+            0f at 0; 0.9f at 70; 0.15f at 130; 1f at 210; 0.45f at 300; 1f at 420; 0.8f at 620; 1f at 900
+        })
+    }
+    val breath = androidx.compose.animation.core.rememberInfiniteTransition(label = "led")
+        .animateFloat(0.84f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(3600, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "breath")
     androidx.compose.foundation.Canvas(Modifier.size(size, size * 0.72f)) {
-        drawRoundRect(Yt.Red, cornerRadius = androidx.compose.ui.geometry.CornerRadius(this.size.height * 0.28f))
-        val h = this.size.height * 0.40f
-        val cx = this.size.width * 0.52f
+        val b = power.value * breath.value
+        val inset = 2.dp.toPx()
+        val tl = androidx.compose.ui.geometry.Offset(inset, inset)
+        val box = androidx.compose.ui.geometry.Size(this.size.width - inset * 2, this.size.height - inset * 2)
+        val r = androidx.compose.ui.geometry.CornerRadius(box.height * 0.30f)
+        // the tube's light on the dark, then the glass, then its hot core
+        drawRoundRect(Yt.IceDeep, tl, box, r, style = androidx.compose.ui.graphics.drawscope.Stroke(8.dp.toPx()), alpha = 0.10f * b)
+        drawRoundRect(Yt.Ice, tl, box, r, style = androidx.compose.ui.graphics.drawscope.Stroke(4.5.dp.toPx()), alpha = 0.26f * b)
+        drawRoundRect(Yt.Ice, tl, box, r, style = androidx.compose.ui.graphics.drawscope.Stroke(2.2.dp.toPx()), alpha = 0.95f * b)
+        drawRoundRect(Yt.IceCore, tl, box, r, style = androidx.compose.ui.graphics.drawscope.Stroke(0.9.dp.toPx()), alpha = b)
+        val h = this.size.height * 0.36f
+        val cx = this.size.width * 0.53f
         val cy = this.size.height / 2f
         val tri = androidx.compose.ui.graphics.Path().apply {
             moveTo(cx - h * 0.45f, cy - h / 2f); lineTo(cx + h * 0.55f, cy); lineTo(cx - h * 0.45f, cy + h / 2f); close()
         }
-        drawPath(tri, Color.White)
+        drawPath(tri, Yt.Ice, alpha = 0.30f * b, style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx(), join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        drawPath(tri, Yt.IceCore, alpha = b)
     }
 }
 
@@ -246,17 +269,21 @@ private fun YtLogo(size: androidx.compose.ui.unit.Dp = 30.dp) {
 private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, account: YtAccount?, onPick: (YtTab) -> Unit, modifier: Modifier = Modifier, onSearchClick: () -> Unit = {}) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(140), label = "lit")
-    val ink = androidx.compose.ui.graphics.lerp(if (selected) Yt.Text else Yt.Muted, Color.Black, lit)
+    val ink = androidx.compose.ui.graphics.lerp(if (selected) Yt.Ice else Yt.Muted, Color.Black, lit)
     Row(
         modifier
             .fillMaxWidth()
             .height(44.dp)
             .drawBehind {
                 val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
-                // Focus: a white pill. The tab you are on, with the menu closed: a faint one round the icon
-                if (lit > 0.01f) drawRoundRect(Color.White, cornerRadius = r, alpha = lit)
+                // Focus: a pill lit like the logo, white-hot with a blue halo. The tab you are on, with
+                // the menu closed: its icon in the LED's blue on a faint blue disc
+                if (lit > 0.01f) {
+                    drawRoundRect(Yt.Ice, cornerRadius = r, alpha = 0.22f * lit, style = androidx.compose.ui.graphics.drawscope.Stroke(5.dp.toPx()))
+                    drawRoundRect(Yt.IceCore, cornerRadius = r, alpha = lit)
+                }
                 val quiet = (if (selected) 1f else 0f) * (1f - lit) * (1f - labels())
-                if (quiet > 0.01f) drawRoundRect(Color.White, size = androidx.compose.ui.geometry.Size(size.height, size.height), cornerRadius = r, alpha = 0.12f * quiet)
+                if (quiet > 0.01f) drawRoundRect(Yt.Ice, size = androidx.compose.ui.geometry.Size(size.height, size.height), cornerRadius = r, alpha = 0.12f * quiet)
             }
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null) { onPick(item.tab); if (item.tab == YtTab.Search) onSearchClick() },
@@ -422,8 +449,9 @@ private fun SearchPill(onClick: () -> Unit) {
             .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onClick)
             .drawBehind {
                 val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
-                drawRoundRect(androidx.compose.ui.graphics.lerp(Color(0x26FFFFFF), Color.White, lit), cornerRadius = r)
-                drawRoundRect(Color.White.copy(alpha = 0.22f * (1f - lit)), cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                if (lit > 0.01f) drawRoundRect(Yt.Ice, cornerRadius = r, alpha = 0.24f * lit, style = androidx.compose.ui.graphics.drawscope.Stroke(6.dp.toPx()))
+                drawRoundRect(androidx.compose.ui.graphics.lerp(Color(0x1FFFFFFF), Yt.IceCore, lit), cornerRadius = r)
+                drawRoundRect(Yt.Ice.copy(alpha = 0.30f * (1f - lit)), cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
             }
             .padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically

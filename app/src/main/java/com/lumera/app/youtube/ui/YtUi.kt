@@ -82,9 +82,9 @@ import kotlinx.coroutines.flow.filter
 val LocalFocusSink = androidx.compose.runtime.staticCompositionLocalOf<(FocusRequester) -> Unit> { {} }
 
 /**
- * The YouTube mode's look: clean and quiet, the way a streaming app on an Apple TV or YouTube's
- * own TV app looks. Near-black, white type, grey for what matters less, YouTube's red only where
- * YouTube uses it (progress, live). No glow, no italics, no neon: the pictures carry the colour.
+ * The YouTube mode's look: clean and quiet like YouTube's own TV app, with one touch of Neon Tokyo:
+ * a light-blue LED. Near-black, white type, grey for what matters less; the LED lights the logo,
+ * what has focus and the progress, as a soft glow, never as colour splashed around. Red only for live.
  */
 object Yt {
     val Night = Color(0xFF0F0F0F)
@@ -101,6 +101,10 @@ object Yt {
     val Magenta = Red
     val Cyan = Color(0xFFF1F1F1)
     val Sun = Color(0xFFFFC46B)
+    /** The LED: a light ice blue, its white-hot core and the deeper blue its light falls off to. */
+    val Ice = Color(0xFF8FDCFF)
+    val IceCore = Color(0xFFE9F9FF)
+    val IceDeep = Color(0xFF2FA8F2)
     val Sponsor = Color(0xFF00D26A)
 
     val Body = FontFamily(
@@ -148,8 +152,8 @@ object YtType {
 }
 
 /**
- * Focus on a card: a crisp white rim, as on Apple TV and YouTube's TV app, and nothing that glows.
- * [lit] is read while drawing, so focus never recomposes the card.
+ * Focus on a card: a crisp rim lit like an LED strip, a white-hot core with a soft ice-blue halo.
+ * Three strokes, drawn only while lit; [lit] is read while drawing, so focus never recomposes the card.
  */
 fun Modifier.ytFocusRing(@Suppress("UNUSED_PARAMETER") color: Color, corner: Dp, lit: () -> Float): Modifier =
     drawWithCache {
@@ -157,14 +161,17 @@ fun Modifier.ytFocusRing(@Suppress("UNUSED_PARAMETER") color: Color, corner: Dp,
         val width = 2.5.dp.toPx()
         val radius = androidx.compose.ui.geometry.CornerRadius(corner.toPx() + gap)
         val stroke = Stroke(width)
+        val halo = Stroke(width * 2.6f)
+        val haloWide = Stroke(width * 5.2f)
         onDrawWithContent {
             drawContent()
             val a = lit().coerceIn(0f, 1f)
             if (a > 0.01f) {
-                drawRoundRect(
-                    Color.White, Offset(-gap, -gap), Size(size.width + gap * 2, size.height + gap * 2),
-                    radius, style = stroke, alpha = a
-                )
+                val at = Offset(-gap, -gap)
+                val box = Size(size.width + gap * 2, size.height + gap * 2)
+                drawRoundRect(Yt.Ice, at, box, radius, style = haloWide, alpha = 0.10f * a)
+                drawRoundRect(Yt.Ice, at, box, radius, style = halo, alpha = 0.30f * a)
+                drawRoundRect(Yt.IceCore, at, box, radius, style = stroke, alpha = a)
             }
         }
     }
@@ -178,13 +185,27 @@ fun formatDuration(ms: Long): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
 
-/** Behind every YouTube screen: YouTube's own near-black, with the faintest lift at the top. */
+/**
+ * Behind every YouTube screen: YouTube's own near-black, and the LED's light falling on it, a faint
+ * blue spill from the logo's corner and a fainter one far off at the bottom right. Drawn once.
+ */
 @Composable
 fun YtBackground(modifier: Modifier = Modifier) {
     Box(
         modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF161616), Yt.Night, Yt.Deep)))
+            .background(Brush.verticalGradient(listOf(Color(0xFF151618), Yt.Night, Yt.Deep)))
+            .drawWithCache {
+                val spill = Brush.radialGradient(
+                    listOf(Yt.IceDeep.copy(alpha = 0.10f), Yt.IceDeep.copy(alpha = 0.03f), Color.Transparent),
+                    center = Offset(size.width * 0.02f, size.height * 0.04f), radius = size.width * 0.42f
+                )
+                val far = Brush.radialGradient(
+                    listOf(Yt.Ice.copy(alpha = 0.035f), Color.Transparent),
+                    center = Offset(size.width * 0.98f, size.height * 1.02f), radius = size.width * 0.5f
+                )
+                onDrawBehind { drawRect(spill); drawRect(far) }
+            }
     )
 }
 
@@ -419,7 +440,8 @@ fun NeonSpinner(modifier: Modifier = Modifier, size: Dp = 40.dp, color: Color = 
         val w = 3.dp.toPx()
         val arcSize = Size(this.size.width - w * 2, this.size.height - w * 2)
         drawArc(Color.White.copy(alpha = 0.14f), 0f, 360f, false, Offset(w, w), arcSize, style = Stroke(w))
-        drawArc(Color.White, angle, 90f, false, Offset(w, w), arcSize, style = Stroke(w, cap = StrokeCap.Round))
+        drawArc(Yt.Ice, angle, 90f, false, Offset(w, w), arcSize, style = Stroke(w * 2.8f, cap = StrokeCap.Round), alpha = 0.22f)
+        drawArc(Yt.IceCore, angle, 90f, false, Offset(w, w), arcSize, style = Stroke(w, cap = StrokeCap.Round))
     }
 }
 
