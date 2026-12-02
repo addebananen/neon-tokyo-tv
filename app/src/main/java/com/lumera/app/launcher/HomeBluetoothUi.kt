@@ -93,7 +93,7 @@ private val Ink = GlassInk
 private val Soft = Color.White.copy(alpha = 0.64f)
 /** Inside each pane: just enough shade for white text over a bright picture, the glass stays clear. */
 private val Clear = Color(0x2E05060A)
-private val Deep = Color(0x8007080D)
+private val Deep = Color(0xC807080D)
 /** The colour of a device that is on, as the Control Center marks what is on. */
 private val On = Color(0xFF5CE1FF)
 private val Pill = RoundedCornerShape(50)
