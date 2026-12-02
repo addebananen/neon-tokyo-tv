@@ -88,6 +88,7 @@ private val Clear = Color(0x2E05060A)
 private const val PANEL_W = 236
 private const val LIST_W = 288
 private val Sheet = RoundedCornerShape(28.dp)
+private val Smoke = Color(0x9410131B)
 private const val GAP = 8
 private const val UNIT_H = 44
 private val UNIT_W = (PANEL_W - 3 * GAP) / 4f
@@ -154,7 +155,12 @@ internal fun ControlPanel(model: CcModel, shown: Boolean) {
             AnimatedContent(
                 targetState = model.page,
                 // The sheet of glass under it all follows each page's size on the same spring
-                modifier = Modifier.btPanel(Sheet, sheet = true).padding(horizontal = 14.dp, vertical = 12.dp),
+                // Over another app nothing can be blurred, so the frost lies on a smoked layer that
+                // keeps the film's own writing from showing through the rows
+                modifier = Modifier
+                    .drawBehind { drawOutline(Sheet.createOutline(size, layoutDirection, this), Smoke) }
+                    .btPanel(Sheet, sheet = true)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 transitionSpec = {
                     val deeper = targetState != CcPage.Main
                     // A quiet cross-fade, the new page settling in from a touch smaller or larger
