@@ -136,7 +136,8 @@ jobs:
   tv-test:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    # The full (release) walk passed 68 min on 2026-12-03 with the swangle emulator: room to grow
+    timeout-minutes: 95
     steps:
       - uses: actions/checkout@v4
 
