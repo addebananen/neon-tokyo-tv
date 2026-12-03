@@ -328,7 +328,7 @@ class TvTuneActivity : ComponentActivity() {
         ) {
             Column {
                 BasicText(
-                    "Once: Shizuku runs these steps on the TV, as a computer would over ADB",
+                    "One-time setup: Shizuku runs these steps on the TV, the way a computer would over ADB.",
                     style = TextStyle(fontFamily = Body, fontSize = 13.sp, color = NeonPalette.Magenta)
                 )
                 Spacer(Modifier.height(8.dp))
@@ -438,11 +438,21 @@ class TvTuneActivity : ComponentActivity() {
                 NeonGlyph(if (done) Glyph.Check else glyph, if (done) GlassInk else Color.White, Modifier.size(21.dp), plain = true)
             }
             Spacer(Modifier.width(12.dp))
+            // Two or more buttons sit under the text, so a long explanation keeps the full width.
+            val below = actions.size > 1
             Column(Modifier.weight(1f)) {
                 BasicText(title, style = TextStyle(fontFamily = Body, fontSize = 16.sp, color = Color.White))
                 BasicText(detail, style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f), lineHeight = 16.sp))
+                if (below && (!done || showWhenDone)) {
+                    Row(Modifier.padding(top = 8.dp)) {
+                        actions.forEachIndexed { i, (label, onClick) ->
+                            if (i > 0) Spacer(Modifier.width(10.dp))
+                            Pill(label, small = true, onClick = onClick)
+                        }
+                    }
+                }
             }
-            if (!done || showWhenDone) {
+            if (!below && (!done || showWhenDone)) {
                 actions.forEach { (label, onClick) ->
                     Spacer(Modifier.width(10.dp))
                     Pill(label, small = true, onClick = onClick)
