@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -199,7 +200,7 @@ class TvTuneActivity : ComponentActivity() {
     }
 
     private fun allowMusic() {
-        if (NowPlayingListener.openSettings(this)) return
+        if (com.lumera.app.launcher.NowPlaying.openSettings(this)) return
         pageOrShell(null, { TvTune.allowListener(this@TvTuneActivity, android.content.ComponentName(this, NowPlayingListener::class.java)) }, "the music widget")
     }
 
@@ -512,7 +513,7 @@ class TvTuneActivity : ComponentActivity() {
             return Access(
                 installs = Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls(),
                 overlays = OverlayPrefs.serviceOn(context) || NeonOverlayService.running,
-                music = NowPlayingListener.allowed(context),
+                music = com.lumera.app.launcher.NowPlaying.allowed(context),
                 dnd = runCatching { nm?.isNotificationPolicyAccessGranted == true }.getOrDefault(false),
                 bluetooth = Build.VERSION.SDK_INT < 31 || has(Manifest.permission.BLUETOOTH_CONNECT),
                 wifiNames = has(Manifest.permission.ACCESS_FINE_LOCATION),
