@@ -135,8 +135,40 @@ sleep 4
 adb exec-out screencap -p > "$OUT/bluetooth-corner-14.png"
 adb exec-out screencap > "$OUT/bluetooth-corner-14.raw"
 python3 .github/scripts/shot-crop.py "$OUT/bluetooth-corner-14.raw" corner 1140 240 1860 1050 || true
-adb shell input keyevent BACK
+# All Bluetooth devices, under the corner's rows: the sheet in a window of its own, its glass over
+# a still of the home screen
+adb shell input keyevent DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN
 sleep 1
+adb shell input keyevent DPAD_CENTER
+sleep 3
+adb exec-out screencap -p > "$OUT/bluetooth-panel-14.png"
+adb exec-out screencap > "$OUT/bluetooth-panel-14.raw"
+python3 .github/scripts/shot-crop.py "$OUT/bluetooth-panel-14.raw" panel 460 60 1460 1020 || true
+adb shell input keyevent BACK
+sleep 2
+# The Control Center over the home screen: its glass over a still of the screen as it opened
+overlay_was=$(adb shell settings get secure enabled_accessibility_services 2>/dev/null | tr -d '\r')
+adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
+adb shell settings put secure accessibility_enabled 1
+sleep 4
+adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show control > /dev/null 2>&1
+sleep 3
+adb exec-out screencap -p > "$OUT/control-center-14.png"
+adb exec-out screencap > "$OUT/control-center-14.raw"
+python3 .github/scripts/shot-crop.py "$OUT/control-center-14.raw" control 1180 20 1900 900 || true
+adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show control:audio --es devices "'AirPods Pro,Erika AirPods,JBL Flip 6'" > /dev/null 2>&1
+sleep 2
+adb exec-out screencap -p > "$OUT/control-sound-14.png"
+adb exec-out screencap > "$OUT/control-sound-14.raw"
+python3 .github/scripts/shot-crop.py "$OUT/control-sound-14.raw" control-sound 1180 20 1900 900 || true
+adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show off > /dev/null 2>&1
+sleep 1
+adb logcat -d -s ScreenStill ControlCenter LiquidLens | tail -8 || true
+if [ -z "$overlay_was" ] || [ "$overlay_was" = null ]; then
+  adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
+else
+  adb shell settings put secure enabled_accessibility_services "$overlay_was"
+fi
 adb shell settings put global animator_duration_scale 0
 
 adb logcat -d > "$OUT/logcat.txt"
