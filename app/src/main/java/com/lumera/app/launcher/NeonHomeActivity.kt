@@ -155,6 +155,8 @@ class NeonHomeActivity : ComponentActivity() {
         // on a real Home launch (e.g. just after the TV booted), bring the Siri Remote bridge back
         // if self-start is on and Shizuku is up; a no-op otherwise
         if (!preview) com.lumera.app.siri.SiriBootReceiver.tryStart(this, "home")
+        // The overlays (gear, number keys, the hand that presses Connect) back on if the TV dropped them
+        if (!preview && com.lumera.app.overlay.OverlayPrefs.keepOn(this)) android.util.Log.i("NeonHome", "overlay service switched back on")
         // Just updated: the TV compiles the new version now rather than overnight, where it can
         if (!preview) com.lumera.app.siri.SpeedCompile.maybeRun(this)
         if (preview) previewStyle = intent.getStringExtra(EXTRA_STYLE)?.let(HomeStyle::of)

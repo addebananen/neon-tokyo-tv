@@ -15,6 +15,7 @@ class SiriBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_LOCKED_BOOT_COMPLETED) return
         tryStart(context.applicationContext, "boot")
+        com.lumera.app.overlay.OverlayPrefs.keepOn(context.applicationContext)
     }
 
     companion object {

@@ -1425,9 +1425,14 @@ corner_xml="$OUT/$(printf "%02d" "$step")-bluetooth-corner.xml"
 grep -q 'text="JBL"' "$corner_xml" 2>/dev/null || fail "the Bluetooth corner did not list the devices"
 label=$(focused_text < "$corner_xml" 2>/dev/null)
 case "$label" in *AirPods*) ;; *) fail "the Bluetooth corner does not have the focus on its first device ($label has it)" ;; esac
-# All devices, under the rows, opens the Bluetooth panel; in the preview it lists the same made-up
-# devices, the first connected and the second on nearby
-key DPAD_DOWN DPAD_DOWN
+# It is the sound corner: under the Bluetooth devices, the TV's own speakers and the sound system
+# on HDMI (the preview's made-up soundbar), with the tick on the one playing
+grep -q 'text="Sound"' "$corner_xml" 2>/dev/null || fail "the corner is not titled Sound"
+grep -q 'text="TV Speakers"' "$corner_xml" 2>/dev/null || fail "the sound corner has no row for the TV's speakers"
+grep -q 'text="Soundbar"' "$corner_xml" 2>/dev/null || fail "the sound corner has no row for the HDMI sound system"
+# All Bluetooth devices, under the rows, opens the Bluetooth panel; in the preview it lists the
+# same made-up devices, the first connected and the second on nearby
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN
 sleep 1
 key DPAD_CENTER
 sleep 2
@@ -1436,7 +1441,7 @@ panel_xml="$OUT/$(printf "%02d" "$step")-bluetooth-panel.xml"
 grep -q "Make mine" "$panel_xml" 2>/dev/null || fail "All devices in the Bluetooth corner did not open the panel with the devices"
 key BACK
 sleep 2
-if screen_has "All devices"; then fail "the Bluetooth corner came back after its panel closed"; fi
+if screen_has "All Bluetooth devices"; then fail "the sound corner came back after its panel closed"; fi
 # The app switcher with a few made-up apps: cards glide left and right, and Down goes on to the
 # Bluetooth corner
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es switcher "com.netflix.ninja,com.google.android.youtube.tv,com.spotify.tv.android,com.neontokyo.tv" >/dev/null 2>&1
@@ -1457,8 +1462,8 @@ grep -q 'text="Ninja"' "$closed_xml" 2>/dev/null || fail "closing one card in th
 key DPAD_DOWN
 sleep 2
 shot app-switcher-bluetooth
-grep -q "All devices" "$OUT/$(printf "%02d" "$step")-app-switcher-bluetooth.xml" 2>/dev/null ||
-  fail "Down in the app switcher did not open the Bluetooth corner"
+grep -q "All Bluetooth devices" "$OUT/$(printf "%02d" "$step")-app-switcher-bluetooth.xml" 2>/dev/null ||
+  fail "Down in the app switcher did not open the sound corner"
 key BACK
 sleep 2
 adb shell settings put global animator_duration_scale 0

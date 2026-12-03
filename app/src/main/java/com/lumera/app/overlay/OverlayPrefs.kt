@@ -17,6 +17,7 @@ object OverlayPrefs {
     private const val HUD_ON_CONSOLE = "hud_on_console"
     private const val CONTROL_CENTER = "control_center"
     private const val NUMBER_KEYS = "number_keys"
+    private const val SERVICE_WANTED = "service_wanted"
 
     /** How long the gaming HUD stays; 0 keeps it until it is put away. */
     val HUD_CHOICES = listOf(4, 6, 10, 0)
@@ -51,8 +52,21 @@ object OverlayPrefs {
     fun canSwitch(context: Context): Boolean =
         context.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
 
+    /**
+     * Once the owner granted WRITE_SECURE_SETTINGS, the service is kept on: the TV can drop it (an
+     * update, a crash, a reset of Accessibility) and it comes straight back the next time Neon Home
+     * or the TV starts, unless it was turned off in Neon Tokyo's own settings. Cheap enough for the
+     * main thread: two settings reads, one write at most.
+     */
+    fun keepOn(context: Context): Boolean {
+        if (!canSwitch(context) || serviceOn(context)) return false
+        if (!prefs(context).getBoolean(SERVICE_WANTED, true)) return false
+        return switchService(context, true)
+    }
+
     /** Turns the service on or off, keeping every other accessibility service as it is. */
     fun switchService(context: Context, on: Boolean): Boolean = runCatching {
+        prefs(context).edit().putBoolean(SERVICE_WANTED, on).apply()
         val resolver = context.contentResolver
         val me = ComponentName(context, NeonOverlayService::class.java).flattenToString()
         val list = Settings.Secure.getString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()

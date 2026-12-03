@@ -323,9 +323,10 @@ class HomeBluetooth(private val context: Context) {
 
     /**
      * Connects [address] the best way this TV allows, or with [disconnect] lets it go so the
-     * sound comes back to the TV. [back] returns to the app beneath once the helper is done.
+     * sound comes back to the TV. [back] returns to the app beneath once the helper is done;
+     * [then] runs in its place, for a next job.
      */
-    fun connect(address: String, disconnect: Boolean = false, back: Boolean = false): BtConnect {
+    fun connect(address: String, disconnect: Boolean = false, back: Boolean = false, then: (() -> Unit)? = null): BtConnect {
         val adapter = adapter ?: return BtConnect.Failed
         if (!permittedNow()) return BtConnect.Failed
         val device = runCatching { adapter.getRemoteDevice(address) }.getOrNull() ?: return BtConnect.Failed
@@ -333,7 +334,7 @@ class HomeBluetooth(private val context: Context) {
         hushUntil = SystemClock.elapsedRealtime() + HUSH_MS
         if (!disconnect && connectDirect(device)) return BtConnect.Direct
         val task = if (disconnect) BluetoothHelper.Task.Disconnect else BluetoothHelper.Task.Connect
-        val helper = BluetoothHelper.request(context, nameOf(device), task, back)
+        val helper = BluetoothHelper.request(context, nameOf(device), task, back, then)
         if (!HomeApps.start(context, BluetoothHelper.settingsIntent(context))) {
             BluetoothHelper.cancel()
             return BtConnect.Failed
