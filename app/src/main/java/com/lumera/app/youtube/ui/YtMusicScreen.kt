@@ -218,7 +218,7 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
                     pos.longValue = t
                 })
                 Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.Top) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
                     DeckButton(Icons.Rounded.Shuffle, "Blanda", compact = true) { YtPlayback.shuffle() }
                     DeckButton(Icons.Rounded.SkipPrevious, "Föregående", compact = true) { YtPlayback.previous(context) }
                     DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pausa" else "Spela", big = true, requester = playRequester, compact = true) {
@@ -227,7 +227,7 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
                     DeckButton(Icons.Rounded.SkipNext, "Nästa", compact = true) { YtPlayback.next(context) }
                     DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) "Gillad" else "Gilla", lit = now.liked, compact = true) { YtPlayback.toggleLike() }
                     DeckButton(Icons.Rounded.Search, "Sök & köa", compact = true, onClick = onSearch)
-                    DeckButton(Icons.Rounded.Tv, "Visa video", compact = true) { YtPlayback.setVideoShown(true); onShowVideo() }
+                    DeckButton(Icons.Rounded.Tv, "Visa video", compact = true) { onShowVideo() }
                     DeckButton(Icons.Rounded.Celebration, if (party != null) "Party på" else "Party", lit = party != null, compact = true) {
                         if (party == null) YtParty.start(context) else YtParty.stop()
                     }
@@ -238,7 +238,7 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
             // Right: party code and queue
             // A dark pane, so the cover behind never runs through the song names
             Column(
-                Modifier.width(370.dp).fillMaxHeight()
+                Modifier.width(356.dp).fillMaxHeight()
                     .clip(RoundedCornerShape(24.dp))
                     .background(Color.Black.copy(alpha = 0.42f))
                     .border(1.dp, Yt.Glow.copy(alpha = 0.14f), RoundedCornerShape(24.dp))

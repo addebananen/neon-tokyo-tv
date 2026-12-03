@@ -214,7 +214,19 @@ key KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN; sleep 1
 shot videospelare-kvalitet-fokus
 key KEYCODE_DPAD_CENTER; sleep 2
 shot videospelare-kvalitet-1080p
-key KEYCODE_BACK; sleep 1; key KEYCODE_BACK; sleep 2
+key KEYCODE_BACK; sleep 1.5
+# Listen and back again: the video goes on as sound, it stays one press away from the rows
+# ("Spelas nu" and the mini player), and its picture comes back from the music screen
+tap_text "Lyssna"; sleep 3
+shot lyssna-musikskarm
+key KEYCODE_BACK; sleep 2
+shot lyssna-tillbaka-i-flodet
+tap_text "Spelas nu"; sleep 3
+shot lyssna-spelas-nu-igen
+tap_text "Visa video"; sleep 3
+shot lyssna-visa-video-igen
+key KEYCODE_BACK; sleep 2
+shot lyssna-video-stangd
 
 # --- Films --------------------------------------------------------------------------------
 home_tour() {

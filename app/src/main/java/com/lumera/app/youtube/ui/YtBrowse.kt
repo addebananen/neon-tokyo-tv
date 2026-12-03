@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Celebration
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -456,11 +457,11 @@ fun FeedScreen(
     Column(Modifier.fillMaxSize()) {
         when {
             (state.rows.isEmpty() && state.loading) || (holding && state.rows.isNotEmpty()) -> {
-                if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null)
+                if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) })
                 YtSkeletonRows(square = music)
             }
             state.rows.isEmpty() -> {
-                if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null)
+                if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) })
                 EmptyNote(state.error ?: empty)
             }
             // With the header on top, the first row's cards rest exactly where they are drawn (under
@@ -474,7 +475,7 @@ fun FeedScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 // The tab's name and the search scroll away with the rows, so going down shows more of them
-                if (hero) item(key = "header") { Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null) }
+                if (hero) item(key = "header") { Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }) }
                 itemsIndexed(state.rows, key = { i, _ -> rowKeys[i] }) { i, row ->
                     val squareRow = music && row.items.firstOrNull()?.kind != YtVideo.Kind.Channel
                     val shortsRow = !music && com.lumera.app.youtube.HomeRows.isShorts(row)
@@ -502,12 +503,18 @@ fun FeedScreen(
 private val HEADER_H = 70.dp
 
 @Composable
-private fun Header(title: String, onSearch: () -> Unit, onParty: (() -> Unit)? = null) {
+private fun Header(title: String, onSearch: () -> Unit, onParty: (() -> Unit)? = null, onNowPlaying: (() -> Unit)? = null) {
     Row(
         Modifier.fillMaxWidth().height(HEADER_H).padding(start = Yt.Gutter, top = 20.dp, end = 40.dp),
         verticalAlignment = Alignment.Top
     ) {
         Text(title, style = YtType.headline(22.sp), maxLines = 1, modifier = Modifier.weight(1f).padding(top = 6.dp))
+        // Music on (a song, or a video put to Lyssna): one press up from the rows takes you back to it
+        val now by com.lumera.app.youtube.YtPlayback.state.collectAsState()
+        if (onNowPlaying != null && now.music && now.video != null) {
+            HeaderPill(Icons.Rounded.GraphicEq, "Spelas nu", onNowPlaying)
+            Spacer(Modifier.width(12.dp))
+        }
         if (onParty != null) {
             HeaderPill(Icons.Rounded.Celebration, "Lyssna tillsammans", onParty)
             Spacer(Modifier.width(12.dp))

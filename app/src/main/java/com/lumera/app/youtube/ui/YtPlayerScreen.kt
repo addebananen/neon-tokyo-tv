@@ -340,11 +340,12 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
         ) {
             UpNextShelf(now.upNext) { v ->
                 upNext = false
-                YtPlayback.play(context, v, now.upNext.dropWhile { it != v }.drop(1).takeIf { now.music } ?: emptyList(), v.kind == YtVideo.Kind.Music && now.music)
+                if (now.songMode) YtPlayback.playInMode(context, v, now.upNext.dropWhile { it != v }.drop(1))
+                else YtPlayback.play(context, v, emptyList(), false)
             }
         }
 
-        now.problem?.let { why -> ProblemPanel(why, now.video, onRetry = { now.video?.let { YtPlayback.play(context, it, now.upNext, now.music) } }, onNext = { YtPlayback.next(context) }) }
+        now.problem?.let { why -> ProblemPanel(why, now.video, onRetry = { now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) }) }
     }
 }
 

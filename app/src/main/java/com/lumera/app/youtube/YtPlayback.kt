@@ -71,6 +71,8 @@ data class YtNowPlaying(
     /** The last skipped segment's kind and when, for the skip toast. */
     val skipped: Pair<String, Long>? = null,
     val showVideo: Boolean = true,
+    /** Started as a song (from music), not as a video: leaving its video goes back to listening. */
+    val startedAsMusic: Boolean = false,
     val history: List<YtVideo> = emptyList(),
     /** Party mode: who put which song in the queue, by video id. */
     val addedBy: Map<String, String> = emptyMap(),
@@ -87,6 +89,8 @@ data class YtNowPlaying(
     val playingQuality: YtQuality? = null
 ) {
     val ownQueue: Boolean get() = queued > 0
+    /** Music, or a song's video on screen: plays on behind other apps, and what follows is a song too. */
+    val songMode: Boolean get() = music || startedAsMusic
 }
 
 data class YtChapter(val title: String, val startMs: Long)
@@ -317,7 +321,7 @@ object YtPlayback {
         _state.value = YtNowPlaying(
             video = video, music = music, loading = true,
             title = video.title, channel = video.channel, channelId = video.channelId,
-            upNext = queue, showVideo = !music, history = history,
+            upNext = queue, showVideo = !music, startedAsMusic = music, history = history,
             addedBy = keep.filterKeys { id -> id == video.id || queue.any { it.id == id } },
             queued = queue.size,
             qualityPick = qualityPick
@@ -602,7 +606,7 @@ object YtPlayback {
             }
             player.setMediaSource(source, if (video.isLive) C.TIME_UNSET else pos)
             player.prepare()
-            player.playWhenReady = wanted && !(inBackground && !_state.value.music)
+            player.playWhenReady = wanted && !(inBackground && !_state.value.songMode)
         }
         return true
     }
@@ -703,7 +707,7 @@ object YtPlayback {
         val nextVideo = s.upNext.firstOrNull() ?: return
         val by = s.addedBy
         val left = (s.queued - 1).coerceAtLeast(0)
-        play(context, nextVideo, s.upNext.drop(1).take(left), s.music)
+        playInMode(context, nextVideo, s.upNext.drop(1).take(left))
         _state.update { it.copy(addedBy = by.filterKeys { id -> id == nextVideo.id || it.upNext.any { v -> v.id == id } }) }
     }
 
@@ -744,7 +748,7 @@ object YtPlayback {
         val s = _state.value
         val back = s.history.firstOrNull() ?: run { player.seekTo(0); return }
         val queue = listOfNotNull(s.video) + s.upNext.take(s.queued)
-        play(context, back, queue, s.music)
+        playInMode(context, back, queue)
         _state.update { it.copy(history = s.history.drop(1)) }
     }
 
@@ -760,6 +764,42 @@ object YtPlayback {
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !shown)
             .build()
+    }
+
+    /**
+     * Listening: what plays goes on as sound only, as music. A video put here behaves as a song
+     * from then on (the mini player and the menu's music button show it, it plays on behind other
+     * apps, and what follows plays as music too) until its video is shown again ([watch]).
+     */
+    fun listen() {
+        val player = exo
+        _state.update { it.copy(music = true) }
+        setVideoShown(false)
+        if (player != null && player.audioAttributes.contentType != C.AUDIO_CONTENT_TYPE_MUSIC) {
+            player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
+        }
+        Log.i("NeonYouTube", "listen ${_state.value.video?.id}")
+    }
+
+    /** Watching: the picture comes back on what plays, from the same place. */
+    fun watch() {
+        val player = exo
+        _state.update { it.copy(music = false) }
+        setVideoShown(true)
+        if (player != null && player.audioAttributes.contentType != C.AUDIO_CONTENT_TYPE_MOVIE) {
+            player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+        }
+        Log.i("NeonYouTube", "watch ${_state.value.video?.id}")
+    }
+
+    /**
+     * Plays [video] the way things play now: listening stays listening, a song's video shown
+     * stays on screen as a song (Back still returns to listening), a video stays a video.
+     */
+    fun playInMode(context: Context, video: YtVideo, queue: List<YtVideo> = emptyList()) {
+        val s = _state.value
+        play(context, video, queue, s.songMode)
+        if (s.songMode && !s.music) watch()
     }
 
     /** Pauses or carries on what plays, from anywhere (the menu's music button, the mini player, the remote). */

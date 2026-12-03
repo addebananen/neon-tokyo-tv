@@ -69,8 +69,14 @@ class YouTubeActivity : ComponentActivity() {
                 if (model.partySheet.value) { model.partySheet.value = false; return }
                 val top = model.stack.value.lastOrNull()
                 if (top == YtScreen.Player) {
+                    val s = YtPlayback.state.value
+                    // A song's video, opened from the music screen: back to listening, not a stop
+                    if (s.startedAsMusic && s.video != null && s.problem == null) {
+                        listen()
+                        return
+                    }
                     // Leaving a video stops it; leaving the music screen keeps the music going
-                    if (!YtPlayback.state.value.music) YtPlayback.leaveVideo()
+                    if (!s.music) YtPlayback.leaveVideo()
                     model.refreshResume()
                 }
                 if (model.pop()) {
@@ -140,13 +146,13 @@ class YouTubeActivity : ComponentActivity() {
                             is YtScreen.Channel -> YtChannelScreen(model, screen, open)
                             YtScreen.Player -> YtPlayerScreen(
                                 onBack = { onBackPressedDispatcher.onBackPressed() },
-                                onListen = { YtPlayback.setVideoShown(false); model.popTo { it == YtScreen.Player }; model.push(YtScreen.NowPlaying) },
+                                onListen = { listen() },
                                 onChannel = { id, name -> model.push(YtScreen.Channel(id, name)) }
                             )
                             YtScreen.NowPlaying -> YtMusicScreen(
                                 onBack = { onBackPressedDispatcher.onBackPressed() },
                                 onSearch = { model.popTo { it == YtScreen.NowPlaying }; model.tab.value = YtTab.Search },
-                                onShowVideo = { model.popTo { it == YtScreen.NowPlaying }; model.push(YtScreen.Player) }
+                                onShowVideo = { watch() }
                             )
                             YtScreen.SignIn -> YtSignInScreen(onDone = { model.pop(); model.tab.value = YtTab.Home; model.resetAll() })
                         }
@@ -179,6 +185,20 @@ class YouTubeActivity : ComponentActivity() {
             return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    /** What plays goes on as music, on the music screen (from a video's "Lyssna", or Back from a song's video). */
+    private fun listen() {
+        YtPlayback.listen()
+        model.popTo { it == YtScreen.Player }
+        model.push(YtScreen.NowPlaying)
+    }
+
+    /** The picture of what plays, from the music screen: Back from it returns to listening for a song. */
+    private fun watch() {
+        YtPlayback.watch()
+        model.popTo { it == YtScreen.NowPlaying }
+        model.push(YtScreen.Player)
     }
 
     private fun derivedQueued() = YtPlayback.state.map { it.queued }.distinctUntilChanged()
@@ -220,9 +240,11 @@ class YouTubeActivity : ComponentActivity() {
                 val asMusic = music || video.kind == YtVideo.Kind.Music
                 // Music already playing: a song never cuts it off, it asks where in the queue it goes
                 val s = YtPlayback.state.value
-                // The song already playing: back to it, not from the start again
-                if (s.music && s.video?.id == video.id && asMusic) {
-                    if (model.stack.value.lastOrNull() != YtScreen.NowPlaying) model.push(YtScreen.NowPlaying)
+                // What already plays, picked again: back to it where it is, not from the start.
+                // A song opens the music screen; a video card (a video put to Lyssna) brings its picture back.
+                if (s.music && s.video?.id == video.id && s.problem == null) {
+                    if (asMusic) { if (model.stack.value.lastOrNull() != YtScreen.NowPlaying) model.push(YtScreen.NowPlaying) }
+                    else watch()
                     return
                 }
                 // (any song or video you could listen to: most search hits are plain videos)
@@ -277,7 +299,7 @@ class YouTubeActivity : ComponentActivity() {
         // (The media session is bound by YtPlayback once something plays, which keeps music alive
         // behind other apps. Binding it here as well started the service, and made a player and a
         // session, on the main thread on every opening, before the first picture.)
-        if (YtPlayback.state.value.music && model.stack.value.lastOrNull() == YtScreen.Player) YtPlayback.setVideoShown(true)
+        if (YtPlayback.state.value.songMode && model.stack.value.lastOrNull() == YtScreen.Player) YtPlayback.setVideoShown(true)
         YtPlayback.resumeFromBackground()
     }
 
@@ -287,7 +309,7 @@ class YouTubeActivity : ComponentActivity() {
         val player = YtPlayback.playerOrNull
         if (player != null) {
             // playWhenReady, not isPlaying: music between two songs or buffering is still playing
-            if (player.playWhenReady && s.music && YtSettings.get(this).musicInBackground) YtPlayback.setVideoShown(false)
+            if (player.playWhenReady && s.songMode && YtSettings.get(this).musicInBackground) YtPlayback.setVideoShown(false)
             else YtPlayback.suspendForBackground()
         }
     }
