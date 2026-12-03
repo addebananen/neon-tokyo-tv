@@ -1,6 +1,5 @@
 package com.lumera.app.launcher
 
-import androidx.compose.ui.graphics.layer.toImageBitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import android.Manifest
 import android.os.Build
