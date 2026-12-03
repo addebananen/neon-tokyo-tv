@@ -44,6 +44,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.ClosedCaptionOff
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
@@ -125,6 +127,7 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
     var controls by remember { mutableStateOf(true) }
     var upNext by remember { mutableStateOf(false) }
     var captionsOpen by remember { mutableStateOf(false) }
+    var qualityOpen by remember { mutableStateOf(false) }
     // Every key press: read only by the auto-hide below, never by the screen, so pressing keys
     // does not recompose the whole player
     val poke = remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -170,8 +173,8 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
         onDispose { player.removeListener(l) }
     }
     // Controls fade away after a few quiet seconds while playing
-    LaunchedEffect(controls, playing, upNext, captionsOpen) {
-        if (controls && playing && !upNext && !captionsOpen) {
+    LaunchedEffect(controls, playing, upNext, captionsOpen, qualityOpen) {
+        if (controls && playing && !upNext && !captionsOpen && !qualityOpen) {
             androidx.compose.runtime.snapshotFlow { poke.longValue }.collectLatest {
                 delay(4500); controls = false; runCatching { root.requestFocus() }
             }
@@ -215,10 +218,11 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
                     Key.Back, Key.Escape -> when {
                         upNext -> { upNext = false; controls = true; true }
                         captionsOpen -> { captionsOpen = false; controls = true; true }
+                        qualityOpen -> { qualityOpen = false; controls = true; true }
                         controls && clock.playing -> { controls = false; runCatching { root.requestFocus() }; true }
                         else -> false
                     }
-                    else -> if (!controls && !upNext && !captionsOpen) {
+                    else -> if (!controls && !upNext && !captionsOpen && !qualityOpen) {
                         when (e.key) {
                             Key.DirectionLeft -> { seekBy(-(if (repeat > 8) 30_000L else 10_000L)); true }
                             Key.DirectionRight -> { seekBy(if (repeat > 8) 30_000L else 10_000L); true }
@@ -297,7 +301,8 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
                 onListen = onListen,
                 onChannel = { now.channelId?.let { id -> onChannel(id, now.channel) } },
                 onUpNext = { upNext = true; controls = false },
-                onCaptions = { captionsOpen = true; controls = false }
+                onCaptions = { captionsOpen = true; controls = false },
+                onQuality = { qualityOpen = true; controls = false }
             )
         }
 
@@ -310,6 +315,19 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
             CaptionSheet(now.captions, now.caption) { i ->
                 YtPlayback.selectCaption(context, i)
                 captionsOpen = false
+                controls = true
+            }
+        }
+
+        AnimatedVisibility(
+            qualityOpen && now.qualities.isNotEmpty(),
+            enter = fadeIn(tween(160)) + slideInHorizontally(tween(300)) { it / 6 },
+            exit = fadeOut(tween(180)) + slideOutHorizontally(tween(240)) { it / 8 },
+            modifier = Modifier.align(Alignment.BottomEnd)
+        ) {
+            QualitySheet(now) { h ->
+                YtPlayback.pickQuality(h)
+                qualityOpen = false
                 controls = true
             }
         }
@@ -342,7 +360,8 @@ private fun ControlDeck(
     onListen: () -> Unit,
     onChannel: () -> Unit,
     onUpNext: () -> Unit,
-    onCaptions: () -> Unit
+    onCaptions: () -> Unit,
+    onQuality: () -> Unit
 ) {
     val context = LocalContext.current
     Box(Modifier.fillMaxSize()) {
@@ -390,6 +409,10 @@ private fun ControlDeck(
                         if (now.caption >= 0) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
                         if (now.caption >= 0) "Undertexter på" else "Undertexter", lit = now.caption >= 0, onClick = onCaptions
                     )
+                }
+                // the gear, as on YouTube, with what plays now on a small badge; its name shows on focus
+                if (now.qualities.isNotEmpty()) {
+                    DeckButton(Icons.Rounded.Settings, qualityChip(now), lit = now.qualityPick > 0, badge = now.playingQuality?.let { if (it.height >= 2160) it.label.removeSuffix("60") else "${it.height}" }, onClick = onQuality)
                 }
                 Spacer(Modifier.weight(1f))
                 if (now.upNext.isNotEmpty()) TextChip("Härnäst ▾") { onUpNext() }
@@ -477,12 +500,14 @@ fun DeckButton(
     lit: Boolean = false,
     requester: FocusRequester? = null,
     compact: Boolean = false,
+    badge: String? = null,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "btn")
     val size = if (compact) (if (big) 58.dp else 46.dp) else if (big) 64.dp else 52.dp
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+      Box {
         Box(
             Modifier
                 .size(size)
@@ -503,6 +528,21 @@ fun DeckButton(
         ) {
             Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) Yt.Glow else Color.White, Color.Black, f), modifier = Modifier.size(if (big) (if (compact) 30.dp else 34.dp) else if (compact) 23.dp else 26.dp))
         }
+        if (badge != null) {
+            // the badge rides on the button's top right edge, outside its clip
+            Text(
+                badge,
+                style = Yt.body(9.sp, Color.White, FontWeight.Bold),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 6.dp, y = (-3).dp)
+                    .graphicsLayer { val s = 1f + 0.12f * f; scaleX = s; scaleY = s }
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(Yt.Red)
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
+            )
+        }
+      }
         Text(label, style = Yt.body(11.sp, Yt.Text), modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = f })
     }
 }
@@ -560,42 +600,73 @@ private var captionTypeface: android.graphics.Typeface? = null
 private fun captionFace(ctx: android.content.Context): android.graphics.Typeface? = captionTypeface
     ?: runCatching { androidx.core.content.res.ResourcesCompat.getFont(ctx, com.lumera.app.R.font.outfit_medium) }.getOrNull()?.also { captionTypeface = it }
 
+/** What the quality chip says: Auto and what plays now, or the quality picked by hand. */
+private fun qualityChip(now: com.lumera.app.youtube.YtNowPlaying): String {
+    val playing = now.playingQuality?.label
+    return if (now.qualityPick > 0) now.qualities.firstOrNull { it.height <= now.qualityPick }?.label ?: "${now.qualityPick}p"
+    else "Auto" + (playing?.let { " · $it" } ?: "")
+}
+
+/** One choice in a side panel: [key] is handed back when picked, [note] sits muted at the right. */
+private data class PickItem(val key: Int, val label: String, val note: String? = null)
+
 /**
- * The subtitles: a glass panel at the right, "Av" first and then the video's tracks, YouTube's
- * automatic ones marked. The one showing has a red dot; focus starts on it.
+ * The subtitles: "Av" first and then the video's tracks, YouTube's automatic ones marked.
  */
 @Composable
 private fun CaptionSheet(captions: List<YtCaption>, current: Int, onPick: (Int) -> Unit) {
+    // made tracks before automatic ones, each group by name; the keys stay the player's indexes
+    val items = remember(captions) {
+        listOf(PickItem(-1, "Av")) + captions.indices.sortedWith(compareBy({ captions[it].auto }, { captions[it].label })).map { PickItem(it, captions[it].label) }
+    }
+    PickSheet("UNDERTEXTER", items, if (current in captions.indices) current else -1, onPick)
+}
+
+/**
+ * The picture quality: Auto (the best the line carries, what it plays now beside it) and then
+ * every quality the video has on this TV, best first, with YouTube's names.
+ */
+@Composable
+private fun QualitySheet(now: com.lumera.app.youtube.YtNowPlaying, onPick: (Int) -> Unit) {
+    val items = listOf(PickItem(0, "Auto", "Bästa nätet klarar" + (now.playingQuality?.let { " · nu ${it.label}" } ?: ""))) +
+        now.qualities.map { PickItem(it.height, it.label, it.note) }
+    val current = if (now.qualityPick > 0) now.qualities.firstOrNull { it.height <= now.qualityPick }?.height ?: 0 else 0
+    PickSheet("VIDEOKVALITET", items, current, onPick)
+}
+
+/**
+ * A glass panel at the bottom right with one choice per row. The one in use has a red dot and
+ * focus starts on it.
+ */
+@Composable
+private fun PickSheet(title: String, items: List<PickItem>, current: Int, onPick: (Int) -> Unit) {
     val start = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { delay(60); start.requestFocus() } }
-    // made tracks before automatic ones, each group by name; the indexes stay the player's
-    val order = remember(captions) { captions.indices.sortedWith(compareBy({ captions[it].auto }, { captions[it].label })) }
     Column(
         Modifier
             .padding(end = 36.dp, bottom = 36.dp)
-            .width(380.dp)
+            .width(400.dp)
             .heightIn(max = 470.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(Color(0xF0141416))
             .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
             .padding(vertical = 14.dp)
     ) {
-        Text("UNDERTEXTER", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(start = 22.dp, bottom = 8.dp))
-        // opens scrolled to the track showing, so focus can land on it
-        val list = rememberLazyListState(initialFirstVisibleItemIndex = order.indexOf(current) + 1)
+        Text(title, style = YtType.eyebrow(12.sp), modifier = Modifier.padding(start = 22.dp, bottom = 8.dp))
+        // opens scrolled to the choice in use, so focus can land on it
+        val list = rememberLazyListState(initialFirstVisibleItemIndex = items.indexOfFirst { it.key == current }.coerceAtLeast(0))
         LazyColumn(state = list, contentPadding = PaddingValues(horizontal = 10.dp)) {
-            item(key = "off") { CaptionRow("Av", current < 0, Modifier.then(if (current < 0) Modifier.focusRequester(start) else Modifier)) { onPick(-1) } }
-            items(order, key = { "cc$it" }) { i ->
-                CaptionRow(captions[i].label, current == i, if (current == i) Modifier.focusRequester(start) else Modifier) { onPick(i) }
+            items(items, key = { "pick${it.key}" }) { item ->
+                PickRow(item, item.key == current, if (item.key == current) Modifier.focusRequester(start) else Modifier) { onPick(item.key) }
             }
         }
     }
 }
 
 @Composable
-private fun CaptionRow(label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun PickRow(item: PickItem, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "cc")
+    val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "pick")
     Row(
         modifier
             .fillMaxWidth()
@@ -615,9 +686,14 @@ private fun CaptionRow(label: String, on: Boolean, modifier: Modifier, onClick: 
         Box(Modifier.size(8.dp).background(if (on) Yt.Glow else Color.Transparent, CircleShape))
         Spacer(Modifier.width(12.dp))
         Text(
-            label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            item.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
             style = Yt.body(16.sp, androidx.compose.ui.graphics.lerp(Yt.Text, Color.Black, f), if (on) FontWeight.Bold else FontWeight.Medium)
         )
+        item.note?.let {
+            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(12.dp))
+            Text(it, maxLines = 1, style = Yt.body(13.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Color(0xFF555555), f)))
+        }
     }
 }
 

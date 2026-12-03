@@ -104,6 +104,10 @@ import com.lumera.app.youtube.YtParty
 import com.lumera.app.youtube.YtPlayback
 import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.animateScrollBy
+import kotlinx.coroutines.launch
 
 /**
  * The music player. An 80s city-pop night: a striped neon sun sets behind the cover while a
@@ -124,6 +128,9 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
     val pos = remember { mutableLongStateOf(0L) }
     val dur = remember { mutableLongStateOf(0L) }
     val playRequester = remember { FocusRequester() }
+    // The right pane shows the queue or the song's words; the choice stays for the next songs
+    var lyricsOn by remember { mutableStateOf(com.lumera.app.youtube.YtSettings.get(context).showLyrics) }
+    fun showLyrics(on: Boolean) { lyricsOn = on; com.lumera.app.youtube.YtSettings.get(context).showLyrics = on }
 
     DisposableEffect(player) {
         val l = object : Player.Listener {
@@ -140,12 +147,13 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
     LaunchedEffect(Unit) { runCatching { delay(80); playRequester.requestFocus() } }
     // The clock moves only while the song plays and the screen shows: read once more on a pause
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(playing, lifecycle) {
+    LaunchedEffect(playing, lifecycle, lyricsOn) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             do {
                 pos.longValue = player.currentPosition.coerceAtLeast(0)
                 dur.longValue = player.duration.takeIf { it > 0 } ?: YtPlayback.state.value.video?.durationMs ?: 0
-                delay(500)
+                // timed words follow the song closely; the bar alone needs less
+                delay(if (lyricsOn) 200 else 500)
             } while (playing)
         }
     }
@@ -236,10 +244,20 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
                     .border(1.dp, Yt.Glow.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
                     .padding(horizontal = 14.dp, vertical = 14.dp)
             ) {
-                AnimatedVisibility(party != null, enter = fadeIn(tween(240)) + scaleIn(spring(dampingRatio = 0.7f), initialScale = 0.9f), exit = fadeOut(tween(200))) {
-                    party?.let { PartyCard(it) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+                    PaneTab(if (now.queued > 0) "Din kö" else "Härnäst", !lyricsOn) { showLyrics(false) }
+                    PaneTab("Låttext", lyricsOn) { showLyrics(true) }
                 }
-                QueueList(now) { v -> YtPlayback.play(context, v, now.upNext.drop(now.upNext.indexOf(v) + 1).take((now.queued - now.upNext.indexOf(v) - 1).coerceAtLeast(0)), true) }
+                AnimatedContent(lyricsOn, transitionSpec = { fadeIn(tween(220, 60)) togetherWith fadeOut(tween(140)) }, label = "pane") { words ->
+                    if (words) {
+                        LyricsPane(now, { pos.longValue }) { t -> player.seekTo(t); pos.longValue = t }
+                    } else Column {
+                        AnimatedVisibility(party != null, enter = fadeIn(tween(240)) + scaleIn(spring(dampingRatio = 0.7f), initialScale = 0.9f), exit = fadeOut(tween(200))) {
+                            party?.let { PartyCard(it) }
+                        }
+                        QueueList(now) { v -> YtPlayback.play(context, v, now.upNext.drop(now.upNext.indexOf(v) + 1).take((now.queued - now.upNext.indexOf(v) - 1).coerceAtLeast(0)), true) }
+                    }
+                }
             }
         }
         SkipToast(now, Modifier.align(Alignment.TopEnd).padding(28.dp))
@@ -460,10 +478,149 @@ private fun PartyCard(info: YtParty.Info) {
     }
 }
 
+/** One of the right pane's two tabs: the queue or the words. Lit when chosen, white-hot in focus. */
+@Composable
+private fun PaneTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "tab")
+    Text(
+        label,
+        style = Yt.body(14.sp, androidx.compose.ui.graphics.lerp(if (selected) Yt.Text else Yt.Muted, Color.Black, f), if (selected) FontWeight.Bold else FontWeight.Medium),
+        modifier = Modifier
+            .graphicsLayer { val s = 1f + 0.05f * f; scaleX = s; scaleY = s }
+            .drawBehind {
+                val r = CornerRadius(size.height / 2f)
+                if (f > 0.01f) drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.22f * f, style = Stroke(5.dp.toPx()))
+                drawRoundRect(androidx.compose.ui.graphics.lerp(if (selected) Yt.Glow.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.07f), Yt.GlowCore, f), cornerRadius = r)
+            }
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    )
+}
+
+private sealed interface LyricsLoad {
+    data object Looking : LyricsLoad
+    data object Missing : LyricsLoad
+    data class Found(val lyrics: com.lumera.app.youtube.YtLyrics) : LyricsLoad
+}
+
+/**
+ * The song's words. Timed words follow the music: the line being sung lights up white and rests a
+ * third of the way down while the rest drift by dimmed, as on Apple Music. Up and Down scroll by
+ * hand (the words catch up again a few seconds later); OK on a timed line jumps the song there.
+ * Plain words simply scroll. Only the line's brightness moves, read while drawing.
+ */
+@Composable
+private fun LyricsPane(now: YtNowPlaying, pos: () -> Long, onSeek: (Long) -> Unit) {
+    val video = now.video
+    val load by androidx.compose.runtime.produceState<LyricsLoad>(LyricsLoad.Looking, video?.id) {
+        value = LyricsLoad.Looking
+        val v = video ?: run { value = LyricsLoad.Missing; return@produceState }
+        value = com.lumera.app.youtube.LyricsFinder.find(v, now.title, now.channel)?.let { LyricsLoad.Found(it) } ?: LyricsLoad.Missing
+    }
+    when (val l = load) {
+        LyricsLoad.Looking -> Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            NeonSpinner(size = 34.dp)
+            Text("Letar efter texten …", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 14.dp))
+        }
+        LyricsLoad.Missing -> Text(
+            "Ingen text hittades till den här låten",
+            style = Yt.body(15.sp, Yt.Muted), modifier = Modifier.padding(top = 24.dp, start = 4.dp)
+        )
+        is LyricsLoad.Found -> LyricsLines(l.lyrics, pos, onSeek)
+    }
+}
+
+@Composable
+private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long, onSeek: (Long) -> Unit) {
+    val lines = lyrics.lines
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // the line being sung (a quarter second early, so it lights as the singer starts)
+    val current by remember(lyrics) { derivedStateOf { if (!lyrics.synced) -1 else lines.indexOfLast { it.atMs <= pos() + 250 } } }
+    var handAt by remember { mutableLongStateOf(0L) }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(current, handAt) {
+        if (current < 0) return@LaunchedEffect
+        val wait = handAt + 4_000 - System.currentTimeMillis()
+        if (wait > 0) delay(wait)
+        list.animateScrollToItem(current)
+    }
+    val ring by animateFloatAsState(if (focused) 1f else 0f, tween(180), label = "ring")
+    Column(Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = list,
+            // the sung line rests below the top, with room after the last one
+            contentPadding = PaddingValues(top = if (lyrics.synced) 96.dp else 4.dp, bottom = 220.dp),
+            userScrollEnabled = false,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .drawBehind {
+                    if (ring > 0.01f) drawRoundRect(Yt.Glow, cornerRadius = CornerRadius(18.dp.toPx()), alpha = 0.35f * ring, style = Stroke(1.5.dp.toPx()))
+                }
+                .onFocusChanged { focused = it.isFocused }
+                .onPreviewKeyEvent { e ->
+                    if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (e.key) {
+                        Key.DirectionDown, Key.DirectionUp -> {
+                            val down = e.key == Key.DirectionDown
+                            // at the top, Up goes back to the tabs
+                            if (!down && list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) return@onPreviewKeyEvent false
+                            handAt = System.currentTimeMillis()
+                            scope.launch { list.animateScrollBy(if (down) 140f * 2 else -140f * 2) }
+                            true
+                        }
+                        Key.DirectionCenter, Key.Enter -> {
+                            if (!lyrics.synced) return@onPreviewKeyEvent false
+                            // the first line fully in view: what the eye is on after scrolling by hand
+                            val i = list.layoutInfo.visibleItemsInfo.firstOrNull { it.offset >= 0 }?.index ?: return@onPreviewKeyEvent false
+                            lines.getOrNull(i)?.let { onSeek(it.atMs); handAt = 0L }
+                            true
+                        }
+                        else -> false
+                    }
+                }
+                .focusable()
+                .padding(horizontal = 6.dp)
+        ) {
+            itemsIndexed(lines) { i, line ->
+                LyricLine(line.text, lyrics.synced, { if (current < 0) 1f else if (i == current) 1f else if (i < current) 0.32f else 0.55f })
+            }
+        }
+        Text("Text: ${lyrics.source}", style = Yt.body(11.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, start = 6.dp))
+    }
+}
+
+@Composable
+private fun LyricLine(text: String, synced: Boolean, light: () -> Float) {
+    val shown by animateFloatAsState(light(), tween(360), label = "line")
+    if (text.isBlank()) {
+        // a pause in the singing
+        Text("♪", style = Yt.body(18.sp, Yt.Muted), modifier = Modifier.padding(vertical = 8.dp).graphicsLayer { alpha = shown })
+        return
+    }
+    Text(
+        text,
+        style = if (synced) Yt.body(21.sp, Yt.Text, FontWeight.Bold) else Yt.body(17.sp, Yt.Text, FontWeight.Medium),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = if (synced) 7.dp else 3.dp)
+            .graphicsLayer {
+                alpha = shown
+                // the sung line leans in a little, from its left edge
+                val s = if (synced) 0.96f + 0.04f * ((shown - 0.55f) / 0.45f).coerceIn(0f, 1f) else 1f
+                scaleX = s; scaleY = s
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+            }
+    )
+}
+
 @Composable
 private fun QueueList(now: YtNowPlaying, onPick: (YtVideo) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
-        Text(if (now.queued > 0) "Din kö" else "Härnäst", style = YtType.rowTitle(18.sp).copy(color = Yt.Text))
+        Text(if (now.queued > 0) "I kön" else "Härnäst", style = Yt.body(13.sp, Yt.Muted, FontWeight.Medium))
         Spacer(Modifier.width(10.dp))
         QueueBadge(now.queued)
     }

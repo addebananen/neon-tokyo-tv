@@ -55,6 +55,7 @@ class YouTubeActivity : ComponentActivity() {
         val created = android.os.SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
         if (intent?.getBooleanExtra(EXTRA_WATCH_MAIN, false) == true) MainWatch.start()
+        if (intent?.getBooleanExtra("demo_quality", false) == true) YtPlayback.demoQualities = true
         YtPlayback.screens++
         YtEngine.init(this)
         YtPlayback.warm()

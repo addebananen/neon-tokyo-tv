@@ -183,6 +183,10 @@ sleep 5
 key KEYCODE_DPAD_CENTER
 sleep 10
 shot musikspelare-ko
+# the song's words in the right pane (fetched for real; the song itself does not play here)
+tap_text "Låttext"; sleep 10
+shot musikspelare-lattext
+tap_text "Din kö"; tap_text "Härnäst"; sleep 1
 tap_text "Party på"; sleep 2
 # out of the player: the music keeps its own pause button in the menu, and the music tab opens
 # a party from its header
@@ -192,6 +196,25 @@ tap_text "Lyssna tillsammans"; sleep 6
 shot musik-lyssna-tillsammans
 tap_text "Avsluta party"; sleep 2
 shot musik-party-avslutat
+
+# --- Video quality --------------------------------------------------------------------------
+# Pictured with a typical 4K video's qualities ("demo_quality"): the cloud never gets streams
+fresh --ez demo_quality true
+wait_log "feed rows=[1-9]" 120
+sleep 5
+key KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT
+mark
+key KEYCODE_DPAD_CENTER
+wait_log "problem " 90
+sleep 4
+shot videospelare-kvalitetsknapp
+tap_text "Auto · 4K60"; sleep 2
+shot videospelare-kvalitet
+key KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN; sleep 1
+shot videospelare-kvalitet-fokus
+key KEYCODE_DPAD_CENTER; sleep 2
+shot videospelare-kvalitet-1080p
+key KEYCODE_BACK; sleep 1; key KEYCODE_BACK; sleep 2
 
 # --- Films --------------------------------------------------------------------------------
 home_tour() {

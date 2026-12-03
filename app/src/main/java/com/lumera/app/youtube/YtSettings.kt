@@ -41,7 +41,19 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getString(KEY_CAPTIONS, "") ?: ""
         set(value) = prefs.edit().putString(KEY_CAPTIONS, value).apply()
 
+    /** The line's speed last measured while playing (bits a second), so the next video starts at the right quality. */
+    var lastBandwidth: Long
+        get() = prefs.getLong(KEY_BANDWIDTH, 0L)
+        set(value) = prefs.edit().putLong(KEY_BANDWIDTH, value).apply()
+
+    /** The music player shows the song's words instead of the queue. */
+    var showLyrics: Boolean
+        get() = prefs.getBoolean(KEY_LYRICS, false)
+        set(value) = prefs.edit().putBoolean(KEY_LYRICS, value).apply()
+
     companion object {
+        private const val KEY_LYRICS = "show_lyrics"
+        private const val KEY_BANDWIDTH = "last_bandwidth"
         private const val KEY_CAPTIONS = "captions_lang"
         private const val KEY_SKIP = "sb_skip"
         private const val KEY_SB = "sb_on"
@@ -69,7 +81,7 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
             SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC to "Prat i musikvideor"
         )
 
-        val QUALITIES = listOf(0 to "Auto (upp till 4K)", 2160 to "4K", 1440 to "1440p", 1080 to "1080p", 720 to "720p")
+        val QUALITIES = listOf(0 to "Bästa (upp till 4K)", 2160 to "4K", 1440 to "1440p", 1080 to "1080p", 720 to "720p")
 
         @Volatile private var instance: YtSettings? = null
         fun get(context: Context): YtSettings = instance ?: synchronized(this) {
