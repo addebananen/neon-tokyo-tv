@@ -220,6 +220,11 @@ class YouTubeActivity : ComponentActivity() {
                 val asMusic = music || video.kind == YtVideo.Kind.Music
                 // Music already playing: a song never cuts it off, it asks where in the queue it goes
                 val s = YtPlayback.state.value
+                // The song already playing: back to it, not from the start again
+                if (s.music && s.video?.id == video.id && asMusic) {
+                    if (model.stack.value.lastOrNull() != YtScreen.NowPlaying) model.push(YtScreen.NowPlaying)
+                    return
+                }
                 // (any song or video you could listen to: most search hits are plain videos)
                 if (s.music && s.video != null && s.video.id != video.id && !video.isLive && model.stack.value.lastOrNull() != YtScreen.NowPlaying) {
                     pendingAsMusic = asMusic

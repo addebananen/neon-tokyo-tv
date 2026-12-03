@@ -66,8 +66,9 @@ internal val bounce = spring<Float>(dampingRatio = 0.58f, stiffness = 420f)
 enum class QueueChoice { Next, Last, Now }
 
 /**
- * Picking a song while music plays never cuts the music off: a small card rises from the bottom
- * and asks where it goes. "I kön" is focused, so OK twice adds it last without thinking.
+ * Picking a song while music plays never cuts the music off by itself: a small card rises from
+ * the bottom with what to do with it. "Spela nu" is first and focused (OK twice plays it), then
+ * the two places in the queue.
  */
 @Composable
 fun AddToQueueSheet(video: YtVideo?, queued: Int, onChoice: (QueueChoice) -> Unit, onDismiss: () -> Unit) {
@@ -97,11 +98,11 @@ fun AddToQueueSheet(video: YtVideo?, queued: Int, onChoice: (QueueChoice) -> Uni
                     .padding(24.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    AsyncImage(v.thumb ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg", null, contentScale = ContentScale.Crop,
+                    AsyncImage(com.lumera.app.youtube.CoverArt.known(v) ?: v.thumb ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg", null, contentScale = ContentScale.Crop,
                         modifier = Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)))
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("MUSIKEN FORTSÄTTER", style = YtType.eyebrow(10.sp))
+                        Text("SPELA ELLER KÖA", style = YtType.eyebrow(10.sp))
                         Text(v.title, style = Yt.body(20.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(v.channel, style = Yt.body(14.sp, Yt.Muted), maxLines = 1)
                     }
@@ -110,10 +111,11 @@ fun AddToQueueSheet(video: YtVideo?, queued: Int, onChoice: (QueueChoice) -> Uni
                 // Focus stays inside the card until a choice is made or Back closes it
                 val stay = Modifier.focusProperties { up = FocusRequester.Cancel; down = FocusRequester.Cancel }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ChoiceButton(Icons.AutoMirrored.Rounded.PlaylistAdd, "I kön", if (queued > 0) "som nr ${queued + 1}" else "efter den här",
-                        Modifier.weight(1f).focusRequester(first).then(stay).focusProperties { left = FocusRequester.Cancel }) { onChoice(QueueChoice.Last) }
+                    ChoiceButton(Icons.Rounded.PlayArrow, "Spela nu", "byter låt",
+                        Modifier.weight(1f).focusRequester(first).then(stay).focusProperties { left = FocusRequester.Cancel }) { onChoice(QueueChoice.Now) }
                     ChoiceButton(Icons.AutoMirrored.Rounded.QueueMusic, "Spela härnäst", "direkt efter", Modifier.weight(1f).then(stay)) { onChoice(QueueChoice.Next) }
-                    ChoiceButton(Icons.Rounded.PlayArrow, "Spela nu", "byter låt", Modifier.weight(1f).then(stay).focusProperties { right = FocusRequester.Cancel }) { onChoice(QueueChoice.Now) }
+                    ChoiceButton(Icons.AutoMirrored.Rounded.PlaylistAdd, "Lägg i kön", if (queued > 0) "som nr ${queued + 1}" else "sist",
+                        Modifier.weight(1f).then(stay).focusProperties { right = FocusRequester.Cancel }) { onChoice(QueueChoice.Last) }
                 }
             }
         }
