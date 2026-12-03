@@ -13,6 +13,8 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -73,12 +75,18 @@ data class YtNowPlaying(
     /** Party mode: who put which song in the queue, by video id. */
     val addedBy: Map<String, String> = emptyMap(),
     /** How many songs at the front of [upNext] the listener chose (a playlist, songs added); YouTube's radio follows. */
-    val queued: Int = 0
+    val queued: Int = 0,
+    /** The video's subtitles, YouTube's automatic ones included, and which one shows (-1: none). */
+    val captions: List<YtCaption> = emptyList(),
+    val caption: Int = -1
 ) {
     val ownQueue: Boolean get() = queued > 0
 }
 
 data class YtChapter(val title: String, val startMs: Long)
+
+/** One subtitle track: [lang] is its language code, [auto] marks YouTube's automatic (speech) ones. */
+data class YtCaption(val label: String, val lang: String, val auto: Boolean)
 
 /**
  * The one YouTube player, shared by the video screen, the music screen and the media session that
@@ -171,6 +179,8 @@ object YtPlayback {
                 if (isPlaying) startTicking() else saveNow()
             }
 
+            override fun onTracksChanged(tracks: Tracks) = applyCaptionChoice(tracks)
+
             override fun onPlayerError(error: PlaybackException) {
                 Log.w(TAG, "player error ${_state.value.video?.id}: ${error.errorCodeName}", error)
                 // Most stream errors heal with fresh streams; only one that does not is a problem to show
@@ -228,6 +238,7 @@ object YtPlayback {
     fun play(context: Context, video: YtVideo, queue: List<YtVideo> = emptyList(), music: Boolean = video.kind == YtVideo.Kind.Music) {
         val player = player(context)
         YtEngine.init(context)
+        stopJob?.cancel()
         saveNow()
         loadJob?.cancel()
         skippedOnce.clear()
@@ -251,6 +262,12 @@ object YtPlayback {
         )
         setVideoShown(!music)
         player.stop()
+        // the last video's subtitle choice must not carry over to this one's tracks
+        captionsWanted = -2
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            .build()
         val settings = YtSettings.get(context)
         loadJob = scope.launch {
             val meta = async { YtEngine.metadata(video) }
@@ -286,13 +303,23 @@ object YtPlayback {
                 player.prepare()
                 player.playWhenReady = true
             }
+            // subtitles ride in the manifest the engine writes; the other stream kinds carry none
+            val inManifest = formats.containsDashFormats() && !(formats.isLive && formats.containsHlsUrl())
+            val captions = if (music || video.isLive || !inManifest) emptyList() else captionsOf(formats)
+            // the one to show: what was picked last time in this language, the made one before the automatic
+            val pref = settings.captionLang
+            captionsWanted = if (pref.isEmpty()) -1 else captions.indices
+                .filter { captions[it].lang.substringBefore('-').equals(pref, true) }
+                .minByOrNull { if (captions[it].auto) 1 else 0 } ?: -1
             _state.update {
                 it.copy(
                     title = formats.title?.takeIf { t -> t.isNotBlank() } ?: it.title,
                     channel = formats.author?.takeIf { a -> a.isNotBlank() } ?: it.channel,
-                    channelId = formats.channelId ?: it.channelId
+                    channelId = formats.channelId ?: it.channelId,
+                    captions = captions, caption = -1
                 )
             }
+            exo?.let { applyCaptionChoice(it.currentTracks) }
             applyMetadata(meta.await())
             _state.update { it.copy(segments = segments.await()) }
         }
@@ -331,6 +358,44 @@ object YtPlayback {
             withContext(Dispatchers.IO) { YtEngine.freshStreams(otherClient = true) }
         }
         return last
+    }
+
+    /** -2 until the video's subtitles are known; then the index to show, or -1 for none. */
+    private var captionsWanted = -2
+
+    /**
+     * The subtitles in the order the engine writes them into the stream's manifest, which is the
+     * order the player lists its text tracks in. YouTube names automatic ones "... (auto-generated)",
+     * marked with a trailing "*" by the engine; they read "(automatisk)" here.
+     */
+    private fun captionsOf(formats: MediaItemFormatInfo): List<YtCaption> = formats.subtitles.orEmpty().map { s ->
+        val raw = (s.name ?: s.languageCode ?: "?").trimEnd('*').trim()
+        val auto = s.type == "asr" || s.name?.endsWith("*") == true || raw.contains("auto-generated", true)
+        val label = raw.replace(Regex("\\s*\\((auto-generated|automatiskt genererad|automatiskt skapad)\\)", RegexOption.IGNORE_CASE), "")
+        YtCaption(if (auto) "$label (automatisk)" else label, s.languageCode.orEmpty(), auto)
+    }
+
+    /** Shows subtitle [index] (or none for -1) and remembers its language for the next videos. */
+    fun selectCaption(context: Context, index: Int) {
+        val captions = _state.value.captions
+        YtSettings.get(context).captionLang = captions.getOrNull(index)?.lang?.substringBefore('-').orEmpty()
+        captionsWanted = if (index in captions.indices) index else -1
+        exo?.let { applyCaptionChoice(it.currentTracks) }
+    }
+
+    private fun applyCaptionChoice(tracks: Tracks) {
+        val player = exo ?: return
+        val want = captionsWanted
+        if (want == -2) return
+        val text = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+        val group = text.getOrNull(want)
+        if (want >= 0 && group == null) return // the tracks are not there yet: this runs again when they are
+        val params = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT)
+        if (group == null) params.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+        else params.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).addOverride(TrackSelectionOverride(group.mediaTrackGroup, 0))
+        val next = params.build()
+        if (next != player.trackSelectionParameters) player.trackSelectionParameters = next
+        if (_state.value.caption != (if (group == null) -1 else want)) _state.update { it.copy(caption = if (group == null) -1 else want) }
     }
 
     /**
@@ -570,6 +635,18 @@ object YtPlayback {
             .build()
     }
 
+    /** Pauses or carries on what plays, from anywhere (the menu's music button, the mini player, the remote). */
+    fun togglePause() {
+        val player = exo ?: return
+        if (player.isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)) {
+            player.pause()
+            return
+        }
+        if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) player.prepare()
+        if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
+        player.play()
+    }
+
     fun toggleLike() {
         val s = _state.value
         val video = s.video ?: return
@@ -584,17 +661,41 @@ object YtPlayback {
         scope.launch { YtEngine.subscribe(channelId, !s.subscribed) }
     }
 
-    /** Stops and forgets what was playing (leaving the player screen with a video). */
+    private var stopJob: Job? = null
+
+    /**
+     * Leaving the video screen: the video pauses at once and is forgotten, and the player stops a
+     * moment later, once the screen has faded and let go of the picture's surface. Stopping first
+     * kept the player's thread busy handing back the decoder just when the surface went, and the
+     * screen waited for it: a hitch at the end of every way out of a video.
+     */
+    fun leaveVideo() {
+        exo?.pause()
+        forget()
+        stopJob = scope.launch {
+            delay(600)
+            if (_state.value.video == null) { exo?.stop(); exo?.clearMediaItems() }
+        }
+    }
+
+    /** Stops and forgets what was playing. */
     fun stop() {
+        forget()
+        exo?.stop()
+        exo?.clearMediaItems()
+    }
+
+    private fun forget() {
+        stopJob?.cancel()
         saveNow()
         loadJob?.cancel()
         tickJob?.cancel()
         recoverJob?.cancel()
         prefetchJob?.cancel()
         prefetched = null
-        releaseSession()
-        exo?.stop()
-        exo?.clearMediaItems()
+        // The media session stays bound while YouTube is open (released in releaseIfIdle): ending
+        // and binding it again around every video stopped and started the service and its
+        // notification on the main thread just as the screen changed, a hitch going in and out
         _state.value = YtNowPlaying(history = _state.value.history)
     }
 
@@ -679,6 +780,23 @@ object YtPlayback {
         if (p.isPlaying || p.playWhenReady) {
             Log.i("NeonYouTube", "paused for another player")
             p.pause()
+        }
+    }
+
+    /** How many YouTube screens exist (from their creation to their end); main thread. */
+    var screens = 0
+    private var releaseJob: Job? = null
+
+    /**
+     * [releaseIfIdle], a few seconds after YouTube closed and only if it did not open again. By
+     * then the decoder went back to the TV (stopped in the background), so letting go is quick, and
+     * it does not land on the frames of the home screen coming back.
+     */
+    fun releaseIfIdleSoon() {
+        releaseJob?.cancel()
+        releaseJob = scope.launch {
+            delay(4_000)
+            if (screens <= 0) releaseIfIdle()
         }
     }
 

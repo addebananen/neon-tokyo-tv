@@ -101,6 +101,17 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
 
     Bluetooth("M30 34 L68 66 L50 84 V16 L68 34 L30 66"),
 
+    // The TV's own sound outputs: a flat screen on its foot, and a soundbar with its drivers
+    TvScreen(
+        rect(10, 20, 80, 52, 8) + "M38 84 H62 M50 72 V84",
+        rect(9, 18, 82, 56, 9) + rect(35, 80, 30, 7, 3.5f) + rect(45, 70, 10, 13, 2)
+    ),
+    Soundbar(
+        rect(6, 36, 88, 28, 14) + circle(22, 50, 3.5f) + circle(36, 50, 3.5f) + circle(64, 50, 3.5f) + circle(78, 50, 3.5f) + circle(50, 50, 5),
+        rect(5, 35, 90, 30, 15) + circle(22, 50, 3.5f) + circle(36, 50, 3.5f) + circle(64, 50, 3.5f) + circle(78, 50, 3.5f) + circle(50, 50, 5),
+        holes = true
+    ),
+
     // Earbuds, as AirPods look: two round heads, each running into its stem in one outline, the
     // stems on the inner side; solid, each head has its little speaker opening cut out
     Earbuds(

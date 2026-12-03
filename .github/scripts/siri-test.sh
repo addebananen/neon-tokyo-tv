@@ -134,7 +134,7 @@ adb shell am start -n $PKG/com.lumera.app.launcher.NeonHomeActivity --es bluetoo
 sleep 4
 adb exec-out screencap -p > "$OUT/bluetooth-corner-14.png"
 adb exec-out screencap > "$OUT/bluetooth-corner-14.raw"
-python3 .github/scripts/shot-crop.py "$OUT/bluetooth-corner-14.raw" corner 1140 500 1860 1050 || true
+python3 .github/scripts/shot-crop.py "$OUT/bluetooth-corner-14.raw" corner 1140 240 1860 1050 || true
 adb shell input keyevent BACK
 sleep 1
 adb shell settings put global animator_duration_scale 0

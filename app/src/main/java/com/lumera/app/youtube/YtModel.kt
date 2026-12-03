@@ -192,6 +192,8 @@ class YtModel(private val scope: CoroutineScope) {
 
     /** A song picked while music plays, waiting for "in the queue / next / now". */
     val pendingAdd = MutableStateFlow<Pair<YtVideo, YtRow?>?>(null)
+    /** The "listen together" card over the tabs: the party's code and QR for the phones. */
+    val partySheet = MutableStateFlow(false)
 
     /** A short note at the top ("Tillagd i kön"), with the time so the same text shows again. */
     val toast = MutableStateFlow<Pair<String, Long>?>(null)
@@ -321,6 +323,8 @@ class YtModel(private val scope: CoroutineScope) {
         resumeJob = scope.launch {
             delay(2_500)
             val r = HomeRows.resume(runCatching { YtEngine.history() }.getOrNull()) ?: return@launch
+            // the same videos in the same order: nothing to redraw under the remote
+            if (homeExtras.value.resume?.items?.map { it.id to it.watchedPercent } == r.items.map { it.id to it.watchedPercent }) return@launch
             homeExtras.update { it.copy(resume = r, ready = true) }
         }
     }

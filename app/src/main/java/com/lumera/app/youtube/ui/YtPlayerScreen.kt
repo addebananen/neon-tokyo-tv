@@ -1,5 +1,11 @@
 package com.lumera.app.youtube.ui
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.border
+import com.lumera.app.youtube.YtCaption
 import android.content.Intent
 import android.net.Uri
 import android.view.ViewGroup
@@ -35,6 +41,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.ClosedCaptionOff
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -93,6 +101,7 @@ import com.lumera.app.youtube.YtSegment
 import com.lumera.app.youtube.YtSettings
 import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -115,7 +124,10 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
 
     var controls by remember { mutableStateOf(true) }
     var upNext by remember { mutableStateOf(false) }
-    var poke by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var captionsOpen by remember { mutableStateOf(false) }
+    // Every key press: read only by the auto-hide below, never by the screen, so pressing keys
+    // does not recompose the whole player
+    val poke = remember { mutableLongStateOf(System.currentTimeMillis()) }
     var clock by remember { mutableStateOf(Clock()) }
     // The clock changes four times a second; the screen itself only cares when these flip
     val playing by remember { derivedStateOf { clock.playing } }
@@ -158,8 +170,12 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
         onDispose { player.removeListener(l) }
     }
     // Controls fade away after a few quiet seconds while playing
-    LaunchedEffect(poke, controls, playing, upNext) {
-        if (controls && playing && !upNext) { delay(4500); controls = false; runCatching { root.requestFocus() } }
+    LaunchedEffect(controls, playing, upNext, captionsOpen) {
+        if (controls && playing && !upNext && !captionsOpen) {
+            androidx.compose.runtime.snapshotFlow { poke.longValue }.collectLatest {
+                delay(4500); controls = false; runCatching { root.requestFocus() }
+            }
+        }
     }
     LaunchedEffect(seekAt) { if (seekAt > 0) { delay(1100); seekBubble = null } }
     LaunchedEffect(Unit) { runCatching { root.requestFocus() } }
@@ -187,7 +203,7 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
             .background(Color.Black)
             .focusRequester(root)
             .onPreviewKeyEvent { e ->
-                poke = System.currentTimeMillis()
+                poke.longValue = System.currentTimeMillis()
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val repeat = e.nativeKeyEvent.repeatCount
                 when (e.key) {
@@ -198,10 +214,11 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
                     Key.MediaRewind -> { seekBy(-10_000); true }
                     Key.Back, Key.Escape -> when {
                         upNext -> { upNext = false; controls = true; true }
+                        captionsOpen -> { captionsOpen = false; controls = true; true }
                         controls && clock.playing -> { controls = false; runCatching { root.requestFocus() }; true }
                         else -> false
                     }
-                    else -> if (!controls && !upNext) {
+                    else -> if (!controls && !upNext && !captionsOpen) {
                         when (e.key) {
                             Key.DirectionLeft -> { seekBy(-(if (repeat > 8) 30_000L else 10_000L)); true }
                             Key.DirectionRight -> { seekBy(if (repeat > 8) 30_000L else 10_000L); true }
@@ -219,13 +236,21 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
     ) {
         AndroidView(
             factory = { ctx ->
-                PlayerView(ctx).apply {
+                // From a layout with only the picture and the subtitles: building media3's own
+                // controls (never shown here) cost a good part of every video's opening
+                (android.view.LayoutInflater.from(ctx).inflate(com.lumera.app.R.layout.yt_player_view, null) as PlayerView).apply {
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                    useController = false
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    setShutterBackgroundColor(android.graphics.Color.BLACK)
-                    keepScreenOn = true
-                    isFocusable = false
+                    // Subtitles as on YouTube's TV app: white on a soft dark box, in the mode's own type
+                    subtitleView?.apply {
+                        setStyle(androidx.media3.ui.CaptionStyleCompat(
+                            android.graphics.Color.WHITE, 0xB3000000.toInt(), android.graphics.Color.TRANSPARENT,
+                            androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE, android.graphics.Color.WHITE, captionFace(ctx)
+                        ))
+                        setApplyEmbeddedStyles(false)
+                        setApplyEmbeddedFontSizes(false)
+                        setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.05f)
+                        setBottomPaddingFraction(0.07f)
+                    }
                     this.player = player
                 }
             },
@@ -267,12 +292,26 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
         ) {
             ControlDeck(
                 now, { clock }, playing, playButton, bar,
-                onPlayPause = { if (player.isPlaying) player.pause() else player.play(); poke = System.currentTimeMillis() },
+                onPlayPause = { if (player.isPlaying) player.pause() else player.play(); poke.longValue = System.currentTimeMillis() },
                 onSeek = { seekBy(it) },
                 onListen = onListen,
                 onChannel = { now.channelId?.let { id -> onChannel(id, now.channel) } },
-                onUpNext = { upNext = true; controls = false }
+                onUpNext = { upNext = true; controls = false },
+                onCaptions = { captionsOpen = true; controls = false }
             )
+        }
+
+        AnimatedVisibility(
+            captionsOpen && now.captions.isNotEmpty(),
+            enter = fadeIn(tween(160)) + slideInHorizontally(tween(300)) { it / 6 },
+            exit = fadeOut(tween(180)) + slideOutHorizontally(tween(240)) { it / 8 },
+            modifier = Modifier.align(Alignment.BottomEnd)
+        ) {
+            CaptionSheet(now.captions, now.caption) { i ->
+                YtPlayback.selectCaption(context, i)
+                captionsOpen = false
+                controls = true
+            }
         }
 
         AnimatedVisibility(
@@ -302,7 +341,8 @@ private fun ControlDeck(
     onSeek: (Long) -> Unit,
     onListen: () -> Unit,
     onChannel: () -> Unit,
-    onUpNext: () -> Unit
+    onUpNext: () -> Unit,
+    onCaptions: () -> Unit
 ) {
     val context = LocalContext.current
     Box(Modifier.fillMaxSize()) {
@@ -345,6 +385,12 @@ private fun ControlDeck(
                 if (now.channelId != null) TextChip(if (now.subscribed) "Prenumererar" else "Prenumerera", lit = !now.subscribed) { YtPlayback.toggleSubscribe() }
                 if (now.channelId != null) TextChip("Kanal") { onChannel() }
                 DeckButton(Icons.Rounded.Headphones, "Lyssna", onClick = onListen)
+                if (now.captions.isNotEmpty()) {
+                    DeckButton(
+                        if (now.caption >= 0) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
+                        if (now.caption >= 0) "Undertexter på" else "Undertexter", lit = now.caption >= 0, onClick = onCaptions
+                    )
+                }
                 Spacer(Modifier.weight(1f))
                 if (now.upNext.isNotEmpty()) TextChip("Härnäst ▾") { onUpNext() }
             }
@@ -506,6 +552,72 @@ fun SkipToast(now: YtNowPlaying, modifier: Modifier = Modifier) {
             Spacer(Modifier.width(12.dp))
             Text("Hoppade över ${shown ?: ""}", style = Yt.body(16.sp, Color.White, FontWeight.Medium))
         }
+    }
+}
+
+/** The subtitles' type, read from the app once (a font file read on every opening otherwise). */
+private var captionTypeface: android.graphics.Typeface? = null
+private fun captionFace(ctx: android.content.Context): android.graphics.Typeface? = captionTypeface
+    ?: runCatching { androidx.core.content.res.ResourcesCompat.getFont(ctx, com.lumera.app.R.font.outfit_medium) }.getOrNull()?.also { captionTypeface = it }
+
+/**
+ * The subtitles: a glass panel at the right, "Av" first and then the video's tracks, YouTube's
+ * automatic ones marked. The one showing has a red dot; focus starts on it.
+ */
+@Composable
+private fun CaptionSheet(captions: List<YtCaption>, current: Int, onPick: (Int) -> Unit) {
+    val start = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { delay(60); start.requestFocus() } }
+    // made tracks before automatic ones, each group by name; the indexes stay the player's
+    val order = remember(captions) { captions.indices.sortedWith(compareBy({ captions[it].auto }, { captions[it].label })) }
+    Column(
+        Modifier
+            .padding(end = 36.dp, bottom = 36.dp)
+            .width(380.dp)
+            .heightIn(max = 470.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color(0xF0141416))
+            .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
+            .padding(vertical = 14.dp)
+    ) {
+        Text("UNDERTEXTER", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(start = 22.dp, bottom = 8.dp))
+        // opens scrolled to the track showing, so focus can land on it
+        val list = rememberLazyListState(initialFirstVisibleItemIndex = order.indexOf(current) + 1)
+        LazyColumn(state = list, contentPadding = PaddingValues(horizontal = 10.dp)) {
+            item(key = "off") { CaptionRow("Av", current < 0, Modifier.then(if (current < 0) Modifier.focusRequester(start) else Modifier)) { onPick(-1) } }
+            items(order, key = { "cc$it" }) { i ->
+                CaptionRow(captions[i].label, current == i, if (current == i) Modifier.focusRequester(start) else Modifier) { onPick(i) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CaptionRow(label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "cc")
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .drawBehind {
+                if (f > 0.01f) {
+                    val r = CornerRadius(size.height / 2f)
+                    drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.22f * f, style = androidx.compose.ui.graphics.drawscope.Stroke(5.dp.toPx()))
+                    drawRoundRect(Yt.GlowCore, cornerRadius = r, alpha = f)
+                }
+            }
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(8.dp).background(if (on) Yt.Glow else Color.Transparent, CircleShape))
+        Spacer(Modifier.width(12.dp))
+        Text(
+            label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = Yt.body(16.sp, androidx.compose.ui.graphics.lerp(Yt.Text, Color.Black, f), if (on) FontWeight.Bold else FontWeight.Medium)
+        )
     }
 }
 
