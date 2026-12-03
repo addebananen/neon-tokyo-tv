@@ -54,6 +54,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 
 enum class SettingsSection(val label: String, @DrawableRes val iconRes: Int) {
     Personalization("Personalization", R.drawable.personalization_icon),
+    OptimizeTv("Optimize TV", R.drawable.tv_tune_icon),
     Theme("Theme", R.drawable.palette_icon),
     Dashboard("Home Screen", R.drawable.home_icon),
     Playback("Playback", R.drawable.playback_icon),
@@ -263,6 +264,11 @@ fun SettingsScreen(
                             PersonalizationSettings(
                                 currentProfile = currentProfile,
                                 viewModel = viewModel,
+                                onGoBack = { itemRequesters[selectedSection]?.requestFocus() }
+                            )
+                        }
+                        SettingsSection.OptimizeTv -> {
+                            TvTuneSettings(
                                 onGoBack = { itemRequesters[selectedSection]?.requestFocus() }
                             )
                         }
