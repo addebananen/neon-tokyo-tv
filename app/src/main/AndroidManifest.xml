@@ -60,6 +60,8 @@
     <queries>
         <!-- Projectivy Launcher, for the wallpaper provider's refresh broadcast -->
         <package android:name="com.spocky.projengmenu" />
+        <!-- Shizuku, the helper Optimize TV and the Siri Remote self-start run shell steps through -->
+        <package android:name="moe.shizuku.privileged.api" />
         <!-- The Neon home screen lists and opens the TV's apps -->
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -264,6 +266,14 @@
         <!-- Setting the Control Center up with the remote: Accessibility and Wi-Fi names -->
         <activity
             android:name="com.lumera.app.control.ControlSetupActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.NeonSheet" />
+
+        <!-- Optimize TV: the setup script's steps and the app's permissions, on the TV itself -->
+        <activity
+            android:name="com.lumera.app.tvtune.TvTuneActivity"
             android:exported="true"
             android:excludeFromRecents="true"
             android:taskAffinity=""

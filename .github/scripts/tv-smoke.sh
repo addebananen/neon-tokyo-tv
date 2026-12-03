@@ -1710,6 +1710,38 @@ overlay_shot control-setup
 adb shell input keyevent BACK
 sleep 1
 
+# --- Optimize TV: the setup script's steps on the TV, through Shizuku ---------------------------
+# The emulator has no Shizuku, so the page shows the one-time setup; the demo extra then shows it
+# as on a TV where Shizuku runs (nothing is changed in that mode)
+adb shell am start -n "$PKG/com.lumera.app.tvtune.TvTuneActivity" > "$OUT/tv-tune.txt" 2>&1
+if wait_for "Optimize TV" 15; then
+  screen_has "Shizuku not installed" || fail "Optimize TV does not say Shizuku is missing on the emulator"
+  screen_has "Install Shizuku" || fail "Optimize TV shows no Shizuku setup"
+  screen_has "Wi-Fi names" || fail "Optimize TV shows no access rows"
+  shot tv-tune-setup
+  key DPAD_DOWN
+  sleep 1
+  shot tv-tune-focus
+  key BACK
+  sleep 2
+else
+  shot tv-tune-missing
+  fail "Optimize TV did not open"
+fi
+adb shell am start -n "$PKG/com.lumera.app.tvtune.TvTuneActivity" --ez demo true >> "$OUT/tv-tune.txt" 2>&1
+if wait_for "Shizuku ready" 15; then
+  screen_has "Optimize everything" || fail "Optimize TV (ready) has no Optimize everything button"
+  shot tv-tune-ready
+  key DPAD_DOWN DPAD_DOWN
+  sleep 1
+  shot tv-tune-ready-focus
+  key BACK
+  sleep 2
+else
+  shot tv-tune-ready-missing
+  fail "Optimize TV in preview mode did not show Shizuku ready"
+fi
+
 # The Control Center: a held Home opens it on a real remote; here the broadcast the Siri Remote
 # bridge sends does. Each list page is opened straight away, with made-up headphones for the sound
 adb shell pm grant "$PKG" android.permission.ACCESS_FINE_LOCATION >> "$OUT/overlay.txt" 2>&1

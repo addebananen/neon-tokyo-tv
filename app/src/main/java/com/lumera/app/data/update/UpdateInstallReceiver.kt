@@ -26,9 +26,15 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                 val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
                 Log.w("UpdateInstall", "Install failed ($status): $message")
                 if (status != PackageInstaller.STATUS_FAILURE_ABORTED) {
-                    Toast.makeText(context, "The update could not be installed", Toast.LENGTH_LONG).show()
+                    val label = intent.getStringExtra(EXTRA_LABEL)
+                    Toast.makeText(context, if (label != null) "$label could not be installed" else "The update could not be installed", Toast.LENGTH_LONG).show()
                 }
             }
         }
+    }
+
+    companion object {
+        /** What is being installed, for the failure note, when it is not Neon Tokyo's own update. */
+        const val EXTRA_LABEL = "label"
     }
 }
