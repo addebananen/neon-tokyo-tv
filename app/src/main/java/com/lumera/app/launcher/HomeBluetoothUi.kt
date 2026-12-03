@@ -1,5 +1,7 @@
 package com.lumera.app.launcher
 
+import androidx.compose.ui.graphics.layer.toImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import android.Manifest
 import android.os.Build
 import android.widget.Toast
@@ -121,19 +123,22 @@ internal fun Modifier.btPane(shape: Shape, lit: () -> Float, rest: Float = 0f): 
         }
 
 /**
- * The panel everything sits on: liquid glass as on the tiles, frosted over the home screen blurred
- * under it as Apple's is, a soft shadow round it. Where nothing can be blurred it stays clear, with
- * only a breath of smoke under it so the writing holds. A [sheet] lies over the TV's own blur of the
- * whole screen behind its window, so it takes only the white frost.
+ * The panel everything sits on: liquid glass as Apple makes it, over what lies under it blurred,
+ * its colours deepened and bent at the rim like a lens ([backdropBlur]), a soft shadow round it.
+ * On the home screen that is the home screen itself; in a window of its own, or over another app,
+ * a still of the screen as it opened. Where nothing can be blurred it stays clear, with only a
+ * breath of smoke under it so the writing holds. A [sheet] without a backdrop lies over the TV's
+ * own blur of the whole screen behind its window, where the TV has one, so it takes only frost.
+ * [tone] below 1 darkens what shows through, for writing over a bright picture.
  */
 @Composable
-internal fun Modifier.btPanel(shape: Shape, sheet: Boolean = false): Modifier {
+internal fun Modifier.btPanel(shape: Shape, sheet: Boolean = false, tone: Float = 0.9f): Modifier {
     val frosted = LocalBackdrop.current != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     return glassShadow(shape) { 1f }
         .then(
             when {
+                frosted -> Modifier.backdropBlur(shape, tone = tone)
                 sheet -> Modifier.drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), Frost) }
-                frosted -> Modifier.backdropBlur(shape)
                 else -> Modifier.drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), Clear) }
             }
         )
@@ -490,11 +495,27 @@ internal fun HomeBluetoothDialog(
     }
     val names = profiles.associate { it.id to it.name }
     var showOthers by remember { mutableStateOf(false) }
+    // The home screen's layer belongs to its own window: the sheet's glass takes a still of it
+    // as the sheet opens, the home screen as it was a frame before
+    val home = LocalBackdrop.current
+    var still by remember { mutableStateOf<ImageBitmap?>(null) }
+    if (home != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        LaunchedEffect(home) {
+            home.users += 1
+            try {
+                withFrameNanos { }
+                withFrameNanos { }
+                still = runCatching { home.layer.toImageBitmap() }.getOrNull()
+            } finally {
+                home.users -= 1
+            }
+        }
+    }
+    val sheetBackdrop = rememberStillBackdrop()
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         SheetWindow()
-        // The home screen's layer belongs to its own window: the sheet's glass doesn't reach for it
-        CompositionLocalProvider(LocalBackdrop provides null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CompositionLocalProvider(LocalBackdrop provides if (still != null) sheetBackdrop else null) {
+            Box(Modifier.fillMaxSize().stillSource(sheetBackdrop, still), contentAlignment = Alignment.Center) {
                 Column(
                     modifier = Modifier
                         .width(452.dp)
