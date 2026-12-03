@@ -417,23 +417,42 @@ object YtPlayback {
      */
     private suspend fun fetchFormats(video: YtVideo): MediaItemFormatInfo? {
         var last: MediaItemFormatInfo? = null
-        for (attempt in 0..2) {
+        // A client that answers with only the one-file fallback stream (360p, no choice of quality)
+        // is not good enough while another client may send the real ones: kept as the last resort
+        var fallback: MediaItemFormatInfo? = null
+        for (attempt in 0..4) {
             val f = runCatching { YtEngine.formats(video.id) }
                 .onFailure { if (it is CancellationException) throw it; Log.w(TAG, "No formats for ${video.id}", it) }
                 .getOrNull()
             last = f
-            if (f != null && !f.isUnplayable && f.containsMedia() && !onlySabr(f)) return f
+            if (f != null && !f.isUnplayable && f.containsMedia() && !onlySabr(f)) {
+                if (fullQuality(f)) return f
+                if (fallback == null) fallback = f
+                if (video.isLive || attempt >= 3) break
+                Log.i("NeonYouTube", "only the 360p fallback stream for ${video.id}: asking another client for the real ones")
+                withContext(Dispatchers.IO) { YtEngine.freshStreams(otherClient = true) }
+                continue
+            }
             val reason = f?.playabilityReason.orEmpty()
             // Newer engines give the status name (LOGIN_REQUIRED) where older ones gave YouTube's text
             val worthAnotherTry = f == null || f.isUnknownError || onlySabr(f) || !f.containsMedia() ||
                 reason.equals("LOGIN_REQUIRED", true) ||
                 reason.contains("bot", true) || reason.contains("sign in", true) || reason.contains("logga in", true)
-            if (!worthAnotherTry || attempt == 2) break
+            if (!worthAnotherTry || attempt >= 2) break
             Log.i("NeonYouTube", "asking again as another client for ${video.id} (${reason.ifBlank { "no streams" }})")
             withContext(Dispatchers.IO) { YtEngine.freshStreams(otherClient = true) }
         }
-        return last
+        return fallback ?: last
     }
+
+    /**
+     * Streams the player can pick every quality from: YouTube's separate picture and sound
+     * streams (DASH, up to 4K and 8K) or an adaptive HLS list. Not the single muxed file (360p)
+     * YouTube adds for old players, which is all that is left when a client gets the newer SABR
+     * streams this player cannot read.
+     */
+    private fun fullQuality(f: MediaItemFormatInfo): Boolean =
+        f.containsDashFormats() || f.containsDashUrl() || f.containsHlsUrl()
 
     /** -2 until the video's subtitles are known; then the index to show, or -1 for none. */
     private var captionsWanted = -2
@@ -562,7 +581,7 @@ object YtPlayback {
         if (s.queued == 0 && !YtSettings.get(ctx).autoplay) return
         prefetchJob = scope.launch {
             val f = runCatching { YtEngine.formats(next.id) }.getOrNull() ?: return@launch
-            if (!f.isUnplayable && f.containsMedia() && !onlySabr(f)) prefetched = Prefetched(next.id, f, System.currentTimeMillis())
+            if (!f.isUnplayable && f.containsMedia() && fullQuality(f)) prefetched = Prefetched(next.id, f, System.currentTimeMillis())
         }
     }
 
@@ -652,6 +671,15 @@ object YtPlayback {
                     .setArtworkUri(Uri.parse("https://i.ytimg.com/vi/${video.id}/hqdefault.jpg"))
                     .build()
             )
+        val kind = when {
+            formats.isLive && formats.containsHlsUrl() -> "hls (live)"
+            formats.containsDashFormats() -> "dash, ${formats.adaptiveFormats?.size ?: 0} streams"
+            formats.containsDashUrl() -> "dash manifest"
+            formats.containsHlsUrl() -> "hls"
+            formats.containsUrlFormats() -> "single file (fallback)"
+            else -> "sabr only"
+        }
+        Log.i("NeonYouTube", "stream ${video.id}: $kind")
         return when {
             formats.isLive && formats.containsHlsUrl() ->
                 HlsMediaSource.Factory(data).createMediaSource(item.setUri(formats.hlsManifestUrl).build())
