@@ -199,13 +199,9 @@ shot musik-party-avslutat
 
 # --- Video quality --------------------------------------------------------------------------
 # Pictured with a typical 4K video's qualities ("demo_quality"): the cloud never gets streams
-fresh --ez demo_quality true
-wait_log "feed rows=[1-9]" 120
-sleep 5
-key KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT
-mark
-key KEYCODE_DPAD_CENTER
-wait_log "problem " 90
+# (a video opened straight away: the feed's first card is sometimes a playlist)
+fresh --ez demo_quality true --es video dQw4w9WgXcQ
+wait_log "problem " 120
 sleep 4
 shot videospelare-kvalitetsknapp
 tap_text "Auto · 4K60"; sleep 2
