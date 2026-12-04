@@ -27,19 +27,21 @@ wait_log() { # <pattern> <seconds>: waits for a NeonYouTube line since the last 
   done
   echo "(no '$1' after $2 s)"; return 1
 }
-tap_text() { # <text>: taps the middle of the first thing on screen with that text
+tap_text() { # <text> [prefix]: taps the middle of the first thing on screen with that text (or starting with it)
   timeout 20 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
   adb pull /sdcard/ui.xml "$OUT/tap.xml" > /dev/null 2>&1
   local xy
-  xy=$(python3 - "$1" "$OUT/tap.xml" <<'P'
+  xy=$(python3 - "$1" "$OUT/tap.xml" "${2:-}" <<'P'
 import re, sys, xml.etree.ElementTree as ET
 want, path = sys.argv[1], sys.argv[2]
+prefix = len(sys.argv) > 3 and sys.argv[3] == "prefix"
 try:
     root = ET.parse(path).getroot()
 except Exception:
     sys.exit(0)
 for node in root.iter('node'):
-    if node.get('text') == want or node.get('content-desc') == want:
+    t, d = node.get('text') or '', node.get('content-desc') or ''
+    if t == want or d == want or (prefix and (t.startswith(want) or d.startswith(want))):
         a, b, c, d = map(int, re.findall(r'\d+', node.get('bounds')))
         print((a + c) // 2, (b + d) // 2)
         break
@@ -198,20 +200,26 @@ tap_text "Avsluta party"; sleep 2
 shot musik-party-avslutat
 
 # --- Video quality --------------------------------------------------------------------------
-# Pictured with a typical 4K video's qualities ("demo_quality"): the cloud never gets streams
-# (a video opened straight away: the feed's first card is sometimes a playlist)
+# A video opened straight away (the feed's first card is sometimes a playlist). When YouTube
+# sends streams to the cloud it really plays; when it doesn't, "demo_quality" pictures the
+# controls with a typical 4K video's qualities instead of the problem panel.
 fresh --ez demo_quality true --es video dQw4w9WgXcQ
-wait_log "problem " 120
-sleep 4
+wait_log "playing \|problem " 150
+sleep 7
+shot videospelare-spelar
+# Any button first shows how far the video has come
+key KEYCODE_DPAD_CENTER; sleep 1.5
+shot videospelare-forsta-tryck-visar-tiden
+# paused, so the controls stay up while the pictures are taken
+key KEYCODE_DPAD_CENTER; sleep 1
 shot videospelare-kvalitetsknapp
-tap_text "Auto · 4K60"; sleep 2
+tap_text "Auto" prefix; sleep 2
 shot videospelare-kvalitet
-key KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN; sleep 1
+key KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN; sleep 1
 shot videospelare-kvalitet-fokus
-key KEYCODE_DPAD_CENTER; sleep 2
-shot videospelare-kvalitet-1080p
+key KEYCODE_DPAD_CENTER; sleep 3
+shot videospelare-kvalitet-vald
 # Down from the controls opens Härnäst, Up from Härnäst comes back to the controls
-# (nothing plays here, so the controls never hide: the first-press step isn't pictured)
 key KEYCODE_DPAD_DOWN; sleep 2
 shot videospelare-ner-till-harnast
 key KEYCODE_DPAD_UP; sleep 1.5
