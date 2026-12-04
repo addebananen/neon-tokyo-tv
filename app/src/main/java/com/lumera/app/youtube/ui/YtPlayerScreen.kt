@@ -666,9 +666,12 @@ private fun QualitySheet(now: com.lumera.app.youtube.YtNowPlaying, onPick: (Int)
 @Composable
 private fun PickSheet(title: String, items: List<PickItem>, current: Int, onPick: (Int) -> Unit) {
     val start = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { delay(60); start.requestFocus() } }
+    var inside by remember { mutableStateOf(false) }
+    // Focus into the sheet as it opens (tried again until it lands: the list may not be laid out yet)
+    LaunchedEffect(Unit) { repeat(12) { delay(60); if (inside) return@LaunchedEffect; runCatching { start.requestFocus() } } }
     Column(
         Modifier
+            .onFocusChanged { inside = it.hasFocus }
             .padding(end = 36.dp, bottom = 36.dp)
             .width(400.dp)
             .heightIn(max = 470.dp)
@@ -711,11 +714,10 @@ private fun PickRow(item: PickItem, on: Boolean, modifier: Modifier, onClick: ()
         Box(Modifier.size(8.dp).background(if (on) Yt.Glow else Color.Transparent, CircleShape))
         Spacer(Modifier.width(12.dp))
         Text(
-            item.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+            item.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             style = Yt.body(16.sp, androidx.compose.ui.graphics.lerp(Yt.Text, Color.Black, f), if (on) FontWeight.Bold else FontWeight.Medium)
         )
         item.note?.let {
-            Spacer(Modifier.weight(1f))
             Spacer(Modifier.width(12.dp))
             Text(it, maxLines = 1, style = Yt.body(13.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Color(0xFF555555), f)))
         }
@@ -725,9 +727,11 @@ private fun PickRow(item: PickItem, on: Boolean, modifier: Modifier, onClick: ()
 @Composable
 private fun UpNextShelf(items: List<YtVideo>, onPick: (YtVideo) -> Unit) {
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { delay(60); first.requestFocus() } }
+    var inside by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { repeat(12) { delay(60); if (inside) return@LaunchedEffect; runCatching { first.requestFocus() } } }
     Column(
         Modifier
+            .onFocusChanged { inside = it.hasFocus }
             .fillMaxWidth()
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF2000000))))
             .padding(top = 60.dp, bottom = 30.dp)
