@@ -667,8 +667,9 @@ private fun QualitySheet(now: com.lumera.app.youtube.YtNowPlaying, onPick: (Int)
 private fun PickSheet(title: String, items: List<PickItem>, current: Int, onPick: (Int) -> Unit) {
     val start = remember { FocusRequester() }
     var inside by remember { mutableStateOf(false) }
-    // Focus into the sheet as it opens (tried again until it lands: the list may not be laid out yet)
-    LaunchedEffect(Unit) { repeat(12) { delay(60); if (inside) return@LaunchedEffect; runCatching { start.requestFocus() } } }
+    // Focus into the sheet as it opens, and back into it whenever it has none: the list may not
+    // be laid out yet, and after a touch (a phone remote) rows take focus only once a key is pressed
+    LaunchedEffect(Unit) { while (true) { delay(if (inside) 400 else 80); if (!inside) runCatching { start.requestFocus() } } }
     Column(
         Modifier
             .onFocusChanged { inside = it.hasFocus }
@@ -728,7 +729,7 @@ private fun PickRow(item: PickItem, on: Boolean, modifier: Modifier, onClick: ()
 private fun UpNextShelf(items: List<YtVideo>, onPick: (YtVideo) -> Unit) {
     val first = remember { FocusRequester() }
     var inside by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { repeat(12) { delay(60); if (inside) return@LaunchedEffect; runCatching { first.requestFocus() } } }
+    LaunchedEffect(Unit) { while (true) { delay(if (inside) 400 else 80); if (!inside) runCatching { first.requestFocus() } } }
     Column(
         Modifier
             .onFocusChanged { inside = it.hasFocus }
