@@ -141,6 +141,9 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
     val root = remember { FocusRequester() }
     val playButton = remember { FocusRequester() }
     val bar = remember { FocusRequester() }
+    // Where focus lands when the controls come up: the bar after a seek, else the play button
+    val toBar = remember { booleanArrayOf(false) }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
 
     // While Left/Right are pressed the place moves here first and the player seeks once they
     // rest, as on an Apple TV: twenty seeks a second each flushed the decoder and asked YouTube
@@ -182,7 +185,10 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
     }
     LaunchedEffect(seekAt) { if (seekAt > 0) { delay(1100); seekBubble = null } }
     LaunchedEffect(Unit) { runCatching { root.requestFocus() } }
-    LaunchedEffect(controls) { if (controls) runCatching { delay(40); playButton.requestFocus() } }
+    LaunchedEffect(controls) {
+        if (controls) runCatching { delay(40); if (toBar[0]) bar.requestFocus() else playButton.requestFocus() }
+        toBar[0] = false
+    }
 
     fun seekBy(delta: Long) {
         val dur = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
@@ -209,29 +215,47 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
                 poke.longValue = System.currentTimeMillis()
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val repeat = e.nativeKeyEvent.repeatCount
+                // Any button first shows how far the video has come (the bar and the controls);
+                // Down from the controls opens Härnäst, and Up from Härnäst comes back to them.
+                // (Home is never ours: it always goes to the home screen.)
+                val sheet = upNext || captionsOpen || qualityOpen
+                val canShow = now.problem == null
+                fun show(onBar: Boolean = false) { if (!controls) { toBar[0] = onBar; controls = true } }
                 when (e.key) {
-                    Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { player.playWhenReady = !player.playWhenReady; true }
+                    Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { player.playWhenReady = !player.playWhenReady; if (!sheet) show(); true }
                     Key.MediaNext -> { YtPlayback.next(context); true }
                     Key.MediaPrevious -> { YtPlayback.previous(context); true }
-                    Key.MediaFastForward -> { seekBy(10_000); true }
-                    Key.MediaRewind -> { seekBy(-10_000); true }
+                    Key.MediaFastForward -> { seekBy(10_000); if (!sheet) show(onBar = true); true }
+                    Key.MediaRewind -> { seekBy(-10_000); if (!sheet) show(onBar = true); true }
                     Key.Back, Key.Escape -> when {
                         upNext -> { upNext = false; controls = true; true }
                         captionsOpen -> { captionsOpen = false; controls = true; true }
                         qualityOpen -> { qualityOpen = false; controls = true; true }
-                        controls && clock.playing -> { controls = false; runCatching { root.requestFocus() }; true }
+                        // first Back shows where you are; the next one (controls up) leaves the video
+                        !controls && canShow && !now.loading -> { show(); true }
                         else -> false
                     }
-                    else -> if (!controls && !upNext && !captionsOpen && !qualityOpen) {
+                    Key.DirectionUp -> when {
+                        upNext -> { upNext = false; controls = true; true }
+                        !controls && !sheet -> { show(); true }
+                        else -> false
+                    }
+                    Key.DirectionDown -> when {
+                        sheet -> false
+                        !controls -> { show(); true }
+                        // from the bottom row of the controls, Härnäst
+                        !focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) -> {
+                            if (now.upNext.isNotEmpty()) { upNext = true; controls = false }
+                            true
+                        }
+                        else -> true
+                    }
+                    else -> if (!controls && !sheet) {
                         when (e.key) {
-                            Key.DirectionLeft -> { seekBy(-(if (repeat > 8) 30_000L else 10_000L)); true }
-                            Key.DirectionRight -> { seekBy(if (repeat > 8) 30_000L else 10_000L); true }
-                            Key.DirectionDown -> { upNext = true; true }
-                            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                                if (player.isPlaying) player.pause() else player.play()
-                                controls = true; true
-                            }
-                            else -> { controls = true; true }
+                            // a seek shows the bar too, with focus on it so the next presses keep seeking
+                            Key.DirectionLeft -> { seekBy(-(if (repeat > 8) 30_000L else 10_000L)); show(onBar = true); true }
+                            Key.DirectionRight -> { seekBy(if (repeat > 8) 30_000L else 10_000L); show(onBar = true); true }
+                            else -> { show(); true }
                         }
                     } else false
                 }

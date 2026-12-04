@@ -210,7 +210,12 @@ key KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN; sleep 1
 shot videospelare-kvalitet-fokus
 key KEYCODE_DPAD_CENTER; sleep 2
 shot videospelare-kvalitet-1080p
-key KEYCODE_BACK; sleep 1.5
+# Down from the controls opens Härnäst, Up from Härnäst comes back to the controls
+# (nothing plays here, so the controls never hide: the first-press step isn't pictured)
+key KEYCODE_DPAD_DOWN; sleep 2
+shot videospelare-ner-till-harnast
+key KEYCODE_DPAD_UP; sleep 1.5
+shot videospelare-upp-tillbaka-till-tiden
 # Listen and back again: the video goes on as sound, it stays one press away from the rows
 # ("Spelas nu" and the mini player), and its picture comes back from the music screen
 tap_text "Lyssna"; sleep 3
