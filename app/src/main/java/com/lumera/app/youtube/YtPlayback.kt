@@ -71,6 +71,8 @@ data class YtNowPlaying(
     /** The last skipped segment's kind and when, for the skip toast. */
     val skipped: Pair<String, Long>? = null,
     val showVideo: Boolean = true,
+    /** Started as a song (from music), not as a video: leaving its video goes back to listening. */
+    val startedAsMusic: Boolean = false,
     val history: List<YtVideo> = emptyList(),
     /** Party mode: who put which song in the queue, by video id. */
     val addedBy: Map<String, String> = emptyMap(),
@@ -78,12 +80,58 @@ data class YtNowPlaying(
     val queued: Int = 0,
     /** The video's subtitles, YouTube's automatic ones included, and which one shows (-1: none). */
     val captions: List<YtCaption> = emptyList(),
-    val caption: Int = -1
+    val caption: Int = -1,
+    /** The picture qualities this video comes in on this TV, best first. */
+    val qualities: List<YtQuality> = emptyList(),
+    /** The quality picked by hand (its height class), or 0 for Auto. */
+    val qualityPick: Int = 0,
+    /** What the picture plays in right now. */
+    val playingQuality: YtQuality? = null
 ) {
     val ownQueue: Boolean get() = queued > 0
+    /** Music, or a song's video on screen: plays on behind other apps, and what follows is a song too. */
+    val songMode: Boolean get() = music || startedAsMusic
 }
 
 data class YtChapter(val title: String, val startMs: Long)
+
+/**
+ * One picture quality, by YouTube's names: [height] is the class (2160 for 4K, 1080, 720 ...),
+ * read from the longer side so wide films and upright videos are named as YouTube names them.
+ */
+data class YtQuality(val height: Int, val fps: Int) {
+    val label: String get() = when (height) {
+        4320 -> "8K"
+        2160 -> "4K"
+        else -> "${height}p"
+    } + if (fps >= 49) "60" else ""
+    val note: String? get() = when {
+        height >= 2160 -> "Ultra HD"
+        height >= 1440 -> "Quad HD"
+        height >= 1080 -> "Full HD"
+        height >= 720 -> "HD"
+        else -> null
+    }
+
+    companion object {
+        fun of(f: androidx.media3.common.Format): YtQuality? {
+            if (f.width <= 0 || f.height <= 0) return null
+            val long = maxOf(f.width, f.height)
+            val h = when {
+                long >= 7680 -> 4320
+                long >= 3800 -> 2160
+                long >= 2500 -> 1440
+                long >= 1900 -> 1080
+                long >= 1260 -> 720
+                long >= 840 -> 480
+                long >= 630 -> 360
+                long >= 420 -> 240
+                else -> 144
+            }
+            return YtQuality(h, if (f.frameRate > 0) kotlin.math.round(f.frameRate).toInt() else 30)
+        }
+    }
+}
 
 /** One subtitle track: [lang] is its language code, [auto] marks YouTube's automatic (speech) ones. */
 data class YtCaption(val label: String, val lang: String, val auto: Boolean)
@@ -144,7 +192,18 @@ object YtPlayback {
         val renderers = DefaultRenderersFactory(ctx)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
             .setEnableDecoderFallback(true)
-        val selector = DefaultTrackSelector(ctx).apply { setParameters(trackParams(ctx)) }
+        // Best picture from the first second: the guess of the line's speed starts at what it was
+        // last time (or a fast line's), and the picture steps up after 3 s of room instead of 10,
+        // using more of the measured speed. A slow line still steps down the moment it must.
+        val settings = YtSettings.get(ctx)
+        val meter = androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.Builder(ctx)
+            .setInitialBitrateEstimate(settings.lastBandwidth.takeIf { it > 0 }?.coerceIn(4_000_000L, 120_000_000L) ?: FAST_LINE)
+            .build()
+        bandwidth = meter
+        val adaptive = androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection.Factory(
+            3_000, 25_000, 25_000, 0.85f
+        )
+        val selector = DefaultTrackSelector(ctx, adaptive).apply { setParameters(trackParams(ctx)) }
         val load = DefaultLoadControl.Builder()
             // Starts fast (1 s buffered), then keeps up to 50 s ahead, as YouTube's own TV app does
             .setBufferDurationsMs(15_000, 50_000, 1_000, 2_500)
@@ -155,6 +214,7 @@ object YtPlayback {
             .build()
         val player = ExoPlayer.Builder(ctx, renderers)
             .setTrackSelector(selector)
+            .setBandwidthMeter(meter)
             .setLoadControl(load)
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(10_000)
@@ -176,10 +236,15 @@ object YtPlayback {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying) startTicking() else saveNow()
+                if (isPlaying) startTicking() else { saveNow(); keepBandwidth() }
             }
 
-            override fun onTracksChanged(tracks: Tracks) = applyCaptionChoice(tracks)
+            override fun onTracksChanged(tracks: Tracks) {
+                applyCaptionChoice(tracks)
+                applyQualityChoice(tracks)
+            }
+
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) = showPlayingQuality()
 
             override fun onPlayerError(error: PlaybackException) {
                 Log.w(TAG, "player error ${_state.value.video?.id}: ${error.errorCodeName}", error)
@@ -256,14 +321,17 @@ object YtPlayback {
         _state.value = YtNowPlaying(
             video = video, music = music, loading = true,
             title = video.title, channel = video.channel, channelId = video.channelId,
-            upNext = queue, showVideo = !music, history = history,
+            upNext = queue, showVideo = !music, startedAsMusic = music, history = history,
             addedBy = keep.filterKeys { id -> id == video.id || queue.any { it.id == id } },
-            queued = queue.size
+            queued = queue.size,
+            qualityPick = qualityPick
         )
         setVideoShown(!music)
         player.stop()
-        // the last video's subtitle choice must not carry over to this one's tracks
+        // the last video's subtitle choice must not carry over to this one's tracks (a quality
+        // picked by hand does: it holds until Auto is picked again)
         captionsWanted = -2
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
@@ -279,6 +347,13 @@ object YtPlayback {
             if (formats == null || formats.isUnplayable || !formats.containsMedia()) {
                 val why = formats?.playabilityReason?.takeIf { it.isNotBlank() } ?: "YouTube svarade inte"
                 Log.w("NeonYouTube", "problem ${video.id}: $why")
+                if (demoQualities) {
+                    // the picture tour on a cloud emulator, where YouTube never sends streams: the
+                    // player's controls with a typical 4K video's qualities, to picture them
+                    _state.update { it.copy(loading = false, qualities = listOf(2160, 1440, 1080, 720, 480, 360).map { h -> YtQuality(h, if (h >= 720) 60 else 30) }, playingQuality = YtQuality(2160, 60)) }
+                    applyMetadata(meta.await())
+                    return@launch
+                }
                 _state.update { it.copy(loading = false, problem = shownReason(why)) }
                 applyMetadata(meta.await())
                 return@launch
@@ -342,23 +417,47 @@ object YtPlayback {
      */
     private suspend fun fetchFormats(video: YtVideo): MediaItemFormatInfo? {
         var last: MediaItemFormatInfo? = null
-        for (attempt in 0..2) {
-            val f = runCatching { YtEngine.formats(video.id) }
-                .onFailure { if (it is CancellationException) throw it; Log.w(TAG, "No formats for ${video.id}", it) }
-                .getOrNull()
-            last = f
-            if (f != null && !f.isUnplayable && f.containsMedia() && !onlySabr(f)) return f
-            val reason = f?.playabilityReason.orEmpty()
-            // Newer engines give the status name (LOGIN_REQUIRED) where older ones gave YouTube's text
-            val worthAnotherTry = f == null || f.isUnknownError || onlySabr(f) || !f.containsMedia() ||
-                reason.equals("LOGIN_REQUIRED", true) ||
-                reason.contains("bot", true) || reason.contains("sign in", true) || reason.contains("logga in", true)
-            if (!worthAnotherTry || attempt == 2) break
-            Log.i("NeonYouTube", "asking again as another client for ${video.id} (${reason.ifBlank { "no streams" }})")
-            withContext(Dispatchers.IO) { YtEngine.freshStreams(otherClient = true) }
+        // A client that answers with only the one-file fallback stream (360p, no choice of quality)
+        // is not good enough while another client may send the real ones: kept as the last resort
+        var fallback: MediaItemFormatInfo? = null
+        // Never an endless spinner: past 45 s the best answer so far is used, or the problem shows
+        val full = kotlinx.coroutines.withTimeoutOrNull(45_000L) {
+            for (attempt in 0..4) {
+                val f = runCatching { YtEngine.formats(video.id) }
+                    .onFailure { if (it is CancellationException) throw it; Log.w(TAG, "No formats for ${video.id}", it) }
+                    .getOrNull()
+                last = f
+                if (f != null && !f.isUnplayable && f.containsMedia() && !onlySabr(f)) {
+                    if (fullQuality(f)) return@withTimeoutOrNull f
+                    if (fallback == null) fallback = f
+                    if (video.isLive || attempt >= 3) break
+                    Log.i("NeonYouTube", "only the 360p fallback stream for ${video.id}: asking another client for the real ones")
+                    withContext(Dispatchers.IO) { YtEngine.freshStreams(otherClient = true) }
+                    continue
+                }
+                val reason = f?.playabilityReason.orEmpty()
+                // Newer engines give the status name (LOGIN_REQUIRED) where older ones gave YouTube's text
+                val worthAnotherTry = f == null || f.isUnknownError || onlySabr(f) || !f.containsMedia() ||
+                    reason.equals("LOGIN_REQUIRED", true) ||
+                    reason.contains("bot", true) || reason.contains("sign in", true) || reason.contains("logga in", true)
+                if (!worthAnotherTry || attempt >= 2) break
+                Log.i("NeonYouTube", "asking again as another client for ${video.id} (${reason.ifBlank { "no streams" }})")
+                withContext(Dispatchers.IO) { YtEngine.freshStreams(otherClient = true) }
+            }
+            null
         }
-        return last
+        if (full == null && fallback == null && last == null) Log.w("NeonYouTube", "no answer from YouTube for ${video.id} in 45 s")
+        return full ?: fallback ?: last
     }
+
+    /**
+     * Streams the player can pick every quality from: YouTube's separate picture and sound
+     * streams (DASH, up to 4K and 8K) or an adaptive HLS list. Not the single muxed file (360p)
+     * YouTube adds for old players, which is all that is left when a client gets the newer SABR
+     * streams this player cannot read.
+     */
+    private fun fullQuality(f: MediaItemFormatInfo): Boolean =
+        f.containsDashFormats() || f.containsDashUrl() || f.containsHlsUrl()
 
     /** -2 until the video's subtitles are known; then the index to show, or -1 for none. */
     private var captionsWanted = -2
@@ -398,6 +497,62 @@ object YtPlayback {
         if (_state.value.caption != (if (group == null) -1 else want)) _state.update { it.copy(caption = if (group == null) -1 else want) }
     }
 
+    private var bandwidth: androidx.media3.exoplayer.upstream.DefaultBandwidthMeter? = null
+    private const val FAST_LINE = 30_000_000L
+
+    /** Set only by the picture tour (YouTubeActivity's "demo_quality" extra). */
+    var demoQualities = false
+
+    /** The quality picked by hand for this sitting (height class), 0 for Auto. Not kept across restarts. */
+    private var qualityPick = 0
+
+    /** Remembers the line's measured speed, so the next video (also after a restart) starts at the right quality. */
+    private fun keepBandwidth() {
+        val est = bandwidth?.bitrateEstimate ?: return
+        val ctx = app ?: return
+        if (est > 0) YtSettings.get(ctx).lastBandwidth = est
+    }
+
+    /** Picks the picture quality by hand ([height] class), or Auto with 0. Applies at once. */
+    fun pickQuality(height: Int) {
+        qualityPick = height
+        _state.update { it.copy(qualityPick = height) }
+        Log.i("NeonYouTube", "quality ${if (height == 0) "auto" else "${height}p"}")
+        exo?.let { applyQualityChoice(it.currentTracks) }
+    }
+
+    /**
+     * Lists the qualities the video has that this TV can decode, and holds the picture at the one
+     * picked by hand: every track of that class in the group playing (or, if it lacks it, the group
+     * that has it), so the player may still move between that class's codecs and frame rates.
+     * Asked for a class the video does not have, it takes the best one below it.
+     */
+    private fun applyQualityChoice(tracks: Tracks) {
+        val player = exo ?: return
+        val groups = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+        val all = groups.flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.mapNotNull { YtQuality.of(g.getTrackFormat(it)) } }
+        val qualities = all.groupBy { it.height }.map { (h, q) -> YtQuality(h, q.maxOf { it.fps }) }.sortedByDescending { it.height }
+        if (qualities != _state.value.qualities || _state.value.qualityPick != qualityPick) {
+            _state.update { it.copy(qualities = qualities, qualityPick = qualityPick) }
+        }
+        val params = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+        val pick = qualityPick
+        if (pick > 0 && qualities.isNotEmpty()) {
+            val target = qualities.firstOrNull { it.height <= pick }?.height ?: qualities.last().height
+            fun indexes(g: Tracks.Group) = (0 until g.length).filter { g.isTrackSupported(it) && YtQuality.of(g.getTrackFormat(it))?.height == target }
+            val group = groups.firstOrNull { it.isSelected && indexes(it).isNotEmpty() } ?: groups.firstOrNull { indexes(it).isNotEmpty() }
+            if (group != null) params.addOverride(TrackSelectionOverride(group.mediaTrackGroup, indexes(group)))
+        }
+        val next = params.build()
+        if (next != player.trackSelectionParameters) player.trackSelectionParameters = next
+        showPlayingQuality()
+    }
+
+    private fun showPlayingQuality() {
+        val q = exo?.videoFormat?.let { YtQuality.of(it) }
+        if (q != _state.value.playingQuality) _state.update { it.copy(playingQuality = q) }
+    }
+
     /**
      * What the screen says when a video cannot play. The engine gives either YouTube's own sentence or,
      * in newer versions, only the status name; a status name is put in words rather than shown raw.
@@ -431,7 +586,7 @@ object YtPlayback {
         if (s.queued == 0 && !YtSettings.get(ctx).autoplay) return
         prefetchJob = scope.launch {
             val f = runCatching { YtEngine.formats(next.id) }.getOrNull() ?: return@launch
-            if (!f.isUnplayable && f.containsMedia() && !onlySabr(f)) prefetched = Prefetched(next.id, f, System.currentTimeMillis())
+            if (!f.isUnplayable && f.containsMedia() && fullQuality(f)) prefetched = Prefetched(next.id, f, System.currentTimeMillis())
         }
     }
 
@@ -475,7 +630,7 @@ object YtPlayback {
             }
             player.setMediaSource(source, if (video.isLive) C.TIME_UNSET else pos)
             player.prepare()
-            player.playWhenReady = wanted && !(inBackground && !_state.value.music)
+            player.playWhenReady = wanted && !(inBackground && !_state.value.songMode)
         }
         return true
     }
@@ -521,6 +676,15 @@ object YtPlayback {
                     .setArtworkUri(Uri.parse("https://i.ytimg.com/vi/${video.id}/hqdefault.jpg"))
                     .build()
             )
+        val kind = when {
+            formats.isLive && formats.containsHlsUrl() -> "hls (live)"
+            formats.containsDashFormats() -> "dash, ${formats.adaptiveFormats?.size ?: 0} streams"
+            formats.containsDashUrl() -> "dash manifest"
+            formats.containsHlsUrl() -> "hls"
+            formats.containsUrlFormats() -> "single file (fallback)"
+            else -> "sabr only"
+        }
+        Log.i("NeonYouTube", "stream ${video.id}: $kind")
         return when {
             formats.isLive && formats.containsHlsUrl() ->
                 HlsMediaSource.Factory(data).createMediaSource(item.setUri(formats.hlsManifestUrl).build())
@@ -576,7 +740,7 @@ object YtPlayback {
         val nextVideo = s.upNext.firstOrNull() ?: return
         val by = s.addedBy
         val left = (s.queued - 1).coerceAtLeast(0)
-        play(context, nextVideo, s.upNext.drop(1).take(left), s.music)
+        playInMode(context, nextVideo, s.upNext.drop(1).take(left))
         _state.update { it.copy(addedBy = by.filterKeys { id -> id == nextVideo.id || it.upNext.any { v -> v.id == id } }) }
     }
 
@@ -617,7 +781,7 @@ object YtPlayback {
         val s = _state.value
         val back = s.history.firstOrNull() ?: run { player.seekTo(0); return }
         val queue = listOfNotNull(s.video) + s.upNext.take(s.queued)
-        play(context, back, queue, s.music)
+        playInMode(context, back, queue)
         _state.update { it.copy(history = s.history.drop(1)) }
     }
 
@@ -633,6 +797,42 @@ object YtPlayback {
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !shown)
             .build()
+    }
+
+    /**
+     * Listening: what plays goes on as sound only, as music. A video put here behaves as a song
+     * from then on (the mini player and the menu's music button show it, it plays on behind other
+     * apps, and what follows plays as music too) until its video is shown again ([watch]).
+     */
+    fun listen() {
+        val player = exo
+        _state.update { it.copy(music = true) }
+        setVideoShown(false)
+        if (player != null && player.audioAttributes.contentType != C.AUDIO_CONTENT_TYPE_MUSIC) {
+            player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
+        }
+        Log.i("NeonYouTube", "listen ${_state.value.video?.id}")
+    }
+
+    /** Watching: the picture comes back on what plays, from the same place. */
+    fun watch() {
+        val player = exo
+        _state.update { it.copy(music = false) }
+        setVideoShown(true)
+        if (player != null && player.audioAttributes.contentType != C.AUDIO_CONTENT_TYPE_MOVIE) {
+            player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+        }
+        Log.i("NeonYouTube", "watch ${_state.value.video?.id}")
+    }
+
+    /**
+     * Plays [video] the way things play now: listening stays listening, a song's video shown
+     * stays on screen as a song (Back still returns to listening), a video stays a video.
+     */
+    fun playInMode(context: Context, video: YtVideo, queue: List<YtVideo> = emptyList()) {
+        val s = _state.value
+        play(context, video, queue, s.songMode)
+        if (s.songMode && !s.music) watch()
     }
 
     /** Pauses or carries on what plays, from anywhere (the menu's music button, the mini player, the remote). */
@@ -696,7 +896,7 @@ object YtPlayback {
         // The media session stays bound while YouTube is open (released in releaseIfIdle): ending
         // and binding it again around every video stopped and started the service and its
         // notification on the main thread just as the screen changed, a hitch going in and out
-        _state.value = YtNowPlaying(history = _state.value.history)
+        _state.value = YtNowPlaying(history = _state.value.history, qualityPick = qualityPick)
     }
 
     private fun startTicking() {
@@ -818,6 +1018,6 @@ object YtPlayback {
         suspended = false
         player.release()
         exo = null
-        _state.value = YtNowPlaying(history = _state.value.history)
+        _state.value = YtNowPlaying(history = _state.value.history, qualityPick = qualityPick)
     }
 }
