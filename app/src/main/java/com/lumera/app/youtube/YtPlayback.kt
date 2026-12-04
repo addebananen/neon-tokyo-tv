@@ -420,29 +420,34 @@ object YtPlayback {
         // A client that answers with only the one-file fallback stream (360p, no choice of quality)
         // is not good enough while another client may send the real ones: kept as the last resort
         var fallback: MediaItemFormatInfo? = null
-        for (attempt in 0..4) {
-            val f = runCatching { YtEngine.formats(video.id) }
-                .onFailure { if (it is CancellationException) throw it; Log.w(TAG, "No formats for ${video.id}", it) }
-                .getOrNull()
-            last = f
-            if (f != null && !f.isUnplayable && f.containsMedia() && !onlySabr(f)) {
-                if (fullQuality(f)) return f
-                if (fallback == null) fallback = f
-                if (video.isLive || attempt >= 3) break
-                Log.i("NeonYouTube", "only the 360p fallback stream for ${video.id}: asking another client for the real ones")
+        // Never an endless spinner: past 45 s the best answer so far is used, or the problem shows
+        val full = kotlinx.coroutines.withTimeoutOrNull(45_000L) {
+            for (attempt in 0..4) {
+                val f = runCatching { YtEngine.formats(video.id) }
+                    .onFailure { if (it is CancellationException) throw it; Log.w(TAG, "No formats for ${video.id}", it) }
+                    .getOrNull()
+                last = f
+                if (f != null && !f.isUnplayable && f.containsMedia() && !onlySabr(f)) {
+                    if (fullQuality(f)) return@withTimeoutOrNull f
+                    if (fallback == null) fallback = f
+                    if (video.isLive || attempt >= 3) break
+                    Log.i("NeonYouTube", "only the 360p fallback stream for ${video.id}: asking another client for the real ones")
+                    withContext(Dispatchers.IO) { YtEngine.freshStreams(otherClient = true) }
+                    continue
+                }
+                val reason = f?.playabilityReason.orEmpty()
+                // Newer engines give the status name (LOGIN_REQUIRED) where older ones gave YouTube's text
+                val worthAnotherTry = f == null || f.isUnknownError || onlySabr(f) || !f.containsMedia() ||
+                    reason.equals("LOGIN_REQUIRED", true) ||
+                    reason.contains("bot", true) || reason.contains("sign in", true) || reason.contains("logga in", true)
+                if (!worthAnotherTry || attempt >= 2) break
+                Log.i("NeonYouTube", "asking again as another client for ${video.id} (${reason.ifBlank { "no streams" }})")
                 withContext(Dispatchers.IO) { YtEngine.freshStreams(otherClient = true) }
-                continue
             }
-            val reason = f?.playabilityReason.orEmpty()
-            // Newer engines give the status name (LOGIN_REQUIRED) where older ones gave YouTube's text
-            val worthAnotherTry = f == null || f.isUnknownError || onlySabr(f) || !f.containsMedia() ||
-                reason.equals("LOGIN_REQUIRED", true) ||
-                reason.contains("bot", true) || reason.contains("sign in", true) || reason.contains("logga in", true)
-            if (!worthAnotherTry || attempt >= 2) break
-            Log.i("NeonYouTube", "asking again as another client for ${video.id} (${reason.ifBlank { "no streams" }})")
-            withContext(Dispatchers.IO) { YtEngine.freshStreams(otherClient = true) }
+            null
         }
-        return fallback ?: last
+        if (full == null && fallback == null && last == null) Log.w("NeonYouTube", "no answer from YouTube for ${video.id} in 45 s")
+        return full ?: fallback ?: last
     }
 
     /**
