@@ -143,6 +143,7 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
     val bar = remember { FocusRequester() }
     // Where focus lands when the controls come up: the bar after a seek, else the play button
     val toBar = remember { booleanArrayOf(false) }
+    var deckFocus by remember { mutableStateOf(false) }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
 
     // While Left/Right are pressed the place moves here first and the player seeks once they
@@ -186,7 +187,15 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
     LaunchedEffect(seekAt) { if (seekAt > 0) { delay(1100); seekBubble = null } }
     LaunchedEffect(Unit) { runCatching { root.requestFocus() } }
     LaunchedEffect(controls) {
-        if (controls) runCatching { delay(40); if (toBar[0]) bar.requestFocus() else playButton.requestFocus() }
+        // tried again until it lands: a sheet closing or the deck sliding in can swallow the first ask
+        if (controls) {
+            val onBar = toBar[0]
+            repeat(15) {
+                delay(40)
+                if (deckFocus) return@repeat
+                runCatching { if (onBar) bar.requestFocus() else playButton.requestFocus() }
+            }
+        }
         toBar[0] = false
     }
 
@@ -243,6 +252,8 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
                     Key.DirectionDown -> when {
                         sheet -> false
                         !controls -> { show(); true }
+                        // controls up but focus lost somewhere: back on the play button first
+                        !deckFocus -> { runCatching { playButton.requestFocus() }; true }
                         // from the bottom row of the controls, Härnäst
                         !focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) -> {
                             if (now.upNext.isNotEmpty()) { upNext = true; controls = false }
@@ -316,7 +327,8 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
         AnimatedVisibility(
             controls && now.problem == null,
             enter = fadeIn(tween(160)) + slideInVertically(tween(260)) { it / 10 },
-            exit = fadeOut(tween(260)) + slideOutVertically(tween(320)) { it / 12 }
+            exit = fadeOut(tween(260)) + slideOutVertically(tween(320)) { it / 12 },
+            modifier = Modifier.onFocusChanged { deckFocus = it.hasFocus }
         ) {
             ControlDeck(
                 now, { clock }, playing, playButton, bar,
@@ -667,8 +679,9 @@ private fun QualitySheet(now: com.lumera.app.youtube.YtNowPlaying, onPick: (Int)
 private fun PickSheet(title: String, items: List<PickItem>, current: Int, onPick: (Int) -> Unit) {
     val start = remember { FocusRequester() }
     var inside by remember { mutableStateOf(false) }
-    // Focus into the sheet as it opens (tried again until it lands: the list may not be laid out yet)
-    LaunchedEffect(Unit) { repeat(12) { delay(60); if (inside) return@LaunchedEffect; runCatching { start.requestFocus() } } }
+    // Focus into the sheet as it opens, and back into it whenever it has none: the list may not
+    // be laid out yet, and after a touch (a phone remote) rows take focus only once a key is pressed
+    LaunchedEffect(Unit) { while (true) { delay(if (inside) 400 else 80); if (!inside) runCatching { start.requestFocus() } } }
     Column(
         Modifier
             .onFocusChanged { inside = it.hasFocus }
@@ -728,7 +741,7 @@ private fun PickRow(item: PickItem, on: Boolean, modifier: Modifier, onClick: ()
 private fun UpNextShelf(items: List<YtVideo>, onPick: (YtVideo) -> Unit) {
     val first = remember { FocusRequester() }
     var inside by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { repeat(12) { delay(60); if (inside) return@LaunchedEffect; runCatching { first.requestFocus() } } }
+    LaunchedEffect(Unit) { while (true) { delay(if (inside) 400 else 80); if (!inside) runCatching { first.requestFocus() } } }
     Column(
         Modifier
             .onFocusChanged { inside = it.hasFocus }

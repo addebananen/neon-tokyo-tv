@@ -214,6 +214,8 @@ shot videospelare-forsta-tryck-visar-tiden
 key KEYCODE_DPAD_CENTER; sleep 1
 shot videospelare-kvalitetsknapp
 tap_text "Auto" prefix; sleep 2
+# (a tap leaves the screen in touch mode: the first key wakes the remote's focus)
+key KEYCODE_DPAD_UP; sleep 1
 shot videospelare-kvalitet
 key KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN; sleep 1
 shot videospelare-kvalitet-fokus
