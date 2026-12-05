@@ -16,15 +16,14 @@ class HomeStyleTest {
     }
 
     @Test
-    fun anUnknownOrMissingStyleIsTheDeepBlueBase() {
-        assertEquals(HomeStyle.DeepBlue, HomeStyle.BASE)
-        assertEquals(HomeStyle.BASE, HomeStyle.of(null))
-        assertEquals(HomeStyle.BASE, HomeStyle.of("vaporwave-from-the-future"))
+    fun anUnknownOrMissingStyleIsNeon() {
+        assertEquals(HomeStyle.Neon, HomeStyle.of(null))
+        assertEquals(HomeStyle.Neon, HomeStyle.of("vaporwave-from-the-future"))
     }
 
     @Test
-    fun aProfileOnAStyleThatWasTakenOutWakesUpInTheBase() {
-        listOf("google_tv", "anime", "city", "lofi", "vaporwave").forEach { assertEquals(HomeStyle.BASE, HomeStyle.of(it)) }
+    fun aProfileOnAStyleThatWasTakenOutWakesUpInNeon() {
+        listOf("google_tv", "anime", "city", "lofi", "vaporwave").forEach { assertEquals(HomeStyle.Neon, HomeStyle.of(it)) }
     }
 
     @Test

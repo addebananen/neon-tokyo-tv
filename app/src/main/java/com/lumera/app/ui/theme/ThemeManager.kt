@@ -35,7 +35,7 @@ class ThemeManager @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, DefaultThemes.ALL)
 
     // Currently selected theme based on profile
-    private val _currentTheme = MutableStateFlow<ThemeEntity>(DefaultThemes.DEEP_BLUE)
+    private val _currentTheme = MutableStateFlow<ThemeEntity>(DefaultThemes.getById(com.lumera.app.os.NeonOs.baseThemeId))
     val currentTheme: StateFlow<ThemeEntity> = _currentTheme.asStateFlow()
 
     init {
@@ -59,7 +59,7 @@ class ThemeManager @Inject constructor(
      */
     fun resetTheme() {
         _currentProfileId.value = null
-        _currentTheme.value = DefaultThemes.DEEP_BLUE
+        _currentTheme.value = DefaultThemes.getById(com.lumera.app.os.NeonOs.baseThemeId)
     }
 
     fun setCurrentProfile(profileId: Int, themeId: String) {

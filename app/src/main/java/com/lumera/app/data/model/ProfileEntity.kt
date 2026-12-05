@@ -8,7 +8,7 @@ data class ProfileEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val name: String,
 
-    val themeId: String = "deep_blue",  // Deep Blue is the base look of Neon Tokyo (OS)
+    val themeId: String = com.lumera.app.os.NeonOs.baseThemeId,  // Deep Blue on Neon Tokyo OS, neon on Google TV
 
     val avatarRef: String = "avatar_1",
 

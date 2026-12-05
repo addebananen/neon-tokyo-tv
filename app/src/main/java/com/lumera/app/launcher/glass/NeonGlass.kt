@@ -1,7 +1,6 @@
 package com.lumera.app.launcher.glass
 
 import android.content.Context
-import android.os.Build
 import android.view.Choreographer
 import android.view.View
 import androidx.compose.runtime.getValue
@@ -26,7 +25,7 @@ import androidx.compose.ui.unit.LayoutDirection
 /**
  * Whether the home screen's glass is real (NeonGlass) and where its panes are.
  *
- * On by default on the Ugoos SK3 and other RK3588 boxes, whose graphics chip draws the film and
+ * On by default on Neon Tokyo OS (the Ugoos SK3), whose graphics chip draws the film and
  * the blur at 4K with room to spare. Off on TVs like the TCL, where the film stays on the video
  * chip and the glass stays smoked. `neon_glass` in the `ui_look` prefs overrides either way
  * ("on"/"off"), for testing on the emulator.
@@ -52,8 +51,8 @@ object NeonGlass {
             "on" -> return true
             "off" -> return false
         }
-        val soc = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL else ""
-        return soc.contains("RK3588", ignoreCase = true) || Build.HARDWARE == "rk30board" && Build.MODEL.contains("SK3", ignoreCase = true)
+        // Only on Neon Tokyo OS: on Google TV the film stays on the video chip, as it always has
+        return com.lumera.app.os.NeonOs.active
     }
 
     // ---- panes ----

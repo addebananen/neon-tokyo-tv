@@ -226,8 +226,8 @@ enum class HomeStyle(
     companion object {
         fun of(key: String?): HomeStyle = entries.firstOrNull { it.key == key } ?: BASE
 
-        /** The base look of Neon Tokyo (OS): new profiles and unknown keys land here. */
-        val BASE: HomeStyle get() = DeepBlue
+        /** Where new profiles and unknown keys land: Deep Blue on Neon Tokyo OS, Neon on Google TV. */
+        val BASE: HomeStyle get() = if (com.lumera.app.os.NeonOs.active) DeepBlue else Neon
     }
 }
 
