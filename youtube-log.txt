@@ -1,0 +1,8 @@
+12-05 22:25:17.060 I/NeonYouTube( 2456): chunk groups=3 kept=2 items=14
+12-05 22:25:17.343 I/NeonYouTube( 2456): feed rows=9
+12-05 22:26:15.370 W/NeonYouTube( 2456): no answer from YouTube for sLWuJqg2ZpE in 45 s
+12-05 22:26:15.370 W/NeonYouTube( 2456): problem sLWuJqg2ZpE: YouTube svarade inte
+12-05 22:26:23.812 I/NeonYouTube( 2456): chunk groups=3 kept=2 items=14
+12-05 22:26:24.055 I/NeonYouTube( 2456): music rows=10
+12-05 22:28:45.805 W/NeonYouTube( 2456): no answer from YouTube for fcnDmrtj6Sk in 45 s
+12-05 22:28:45.805 W/NeonYouTube( 2456): problem fcnDmrtj6Sk: YouTube svarade inte

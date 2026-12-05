@@ -1,0 +1,32 @@
+ACCESSIBILITY MANAGER (dumpsys accessibility)
+
+currentUserId=0
+User state[
+     attributes:{id=0, touchExplorationEnabled=false, serviceHandlesDoubleTap=false, requestMultiFingerGestures=false, displayMagnificationEnabled=false, autoclickEnabled=false, nonInteractiveUiTimeout=0, interactiveUiTimeout=0, installedServiceCount=2}
+     shortcut key:{}
+     button:{}
+     button target:{null}
+     Bound services:{Service[label=Neon Tokyo overlays, feedbackType[FEEDBACK_GENERIC], capabilities=137, eventTypes=TYPE_WINDOW_STATE_CHANGED, notificationTimeout=150, requestA11yBtn=false]}
+     Enabled services:{{com.neontokyo.tv/com.lumera.app.overlay.NeonOverlayService}}
+     Binding services:{}
+     Crashed services:{}]
+12-05 22:18:10.808  2456  2456 I NeonOverlay: Connected, chords on, keys on their own thread
+Starting: Intent { cmp=com.neontokyo.tv/com.lumera.app.control.ControlSetupActivity }
+control gone after 0.0 s more
+control-list gone after 0.0 s more
+--------- beginning of main
+--------- beginning of system
+12-05 22:17:59.512  2456  2456 I NeonOverlay: Connected, chords on, keys on their own thread
+12-05 22:18:10.808  2456  2456 I NeonOverlay: Connected, chords on, keys on their own thread
+12-05 22:18:23.515  2456 31818 I Dumps   : Saved the report to /storage/emulated/0/Android/data/com.neontokyo.tv/files/diagnostics/latest.txt
+--------- beginning of crash
+12-05 22:18:42.620  2456  2456 I NeonOverlay: Connected, chords on, keys on their own thread
+12-05 22:18:44.164  2456  2456 I NeonOverlay: Connected, chords on, keys on their own thread
+12-05 22:18:45.802  2456  2456 I NeonOverlay: Connected, chords on, keys on their own thread
+12-05 22:18:47.346  2456  2456 I NeonOverlay: Connected, chords on, keys on their own thread
+12-05 22:18:49.120  2456  2456 I NeonOverlay: Connected, chords on, keys on their own thread
+12-05 22:18:53.351  2456  2456 I NeonOverlay: Connected, chords on, keys on their own thread
+12-05 22:18:58.686  2456  2456 I NeonOverlay: Connected, chords on, keys on their own thread
+12-05 22:19:00.231  2456  2456 I NeonOverlay: Connected, chords on, keys on their own thread
+12-05 22:19:02.136  2456  2456 I NeonOverlay: Connected, chords on, keys on their own thread
+12-05 22:19:07.771  2456  2456 I NeonOverlay: Connected, chords on, keys on their own thread

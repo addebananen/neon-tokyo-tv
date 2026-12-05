@@ -1,0 +1,4 @@
+--------- beginning of main
+--------- beginning of system
+12-05 22:03:27.073  2456  2456 I NeonGlass: NeonGlass running
+12-05 22:03:28.073  2456  2456 I PlaneSurface: showing 2131755024

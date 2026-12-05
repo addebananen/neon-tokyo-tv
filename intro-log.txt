@@ -1,0 +1,1 @@
+12-05 21:33:25.074 I/NeonIntro( 2456): played 79 frames in 15762 ms, 79 ms of them waiting for the window

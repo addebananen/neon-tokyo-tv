@@ -1,0 +1,59 @@
+12-05 21:34:42.202 I/NeonTokyoStarter( 2456): Profiles split: 1 profiles, 0 addons shared, 0 history rows, 0 watchlist rows
+12-05 21:34:54.223 W/NeonTokyoStarter( 2456): Starter addon unavailable: https://1fe84bc728af-stremio-anime-catalogs.baby-beamup.club/%7B%22cinemeta%22%3A%22on%22%2C%22myanimelist_top-all-time%22%3A%22on%22%2C%22myanimelist_top-airing%22%3A%22on%22%2C%22anilist_trending-now%22%3A%22on%22%2C%22anilist_top-anime%22%3A%22on%22%2C%22kitsu_most-popular%22%3A%22on%22%7D/manifest.json
+12-05 21:34:54.223 W/NeonTokyoStarter( 2456): T4.z0: Timed out waiting for 12000 ms
+12-05 21:34:54.223 W/NeonTokyoStarter( 2456): 	at T4.A0.run(Unknown Source:22)
+12-05 21:34:54.223 W/NeonTokyoStarter( 2456): 	at T4.S.run(Unknown Source:2)
+12-05 21:34:54.223 W/NeonTokyoStarter( 2456): 	at T4.V.C0(Unknown Source:75)
+12-05 21:34:54.223 W/NeonTokyoStarter( 2456): 	at T4.C.run(Unknown Source:56)
+12-05 21:34:54.223 W/NeonTokyoStarter( 2456): 	at java.lang.Thread.run(Thread.java:923)
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta movie/top  'Popular movies' home=true
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta series/top  'Popular series' home=true
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta movie/imdbRating  'Highly rated movies' home=true
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta series/imdbRating  'Highly rated series' home=true
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Streaming Catalogs movie/netflix-top10-SE  'Top 10 films on Netflix in Sweden' home=true
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Streaming Catalogs series/netflix-top10-SE  'Top 10 series on Netflix in Sweden' home=true
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Streaming Catalogs movie/nfx  'Netflix films' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Streaming Catalogs series/nfx  'Netflix series' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Streaming Catalogs movie/hbm  'HBO Max films' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Streaming Catalogs series/hbm  'HBO Max series' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Streaming Catalogs movie/dnp  'Disney+ films' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Streaming Catalogs series/dnp  'Disney+ series' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Streaming Catalogs movie/amp  'Prime Video films' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Streaming Catalogs series/amp  'Prime Video series' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Streaming Catalogs movie/atp  'Apple TV+ films' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Streaming Catalogs series/atp  'Apple TV+ series' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Streaming Catalogs movie/sst  'SkyShowtime films' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Streaming Catalogs series/sst  'SkyShowtime series' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Streaming Catalogs movie/pmp  'Paramount+ films' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Streaming Catalogs series/pmp  'Paramount+ series' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Streaming Catalogs movie/cru  'Crunchyroll films' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Streaming Catalogs series/cru  'Crunchyroll series' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta movie/top genre=Action 'Action films' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta series/top genre=Action 'Action series' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta movie/top genre=Comedy 'Comedy films' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta series/top genre=Comedy 'Comedy series' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta movie/top genre=Sci-Fi 'Sci-Fi films' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta series/top genre=Sci-Fi 'Sci-Fi series' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta movie/top genre=Horror 'Horror films' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta series/top genre=Horror 'Horror series' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta movie/top genre=Thriller 'Thriller films' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta series/top genre=Thriller 'Thriller series' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta movie/top genre=Drama 'Drama films' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta series/top genre=Drama 'Drama series' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta movie/top genre=Animation 'Animation films' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta series/top genre=Animation 'Animation series' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta movie/top genre=Crime 'Crime films' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta series/top genre=Crime 'Crime series' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta movie/top genre=Adventure 'Adventure films' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta series/top genre=Adventure 'Adventure series' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta movie/top genre=Fantasy 'Fantasy films' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta series/top genre=Fantasy 'Fantasy series' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta movie/top genre=Romance 'Romance films' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta series/top genre=Romance 'Romance series' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta movie/top genre=Mystery 'Mystery films' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta series/top genre=Mystery 'Mystery series' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta movie/top genre=Family 'Family films' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta series/top genre=Family 'Family series' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta movie/top genre=Documentary 'Documentary films' home=false
+12-05 21:34:54.227 I/NeonTokyoStarter( 2456): Starter catalog Cinemeta series/top genre=Documentary 'Documentary series' home=false
+12-05 21:34:56.945 I/MetahubFallback( 2456): images.metahub.space reachable: true
