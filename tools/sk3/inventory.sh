@@ -92,7 +92,7 @@ block < "$work/fstypes"
 say "## Build properties"
 for p in $(find "$work/fs" -name build.prop -o -name default.prop | sort); do
   echo "--- ${p#$work/fs/}"
-  grep -E '^(ro\.(build\.(tags|type|fingerprint|version\.(release|sdk|security_patch|incremental)|display\.id|id|flavor)|product\.(model|name|device|brand|manufacturer)|sf\.lcd_density|surface_flinger\.[a-z_]+|hwui\.[a-z_]+|debuggable|secure|adb\.secure|boot\.[a-z_]+|com\.google\.[a-z_.]+|dolby[a-z_.]*|vendor\.[a-z_.]*(afr|hdr|dv|dolby|memc)[a-z_.]*|config\.[a-z_]+)|persist\.[a-z_.]*(adb|afr|hdr|dv|dolby|memc|timezone|ugoos)[a-z_.]*|(ro|persist)\.sys\.[a-z_.]*(timezone|density|resolution|ui|hdmi|afr)[a-z_.]*)=' "$p" | sort
+  grep -E '^(ro\.(build\.(tags|type|fingerprint|version\.(release|sdk|security_patch|incremental)|display\.id|id|flavor)|product\.(model|name|device|brand|manufacturer)|sf\.lcd_density|surface_flinger\.[a-z_]+|hwui\.[a-z_]+|debuggable|secure|adb\.secure|boot\.[a-z_]+|com\.google\.[a-z_.]+|dolby[a-z_.]*|vendor\.[a-z_.]*(afr|hdr|dv|dolby|memc)[a-z_.]*|config\.[a-z_]+)|persist\.[a-z_.]*(adb|afr|hdr|dv|dolby|memc|timezone|ugoos|framebuffer|resolution|density)[a-z_.]*|(ro|persist)\.sys\.[a-z_.]*(timezone|density|resolution|ui|hdmi|afr)[a-z_.]*)=' "$p" | sort
 done | block
 
 # 8. Apps
@@ -127,7 +127,8 @@ if [ -n "$fr" ]; then
   if [ -n "${AOSP_PLATFORM_PEM:-}" ] && [ -f "$AOSP_PLATFORM_PEM" ]; then
     aosp="$(keytool -printcert -file "$AOSP_PLATFORM_PEM" 2>/dev/null | grep SHA256 | head -1 | awk '{print $2}')"
     echo "AOSP platform test key SHA256: $aosp" >> "$work/fr-cert.txt"
-    if grep -q "$aosp" "$work/fr-cert.txt"; then echo "RESULT: framework is signed with the PUBLIC AOSP test key" >> "$work/fr-cert.txt"
+    ours="$(grep -m1 SHA256 "$work/fr-cert.txt" | awk '{print $2}')"
+    if [ -n "$aosp" ] && [ "$ours" = "$aosp" ]; then echo "RESULT: framework is signed with the PUBLIC AOSP test key" >> "$work/fr-cert.txt"
     else echo "RESULT: framework uses a private platform key (not AOSP test key)" >> "$work/fr-cert.txt"; fi
   fi
   block < "$work/fr-cert.txt"

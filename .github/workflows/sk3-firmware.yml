@@ -82,7 +82,7 @@ jobs:
   magisk:
     # Neon Tokyo OS soft-OS module, built around the latest released (release-key) APK
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -92,15 +92,28 @@ jobs:
           gh release download --repo "$GITHUB_REPOSITORY" --pattern 'neon-tokyo-*.apk' --dir rel
           ls -la rel
           echo "TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)" >> "$GITHUB_ENV"
+      - name: Deep Blue boot animation (1080p and 4K)
+        run: |
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          pip install -q pillow
+          mkdir -p out
+          for r in "1920 1080" "3840 2160"; do
+            set -- $r
+            python3 tools/sk3/bootanim/make.py app/src/main/res/raw/home_style_deepblue.mp4 \
+              app/src/main/res/font/nunito_bold.ttf "$1" "$2" "out/boot-$2.zip"
+          done
+          python3 tools/sk3/bootanim/make.py app/src/main/res/raw/home_style_deepblue.mp4 \
+            app/src/main/res/font/nunito_bold.ttf 1280 720 out/boot-preview.zip out/bootanimation-preview.mp4
       - name: Build module
         run: |
-          mkdir -p out
-          bash tools/sk3/magisk/build.sh rel/*.apk "os-${TAG#v}" "${{ github.run_number }}" out/neon-tokyo-os.zip
+          bash tools/sk3/magisk/build.sh rel/*.apk "os-${TAG#v}" "${{ github.run_number }}" out/neon-tokyo-os.zip out/boot-1080.zip out/boot-2160.zip
           unzip -l out/neon-tokyo-os.zip
           unzip -p out/neon-tokyo-os.zip system/etc/permissions/privapp-permissions-neontokyo.xml
           unzip -p out/neon-tokyo-os.zip module.prop
       - uses: actions/upload-artifact@v4
         with:
           name: neon-tokyo-os-magisk
-          path: out/neon-tokyo-os.zip
+          path: |
+            out/neon-tokyo-os.zip
+            out/bootanimation-preview.mp4
           retention-days: 30

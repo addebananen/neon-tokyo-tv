@@ -19,8 +19,17 @@ while read -r path; do
 done < "$MODPATH/bloat.txt"
 ui_print "- $n stock apps hidden (see bloat.txt)"
 
-# The boot animation only goes in when the CI build put one in the zip
-[ -f "$MODPATH/system/product/media/bootanimation.zip" ] && ui_print "- Deep Blue boot animation"
+# Deep Blue boot animation, in the size of the box's framebuffer (bootanimation doesn't scale)
+phys="$(wm size 2>/dev/null | sed -n 's/^Physical size: //p')"
+if [ -d "$MODPATH/bootanim" ]; then
+  case "${phys#*x}" in 2160) pick=2160 ;; *) pick=1080 ;; esac
+  if [ -f "$MODPATH/bootanim/$pick.zip" ]; then
+    mkdir -p "$MODPATH/system/media"
+    cp "$MODPATH/bootanim/$pick.zip" "$MODPATH/system/media/bootanimation.zip"
+    ui_print "- Deep Blue boot animation (${pick}p, screen $phys)"
+  fi
+  rm -rf "$MODPATH/bootanim"
+fi
 
 set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm "$MODPATH/service.sh" 0 0 0755

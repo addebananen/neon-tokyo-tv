@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Builds the Neon Tokyo OS Magisk module zip.
-# Usage: build.sh <neon-tokyo.apk> <version name> <version code> <out.zip> [bootanimation.zip]
+# Usage: build.sh <neon-tokyo.apk> <version name> <version code> <out.zip> [boot-1080.zip boot-2160.zip]
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-apk="$(realpath "$1")"; ver="$2"; code="$3"; out="$(realpath -m "$4")"; boot="${5:+$(realpath "$5")}"
+apk="$(realpath "$1")"; ver="$2"; code="$3"; out="$(realpath -m "$4")"; boot1080="${5:+$(realpath "$5")}"; boot2160="${6:+$(realpath "$6")}"
 stage="$(mktemp -d)"
 cp -r "$here/module/." "$stage/"
 sed -i "s/@VERSION@/$ver/; s/@VERSIONCODE@/$code/" "$stage/module.prop"
@@ -27,9 +27,11 @@ mkdir -p "$stage/system/etc/permissions"
   echo '</permissions>'
 } > "$stage/system/etc/permissions/privapp-permissions-neontokyo.xml"
 
-if [ -n "$boot" ]; then
-  mkdir -p "$stage/system/product/media"
-  cp "$boot" "$stage/system/product/media/bootanimation.zip"
+# Both sizes ride along; customize.sh keeps the one that matches the box's framebuffer
+if [ -n "$boot1080" ]; then
+  mkdir -p "$stage/bootanim"
+  cp "$boot1080" "$stage/bootanim/1080.zip"
+  [ -n "$boot2160" ] && cp "$boot2160" "$stage/bootanim/2160.zip"
 fi
 rm -f "$out"
 (cd "$stage" && zip -qr9 "$out" . -x '*.DS_Store')
