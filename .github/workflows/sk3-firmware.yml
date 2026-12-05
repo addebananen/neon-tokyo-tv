@@ -77,3 +77,29 @@ jobs:
           name: sk3-inventory
           path: out/sk3-inventory.md
           retention-days: 30
+
+  magisk:
+    # Neon Tokyo OS soft-OS module, built around the latest released (release-key) APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Latest Neon Tokyo release
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern 'neon-tokyo-*.apk' --dir rel
+          ls -la rel
+          echo "TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)" >> "$GITHUB_ENV"
+      - name: Build module
+        run: |
+          mkdir -p out
+          bash tools/sk3/magisk/build.sh rel/*.apk "os-${TAG#v}" "${{ github.run_number }}" out/neon-tokyo-os.zip
+          unzip -l out/neon-tokyo-os.zip
+          unzip -p out/neon-tokyo-os.zip system/etc/permissions/privapp-permissions-neontokyo.xml
+          unzip -p out/neon-tokyo-os.zip module.prop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neon-tokyo-os-magisk
+          path: out/neon-tokyo-os.zip
+          retention-days: 30

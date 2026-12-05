@@ -1,0 +1,2 @@
+# Stock app folders to hide (one absolute path per line). Filled from the CI firmware
+# inventory (SK3 firmware inventory workflow). Only paths that exist on the box are hidden.

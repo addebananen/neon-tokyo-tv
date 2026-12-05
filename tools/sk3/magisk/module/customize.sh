@@ -1,0 +1,29 @@
+# Neon Tokyo OS install step (Magisk sources this with $MODPATH set).
+SKIPUNZIP=0
+
+ui_print "- Neon Tokyo OS"
+model="$(getprop ro.product.model)"
+case "$(getprop ro.board.platform)$(getprop ro.product.board)" in
+  *rk3588*|*rk30sdk*) ;;
+  *) ui_print "! Built for the Ugoos SK3 (RK3588). This is '$model'."; abort "! Not installed." ;;
+esac
+[ "$API" -eq 31 ] || ui_print "! Expected Android 12 (API 31), found API $API. Continuing, test carefully."
+
+# Hide Ugoos apps listed in bloat.txt (Magisk overlays an empty dir; files on the box are untouched)
+n=0
+while read -r path; do
+  case "$path" in ''|'#'*) continue ;; esac
+  if [ -d "$path" ]; then
+    mkdir -p "$MODPATH$path" && touch "$MODPATH$path/.replace" && n=$((n + 1))
+  fi
+done < "$MODPATH/bloat.txt"
+ui_print "- $n stock apps hidden (see bloat.txt)"
+
+# The boot animation only goes in when the CI build put one in the zip
+[ -f "$MODPATH/system/product/media/bootanimation.zip" ] && ui_print "- Deep Blue boot animation"
+
+set_perm_recursive "$MODPATH" 0 0 0755 0644
+set_perm "$MODPATH/service.sh" 0 0 0755
+set_perm "$MODPATH/post-fs-data.sh" 0 0 0755
+mkdir -p /data/adb/neon-os
+ui_print "- Done. Reboot. Remove the module in Magisk to undo everything."
