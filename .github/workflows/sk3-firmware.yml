@@ -70,6 +70,7 @@ jobs:
           mkdir -p out
           bash tools/sk3/inventory.sh "$f" "$RUNNER_TEMP/work" out/sk3-inventory.md
           cat out/sk3-inventory.md >> "$GITHUB_STEP_SUMMARY"
+          echo "=====INVENTORY====="; cat out/sk3-inventory.md
           wc -l out/sk3-inventory.md
 
       - uses: actions/upload-artifact@v4
