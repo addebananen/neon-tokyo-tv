@@ -3224,6 +3224,17 @@ private fun HomeBackdrop(style: HomeStyle, picture: String?, wallpaper: NeonWall
     LaunchedEffect(picture) { if (picture != null && !isVideo(picture)) PictureStill.make(context, picture) }
     val made = PictureStill.made
     val media = remember(style, picture, made) { planeMedia(context, style, picture) }
+    // NeonGlass (Neon Tokyo OS only) leans and enlarges the film itself, on the graphics chip: its
+    // surface must stay put under the panes, whose places it is given in screen pixels
+    val glass = remember { com.lumera.app.launcher.glass.NeonGlass.wanted(context) }
+    if (glass) {
+        DisposableEffect(Unit) {
+            com.lumera.app.launcher.glass.NeonGlass.lean = { lean() to LEAN_SCALE }
+            onDispose { com.lumera.app.launcher.glass.NeonGlass.lean = null }
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+    if (glass) PlaneSurface(plane, media, glass = true)
     Box(
         Modifier
             .fillMaxSize()
@@ -3236,11 +3247,12 @@ private fun HomeBackdrop(style: HomeStyle, picture: String?, wallpaper: NeonWall
                 scaleY = LEAN_SCALE
             }
     ) {
-        PlaneSurface(plane, media, glass = true)
+        if (!glass) PlaneSurface(plane, media)
         Crossfade(targetState = picture to style, animationSpec = tween(650), label = "HomeBackdrop") { (shownPicture, shown) ->
             val mine = remember(shown, shownPicture, made) { planeMedia(context, shown, shownPicture) }
             StyleCover(plane, mine, shown, shownPicture, wallpaper)
         }
+    }
     }
 }
 

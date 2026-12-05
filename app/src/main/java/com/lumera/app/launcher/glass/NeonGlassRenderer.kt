@@ -144,6 +144,17 @@ internal class NeonGlassRenderer private constructor() {
         done.await(500, TimeUnit.MILLISECONDS)
     }
 
+    @Volatile private var leanX = 0f
+    @Volatile private var leanY = 0f
+    @Volatile private var leanScale = 1f
+
+    /** The film shifted by (x, y) px and enlarged round the middle, as the home screen leans. */
+    fun setLean(x: Float, y: Float, scale: Float) {
+        if (x == leanX && y == leanY && scale == leanScale) return
+        leanX = x; leanY = y; leanScale = scale
+        handler.post { dirty = true }
+    }
+
     fun setVideoAspect(aspect: Float) {
         videoAspect = aspect
         handler.post { dirty = true }
@@ -224,11 +235,20 @@ internal class NeonGlassRenderer private constructor() {
     /** The film's rectangle on the screen, in 0..1, centred as the SurfaceView path places it. */
     private fun frameRect(): FloatArray {
         val a = videoAspect
-        if (a <= 0f) return floatArrayOf(0f, 0f, 1f, 1f)
-        val (fw, fh) = com.lumera.app.dream.videoFrame(outW, outH, a)
-        val l = (outW - fw) / 2f / outW
-        val t = (outH - fh) / 2f / outH
-        return floatArrayOf(l, t, 1f - l, 1f - t)
+        var l = 0f
+        var t = 0f
+        if (a > 0f) {
+            val (fw, fh) = com.lumera.app.dream.videoFrame(outW, outH, a)
+            l = (outW - fw) / 2f / outW
+            t = (outH - fh) / 2f / outH
+        }
+        // The lean: enlarged round the middle, then shifted, as the window's backdrop layer does
+        val s = leanScale
+        val dx = leanX / outW
+        val dy = leanY / outH
+        fun x(v: Float) = 0.5f + (v - 0.5f) * s + dx
+        fun y(v: Float) = 0.5f + (v - 0.5f) * s + dy
+        return floatArrayOf(x(l), y(t), x(1f - l), y(1f - t))
     }
 
     private fun draw(p: FloatArray) {

@@ -87,6 +87,9 @@ object NeonGlass {
         if (renderer === r) bind(null, null)
     }
 
+    /** The home screen's lean (in px) and enlargement, which NeonGlass gives the film itself. */
+    var lean: (() -> Pair<Offset, Float>)? = null
+
     private val poll = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
             val r = renderer
@@ -96,6 +99,7 @@ object NeonGlass {
                 return
             }
             r.setPanes(collect(v))
+            lean?.invoke()?.let { (o, sc) -> r.setLean(o.x, o.y, sc) } ?: r.setLean(0f, 0f, 1f)
             Choreographer.getInstance().postFrameCallback(this)
         }
     }
