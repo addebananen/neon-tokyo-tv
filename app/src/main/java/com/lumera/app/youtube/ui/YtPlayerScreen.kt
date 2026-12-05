@@ -26,6 +26,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -71,6 +72,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -109,6 +111,15 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** How long the controls stay up after the last button while the video plays (YouTube's TV app: a few seconds). */
+private const val CONTROLS_HIDE_MS = 5_000L
+
+/**
+ * The player's side panels, as in YouTube's TV app: the gear opens [Settings], whose rows open
+ * [Quality], [Speed] and [Captions]; the CC button opens [Captions] straight away.
+ */
+private enum class Menu { Settings, Quality, Speed, Captions }
+
 /** How the player's position looks to the screen, read four times a second while controls show. */
 private data class Clock(val pos: Long = 0, val dur: Long = 0, val buffered: Long = 0, val playing: Boolean = false, val buffering: Boolean = false)
 
@@ -126,8 +137,12 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
 
     var controls by remember { mutableStateOf(true) }
     var upNext by remember { mutableStateOf(false) }
-    var captionsOpen by remember { mutableStateOf(false) }
-    var qualityOpen by remember { mutableStateOf(false) }
+    // The panel open over the video, and whether it was reached through the gear's settings
+    // (Back then steps up to them) or straight from a button (Back goes to the controls)
+    var menu by remember { mutableStateOf<Menu?>(null) }
+    var viaSettings by remember { mutableStateOf(false) }
+    // The settings row the last sub-panel came from, so Back lands on it again
+    var settingsRow by remember { mutableStateOf(Menu.Quality) }
     // Every key press: read only by the auto-hide below, never by the screen, so pressing keys
     // does not recompose the whole player
     val poke = remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -141,8 +156,12 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
     val root = remember { FocusRequester() }
     val playButton = remember { FocusRequester() }
     val bar = remember { FocusRequester() }
-    // Where focus lands when the controls come up: the bar after a seek, else the play button
+    val ccButton = remember { FocusRequester() }
+    val gearButton = remember { FocusRequester() }
+    // Where focus lands when the controls come up: the bar after a seek, the button whose panel
+    // just closed, else the play button
     val toBar = remember { booleanArrayOf(false) }
+    val returnTo = remember { arrayOfNulls<FocusRequester>(1) }
     var deckFocus by remember { mutableStateOf(false) }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
 
@@ -176,11 +195,12 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
         player.addListener(l)
         onDispose { player.removeListener(l) }
     }
-    // Controls fade away after a few quiet seconds while playing
-    LaunchedEffect(controls, playing, upNext, captionsOpen, qualityOpen) {
-        if (controls && playing && !upNext && !captionsOpen && !qualityOpen) {
+    // Controls fade away a few quiet seconds after the last button while playing; paused, or with
+    // a panel open, they stay until Back or a choice
+    LaunchedEffect(controls, playing, upNext, menu) {
+        if (controls && playing && !upNext && menu == null) {
             androidx.compose.runtime.snapshotFlow { poke.longValue }.collectLatest {
-                delay(4500); controls = false; runCatching { root.requestFocus() }
+                delay(CONTROLS_HIDE_MS); controls = false; runCatching { root.requestFocus() }
             }
         }
     }
@@ -189,14 +209,29 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
     LaunchedEffect(controls) {
         // tried again until it lands: a sheet closing or the deck sliding in can swallow the first ask
         if (controls) {
-            val onBar = toBar[0]
+            val target = returnTo[0] ?: if (toBar[0]) bar else playButton
             repeat(15) {
                 delay(40)
                 if (deckFocus) return@repeat
-                runCatching { if (onBar) bar.requestFocus() else playButton.requestFocus() }
+                runCatching { target.requestFocus() }
             }
         }
         toBar[0] = false
+        returnTo[0] = null
+    }
+
+    fun openMenu(m: Menu, fromSettings: Boolean = false) {
+        if (m == Menu.Settings) viaSettings = false
+        if (fromSettings) { viaSettings = true; settingsRow = m }
+        menu = m
+        controls = false
+    }
+    /** Closes every panel and brings the controls back, focus on the button that opened them. */
+    fun closeMenu() {
+        returnTo[0] = if (menu == Menu.Captions && !viaSettings) ccButton else gearButton
+        menu = null
+        viaSettings = false
+        controls = true
     }
 
     fun seekBy(delta: Long) {
@@ -227,7 +262,7 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
                 // Any button first shows how far the video has come (the bar and the controls);
                 // Down from the controls opens Härnäst, and Up from Härnäst comes back to them.
                 // (Home is never ours: it always goes to the home screen.)
-                val sheet = upNext || captionsOpen || qualityOpen
+                val sheet = upNext || menu != null
                 val canShow = now.problem == null
                 fun show(onBar: Boolean = false) { if (!controls) { toBar[0] = onBar; controls = true } }
                 when (e.key) {
@@ -236,13 +271,26 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
                     Key.MediaPrevious -> { YtPlayback.previous(context); true }
                     Key.MediaFastForward -> { seekBy(10_000); if (!sheet) show(onBar = true); true }
                     Key.MediaRewind -> { seekBy(-10_000); if (!sheet) show(onBar = true); true }
+                    // Back takes away the top layer, one per press, as in YouTube's TV app: a
+                    // settings sub-panel steps up to the settings, a panel or Härnäst goes back to
+                    // the controls, the controls go away (the video plays on), and only with
+                    // nothing over the video does Back leave it. A held Back never runs through them.
                     Key.Back, Key.Escape -> when {
-                        upNext -> { upNext = false; controls = true; true }
-                        captionsOpen -> { captionsOpen = false; controls = true; true }
-                        qualityOpen -> { qualityOpen = false; controls = true; true }
-                        // first Back shows where you are; the next one (controls up) leaves the video
-                        !controls && canShow && !now.loading -> { show(); true }
+                        menu != null -> {
+                            if (repeat == 0) { if (viaSettings && menu != Menu.Settings) menu = Menu.Settings else closeMenu() }
+                            true
+                        }
+                        upNext -> { if (repeat == 0) { upNext = false; controls = true }; true }
+                        // (still loading, Back leaves at once: nothing there yet to put away)
+                        controls && canShow && !now.loading -> { if (repeat == 0) { controls = false; runCatching { root.requestFocus() } }; true }
+                        seekBubble != null -> { if (repeat == 0) seekBubble = null; true }
+                        repeat > 0 -> true
                         else -> false
+                    }
+                    // The remote's subtitle button opens the subtitles straight away
+                    Key(android.view.KeyEvent.KEYCODE_CAPTIONS) -> {
+                        if (now.captions.isNotEmpty() && canShow && menu == null) openMenu(Menu.Captions) else if (!sheet) show()
+                        true
                     }
                     Key.DirectionUp -> when {
                         upNext -> { upNext = false; controls = true; true }
@@ -331,41 +379,29 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
             modifier = Modifier.onFocusChanged { deckFocus = it.hasFocus }
         ) {
             ControlDeck(
-                now, { clock }, playing, playButton, bar,
+                now, { clock }, playing, playButton, bar, ccButton, gearButton,
                 onPlayPause = { if (player.isPlaying) player.pause() else player.play(); poke.longValue = System.currentTimeMillis() },
                 onSeek = { seekBy(it) },
                 onListen = onListen,
                 onChannel = { now.channelId?.let { id -> onChannel(id, now.channel) } },
                 onUpNext = { upNext = true; controls = false },
-                onCaptions = { captionsOpen = true; controls = false },
-                onQuality = { qualityOpen = true; controls = false }
+                onCaptions = { openMenu(Menu.Captions) },
+                onSettings = { openMenu(Menu.Settings) }
             )
         }
 
-        AnimatedVisibility(
-            captionsOpen && now.captions.isNotEmpty(),
-            enter = fadeIn(tween(160)) + slideInHorizontally(tween(300)) { it / 6 },
-            exit = fadeOut(tween(180)) + slideOutHorizontally(tween(240)) { it / 8 },
-            modifier = Modifier.align(Alignment.BottomEnd)
-        ) {
-            CaptionSheet(now.captions, now.caption) { i ->
-                YtPlayback.selectCaption(context, i)
-                captionsOpen = false
-                controls = true
-            }
+        // The side panels slide in from the right; a sub-panel replaces the settings in place
+        SidePanel(menu == Menu.Settings) {
+            SettingsSheet(now, active = menu == Menu.Settings, current = settingsRow) { openMenu(it, fromSettings = true) }
         }
-
-        AnimatedVisibility(
-            qualityOpen && now.qualities.isNotEmpty(),
-            enter = fadeIn(tween(160)) + slideInHorizontally(tween(300)) { it / 6 },
-            exit = fadeOut(tween(180)) + slideOutHorizontally(tween(240)) { it / 8 },
-            modifier = Modifier.align(Alignment.BottomEnd)
-        ) {
-            QualitySheet(now) { h ->
-                YtPlayback.pickQuality(h)
-                qualityOpen = false
-                controls = true
-            }
+        SidePanel(menu == Menu.Quality && now.qualities.isNotEmpty()) {
+            QualitySheet(now, active = menu == Menu.Quality, back = viaSettings) { h -> YtPlayback.pickQuality(h); closeMenu() }
+        }
+        SidePanel(menu == Menu.Speed) {
+            SpeedSheet(now.speed, active = menu == Menu.Speed, back = viaSettings) { v -> YtPlayback.setSpeed(v); closeMenu() }
+        }
+        SidePanel(menu == Menu.Captions && now.captions.isNotEmpty()) {
+            CaptionSheet(now.captions, now.caption, active = menu == Menu.Captions, back = viaSettings) { i -> YtPlayback.selectCaption(context, i); closeMenu() }
         }
 
         AnimatedVisibility(
@@ -385,6 +421,17 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
     }
 }
 
+/** One of the player's side panels at the bottom right, sliding in from the right edge. */
+@Composable
+private fun BoxScope.SidePanel(visible: Boolean, content: @Composable () -> Unit) {
+    AnimatedVisibility(
+        visible,
+        enter = fadeIn(tween(160)) + slideInHorizontally(tween(300)) { it / 6 },
+        exit = fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { it / 8 },
+        modifier = Modifier.align(Alignment.BottomEnd)
+    ) { content() }
+}
+
 @Composable
 private fun ControlDeck(
     now: YtNowPlaying,
@@ -392,13 +439,15 @@ private fun ControlDeck(
     playing: Boolean,
     playButton: FocusRequester,
     bar: FocusRequester,
+    ccButton: FocusRequester,
+    gearButton: FocusRequester,
     onPlayPause: () -> Unit,
     onSeek: (Long) -> Unit,
     onListen: () -> Unit,
     onChannel: () -> Unit,
     onUpNext: () -> Unit,
     onCaptions: () -> Unit,
-    onQuality: () -> Unit
+    onSettings: () -> Unit
 ) {
     val context = LocalContext.current
     Box(Modifier.fillMaxSize()) {
@@ -423,7 +472,7 @@ private fun ControlDeck(
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = Yt.Gutter, vertical = 40.dp)) {
             val chapter by remember(now.chapters) { derivedStateOf { now.chapters.lastOrNull { it.startMs <= clock().pos } } }
             chapter?.let { chapter -> Text(chapter.title, style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.padding(bottom = 8.dp)) }
-            SeekBar(clock, now.chapters, now.segments, bar, onSeek, onPlayPause)
+            SeekBar(clock, now.chapters, now.segments, bar, playButton, onSeek, onPlayPause)
             Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 // Whole seconds: the text changes once a second, not on every clock read
                 val shownPos by remember { derivedStateOf { formatDuration(clock().pos.coerceAtLeast(1)) } }
@@ -432,27 +481,46 @@ private fun ControlDeck(
                 Spacer(Modifier.weight(1f))
                 Text(if (now.video?.isLive == true) "LIVE" else shownDur, style = Yt.body(14.sp, if (now.video?.isLive == true) Yt.Red else Yt.Muted))
             }
-            Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                DeckButton(Icons.Rounded.SkipPrevious, "Föregående") { YtPlayback.previous(context) }
-                DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pausa" else "Spela", big = true, requester = playButton, onClick = onPlayPause)
-                DeckButton(Icons.Rounded.SkipNext, "Nästa") { YtPlayback.next(context) }
-                Spacer(Modifier.width(18.dp))
-                DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) "Gillad" else "Gilla", lit = now.liked) { YtPlayback.toggleLike() }
-                if (now.channelId != null) TextChip(if (now.subscribed) "Prenumererar" else "Prenumerera", lit = !now.subscribed) { YtPlayback.toggleSubscribe() }
-                if (now.channelId != null) TextChip("Kanal") { onChannel() }
-                DeckButton(Icons.Rounded.Headphones, "Lyssna", onClick = onListen)
-                if (now.captions.isNotEmpty()) {
+            // Three groups as in YouTube's TV player: the channel at the left, play in the middle,
+            // what you do with the video (and its settings) at the right
+            Box(Modifier.fillMaxWidth().padding(top = 18.dp)) {
+                Row(Modifier.align(Alignment.CenterStart), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (now.channelId != null) TextChip("Kanal") { onChannel() }
+                    if (now.channelId != null) TextChip(if (now.subscribed) "Prenumererar" else "Prenumerera", lit = !now.subscribed) { YtPlayback.toggleSubscribe() }
+                }
+                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    DeckButton(Icons.Rounded.SkipPrevious, "Föregående") { YtPlayback.previous(context) }
+                    DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pausa" else "Spela", big = true, requester = playButton, onClick = onPlayPause)
+                    DeckButton(Icons.Rounded.SkipNext, "Nästa") { YtPlayback.next(context) }
+                }
+                Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) "Gillad" else "Gilla", lit = now.liked) { YtPlayback.toggleLike() }
+                    DeckButton(Icons.Rounded.Headphones, "Lyssna", onClick = onListen)
+                    if (now.captions.isNotEmpty()) {
+                        DeckButton(
+                            if (now.caption >= 0) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
+                            if (now.caption >= 0) "Undertexter på" else "Undertexter", lit = now.caption >= 0, requester = ccButton, onClick = onCaptions
+                        )
+                    }
+                    // the gear, as on YouTube: quality, speed and subtitles; what plays now on a small badge
                     DeckButton(
-                        if (now.caption >= 0) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
-                        if (now.caption >= 0) "Undertexter på" else "Undertexter", lit = now.caption >= 0, onClick = onCaptions
+                        Icons.Rounded.Settings, "Inställningar", lit = now.qualityPick > 0 || now.speed != 1f, requester = gearButton,
+                        badge = if (now.speed != 1f) speedLabel(now.speed) else now.playingQuality?.let { if (it.height >= 2160) it.label.removeSuffix("60") else "${it.height}" },
+                        onClick = onSettings
                     )
                 }
-                // the gear, as on YouTube, with what plays now on a small badge; its name shows on focus
-                if (now.qualities.isNotEmpty()) {
-                    DeckButton(Icons.Rounded.Settings, qualityChip(now), lit = now.qualityPick > 0, badge = now.playingQuality?.let { if (it.height >= 2160) it.label.removeSuffix("60") else "${it.height}" }, onClick = onQuality)
-                }
-                Spacer(Modifier.weight(1f))
-                if (now.upNext.isNotEmpty()) TextChip("Härnäst ▾") { onUpNext() }
+            }
+            // Down from the buttons opens Härnäst: a quiet hint of it under them, tappable on a phone remote
+            if (now.upNext.isNotEmpty()) {
+                Text(
+                    "▾  Härnäst",
+                    style = Yt.body(13.sp, Yt.Muted, FontWeight.Medium),
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(top = 2.dp)
+                        .focusProperties { canFocus = false }
+                        .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onUpNext)
+                )
             }
         }
     }
@@ -478,6 +546,7 @@ private fun SeekBar(
     chapters: List<YtChapter>,
     segments: List<YtSegment>,
     requester: FocusRequester,
+    playButton: FocusRequester,
     onSeek: (Long) -> Unit,
     onPlayPause: () -> Unit
 ) {
@@ -500,6 +569,8 @@ private fun SeekBar(
                     else -> false
                 }
             }
+            // straight down to play in the middle, not to whichever button sits closest
+            .focusProperties { down = playButton }
             .focusable()
     ) {
         // The clock is read while drawing: the bar moves without recomposing anything
@@ -647,16 +718,43 @@ private fun qualityChip(now: com.lumera.app.youtube.YtNowPlaying): String {
 /** One choice in a side panel: [key] is handed back when picked, [note] sits muted at the right. */
 private data class PickItem(val key: Int, val label: String, val note: String? = null)
 
+/** The speeds YouTube offers, in hundredths, and how each is named. */
+private val SPEEDS = listOf(25, 50, 75, 100, 125, 150, 175, 200)
+private fun speedLabel(speed: Float): String =
+    if (speed == 1f) "Normal" else ("%.2f".format(Locale.US, speed).trimEnd('0').trimEnd('.') + "×")
+
+/**
+ * The gear's settings, as in YouTube's TV app: one row per setting with what it is set to now,
+ * each opening its own list. Back from a list comes back here, on the row it came from.
+ */
+@Composable
+private fun SettingsSheet(now: YtNowPlaying, active: Boolean, current: Menu, onOpen: (Menu) -> Unit) {
+    val rows = buildList {
+        if (now.qualities.isNotEmpty()) add(PickItem(Menu.Quality.ordinal, "Kvalitet", qualityChip(now)))
+        add(PickItem(Menu.Speed.ordinal, "Hastighet", speedLabel(now.speed)))
+        if (now.captions.isNotEmpty()) add(PickItem(Menu.Captions.ordinal, "Undertexter", now.captions.getOrNull(now.caption)?.label ?: "Av"))
+    }
+    val start = rows.firstOrNull { it.key == current.ordinal }?.key ?: rows.first().key
+    PickSheet("INSTÄLLNINGAR", rows, start, active, dots = false, more = true) { onOpen(Menu.values()[it]) }
+}
+
+/** The playback speed: 0.25× to 2×, Normal in the middle. */
+@Composable
+private fun SpeedSheet(speed: Float, active: Boolean, back: Boolean, onPick: (Float) -> Unit) {
+    val items = SPEEDS.map { PickItem(it, speedLabel(it / 100f)) }
+    PickSheet("HASTIGHET", items, kotlin.math.round(speed * 100).toInt(), active, back = back) { onPick(it / 100f) }
+}
+
 /**
  * The subtitles: "Av" first and then the video's tracks, YouTube's automatic ones marked.
  */
 @Composable
-private fun CaptionSheet(captions: List<YtCaption>, current: Int, onPick: (Int) -> Unit) {
+private fun CaptionSheet(captions: List<YtCaption>, current: Int, active: Boolean, back: Boolean, onPick: (Int) -> Unit) {
     // made tracks before automatic ones, each group by name; the keys stay the player's indexes
     val items = remember(captions) {
         listOf(PickItem(-1, "Av")) + captions.indices.sortedWith(compareBy({ captions[it].auto }, { captions[it].label })).map { PickItem(it, captions[it].label) }
     }
-    PickSheet("UNDERTEXTER", items, if (current in captions.indices) current else -1, onPick)
+    PickSheet("UNDERTEXTER", items, if (current in captions.indices) current else -1, active, back = back, onPick = onPick)
 }
 
 /**
@@ -664,24 +762,35 @@ private fun CaptionSheet(captions: List<YtCaption>, current: Int, onPick: (Int) 
  * every quality the video has on this TV, best first, with YouTube's names.
  */
 @Composable
-private fun QualitySheet(now: com.lumera.app.youtube.YtNowPlaying, onPick: (Int) -> Unit) {
+private fun QualitySheet(now: com.lumera.app.youtube.YtNowPlaying, active: Boolean, back: Boolean, onPick: (Int) -> Unit) {
     val items = listOf(PickItem(0, "Auto", "Bästa nätet klarar" + (now.playingQuality?.let { " · nu ${it.label}" } ?: ""))) +
         now.qualities.map { PickItem(it.height, it.label, it.note) }
     val current = if (now.qualityPick > 0) now.qualities.firstOrNull { it.height <= now.qualityPick }?.height ?: 0 else 0
-    PickSheet("VIDEOKVALITET", items, current, onPick)
+    PickSheet("VIDEOKVALITET", items, current, active, back = back, onPick = onPick)
 }
 
 /**
  * A glass panel at the bottom right with one choice per row. The one in use has a red dot and
- * focus starts on it.
+ * focus starts on it. [active] is false while it slides away, so it lets go of the focus; [back]
+ * puts a "‹" before the title (Back returns to the settings), [more] a "›" on every row.
  */
 @Composable
-private fun PickSheet(title: String, items: List<PickItem>, current: Int, onPick: (Int) -> Unit) {
+private fun PickSheet(
+    title: String,
+    items: List<PickItem>,
+    current: Int,
+    active: Boolean = true,
+    back: Boolean = false,
+    dots: Boolean = true,
+    more: Boolean = false,
+    onPick: (Int) -> Unit
+) {
     val start = remember { FocusRequester() }
     var inside by remember { mutableStateOf(false) }
     // Focus into the sheet as it opens, and back into it whenever it has none: the list may not
-    // be laid out yet, and after a touch (a phone remote) rows take focus only once a key is pressed
-    LaunchedEffect(Unit) { while (true) { delay(if (inside) 400 else 80); if (!inside) runCatching { start.requestFocus() } } }
+    // be laid out yet, and after a touch (a phone remote) rows take focus only once a key is pressed.
+    // Only while it is the panel in use: one sliding away must not pull the focus back to itself.
+    LaunchedEffect(active) { while (active) { delay(if (inside) 400 else 80); if (!inside) runCatching { start.requestFocus() } } }
     Column(
         Modifier
             .onFocusChanged { inside = it.hasFocus }
@@ -693,19 +802,19 @@ private fun PickSheet(title: String, items: List<PickItem>, current: Int, onPick
             .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
             .padding(vertical = 14.dp)
     ) {
-        Text(title, style = YtType.eyebrow(12.sp), modifier = Modifier.padding(start = 22.dp, bottom = 8.dp))
+        Text((if (back) "‹  " else "") + title, style = YtType.eyebrow(12.sp), modifier = Modifier.padding(start = 22.dp, bottom = 8.dp))
         // opens scrolled to the choice in use, so focus can land on it
         val list = rememberLazyListState(initialFirstVisibleItemIndex = items.indexOfFirst { it.key == current }.coerceAtLeast(0))
         LazyColumn(state = list, contentPadding = PaddingValues(horizontal = 10.dp)) {
             items(items, key = { "pick${it.key}" }) { item ->
-                PickRow(item, item.key == current, if (item.key == current) Modifier.focusRequester(start) else Modifier) { onPick(item.key) }
+                PickRow(item, dots && item.key == current, more, if (item.key == current) Modifier.focusRequester(start) else Modifier) { if (active) onPick(item.key) }
             }
         }
     }
 }
 
 @Composable
-private fun PickRow(item: PickItem, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "pick")
     Row(
@@ -733,6 +842,10 @@ private fun PickRow(item: PickItem, on: Boolean, modifier: Modifier, onClick: ()
         item.note?.let {
             Spacer(Modifier.width(12.dp))
             Text(it, maxLines = 1, style = Yt.body(13.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Color(0xFF555555), f)))
+        }
+        if (more) {
+            Spacer(Modifier.width(10.dp))
+            Text("›", style = Yt.body(20.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Color.Black, f), FontWeight.Medium))
         }
     }
 }

@@ -124,7 +124,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.filled.Tune
 
-private const val CONTROLS_AUTO_HIDE_MS = 3_000L
+// Up a few seconds after the last button, as in YouTube's TV app (and Neon Tokyo's YouTube mode)
+private const val CONTROLS_AUTO_HIDE_MS = 5_000L
 private const val SEEK_OVERLAY_AUTO_HIDE_MS = 1_500L
 private const val PAUSE_OVERLAY_IDLE_MS = 10_000L
 private const val SUBTITLE_OFF_TRACK_ID = "#none"
@@ -558,6 +559,12 @@ fun BasePlayerScaffold(
                 showControls = false
                 showSeekOverlay = false
             }
+            // The seek bar that Left/Right bring up: Back puts it away, it does not leave the film
+            showSeekOverlay -> {
+                markInteraction()
+                pendingPreviewSeekPosition?.let { playbackController.seekTo(it); pendingPreviewSeekPosition = null }
+                showSeekOverlay = false
+            }
             overlayVisible -> {
                 autoplayCancelled = true
                 countdownActive = false
@@ -682,6 +689,8 @@ fun BasePlayerScaffold(
                         keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_UP)
                 ) {
                     markInteraction()
+                    // every button pressed while the controls are up gives them their full time again
+                    if (showControls && keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) scheduleHideControls()
                 }
 
                 if (keyEvent.nativeKeyEvent.keyCode != KeyEvent.KEYCODE_CAPTIONS) {

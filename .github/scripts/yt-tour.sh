@@ -212,20 +212,36 @@ key KEYCODE_DPAD_CENTER; sleep 1.5
 shot videospelare-forsta-tryck-visar-tiden
 # paused, so the controls stay up while the pictures are taken
 key KEYCODE_DPAD_CENTER; sleep 1
-shot videospelare-kvalitetsknapp
-tap_text "Auto" prefix; sleep 2
+shot videospelare-kontroller
+# The gear opens the settings as in YouTube's TV app: Kvalitet, Hastighet, Undertexter
+tap_text "Inställningar"; sleep 2
 # (a tap leaves the screen in touch mode: the first key wakes the remote's focus)
 key KEYCODE_DPAD_UP; sleep 1
+shot videospelare-installningar
+key KEYCODE_DPAD_CENTER; sleep 2
 shot videospelare-kvalitet
 key KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN; sleep 1
 shot videospelare-kvalitet-fokus
-key KEYCODE_DPAD_CENTER; sleep 3
-shot videospelare-kvalitet-vald
-# Down from the controls opens Härnäst, Up from Härnäst comes back to the controls
+# Back steps up one level: from Kvalitet to the settings, on the row it came from
+key KEYCODE_BACK; sleep 2
+shot videospelare-bakat-till-installningar
+key KEYCODE_DPAD_DOWN; sleep 1; key KEYCODE_DPAD_CENTER; sleep 2
+shot videospelare-hastighet
+key KEYCODE_DPAD_DOWN; sleep 1; key KEYCODE_DPAD_CENTER; sleep 2.5
+shot videospelare-hastighet-vald
+# Back from the settings goes back to the controls, focus on the gear
+key KEYCODE_DPAD_CENTER; sleep 2
+key KEYCODE_BACK; sleep 2
+shot videospelare-bakat-till-kontrollerna
+# Back with the controls up puts them away; the video stays
+key KEYCODE_BACK; sleep 2
+shot videospelare-bakat-doljer-kontrollerna
+# Any button brings them back, and Down from the controls opens Härnäst, Up comes back
+key KEYCODE_DPAD_CENTER; sleep 1.5
 key KEYCODE_DPAD_DOWN; sleep 2
 shot videospelare-ner-till-harnast
-key KEYCODE_DPAD_UP; sleep 1.5
-shot videospelare-upp-tillbaka-till-tiden
+key KEYCODE_BACK; sleep 1.5
+shot videospelare-bakat-fran-harnast
 # Listen and back again: the video goes on as sound, it stays one press away from the rows
 # ("Spelas nu" and the mini player), and its picture comes back from the music screen
 tap_text "Lyssna"; sleep 3
