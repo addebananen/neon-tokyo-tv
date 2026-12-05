@@ -517,7 +517,8 @@ private fun ControlDeck(
                     style = Yt.body(13.sp, Yt.Muted, FontWeight.Medium),
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
-                        .padding(top = 2.dp)
+                        // clear of the focused button's name above it
+                        .padding(top = 14.dp)
                         .focusProperties { canFocus = false }
                         .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onUpNext)
                 )
