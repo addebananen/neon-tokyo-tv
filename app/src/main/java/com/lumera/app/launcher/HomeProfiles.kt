@@ -228,7 +228,7 @@ class HomeProfiles private constructor(private val context: Context) {
                 )
             }
         }.getOrDefault(emptyList())
-        return list.ifEmpty { listOf(HomeProfile(FIRST_ID, "Neon", HomeStyle.Neon)) }
+        return list.ifEmpty { listOf(HomeProfile(FIRST_ID, "Neon", HomeStyle.BASE)) }
     }
 
     companion object {

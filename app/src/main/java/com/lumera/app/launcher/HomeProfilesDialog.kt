@@ -113,7 +113,7 @@ fun HomeProfilesDialog(profiles: HomeProfiles, onDismiss: () -> Unit) {
                             onDismiss()
                         },
                         onEdit = { editing = it.id },
-                        onAdd = { editing = profiles.add("Profile ${list.size + 1}", HomeStyle.Neon).id }
+                        onAdd = { editing = profiles.add("Profile ${list.size + 1}", HomeStyle.BASE).id }
                     )
                 } else {
                     ProfileEditor(

@@ -981,7 +981,7 @@ class MainActivity : ComponentActivity() {
             // Who's watching? comes in the house neon, or in the glass theme the last one to
             // watch had, so leaving a calm profile doesn't flash back to neon
             val uiPrefs = remember { getSharedPreferences("ui_look", MODE_PRIVATE) }
-            var pickerThemeId by remember { mutableStateOf(uiPrefs.getString("picker_theme", null) ?: DefaultThemes.NEON_TOKYO.id) }
+            var pickerThemeId by remember { mutableStateOf(uiPrefs.getString("picker_theme", null) ?: com.lumera.app.os.NeonOs.baseThemeId) }
             // From the profile itself, not the theme in use: that one goes back to neon on the way out
             val profileThemeId = currentProfile?.themeId
             LaunchedEffect(profileThemeId) {
