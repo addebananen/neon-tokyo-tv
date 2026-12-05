@@ -224,12 +224,15 @@ enum class HomeStyle(
     );
 
     companion object {
-        fun of(key: String?): HomeStyle = entries.firstOrNull { it.key == key } ?: Neon
+        fun of(key: String?): HomeStyle = entries.firstOrNull { it.key == key } ?: BASE
+
+        /** The base look of Neon Tokyo (OS): new profiles and unknown keys land here. */
+        val BASE: HomeStyle get() = DeepBlue
     }
 }
 
 /** The look of the profile whose home screen shows. */
-val LocalHomeLook = staticCompositionLocalOf { HomeStyle.Neon.look }
+val LocalHomeLook = staticCompositionLocalOf { HomeStyle.BASE.look }
 
 /**
  * The style's painting as a one frame film, so the TV's video chip shows it at the panel's own

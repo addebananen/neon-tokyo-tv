@@ -637,7 +637,7 @@ fun WizardThemeStep(onFinish: (String) -> Unit, onBack: () -> Unit) {
     val themeManager: ThemeManager = hiltViewModel()
     val themes = DefaultThemes.ALL
     // Start on Neon Tokyo so a single press of OK picks the house theme
-    val initialIndex = themes.indexOfFirst { it.id == DefaultThemes.NEON_TOKYO.id }.coerceAtLeast(0)
+    val initialIndex = themes.indexOfFirst { it.id == DefaultThemes.DEEP_BLUE.id }.coerceAtLeast(0)
     var previewTheme by remember { mutableStateOf(themes[initialIndex]) }
     val listState = rememberLazyListState()
     val horizontalRepeatGate = remember {

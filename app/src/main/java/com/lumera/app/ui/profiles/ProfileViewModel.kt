@@ -51,7 +51,7 @@ class ProfileViewModel @Inject constructor(
     // WIZARD DATA
     var tempName = ""
     var tempAvatarRef = "avatar_1"
-    var tempThemeId = "neon_tokyo"
+    var tempThemeId = "deep_blue"
 
     private var editingProfileId: Int? = null
     private var avatarChosen = false
@@ -79,7 +79,7 @@ class ProfileViewModel @Inject constructor(
         avatarChosen = false
         tempName = ""
         tempAvatarRef = "avatar_1"
-        tempThemeId = "neon_tokyo"
+        tempThemeId = "deep_blue"
         _wizardStep.value = 1
     }
 

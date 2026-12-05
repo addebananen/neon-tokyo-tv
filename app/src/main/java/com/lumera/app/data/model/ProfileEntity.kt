@@ -8,7 +8,7 @@ data class ProfileEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val name: String,
 
-    val themeId: String = "neon_tokyo",
+    val themeId: String = "deep_blue",  // Deep Blue is the base look of Neon Tokyo (OS)
 
     val avatarRef: String = "avatar_1",
 
