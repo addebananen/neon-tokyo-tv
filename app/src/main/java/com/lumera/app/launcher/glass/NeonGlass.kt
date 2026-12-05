@@ -1,0 +1,183 @@
+package com.lumera.app.launcher.glass
+
+import android.content.Context
+import android.os.Build
+import android.view.Choreographer
+import android.view.View
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.GlobalPositionAwareModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.LayoutDirection
+
+/**
+ * Whether the home screen's glass is real (NeonGlass) and where its panes are.
+ *
+ * On by default on the Ugoos SK3 and other RK3588 boxes, whose graphics chip draws the film and
+ * the blur at 4K with room to spare. Off on TVs like the TCL, where the film stays on the video
+ * chip and the glass stays smoked. `neon_glass` in the `ui_look` prefs overrides either way
+ * ("on"/"off"), for testing on the emulator.
+ */
+object NeonGlass {
+    /** True while a NeonGlass renderer draws the home film; the panes then draw no smoke of their own. */
+    var active by mutableStateOf(false)
+        internal set
+
+    /** True while the film is actually on the screen under the panes (not a painting standing in). */
+    var showing by mutableStateOf(false)
+        internal set
+
+    /** Real glass right now: the panes may drop their smoke. */
+    val real: Boolean get() = active && showing
+
+    /** Set by a test preview to force NeonGlass on or off; null leaves the choice to the device. */
+    var previewOverride: Boolean? = null
+
+    fun wanted(context: Context): Boolean {
+        previewOverride?.let { return it }
+        when (context.getSharedPreferences("ui_look", Context.MODE_PRIVATE).getString("neon_glass", null)) {
+            "on" -> return true
+            "off" -> return false
+        }
+        val soc = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL else ""
+        return soc.contains("RK3588", ignoreCase = true) || Build.HARDWARE == "rk30board" && Build.MODEL.contains("SK3", ignoreCase = true)
+    }
+
+    // ---- panes ----
+
+    internal const val KIND_LIQUID = 0f
+    internal const val KIND_FROST = 1f
+    internal const val KIND_PANEL = 2f
+
+    private val nodes = LinkedHashSet<PaneNode>()
+    private var renderer: NeonGlassRenderer? = null
+    private var surfaceView: View? = null
+    private val at = IntArray(2)
+    private val viewAt = IntArray(2)
+    private var polling = false
+
+    internal fun add(node: PaneNode) { nodes += node }
+    internal fun remove(node: PaneNode) { nodes -= node }
+
+    /** The renderer and the view it draws on: from then on the pane rectangles go to it every frame. */
+    internal fun bind(r: NeonGlassRenderer?, view: View?) {
+        renderer = r
+        surfaceView = view
+        active = r != null
+        if (r != null && !polling) {
+            polling = true
+            Choreographer.getInstance().postFrameCallback(poll)
+        }
+    }
+
+    /** Lets go of [r] if it is the one bound (a newer home screen may have taken over). */
+    internal fun unbind(r: NeonGlassRenderer) {
+        if (renderer === r) bind(null, null)
+    }
+
+    private val poll = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            val r = renderer
+            val v = surfaceView
+            if (r == null || v == null) {
+                polling = false
+                return
+            }
+            r.setPanes(collect(v))
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+
+    private var last = FloatArray(0)
+
+    private fun collect(surface: View): FloatArray {
+        surface.getLocationOnScreen(at)
+        val out = FloatArray(nodes.size * NeonGlassRenderer.PANE_FLOATS)
+        var n = 0
+        for (node in nodes) {
+            val c = node.coords ?: continue
+            if (!c.isAttached) continue
+            val host = node.hostView ?: continue
+            host.getLocationOnScreen(viewAt)
+            val dx = (viewAt[0] - at[0]).toFloat()
+            val dy = (viewAt[1] - at[1]).toFloat()
+            // Unclipped corners (with any scale a parent layer gives the pane), and the clipped box
+            val tl = c.localToWindow(Offset.Zero)
+            val br = c.localToWindow(Offset(c.size.width.toFloat(), c.size.height.toFloat()))
+            val w = br.x - tl.x
+            val h = br.y - tl.y
+            if (w <= 1f || h <= 1f) continue
+            val clip = c.boundsInWindow()
+            if (clip.width <= 0f || clip.height <= 0f) continue
+            val scale = if (c.size.width > 0) w / c.size.width else 1f
+            out[n++] = tl.x + dx; out[n++] = tl.y + dy; out[n++] = w; out[n++] = h
+            out[n++] = node.radiusPx * scale; out[n++] = node.kind
+            out[n++] = clip.left + dx; out[n++] = clip.top + dy; out[n++] = clip.right + dx; out[n++] = clip.bottom + dy
+        }
+        val result = if (n == out.size) out else out.copyOf(n)
+        // Same panes in the same places: hand over the old array, so the renderer sees nothing new
+        if (result.contentEquals(last)) return last
+        last = result
+        return result
+    }
+}
+
+/** Marks a pane of glass for NeonGlass to fill with the blurred film behind it. */
+internal fun Modifier.neonGlassPane(shape: Shape, kind: Float): Modifier = this then PaneElement(shape, kind)
+
+private data class PaneElement(val shape: Shape, val kind: Float) : ModifierNodeElement<PaneNode>() {
+    override fun create() = PaneNode(shape, kind)
+    override fun update(node: PaneNode) {
+        node.shape = shape
+        node.kind = kind
+        node.coords?.let { node.measure(it) }
+    }
+    override fun InspectorInfo.inspectableProperties() { name = "neonGlassPane" }
+}
+
+internal class PaneNode(var shape: Shape, var kind: Float) :
+    Modifier.Node(), GlobalPositionAwareModifierNode, CompositionLocalConsumerModifierNode {
+    var coords: LayoutCoordinates? = null
+    var hostView: View? = null
+    var radiusPx = 0f
+
+    override fun onAttach() {
+        hostView = currentValueOf(LocalView)
+        NeonGlass.add(this)
+    }
+
+    override fun onDetach() {
+        NeonGlass.remove(this)
+        coords = null
+        hostView = null
+    }
+
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        coords = coordinates
+        measure(coordinates)
+    }
+
+    fun measure(c: LayoutCoordinates) {
+        if (!isAttached) return
+        val size = Size(c.size.width.toFloat(), c.size.height.toFloat())
+        radiusPx = when (val o = shape.createOutline(size, LayoutDirection.Ltr, currentValueOf(LocalDensity))) {
+            is Outline.Rounded -> o.roundRect.topLeftCornerRadius.x
+            is Outline.Rectangle -> 0f
+            // A generic outline (a squircle): a rounded box close to it
+            is Outline.Generic -> minOf(size.width, size.height) * 0.25f
+        }
+    }
+}

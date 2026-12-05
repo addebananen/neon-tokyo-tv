@@ -164,6 +164,8 @@ class NeonHomeActivity : ComponentActivity() {
         if (preview) previewTint = intent.getStringExtra(EXTRA_TINT)?.let(IconTint::of)
         if (preview) previewTiles = tilesOf(intent)
         if (preview) previewGlass = HomeGlass.of(intent.getStringExtra(EXTRA_GLASS))
+        // The test forces NeonGlass on or off for this preview only
+        if (preview) com.lumera.app.launcher.glass.NeonGlass.previewOverride = intent.getStringExtra(EXTRA_NEON_GLASS)?.let { it == "on" }
         if (preview) previewFocus = GlassFocus.of(intent.getStringExtra(EXTRA_FOCUS))
         if (preview) previewLayout = layoutOf(intent)
         if (preview) previewWake = intent.getStringExtra(EXTRA_WAKE)
@@ -262,6 +264,9 @@ class NeonHomeActivity : ComponentActivity() {
 
         /** The key of a [HomeGlass] to show a preview in. */
         const val EXTRA_GLASS = "glass"
+
+        /** "on" or "off": NeonGlass (the film on the graphics chip under real glass) for a preview. */
+        const val EXTRA_NEON_GLASS = "neonglass"
 
         /** The key of a [GlassFocus] the liquid glass tiles of a preview play. */
         const val EXTRA_FOCUS = "focus"

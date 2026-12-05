@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.dp
+import com.lumera.app.launcher.glass.NeonGlass
+import com.lumera.app.launcher.glass.neonGlassPane
 
 /**
  * What the tiles, tabs, buttons and menus of the home screen are made of. There is no frosting on
@@ -87,7 +89,10 @@ internal fun Modifier.glassPane(
     panel: Boolean = false,
     dim: Boolean = false,
     glow: (() -> Float)? = null
-): Modifier = drawWithCache {
+): Modifier = (
+    if (glass == HomeGlass.Off) this
+    else neonGlassPane(shape, if (panel) NeonGlass.KIND_PANEL else if (glass == HomeGlass.Liquid) NeonGlass.KIND_LIQUID else NeonGlass.KIND_FROST)
+).drawWithCache {
     val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
     val hair = Stroke(2.dp.toPx())
     val rim = Stroke(1.8.dp.toPx())
@@ -99,11 +104,14 @@ internal fun Modifier.glassPane(
         radius = maxOf(size.width * 0.62f, size.height * 0.9f)
     )
     // Smoked glass: lit along its top edge, faint round the rest
+    // With NeonGlass the film behind is really blurred (and darkened for menus) under the pane,
+    // so only a breath of smoke stays on top
+    val real = NeonGlass.real
     val smoke = when {
-        panel && glass == HomeGlass.Liquid -> Color(0xB3080A10)
-        panel -> Color(0xCC0A0C12)
+        panel && glass == HomeGlass.Liquid -> if (real) Color(0x33080A10) else Color(0xB3080A10)
+        panel -> if (real) Color(0x590A0C12) else Color(0xCC0A0C12)
         glass == HomeGlass.Liquid -> Color.Transparent
-        else -> Color(0x4D0C0E14)
+        else -> if (real) Color(0x1A0C0E14) else Color(0x4D0C0E14)
     }
     val frost = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = if (panel) 0.03f else 0.04f)))
     val edge = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.14f), 0.25f to Color.White.copy(alpha = 0.06f), 1f to Color.White.copy(alpha = 0.06f))

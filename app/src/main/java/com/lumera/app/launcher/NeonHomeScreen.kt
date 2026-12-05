@@ -3236,7 +3236,7 @@ private fun HomeBackdrop(style: HomeStyle, picture: String?, wallpaper: NeonWall
                 scaleY = LEAN_SCALE
             }
     ) {
-        PlaneSurface(plane, media)
+        PlaneSurface(plane, media, glass = true)
         Crossfade(targetState = picture to style, animationSpec = tween(650), label = "HomeBackdrop") { (shownPicture, shown) ->
             val mine = remember(shown, shownPicture, made) { planeMedia(context, shown, shownPicture) }
             StyleCover(plane, mine, shown, shownPicture, wallpaper)
