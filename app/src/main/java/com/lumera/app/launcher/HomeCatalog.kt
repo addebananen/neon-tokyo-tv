@@ -29,7 +29,7 @@ object HomeCatalog {
     val YtMusic = KnownApp("YT Music", Glyph.YtMusic, Color(0xFFFF6FB5), listOf("com.google.android.youtube.tvmusic"))
     val Spotify = KnownApp("Spotify", Glyph.Spotify, Color(0xFF4DFFA6), listOf("com.spotify.tv.android"))
     val Stremio = KnownApp("Stremio", Glyph.Stremio, Color(0xFFB58CFF), listOf("com.stremio.one"))
-    val NeonTokyo = KnownApp("Neon Tokyo", Glyph.NeonTokyo, Color(0xFFFF3D9A), listOf("com.neontokyo.tv", "com.neontokyo.tv.test"))
+    val NeonTokyo = KnownApp("Neon Tokyo", Glyph.NeonTokyo, Color(0xFFFF3D9A), listOf("com.neontokyo.tv", "com.neontokyo.tv.test", "com.neontokyo.os"))
 
     /**
      * What the AirPlay button at the top opens. Google TV cannot take AirPlay itself, so a

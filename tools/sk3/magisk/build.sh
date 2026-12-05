@@ -9,8 +9,8 @@ cp -r "$here/module/." "$stage/"
 sed -i "s/@VERSION@/$ver/; s/@VERSIONCODE@/$code/" "$stage/module.prop"
 
 # Neon as a privileged system app; the in-app updater keeps updating it as an "updated system app"
-mkdir -p "$stage/system/priv-app/NeonTokyo"
-cp "$apk" "$stage/system/priv-app/NeonTokyo/NeonTokyo.apk"
+mkdir -p "$stage/system/priv-app/NeonTokyoOS"
+cp "$apk" "$stage/system/priv-app/NeonTokyoOS/NeonTokyoOS.apk"
 
 # Whitelist every permission the APK asks for. Android 12 enforces this list for priv-apps and
 # refuses to boot when a privileged permission is requested but not listed.
@@ -25,7 +25,7 @@ mkdir -p "$stage/system/etc/permissions"
     while read -r p; do echo "        <permission name=\"$p\"/>"; done
   echo '    </privapp-permissions>'
   echo '</permissions>'
-} > "$stage/system/etc/permissions/privapp-permissions-neontokyo.xml"
+} > "$stage/system/etc/permissions/privapp-permissions-neontokyo-os.xml"
 
 # Both sizes ride along; customize.sh keeps the one that matches the box's framebuffer
 if [ -n "$boot1080" ]; then

@@ -8,7 +8,7 @@ until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 1; done
 sleep 5
 echo 0 > "$state/boots"
 
-pkg=com.neontokyo.tv
+pkg=com.neontokyo.os
 if pm path "$pkg" > /dev/null 2>&1; then
   pm enable "$pkg/$pkg.NeonHome" > /dev/null 2>&1
   cmd package set-home-activity "$pkg/$pkg.NeonHome" > /dev/null 2>&1 && log "home -> Neon Home"
