@@ -3,7 +3,7 @@
 # Each file plays a test card with a white bar sweeping across (judder and dropped frames show as a
 # stutter) and its own name burned in. Writes the files and manifest.csv (what each should do) to $1.
 #
-# Needs: ffmpeg (libx264, libx265, libsvtav1 or libaom, libvpx), mkvtoolnix, gpac (MP4Box),
+# Needs: ffmpeg (libx264, libx265, libsvtav1 or libaom, libvpx), mkvtoolnix,
 #        dovi_tool and hdr10plus_tool on PATH (cargo install dovi_tool hdr10plus_tool).
 # Not made here, because only Dolby's/DTS' own encoders make them: Atmos (E-AC-3 JOC, TrueHD),
 # DTS:X and Dolby Vision profile 5/7. Those come from your own files (README.md).
@@ -89,7 +89,8 @@ if dovi_tool generate -j "$work/dv.json" -o "$work/rpu.bin" && dovi_tool inject-
   f=dv81-hevc-2160p-23.976.mkv
   mkvmerge -q -o "$f" --default-duration 0:24000/1001p "$work/dv81.hevc" && made "$f,hevc,3840,2160,23.976,dolby-vision,,," || failed "$f"
   f=dv81-hevc-2160p-23.976.mp4
-  MP4Box -quiet -add "$work/dv81.hevc:dvp=8.1:xps_inband:fps=24000/1001" -brand mp42isom -ab dby1 -new "$f" >/dev/null 2>&1 \
+  # the MKV carries the DV record; ffmpeg copies it into the MP4 as dvcC with the dvh1 tag
+  ffmpeg -nostdin -loglevel error -y -i "${f%.mp4}.mkv" -c copy -tag:v dvh1 -strict unofficial "$f" \
     && made "$f,hevc,3840,2160,23.976,dolby-vision,,," || failed "$f"
 else failed "dv81 (dovi_tool)"; fi
 
