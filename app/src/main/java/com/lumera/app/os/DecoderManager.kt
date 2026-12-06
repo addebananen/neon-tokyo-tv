@@ -107,11 +107,21 @@ object DecoderManager {
 
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun profileName(mime: String, p: Int): String = when (mime) {
+        MediaFormat.MIMETYPE_VIDEO_AVC -> when (p) {
+            MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline -> "baseline"
+            MediaCodecInfo.CodecProfileLevel.AVCProfileConstrainedBaseline -> "cbaseline"
+            MediaCodecInfo.CodecProfileLevel.AVCProfileMain -> "main"
+            MediaCodecInfo.CodecProfileLevel.AVCProfileHigh -> "high"
+            MediaCodecInfo.CodecProfileLevel.AVCProfileConstrainedHigh -> "chigh"
+            MediaCodecInfo.CodecProfileLevel.AVCProfileHigh10 -> "high10"
+            else -> "p$p"
+        }
         MediaFormat.MIMETYPE_VIDEO_HEVC -> when (p) {
             MediaCodecInfo.CodecProfileLevel.HEVCProfileMain -> "main"
             MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10 -> "main10"
             MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10 -> "hdr10"
             MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10Plus -> "hdr10+"
+            MediaCodecInfo.CodecProfileLevel.HEVCProfileMainStill -> "still"
             else -> "p$p"
         }
         MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION -> when (p) {
