@@ -49,6 +49,10 @@ adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-home.txt"
 adb logcat -d -s NeonGlass:* PlaneSurface:* > "$OUT/neonglass.txt" 2>&1
 grep -q "NeonGlass running" "$OUT/neonglass.txt" || fail "NeonGlass did not start in the OS app"
 grep -q "showing" "$OUT/neonglass.txt" || fail "the Deep Blue film never showed"
+# Decoder manager: the report of what the box decodes, written at the OS app's start
+adb logcat -d -s NeonDecoders:* NeonMode:* > "$OUT/decoders-log.txt" 2>&1
+adb shell cat /sdcard/Android/data/$PKG/files/decoders.txt > "$OUT/decoders.txt" 2>&1
+grep -q "video/hevc" "$OUT/decoders.txt" && grep -q "hdmi owner:" "$OUT/decoders.txt" || fail "no decoder report"
 key BACK; sleep 2
 
 # The film app (first start: profiles)

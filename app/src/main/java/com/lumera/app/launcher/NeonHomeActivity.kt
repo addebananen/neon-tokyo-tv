@@ -77,6 +77,8 @@ class NeonHomeActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Neon Tokyo OS: back on Home means back to the UI's 4K60, whatever a film or app left behind
+        if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.HdmiModeOwner.home(this)
         // New on this TV: the Control Center asks once, with the remote, for what it still needs
         if (!preview && com.lumera.app.control.ControlSetupActivity.dueOnHome(this)) {
             window.decorView.postDelayed({
@@ -136,6 +138,7 @@ class NeonHomeActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.DecoderManager.report(this)
         ContextCompat.registerReceiver(
             this,
             screen,

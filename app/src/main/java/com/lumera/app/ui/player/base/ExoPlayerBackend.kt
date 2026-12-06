@@ -448,8 +448,11 @@ class ExoPlayerBackend(
                     val snapped = frameRateManager.snapToStandardRate(rawRate)
                     if (snapped != appliedVideoFrameRate) {
                         appliedVideoFrameRate = snapped
+                        val format = mediaLoadData.trackFormat
+                        val dolbyVision = format?.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION ||
+                            format?.codecs?.let { it.startsWith("dvhe") || it.startsWith("dvh1") || it.startsWith("dav1") } == true
                         scope.launch(Dispatchers.Main) {
-                            frameRateManager.matchDisplayToFrameRate(snapped)
+                            frameRateManager.matchDisplayToFrameRate(snapped, dolbyVision)
                         }
                     }
                 }

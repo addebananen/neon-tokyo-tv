@@ -63,6 +63,8 @@ Section "DRM modes" (Su "for f in /sys/class/drm/*/modes; do echo `$f; cat `$f; 
 Section "HDMI status" (Su "for f in /sys/class/drm/*HDMI*/status /sys/class/drm/*HDMI*/edid; do echo `$f; ls -l `$f; done")
 Section "media codecs" (Sh "cat /vendor/etc/media_codecs*.xml /odm/etc/media_codecs*.xml 2>/dev/null | grep -E '<MediaCodec |Feature|Limit name=\"size\"'")
 Section "codec list" (Sh "dumpsys media.player | head -60")
+Section "Ugoos AFR" (Sh "pm list packages -e com.ugoos.afr; dumpsys activity services com.ugoos.afr | head -20; settings list global | grep -iE 'afr|frame_rate|match' ; settings list system | grep -iE 'afr|frame_rate|match'")
+Section "Neon decoders" (Sh "cat /sdcard/Android/data/com.neontokyo.os/files/decoders.txt 2>/dev/null || echo 'Neon Tokyo OS not installed yet'")
 Section "audio" (Sh "dumpsys audio | grep -iE 'encoding|hdmi|passthrough|surround' | head -60")
 Section "Dolby / licences" (Su "ls -la /vendor/etc/dolby* /vendor/lib*/libdovi* /vendor/etc/*dv* 2>/dev/null; getprop | grep -iE 'dolby|dovi|memc|afr|hdr'")
 Section "packages" (Sh "pm list packages -f -s; echo ---user; pm list packages -f -3")

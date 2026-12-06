@@ -36,6 +36,14 @@ fi
 # Optional switches, one per line in /data/adb/neon-os/config (Neon's settings will write them):
 #   ui4k=1         -> 3840x2160 UI at density 640 (only once the box shows a 4K framebuffer)
 #   density=stock  -> leave Ugoos' density alone
+#   afr=neon       -> Neon owns the HDMI mode: Ugoos' AFR service off (it sticks on 24 Hz after DV);
+#                     without it Ugoos' AFR switches and Neon only takes the mode back after a film
 if grep -q '^ui4k=1' "$state/config" 2>/dev/null; then
   wm size 3840x2160 && wm density 640 && log "ui 4K density 640"
+fi
+afr=com.ugoos.afr
+if grep -q '^afr=neon' "$state/config" 2>/dev/null; then
+  pm list packages -e | grep -q "package:$afr\$" && pm disable "$afr" > /dev/null 2>&1 && touch "$state/afr-off" && log "ugoos afr off, neon owns hdmi mode"
+elif [ -f "$state/afr-off" ]; then
+  pm enable "$afr" > /dev/null 2>&1 && rm -f "$state/afr-off" && log "ugoos afr back on"
 fi

@@ -194,6 +194,7 @@ object YtPlayback {
         val renderers = DefaultRenderersFactory(ctx)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
             .setEnableDecoderFallback(true)
+            .apply { if (com.lumera.app.os.NeonOs.active) setMediaCodecSelector(com.lumera.app.os.DecoderManager.selector) }
         // Best picture from the first second: the guess of the line's speed starts at what it was
         // last time (or a fast line's), and the picture steps up after 3 s of room instead of 10,
         // using more of the measured speed. A slow line still steps down the moment it must.
