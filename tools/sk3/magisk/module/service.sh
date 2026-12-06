@@ -18,8 +18,11 @@ else
 fi
 
 # Neon is laid out for 960x540 dp, like Google TV (1080p at density 320). Ugoos ships density 240,
-# which would shrink every screen, so match the panel: 1080p -> 320, 2160p -> 640.
-phys="$(wm size | sed -n 's/^Physical size: //p')"
+# which would shrink every screen, so match the UI size: 1080p -> 320, 2160p -> 640. Use the size the
+# UI really gets: a TV framework cap (config_maxUiWidth) or a forced size shows up as "Override size",
+# and density 640 on a 1080p-capped UI would make everything twice too big.
+phys="$(wm size | sed -n 's/^Override size: //p')"
+[ -n "$phys" ] || phys="$(wm size | sed -n 's/^Physical size: //p')"
 h="${phys#*x}"
 case "$h" in
   2160) want=640 ;;
