@@ -107,6 +107,7 @@ object NeonGlass {
 
     private var last = FloatArray(0)
     private var loggedAt = 0L
+    private var dirty = false
 
     private fun collect(surface: View): FloatArray {
         surface.getLocationOnScreen(at)
@@ -137,22 +138,25 @@ object NeonGlass {
             out[n++] = clip.left + dx; out[n++] = clip.top + dy; out[n++] = clip.right + dx; out[n++] = clip.bottom + dy
         }
         val result = if (n == out.size) out else out.copyOf(n)
-        // Same panes in the same places: hand over the old array, so the renderer sees nothing new
-        if (result.contentEquals(last)) return last
-        last = result
-        // For the 4K pass: where the panes are, at most once a second while they move
+        if (!result.contentEquals(last)) {
+            last = result
+            dirty = true
+        }
+        // For the 4K pass: where the panes are, once they have moved, at most once a second
         val now = android.os.SystemClock.uptimeMillis()
-        if (now - loggedAt > 1000) {
+        if (dirty && now - loggedAt > 1000) {
             loggedAt = now
-            val sb = StringBuilder("panes ${result.size / NeonGlassRenderer.PANE_FLOATS}:")
+            dirty = false
+            val sb = StringBuilder("panes ${last.size / NeonGlassRenderer.PANE_FLOATS}:")
             var i = 0
-            while (i + NeonGlassRenderer.PANE_FLOATS <= result.size) {
-                sb.append(" [${result[i].toInt()},${result[i + 1].toInt()} ${result[i + 2].toInt()}x${result[i + 3].toInt()} k${result[i + 5].toInt()}]")
+            while (i + NeonGlassRenderer.PANE_FLOATS <= last.size) {
+                sb.append(" [${last[i].toInt()},${last[i + 1].toInt()} ${last[i + 2].toInt()}x${last[i + 3].toInt()} k${last[i + 5].toInt()}]")
                 i += NeonGlassRenderer.PANE_FLOATS
             }
             android.util.Log.d("NeonGlassPanes", sb.toString())
         }
-        return result
+        // Same panes in the same places: the old array, so the renderer sees nothing new
+        return last
     }
 }
 
