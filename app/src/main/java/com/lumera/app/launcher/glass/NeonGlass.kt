@@ -66,6 +66,7 @@ object NeonGlass {
     private var surfaceView: View? = null
     private val at = IntArray(2)
     private val viewAt = IntArray(2)
+    private val inWindow = IntArray(2)
     private var polling = false
 
     internal fun add(node: PaneNode) { nodes += node }
@@ -114,9 +115,13 @@ object NeonGlass {
             val c = node.coords ?: continue
             if (!c.isAttached) continue
             val host = node.hostView ?: continue
+            // localToWindow is in window coordinates: the window's own place on screen is the host's
+            // place on screen minus its place in the window (not zero when the window runs under
+            // a status bar and the content sits below it)
             host.getLocationOnScreen(viewAt)
-            val dx = (viewAt[0] - at[0]).toFloat()
-            val dy = (viewAt[1] - at[1]).toFloat()
+            host.getLocationInWindow(inWindow)
+            val dx = (viewAt[0] - inWindow[0] - at[0]).toFloat()
+            val dy = (viewAt[1] - inWindow[1] - at[1]).toFloat()
             // Unclipped corners (with any scale a parent layer gives the pane), and the clipped box
             val tl = c.localToWindow(Offset.Zero)
             val br = c.localToWindow(Offset(c.size.width.toFloat(), c.size.height.toFloat()))

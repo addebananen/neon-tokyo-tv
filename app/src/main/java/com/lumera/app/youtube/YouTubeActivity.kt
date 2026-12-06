@@ -54,6 +54,7 @@ class YouTubeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val created = android.os.SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
+        com.lumera.app.os.NeonOs.fullScreen(this)
         if (intent?.getBooleanExtra(EXTRA_WATCH_MAIN, false) == true) MainWatch.start()
         if (intent?.getBooleanExtra("demo_quality", false) == true) YtPlayback.demoQualities = true
         YtPlayback.screens++

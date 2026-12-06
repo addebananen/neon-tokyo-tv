@@ -1,5 +1,9 @@
 package com.lumera.app.os
 
+import android.app.Activity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.lumera.app.BuildConfig
 
 /**
@@ -13,4 +17,17 @@ object NeonOs {
 
     /** The film app's starting theme: Deep Blue on the OS, the house neon in the Google TV app. */
     val baseThemeId: String get() = if (active) "deep_blue" else "neon_tokyo"
+
+    /**
+     * The OS is the whole screen: no status or navigation bar over Home, the film app or YouTube
+     * (a box build may show them; a swipe brings them back for a moment). OS app only.
+     */
+    fun fullScreen(activity: Activity) {
+        if (!active) return
+        val window = activity.window ?: return
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
 }

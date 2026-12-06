@@ -855,6 +855,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         super.onCreate(safeState)
+        com.lumera.app.os.NeonOs.fullScreen(this)
         OpenRequest.from(intent)?.let { pendingOpen.value = it }
         takeNtPlay(intent)
         window.setFormat(android.graphics.PixelFormat.RGBA_8888)
