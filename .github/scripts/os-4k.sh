@@ -40,6 +40,8 @@ adb shell dumpsys gfxinfo "$PKG" reset > /dev/null 2>&1
 key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
 sleep 1.5
 shot home-row
+sleep 1.2
+adb logcat -d -s NeonGlassPanes:D | tail -n 3 > "$OUT/panes-home-row.txt"
 key DPAD_DOWN
 sleep 1.5
 shot home-today
