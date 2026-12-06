@@ -108,6 +108,20 @@ ffmpeg -nostdin -loglevel error -y "${S[@]}" -c:v libvpx-vp9 -profile:v 2 -deadl
   -pix_fmt yuv420p10le -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -an -t 10 "$f" \
   && made "$f,vp9,3840,2160,60,hdr10,,," || failed "$f"
 
+# 7b. Stress: film grain everywhere, so the decoder gets UHD Blu-ray bitrates (80 Mbit/s HEVC HDR10
+# at 23.976) and YouTube's heaviest (AV1 4K 59.94 at 40 Mbit/s). 0 dropped frames is the bar.
+src 3840x2160 24000/1001 "80 Mbit HEVC HDR10"
+S[${#S[@]}-1]="${S[${#S[@]}-1]},noise=alls=45:allf=t"
+f=bitrate-80m-hevc-hdr10-2160p-23.976.mkv
+ffmpeg -nostdin -loglevel error -y "${S[@]}" ${X265_HDR10/-crf 24/-b:v 80M -maxrate 100M -bufsize 100M} -an "$f" \
+  && made "$f,hevc,3840,2160,23.976,hdr10,,," || failed "$f"
+src 3840x2160 60000/1001 "40 Mbit AV1 4K60"
+S[${#S[@]}-1]="${S[${#S[@]}-1]},noise=alls=30:allf=t"
+f=bitrate-40m-av1-2160p-59.94.mkv
+e2="${enc/-crf 35 -b:v 0/-b:v 40M}"; e2="${e2/-crf 35/-b:v 40M}"
+ffmpeg -nostdin -loglevel error -y "${S[@]}" $e2 -pix_fmt yuv420p10le -an -t 10 "$f" \
+  && made "$f,av1,3840,2160,59.94,sdr,,," || failed "$f"
+
 # 8. Sound: each speaker in turn (front left first), under a still 1080p picture.
 # passthrough = the box should send it packed to the soundbar/receiver, not decode it.
 tone() { # $1 channels, $2 layout
