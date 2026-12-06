@@ -20,11 +20,12 @@ shot() {
 key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.8; done; }
 
 adb install -r -g "$APK" > "$OUT/install.txt" 2>&1 || { fail "install: $(cat "$OUT/install.txt")"; exit 1; }
-adb shell wm size 3840x2160
+# The emulator runs with a 3840x2160 skin; the SK3 UI density on top (Neon Tokyo OS module sets 640)
 adb shell wm density 640
 sleep 3
 adb shell wm size > "$OUT/display.txt"; adb shell wm density >> "$OUT/display.txt"
 cat "$OUT/display.txt"
+grep -q "3840x2160" "$OUT/display.txt" || fail "the emulator is not 3840x2160: $(tr '\n' ' ' < "$OUT/display.txt")"
 
 # Home as Neon Tokyo OS opens it: Deep Blue, NeonGlass on
 adb logcat -c
@@ -68,5 +69,5 @@ if adb logcat -d | grep -q "FATAL EXCEPTION"; then
   adb logcat -d | grep -A20 "FATAL EXCEPTION" | head -40 > "$OUT/crash.txt"
   fail "the OS app crashed: $(head -3 "$OUT/crash.txt" | tr '\n' ' ')"
 fi
-adb shell wm size reset; adb shell wm density reset
+adb shell wm density reset
 [ -s "$OUT/FAILURES.txt" ] && exit 1 || exit 0

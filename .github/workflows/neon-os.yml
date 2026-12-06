@@ -151,7 +151,8 @@ jobs:
           ram-size: 4096M
           disk-size: 4096M
           force-avd-creation: false
-          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
+          # A real 3840x2160 panel: wm size alone is ignored on the TV emulator
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none -skin 3840x2160
           disable-animations: true
           script: bash .github/scripts/os-4k.sh neon-os-test.apk os-shots
       - name: Publish screenshots to the os-4k-screens branch
