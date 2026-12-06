@@ -28,7 +28,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg mkvtoolnix fonts-dejavu-core > /dev/null
+          sudo apt-get install -y -qq ffmpeg mkvtoolnix fonts-dejavu-core libfontconfig1-dev pkg-config > /dev/null
           cargo install --locked --git https://github.com/quietvoid/dovi_tool
           cargo install --locked --git https://github.com/quietvoid/hdr10plus_tool
           ffmpeg -hide_banner -encoders | grep -E "libx265|libsvtav1|libaom|libvpx-vp9|dca|truehd"
