@@ -13,7 +13,7 @@ motion is judder or a dropped frame) and its own name with a frame counter.
 | `hlg-hevc-2160p-50` | HLG at 50 Hz |
 | `dv81-hevc-2160p` (.mkv and .mp4) | Dolby Vision on the TV, never above 60 Hz |
 | `av1-hdr10-2160p-59.94`, `vp9-hdr10-2160p-60` | Hardware AV1 / VP9 profile 2, like YouTube's 4K HDR |
-| `bitrate-80m-hevc-hdr10`, `bitrate-40m-av1` | Film grain at UHD Blu-ray and heavy YouTube bitrates: 0 dropped frames |
+| `bitrate-80m-hevc-hdr10`, `bitrate-av1` | Film grain at UHD Blu-ray and heavy YouTube bitrates: 0 dropped frames |
 | `audio-*` | Each speaker in turn, front left first. AC-3, E-AC-3, DTS and TrueHD go out packed to the soundbar/receiver (passthrough); FLAC and AAC are decoded |
 
 ## Not made here
