@@ -1,0 +1,59 @@
+name: SK3 test files
+
+# Neon Tokyo OS phase 0: our own test files for the SK3 (frame rates, HDR10, HDR10+, HLG, Dolby
+# Vision 8.1, AV1, VP9 and sound formats), made from scratch by tools/sk3/testfiles/make.sh and put
+# on the pre-release "sk3-testfiles". A pre-release is never "latest", so no Neon Tokyo app on a
+# friend's TV ever sees it; sk3-measure.ps1 downloads from it on the PC.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-a33w5v]
+    paths:
+      - .github/workflows/sk3-testfiles.yml
+      - tools/sk3/testfiles/make.sh
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sk3-testfiles
+  cancel-in-progress: true
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg mkvtoolnix gpac fonts-dejavu-core > /dev/null
+          cargo install --locked --git https://github.com/quietvoid/dovi_tool
+          cargo install --locked --git https://github.com/quietvoid/hdr10plus_tool
+          ffmpeg -hide_banner -encoders | grep -E "libx265|libsvtav1|libaom|libvpx-vp9|dca|truehd"
+      - name: Make the files
+        run: DUR=20 bash tools/sk3/testfiles/make.sh testfiles
+      - name: Check what the files say they are
+        run: |
+          cd testfiles
+          for f in *.mkv *.mp4 *.webm; do
+            echo "== $f"
+            ffprobe -v error -show_entries stream=codec_name,profile,width,height,r_frame_rate,color_transfer,color_primaries,channels,channel_layout:stream_side_data=side_data_type,dv_profile,dv_level,rpu_present_flag,bl_present_flag \
+              -of compact=p=0:nk=0 "$f" | head -8
+          done
+          for f in dv81*; do ffprobe -v error -show_streams "$f" | grep -q "dv_profile=8" || { echo "FAIL: $f has no DV profile 8 record"; exit 1; }; done
+          ffmpeg -v error -i hdr10plus-hevc-2160p-23.976.mkv -frames:v 1 -f null - 2>&1 | head -2
+          hdr10plus_tool extract hdr10plus-hevc-2160p-23.976.mkv -o /tmp/plus.json 2>/dev/null || ffmpeg -v error -i hdr10plus-hevc-2160p-23.976.mkv -c copy -f hevc /tmp/plus.hevc
+          [ -f /tmp/plus.json ] || hdr10plus_tool extract /tmp/plus.hevc -o /tmp/plus.json
+          python3 -c "import json; n=len(json.load(open('/tmp/plus.json'))['SceneInfo']); print('HDR10+ frames with metadata:', n); assert n > 400"
+          du -ch * | tail -1
+      - name: Publish to the sk3-testfiles pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp tools/sk3/testfiles/README.md testfiles/ 2>/dev/null || true
+          gh release view sk3-testfiles > /dev/null 2>&1 || gh release create sk3-testfiles --prerelease \
+            --target "${{ github.sha }}" --title "SK3 test files (Neon Tokyo OS)" \
+            --notes "Test patterns made by tools/sk3/testfiles/make.sh for measuring the Ugoos SK3. Not an app release."
+          gh release upload sk3-testfiles testfiles/* --clobber

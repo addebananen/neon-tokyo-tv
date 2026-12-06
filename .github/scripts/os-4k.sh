@@ -27,6 +27,7 @@ adb shell wm density 640
 sleep 3
 adb shell wm size > "$OUT/display.txt"; adb shell wm density >> "$OUT/display.txt"
 adb shell cmd overlay lookup android android:integer/config_maxUiWidth > "$OUT/maxuiwidth.txt" 2>&1
+adb shell dumpsys display > "$OUT/dumpsys-display.txt" 2>&1
 cat "$OUT/display.txt"
 grep -q "Override size: 3840x2160" "$OUT/display.txt" || { ! grep -q "Override size" "$OUT/display.txt" && grep -q "Physical size: 3840x2160" "$OUT/display.txt"; } || fail "the emulator is not 3840x2160: $(tr '\n' ' ' < "$OUT/display.txt")"
 

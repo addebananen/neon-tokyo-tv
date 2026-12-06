@@ -711,6 +711,13 @@ class MainActivity : ComponentActivity() {
     private var poweringOff = false
     // A title Neon Home asked to open, until the right profile is logged in and its page shows
     private val pendingOpen = mutableStateOf<OpenRequest?>(null)
+    /** Neon Tokyo OS test files: a file to play in Neon's own player (sk3-measure.ps1), OS app only. */
+    private val ntPlay = mutableStateOf<String?>(null)
+    private fun takeNtPlay(intent: Intent?) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        intent?.getStringExtra("nt_play")?.takeIf { it.isNotBlank() }?.let { ntPlay.value = it }
+        intent?.removeExtra("nt_play")
+    }
     // When the app last went out of sight, by the clock that keeps counting while the TV sleeps
     private var stoppedAt = 0L
 
@@ -849,6 +856,7 @@ class MainActivity : ComponentActivity() {
         }
         super.onCreate(safeState)
         OpenRequest.from(intent)?.let { pendingOpen.value = it }
+        takeNtPlay(intent)
         window.setFormat(android.graphics.PixelFormat.RGBA_8888)
 
         // Fix sideload launch bug: pressing Home and returning re-creates the activity
@@ -1012,6 +1020,24 @@ class MainActivity : ComponentActivity() {
             val ciRun = remember { intent?.getBooleanExtra("nt_ci", false) == true }
             var updateDownloadStarted by rememberSaveable { mutableStateOf(false) }
             LaunchedEffect(Unit) { if (!ciRun) appUpdateManager.checkForUpdate() }
+            // Neon Tokyo OS test files: `--es nt_play <url>` plays one file in Neon's own player once a
+            // profile is in (tools/sk3/testfiles/sk3-measure.ps1). The Google TV app never sets it.
+            val ntPlayUrl = ntPlay.value
+            LaunchedEffect(currentProfile?.id, ntPlayUrl) {
+                val url = ntPlayUrl ?: return@LaunchedEffect
+                if (currentProfile == null) {
+                    android.util.Log.i("NeonSignal", "waiting for a profile to play $url")
+                    return@LaunchedEffect
+                }
+                ntPlay.value = null
+                android.util.Log.i("NeonSignal", "play $url")
+                selectedPlaybackId = ""
+                selectedPlaybackType = "movie"
+                selectedPlaybackTitle = url.substringAfterLast('/')
+                selectedTrailerAudioUrl = ""
+                selectedVideoUrl = url
+                activeView = "player"
+            }
 
             LumeraTheme(theme = currentTheme) {
                 CompositionLocalProvider(
@@ -2510,6 +2536,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         OpenRequest.from(intent)?.let { pendingOpen.value = it }
+        takeNtPlay(intent)
     }
 
     /** A title Neon Home asked to open: whose, and which, as its Continue watching row showed it. */

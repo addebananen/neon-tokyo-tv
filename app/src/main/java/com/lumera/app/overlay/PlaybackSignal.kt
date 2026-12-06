@@ -52,12 +52,33 @@ object PlaybackSignal {
     }
 
     fun update(change: (PlayingSignal) -> PlayingSignal) {
-        current = change(current ?: PlayingSignal())
+        val next = change(current ?: PlayingSignal())
+        current = next
+        if (com.lumera.app.os.NeonOs.active) {
+            // Neon Tokyo OS: what plays, for the SK3 test-file script (tag NeonSignal)
+            val line = describe(next)
+            if (line != logged) {
+                logged = line
+                android.util.Log.i(TAG, "format $line")
+            }
+        }
     }
+
+    private const val TAG = "NeonSignal"
+    private var logged = ""
+
+    private fun describe(s: PlayingSignal) =
+        "video=${s.videoCodec} ${s.width}x${s.height} fps=${s.frameRate} hdr=${s.hdr?.lowercase()?.replace(' ', '-') ?: "sdr"} bits=${s.bitDepth} " +
+            "decoder=${s.videoDecoder} tunneled=${s.tunneled} audio=${s.audioCodec} ch=${s.audioChannels} " +
+            "passthrough=${s.audioPassthrough}"
 
     /** [player] stopped; a newer player keeps what it set. */
     fun stop(player: Any) {
         if (owner !== player) return
+        if (com.lumera.app.os.NeonOs.active) current?.let {
+            android.util.Log.i(TAG, "end ${describe(it)} dropped=${it.droppedFrames} rendered=${renderedFrames?.let { f -> runCatching { f() }.getOrNull() }}")
+            logged = ""
+        }
         owner = null
         current = null
         renderedFrames = null
