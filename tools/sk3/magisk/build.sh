@@ -11,6 +11,15 @@ sed -i "s/@VERSION@/$ver/; s/@VERSIONCODE@/$code/" "$stage/module.prop"
 # Neon as a privileged system app; the in-app updater keeps updating it as an "updated system app"
 mkdir -p "$stage/system/priv-app/NeonTokyoOS"
 cp "$apk" "$stage/system/priv-app/NeonTokyoOS/NeonTokyoOS.apk"
+# Android does not unpack native libraries of apps on /system: they sit beside the APK (the Rust
+# Siri engine, the subtitle renderer, the decoders' helpers)
+libs="$(mktemp -d)"
+unzip -q -o "$apk" 'lib/arm64-v8a/*' -d "$libs" 2>/dev/null || true
+if [ -d "$libs/lib/arm64-v8a" ]; then
+  mkdir -p "$stage/system/priv-app/NeonTokyoOS/lib/arm64"
+  cp "$libs"/lib/arm64-v8a/*.so "$stage/system/priv-app/NeonTokyoOS/lib/arm64/"
+  echo "native libs: $(ls "$stage/system/priv-app/NeonTokyoOS/lib/arm64" | tr '\n' ' ')"
+fi
 
 # Whitelist every permission the APK asks for. Android 12 enforces this list for priv-apps and
 # refuses to boot when a privileged permission is requested but not listed.

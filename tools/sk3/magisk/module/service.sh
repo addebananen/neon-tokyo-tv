@@ -47,3 +47,11 @@ if grep -q '^afr=neon' "$state/config" 2>/dev/null; then
 elif [ -f "$state/afr-off" ]; then
   pm enable "$afr" > /dev/null 2>&1 && rm -f "$state/afr-off" && log "ugoos afr back on"
 fi
+
+# Siri Remote: the bridge runs as the shell user from boot, no Shizuku and no PC. The loop finds
+# the APK again each time (an app update moves it) and restarts the bridge 2 s after a crash;
+# exit 3 (already running) and 4 (stopped in Neon's settings) end it. siri=off in config skips it.
+if pm path "$pkg" > /dev/null 2>&1 && ! grep -q '^siri=off' "$state/config" 2>/dev/null; then
+  su 2000 -c "cd /data/local/tmp; setsid sh -c 'while :; do CLASSPATH=\$(pm path $pkg | head -1 | cut -d: -f2) app_process /system/bin com.lumera.app.siri.SiriBridge $pkg; c=\$?; [ \$c -eq 3 ] || [ \$c -eq 4 ] && break; echo bridge exited \$c, restarting; sleep 2; done' > /data/local/tmp/neon-siri.log 2>&1 < /dev/null &" \
+    && log "siri bridge started (shell user)"
+fi
