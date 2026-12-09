@@ -679,14 +679,12 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // Neon Tokyo OS: back from an app, Home settles from a touch closer into place, as if the
     // app had just pulled away from it (the first show has its own ignite)
     val homeBack = remember { Animatable(1f) }
-    val homeIn = remember { Animatable(1f) }
     LaunchedEffect(returns) {
         if (com.lumera.app.os.NeonOs.active && returns > 0) {
             homeBack.snapTo(0f)
-            homeIn.snapTo(0f)
             away = false
-            // One settle with no overshoot (about 0.35 s) and a short fade up from the app
-            launch { homeIn.animateTo(1f, tween(220, easing = LinearEasing)) }
+            // One settle with no overshoot (about 0.35 s); no fade, since Home's window is
+            // see-through and a fade would show the system wallpaper behind it
             homeBack.animateTo(1f, spring(dampingRatio = 1f, stiffness = 380f))
         }
     }
@@ -699,7 +697,6 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         val k = if (away) 1f else 1f - homeBack.value
                         scaleX = 1f + 0.04f * k
                         scaleY = scaleX
-                        alpha = if (away) 0f else homeIn.value
                     } else Modifier
                 )
                 // The arrows the remote presses, for the tick as the focus moves, and a blip on OK

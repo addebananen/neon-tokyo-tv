@@ -779,12 +779,9 @@ private fun BoxScope.HockeyCard(now: HockeyNow, color: Color, focused: Boolean, 
                     9.5.sp, alpha = 0.75f
                 )
                 HockeyNow.Mode.Next -> if (com.lumera.app.os.NeonOs.active) {
-                    // White on the glass, which red on a bright film is not; the team's colour in a dot
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(6.dp).background(color, CircleShape))
-                        Spacer(Modifier.width(5.dp))
-                        Words(HomeHockey.whenText(game.start, minute), 10.5.sp, color = Color.White, bold = true)
-                    }
+                    // White on the glass, which red on a bright film is not; no red dot, which
+                    // reads as "live" (only a game on now gets one)
+                    Words(HomeHockey.whenText(game.start, minute), 10.5.sp, color = Color.White.copy(alpha = 0.9f), bold = true)
                 } else Words(HomeHockey.whenText(game.start, minute), 10.5.sp, color = color, bold = true)
             }
         }
