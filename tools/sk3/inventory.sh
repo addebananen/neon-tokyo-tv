@@ -181,4 +181,23 @@ find "$work/fs" \( -path '*/lib64/*' -o -path '*/bin/*' -o -path '*/bin/hw/*' \)
   done | block
 find "$work/fs" -name '*.rc' | xargs grep -hE 'property:(persist|vendor|sys)\.[a-z_.]*(hdmi|hdr|color|resolution|afr|dolby|dv|memc|display)' 2>/dev/null | sort -u | head -80 | block
 
+# 12. How the box's own settings change the picture: method and class names in the display code,
+# and the words its settings screens show (names only)
+say "## Picture settings: display API (class and method names)"
+for a in $(find "$work/fs" \( -name 'framework.jar' -o -name 'services.jar' -o -name 'TvSettings.apk' -o -name 'Settings.apk' -o -name 'AfrService.apk' \) | sort); do
+  echo "--- ${a#$work/fs/}"
+  for dex in $(unzip -Z1 "$a" 2>/dev/null | grep -E '^classes[0-9]*\.dex$'); do unzip -p "$a" "$dex" 2>/dev/null | strings -n 5; done \
+    | grep -E '^L[a-z].*(Rk|rockchip|Rockchip|DisplayOutput|OutputManager|Hdmi|Dovi|Dolby|Hdr|DisplaySetting|ColorMode|DisplayDevice)[A-Za-z0-9_/$]*;$|^(set|get|save|update|is|has|switch)[A-Za-z0-9]*(Color|Hdr|HDR|Depth|Format|Resolution|Dovi|Dolby|Dv|DV|Hdmi|HDMI|Mode|Range|Space|Memc|Afr|Svep|Sr|BCSH|Bcsh|Overscan)[A-Za-z0-9]*$' \
+    | sort -u | head -150
+done | block
+say "## Picture settings: words on the box's settings screens"
+if [ -n "$aapt" ]; then
+  for a in $(find "$work/fs" \( -name 'TvSettings.apk' -o -name 'AfrService.apk' \) | sort); do
+    echo "--- ${a#$work/fs/}"
+    "$aapt" dump strings "$a" 2>/dev/null | sed -E 's/^String #[0-9]+: //' \
+      | grep -iE 'hdr|dolby|vision|colou?r (format|space|depth|mode|range)|ycbcr|rgb|bit|4:4:4|4:2:2|4:2:0|resolution|refresh|frame rate|afr|memc|super.?res|svep|motion|tone|llDV|player.?led|tv.?led|hdcp|overscan|screen scale|bcsh|brightness|contrast|saturation|hue' \
+      | awk 'length($0) < 120' | sort -u | head -200
+  done | block
+fi
+
 df -h "$work" | tail -1 | sed 's/^/disk after: /' >> "$out"
