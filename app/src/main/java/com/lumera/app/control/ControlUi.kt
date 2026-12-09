@@ -414,8 +414,18 @@ private fun ListPage(model: CcModel, page: CcPage) {
     }
     Column(Modifier.width(LIST_W.dp)) {
         Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
-            BasicText("‹", style = TextStyle(fontFamily = Body, fontSize = 18.sp, color = Color.White, shadow = shade(0f)))
-            Spacer(Modifier.width(8.dp))
+            if (Os) {
+                // A real back chevron, centred on the title's capitals
+                Canvas(Modifier.size(13.dp)) {
+                    val k = size.minDimension / 100f
+                    val p = androidx.compose.ui.graphics.Path().apply { moveTo(64f * k, 14f * k); lineTo(28f * k, 50f * k); lineTo(64f * k, 86f * k) }
+                    drawPath(p, Color.White, style = Stroke(width = 13f * k, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                }
+                Spacer(Modifier.width(9.dp))
+            } else {
+                BasicText("‹", style = TextStyle(fontFamily = Body, fontSize = 18.sp, color = Color.White, shadow = shade(0f)))
+                Spacer(Modifier.width(8.dp))
+            }
             BasicText(
                 when (page) {
                     CcPage.Audio -> "Sound"
@@ -469,11 +479,12 @@ private fun ListPage(model: CcModel, page: CcPage) {
 private fun HeaderRow(row: CcRow) {
     BasicText(
         row.title,
-        modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 1.dp),
+        modifier = Modifier.padding(start = 12.dp, top = if (Os) 10.dp else 6.dp, bottom = if (Os) 2.dp else 1.dp),
         style = TextStyle(
-            fontFamily = Body, fontSize = if (row.kind == CcRow.Kind.Note) 10.sp else 9.sp,
-            letterSpacing = if (row.kind == CcRow.Kind.Note) 0.sp else 1.4.sp,
-            color = Color.White.copy(alpha = 0.7f), shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 1f), 6f)
+            fontFamily = Body, fontSize = if (row.kind == CcRow.Kind.Note) 10.sp else if (Os) 10.sp else 9.sp,
+            fontWeight = if (Os && row.kind != CcRow.Kind.Note) FontWeight.SemiBold else null,
+            letterSpacing = if (row.kind == CcRow.Kind.Note) 0.sp else if (Os) 0.7.sp else 1.4.sp,
+            color = Color.White.copy(alpha = if (Os) 0.55f else 0.7f), shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 1f), 6f)
         )
     )
 }

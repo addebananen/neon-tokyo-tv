@@ -149,14 +149,15 @@ class CcModel {
     private fun modeRows(): List<CcRow> = buildList {
         val auto = HdmiModeOwner.uiMode(modes)
         add(CcRow("mode:auto", "Auto", auto?.let { "${DisplayPrefs.name(it)} · the sharpest picture at 60 Hz" } ?: "The sharpest picture at 60 Hz", CcRow.Kind.Display, checked = uiPick.isEmpty()))
-        modes.groupBy { it.width to it.height }
-            .toList()
+        val sizes = modes.groupBy { it.width to it.height }
+        sizes.toList()
             .sortedByDescending { (size, _) -> size.first.toLong() * size.second }
             .forEach { (size, list) ->
-                add(CcRow("h:${size.first}x${size.second}", DisplayPrefs.sizeName(list.first()), header = true))
+                // A size heading only where the TV offers more than one size
+                if (sizes.size > 1) add(CcRow("h:${size.first}x${size.second}", DisplayPrefs.sizeName(list.first()), header = true))
                 list.sortedByDescending { it.hz }.distinctBy { DisplayPrefs.key(it) }.forEach { m ->
                     val key = DisplayPrefs.key(m)
-                    add(CcRow("mode:$key", DisplayPrefs.hzName(m.hz), "${size.first} × ${size.second}", CcRow.Kind.Display, checked = uiPick == key))
+                    add(CcRow("mode:$key", if (sizes.size > 1) DisplayPrefs.hzName(m.hz) else DisplayPrefs.name(m), "${size.first} × ${size.second}", CcRow.Kind.Display, checked = uiPick == key))
                 }
             }
         add(CcRow("mode-note", "Used by Home and Neon's players. Films still play at their own frame rate", kind = CcRow.Kind.Note, header = true))

@@ -63,14 +63,17 @@ internal val GlassInk = Color(0xFF0B0D12)
  */
 internal fun Modifier.glassShadow(shape: Shape, lift: () -> Float): Modifier = drawWithCache {
     val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
-    val rings = listOf(3.dp, 7.dp, 12.dp, 18.dp).map { Stroke(it.toPx() * 2f) }
-    val drop = 4.dp.toPx()
+    // Neon Tokyo OS: a wide soft shadow that falls below the glass rather than a dark ring hugging it
+    val os = com.lumera.app.os.NeonOs.active
+    val rings = (if (os) listOf(5.dp, 11.dp, 19.dp, 28.dp) else listOf(3.dp, 7.dp, 12.dp, 18.dp)).map { Stroke(it.toPx() * 2f) }
+    val drop = (if (os) 10.dp else 4.dp).toPx()
+    val ringAlpha = if (os) 0.045f else 0.07f
     onDrawBehind {
         val l = lift().coerceIn(0f, 1f)
         if (l <= 0f) return@onDrawBehind
         clipPath(path, ClipOp.Difference) {
             translate(top = drop * l) {
-                rings.forEach { drawPath(path, Color.Black, style = it, alpha = 0.07f * l) }
+                rings.forEach { drawPath(path, Color.Black, style = it, alpha = ringAlpha * l) }
             }
         }
     }
