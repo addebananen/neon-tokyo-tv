@@ -307,6 +307,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     var installed by remember { mutableStateOf(HomeCatalog.favourites.toSet()) }
     var appsVersion by remember { mutableIntStateOf(0) }
     var resumes by remember { mutableIntStateOf(0) }
+    // Times Home came back after an app had covered it (a side panel such as Settings never stops it)
+    var returns by remember { mutableIntStateOf(0) }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
@@ -327,6 +329,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         settled.run()
                     } else {
                         later.postDelayed(settled, RETURN_SETTLE_MS)
+                        returns++
                     }
                 }
                 Lifecycle.Event.ON_RESUME -> {
@@ -671,8 +674,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // Neon Tokyo OS: back from an app, Home settles from a touch closer into place, as if the
     // app had just pulled away from it (the first show has its own ignite)
     val homeBack = remember { Animatable(1f) }
-    LaunchedEffect(resumes) {
-        if (com.lumera.app.os.NeonOs.active && resumes > 1) {
+    LaunchedEffect(returns) {
+        if (com.lumera.app.os.NeonOs.active && returns > 0) {
             homeBack.snapTo(0f)
             homeBack.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 210f))
         }

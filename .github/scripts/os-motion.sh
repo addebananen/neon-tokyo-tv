@@ -83,8 +83,9 @@ sleep 5
 record_end music-shelf
 
 # Back from an app: Home settles from a touch closer into place
-adb shell am start -a android.settings.SETTINGS > /dev/null 2>&1
-sleep 5
+# (a full-screen app: TV Settings is a side panel, which leaves Home running behind it)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1
+sleep 6
 record home-return 8
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
 sleep 6
