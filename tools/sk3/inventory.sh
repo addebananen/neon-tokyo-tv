@@ -148,4 +148,37 @@ find "$work/fs" -path '*overlay*' -name '*.apk' | sed "s#$work/fs/##" | sort | b
 say "## su / Magisk traces"
 find "$work/fs" \( -name 'su' -o -iname '*magisk*' \) | sed "s#$work/fs/##" | block
 
+# 11. Picture settings: what the box's own settings can change and where they are stored
+# (key names, property names and sysfs paths only, read out of the code as text)
+say "## Picture settings: apps that handle display / HDR / colour"
+pic="$work/pic"; mkdir -p "$pic"
+find "$work/fs" \( -name '*.apk' -o -name '*.jar' \) | sort | while read -r a; do
+  : > "$pic/one"
+  for dex in $(unzip -Z1 "$a" 2>/dev/null | grep -E '^classes[0-9]*\.dex$'); do
+    unzip -p "$a" "$dex" 2>/dev/null | strings -n 6 >> "$pic/one"
+  done
+  if grep -qiE 'colordepth|color_depth|colorformat|color_mode|hdr_mode|hdrmode|dolby.?vision|RkDisplayOutput|baseparameter|DisplayOutputManager|frame_rate_match|afr_' "$pic/one"; then
+    echo "${a#$work/fs/}"
+    grep -E '^(persist|ro|sys|vendor)\.[A-Za-z0-9_.]{4,}$' "$pic/one" | grep -iE 'hdmi|hdr|dv|dolby|color|colour|depth|resolution|display|afr|frame|memc|sr_|super|hdcp|cec|bt2020|range|ycbcr|yuv|rgb|tone|mode' | sed "s#^#  prop  #" >> "$pic/props"
+    grep -E '^/sys/[A-Za-z0-9_./-]{4,}$' "$pic/one" | sed "s#^#  sysfs #" >> "$pic/sysfs"
+    grep -E '^[a-z][a-z0-9_]{4,48}$' "$pic/one" | grep -iE 'hdr|dolby|dv_|color|colour|depth|resolution|afr|frame_rate|memc|super_res|hdcp|range|ycbcr|yuv|rgb|tone|deep|match_content|refresh' | sed "s#^#  key   #" >> "$pic/keys"
+    grep -E '(RGB|YCBCR|YUV|YCbCr)[A-Za-z0-9_-]*[0-9]|[0-9]+ ?[Bb]it|(4:4:4|4:2:2|4:2:0)' "$pic/one" | grep -vE '\s{2,}' | head -60 | sed "s#^#  value #" >> "$pic/values"
+  fi
+done | block
+say "## Picture settings: system properties named in that code"
+sort -u "$pic/props" 2>/dev/null | head -300 | block
+say "## Picture settings: sysfs paths named in that code"
+sort -u "$pic/sysfs" 2>/dev/null | head -200 | block
+say "## Picture settings: settings keys named in that code"
+sort -u "$pic/keys" 2>/dev/null | head -300 | block
+say "## Picture settings: colour format values named in that code"
+sort -u "$pic/values" 2>/dev/null | head -150 | block
+say "## Picture settings: native libraries and init (properties they read)"
+find "$work/fs" \( -path '*/lib64/*' -o -path '*/bin/*' -o -path '*/bin/hw/*' \) -type f 2>/dev/null \
+  | grep -iE 'hwc|hwcomposer|display|baseparam|hdmi|drm|composer|afr|dolby|dovi' | while read -r b; do
+    echo "--- ${b#$work/fs/}"
+    strings -n 8 "$b" 2>/dev/null | grep -E '^(persist|vendor|sys|ro)\.[A-Za-z0-9_.]+$' | grep -iE 'hdmi|hdr|dv|dolby|color|depth|resolution|display|afr|frame|memc|hdcp|bt2020|range|ycbcr|yuv|rgb|tone|mode|vop|hwc' | sort -u | head -80
+  done | block
+find "$work/fs" -name '*.rc' | xargs grep -hE 'property:(persist|vendor|sys)\.[a-z_.]*(hdmi|hdr|color|resolution|afr|dolby|dv|memc|display)' 2>/dev/null | sort -u | head -80 | block
+
 df -h "$work" | tail -1 | sed 's/^/disk after: /' >> "$out"
