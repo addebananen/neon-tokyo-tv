@@ -143,9 +143,10 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
         // Shade under the title on the right (the clock keeps the left), fading out on every side
         Box(
             Modifier.fillMaxSize().graphicsLayer { alpha = ready }.drawBehind {
-                val c = Offset(size.width * 0.82f, size.height * 0.24f)
-                val r = size.width * 0.36f
-                drawCircle(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent), center = c, radius = r), radius = r, center = c)
+                // Darker over the home picture, where no backdrop of the title's own shades it
+                val c = Offset(size.width * 0.8f, size.height * 0.26f)
+                val r = size.width * (if (wide) 0.36f else 0.44f)
+                drawCircle(Brush.radialGradient(listOf(Color.Black.copy(alpha = if (wide) 0.5f else 0.6f), Color.Transparent), center = c, radius = r), radius = r, center = c)
             }
         )
         // Title, where you are, and how far: over the sky on the right, just above the tabs
@@ -171,7 +172,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                     } else {
                         BasicText(
                             shown.name,
-                            style = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White),
+                            style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -182,7 +183,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                     val where = episodeLabel(shown)
                     BasicText(
                         (if (shown.hasNewEpisode) "New episode" else "Continue watching") + (where?.let { "  ·  $it" } ?: ""),
-                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.92f))
+                        style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.92f))
                     )
                     if (shown.progress in 0.02f..0.98f) {
                         Spacer(Modifier.width(14.dp))
@@ -221,7 +222,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                     onError = { failed = failed + shown.id },
                     modifier = Modifier
                         .riseIn(0, shown.id)
-                        .size(124.dp, 186.dp)
+                        .size(112.dp, 168.dp)
                         .drawBehind {
                             drawRoundRect(
                                 Brush.radialGradient(

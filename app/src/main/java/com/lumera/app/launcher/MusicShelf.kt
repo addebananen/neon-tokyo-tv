@@ -46,6 +46,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -102,7 +103,7 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
         )
         // The cover's own most vivid colour lights it (the theme's accent when there is no picture)
         val coverArt = song.art
-        val glow = remember(coverArt, accent) { coverArt?.let { vivid(it) } ?: accent }
+        val glow = remember(coverArt, accent) { coverArt?.let { vivid(it, accent) } ?: accent }
         // Sharp cover, title, artist, meter and progress, on the right above the tabs
         Crossfade(song.title, animationSpec = tween(500), label = "musicText", modifier = Modifier.fillMaxSize()) { key ->
             Box(Modifier.fillMaxSize()) {
@@ -118,7 +119,7 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                         BasicText(
                             song.title,
                             modifier = Modifier.riseIn(110, key),
-                            style = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.45f), blurRadius = 18f)),
+                            style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.45f), blurRadius = 18f)),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -126,7 +127,7 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                         BasicText(
                             listOfNotNull(song.artist, song.album).joinToString("  ·  "),
                             modifier = Modifier.riseIn(190, key),
-                            style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.82f), shadow = Shadow(Color.Black.copy(alpha = 0.45f), blurRadius = 18f)),
+                            style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.82f), shadow = Shadow(Color.Black.copy(alpha = 0.45f), blurRadius = 18f)),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -171,23 +172,36 @@ private fun Cover(song: Track, modifier: Modifier) {
     }
 }
 
-/** The most vivid colour in [art], from a small copy of it, lifted so it glows; null when it is grey. */
-private fun vivid(art: Bitmap): Color? {
-    val small = runCatching { Bitmap.createScaledBitmap(art, 12, 12, true) }.getOrNull() ?: return null
+/**
+ * The cover's most vivid colour family, lifted so it glows: colours sorted into twelve hues, each
+ * scored by how much strong colour it has, skipping hues close to [avoid] (the theme's accent,
+ * which the picture behind is often in already, so a glow in it would not show). Null when grey.
+ */
+private fun vivid(art: Bitmap, avoid: Color): Color? {
+    val small = runCatching { Bitmap.createScaledBitmap(art, 16, 16, true) }.getOrNull() ?: return null
     val hsv = FloatArray(3)
-    var best = 0f
-    var pick: Int? = null
+    val score = FloatArray(12)
+    val hue = FloatArray(12)
     for (y in 0 until small.height) for (x in 0 until small.width) {
-        val c = small.getPixel(x, y)
-        android.graphics.Color.colorToHSV(c, hsv)
-        val score = hsv[1] * hsv[2]
-        if (score > best) { best = score; pick = c }
+        android.graphics.Color.colorToHSV(small.getPixel(x, y), hsv)
+        val strength = hsv[1] * hsv[2]
+        if (strength < 0.15f) continue
+        val g = ((hsv[0] / 30f).toInt()).coerceIn(0, 11)
+        score[g] += strength
+        hue[g] += hsv[0] * strength
     }
-    if (best < 0.18f) return null
-    android.graphics.Color.colorToHSV(pick ?: return null, hsv)
-    hsv[1] = hsv[1].coerceAtLeast(0.6f)
-    hsv[2] = 1f
-    return Color(android.graphics.Color.HSVToColor(hsv))
+    android.graphics.Color.colorToHSV(avoid.toArgb(), hsv)
+    val avoidHue = hsv[0]
+    var best = -1
+    for (g in 0 until 12) {
+        if (score[g] <= 0f) continue
+        val h = hue[g] / score[g]
+        val off = kotlin.math.abs(((h - avoidHue + 540f) % 360f) - 180f)
+        if (off < 25f) continue
+        if (best < 0 || score[g] > score[best]) best = g
+    }
+    if (best < 0 || score[best] < 1.5f) return null
+    return Color(android.graphics.Color.HSVToColor(floatArrayOf(hue[best] / score[best], 0.75f, 1f)))
 }
 
 /** Five bars that dance while the song plays and settle low when it pauses; drawn, never recomposed. */

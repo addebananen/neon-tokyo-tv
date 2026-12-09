@@ -725,7 +725,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             val leanX = with(LocalDensity.current) { HomeMotion.lean.across.dp.toPx() }
             val leanY = with(LocalDensity.current) { HomeMotion.lean.down.dp.toPx() }
             val tabsTop = maxHeight * 0.415f
-            val rowsTop = maxHeight * 0.485f
+            val rowsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.47f else 0.485f)
             // With Watch & listen down at the foot, the tabs and the rows of Home sit low under the
             // picture, and rise to their usual place for the other tabs, which need the room
             val density = LocalDensity.current
@@ -1261,7 +1261,7 @@ private fun HomeRows(
         // Down at the foot, Watch & listen is the lowest row and the others stack up over it
         Column(
             modifier = Modifier.onSizeChanged { onHeight(it.height) },
-            verticalArrangement = Arrangement.spacedBy(17.dp)
+            verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 11.dp else 17.dp)
         ) {
             (if (down) rows.asReversed() else rows).forEach { row -> row() }
         }

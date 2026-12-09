@@ -290,7 +290,7 @@ internal fun AppSwitcher(
                     Brush.verticalGradient(
                         0f to Color.Black.copy(alpha = if (NeonOs.active) 0.9f else 0.78f),
                         0.5f to Color.Black.copy(alpha = 0.62f),
-                        1f to Color.Black.copy(alpha = 0.82f)
+                        1f to Color.Black.copy(alpha = if (NeonOs.active) 0.92f else 0.82f)
                     )
                 )
                 .drawBehind {

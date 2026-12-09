@@ -179,7 +179,9 @@ private object TodayDemo {
     )
 }
 
-private val TodayHeight = 92.dp
+// Neon Tokyo OS: a little lower cards, clear of the screen's edge, on the same grid as the tiles
+private val TodayHeight get() = if (com.lumera.app.os.NeonOs.active) 84.dp else 92.dp
+private val os get() = com.lumera.app.os.NeonOs.active
 // Room at the row's start for a focused card's growth and glow
 private val TodayRoom = 24.dp
 private val LiveRed = Color(0xFFFF3B4E)
@@ -425,12 +427,12 @@ internal fun TodayRow(
                 }
                 .horizontalScroll(rememberScrollState())
                 .padding(start = TodayRoom, end = Side),
-            horizontalArrangement = Arrangement.spacedBy(Gap)
+            horizontalArrangement = Arrangement.spacedBy(if (os) 15.dp else Gap)
         ) {
             if (showWeather && forecast != null) key("weather") {
                 val color = weatherColor(forecast.now.kind, forecast.now.day)
                 NeonTile(
-                    width = 236.dp, height = TodayHeight, shape = shape, color = color,
+                    width = if (os) 222.dp else 236.dp, height = TodayHeight, shape = shape, color = color,
                     onClick = { open("weather", TodayPanel.Weather) },
                     focusRequester = requester("weather"),
                     onFocus = { onFocusColor(null, "Weather", color) },
@@ -440,7 +442,7 @@ internal fun TodayRow(
             if (showHockey && hockeyNow != null) key("hockey") {
                 val color = if (hockeyNow.team == HomeHockey.DEFAULT_TEAM) LuleaRed else look.accent
                 NeonTile(
-                    width = 284.dp, height = TodayHeight, shape = shape, color = color,
+                    width = if (os) 266.dp else 284.dp, height = TodayHeight, shape = shape, color = color,
                     onClick = { open("hockey", TodayPanel.Hockey) },
                     focusRequester = requester("hockey"),
                     onFocus = { onFocusColor(null, hockeyNow.game.side(hockeyNow.team).long, color) },
@@ -450,7 +452,7 @@ internal fun TodayRow(
             if (showMusic) key("music") {
                 val color = appColor(track?.packageName, look.accent)
                 NeonTile(
-                    width = 252.dp, height = TodayHeight, shape = shape, color = color,
+                    width = if (os) 231.dp else 252.dp, height = TodayHeight, shape = shape, color = color,
                     onClick = {
                         when {
                             !musicAllowed -> open("music", TodayPanel.Listen)
@@ -945,8 +947,9 @@ private fun BoxScope.MusicCard(context: Context, track: Track?, allowed: Boolean
             when {
                 !allowed -> {
                     Words("Now playing", 13.sp, bold = true)
-                    Words("Show Spotify on Home", 11.sp, alpha = 0.7f)
-                    Words("OK to turn on", 10.sp, color = color, alpha = 0.9f)
+                    // It asks for the TV's permission to see what plays, which on its own reads as a Spotify setting
+                    Words(if (os) "Show what's playing" else "Show Spotify on Home", 11.sp, alpha = if (os) 0.8f else 0.7f)
+                    Words(if (os) "OK to allow" else "OK to turn on", 10.sp, color = color, alpha = 0.9f)
                 }
                 track == null -> {
                     Words("Spotify", 13.sp, bold = true)
