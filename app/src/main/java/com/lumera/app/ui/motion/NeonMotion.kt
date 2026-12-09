@@ -3,6 +3,7 @@ package com.lumera.app.ui.motion
 import android.view.KeyEvent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -279,3 +280,42 @@ fun Modifier.sinkWithLights(): Modifier = if (!NeonMotion.enabled) this else gra
 
 /** How long a card in focus keeps swaying before it comes to rest. */
 private const val BREATHE_S = 24f
+
+/**
+ * The hero's backdrop drifting closer, as a film's opening shot: 1.0 to 1.07 with a slight pan
+ * over 16 s, then it holds still (an idle screen stops drawing). Restarts for each new picture
+ * because each one composes its own. Only the layer moves. Off when the motion is off.
+ */
+fun Modifier.kenBurns(): Modifier = composed {
+    if (!NeonMotion.enabled) return@composed this
+    val p = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { p.animateTo(1f, tween(16_000, easing = LinearOutSlowInEasing)) }
+    graphicsLayer {
+        val v = p.value
+        val s = 1f + 0.07f * v
+        scaleX = s
+        scaleY = s
+        translationX = -size.width * 0.012f * v
+        transformOrigin = TransformOrigin(0.62f, 0.32f)
+    }
+}
+
+/**
+ * A line of the hero's text rising into place after [delayMs]: from 16 dp lower and clear to
+ * where it belongs, so title, details and synopsis build one after another. Composed once per
+ * item; only the layer moves. Off when the motion is off.
+ */
+fun Modifier.riseIn(delayMs: Int, key: Any? = Unit): Modifier = composed {
+    if (!NeonMotion.enabled) return@composed this
+    val p = remember { Animatable(0f) }
+    // [key]: the text becoming ready (shown) starts the rise again
+    LaunchedEffect(key) {
+        p.snapTo(0f)
+        p.animateTo(1f, tween(620, delayMillis = delayMs, easing = NeonMotion.Enter))
+    }
+    graphicsLayer {
+        val v = p.value
+        alpha = v
+        translationY = (1f - v) * 16.dp.toPx()
+    }
+}

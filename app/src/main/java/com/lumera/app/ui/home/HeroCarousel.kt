@@ -1,6 +1,8 @@
 package com.lumera.app.ui.home
 
 import com.lumera.app.ui.motion.animatedWidth
+import com.lumera.app.ui.motion.kenBurns
+import com.lumera.app.ui.motion.riseIn
 import com.lumera.app.ui.theme.themed
 
 import androidx.compose.animation.AnimatedContent
@@ -244,6 +246,7 @@ fun HeroCarousel(
                         alignment = Alignment.TopCenter,
                         modifier = Modifier
                             .fillMaxSize()
+                            .kenBurns()
                             .alpha(if (backdrop.wash) 0.7f else 1f)
                             .drawWithCache {
                                 val bottomGradient = Brush.verticalGradient(
@@ -291,7 +294,8 @@ fun HeroCarousel(
                     Box(
                         modifier = Modifier
                             .width(600.dp)
-                            .height(70.dp),
+                            .height(70.dp)
+                            .riseIn(60, itemReady),
                         contentAlignment = Alignment.BottomStart
                     ) {
                         if (!item.logo.isNullOrEmpty()) {
@@ -325,7 +329,7 @@ fun HeroCarousel(
                     }
 
                     Spacer(Modifier.height(8.dp))
-                    HeroMetaStrip(item = item)
+                    Box(Modifier.riseIn(170, itemReady)) { HeroMetaStrip(item = item) }
 
                     if (item.description != null) {
                         Spacer(Modifier.height(10.dp))
@@ -342,6 +346,7 @@ fun HeroCarousel(
                             modifier = Modifier
                                 .width(500.dp)
                                 .height(60.dp)
+                                .riseIn(280, itemReady)
                         )
                     }
                 }

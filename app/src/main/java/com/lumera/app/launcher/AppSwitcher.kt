@@ -145,7 +145,7 @@ internal fun AppSwitcher(
         if (apps != null && apps.none { it.packageName == focusKey }) focusKey = apps.lastOrNull()?.packageName
     }
     // Neon Tokyo OS: the app just left shrinks from the whole screen into its card, as on Apple TV
-    val arrive = remember { Animatable(if (NeonOs.active && preview == null) 1f else 0f) }
+    val arrive = remember { Animatable(if (NeonOs.active) 1f else 0f) }
     LaunchedEffect(apps != null) {
         if (apps != null && arrive.value > 0f) {
             if (apps.isEmpty()) arrive.snapTo(0f) else arrive.animateTo(0f, spring(dampingRatio = 0.84f, stiffness = 210f))
@@ -346,7 +346,7 @@ internal fun AppSwitcher(
                             val l = maxOf(if (isClosing) lift.value else 0f, swept)
                             // Coming in, the cards glide in from the right and settle (the one
                             // shrinking from the whole screen comes straight down into its place)
-                            val glide = if (newest && arrive.targetValue == 0f && NeonOs.active && preview == null) 0f else 1f
+                            val glide = if (newest && NeonOs.active) 0f else 1f
                             translationX = (pose.x + glide * (1f - enter) * (0.5f + 0.25f * abs(d))) * cardWPx
                             translationY = -l * (size.height + aboveTop) + z * toCentre
                             val s = pose.scale * (0.94f + 0.06f * enter)
