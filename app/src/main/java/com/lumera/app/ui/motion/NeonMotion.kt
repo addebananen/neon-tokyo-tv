@@ -3,6 +3,7 @@ package com.lumera.app.ui.motion
 import android.view.KeyEvent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -19,9 +20,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
@@ -108,7 +114,8 @@ fun Modifier.neonFocus(
     shape: Shape,
     lift: Float = NeonMotion.POSTER_LIFT,
     sweep: Boolean = true,
-    breathe: Boolean = true
+    breathe: Boolean = true,
+    glow: Color = Color.Unspecified
 ): Modifier = composed {
     val t = remember { Animatable(0f) }
     val tiltX = remember { Animatable(0f) }
@@ -167,8 +174,14 @@ fun Modifier.neonFocus(
         shadowElevation = 26.dp.toPx() * k.coerceIn(0f, 1f)
         this.shape = shape
         clip = false
-        ambientShadowColor = Color.Black
-        spotShadowColor = Color.Black
+        // The spin on Apple's lift: the shadow under the card in focus carries the theme's neon
+        if (glow.isSpecified) {
+            ambientShadowColor = glow
+            spotShadowColor = glow
+        } else {
+            ambientShadowColor = Color.Black
+            spotShadowColor = Color.Black
+        }
         transformOrigin = TransformOrigin.Center
     }.drawWithCache {
         val path = Path().apply {
@@ -252,17 +265,37 @@ fun LightsOutLayer() {
     val go = NeonMotion.going
     LaunchedEffect(go) {
         val start = go ?: return@LaunchedEffect
-        NeonMotion.dark.animateTo(1f, tween(300, easing = NeonMotion.Enter))
+        NeonMotion.dark.animateTo(1f, tween(460, easing = LinearEasing))
         NeonMotion.going = null
         start()
         // The player starts on black; the veil lifts behind its own fade-in
         NeonMotion.dark.animateTo(0f, tween(420, delayMillis = 120))
     }
     if (!NeonMotion.enabled) return
-    // The veil's darkness is read only where it is drawn, so it never composes again per frame
+    val accent = androidx.compose.material3.MaterialTheme.colorScheme.primary
+    // The cinema's curtain: black bars close in to a wide-screen frame, a thin neon line on their
+    // edges, then the room goes dark and the film starts. Read only where it is drawn.
     Box(Modifier.fillMaxSize().drawBehind {
         val d = NeonMotion.dark.value
-        if (d > 0f) drawRect(Color.Black, alpha = d)
+        if (d <= 0f) return@drawBehind
+        val w = size.width
+        val h = size.height
+        val bars = NeonMotion.Enter.transform((d / 0.6f).coerceIn(0f, 1f))
+        val bar = h * 0.12f * bars
+        drawRect(Color.Black, topLeft = Offset.Zero, size = Size(w, bar))
+        drawRect(Color.Black, topLeft = Offset(0f, h - bar), size = Size(w, bar))
+        val line = 2.dp.toPx()
+        val lit = (bars * (1f - ((d - 0.6f) / 0.4f).coerceIn(0f, 1f))).coerceIn(0f, 1f)
+        if (lit > 0f) {
+            val edge = Brush.horizontalGradient(listOf(Color.Transparent, accent.copy(alpha = 0.9f * lit), Color.White.copy(alpha = 0.8f * lit), accent.copy(alpha = 0.9f * lit), Color.Transparent))
+            drawRect(edge, topLeft = Offset(0f, bar - line), size = Size(w, line))
+            drawRect(edge, topLeft = Offset(0f, h - bar), size = Size(w, line))
+            // a soft bloom of the same light into the picture
+            drawRect(Brush.verticalGradient(listOf(accent.copy(alpha = 0.18f * lit), Color.Transparent), startY = bar, endY = bar + 40.dp.toPx()), topLeft = Offset(0f, bar), size = Size(w, 40.dp.toPx()))
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, accent.copy(alpha = 0.18f * lit)), startY = h - bar - 40.dp.toPx(), endY = h - bar), topLeft = Offset(0f, h - bar - 40.dp.toPx()), size = Size(w, 40.dp.toPx()))
+        }
+        val veil = ((d - 0.45f) / 0.55f).coerceIn(0f, 1f)
+        if (veil > 0f) drawRect(Color.Black, alpha = veil)
     })
 }
 
@@ -317,5 +350,65 @@ fun Modifier.riseIn(delayMs: Int, key: Any? = Unit): Modifier = composed {
         val v = p.value
         alpha = v
         translationY = (1f - v) * 16.dp.toPx()
+    }
+}
+
+/**
+ * A band of light crossing whatever is drawn here once, lighting only its own pixels (a title
+ * logo catches the light, the space around it does not), [delayMs] after [play] turns true.
+ * Offscreen only while the light crosses. Off when the motion is off.
+ */
+fun Modifier.shine(play: Boolean, delayMs: Int = 0): Modifier = composed {
+    if (!NeonMotion.enabled) return@composed this
+    val p = remember { Animatable(0f) }
+    LaunchedEffect(play) {
+        if (play) {
+            p.snapTo(0f)
+            p.animateTo(1f, tween(1_150, delayMillis = delayMs, easing = NeonMotion.Enter))
+        }
+    }
+    graphicsLayer {
+        val v = p.value
+        compositingStrategy = if (v > 0f && v < 1f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+    }.drawWithContent {
+        drawContent()
+        val v = p.value
+        if (v <= 0f || v >= 1f) return@drawWithContent
+        val w = size.width
+        val band = maxOf(w * 0.32f, 70.dp.toPx())
+        val x = -band + (w + band * 2f) * v
+        drawRect(
+            Brush.linearGradient(
+                0f to Color.Transparent,
+                0.5f to Color.White.copy(alpha = 0.7f),
+                1f to Color.Transparent,
+                start = Offset(x - band / 2f, 0f),
+                end = Offset(x + band / 2f, size.height)
+            ),
+            blendMode = BlendMode.SrcAtop
+        )
+    }
+}
+
+/**
+ * A soft neon light leak drifting once across a backdrop, as light catches a lens: the theme's
+ * colour, in and out over [durationMs], then nothing is drawn. Off when the motion is off.
+ */
+fun Modifier.lightLeak(color: Color, durationMs: Int = 9_000): Modifier = composed {
+    if (!NeonMotion.enabled) return@composed this
+    val p = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { p.animateTo(1f, tween(durationMs, easing = LinearEasing)) }
+    drawWithContent {
+        drawContent()
+        val v = p.value
+        if (v <= 0f || v >= 1f) return@drawWithContent
+        val a = sin(v * PI.toFloat())
+        val c = Offset(size.width * (0.42f + 0.5f * v), size.height * (0.12f + 0.16f * v))
+        val r = size.width * 0.42f
+        drawCircle(
+            Brush.radialGradient(listOf(color.copy(alpha = 0.22f * a), color.copy(alpha = 0.06f * a), Color.Transparent), center = c, radius = r),
+            radius = r,
+            center = c
+        )
     }
 }

@@ -2,6 +2,7 @@ package com.lumera.app.ui.home
 
 import com.lumera.app.ui.motion.animatedWidth
 import com.lumera.app.ui.motion.kenBurns
+import com.lumera.app.ui.motion.lightLeak
 import com.lumera.app.ui.motion.riseIn
 import com.lumera.app.ui.theme.themed
 
@@ -225,8 +226,16 @@ fun HeroCarousel(
         AnimatedContent(
             targetState = currentItem,
             transitionSpec = {
-                fadeIn(tween(500)).togetherWith(fadeOut(tween(300)))
-                    .using(androidx.compose.animation.SizeTransform(clip = false))
+                if (com.lumera.app.ui.motion.NeonMotion.enabled) {
+                    // Neon Tokyo OS: a cinematic cross-dissolve; the old shot drifts on toward you as it goes
+                    (fadeIn(tween(900, easing = com.lumera.app.ui.motion.NeonMotion.Enter)) +
+                        androidx.compose.animation.scaleIn(tween(1_100, easing = com.lumera.app.ui.motion.NeonMotion.Enter), initialScale = 1.04f))
+                        .togetherWith(fadeOut(tween(700)) + androidx.compose.animation.scaleOut(tween(900), targetScale = 1.05f))
+                        .using(androidx.compose.animation.SizeTransform(clip = false))
+                } else {
+                    fadeIn(tween(500)).togetherWith(fadeOut(tween(300)))
+                        .using(androidx.compose.animation.SizeTransform(clip = false))
+                }
             },
             contentKey = { "${it.type}:${it.id}" },
             label = "hero_bg"
@@ -247,6 +256,7 @@ fun HeroCarousel(
                         modifier = Modifier
                             .fillMaxSize()
                             .kenBurns()
+                            .lightLeak(MaterialTheme.colorScheme.primary, durationMs = 7_000)
                             .alpha(if (backdrop.wash) 0.7f else 1f)
                             .drawWithCache {
                                 val bottomGradient = Brush.verticalGradient(

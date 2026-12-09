@@ -134,8 +134,15 @@ fun Modifier.glassLift(
 ): Modifier = if (com.lumera.app.ui.motion.NeonMotion.enabled) {
     // Neon Tokyo OS: cards and posters tip, catch the light and breathe; small things only lift
     val card = lift >= Glass.LIFT
-    run {
-        neonFocus(focused, shape, lift = if (card) com.lumera.app.ui.motion.NeonMotion.POSTER_LIFT else lift, sweep = card, breathe = card)
+    composed {
+        // Cards glow in the theme's neon from underneath; small things keep a plain shadow
+        val accent = androidx.compose.material3.MaterialTheme.colorScheme.primary
+        Modifier.neonFocus(
+            focused, shape,
+            lift = if (card) com.lumera.app.ui.motion.NeonMotion.POSTER_LIFT else lift,
+            sweep = card, breathe = card,
+            glow = if (card) accent else Color.Unspecified
+        )
     }
 } else composed {
     val t by animateFloatAsState(if (focused) 1f else 0f, Glass.Motion, label = "glass_lift")

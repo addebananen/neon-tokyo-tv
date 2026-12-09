@@ -99,6 +99,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import com.lumera.app.ui.components.TitleLogo
+import com.lumera.app.ui.motion.kenBurns
+import com.lumera.app.ui.motion.lightLeak
+import com.lumera.app.ui.motion.shine
 import com.lumera.app.ui.components.backdropRequest
 import androidx.compose.ui.platform.LocalContext
 import com.lumera.app.domain.AddonSubtitle
@@ -389,6 +392,9 @@ private fun DetailsScreenBody(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { scaleX = backdropScale; scaleY = backdropScale }
+                    // Neon Tokyo OS: the shot keeps drifting closer and a neon light leak crosses it once
+                    .kenBurns()
+                    .lightLeak(MaterialTheme.colorScheme.primary)
                     .alpha(if (backdrop?.wash == true) 0.5f else 0.84f)
             )
 
@@ -445,7 +451,8 @@ private fun DetailsScreenBody(
             ) {
                 val titleStyle = NeonType.headline(36.sp, glow = MaterialTheme.colorScheme.primary).themed()
 
-                Box(modifier = Modifier.entranceStep(0, heroPlayed)) {
+                // Neon Tokyo OS: the title catches a band of light once it has landed
+                Box(modifier = Modifier.entranceStep(0, heroPlayed).shine(contentReady, delayMs = 650)) {
                 if (!currentMovie.logo.isNullOrEmpty()) {
                     TitleLogo(
                         url = currentMovie.logo.orEmpty(),
