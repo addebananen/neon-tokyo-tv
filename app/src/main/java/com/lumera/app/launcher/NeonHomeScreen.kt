@@ -2304,8 +2304,9 @@ private fun RoundButton(
         sheen.snapTo(0f)
         if (focused) sheen.animateTo(1f, tween(900, delayMillis = 50, easing = SheenEasing))
     }
-    // Dark writing on the white button in focus; liquid glass keeps it white
-    val turnsWhite = look.glassMode != HomeGlass.Liquid
+    // Dark writing on the white button in focus; liquid glass keeps it white, except in Neon Tokyo
+    // OS, where a focused button turns to a white plate as the Control Center's do (tvOS 26)
+    val turnsWhite = look.glassMode != HomeGlass.Liquid || com.lumera.app.os.NeonOs.active
     val ink = { if (turnsWhite) lerp(Color.White, GlassInk, lit.value) else Color.White }
     // Neon Tokyo OS: the buttons never move. The word shows under the button in focus instead of
     // opening the button wider, which pushed every button beside it along
