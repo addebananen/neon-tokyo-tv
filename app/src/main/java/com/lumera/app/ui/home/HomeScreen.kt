@@ -414,8 +414,12 @@ fun CinematicLayout(
             ) {
                 // The fades get room around the text, so a glowing title isn't clipped while they run
                 AnimatedContent(
-                    targetState = renderedPreviewItem,
-                    transitionSpec = { fadeIn(tween(400)).togetherWith(fadeOut(tween(200))) },
+                    targetState = if (com.lumera.app.ui.motion.NeonMotion.enabled) rememberPictureFirst(renderedPreviewItem, bgItem) else renderedPreviewItem,
+                    transitionSpec = {
+                        if (com.lumera.app.ui.motion.NeonMotion.enabled) {
+                            fadeIn(tween(450, delayMillis = 120, easing = com.lumera.app.ui.motion.NeonMotion.Enter)).togetherWith(fadeOut(tween(250)))
+                        } else fadeIn(tween(400)).togetherWith(fadeOut(tween(200)))
+                    },
                     label = "Info",
                     modifier = Modifier.offset(x = -NeonGlowRoom)
                 ) { item ->
@@ -1200,6 +1204,27 @@ private fun PersistLazyListPosition(
             }
         }
     }
+}
+
+/**
+ * Neon Tokyo OS: the hero text for [item] waits for the backdrop the background shows for it
+ * ([bgItem], once its picture is in memory), so the title and the picture change together. The
+ * same title with fresher details shows at once.
+ */
+@Composable
+private fun rememberPictureFirst(item: MetaItem?, bgItem: MetaItem?): MetaItem? {
+    val context = LocalContext.current
+    var shown by remember { mutableStateOf(item) }
+    LaunchedEffect(item?.type, item?.id, bgItem?.id) {
+        val next = item
+        if (next == null || (shown?.id == next.id && shown?.type == next.type)) { shown = next; return@LaunchedEffect }
+        if (bgItem?.id != next.id) return@LaunchedEffect
+        backdropRequest(context, next.background, next.poster)?.request?.let { r ->
+            kotlinx.coroutines.withTimeoutOrNull(1_500) { coil.Coil.imageLoader(context).execute(r) }
+        }
+        shown = next
+    }
+    return if (item != null && shown?.id == item.id && shown?.type == item.type) item else shown
 }
 
 @Composable

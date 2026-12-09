@@ -100,6 +100,26 @@ fun HeroCarousel(
         onCurrentItemVisible(currentItem)
     }
 
+    // Neon Tokyo OS: picture and words change as one. The hero waits a beat (quick presses skip
+    // titles), loads the next backdrop, then swaps both, so the text never runs ahead of the image
+    // and no empty frame shows between two pictures.
+    val heroContext = LocalContext.current
+    var shownItem by remember { mutableStateOf(currentItem) }
+    val currentReady = !tmdbEnabled || tmdbEnrichedIds.contains("${currentItem.type}:${currentItem.id}")
+    if (com.lumera.app.ui.motion.NeonMotion.enabled) {
+        LaunchedEffect(currentItem.type, currentItem.id, currentReady) {
+            if (shownItem.id == currentItem.id && shownItem.type == currentItem.type) { shownItem = currentItem; return@LaunchedEffect }
+            delay(250)
+            if (currentReady) {
+                backdropRequest(heroContext, currentItem.background, currentItem.poster)?.let { b ->
+                    kotlinx.coroutines.withTimeoutOrNull(1_500) { coil.Coil.imageLoader(heroContext).execute(b.request) }
+                }
+                shownItem = currentItem
+            }
+        }
+    }
+    val heroItem = if (!com.lumera.app.ui.motion.NeonMotion.enabled || (shownItem.id == currentItem.id && shownItem.type == currentItem.type)) currentItem else shownItem
+
     // If the backing list changes while preserving local state, keep index in-bounds.
     LaunchedEffect(items.size, currentIndex) {
         if (items.isNotEmpty()) {
@@ -224,7 +244,7 @@ fun HeroCarousel(
             .focusable(interactionSource = interactionSource)
     ) {
         AnimatedContent(
-            targetState = currentItem,
+            targetState = heroItem,
             transitionSpec = {
                 if (com.lumera.app.ui.motion.NeonMotion.enabled) {
                     // Neon Tokyo OS: a cinematic cross-dissolve; the old shot drifts on toward you as it goes
@@ -295,8 +315,12 @@ fun HeroCarousel(
         ) {
             // The fade gets room around the text, so a glowing title isn't clipped while it runs
             AnimatedContent(
-                targetState = currentItem,
-                transitionSpec = { fadeIn(tween(400)).togetherWith(fadeOut(tween(200))) },
+                targetState = heroItem,
+                transitionSpec = {
+                    if (com.lumera.app.ui.motion.NeonMotion.enabled) {
+                        fadeIn(tween(450, delayMillis = 150, easing = com.lumera.app.ui.motion.NeonMotion.Enter)).togetherWith(fadeOut(tween(250)))
+                    } else fadeIn(tween(400)).togetherWith(fadeOut(tween(200)))
+                },
                 contentKey = { "${it.type}:${it.id}" },
                 label = "hero_info",
                 modifier = Modifier.offset(x = -NeonGlowRoom)
