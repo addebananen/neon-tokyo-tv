@@ -335,6 +335,8 @@ internal object TodayCache {
     /** Whether the TV lets Neon Tokyo see what plays, and whether Spotify is on it, as last asked. */
     @Volatile var listening: Boolean? = null
     @Volatile var spotify: Boolean? = null
+    /** Neon Tokyo OS: the row has waited for its cards once since Home started. */
+    @Volatile var settled = false
 }
 
 private sealed class TodayPanel {
@@ -411,14 +413,27 @@ internal fun TodayRow(
     val showHockey = TodayCard.Hockey in cards && hockeyNow != null
     val showMusic = TodayCard.Music in cards && (track != null || spotify || !musicAllowed)
     val showLights = TodayCard.Lights in cards && (lights.lights.isNotEmpty() || lights.bridge != null)
-    if (!showWeather && !showHockey && !showMusic && !showLights) return
+    // Neon Tokyo OS: for the first few seconds a card still on its way keeps its place as a faint
+    // pane, so the row never reflows from one card to two to three as the answers come in
+    var waiting by remember { mutableStateOf(os && !TodayCache.settled) }
+    LaunchedEffect(Unit) {
+        if (!waiting) return@LaunchedEffect
+        delay(4_000)
+        waiting = false
+        TodayCache.settled = true
+    }
+    val holdWeather = waiting && !showLights && !showWeather && TodayCard.Weather in cards
+    val holdHockey = waiting && !showLights && !showHockey && TodayCard.Hockey in cards
+    if (!showWeather && !showHockey && !showMusic && !showLights && !holdWeather && !holdHockey) return
 
     // Neon Tokyo OS: weather, hockey and music share the row out to the same right edge as the top
     // bar, as tvOS lines every row up on one margin (with lights the row scrolls as before)
     val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
     val fill = if (os && !showLights) {
-        val shown = (if (showWeather) 222 else 0) + (if (showHockey) 266 else 0) + (if (showMusic) 231 else 0)
-        val gaps = 15 * (listOf(showWeather, showHockey, showMusic).count { it } - 1)
+        val w = showWeather || holdWeather
+        val h = showHockey || holdHockey
+        val shown = (if (w) 222 else 0) + (if (h) 266 else 0) + (if (showMusic) 231 else 0)
+        val gaps = 15 * (listOf(w, h, showMusic).count { it } - 1)
         if (shown > 0) ((screenW - 2 * Side.value - gaps) / shown).coerceIn(1f, 1.8f) else 1f
     } else 1f
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -437,6 +452,7 @@ internal fun TodayRow(
                 .padding(start = TodayRoom, end = Side),
             horizontalArrangement = Arrangement.spacedBy(if (os) 15.dp else Gap)
         ) {
+            if (holdWeather) key("weather") { TodayHold(222.dp * fill, shape) }
             if (showWeather && forecast != null) key("weather") {
                 val color = weatherColor(forecast.now.kind, forecast.now.day)
                 NeonTile(
@@ -447,6 +463,7 @@ internal fun TodayRow(
                     onFocusRect = { onSpot(Spot(it, color)) }
                 ) { focused -> WeatherCard(forecast, color, focused, minute) }
             }
+            if (holdHockey) key("hockey") { TodayHold(266.dp * fill, shape) }
             if (showHockey && hockeyNow != null) key("hockey") {
                 val color = if (hockeyNow.team == HomeHockey.DEFAULT_TEAM) LuleaRed else look.accent
                 NeonTile(
@@ -1521,4 +1538,10 @@ private fun TodayPhoneDialog(onDismiss: () -> Unit) {
         PanelButton("Done", look, primary = true, modifier = Modifier.focusRequester(first), onClick = onDismiss)
     }
     LaunchedEffect(Unit) { withFrameNanos { }; runCatching { first.requestFocus() } }
+}
+
+/** Neon Tokyo OS: the place of a Today card still on its way, a faint pane of the card's size. */
+@Composable
+private fun TodayHold(width: androidx.compose.ui.unit.Dp, shape: androidx.compose.ui.graphics.Shape) {
+    Box(Modifier.size(width, TodayHeight).graphicsLayer { alpha = 0.3f }.background(Color.White.copy(alpha = 0.16f), shape))
 }

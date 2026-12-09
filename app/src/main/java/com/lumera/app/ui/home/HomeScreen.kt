@@ -755,7 +755,7 @@ fun CinematicLayout(
                                 drawContent()
                                 drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.14f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                             }
-                            .background(Brush.horizontalGradient(0f to shade, 0.62f to shade.copy(alpha = 0.95f), 0.84f to shade.copy(alpha = 0.6f), 1f to Color.Transparent))
+                            .background(Brush.horizontalGradient(0f to shade, 0.74f to shade, 0.9f to shade.copy(alpha = 0.7f), 1f to Color.Transparent))
                     )
                 }
             }

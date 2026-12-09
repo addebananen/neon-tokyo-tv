@@ -1218,6 +1218,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             AppSwitcher(
                 onDone = {
                     switcher = false
+                    // Neon Tokyo OS: the focus lands on Home in the same frame the switcher goes,
+                    // never a frame or two with nothing in focus
+                    if (com.lumera.app.os.NeonOs.active && tab == HomeTab.Home) runCatching { firstFavourite.requestFocus() }
                     focusFirst++
                 },
                 onBluetooth = { btCorner = true },

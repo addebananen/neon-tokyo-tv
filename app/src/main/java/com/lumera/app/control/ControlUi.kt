@@ -98,7 +98,7 @@ private val PANEL_W get() = if (Os) 272 else PANEL_W_TV
 private val LIST_W get() = if (Os) 272 else LIST_W_TV
 private val Sheet = RoundedCornerShape(28.dp)
 // Neon Tokyo OS: denser, so the Home tiles behind never show through the rows (no blur across windows yet)
-private val Smoke get() = if (Os) Color(0xDB0C0F16) else Color(0x9410131B)
+private val Smoke get() = if (Os) Color(0xEB0C0F16) else Color(0x9410131B)
 private const val GAP = 8
 private const val UNIT_H = 44
 private val UNIT_W get() = (PANEL_W - 3 * GAP) / 4f
