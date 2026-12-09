@@ -380,45 +380,8 @@ private fun DetailsScreenBody(
         val hint = remember(type, id) {
             if (com.lumera.app.ui.motion.NeonMotion.enabled) com.lumera.app.ui.components.DetailsHint.get("$type:$id") else null
         }
-        // The stand-in stays under the page until the page has fully faded in, so there is no dip to dark
-        if (hint != null && (!contentReady || contentAlpha < 1f)) {
-            val ctx = LocalContext.current
-            val early = remember(hint) { backdropRequest(ctx, hint.first, hint.second) }
-            AsyncImage(
-                model = early?.request,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { scaleX = backdropScale; scaleY = backdropScale }
-                    .alpha(if (early?.wash == true) 0.5f else 0.84f)
-            )
-        } else if (!contentReady) {
-            com.lumera.app.ui.components.DetailsLoadingSweep()
-        }
-        if (showMovieContent && !tmdbPending) {
-            val currentMovie = requireNotNull(movie)
-            val detailsContext = LocalContext.current
-            val backdrop = remember(currentMovie.background, currentMovie.poster) {
-                backdropRequest(detailsContext, currentMovie.background, currentMovie.poster)
-            }
-            Box(modifier = Modifier.graphicsLayer { alpha = contentAlpha }) {
-            AsyncImage(
-                model = backdrop?.request,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                // The artwork in its own colours on the right, where nothing is written over it
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { scaleX = backdropScale; scaleY = backdropScale }
-                    // Neon Tokyo OS: the shot keeps drifting closer and a neon light leak crosses it once
-                    .kenBurns()
-                    .lightLeak(MaterialTheme.colorScheme.primary)
-                    .alpha(if (backdrop?.wash == true) 0.5f else 0.84f)
-            )
-
-            Box(
-                modifier = Modifier
+        // The shade over the artwork: dark behind the words on the left, a floor under the rows
+        val heroShade = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.horizontalGradient(
@@ -444,7 +407,47 @@ private fun DetailsScreenBody(
                             1f to bg.copy(alpha = 0.78f)
                         )
                     )
+        // The stand-in stays under the page until the page has fully faded in, so there is no dip to dark
+        if (hint != null && (!contentReady || contentAlpha < 1f)) {
+            val ctx = LocalContext.current
+            val early = remember(hint) { backdropRequest(ctx, hint.first, hint.second) }
+            AsyncImage(
+                model = early?.request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { scaleX = backdropScale; scaleY = backdropScale }
+                    .alpha(if (early?.wash == true) 0.5f else 0.84f)
             )
+            // Neon Tokyo OS: the page's shade is there from the first frame with the picture, and
+            // hands over to the page's own as that fades in
+            Box(modifier = Modifier.graphicsLayer { alpha = 1f - contentAlpha }.then(heroShade))
+        } else if (!contentReady) {
+            com.lumera.app.ui.components.DetailsLoadingSweep()
+        }
+        if (showMovieContent && !tmdbPending) {
+            val currentMovie = requireNotNull(movie)
+            val detailsContext = LocalContext.current
+            val backdrop = remember(currentMovie.background, currentMovie.poster) {
+                backdropRequest(detailsContext, currentMovie.background, currentMovie.poster)
+            }
+            Box(modifier = Modifier.graphicsLayer { alpha = contentAlpha }) {
+            AsyncImage(
+                model = backdrop?.request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                // The artwork in its own colours on the right, where nothing is written over it
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { scaleX = backdropScale; scaleY = backdropScale }
+                    // Neon Tokyo OS: the shot keeps drifting closer and a neon light leak crosses it once
+                    .kenBurns()
+                    .lightLeak(MaterialTheme.colorScheme.primary)
+                    .alpha(if (backdrop?.wash == true) 0.5f else 0.84f)
+            )
+
+            Box(modifier = heroShade)
             com.lumera.app.ui.components.NoiseOverlay()
 
             val enrichment = state.tmdbEnrichment

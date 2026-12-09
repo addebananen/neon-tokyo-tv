@@ -465,10 +465,13 @@ private fun ControlDeck(
             val os = com.lumera.app.ui.motion.NeonMotion.enabled
             val metaIn by animateFloatAsState(if (!os || now.views.isNotBlank() || now.published.isNotBlank()) 1f else 0f, tween(200), label = "metaIn")
             Column(Modifier.weight(1f)) {
-                Text(now.title, style = YtType.headline(26.sp), maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis)
+                val titleIn by animateFloatAsState(if (!os || now.title.isNotBlank()) 1f else 0f, tween(200), label = "titleIn")
+                Text(now.title, style = YtType.headline(26.sp), maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
                 val meta = listOf(now.channel, now.views, now.published).filter { it.isNotBlank() }.joinToString("  •  ")
                 Text(meta, style = Yt.body(15.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.4f + 0.6f * metaIn else 1f })
             }
+            // Neon Tokyo OS: the title ends well clear of the clock
+            if (os) Spacer(Modifier.width(32.dp))
             WallClock()
         }
 
@@ -490,7 +493,9 @@ private fun ControlDeck(
             // Three groups as in YouTube's TV player: the channel at the left, play in the middle,
             // what you do with the video (and its settings) at the right
             Box(Modifier.fillMaxWidth().padding(top = 18.dp)) {
-                Row(Modifier.align(Alignment.CenterStart), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Neon Tokyo OS: the channel's chips fade in when the channel is known instead of popping
+                val chipsIn by animateFloatAsState(if (!osDeck || now.channelId != null) 1f else 0f, tween(200), label = "chipsIn")
+                Row(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = chipsIn }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (now.channelId != null) TextChip("Kanal") { onChannel() }
                     if (now.channelId != null) TextChip(if (now.subscribed) "Prenumererar" else "Prenumerera", lit = !now.subscribed) { YtPlayback.toggleSubscribe() }
                 }
@@ -502,7 +507,11 @@ private fun ControlDeck(
                 Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) "Gillad" else "Gilla", lit = now.liked) { YtPlayback.toggleLike() }
                     DeckButton(Icons.Rounded.Headphones, "Lyssna", onClick = onListen)
-                    if (now.captions.isNotEmpty()) {
+                    // Neon Tokyo OS: the subtitles button's place is held from the first frame, so the
+                    // buttons beside it never shift when the video's subtitles become known
+                    val ccIn by animateFloatAsState(if (now.captions.isNotEmpty()) 1f else 0f, tween(200), label = "ccIn")
+                    if (osDeck && now.captions.isEmpty()) Spacer(Modifier.width(52.dp))
+                    if (now.captions.isNotEmpty()) Box(Modifier.graphicsLayer { alpha = if (osDeck) ccIn else 1f }) {
                         DeckButton(
                             if (now.caption >= 0) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
                             if (now.caption >= 0) "Undertexter på" else "Undertexter", lit = now.caption >= 0, requester = ccButton, onClick = onCaptions

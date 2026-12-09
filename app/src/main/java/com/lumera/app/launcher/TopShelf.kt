@@ -74,7 +74,9 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
     // The first picture and its logo are fetched before anything shows, so the shelf comes in
     // whole, picture, shade and words together, never the bare picture with the words late
     suspend fun fetch(e: ContinueEntry): Boolean {
-        val ok = context.imageLoader.execute(ImageRequest.Builder(context).data(e.art).build()) is SuccessResult
+        // The same request the shelf draws with (same size, same memory key), so the picture is
+        // in memory when the crossfade starts instead of popping in one frame later
+        val ok = context.imageLoader.execute(if (!e.background.isNullOrBlank()) shelfArt(context, e.background.orEmpty()) else ImageRequest.Builder(context).data(e.art).build()) is SuccessResult
         e.logo?.takeIf { it.isNotBlank() }?.let { logo ->
             if (context.imageLoader.execute(ImageRequest.Builder(context).data(logo).build()) !is SuccessResult) noLogo = noLogo + e.id
         }
@@ -116,7 +118,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
             Box(Modifier.fillMaxSize()) {
                 if (!shown.background.isNullOrBlank()) {
                     AsyncImage(
-                        model = shown.background,
+                        model = remember(shown.background) { shelfArt(context, shown.background.orEmpty()) },
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         onSuccess = { loaded = loaded + shown.id },
@@ -276,3 +278,7 @@ internal object TopShelfDemo {
 
 private const val MAX = 5
 private const val CYCLE_MS = 7_000L
+
+/** A shelf backdrop at screen size at most, one memory key for the fetch and the drawing. */
+private fun shelfArt(context: android.content.Context, url: String): ImageRequest =
+    ImageRequest.Builder(context).data(url).size(1920, 1080).precision(coil.size.Precision.INEXACT).crossfade(false).build()

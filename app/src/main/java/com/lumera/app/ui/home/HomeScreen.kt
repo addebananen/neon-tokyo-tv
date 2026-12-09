@@ -495,8 +495,10 @@ fun CinematicLayout(
                     }
                 }
                 AnimatedContent(
-                    targetState = focusedHub,
-                    transitionSpec = { fadeIn(tween(400)).togetherWith(fadeOut(tween(200))) },
+                    // Neon Tokyo OS: the service's words leave as soon as the focus does, even while
+                    // its scene is still held under the next title's picture
+                    targetState = if (com.lumera.app.ui.motion.NeonMotion.enabled && instantFocusItem != null) null else focusedHub,
+                    transitionSpec = { fadeIn(tween(400)).togetherWith(fadeOut(if (com.lumera.app.ui.motion.NeonMotion.enabled) tween(150) else tween(200))) },
                     label = "HubInfo",
                     modifier = Modifier.offset(x = -NeonGlowRoom)
                 ) { hub ->
@@ -753,7 +755,7 @@ fun CinematicLayout(
                                 drawContent()
                                 drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.14f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                             }
-                            .background(Brush.horizontalGradient(0f to shade, 0.9f to shade.copy(alpha = 0.96f), 1f to Color.Transparent))
+                            .background(Brush.horizontalGradient(0f to shade, 0.62f to shade.copy(alpha = 0.95f), 0.84f to shade.copy(alpha = 0.6f), 1f to Color.Transparent))
                     )
                 }
             }

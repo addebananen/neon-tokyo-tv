@@ -98,7 +98,7 @@ private val PANEL_W get() = if (Os) 272 else PANEL_W_TV
 private val LIST_W get() = if (Os) 272 else LIST_W_TV
 private val Sheet = RoundedCornerShape(28.dp)
 // Neon Tokyo OS: denser, so the Home tiles behind never show through the rows (no blur across windows yet)
-private val Smoke get() = if (Os) Color(0xC20C0F16) else Color(0x9410131B)
+private val Smoke get() = if (Os) Color(0xDB0C0F16) else Color(0x9410131B)
 private const val GAP = 8
 private const val UNIT_H = 44
 private val UNIT_W get() = (PANEL_W - 3 * GAP) / 4f
@@ -210,8 +210,13 @@ private fun MainPage(model: CcModel) {
                 }
             }
         }
-        // Room for the name under a round button in focus
-        Spacer(Modifier.height(18.dp))
+        // Room for the name under a round button in focus (Neon Tokyo OS: only while one has it,
+        // so the panel ends close under the buttons at rest)
+        if (Os) {
+            val roundFocused = model.page == CcPage.Main && round(model.focus)
+            val room by animateFloatAsState(if (roundFocused) 18f else 4f, spring(dampingRatio = 1f, stiffness = 520f), label = "CcRoom")
+            Spacer(Modifier.height(room.dp))
+        } else Spacer(Modifier.height(18.dp))
     }
 }
 

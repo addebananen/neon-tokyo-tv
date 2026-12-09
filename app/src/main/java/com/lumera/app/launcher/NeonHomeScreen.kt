@@ -310,6 +310,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     var resumes by remember { mutableIntStateOf(0) }
     // Times Home came back after an app had covered it (a side panel such as Settings never stops it)
     var returns by remember { mutableIntStateOf(0) }
+    // Neon Tokyo OS: Home is put in its starting pose while an app covers it, so the first frame
+    // it shows on the way back is already that pose, never the resting one followed by a pop
+    var away by remember { mutableStateOf(false) }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
@@ -337,6 +340,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     resumes++
                 }
                 Lifecycle.Event.ON_STOP -> {
+                    if (com.lumera.app.os.NeonOs.active) away = true
                     later.removeCallbacks(settled)
                     inputs.stop()
                     bt.stop()
@@ -675,10 +679,15 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // Neon Tokyo OS: back from an app, Home settles from a touch closer into place, as if the
     // app had just pulled away from it (the first show has its own ignite)
     val homeBack = remember { Animatable(1f) }
+    val homeIn = remember { Animatable(1f) }
     LaunchedEffect(returns) {
         if (com.lumera.app.os.NeonOs.active && returns > 0) {
             homeBack.snapTo(0f)
-            homeBack.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 210f))
+            homeIn.snapTo(0f)
+            away = false
+            // One settle with no overshoot (about 0.35 s) and a short fade up from the app
+            launch { homeIn.animateTo(1f, tween(220, easing = LinearEasing)) }
+            homeBack.animateTo(1f, spring(dampingRatio = 1f, stiffness = 380f))
         }
     }
     CompositionLocalProvider(LocalHomeLook provides look, LocalIconPack provides (previewIcons ?: profile.icons), LocalIconTint provides (previewTint ?: profile.tint), LocalBackdrop provides backdrop) {
@@ -687,9 +696,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 .fillMaxSize()
                 .then(
                     if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer {
-                        val k = 1f - homeBack.value
-                        scaleX = 1f + 0.045f * k
+                        val k = if (away) 1f else 1f - homeBack.value
+                        scaleX = 1f + 0.04f * k
                         scaleY = scaleX
+                        alpha = if (away) 0f else homeIn.value
                     } else Modifier
                 )
                 // The arrows the remote presses, for the tick as the focus moves, and a blip on OK
@@ -2067,7 +2077,8 @@ internal fun NeonTile(
                     }
                     Box(
                         Modifier.size(width, height).graphicsLayer {
-                            alpha = if (dimmed) 0.5f else 1f
+                            // Neon Tokyo OS: an app not on the box yet is faint at rest but whole in focus, so focus never reads as fading
+                            alpha = if (dimmed) (if (com.lumera.app.os.NeonOs.active) 0.5f + 0.5f * tube else 0.5f) else 1f
                             when (motion) {
                                 // The icon lifts off the glass
                                 GlassFocus.Layers -> {
