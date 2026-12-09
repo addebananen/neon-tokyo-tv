@@ -82,6 +82,12 @@ class NeonHomeActivity : ComponentActivity() {
             com.lumera.app.os.HdmiModeOwner.home(this)
             // A mode picked in the Control Center's Picture page shows at once behind it
             com.lumera.app.os.DisplayPrefs.onChange = { runOnUiThread { com.lumera.app.os.HdmiModeOwner.home(this) } }
+            // Once per start: what the box's own picture settings hold, for box day (no root)
+            if (!PictureReport.done) {
+                PictureReport.done = true
+                val app = applicationContext
+                Thread { com.lumera.app.os.BestPicture.report(app) }.apply { isDaemon = true }.start()
+            }
         }
         com.lumera.app.os.NeonOs.fullScreen(this)
         // New on this TV: the Control Center asks once, with the remote, for what it still needs
@@ -313,3 +319,6 @@ class NeonHomeActivity : ComponentActivity() {
         const val EXTRA_SWITCHER = "switcher"
     }
 }
+
+/** Neon Tokyo OS: the box's picture settings are written down once per app start. */
+private object PictureReport { @Volatile var done = false }

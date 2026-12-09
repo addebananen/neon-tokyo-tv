@@ -113,6 +113,7 @@ class CcModel {
     var uiPick by mutableStateOf("")
     var matchRate by mutableStateOf(true)
     var ugoosAfr by mutableStateOf(false)
+    var bestPicture by mutableStateOf(false)
 
     val connected: BtDevice? get() = devices.firstOrNull { it.connected }
 
@@ -138,6 +139,8 @@ class CcModel {
 
     private fun pictureRows(): List<CcRow> = buildList {
         add(CcRow("h:display", "DISPLAY", header = true))
+        // One press: 4K at 60 Hz, films at their own rate, the box's own picture extras off
+        add(CcRow("pic-best", "Best picture for this TV", if (bestPicture) "Set · 4K 60 Hz, films at their own frame rate" else "4K 60 Hz, films at their own frame rate, nothing added to the picture", CcRow.Kind.Display, checked = bestPicture))
         val home = homeMode
         add(CcRow("pic-format", "Resolution", (if (uiPick.isEmpty()) "Auto · " else "") + (home?.let { DisplayPrefs.name(it) } ?: "Not reported"), CcRow.Kind.Display, opens = true))
         add(CcRow("pic-match", "Match frame rate", if (ugoosAfr) "Ugoos AFR switches the rate" else "Films play at their own 24, 25 or 50 Hz", CcRow.Kind.Film, toggle = matchRate && !ugoosAfr))
@@ -694,6 +697,15 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             }
             row.key == "eq-tv" -> { closeNow(); start(Intent(Settings.ACTION_SOUND_SETTINGS)) }
             row.key == "pic-format" -> show(CcPage.Modes)
+            row.key == "pic-best" -> {
+                model.rowPressed = row.key to SystemClock.uptimeMillis()
+                // It may ask for root (Magisk asks Adrian once) and reads the system: off the main thread
+                Thread {
+                    com.lumera.app.os.BestPicture.apply(service)
+                    handler.post { readDisplay() }
+                    handler.postDelayed({ readDisplay() }, 1200)
+                }.apply { isDaemon = true }.start()
+            }
             row.key == "pic-match" -> {
                 if (model.ugoosAfr) return
                 DisplayPrefs.setMatchRate(service, !model.matchRate)
@@ -853,6 +865,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         model.uiPick = DisplayPrefs.uiPick(service)
         model.matchRate = DisplayPrefs.matchRate(service)
         model.ugoosAfr = !HdmiModeOwner.neonSwitches(service)
+        model.bestPicture = com.lumera.app.os.BestPicture.applied(service) && model.uiPick.isEmpty() && model.matchRate && !model.ugoosAfr
     }
 
     private fun readEq() {
