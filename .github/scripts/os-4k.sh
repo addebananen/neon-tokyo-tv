@@ -120,8 +120,9 @@ adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-all.txt"
 grep -E "Total frames|Janky|percentile" "$OUT/gfx-all.txt" | head -8
 
 
-if adb logcat -d | grep -q "FATAL EXCEPTION"; then
-  adb logcat -d | grep -A20 "FATAL EXCEPTION" | head -40 > "$OUT/crash.txt"
+# Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then)
+if adb logcat -d | grep -q "AndroidRuntime: Process: com.neontokyo.os"; then
+  adb logcat -d | grep -B1 -A20 "AndroidRuntime: Process: com.neontokyo.os" | head -40 > "$OUT/crash.txt"
   fail "the OS app crashed: $(head -3 "$OUT/crash.txt" | tr '\n' ' ')"
 fi
 adb shell wm density reset

@@ -194,8 +194,9 @@ record_end yt-motion
 adb shell settings put global animator_duration_scale 0
 
 
-if adb logcat -d | grep -q "FATAL EXCEPTION"; then
-  adb logcat -d | grep -A20 "FATAL EXCEPTION" | head -40 > "$OUT/crash.txt"
+# Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then)
+if adb logcat -d | grep -q "AndroidRuntime: Process: com.neontokyo.os"; then
+  adb logcat -d | grep -B1 -A20 "AndroidRuntime: Process: com.neontokyo.os" | head -40 > "$OUT/crash.txt"
   fail "the OS app crashed: $(head -3 "$OUT/crash.txt" | tr '\n' ' ')"
 fi
 [ -s "$OUT/FAILURES.txt" ] && exit 1 || exit 0
