@@ -260,7 +260,8 @@ internal fun AppSwitcher(
                     }
                     KeyEvent.KEYCODE_DPAD_UP -> when {
                         native.repeatCount == 0 -> close()
-                        NeonOs.active && native.repeatCount >= 6 -> closeAll()
+                        // Held, by time rather than repeat count: remotes (and a busy box) repeat at their own pace
+                        NeonOs.active && native.eventTime - native.downTime >= 700 -> closeAll()
                     }
                     KeyEvent.KEYCODE_DPAD_DOWN -> if (native.repeatCount == 0 && opening == null) leave(onBluetooth)
                     else -> if (native.repeatCount == 0) open()
