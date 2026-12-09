@@ -144,8 +144,31 @@ adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-film-motion.txt"
 shot film-after
 adb shell input keyevent DPAD_RIGHT; sleep 0.18
 adb exec-out screencap -p > "$OUT/film-tilt.png"
-adb shell settings put global animator_duration_scale 0
 key HOME; sleep 2
+
+# YouTube: cards in focus, a tab change out of depth, and a video shrinking into the corner
+# while you browse (Back), then growing back (Up from the top of the page)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1
+sleep 12
+record yt-motion 60
+key DPAD_DOWN
+quick DPAD_RIGHT DPAD_RIGHT
+sleep 1.5
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video dQw4w9WgXcQ > /dev/null 2>&1
+sleep 16
+shot yt-playing
+key BACK
+sleep 2.5
+shot yt-mini
+quick DPAD_RIGHT DPAD_DOWN DPAD_RIGHT
+sleep 2
+shot yt-mini-browse
+adb logcat -d -s NeonLag:* > /dev/null 2>&1
+key DPAD_UP DPAD_UP DPAD_UP DPAD_UP
+sleep 3
+shot yt-grown
+record_end yt-motion
+adb shell settings put global animator_duration_scale 0
 
 
 if adb logcat -d | grep -q "FATAL EXCEPTION"; then
