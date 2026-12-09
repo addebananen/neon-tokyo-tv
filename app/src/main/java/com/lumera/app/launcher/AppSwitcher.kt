@@ -73,7 +73,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.lumera.app.os.NeonOs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -110,8 +113,14 @@ internal fun AppSwitcher(
     val recent by remember { RecentApps.list(appContext) }.collectAsState()
     // Read off the main thread: which of them are still on the TV, and their names
     val entries by produceState<List<SwitcherEntry>?>(null, recent, preview) {
-        val pkgs = preview ?: SwitcherRules.onScreen(recent.orEmpty()).map { it.packageName }
-        value = withContext(Dispatchers.IO) {
+        val remembered = preview ?: SwitcherRules.onScreen(recent.orEmpty()).map { it.packageName }
+        // Neon Tokyo OS asks the system (as root) what really runs; the remembered list shows
+        // meanwhile if that takes a moment, and stands alone without root
+        val system = if (preview == null && NeonOs.active) {
+            async(Dispatchers.IO) { RecentApps.systemList(appContext)?.reversed() }
+        } else null
+        val first = system?.let { withTimeoutOrNull(380) { it.await() } }
+        suspend fun named(pkgs: List<String>) = withContext(Dispatchers.IO) {
             val pm = appContext.packageManager
             pkgs.mapNotNull { pkg ->
                 val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
@@ -122,6 +131,8 @@ internal fun AppSwitcher(
                 }
             }
         }
+        value = named(first ?: remembered)
+        if (first == null && system != null) system.await()?.let { value = named(it) }
     }
     // Closed ones go at once, before the list read again from the TV comes back without them
     var gone by remember { mutableStateOf(emptySet<String>()) }
@@ -132,6 +143,13 @@ internal fun AppSwitcher(
     // The newest app has the focus as the switcher opens
     LaunchedEffect(apps) {
         if (apps != null && apps.none { it.packageName == focusKey }) focusKey = apps.lastOrNull()?.packageName
+    }
+    // Neon Tokyo OS: the app just left shrinks from the whole screen into its card, as on Apple TV
+    val arrive = remember { Animatable(if (NeonOs.active && preview == null) 1f else 0f) }
+    LaunchedEffect(apps != null) {
+        if (apps != null && arrive.value > 0f) {
+            if (apps.isEmpty()) arrive.snapTo(0f) else arrive.animateTo(0f, spring(dampingRatio = 0.84f, stiffness = 210f))
+        }
     }
     val focus = apps?.indexOfFirst { it.packageName == focusKey }?.takeIf { it >= 0 } ?: ((apps?.size ?: 1) - 1)
 
@@ -179,6 +197,22 @@ internal fun AppSwitcher(
         }
     }
 
+    // Neon Tokyo OS: holding Up throws every card off the top, one after another, and closes them all
+    val sweep = remember { Animatable(0f) }
+    var sweeping by remember { mutableStateOf(false) }
+    fun closeAll() {
+        val list = apps ?: return
+        if (sweeping || opening != null || list.isEmpty()) return
+        sweeping = true
+        scope.launch {
+            sweep.animateTo(1f, tween(560 + 50 * list.size.coerceAtMost(6), easing = CubicBezierEasing(0.45f, 0f, 0.85f, 0.55f)))
+            gone = gone + list.map { it.packageName }
+            if (preview == null) list.forEach { RecentApps.close(context, it.packageName) }
+            delay(420)
+            leave()
+        }
+    }
+
     fun open() {
         val app = apps?.getOrNull(focus) ?: return
         if (closing != null || opening != null) return
@@ -218,7 +252,10 @@ internal fun AppSwitcher(
                         focusKey = apps?.getOrNull(focus + 1)?.packageName
                         onMove()
                     }
-                    KeyEvent.KEYCODE_DPAD_UP -> if (native.repeatCount == 0) close()
+                    KeyEvent.KEYCODE_DPAD_UP -> when {
+                        native.repeatCount == 0 -> close()
+                        NeonOs.active && native.repeatCount >= 6 -> closeAll()
+                    }
                     KeyEvent.KEYCODE_DPAD_DOWN -> if (native.repeatCount == 0 && opening == null) leave(onBluetooth)
                     else -> if (native.repeatCount == 0) open()
                 }
@@ -280,6 +317,7 @@ internal fun AppSwitcher(
             }
         }
 
+        val lastIndex = apps?.lastIndex ?: -1
         apps?.forEachIndexed { index, app ->
             key(app.packageName) {
                 val target = (index - focus).toFloat()
@@ -292,10 +330,11 @@ internal fun AppSwitcher(
                 val isClosing = closing == app.packageName
                 val isOpening = opening == app.packageName
                 val anyOpening = opening != null
-                val grown = { if (isOpening) zoom.value else 0f }
+                val newest = index == lastIndex
+                val grown = { if (isOpening) zoom.value else if (newest) arrive.value else 0f }
                 Column(
                     Modifier
-                        .zIndex(if (isOpening) 10f else SwitcherRules.pose(target).z)
+                        .zIndex(if (isOpening || (newest && arrive.value > 0f)) 10f else SwitcherRules.pose(target).z)
                         .offset(x = cardLeft, y = cardTop - HEADER)
                         .width(cardW)
                         .graphicsLayer {
@@ -303,14 +342,18 @@ internal fun AppSwitcher(
                             val pose = SwitcherRules.pose(d)
                             val enter = shown.value
                             val z = grown()
-                            val l = if (isClosing) lift.value else 0f
-                            // Coming in, the cards glide in from the right and settle
-                            translationX = (pose.x + (1f - enter) * (0.5f + 0.25f * abs(d))) * cardWPx
+                            val swept = if (sweeping) (sweep.value * 1.7f - abs(index - focus) * 0.16f).coerceIn(0f, 1f) else 0f
+                            val l = maxOf(if (isClosing) lift.value else 0f, swept)
+                            // Coming in, the cards glide in from the right and settle (the one
+                            // shrinking from the whole screen comes straight down into its place)
+                            val glide = if (newest && arrive.targetValue == 0f && NeonOs.active && preview == null) 0f else 1f
+                            translationX = (pose.x + glide * (1f - enter) * (0.5f + 0.25f * abs(d))) * cardWPx
                             translationY = -l * (size.height + aboveTop) + z * toCentre
                             val s = pose.scale * (0.94f + 0.06f * enter)
                             scaleX = s + (fullScale - s) * z
                             scaleY = s + (fullScale - s) * z
-                            alpha = (pose.alpha * enter * (1f - 0.6f * l)).coerceIn(0f, 1f) *
+                            val seen = if (glide == 0f && !leaving) 1f else enter
+                            alpha = (pose.alpha * seen * (1f - 0.6f * l)).coerceIn(0f, 1f) *
                                 if (anyOpening && !isOpening) 1f - zoom.value else 1f
                             transformOrigin = TransformOrigin(0.5f, (HEADER + cardH / 2) / (HEADER + cardH))
                         }
@@ -343,6 +386,7 @@ internal fun AppSwitcher(
             ) {
                 if (apps.isNotEmpty()) {
                     Hint(up = true, "Close app")
+                    if (NeonOs.active && apps.size > 1) Hint(up = true, "Hold: close all")
                     Hint(up = null, "Open")
                 }
                 Hint(up = false, "Bluetooth")

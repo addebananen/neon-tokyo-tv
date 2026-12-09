@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxHeight
+import com.lumera.app.ui.motion.neonFocus
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -94,7 +95,14 @@ fun LumeraCard(
             .width(140.dp)
             .aspectRatio(2f / 3f)
             .zIndex(if (isFocused) 10f else 0f)
-            .then(if (glass) Modifier.glassLift(isFocused, cardShape) else Modifier.graphicsLayer { clip = false })
+            .then(
+                when {
+                    // Neon Tokyo OS: the poster tips, catches the light and breathes (NeonMotion)
+                    com.lumera.app.ui.motion.NeonMotion.enabled -> Modifier.neonFocus(isFocused, cardShape)
+                    glass -> Modifier.glassLift(isFocused, cardShape)
+                    else -> Modifier.graphicsLayer { clip = false }
+                }
+            )
             .onPlaced { flightAnchor.coordinates = it }
     ) {
         Surface(
@@ -113,7 +121,7 @@ fun LumeraCard(
                 focusedShape = focusedCardShape
             ),
             // On glass the card lifts by itself (glassLift), with no ring and no bloom
-            scale = ClickableSurfaceDefaults.scale(focusedScale = if (glass) 1f else 1.05f),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = if (glass || com.lumera.app.ui.motion.NeonMotion.enabled) 1f else 1.05f),
             colors = ClickableSurfaceDefaults.colors(
                 containerColor = MaterialTheme.colorScheme.surface,
                 focusedContainerColor = MaterialTheme.colorScheme.surface,

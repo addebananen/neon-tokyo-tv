@@ -42,6 +42,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.lumera.app.ui.motion.depthEnter
+import com.lumera.app.ui.motion.sinkWithLights
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -1170,6 +1172,7 @@ class MainActivity : ComponentActivity() {
 
                             // CONDITIONAL NAVIGATION RENDERING (no animation)
                             val view = activeView
+                            Box(Modifier.fillMaxSize().depthEnter(view).sinkWithLights()) {
                             if (view == "menu") {
                                 // Double-back-to-exit: two rapid back presses exit the app
                                 var lastBackPressMs by remember { mutableStateOf(0L) }
@@ -1709,7 +1712,7 @@ class MainActivity : ComponentActivity() {
                                         when (currentProfile?.playerPreference) {
                                             "external" -> launchExternalPlayer(this@MainActivity, url)
                                             "ask" -> playerState.showPlayerChoiceDialog = true
-                                            else -> activeView = "player"
+                                            else -> com.lumera.app.ui.motion.NeonMotion.lightsOut { activeView = "player" }
                                         }
                                     }
                                 }
@@ -1834,12 +1837,15 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+                        }
                         // Who is watching stays in the top left corner, where the side menu has it
                         if (view == "grid" || view == "details") {
                             com.lumera.app.ui.navigation.ProfileBadge(currentProfile)
                         }
                         // A picked poster flies into its page, above everything for half a second
                         com.lumera.app.ui.components.PosterFlightLayer()
+                        // Neon Tokyo OS: the lights go down before a film
+                        com.lumera.app.ui.motion.LightsOutLayer()
                         if (view == "player") {
                             com.lumera.app.ui.motion.FreeKeys()
                             if (selectedVideoUrl.isBlank() && torrentProgress == null) {
@@ -2432,7 +2438,7 @@ class MainActivity : ComponentActivity() {
                         PlayerChoiceDialog(
                             onInternal = {
                                 playerState.showPlayerChoiceDialog = false
-                                activeView = "player"
+                                com.lumera.app.ui.motion.NeonMotion.lightsOut { activeView = "player" }
                             },
                             onExternal = {
                                 playerState.showPlayerChoiceDialog = false
