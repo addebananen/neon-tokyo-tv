@@ -200,6 +200,7 @@ internal fun AppSwitcher(
             if (preview == null) RecentApps.close(context, app.packageName)
             closing = null
             lift.snapTo(0f)
+            if (NeonOs.active && list.size == 1) leave()
         }
     }
 
@@ -214,7 +215,8 @@ internal fun AppSwitcher(
             sweep.animateTo(1f, tween(560 + 50 * list.size.coerceAtMost(6), easing = CubicBezierEasing(0.45f, 0f, 0.85f, 0.55f)))
             gone = gone + list.map { it.packageName }
             if (preview == null) list.forEach { RecentApps.close(context, it.packageName) }
-            delay(420)
+            // Neon Tokyo OS: the switcher goes with the last card, no "No apps open" in between
+            if (!NeonOs.active) delay(420)
             leave()
         }
     }
@@ -306,7 +308,7 @@ internal fun AppSwitcher(
                 }
         )
 
-        if (apps != null && apps.isEmpty()) {
+        if (apps != null && apps.isEmpty() && !(NeonOs.active && (sweeping || gone.isNotEmpty()))) {
             Column(
                 Modifier
                     .align(Alignment.Center)
@@ -424,7 +426,9 @@ private fun CardHeader(app: SwitcherEntry, front: () -> Float, stacked: () -> Bo
                 }
                 .background(Color.White.copy(alpha = 0.12f))
         ) {
-            icon?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            // The icon fades in as it arrives instead of popping onto the empty square
+            val shownIcon by animateFloatAsState(if (icon != null) 1f else 0f, tween(180), label = "switcherIcon")
+            icon?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = shownIcon }) }
         }
         Spacer(Modifier.width(14.dp))
         BasicText(

@@ -948,8 +948,9 @@ private fun BoxScope.MusicCard(context: Context, track: Track?, allowed: Boolean
                 !allowed -> {
                     Words("Now playing", 13.sp, bold = true)
                     // It asks for the TV's permission to see what plays, which on its own reads as a Spotify setting
-                    Words(if (os) "Show what's playing" else "Show Spotify on Home", 11.sp, alpha = if (os) 0.8f else 0.7f)
-                    Words(if (os) "OK to allow" else "OK to turn on", 10.sp, color = color, alpha = 0.9f)
+                    // Neon Tokyo OS: a quiet card, as a widget with nothing to show yet; OK still asks
+                    Words(if (os) "Nothing playing" else "Show Spotify on Home", 11.sp, alpha = if (os) 0.65f else 0.7f)
+                    if (!os) Words("OK to turn on", 10.sp, color = color, alpha = 0.9f)
                 }
                 track == null -> {
                     Words("Spotify", 13.sp, bold = true)
