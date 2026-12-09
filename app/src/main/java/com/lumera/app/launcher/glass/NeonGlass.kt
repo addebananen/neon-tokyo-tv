@@ -134,6 +134,9 @@ object NeonGlass {
             val c = node.coords ?: continue
             if (!c.isAttached) continue
             val host = node.hostView ?: continue
+            // Only this window's panes: an overlay's glass (the Control Center over Home) would be
+            // drawn under Home's own buttons and stay behind after its window went
+            if (host.rootView !== surface.rootView) continue
             // localToWindow is in window coordinates: the window's own place on screen is the host's
             // place on screen minus its place in the window (not zero when the window runs under
             // a status bar and the content sits below it)

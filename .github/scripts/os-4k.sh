@@ -79,58 +79,29 @@ grep -q "showing" "$OUT/neonglass.txt" || fail "the Deep Blue film never showed"
 adb logcat -d -s NeonDecoders:* NeonMode:* > "$OUT/decoders-log.txt" 2>&1
 grep -q "NeonDecoders: video/hevc" "$OUT/decoders-log.txt" && grep -q "NeonDecoders: hdmi owner:" "$OUT/decoders-log.txt" || fail "no decoder report"
 
-# Home's menus: the profile sheet behind the N button
-quick DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT
-sleep 1
-shot home-top-first
+# Home's menus: the profile sheet behind the N button (the focus is on it after home-top)
 key DPAD_CENTER
 sleep 2.5
 shot home-profiles
+key DPAD_DOWN
+sleep 1
+shot home-profiles-focus
 key BACK
 sleep 2
 
-# The Control Center over Home at 4K: the front page, the new Picture page and its modes, Sound
+# The Control Center over Home at 4K: the front page, the Picture page and its modes, Sound,
+# profiles. Each opened fresh by broadcast (keys from adb never reach an accessibility filter)
 adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
 adb shell settings put secure accessibility_enabled 1
 sleep 4
 overlay() { adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show "$1" ${2:+--es devices "'$2'"} > /dev/null 2>&1; }
-record control-center 24
-overlay control
-sleep 2.5
-shot control-center
-key DPAD_DOWN
-sleep 0.8
-key DPAD_RIGHT
-sleep 1.2
-shot control-center-picture-button
-key DPAD_CENTER
-sleep 1.8
-shot control-picture
-key DPAD_DOWN
-sleep 0.6
-key DPAD_CENTER
-sleep 1.6
-shot control-modes
-key DPAD_LEFT
-sleep 1.2
-key DPAD_DOWN
-sleep 0.6
-key DPAD_CENTER
-sleep 1.4
-shot control-picture-match-off
-key DPAD_CENTER
-sleep 1
-key DPAD_LEFT
-sleep 1.2
-record_end control-center
-overlay control:audio "AirPods Pro,Erika AirPods,JBL Flip 6"
-sleep 2
-shot control-sound
-overlay control:profiles
-sleep 1.5
-shot control-profiles
-overlay off
-sleep 1.5
+for page in control control:picture control:modes "control:audio" control:profiles control:sleep; do
+  if [ "$page" = control:audio ]; then overlay "$page" "AirPods Pro,Erika AirPods,JBL Flip 6"; else overlay "$page"; fi
+  sleep 3
+  shot "cc-${page#control:}"
+  overlay off
+  sleep 2
+done
 adb logcat -d | grep -E "ControlCenter|NeonOverlay|AndroidRuntime" | tail -n 30 > "$OUT/control-log.txt"
 adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
 key BACK; sleep 2
