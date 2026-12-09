@@ -188,7 +188,8 @@ for a in $(find "$work/fs" \( -name 'framework.jar' -o -name 'services.jar' -o -
   echo "--- ${a#$work/fs/}"
   for dex in $(unzip -Z1 "$a" 2>/dev/null | grep -E '^classes[0-9]*\.dex$'); do unzip -p "$a" "$dex" 2>/dev/null | strings -n 5; done \
     | grep -E '^L[a-z].*(Rk|rockchip|Rockchip|DisplayOutput|OutputManager|Hdmi|Dovi|Dolby|Hdr|DisplaySetting|ColorMode|DisplayDevice)[A-Za-z0-9_/$]*;$|^(set|get|save|update|is|has|switch)[A-Za-z0-9]*(Color|Hdr|HDR|Depth|Format|Resolution|Dovi|Dolby|Dv|DV|Hdmi|HDMI|Mode|Range|Space|Memc|Afr|Svep|Sr|BCSH|Bcsh|Overscan)[A-Za-z0-9]*$' \
-    | sort -u | head -150
+    | grep -E 'Rk|rockchip|Rockchip|Output|Hdmi|HDMI|Dovi|Dolby|Hdr|HDR|Bcsh|BCSH|Depth|ColorMode|Color(Format|Space|Range)|Memc|MEMC|Svep|Afr|Resolution|Overscan|Modelist|CorlorMode' \
+    | sort -u | head -220
 done | block
 say "## Picture settings: words on the box's settings screens"
 if [ -n "$aapt" ]; then
@@ -196,7 +197,8 @@ if [ -n "$aapt" ]; then
     echo "--- ${a#$work/fs/}"
     "$aapt" dump strings "$a" 2>/dev/null | sed -E 's/^String #[0-9]+: //' \
       | grep -iE 'hdr|dolby|vision|colou?r (format|space|depth|mode|range)|ycbcr|rgb|bit|4:4:4|4:2:2|4:2:0|resolution|refresh|frame rate|afr|memc|super.?res|svep|motion|tone|llDV|player.?led|tv.?led|hdcp|overscan|screen scale|bcsh|brightness|contrast|saturation|hue' \
-      | awk 'length($0) < 120' | sort -u | head -200
+      | grep -P '^[\x20-\x7E]+$' | grep -viE 'bluetooth|per sample|bit rate|kbit|mbit|speech|forget|disk' \
+      | awk 'length($0) < 120' | sort -u | head -260
   done | block
 fi
 
