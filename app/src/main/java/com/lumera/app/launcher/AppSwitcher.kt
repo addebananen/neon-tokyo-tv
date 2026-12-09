@@ -288,7 +288,8 @@ internal fun AppSwitcher(
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = shown.value }
+                // Neon Tokyo OS: the shade is down first (about 0.18 s), the cards follow it
+                .graphicsLayer { alpha = if (NeonOs.active && !leaving) (shown.value * 2.4f).coerceAtMost(1f) else shown.value }
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Black.copy(alpha = if (NeonOs.active) 0.9f else 0.78f),
@@ -351,13 +352,13 @@ internal fun AppSwitcher(
                         .graphicsLayer {
                             val d = dState.value
                             val pose = SwitcherRules.pose(d)
-                            val enter = shown.value
+                            val enter = if (NeonOs.active && !leaving) ((shown.value - 0.15f) / 0.85f).coerceIn(0f, 1f) else shown.value
                             val z = grown()
                             val swept = if (sweeping) (sweep.value * 1.7f - abs(index - focus) * 0.16f).coerceIn(0f, 1f) else 0f
                             val l = maxOf(if (isClosing) lift.value else 0f, swept)
                             // Coming in, the cards glide in from the right and settle (the one
                             // shrinking from the whole screen comes straight down into its place)
-                            val glide = if (newest && NeonOs.active) 0f else 1f
+                            val glide = if (newest && NeonOs.active && grows) 0f else 1f
                             translationX = (pose.x + glide * (1f - enter) * (0.5f + 0.25f * abs(d))) * cardWPx
                             translationY = -l * (size.height + aboveTop) + z * toCentre
                             val s = pose.scale * (0.94f + 0.06f * enter)

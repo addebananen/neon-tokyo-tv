@@ -397,15 +397,15 @@ fun CinematicLayout(
         } else null
         // The backdrop showing: the next one takes over once its picture is decoded and in memory.
         // Neon Tokyo OS hangs the hero text on the same state, so words and picture change in one frame.
-        val backdropShown = rememberBackdropReady(bgItem)
+        val backdropShown = rememberBackdropReady(bgItem, hold = focusedHub != null)
         if (com.lumera.app.ui.motion.NeonMotion.enabled) {
             // Leaving a streaming service for a title: its scene gives way once the title's
-            // backdrop is in memory (or after 1.5 s), so the hero never stands empty in between
+            // backdrop is in memory, so the hero never stands empty in between (4 s safety net)
             val wanted = instantFocusItem
             LaunchedEffect(wanted?.id, backdropShown?.id) {
                 if (focusedHub == null || wanted == null) return@LaunchedEffect
                 if (backdropShown != null && backdropShown.id == wanted.id && backdropShown.type == wanted.type) { focusedHub = null; return@LaunchedEffect }
-                delay(1_500)
+                delay(4_000)
                 focusedHub = null
             }
         }
@@ -745,7 +745,7 @@ fun CinematicLayout(
                         Modifier
                             .align(Alignment.CenterStart)
                             .fillMaxHeight()
-                            .width(startPadding - 12.dp)
+                            .width(startPadding - 4.dp)
                             .zIndex(3f)
                             // Its top edge fades in too, so it never shows as a band under the hero
                             .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
@@ -753,7 +753,7 @@ fun CinematicLayout(
                                 drawContent()
                                 drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.14f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                             }
-                            .background(Brush.horizontalGradient(0f to shade.copy(alpha = 0.94f), 0.78f to shade.copy(alpha = 0.88f), 1f to Color.Transparent))
+                            .background(Brush.horizontalGradient(0f to shade, 0.9f to shade.copy(alpha = 0.96f), 1f to Color.Transparent))
                     )
                 }
             }
@@ -1251,15 +1251,18 @@ private fun PersistLazyListPosition(
 private object HeroMemory { @Volatile var last: MetaItem? = null }
 
 @Composable
-internal fun rememberBackdropReady(item: MetaItem?): MetaItem? {
+internal fun rememberBackdropReady(item: MetaItem?, hold: Boolean = false): MetaItem? {
     val context = LocalContext.current
     // Neon Tokyo OS: back from a title's page, the hero opens on the picture it showed last
     // instead of an empty frame while the focus finds its way back
     var ready by remember { mutableStateOf(item ?: if (com.lumera.app.ui.motion.NeonMotion.enabled) HeroMemory.last else null) }
     if (com.lumera.app.ui.motion.NeonMotion.enabled) ready?.let { HeroMemory.last = it }
-    LaunchedEffect(item) {
+    LaunchedEffect(item, hold) {
         val next = item
         val os = com.lumera.app.ui.motion.NeonMotion.enabled
+        // Neon Tokyo OS: while a streaming service's scene covers the hero, the last picture
+        // stays underneath, so leaving the service never uncovers an empty frame
+        if (next == null && os && hold) return@LaunchedEffect
         // Neon Tokyo OS: the hero is never cleared while the next title's details are on their
         // way; the last one stays unless nothing comes for a while
         if (next == null && os && ready != null) {

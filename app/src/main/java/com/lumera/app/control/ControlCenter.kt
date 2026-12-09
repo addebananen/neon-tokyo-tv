@@ -140,7 +140,7 @@ class CcModel {
     private fun pictureRows(): List<CcRow> = buildList {
         add(CcRow("h:display", "DISPLAY", header = true))
         // One press: 4K at 60 Hz, films at their own rate, the box's own picture extras off
-        add(CcRow("pic-best", "Best picture for this TV", if (bestPicture) "Set · 4K 60 Hz, films at their own frame rate" else "4K 60 Hz, films at their own frame rate, nothing added to the picture", CcRow.Kind.Display, checked = bestPicture))
+        add(CcRow("pic-best", "Best picture for this TV", if (bestPicture) "On · 4K 60 Hz, films at their own speed" else "4K 60 Hz, films at their own speed", CcRow.Kind.Display, checked = bestPicture))
         val home = homeMode
         add(CcRow("pic-format", "Resolution", (if (uiPick.isEmpty()) "Auto · " else "") + (home?.let { DisplayPrefs.name(it) } ?: "Not reported"), CcRow.Kind.Display, opens = true))
         add(CcRow("pic-match", "Match frame rate", if (ugoosAfr) "Ugoos AFR switches the rate" else "Films play at their own 24, 25 or 50 Hz", CcRow.Kind.Film, toggle = matchRate && !ugoosAfr))
@@ -185,7 +185,10 @@ class CcModel {
         val now = connected
         val w = wired
         val onHdmi = now == null && w?.inUse == WiredOutput.Hdmi
-        val list = mutableListOf(CcRow("tv", "TV Speakers", if (now == null && !onHdmi) "Playing now" else null, CcRow.Kind.Tv, checked = now == null && !onHdmi))
+        // Neon Tokyo OS: the wired outputs get their own header, as the Bluetooth groups below do
+        val list = mutableListOf<CcRow>()
+        if (com.lumera.app.os.NeonOs.active) list += CcRow("h:wired", "SPEAKERS", header = true)
+        list += listOf(CcRow("tv", "TV Speakers", if (now == null && !onHdmi) "Playing now" else null, CcRow.Kind.Tv, checked = now == null && !onHdmi))
         if (offerHdmi || w?.hdmiOn == true) {
             val arc = if (w?.earc == true) "HDMI eARC" else "HDMI ARC"
             val detail = when {

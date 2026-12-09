@@ -380,7 +380,8 @@ private fun DetailsScreenBody(
         val hint = remember(type, id) {
             if (com.lumera.app.ui.motion.NeonMotion.enabled) com.lumera.app.ui.components.DetailsHint.get("$type:$id") else null
         }
-        if (!contentReady && hint != null) {
+        // The stand-in stays under the page until the page has fully faded in, so there is no dip to dark
+        if (hint != null && (!contentReady || contentAlpha < 1f)) {
             val ctx = LocalContext.current
             val early = remember(hint) { backdropRequest(ctx, hint.first, hint.second) }
             AsyncImage(

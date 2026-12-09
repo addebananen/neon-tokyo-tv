@@ -12,6 +12,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1266,6 +1271,8 @@ class MainActivity : ComponentActivity() {
                                                             entryRequester = homeEntryRequester,
                                                             drawerRequester = drawerRequesters[currentNav]!!,
                                                             onMovieClick = { movie ->
+                                                                // Neon Tokyo OS: the title's page opens on the picture Home showed for it
+                                                                if (com.lumera.app.ui.motion.NeonMotion.enabled) com.lumera.app.ui.components.DetailsHint.put("${movie.type}:${movie.id}", movie.background, movie.poster)
                                                                 selectedMovieId = movie.id
                                                                 selectedMovieType = movie.type
                                                                 selectedMovieTitle = movie.name
@@ -1426,6 +1433,7 @@ class MainActivity : ComponentActivity() {
                                                             entryRequester = homeEntryRequester,
                                                             drawerRequester = drawerRequesters[currentNav]!!,
                                                             onMovieClick = { movie ->
+                                                                if (com.lumera.app.ui.motion.NeonMotion.enabled) com.lumera.app.ui.components.DetailsHint.put("${movie.type}:${movie.id}", movie.background, movie.poster)
                                                                 selectedMovieId = movie.id
                                                                 selectedMovieType = movie.type
                                                                 selectedMovieTitle = movie.name
@@ -1721,6 +1729,20 @@ class MainActivity : ComponentActivity() {
                             NavHost(
                                 navController = detailsNavController,
                                 startDestination = "detail_start",
+                                // Neon Tokyo OS: the first page comes in with the view's own depth
+                                // fade alone (no second 0.7 s fade from an empty page on top of it);
+                                // page to page is a short fade with a touch of depth
+                                enterTransition = {
+                                    if (!com.lumera.app.ui.motion.NeonMotion.enabled) fadeIn(animationSpec = tween(700))
+                                    else if (initialState.destination.route == "detail_start") EnterTransition.None
+                                    else fadeIn(tween(300, delayMillis = 60, easing = com.lumera.app.ui.motion.NeonMotion.Enter)) +
+                                        scaleIn(tween(360, easing = com.lumera.app.ui.motion.NeonMotion.Enter), initialScale = 0.97f)
+                                },
+                                exitTransition = {
+                                    if (!com.lumera.app.ui.motion.NeonMotion.enabled) fadeOut(animationSpec = tween(700))
+                                    else if (initialState.destination.route == "detail_start") ExitTransition.None
+                                    else fadeOut(tween(200))
+                                },
                             ) {
                                 composable("detail_start") { }
                                 composable(

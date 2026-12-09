@@ -264,7 +264,8 @@ private fun Button(model: CcModel, item: CcItem) {
     val focused = model.page == CcPage.Main && model.focus == item
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(120), label = "CcLit")
     val pressedAt = model.pressed?.takeIf { it.first == item }?.second
-    val base = if (item == CcItem.Power) 1.07f else if (round(item)) 1.13f else 1.07f
+    // Neon Tokyo OS: wide tiles grow less, so a focused tile keeps its gutter to the next one
+    val base = if (item == CcItem.Power) (if (Os) 1.05f else 1.07f) else if (round(item)) 1.13f else if (Os) 1.04f else 1.07f
     // Grows to the focus and settles there, no wobble
     val scale by animateFloatAsState(if (focused) base else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "CcScale")
     // A short dip as OK goes down on it
