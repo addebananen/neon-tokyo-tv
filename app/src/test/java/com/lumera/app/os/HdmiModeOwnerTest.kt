@@ -33,4 +33,16 @@ class HdmiModeOwnerTest {
         assertEquals(2, film(25f, list = few))
         assertEquals(1, film(24f, list = few))
     }
+    @Test fun pickedModeWinsWhileOffered() {
+        val pick = DisplayPrefs.key(Mode(0, 1920, 1080, 60f))
+        assertEquals(10, HdmiModeOwner.uiMode(modes, pick)!!.id)
+        assertEquals(1, HdmiModeOwner.uiMode(modes.filter { it.height > 1080 }, pick)!!.id)
+        assertEquals(1, HdmiModeOwner.uiMode(modes, "")!!.id)
+    }
+    @Test fun ratesReadAsATvNamesThem() {
+        assertEquals("60 Hz", DisplayPrefs.hzName(60f))
+        assertEquals("23.976 Hz", DisplayPrefs.hzName(23.976f))
+        assertEquals("59.94 Hz", DisplayPrefs.hzName(59.94f))
+        assertEquals("4K · 50 Hz", DisplayPrefs.name(Mode(3, 3840, 2160, 50f)))
+    }
 }

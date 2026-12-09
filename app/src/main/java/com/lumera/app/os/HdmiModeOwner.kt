@@ -49,8 +49,12 @@ object HdmiModeOwner {
         val display = displayOf(activity) ?: return false
         val modes = modesOf(display)
         val current = display.mode.let { Mode(it.modeId, it.physicalWidth, it.physicalHeight, it.refreshRate) }
-        val ui = uiMode(modes) ?: current
+        val ui = uiMode(modes, DisplayPrefs.uiPick(activity)) ?: current
         holder = tag
+        if (!DisplayPrefs.matchRate(activity)) {
+            Log.i(TAG, "$tag ${fps}fps: frame rate matching is off in the Control Center")
+            return false
+        }
         if (!neonSwitches(activity)) {
             Log.i(TAG, "$tag ${fps}fps dv=$dolbyVision: Ugoos AFR owns the switch")
             return false
@@ -77,7 +81,7 @@ object HdmiModeOwner {
 
     private fun restoreUi(activity: Activity, why: String) {
         val display = displayOf(activity) ?: return
-        val ui = uiMode(modesOf(display)) ?: return
+        val ui = uiMode(modesOf(display), DisplayPrefs.uiPick(activity)) ?: return
         if (display.mode.modeId != ui.id) Log.i(TAG, "$why: ${display.mode.refreshRate}Hz -> ${ui.hz}Hz")
         prefer(activity, ui.id)
     }
@@ -96,7 +100,19 @@ object HdmiModeOwner {
     private fun modesOf(display: Display): List<Mode> =
         display.supportedModes.map { Mode(it.modeId, it.physicalWidth, it.physicalHeight, it.refreshRate) }
 
+    /** The modes the TV offers and the one showing now, for the Control Center's Picture page. */
+    fun read(context: Context): Pair<List<Mode>, Mode?> {
+        val dm = context.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager
+        val display = dm?.getDisplay(Display.DEFAULT_DISPLAY) ?: return emptyList<Mode>() to null
+        val now = display.mode.let { Mode(it.modeId, it.physicalWidth, it.physicalHeight, it.refreshRate) }
+        return modesOf(display) to now
+    }
+
     // ---- the choice, pure ----
+
+    /** The owner's pick from the Control Center if the TV still offers it, else [uiMode]. */
+    fun uiMode(modes: List<Mode>, pick: String?): Mode? =
+        pick?.takeIf { it.isNotEmpty() }?.let { p -> modes.firstOrNull { DisplayPrefs.key(it) == p } } ?: uiMode(modes)
 
     /** The UI's mode: the biggest picture, at 60 Hz (59.94 only if there is no 60). */
     fun uiMode(modes: List<Mode>): Mode? {

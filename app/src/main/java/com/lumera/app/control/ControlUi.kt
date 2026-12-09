@@ -345,7 +345,7 @@ private fun glyphOf(item: CcItem): Glyph = when (item) {
     CcItem.Audio -> Glyph.Earbuds
     CcItem.Sleep -> Glyph.Timer
     CcItem.Screensaver -> Glyph.Dream
-    CcItem.Diagnostics -> Glyph.Pulse
+    CcItem.Diagnostics -> if (com.lumera.app.os.NeonOs.active) Glyph.TvScreen else Glyph.Pulse
     CcItem.Gaming -> Glyph.Gamepad
     CcItem.Settings -> Glyph.Gear
 }
@@ -414,6 +414,8 @@ private fun ListPage(model: CcModel, page: CcPage) {
                     CcPage.Profiles -> "Who's watching?"
                     CcPage.Sleep -> "Sleep Timer"
                     CcPage.Eq -> "Equalizer"
+                    CcPage.Picture -> "Picture"
+                    CcPage.Modes -> "Resolution"
                     CcPage.Main -> ""
                 },
                 style = TextStyle(fontFamily = Body, fontSize = 14.sp, color = Color.White, shadow = shade(0f))
@@ -491,6 +493,9 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                 CcRow.Kind.Timer -> Glyph.Timer
                 CcRow.Kind.Eq -> Glyph.Sliders
                 CcRow.Kind.Settings -> Glyph.Gear
+                CcRow.Kind.Display -> Glyph.TvScreen
+                CcRow.Kind.Film -> Glyph.Clapper
+                CcRow.Kind.Pulse -> Glyph.Pulse
                 else -> Glyph.Ring
             }
             if (row.kind == CcRow.Kind.Settings) {
@@ -528,7 +533,8 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             NeonGlyph(Glyph.Lock, { ink.copy(alpha = 0.7f) }, Modifier.size(12.dp), plain = true)
             Spacer(Modifier.width(8.dp))
         }
-        if (row.key == "eq-open") Chevron(ink)
+        if (row.toggle != null) Switch(row.toggle, lit)
+        else if (row.key == "eq-open" || row.opens) Chevron(ink)
         else if (row.kind != CcRow.Kind.Settings && row.kind != CcRow.Kind.Note) Tick(row.checked, ink, lit)
     }
 }
@@ -540,6 +546,26 @@ private fun Chevron(ink: Color) {
         val k = size.minDimension / 100f
         val p = androidx.compose.ui.graphics.Path().apply { moveTo(40f * k, 26f * k); lineTo(64f * k, 50f * k); lineTo(40f * k, 74f * k) }
         drawPath(p, ink.copy(alpha = 0.8f), style = Stroke(width = 9f * k, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    }
+}
+
+/**
+ * A switch at a row's end, as tvOS draws one: a capsule that fills with the accent when on, its
+ * knob gliding across on a spring.
+ */
+@Composable
+private fun Switch(on: Boolean, lit: Float) {
+    val t by animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = 0.78f, stiffness = 520f), label = "CcSwitch")
+    Canvas(Modifier.size(width = 34.dp, height = 20.dp)) {
+        val r = CornerRadius(size.height / 2f)
+        val off = lerp(Color.White.copy(alpha = 0.22f), Ink.copy(alpha = 0.16f), lit)
+        val fill = lerp(off, Color(0xFF34C759), t)
+        drawRoundRect(fill, cornerRadius = r)
+        val pad = 2.dp.toPx()
+        val d = size.height - 2 * pad
+        val x = pad + (size.width - 2 * pad - d) * t
+        drawCircle(Color.Black.copy(alpha = 0.18f), d / 2f, Offset(x + d / 2f, pad + d / 2f + 0.8.dp.toPx()))
+        drawCircle(Color.White, d / 2f, Offset(x + d / 2f, pad + d / 2f))
     }
 }
 
