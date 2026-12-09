@@ -157,3 +157,18 @@ fun backdropRequest(context: Context, background: String?, poster: String?): Bac
 }
 
 class Backdrop(val request: ImageRequest, val wash: Boolean)
+
+
+/**
+ * Neon Tokyo OS: the artwork the hero showed for each title, so its details page opens on the
+ * same picture at once instead of a dark page while the details load.
+ */
+object DetailsHint {
+    private val art = java.util.concurrent.ConcurrentHashMap<String, Pair<String?, String?>>()
+    fun put(key: String, background: String?, poster: String?) {
+        if (background == null && poster == null) return
+        if (art.size > 64) art.clear()
+        art[key] = background to poster
+    }
+    fun get(key: String): Pair<String?, String?>? = art[key]
+}

@@ -375,7 +375,24 @@ private fun DetailsScreenBody(
 
     Box(modifier = Modifier.fillMaxSize().background(bg)) {
         // Loading sweep — solid bg with subtle light sweep while data loads
-        if (!contentReady) {
+        // Neon Tokyo OS: the picture the hero showed stands in until the page is ready, so the
+        // page opens on it at once and the real artwork settles in over the same image
+        val hint = remember(type, id) {
+            if (com.lumera.app.ui.motion.NeonMotion.enabled) com.lumera.app.ui.components.DetailsHint.get("$type:$id") else null
+        }
+        if (!contentReady && hint != null) {
+            val ctx = LocalContext.current
+            val early = remember(hint) { backdropRequest(ctx, hint.first, hint.second) }
+            AsyncImage(
+                model = early?.request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { scaleX = backdropScale; scaleY = backdropScale }
+                    .alpha(if (early?.wash == true) 0.5f else 0.84f)
+            )
+        } else if (!contentReady) {
             com.lumera.app.ui.components.DetailsLoadingSweep()
         }
         if (showMovieContent && !tmdbPending) {

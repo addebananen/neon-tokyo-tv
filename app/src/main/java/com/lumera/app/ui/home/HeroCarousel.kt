@@ -242,6 +242,9 @@ fun HeroCarousel(
         ) { item ->
             val bgReady = !tmdbEnabled || tmdbEnrichedIds.contains("${item.type}:${item.id}")
             val context = LocalContext.current
+            if (com.lumera.app.ui.motion.NeonMotion.enabled && bgReady) {
+                androidx.compose.runtime.SideEffect { com.lumera.app.ui.components.DetailsHint.put("${item.type}:${item.id}", item.background, item.poster) }
+            }
             val backdrop = remember(item.background, item.poster) {
                 backdropRequest(context, item.background, item.poster)
             }
