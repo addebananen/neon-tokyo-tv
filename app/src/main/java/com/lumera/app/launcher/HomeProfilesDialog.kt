@@ -157,7 +157,7 @@ private fun ProfileList(
     ) {
         if (OsPicker) BasicText("Who's watching?", style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, color = Color.White))
         else PanelTitle("Who's home?", look)
-        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(if (OsPicker) 40.dp else 18.dp)) {
             list.forEach { profile ->
                 ProfileCard(
                     profile = profile,
@@ -250,7 +250,7 @@ private fun AddCard(look: HomeLook, onClick: () -> Unit) {
             }
         }
         Spacer(Modifier.height(10.dp))
-        BasicText("New", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 13.sp, color = look.dim))
+        BasicText("New", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (OsPicker) Color.White.copy(alpha = 0.75f) else look.dim))
     }
 }
 

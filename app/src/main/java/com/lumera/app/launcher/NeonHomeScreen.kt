@@ -2363,7 +2363,10 @@ private fun RoundButton(
         Row(
             modifier = Modifier
                 .then(
-                    if (look.glassy) Modifier.glassPane(look.glassMode, shape, lit = { lit.value }, white = turnsWhite)
+                    // (no glass while the Control Center hangs over the buttons: NeonGlass would still
+                    // draw their panes under it after the buttons themselves faded out)
+                    if (look.glassy && com.lumera.app.os.NeonOs.active && com.lumera.app.control.CcShown.on) Modifier
+                    else if (look.glassy) Modifier.glassPane(look.glassMode, shape, lit = { lit.value }, white = turnsWhite)
                     else Modifier.flairPane(look.pill, look.accent, look.accent2, shape, lit = { lit.value })
                 )
                 .glassSheen(shape) { sheen.value }

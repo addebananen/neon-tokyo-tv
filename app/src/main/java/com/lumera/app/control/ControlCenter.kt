@@ -153,10 +153,10 @@ class CcModel {
             .toList()
             .sortedByDescending { (size, _) -> size.first.toLong() * size.second }
             .forEach { (size, list) ->
-                add(CcRow("h:${size.first}x${size.second}", "${DisplayPrefs.sizeName(list.first())}  ·  ${size.first} × ${size.second}".uppercase(), header = true))
+                add(CcRow("h:${size.first}x${size.second}", DisplayPrefs.sizeName(list.first()), header = true))
                 list.sortedByDescending { it.hz }.distinctBy { DisplayPrefs.key(it) }.forEach { m ->
                     val key = DisplayPrefs.key(m)
-                    add(CcRow("mode:$key", DisplayPrefs.hzName(m.hz), if (modeNow?.let { DisplayPrefs.key(it) } == key) "On screen now" else null, CcRow.Kind.Display, checked = uiPick == key))
+                    add(CcRow("mode:$key", DisplayPrefs.hzName(m.hz), "${size.first} × ${size.second}", CcRow.Kind.Display, checked = uiPick == key))
                 }
             }
         add(CcRow("mode-note", "Used by Home and Neon's players. Films still play at their own frame rate", kind = CcRow.Kind.Note, header = true))

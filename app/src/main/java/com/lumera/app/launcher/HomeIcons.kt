@@ -202,7 +202,7 @@ internal fun BoxScope.GlassFace(
     val tint = LocalIconTint.current
     val filter = remember(tint, brand) { tint.filter(brand) }
     // Neon Tokyo OS: the sign stays mostly white in focus with a touch of the app's colour
-    val toBrand = if (com.lumera.app.os.NeonOs.active) 0.6f else 1f
+    val toBrand = if (com.lumera.app.os.NeonOs.active) 0.9f else 1f
     val ink = { lerp(Color.White.copy(alpha = 0.94f), brand, if (look.brandInFocus) lit() * toBrand else 0f) }
     @Composable
     fun Sign(art: Art) {

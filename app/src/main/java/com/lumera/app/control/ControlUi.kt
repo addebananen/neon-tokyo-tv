@@ -91,13 +91,16 @@ private val Clear = Color(0x2E05060A)
 
 // Sized as Apple TV's: a small cluster in the corner, the film all round it, on one sheet of
 // frosted glass as the sound corner on Neon Home
-private const val PANEL_W = 236
-private const val LIST_W = 288
+private const val PANEL_W_TV = 236
+private const val LIST_W_TV = 288
+// Neon Tokyo OS: one width for every page, so a page changes inside the same panel
+private val PANEL_W get() = if (Os) 272 else PANEL_W_TV
+private val LIST_W get() = if (Os) 272 else LIST_W_TV
 private val Sheet = RoundedCornerShape(28.dp)
 private val Smoke = Color(0x9410131B)
 private const val GAP = 8
 private const val UNIT_H = 44
-private val UNIT_W = (PANEL_W - 3 * GAP) / 4f
+private val UNIT_W get() = (PANEL_W - 3 * GAP) / 4f
 
 /** 0 to 1 as the panel comes down, back to 0 as it goes. */
 @Composable
@@ -139,9 +142,9 @@ internal fun ControlPanel(model: CcModel, shown: Boolean) {
                 drawRect(
                     Brush.horizontalGradient(
                         0f to Color.Transparent,
-                        0.40f to Color.Transparent,
-                        0.62f to Color.Black.copy(alpha = 0.58f),
-                        1f to Color.Black.copy(alpha = 0.78f)
+                        (if (Os) 0.30f else 0.40f) to Color.Transparent,
+                        0.62f to Color.Black.copy(alpha = if (Os) 0.34f else 0.58f),
+                        1f to Color.Black.copy(alpha = if (Os) 0.6f else 0.78f)
                     )
                 )
             }
@@ -427,7 +430,7 @@ private fun ListPage(model: CcModel, page: CcPage) {
                 style = TextStyle(fontFamily = Body, fontSize = 14.sp, color = Color.White, shadow = shade(0f))
             )
             Spacer(Modifier.weight(1f))
-            BasicText(model.clock, style = TextStyle(fontFamily = if (Os) Body else Numbers, fontSize = if (Os) 15.sp else 16.sp, color = Color.White, shadow = shade(0f)))
+            if (!Os) BasicText(model.clock, style = TextStyle(fontFamily = if (Os) Body else Numbers, fontSize = if (Os) 15.sp else 16.sp, color = Color.White, shadow = shade(0f)))
         }
         Spacer(Modifier.height(8.dp))
         if (page == CcPage.Eq) {
@@ -443,7 +446,7 @@ private fun ListPage(model: CcModel, page: CcPage) {
                 .drawWithContent {
                     drawContent()
                     if (list.canScrollForward) {
-                        val fade = 28.dp.toPx()
+                        val fade = (if (Os) 40 else 28).dp.toPx()
                         drawRect(
                             Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - fade, endY = size.height),
                             topLeft = Offset(0f, size.height - fade), size = Size(size.width, fade),
@@ -451,7 +454,7 @@ private fun ListPage(model: CcModel, page: CcPage) {
                         )
                     }
                 },
-            contentPadding = PaddingValues(bottom = 6.dp),
+            contentPadding = PaddingValues(bottom = if (Os) 16.dp else 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             userScrollEnabled = false
         ) {
@@ -478,7 +481,7 @@ private fun HeaderRow(row: CcRow) {
 @Composable
 private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(120), label = "CcRowLit")
-    val scale by animateFloatAsState(if (focused) 1.05f else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "CcRowScale")
+    val scale by animateFloatAsState(if (focused) (if (Os) 1.03f else 1.05f) else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "CcRowScale")
     val shape = RoundedCornerShape(50)
     val ink = lerp(Color.White, Ink, lit)
     // A picked row gives a short press, so a preset that changes only the sound still answers
@@ -496,7 +499,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             .padding(horizontal = 4.dp)
             .height(if (row.detail != null || row.battery != null) 48.dp else 42.dp)
             .graphicsLayer { val s = scale * (1f - 0.05f * pulse.value); scaleX = s; scaleY = s }
-            .ccPane(shape) { lit }
+            .then(if (Os) Modifier.osRow(shape) { lit } else Modifier.ccPane(shape) { lit })
             .padding(start = 8.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -571,12 +574,20 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             BasicText(if (row.toggle) "On" else "Off", style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
             Spacer(Modifier.width(4.dp))
         } else if (row.toggle != null) Switch(row.toggle, lit)
-        else if (row.key == "eq-open" || row.opens) Chevron(ink)
+        else if (row.key == "eq-open" || row.opens || (Os && row.kind == CcRow.Kind.Settings)) Chevron(ink)
         else if (row.kind != CcRow.Kind.Settings && row.kind != CcRow.Kind.Note) Tick(row.checked, ink, lit)
     }
 }
 
-private val OsPlainKinds = setOf(CcRow.Kind.Timer, CcRow.Kind.Eq, CcRow.Kind.Display, CcRow.Kind.Film, CcRow.Kind.Pulse, CcRow.Kind.Plain)
+/** A list row in Neon Tokyo OS: a breath of white at rest with no outline, a white plate in focus. */
+private fun Modifier.osRow(shape: Shape, lit: () -> Float): Modifier = drawBehind {
+    val l = lit()
+    val outline = shape.createOutline(size, layoutDirection, this)
+    drawOutline(outline, Color.White.copy(alpha = 0.07f * (1f - l)))
+    if (l > 0f) drawOutline(outline, Color.White.copy(alpha = 0.95f), alpha = l)
+}
+
+private val OsPlainKinds = setOf(CcRow.Kind.Timer, CcRow.Kind.Eq, CcRow.Kind.Display, CcRow.Kind.Film, CcRow.Kind.Pulse, CcRow.Kind.Plain, CcRow.Kind.Settings)
 
 /** A row that opens a page of its own ends in a small arrow, not a ring to tick. */
 @Composable
