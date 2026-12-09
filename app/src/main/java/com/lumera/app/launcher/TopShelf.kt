@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,7 +55,13 @@ import kotlinx.coroutines.delay
  */
 @Composable
 internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp, accent: Color, ignite: () -> Float) {
-    val list = entries.orEmpty().filter { !it.background.isNullOrBlank() || !it.poster.isNullOrBlank() }.take(MAX)
+    // Artwork that would not load is left out, and the shelf waits for a picture before it shows
+    var failed by remember { mutableStateOf(emptySet<String>()) }
+    var loaded by remember { mutableStateOf(emptySet<String>()) }
+    var noLogo by remember { mutableStateOf(emptySet<String>()) }
+    val list = entries.orEmpty()
+        .filter { (!it.background.isNullOrBlank() || !it.poster.isNullOrBlank()) && it.id !in failed }
+        .take(MAX)
     val wanted = shown && list.isNotEmpty()
     val on by animateFloatAsState(if (wanted) 1f else 0f, tween(if (wanted) 650 else 420), label = "shelf")
     if (on == 0f && !wanted) return
@@ -68,6 +75,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
         }
     }
     val entry = list.getOrNull(index.coerceAtMost(list.lastIndex.coerceAtLeast(0))) ?: return
+    val ready by animateFloatAsState(if (entry.id in loaded) 1f else 0f, tween(500), label = "shelfReady")
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = on * ignite() }) {
         Crossfade(entry, animationSpec = tween(1_000), label = "shelfArt") { shown ->
             Box(Modifier.fillMaxSize()) {
@@ -75,13 +83,15 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                     model = shown.background?.takeIf { it.isNotBlank() } ?: shown.poster,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
+                    onSuccess = { loaded = loaded + shown.id },
+                    onError = { failed = failed + shown.id },
                     modifier = Modifier.fillMaxSize().kenBurns().lightLeak(accent, durationMs = 6_500)
                 )
             }
         }
         // The rows and the glass stay readable over any picture: clear sky on top, night below
         Box(
-            Modifier.fillMaxSize().drawBehind {
+            Modifier.fillMaxSize().graphicsLayer { alpha = ready }.drawBehind {
                 drawRect(
                     Brush.verticalGradient(
                         0f to Color.Black.copy(alpha = 0.18f),
@@ -91,29 +101,34 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                         1f to Color.Black.copy(alpha = 0.86f)
                     )
                 )
+                // Shade on the right, under the title (the clock keeps the left)
                 drawRect(
                     Brush.horizontalGradient(
-                        0f to Color.Black.copy(alpha = 0.55f),
-                        0.45f to Color.Transparent
+                        0.5f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.55f)
                     ),
                     size = Size(size.width, size.height * 0.45f)
                 )
             }
         )
-        // Title, where you are, and how far: over the sky, just above the tabs
-        Crossfade(entry, animationSpec = tween(500), label = "shelfText") { shown ->
+        // Title, where you are, and how far: over the sky on the right, just above the tabs
+        Crossfade(entry, animationSpec = tween(500), label = "shelfText", modifier = Modifier.fillMaxSize().graphicsLayer { alpha = ready }) { shown ->
+            Box(Modifier.fillMaxSize()) {
             Column(
                 Modifier
-                    .padding(start = Side, top = (tabsTop - 132.dp).coerceAtLeast(96.dp))
-                    .widthIn(max = 560.dp)
+                    .align(Alignment.TopEnd)
+                    .padding(end = Side, top = (tabsTop - 132.dp).coerceAtLeast(96.dp))
+                    .widthIn(max = 560.dp),
+                horizontalAlignment = Alignment.End
             ) {
-                Box(Modifier.height(72.dp).riseIn(80, shown.id), contentAlignment = Alignment.BottomStart) {
-                    if (!shown.logo.isNullOrBlank()) {
+                Box(Modifier.height(72.dp).riseIn(80, shown.id), contentAlignment = Alignment.BottomEnd) {
+                    if (!shown.logo.isNullOrBlank() && shown.id !in noLogo) {
                         AsyncImage(
                             model = shown.logo,
                             contentDescription = shown.name,
                             contentScale = ContentScale.Fit,
-                            alignment = Alignment.BottomStart,
+                            alignment = Alignment.BottomEnd,
+                            onError = { noLogo = noLogo + shown.id },
                             modifier = Modifier.heightIn(max = 72.dp).widthIn(max = 340.dp)
                         )
                     } else {
@@ -157,6 +172,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                         }
                     }
                 }
+            }
             }
         }
     }
