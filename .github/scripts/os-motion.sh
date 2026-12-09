@@ -87,7 +87,8 @@ record_end music-shelf
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1
 sleep 6
 record home-return 8
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+# Back out of the app, as on the remote (starting Home again would stack a second one)
+adb shell input keyevent BACK
 sleep 6
 record_end home-return
 
