@@ -413,6 +413,14 @@ internal fun TodayRow(
     val showLights = TodayCard.Lights in cards && (lights.lights.isNotEmpty() || lights.bridge != null)
     if (!showWeather && !showHockey && !showMusic && !showLights) return
 
+    // Neon Tokyo OS: weather, hockey and music share the row out to the same right edge as the top
+    // bar, as tvOS lines every row up on one margin (with lights the row scrolls as before)
+    val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val fill = if (os && !showLights) {
+        val shown = (if (showWeather) 222 else 0) + (if (showHockey) 266 else 0) + (if (showMusic) 231 else 0)
+        val gaps = 15 * (listOf(showWeather, showHockey, showMusic).count { it } - 1)
+        if (shown > 0) ((screenW - 2 * Side.value - gaps) / shown).coerceIn(1f, 1.3f) else 1f
+    } else 1f
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         RowTitle("Today")
         // A scrolling row clips at its own edges: it reaches out past the row's start, with the
@@ -432,7 +440,7 @@ internal fun TodayRow(
             if (showWeather && forecast != null) key("weather") {
                 val color = weatherColor(forecast.now.kind, forecast.now.day)
                 NeonTile(
-                    width = if (os) 222.dp else 236.dp, height = TodayHeight, shape = shape, color = color,
+                    width = if (os) 222.dp * fill else 236.dp, height = TodayHeight, shape = shape, color = color,
                     onClick = { open("weather", TodayPanel.Weather) },
                     focusRequester = requester("weather"),
                     onFocus = { onFocusColor(null, "Weather", color) },
@@ -442,7 +450,7 @@ internal fun TodayRow(
             if (showHockey && hockeyNow != null) key("hockey") {
                 val color = if (hockeyNow.team == HomeHockey.DEFAULT_TEAM) LuleaRed else look.accent
                 NeonTile(
-                    width = if (os) 266.dp else 284.dp, height = TodayHeight, shape = shape, color = color,
+                    width = if (os) 266.dp * fill else 284.dp, height = TodayHeight, shape = shape, color = color,
                     onClick = { open("hockey", TodayPanel.Hockey) },
                     focusRequester = requester("hockey"),
                     onFocus = { onFocusColor(null, hockeyNow.game.side(hockeyNow.team).long, color) },
@@ -452,7 +460,7 @@ internal fun TodayRow(
             if (showMusic) key("music") {
                 val color = appColor(track?.packageName, look.accent)
                 NeonTile(
-                    width = if (os) 231.dp else 252.dp, height = TodayHeight, shape = shape, color = color,
+                    width = if (os) 231.dp * fill else 252.dp, height = TodayHeight, shape = shape, color = color,
                     onClick = {
                         when {
                             !musicAllowed -> open("music", TodayPanel.Listen)

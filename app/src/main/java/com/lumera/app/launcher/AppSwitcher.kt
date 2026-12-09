@@ -333,7 +333,9 @@ internal fun AppSwitcher(
                 // Read only where the card is drawn, so a glide redraws the cards without composing them again
                 val dState = animateFloatAsState(
                     target,
-                    spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessLow * 1.6f),
+                    // Neon Tokyo OS: a quicker, settled glide (about a quarter second), as tvOS moves between cards
+                    if (NeonOs.active) spring(dampingRatio = 0.92f, stiffness = 560f)
+                    else spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessLow * 1.6f),
                     label = "card"
                 )
                 val isClosing = closing == app.packageName
