@@ -35,6 +35,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -204,16 +205,25 @@ private fun Cover(song: Track, modifier: Modifier) {
 /** Five bars that dance while the song plays and settle low when it pauses; drawn, never recomposed. */
 @Composable
 private fun Meter(playing: Boolean, accent: Color, modifier: Modifier) {
-    val beat = rememberInfiniteTransition(label = "meter")
-    val t by beat.animateFloat(0f, 1f, infiniteRepeatable(tween(2_400, easing = LinearEasing), RepeatMode.Restart), label = "meterT")
+    // On the home screen's slow beat, and only while the song plays: paused, it settles and stops
+    val t = remember { mutableFloatStateOf(0f) }
     val live by animateFloatAsState(if (playing) 1f else 0f, tween(500), label = "meterLive")
+    LaunchedEffect(playing) {
+        if (!playing) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = awaitBeat()
+            t.floatValue += (now - last) / 1e9f
+            last = now
+        }
+    }
     Box(
         modifier.drawBehind {
             val bars = 5
             val gap = size.width * 0.12f
             val w = (size.width - gap * (bars - 1)) / bars
             for (i in 0 until bars) {
-                val phase = t * 6.283f * (1.6f + i * 0.37f) + i * 1.3f
+                val phase = t.floatValue / 2.4f * 6.283f * (1.6f + i * 0.37f) + i * 1.3f
                 val lift = 0.5f + 0.5f * sin(phase) * sin(phase * 0.53f + i)
                 val h = size.height * (0.18f + 0.82f * lift.coerceIn(0f, 1f) * live)
                 drawRoundRect(

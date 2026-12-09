@@ -340,7 +340,7 @@ private fun ProfileEditor(
         }
         // A style brings its own glass and layout, or the ones this profile chose for it before; the rows under it then change them
         OptionRow("Style", look) {
-            HomeStyle.entries.forEach { style ->
+            HomeStyle.choices.forEach { style ->
                 PanelButton(
                     style.title,
                     look,
@@ -375,7 +375,7 @@ private fun ProfileEditor(
         // How liquid glass tiles come forward in focus; the other glass keeps its own
         if (profile.glassLook == HomeGlass.Liquid) {
             OptionRow("Focus", look) {
-                GlassFocus.entries.forEach { motion ->
+                GlassFocus.choices.forEach { motion ->
                     PanelButton(motion.title, look, primary = motion == profile.focusMotion) { change { it.copy(focus = motion) } }
                 }
             }

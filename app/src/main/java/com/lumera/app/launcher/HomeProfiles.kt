@@ -66,7 +66,7 @@ data class HomeProfile(
     val showConsoles: Boolean get() = consolesOnHome ?: style.consolesOnHome
     val square: Boolean get() = squareIcons ?: style.squareIcons
     val namesAlways: Boolean get() = names ?: style.namesAlways
-    val focusMotion: GlassFocus get() = focus ?: GlassFocus.Glow
+    val focusMotion: GlassFocus get() = focus ?: GlassFocus.DEFAULT
 }
 
 /** A profile's own choices for how a style lays out its home screen, each null for what the style does. */
@@ -222,7 +222,7 @@ class HomeProfiles private constructor(private val context: Context) {
                     looks = o.optJSONObject("looks")?.let { looks ->
                         looks.keys().asSequence().mapNotNull { key ->
                             // A style since removed has nothing to come back to
-                            HomeStyle.entries.firstOrNull { it.key == key }?.let { it to HomeLayout.of(looks.getJSONObject(key)) }
+                            HomeStyle.choices.firstOrNull { it.key == key }?.let { it to HomeLayout.of(looks.getJSONObject(key)) }
                         }.toMap()
                     } ?: emptyMap()
                 )

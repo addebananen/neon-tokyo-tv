@@ -3,6 +3,7 @@ package com.lumera.app.ui.motion
 import android.view.KeyEvent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.spring
@@ -311,6 +312,21 @@ fun Modifier.sinkWithLights(): Modifier = if (!NeonMotion.enabled) this else gra
     }
 }
 
+/**
+ * Runs this from 0 to 1 over [durationMs] on the beat the slow animations of the home screen
+ * keep (30 a second, all on the same frames). For slow drifts over full-screen pictures, which
+ * look the same at half the frames and cost half the drawing; quick motion stays on every frame.
+ */
+internal suspend fun Animatable<Float, *>.beatTo(durationMs: Int, easing: Easing) {
+    val start = withFrameNanos { it }
+    while (true) {
+        val now = com.lumera.app.launcher.awaitBeat()
+        val f = ((now - start) / 1e6f / durationMs).coerceIn(0f, 1f)
+        snapTo(easing.transform(f))
+        if (f >= 1f) break
+    }
+}
+
 /** How long a card in focus keeps swaying before it comes to rest. */
 private const val BREATHE_S = 24f
 
@@ -322,7 +338,9 @@ private const val BREATHE_S = 24f
 fun Modifier.kenBurns(): Modifier = composed {
     if (!NeonMotion.enabled) return@composed this
     val p = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { p.animateTo(1f, tween(16_000, easing = LinearOutSlowInEasing)) }
+    // On the home screen's 30-a-second beat: at this speed a step is under a pixel even at 4K,
+    // and the full-screen picture is drawn half as often (see [beatTo])
+    LaunchedEffect(Unit) { p.beatTo(16_000, LinearOutSlowInEasing) }
     graphicsLayer {
         val v = p.value
         val s = 1f + 0.07f * v
@@ -397,7 +415,7 @@ fun Modifier.shine(play: Boolean, delayMs: Int = 0): Modifier = composed {
 fun Modifier.lightLeak(color: Color, durationMs: Int = 9_000): Modifier = composed {
     if (!NeonMotion.enabled) return@composed this
     val p = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { p.animateTo(1f, tween(durationMs, easing = LinearEasing)) }
+    LaunchedEffect(Unit) { p.beatTo(durationMs, LinearEasing) }
     drawWithContent {
         drawContent()
         val v = p.value

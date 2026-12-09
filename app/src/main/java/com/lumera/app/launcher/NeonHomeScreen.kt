@@ -273,7 +273,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     val consolesOnHome = previewLayout?.let { "consoles" in it } ?: if (own) profile.showConsoles else style.consolesOnHome
     val squareIcons = previewLayout?.let { "square" in it } ?: if (own) profile.square else style.squareIcons
     val namesAlways = previewLayout?.let { "names" in it } ?: if (own) profile.namesAlways else style.namesAlways
-    val focusMotion = previewFocus ?: if (own) profile.focusMotion else GlassFocus.Glow
+    val focusMotion = previewFocus ?: if (own) profile.focusMotion else GlassFocus.DEFAULT
     val look = remember(style, glass, focusMotion) { style.look.inGlass(glass).copy(focusMotion = focusMotion) }
     val inputs = remember { TvInputs(appContext) }
     val links = remember { ConsoleLinks(appContext) }
@@ -1850,6 +1850,18 @@ internal fun NeonTile(
             }
         }
     }
+    // Depth: seconds since the landing, ticking only while the tile floats (0 otherwise)
+    val floatSec = remember { mutableFloatStateOf(0f) }
+    if (motion == GlassFocus.Depth) {
+        LaunchedEffect(focused) {
+            floatSec.floatValue = 0f
+            if (!focused) return@LaunchedEffect
+            delay(900)
+            val start = withFrameNanos { it }
+            while (floatSec.floatValue < DEPTH_SWAY_S) withFrameNanos { floatSec.floatValue = (it - start) / 1e9f }
+        }
+    }
+    val depth = { if (focused) depthTilt(land.value, from[0], floatSec.floatValue) else Offset.Zero }
     // Breathe: the light inside rises and falls slowly while the tile is in focus
     val breath = if (motion == GlassFocus.Breathe && focused) {
         rememberBeatLoop(1f, 0.45f, 1600, FastOutSlowInEasing, reverse = true)
@@ -1961,6 +1973,12 @@ internal fun NeonTile(
                         rotationY = from[0] * 7f * lean
                         rotationX = -2f * lean
                     }
+                    GlassFocus.Depth -> if (focused) {
+                        val a = depth()
+                        cameraDistance = 12f * density
+                        rotationY = a.x
+                        rotationX = a.y
+                    }
                     else -> Unit
                 }
                 alpha = faded
@@ -1980,7 +1998,7 @@ internal fun NeonTile(
                         look.glassMode, shape, lit = { tube }, dim = look.shade == null,
                         glow = breath?.let { b -> { tube * b.value } }
                     )
-                    .then(if (motion != null) Modifier.glassFocusFx(motion, shape, { land.value }, { tube }, { from[0] }) else Modifier)
+                    .then(if (motion != null) Modifier.glassFocusFx(motion, shape, { land.value }, { tube }, { from[0] }, depth) else Modifier)
                     .glassSheen(shape) { if (motion == null || motion.sweeps) sheen.value else 0f }
             )
         } else {
@@ -2047,6 +2065,15 @@ internal fun NeonTile(
                                 }
                                 GlassFocus.Liquid -> translationY = bob(land.value) * size.height
                                 GlassFocus.Tilt -> if (focused) translationX = from[0] * 3.dp.toPx() * (1f - easeOut(land.value))
+                                // The icon hovers over the glass and slides against the tilt
+                                GlassFocus.Depth -> {
+                                    val a = depth()
+                                    val l = tube
+                                    scaleX = 1f + 0.07f * l
+                                    scaleY = scaleX
+                                    translationX = a.x * 0.9.dp.toPx()
+                                    translationY = -a.y * 0.9.dp.toPx() - 3.dp.toPx() * l
+                                }
                                 else -> Unit
                             }
                         }
