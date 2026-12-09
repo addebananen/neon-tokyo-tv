@@ -419,7 +419,7 @@ internal fun TodayRow(
     val fill = if (os && !showLights) {
         val shown = (if (showWeather) 222 else 0) + (if (showHockey) 266 else 0) + (if (showMusic) 231 else 0)
         val gaps = 15 * (listOf(showWeather, showHockey, showMusic).count { it } - 1)
-        if (shown > 0) ((screenW - 2 * Side.value - gaps) / shown).coerceIn(1f, 1.3f) else 1f
+        if (shown > 0) ((screenW - 2 * Side.value - gaps) / shown).coerceIn(1f, 1.8f) else 1f
     } else 1f
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         RowTitle("Today")

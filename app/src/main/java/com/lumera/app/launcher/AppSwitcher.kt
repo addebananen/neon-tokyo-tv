@@ -497,7 +497,7 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
                 if (lit > 0f) {
                     val w = 2.dp.toPx()
                     drawRoundRect(
-                        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), edge.copy(alpha = 0.7f), Color.White.copy(alpha = 0.25f))),
+                        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), if (NeonOs.active) Color.White.copy(alpha = 0.3f) else edge.copy(alpha = 0.7f), Color.White.copy(alpha = 0.25f))),
                         topLeft = Offset(w / 2, w / 2),
                         size = Size(size.width - w, size.height - w),
                         cornerRadius = CornerRadius(CORNER.toPx() * (1f - f) - w / 2),

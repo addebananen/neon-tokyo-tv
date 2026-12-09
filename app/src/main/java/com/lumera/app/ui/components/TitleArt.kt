@@ -28,6 +28,17 @@ import kotlin.math.sqrt
  * disappear on the night backdrop, so those are lit in the text colour instead. [fallback] shows
  * when the logo can't be loaded.
  */
+/**
+ * The request a title logo is drawn from. Neon Tokyo OS gives it a fixed size, so the hero can
+ * load it ahead (the same request, the same memory cache entry) and show it with its picture.
+ */
+fun logoRequest(context: Context, url: String): ImageRequest =
+    ImageRequest.Builder(context)
+        .data(url)
+        .transformations(LogoTransformation)
+        .apply { if (com.lumera.app.os.NeonOs.active) size(1000, 360).precision(coil.size.Precision.INEXACT) }
+        .build()
+
 @Composable
 fun TitleLogo(
     url: String,
@@ -42,12 +53,7 @@ fun TitleLogo(
     }
     val context = LocalContext.current
     // The logo arrives cropped and lit, so it never shows first as it was and then changes
-    val request = remember(url) {
-        ImageRequest.Builder(context)
-            .data(url)
-            .transformations(LogoTransformation)
-            .build()
-    }
+    val request = remember(url) { logoRequest(context, url) }
     AsyncImage(
         model = request,
         contentDescription = name,

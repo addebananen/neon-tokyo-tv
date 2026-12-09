@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -73,6 +74,7 @@ import com.lumera.app.domain.layoutFor
 import com.lumera.app.ui.components.LumeraBackground
 import com.lumera.app.ui.components.LumeraCard
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val RAPID_VERTICAL_NAV_WINDOW_MS = 220L
 private const val RAPID_PREVIEW_UPDATE_MIN_INTERVAL_MS = 120L
@@ -733,6 +735,12 @@ fun CinematicLayout(
                             .fillMaxHeight()
                             .width(startPadding - 12.dp)
                             .zIndex(3f)
+                            // Its top edge fades in too, so it never shows as a band under the hero
+                            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.14f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                            }
                             .background(Brush.horizontalGradient(0f to shade.copy(alpha = 0.9f), 0.55f to shade.copy(alpha = 0.82f), 1f to Color.Transparent))
                     )
                 }
@@ -1233,10 +1241,24 @@ internal fun rememberBackdropReady(item: MetaItem?): MetaItem? {
     var ready by remember { mutableStateOf(item) }
     LaunchedEffect(item) {
         val next = item
+        val os = com.lumera.app.ui.motion.NeonMotion.enabled
+        // Neon Tokyo OS: the hero is never cleared while the next title's details are on their
+        // way; the last one stays unless nothing comes for a while
+        if (next == null && os && ready != null) {
+            delay(1_500)
+            ready = null
+            return@LaunchedEffect
+        }
         if (next != null) {
             val request = backdropRequest(context, next.background, next.poster)?.request
-            if (request != null) {
-                kotlinx.coroutines.withTimeoutOrNull(1_500) { coil.Coil.imageLoader(context).execute(request) }
+            kotlinx.coroutines.withTimeoutOrNull(1_500) {
+                val loader = coil.Coil.imageLoader(context)
+                // Neon Tokyo OS: the title logo loads with the picture, so all of it comes in at once
+                val logo = if (os) next.logo?.takeIf { it.isNotBlank() }?.let { url ->
+                    launch { loader.execute(com.lumera.app.ui.components.logoRequest(context, url)) }
+                } else null
+                if (request != null) loader.execute(request)
+                logo?.join()
             }
         }
         ready = next

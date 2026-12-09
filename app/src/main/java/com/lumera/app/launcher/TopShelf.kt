@@ -138,6 +138,10 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                         1f to Color.Black.copy(alpha = 0.70f)
                     )
                 )
+                // Neon Tokyo OS: a little more night on the left, where the tabs and row titles sit
+                if (com.lumera.app.os.NeonOs.active) drawRect(
+                    Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.35f), 0.4f to Color.Transparent, endX = size.width)
+                )
             }
         )
         // Shade under the title on the right (the clock keeps the left), fading out on every side

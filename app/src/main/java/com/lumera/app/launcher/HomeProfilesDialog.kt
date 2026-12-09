@@ -99,7 +99,7 @@ fun HomeProfilesDialog(profiles: HomeProfiles, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = { if (editing != null) editing = null else onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         if (OsPicker) PickerBlur()
         // Neon Tokyo OS: the picker takes the whole screen, Home dimmed well back behind it (tvOS)
-        Box(Modifier.fillMaxSize().then(if (OsPicker) Modifier.background(Color.Black.copy(alpha = if (pickerBlurs()) 0.4f else 0.66f)) else Modifier), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().then(if (OsPicker) Modifier.background(Color.Black.copy(alpha = if (pickerBlurs()) 0.45f else 0.76f)) else Modifier), contentAlignment = Alignment.Center) {
             AnimatedContent(
                 targetState = editing,
                 transitionSpec = { (fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.97f)).togetherWith(fadeOut(tween(140))) },
@@ -254,7 +254,9 @@ private fun ProfileCard(
         Surface(
             onClick = onClick,
             onLongClick = onLongClick,
-            modifier = modifier.size(if (OsPicker) 108.dp else 84.dp).onFocusChanged { focused = it.isFocused },
+            // Neon Tokyo OS: the faces not in focus step back (tvOS)
+            modifier = modifier.size(if (OsPicker) 108.dp else 84.dp).onFocusChanged { focused = it.isFocused }
+                .then(if (OsPicker) Modifier.graphicsLayer { alpha = if (focused) 1f else 0.6f } else Modifier),
             shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
             scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsPicker) 1.14f else 1.1f),
             colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent),
