@@ -10,6 +10,7 @@ on:
     paths:
       - .github/workflows/neon-os.yml
       - .github/scripts/os-4k.sh
+      - .github/scripts/os-motion.sh
       - app/**
       - tools/sk3/magisk/**
       - tools/sk3/bootanim/**
@@ -169,3 +170,55 @@ jobs:
           git add -A
           git commit -q -m "Neon Tokyo OS 4K screenshots, run ${{ github.run_number }}"
           git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" os-4k-screens
+
+  motion:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: neon-tokyo-os-apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prepare test APK
+        run: |
+          APK=$(ls neon-tokyo-os-*.apk | head -1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          cp "$APK" stripped.apk
+          zip -q -d stripped.apk 'lib/*' 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.MF' || true
+          "$BT/zipalign" -f 4 stripped.apk aligned.apk
+          keytool -genkeypair -keystore test.jks -storepass android -keypass android -alias test \
+            -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Neon Tokyo OS Test"
+          "$BT/apksigner" sign --ks test.jks --ks-pass pass:android --key-pass pass:android --out neon-os-test.apk aligned.apk
+      - name: Motion pass
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          # The Android TV image at 1080p: YouTube plays there (the plain 4K image can't)
+          target: android-tv
+          arch: x86_64
+          profile: tv_1080p
+          ram-size: 4096M
+          disk-size: 4096M
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash .github/scripts/os-motion.sh neon-os-test.apk os-shots
+      - name: Publish clips to the os-motion-screens branch
+        if: always()
+        continue-on-error: true
+        run: |
+          [ -d os-shots ] || exit 0
+          cd os-shots
+          echo "run ${{ github.run_number }} · ${{ github.sha }}" > RUN.txt
+          git init -q -b os-motion-screens
+          git config user.name "neon-tokyo-ci"
+          git config user.email "ci@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Neon Tokyo OS motion clips, run ${{ github.run_number }}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" os-motion-screens
