@@ -53,8 +53,21 @@ sleep 2
 
 # The app switcher: the newest card shrinks out of the whole screen, cards glide, Up throws one
 # away, holding Up throws them all away (made-up apps: the preview never closes real ones)
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+# The Top Shelf: the Neon Tokyo tile in focus turns the picture behind Home into what you were
+# watching (three well-known films stand in for a history here)
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es shelf demo > /dev/null 2>&1
 sleep 15
+record top-shelf 30
+for k in DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; do adb shell input keyevent $k; sleep 1.2; done
+sleep 4
+shot top-shelf
+sleep 12
+adb shell input keyevent DPAD_LEFT
+sleep 3
+record_end top-shelf
+
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+sleep 6
 record switcher 30
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es switcher "com.android.settings,com.android.deskclock,com.android.contacts,com.neontokyo.os" > /dev/null 2>&1
 sleep 3

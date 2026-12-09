@@ -294,8 +294,11 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     }
     // Only a move the remote made ticks: not the focus the screen sets itself as it opens
     val lastArrow = remember { longArrayOf(0L) }
+    // Neon Tokyo OS: the Top Shelf shows while the Neon Tokyo tile has the focus
+    var shelfOn by remember { mutableStateOf(false) }
     fun focusMoved() {
         if (SystemClock.uptimeMillis() - lastArrow[0] < 400) sounds.move()
+        shelfOn = false
     }
     var apps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
     var installed by remember { mutableStateOf(HomeCatalog.favourites.toSet()) }
@@ -726,6 +729,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     spotOn = { spotOn },
                     ignite = { ignite.value }
                 )
+                if (com.lumera.app.os.NeonOs.active) {
+                    TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { ignite.value })
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(start = Side, end = Side, top = 30.dp),
@@ -883,7 +889,11 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             },
                             onChange = { changing = it },
                             firstFavourite = firstFavourite,
-                            onFocusColor = { pkg, title, color -> focusMoved(); wallpaper = NeonWallpaper.forCard(pkg, title, color.toArgb()) },
+                            onFocusColor = { pkg, title, color ->
+                                focusMoved()
+                                wallpaper = NeonWallpaper.forCard(pkg, title, color.toArgb())
+                                shelfOn = com.lumera.app.os.NeonOs.active && slots.firstOrNull { it.key == pkg }?.known == HomeCatalog.NeonTokyo
+                            },
                             onSpot = {
                                 spot = it
                                 spotOn = true
