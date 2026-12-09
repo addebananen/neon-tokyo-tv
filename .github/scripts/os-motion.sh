@@ -94,15 +94,16 @@ sleep 8
 shot film-home
 adb shell dumpsys gfxinfo "$PKG" reset > /dev/null 2>&1
 record film-focus 30
-key DPAD_DOWN
-quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
-sleep 2.5
-quick DPAD_DOWN DPAD_LEFT
+# Down to the first poster row, a calm walk along it (each poster tips in from the side the
+# focus came from), then one film opened and closed again
+key DPAD_DOWN DPAD_DOWN
+sleep 1.2
+for k in DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT; do adb shell input keyevent $k; sleep 1.1; done
 sleep 1.5
 key DPAD_CENTER
-sleep 4
+sleep 5
 key BACK
-sleep 2
+sleep 2.5
 record_end film-focus
 adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-film-motion.txt"
 shot film-after
