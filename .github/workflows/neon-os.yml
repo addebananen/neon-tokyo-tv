@@ -201,9 +201,9 @@ jobs:
           api-level: 30
           # The Android TV image at 1080p: YouTube plays there (the plain 4K image can't)
           target: android-tv
-          arch: x86_64
+          arch: x86
           profile: tv_1080p
-          ram-size: 4096M
+          ram-size: 3072M
           disk-size: 4096M
           force-avd-creation: true
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
