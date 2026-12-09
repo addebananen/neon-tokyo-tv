@@ -1817,6 +1817,7 @@ internal fun NeonTile(
             pressed -> if (liquid) 1.06f else if (glass) 0.985f else 1.03f
             focused -> when {
                 motion == GlassFocus.Layers -> HomeMotion.pop.scale
+                motion == GlassFocus.Depth -> 1.08f
                 liquid -> 1f + (HomeMotion.pop.scale - 1f) * 1.43f
                 glass -> 1f + (HomeMotion.pop.scale - 1f) * 0.57f
                 else -> HomeMotion.pop.scale
@@ -1850,18 +1851,23 @@ internal fun NeonTile(
             }
         }
     }
-    // Depth: seconds since the landing, ticking only while the tile floats (0 otherwise)
+    // Depth: the lean it tipped in with (1) springing upright (0), then seconds of faint sway
     val floatSec = remember { mutableFloatStateOf(0f) }
+    val tip = remember { Animatable(0f) }
     if (motion == GlassFocus.Depth) {
         LaunchedEffect(focused) {
             floatSec.floatValue = 0f
-            if (!focused) return@LaunchedEffect
-            delay(900)
+            if (!focused) {
+                tip.snapTo(0f)
+                return@LaunchedEffect
+            }
+            tip.snapTo(1f)
+            tip.animateTo(0f, DepthLand)
             val start = withFrameNanos { it }
             while (floatSec.floatValue < DEPTH_SWAY_S) withFrameNanos { floatSec.floatValue = (it - start) / 1e9f }
         }
     }
-    val depth = { if (focused) depthTilt(land.value, from[0], floatSec.floatValue) else Offset.Zero }
+    val depth = { if (focused) depthTilt(tip.value, from[0], floatSec.floatValue) else Offset.Zero }
     // Breathe: the light inside rises and falls slowly while the tile is in focus
     val breath = if (motion == GlassFocus.Breathe && focused) {
         rememberBeatLoop(1f, 0.45f, 1600, FastOutSlowInEasing, reverse = true)
@@ -2069,10 +2075,10 @@ internal fun NeonTile(
                                 GlassFocus.Depth -> {
                                     val a = depth()
                                     val l = tube
-                                    scaleX = 1f + 0.07f * l
+                                    scaleX = 1f + 0.04f * l
                                     scaleY = scaleX
-                                    translationX = a.x * 0.9.dp.toPx()
-                                    translationY = -a.y * 0.9.dp.toPx() - 3.dp.toPx() * l
+                                    translationX = a.x * 0.8.dp.toPx()
+                                    translationY = -a.y * 0.8.dp.toPx() - 2.dp.toPx() * l
                                 }
                                 else -> Unit
                             }
@@ -2298,9 +2304,29 @@ private fun RoundButton(
     // Dark writing on the white button in focus; liquid glass keeps it white
     val turnsWhite = look.glassMode != HomeGlass.Liquid
     val ink = { if (turnsWhite) lerp(Color.White, GlassInk, lit.value) else Color.White }
+    // Neon Tokyo OS: the buttons never move. The word shows under the button in focus instead of
+    // opening the button wider, which pushed every button beside it along
+    val under = com.lumera.app.os.NeonOs.active && !labelled
+    Box(modifier) {
+    if (under) {
+        BasicText(
+            text = text,
+            maxLines = 1,
+            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 11.sp, color = Color.White),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .wrapContentWidth(unbounded = true)
+                .offset(y = 22.dp)
+                .graphicsLayer {
+                    val l = lit.value
+                    alpha = l
+                    translationY = (1f - l) * -4.dp.toPx()
+                }
+        )
+    }
     Surface(
         onClick = onClick,
-        modifier = modifier
+        modifier = Modifier
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -2333,13 +2359,13 @@ private fun RoundButton(
                 .glassSheen(shape) { sheen.value }
                 .height(32.dp)
                 .defaultMinSize(minWidth = 32.dp)
-                .padding(start = if (round) 4.dp else 10.dp, end = if (round && !labelled && !focused) 4.dp else 11.dp),
+                .padding(start = if (round) 4.dp else 10.dp, end = if (round && !labelled && (!focused || under)) 4.dp else 11.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
             face(ink)
             AnimatedVisibility(
-                visible = labelled || focused,
+                visible = labelled || (focused && !under),
                 enter = fadeIn(tween(200, delayMillis = 60)) + expandHorizontally(spring(dampingRatio = 0.8f, stiffness = 420f)),
                 exit = fadeOut(tween(120)) + shrinkHorizontally(spring(dampingRatio = 0.9f, stiffness = 520f))
             ) {
@@ -2352,6 +2378,7 @@ private fun RoundButton(
                 )
             }
         }
+    }
     }
 }
 

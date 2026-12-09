@@ -3,6 +3,13 @@ package com.lumera.app.launcher
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalContext
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +62,7 @@ import kotlinx.coroutines.delay
  */
 @Composable
 internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp, accent: Color, ignite: () -> Float) {
+    val context = LocalContext.current
     // Artwork that would not load is left out, and the shelf waits for a picture before it shows
     var failed by remember { mutableStateOf(emptySet<String>()) }
     var loaded by remember { mutableStateOf(emptySet<String>()) }
@@ -68,30 +76,52 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
     var index by remember { mutableIntStateOf(0) }
     LaunchedEffect(wanted, list.size) {
         if (!wanted) return@LaunchedEffect
-        index = 0
+        index = index.coerceIn(0, (list.size - 1).coerceAtLeast(0))
         while (list.size > 1) {
             delay(CYCLE_MS)
-            index = (index + 1) % list.size
+            // The next picture is fetched first and the shelf moves on only once it is there, so
+            // the home picture never flashes through between two titles
+            var step = 1
+            while (step < list.size) {
+                val next = list[(index + step) % list.size]
+                val ok = context.imageLoader.execute(
+                    ImageRequest.Builder(context).data(next.art).build()
+                ) is SuccessResult
+                if (ok) {
+                    loaded = loaded + next.id
+                    index = (index + step) % list.size
+                    break
+                }
+                failed = failed + next.id
+                step++
+            }
+            if (step >= list.size) break
         }
     }
     val entry = list.getOrNull(index.coerceAtMost(list.lastIndex.coerceAtLeast(0))) ?: return
     val ready by animateFloatAsState(if (entry.id in loaded) 1f else 0f, tween(500), label = "shelfReady")
+    // A title with only a standing poster keeps the home picture behind it: a poster blown up to
+    // the whole screen would be soft. Its poster stands sharp beside the words instead.
+    val wide = !entry.background.isNullOrBlank()
+    val shade by animateFloatAsState(if (wide && entry.id in loaded) 1f else 0f, tween(700), label = "shelfShade")
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = on * ignite() }) {
-        Crossfade(entry, animationSpec = tween(1_000), label = "shelfArt") { shown ->
+        Crossfade(entry, animationSpec = tween(700, easing = FastOutSlowInEasing), label = "shelfArt") { shown ->
             Box(Modifier.fillMaxSize()) {
-                AsyncImage(
-                    model = shown.background?.takeIf { it.isNotBlank() } ?: shown.poster,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    onSuccess = { loaded = loaded + shown.id },
-                    onError = { failed = failed + shown.id },
-                    modifier = Modifier.fillMaxSize().kenBurns().lightLeak(accent, durationMs = 6_500)
-                )
+                if (!shown.background.isNullOrBlank()) {
+                    AsyncImage(
+                        model = shown.background,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        onSuccess = { loaded = loaded + shown.id },
+                        onError = { failed = failed + shown.id },
+                        modifier = Modifier.fillMaxSize().kenBurns().lightLeak(accent, durationMs = 6_500)
+                    )
+                }
             }
         }
         // The rows and the glass stay readable over any picture: clear sky on top, night below
         Box(
-            Modifier.fillMaxSize().graphicsLayer { alpha = ready }.drawBehind {
+            Modifier.fillMaxSize().graphicsLayer { alpha = shade }.drawBehind {
                 drawRect(
                     Brush.verticalGradient(
                         0f to Color.Black.copy(alpha = 0.18f),
@@ -101,26 +131,26 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                         1f to Color.Black.copy(alpha = 0.86f)
                     )
                 )
-                // Shade on the right, under the title (the clock keeps the left)
-                drawRect(
-                    Brush.horizontalGradient(
-                        0.5f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.55f)
-                    ),
-                    size = Size(size.width, size.height * 0.45f)
-                )
+            }
+        )
+        // Shade under the title on the right (the clock keeps the left), fading out on every side
+        Box(
+            Modifier.fillMaxSize().graphicsLayer { alpha = ready }.drawBehind {
+                val c = Offset(size.width * 0.82f, size.height * 0.24f)
+                val r = size.width * 0.36f
+                drawCircle(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent), center = c, radius = r), radius = r, center = c)
             }
         )
         // Title, where you are, and how far: over the sky on the right, just above the tabs
-        Crossfade(entry, animationSpec = tween(500), label = "shelfText", modifier = Modifier.fillMaxSize().graphicsLayer { alpha = ready }) { shown ->
+        Crossfade(entry, animationSpec = tween(300, delayMillis = 150), label = "shelfText", modifier = Modifier.fillMaxSize().graphicsLayer { alpha = ready }) { shown ->
             Box(Modifier.fillMaxSize()) {
-            Column(
+            Row(
                 Modifier
                     .align(Alignment.TopEnd)
-                    .padding(end = Side, top = (tabsTop - 132.dp).coerceAtLeast(96.dp))
-                    .widthIn(max = 560.dp),
-                horizontalAlignment = Alignment.End
+                    .padding(end = Side, top = (tabsTop - (if (shown.background.isNullOrBlank()) 196.dp else 132.dp)).coerceAtLeast(84.dp)),
+                verticalAlignment = Alignment.Bottom
             ) {
+            Column(Modifier.widthIn(max = 560.dp), horizontalAlignment = Alignment.End) {
                 Box(Modifier.height(72.dp).riseIn(80, shown.id), contentAlignment = Alignment.BottomEnd) {
                     if (!shown.logo.isNullOrBlank() && shown.id !in noLogo) {
                         AsyncImage(
@@ -173,10 +203,41 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                     }
                 }
             }
+            if (shown.background.isNullOrBlank() && !shown.poster.isNullOrBlank()) {
+                Spacer(Modifier.width(26.dp))
+                // The poster standing sharp in a neon light, as the music shelf's cover
+                AsyncImage(
+                    model = shown.poster,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    onSuccess = { loaded = loaded + shown.id },
+                    onError = { failed = failed + shown.id },
+                    modifier = Modifier
+                        .riseIn(0, shown.id)
+                        .size(124.dp, 186.dp)
+                        .drawBehind {
+                            drawRoundRect(
+                                Brush.radialGradient(
+                                    listOf(accent.copy(alpha = 0.5f), Color.Transparent),
+                                    center = Offset(size.width / 2, size.height * 0.6f),
+                                    radius = size.height * 0.8f
+                                ),
+                                topLeft = Offset(-size.width * 0.4f, -size.height * 0.2f),
+                                size = Size(size.width * 1.8f, size.height * 1.4f)
+                            )
+                        }
+                        .clip(RoundedCornerShape(12.dp))
+                )
+            }
+            }
             }
         }
     }
 }
+
+/** The picture the shelf shows for [this]: its wide backdrop, or else its poster. */
+private val ContinueEntry.art: String?
+    get() = background?.takeIf { it.isNotBlank() } ?: poster
 
 /** The CI's preview: well-known films with Cinemeta's artwork, in place of a watch history. */
 internal object TopShelfDemo {
@@ -185,12 +246,14 @@ internal object TopShelfDemo {
         get() = listOf(
             "tt0816692" to "Interstellar",
             "tt1375666" to "Inception",
-            "tt0903747" to "Breaking Bad"
+            "tt0903747" to "Breaking Bad",
+            // One with only a poster, as some addons give: it stands beside the words instead
+            "tt0111161" to "The Shawshank Redemption"
         ).mapIndexed { i, (id, name) ->
             ContinueEntry(
                 id = id, type = if (i == 2) "series" else "movie", name = name,
                 poster = "https://images.metahub.space/poster/medium/$id/img",
-                background = "https://images.metahub.space/background/medium/$id/img",
+                background = if (i == 3) null else "https://images.metahub.space/background/medium/$id/img",
                 logo = "https://images.metahub.space/logo/medium/$id/img",
                 progress = 0.25f + 0.2f * i, hasNewEpisode = false,
                 season = if (i == 2) 3 else null, episode = if (i == 2) 7 else null,

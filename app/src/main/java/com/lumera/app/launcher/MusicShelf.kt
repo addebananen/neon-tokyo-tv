@@ -64,8 +64,8 @@ import kotlin.math.sin
 
 /**
  * Neon Tokyo OS: the music Top Shelf. With YT Music or Spotify in focus and that app playing,
- * the picture behind Home becomes the song: its cover spread across the screen and melted into
- * colour, the sharp cover on the right with the title and artist, a level meter that moves with
+ * the song shows over the home screen's own picture: the sharp cover on the right in a neon
+ * light, with the title and artist, a level meter that moves with
  * the beat while it plays and lies flat while paused, and how far the song has come. Like the
  * film shelf it sits under the glass and never takes the focus.
  *
@@ -88,28 +88,15 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
     if (on == 0f && !wanted) return
     val song = track ?: return
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = on * ignite() }) {
-        // The cover, spread over the screen and melted into colour, slowly breathing
-        Crossfade(song.title to song.artist, animationSpec = tween(900), label = "musicArt") { _ ->
-            Wash(song, Modifier.fillMaxSize().graphicsLayer { scaleX = 1.2f; scaleY = 1.2f })
-        }
+        // The home screen's own picture stays (Adrian, 2026-12-09); only a soft shade on the right,
+        // under the words, so they read over any picture
         Box(
             Modifier.fillMaxSize().drawBehind {
-                drawRect(
-                    Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.30f),
-                        0.38f to Color.Black.copy(alpha = 0.22f),
-                        0.6f to Color.Black.copy(alpha = 0.70f),
-                        1f to Color.Black.copy(alpha = 0.88f)
-                    )
-                )
+                val c = Offset(size.width * 0.8f, size.height * 0.22f)
                 drawCircle(
-                    Brush.radialGradient(
-                        listOf(accent.copy(alpha = 0.22f), Color.Transparent),
-                        center = Offset(size.width * 0.82f, size.height * 0.22f),
-                        radius = size.width * 0.35f
-                    ),
-                    radius = size.width * 0.35f,
-                    center = Offset(size.width * 0.82f, size.height * 0.22f)
+                    Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.42f), Color.Transparent), center = c, radius = size.width * 0.34f),
+                    radius = size.width * 0.34f,
+                    center = c
                 )
             }
         )
@@ -168,27 +155,6 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                 }
             }
         }
-    }
-}
-
-/**
- * The cover as a wash of its colours: shrunk to a few pixels once and stretched back up, which
- * blurs it for free (no blur pass per frame, which a 4K screen would feel).
- */
-@Composable
-private fun Wash(song: Track, modifier: Modifier) {
-    val art = song.art
-    if (art != null) {
-        val tiny = remember(art) { Bitmap.createScaledBitmap(art, 20, 20, true).asImageBitmap() }
-        Image(tiny, null, modifier, contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
-    } else if (!song.artUri.isNullOrBlank()) {
-        val context = LocalContext.current
-        AsyncImage(
-            ImageRequest.Builder(context).data(song.artUri).size(20).build(),
-            null, modifier, contentScale = ContentScale.Crop, filterQuality = FilterQuality.High
-        )
-    } else {
-        Box(modifier.drawBehind { drawRect(Brush.linearGradient(listOf(Color(0xFF2A1450), Color(0xFF0B2A4A)))) })
     }
 }
 

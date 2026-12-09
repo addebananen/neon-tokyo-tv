@@ -57,11 +57,14 @@ sleep 2
 # watching (three well-known films stand in for a history here)
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es shelf demo > /dev/null 2>&1
 sleep 15
-record top-shelf 30
+record top-shelf 40
 for k in DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; do adb shell input keyevent $k; sleep 1.2; done
 sleep 4
 shot top-shelf
-sleep 12
+# The fourth title has only a poster: it stands beside the words over the home picture
+sleep 19
+shot top-shelf-poster
+sleep 3
 adb shell input keyevent DPAD_LEFT
 sleep 3
 record_end top-shelf

@@ -74,9 +74,14 @@ object NeonGlass {
 
     /** The renderer and the view it draws on: from then on the pane rectangles go to it every frame. */
     internal fun bind(r: NeonGlassRenderer?, view: View?) {
+        surfaceView?.viewTreeObserver?.let { if (it.isAlive) it.removeOnPreDrawListener(preDraw) }
         renderer = r
         surfaceView = view
         active = r != null
+        // Where the panes are is read just before the window draws them (after this frame's
+        // layout and animation), and the glass is drawn for the same frame at once, so the blur
+        // and the rims Compose draws over it move together rather than a frame apart
+        view?.viewTreeObserver?.addOnPreDrawListener(preDraw)
         if (r != null && !polling) {
             polling = true
             Choreographer.getInstance().postFrameCallback(poll)
@@ -90,6 +95,17 @@ object NeonGlass {
 
     /** The home screen's lean (in px) and enlargement, which NeonGlass gives the film itself. */
     var lean: (() -> Pair<Offset, Float>)? = null
+
+    private val preDraw = android.view.ViewTreeObserver.OnPreDrawListener {
+        val r = renderer
+        val v = surfaceView
+        if (r != null && v != null) {
+            r.setPanes(collect(v))
+            lean?.invoke()?.let { (o, sc) -> r.setLean(o.x, o.y, sc) } ?: r.setLean(0f, 0f, 1f)
+            r.drawNow()
+        }
+        true
+    }
 
     private val poll = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {

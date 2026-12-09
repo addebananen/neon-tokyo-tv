@@ -165,6 +165,15 @@ internal class NeonGlassRenderer private constructor() {
         panes.set(data)
     }
 
+    private val drawTick = Runnable { if (!released) tick() }
+
+    /** Draws the glass now if the panes moved, rather than at the GL thread's next vsync. */
+    fun drawNow() {
+        if (panes.get() === lastPanes) return
+        handler.removeCallbacks(drawTick)
+        handler.post(drawTick)
+    }
+
     fun release() {
         released = true
         handler.post {
@@ -279,6 +288,11 @@ internal class NeonGlassRenderer private constructor() {
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, blurTex[1])
         GLES20.glUniform1i(GLES20.glGetUniformLocation(progPane, "uBlur"), 0)
+        // The quarter-size film before the blur: the rim bends real detail, not only colour
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fboTex[0])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(progPane, "uSharp"), 1)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glUniform2f(GLES20.glGetUniformLocation(progPane, "uOut"), outW.toFloat(), outH.toFloat())
         val uRect = GLES20.glGetUniformLocation(progPane, "uRect")
         val uShape = GLES20.glGetUniformLocation(progPane, "uShape")
@@ -468,6 +482,7 @@ void main() {
         private const val FS_PANE = """
 precision highp float;
 uniform sampler2D uBlur;
+uniform sampler2D uSharp;
 uniform vec2 uOut;
 uniform vec4 uRect;
 uniform vec2 uShape;
@@ -477,6 +492,9 @@ float box(vec2 p, vec2 hs, float r) {
 }
 vec3 soft(vec2 px) {
     return texture2D(uBlur, vec2(px.x / uOut.x, 1.0 - px.y / uOut.y)).rgb;
+}
+vec3 sharp(vec2 px) {
+    return texture2D(uSharp, vec2(px.x / uOut.x, 1.0 - px.y / uOut.y)).rgb;
 }
 void main() {
     vec2 px = vec2(gl_FragCoord.x, uOut.y - gl_FragCoord.y);
@@ -500,6 +518,8 @@ void main() {
     if (kind < 0.5) {
         float split = rim * rim * rim * 2.5;
         col = vec3(soft(q - n * split).r, soft(q).g, soft(q + n * split).b);
+        // Near the rim the lens bends what is really behind, sharp, as thick glass does
+        col = mix(col, sharp(q), rim * rim * 0.7);
     } else {
         col = soft(q);
     }
@@ -511,10 +531,19 @@ void main() {
     } else if (kind > 0.5) {
         col = col * 0.92 + 0.035;
     } else {
-        col = col * 1.04 + 0.02;
+        // Liquid glass tones itself to what is behind: a bright film is dimmed under it so
+        // white writing on it stays clear, a dark one lifted a little so the pane still reads
+        col = col * mix(1.06, 0.72, smoothstep(0.45, 0.85, luma)) + 0.03 * (1.0 - luma);
     }
-    // The glass's own thickness catching light just inside the rim
-    col += vec3(0.10) * pow(rim, 3.0);
+    // The glass's own thickness catching light just inside the rim, and the light from the top
+    // left caught along that edge (strongest at the corner), with a fainter bounce opposite
+    col += vec3(0.05) * pow(rim, 3.0);
+    if (kind < 1.5) {
+        vec2 L = normalize(vec2(-0.6, -0.8));
+        float edge = pow(rim, 4.0);
+        float spec = 0.55 * pow(max(dot(n, L), 0.0), 6.0) * edge + 0.25 * pow(max(dot(n, -L), 0.0), 6.0) * edge;
+        col += vec3(spec);
+    }
     gl_FragColor = vec4(clamp(col, 0.0, 1.0), alpha);
 }"""
     }

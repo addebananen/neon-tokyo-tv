@@ -574,11 +574,12 @@ private fun BoxScope.WeatherCard(forecast: Forecast, color: Color, focused: Bool
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
                     coming.forEach { hour ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Words(java.text.SimpleDateFormat("HH", java.util.Locale.getDefault()).format(hour.at), 9.5.sp, alpha = 0.55f)
+                            val os = com.lumera.app.os.NeonOs.active
+                            Words(java.text.SimpleDateFormat(if (os) "HH:mm" else "HH", java.util.Locale.getDefault()).format(hour.at), if (os) 10.5.sp else 9.5.sp, alpha = if (os) 0.7f else 0.55f)
                             Spacer(Modifier.width(2.dp))
                             NeonGlyph(HomeWeather.glyph(hour.kind, hour.day), weatherColor(hour.kind, hour.day), Modifier.size(11.dp), plain = true)
                             Spacer(Modifier.width(2.dp))
-                            Words("${hour.celsius}°", 9.5.sp, alpha = 0.8f)
+                            Words("${hour.celsius}°", if (os) 10.5.sp else 9.5.sp, alpha = 0.85f)
                         }
                     }
                 }
@@ -749,7 +750,14 @@ private fun BoxScope.HockeyCard(now: HockeyNow, color: Color, focused: Boolean, 
                         "  " + HomeHockey.dayText(game.start, minute),
                     9.5.sp, alpha = 0.75f
                 )
-                HockeyNow.Mode.Next -> Words(HomeHockey.whenText(game.start, minute), 10.5.sp, color = color, bold = true)
+                HockeyNow.Mode.Next -> if (com.lumera.app.os.NeonOs.active) {
+                    // White on the glass, which red on a bright film is not; the team's colour in a dot
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(6.dp).background(color, CircleShape))
+                        Spacer(Modifier.width(5.dp))
+                        Words(HomeHockey.whenText(game.start, minute), 10.5.sp, color = Color.White, bold = true)
+                    }
+                } else Words(HomeHockey.whenText(game.start, minute), 10.5.sp, color = color, bold = true)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {

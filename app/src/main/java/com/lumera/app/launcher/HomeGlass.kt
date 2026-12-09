@@ -120,8 +120,10 @@ internal fun Modifier.glassPane(
     // Liquid glass: clearer in the middle than at its ends, darker at its foot
     val start = Offset(size.width * 0.45f, 0f)
     val end = Offset(size.width * 0.55f, size.height)
+    // Over real glass (NeonGlass lights its edges itself) the painted body is lighter, so text
+    // keeps its contrast over a bright film
     val body = Brush.linearGradient(
-        0f to Color.White.copy(alpha = if (panel) 0.16f else 0.22f), 0.42f to Color.White.copy(alpha = if (panel) 0.05f else 0.06f),
+        0f to Color.White.copy(alpha = if (panel) 0.16f else if (real) 0.10f else 0.22f), 0.42f to Color.White.copy(alpha = if (panel) 0.05f else 0.06f),
         0.7f to Color.White.copy(alpha = 0.03f), 1f to Color.White.copy(alpha = if (panel) 0.07f else 0.10f),
         start = start, end = end
     )
@@ -163,14 +165,17 @@ internal fun Modifier.glassPane(
                 if (l > 0f) drawPath(path, bodyLit, alpha = l)
                 clipPath(path) {
                     // The glass's thickness glowing at its edges, the same in focus as at rest
-                    drawPath(path, Color.White, style = wide, alpha = 0.07f / 3f)
-                    drawPath(path, Color.White, style = mid, alpha = 0.07f / 3f)
-                    drawPath(path, Color.White, style = near, alpha = 0.07f / 3f)
+                    // (real glass draws its own, lit from one side, under this)
+                    if (!real) {
+                        drawPath(path, Color.White, style = wide, alpha = 0.07f / 3f)
+                        drawPath(path, Color.White, style = mid, alpha = 0.07f / 3f)
+                        drawPath(path, Color.White, style = near, alpha = 0.07f / 3f)
+                    }
                     drawRect(foot)
                     val g = glow?.invoke()?.coerceIn(0f, 1f) ?: l
                     if (g > 0f) drawRect(shine, alpha = g)
                     drawPath(path, Color.White, style = hair, alpha = 0.10f)
-                    drawPath(path, rimBrush, style = rim, alpha = 0.55f)
+                    drawPath(path, rimBrush, style = rim, alpha = if (real) 0.22f + 0.12f * l else 0.55f)
                 }
                 drawPath(path, gloss)
             }

@@ -78,22 +78,25 @@ internal fun easeOut(t: Float): Float {
     return 1f - u * u * u
 }
 
-/** How long a tile in Depth floats and sways at rest before it holds still (an idle screen draws nothing). */
-internal const val DEPTH_SWAY_S = 20f
+/** How long a tile in Depth keeps its faint sway before it holds still (an idle screen draws nothing). */
+internal const val DEPTH_SWAY_S = 6f
+
+/** How Depth stands the glass up after it tipped in: quick, with a breath of overshoot. */
+internal val DepthLand = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.8f, stiffness = 420f)
 
 /**
- * Depth's tilt in degrees (x = about the vertical axis, y = about the horizontal) [land] of the
- * way through landing, coming from [from], [sec] seconds after it landed (0 while landing).
+ * Depth's tilt in degrees (x = about the vertical axis, y = about the horizontal): [lean] runs
+ * from 1 (just landed, tipped in from [from]) to 0 (upright); [sec] seconds after it stood up a
+ * faint sway of at most 0.6° breathes in and out again by [DEPTH_SWAY_S].
  */
-internal fun depthTilt(land: Float, from: Float, sec: Float): Offset {
-    val lean = 1f - easeOut(land)
-    var x = from * 8f * lean
-    var y = -2.5f * lean
+internal fun depthTilt(lean: Float, from: Float, sec: Float): Offset {
+    var x = from * 5f * lean
+    var y = -1.5f * lean
     if (sec > 0f) {
-        val fade = ((sec - 0.6f) / 1.4f).coerceIn(0f, 1f) * ((DEPTH_SWAY_S - sec) / 2.5f).coerceIn(0f, 1f)
+        val fade = ((sec - 0.4f) / 1.2f).coerceIn(0f, 1f) * ((DEPTH_SWAY_S - sec) / 1.6f).coerceIn(0f, 1f)
         if (fade > 0f) {
-            x += sin(sec * 2f * Math.PI.toFloat() / 7f) * 2.2f * fade
-            y += sin(sec * 4f * Math.PI.toFloat() / 7f) * 1.1f * fade
+            x += sin(sec * 2f * Math.PI.toFloat() / 5f) * 0.6f * fade
+            y += sin(sec * 4f * Math.PI.toFloat() / 5f) * 0.35f * fade
         }
     }
     return Offset(x, y)
@@ -191,11 +194,11 @@ internal fun Modifier.glassFocusFx(
                 val a = tilt()
                 // The hovering icon's shadow, cast away from the light, and a glint on the glass
                 // that slides with the tilt as light on a real pane would
-                translate(-a.x * 0.9.dp.toPx(), a.y * 0.9.dp.toPx() + size.height * 0.03f) {
+                translate(-a.x * 0.8.dp.toPx(), a.y * 0.8.dp.toPx() + size.height * 0.03f) {
                     drawCircle(shadow, radius = size.height * 0.32f, center = shadowAt, alpha = l)
                 }
                 clipPath(path) {
-                    translate(size.width * (0.5f - a.x / 14f), size.height * (0.12f + a.y / 18f)) {
+                    translate(size.width * (0.5f - a.x / 9f), size.height * (0.12f + a.y / 10f)) {
                         drawCircle(spot, radius = size.width * 0.32f, center = Offset.Zero, alpha = l * 0.85f)
                     }
                 }
