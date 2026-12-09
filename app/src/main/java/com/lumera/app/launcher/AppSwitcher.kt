@@ -511,7 +511,17 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
     ) {
         val picture = shot
         val art = banner
-        when {
+        // Neon Tokyo OS: the card's picture fades over its stand-in (name, icon or banner) as it
+        // arrives, instead of popping in
+        val face = when { picture != null -> 0; art != null -> 1; icon != null -> 2; else -> 3 }
+        if (NeonOs.active) androidx.compose.animation.Crossfade(face, animationSpec = tween(200), label = "cardFace") { f ->
+            when (f) {
+                0 -> picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                1 -> art?.let { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Image(it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth(0.46f).clip(RoundedCornerShape(14.dp))) } }
+                2 -> icon?.let { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Image(it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(height * 0.3f).clip(RoundedCornerShape(18.dp))) } }
+                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { BasicText(app.label, style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 34.sp, color = Color.White)) }
+            }
+        } else when {
             picture != null -> Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             art != null -> Image(
                 art,
