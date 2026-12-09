@@ -191,6 +191,10 @@ jobs:
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           cp "$APK" stripped.apk
           zip -q -d stripped.apk 'lib/*' 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.MF' || true
+          # YouTube's player script needs V8: the x86 one for the Android TV emulator
+          curl -sfL -o j2v8.aar https://repo1.maven.org/maven2/com/eclipsesource/j2v8/j2v8/6.2.1/j2v8-6.2.1.aar \
+            && unzip -q -o j2v8.aar 'jni/x86/libj2v8.so' -d j2v8 && mkdir -p lib/x86 && cp j2v8/jni/x86/libj2v8.so lib/x86/ \
+            && zip -q -0 stripped.apk lib/x86/libj2v8.so || echo "no x86 V8"
           "$BT/zipalign" -f 4 stripped.apk aligned.apk
           keytool -genkeypair -keystore test.jks -storepass android -keypass android -alias test \
             -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Neon Tokyo OS Test"
