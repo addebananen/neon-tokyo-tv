@@ -82,6 +82,14 @@ adb shell input keyevent DPAD_LEFT
 sleep 5
 record_end music-shelf
 
+# Back from an app: Home settles from a touch closer into place
+adb shell am start -a android.settings.SETTINGS > /dev/null 2>&1
+sleep 5
+record home-return 8
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+sleep 6
+record_end home-return
+
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
 sleep 6
 record switcher 30

@@ -668,10 +668,26 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     }
 
     val backdrop = rememberBackdrop()
+    // Neon Tokyo OS: back from an app, Home settles from a touch closer into place, as if the
+    // app had just pulled away from it (the first show has its own ignite)
+    val homeBack = remember { Animatable(1f) }
+    LaunchedEffect(resumes) {
+        if (com.lumera.app.os.NeonOs.active && resumes > 1) {
+            homeBack.snapTo(0f)
+            homeBack.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 210f))
+        }
+    }
     CompositionLocalProvider(LocalHomeLook provides look, LocalIconPack provides (previewIcons ?: profile.icons), LocalIconTint provides (previewTint ?: profile.tint), LocalBackdrop provides backdrop) {
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
+                .then(
+                    if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer {
+                        val k = 1f - homeBack.value
+                        scaleX = 1f + 0.045f * k
+                        scaleY = scaleX
+                    } else Modifier
+                )
                 // The arrows the remote presses, for the tick as the focus moves, and a blip on OK
                 .onPreviewKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown) {
