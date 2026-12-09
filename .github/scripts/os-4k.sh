@@ -36,7 +36,7 @@ hold_keys() {
 }
 # record <name> <seconds>: a clip of the screen at 1080p while the following steps run
 record() { adb shell screenrecord --time-limit "$2" --size 1920x1080 --bit-rate 10000000 "/sdcard/$1.mp4" > /dev/null 2>&1 & REC=$!; sleep 1; }
-record_end() { wait "$REC" 2>/dev/null; adb pull "/sdcard/$1.mp4" "$OUT/$1.mp4" > /dev/null 2>&1 || fail "no clip $1"; }
+record_end() { adb shell pkill -INT screenrecord > /dev/null 2>&1; sleep 1; wait "$REC" 2>/dev/null; adb pull "/sdcard/$1.mp4" "$OUT/$1.mp4" > /dev/null 2>&1 || fail "no clip $1"; }
 
 adb install -r -g "$APK" > "$OUT/install.txt" 2>&1 || { fail "install: $(cat "$OUT/install.txt")"; exit 1; }
 # The emulator runs with a 3840x2160 skin; the SK3 UI density on top (Neon Tokyo OS module sets 640)
@@ -99,8 +99,10 @@ sleep 2
 
 # The app switcher: the newest card shrinks out of the whole screen, cards glide, Up throws one
 # away, holding Up throws them all away (made-up apps: the preview never closes real ones)
-record switcher 14
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es switcher "com.netflix.ninja,com.spotify.tv.android,com.stremio.one,com.google.android.youtube.tv" > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+sleep 15
+record switcher 30
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es switcher "com.android.settings,com.android.deskclock,com.android.contacts,com.neontokyo.os" > /dev/null 2>&1
 sleep 3
 quick DPAD_LEFT DPAD_LEFT DPAD_RIGHT
 sleep 1
@@ -117,8 +119,16 @@ adb shell am start -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1
 sleep 10
 shot film-start
 if screen_has "Create First Profile"; then
-  key DPAD_CENTER; sleep 2
-  adb shell input text "Adrian"; sleep 1
+  key DPAD_CENTER
+  wait_for "call you" 15
+  sleep 3
+  # The keyboard may still be coming up: type until the name is in the field
+  for i in 1 2 3; do
+    adb shell input text "Adrian"; sleep 2
+    screen_has 'text="Adrian"' && break
+    sleep 2
+  done
+  shot film-name
   key ENTER; sleep 2
   screen_has "Enter Name" && { key ENTER; sleep 2; }
   key DPAD_CENTER; sleep 2   # avatar
@@ -129,7 +139,7 @@ wait_for "Continue\\|Popular\\|Trending\\|Top" 60 || fail "the film app never sh
 sleep 8
 shot film-home
 adb shell dumpsys gfxinfo "$PKG" reset > /dev/null 2>&1
-record film-focus 16
+record film-focus 30
 key DPAD_DOWN
 quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
 sleep 2.5
@@ -150,12 +160,17 @@ key HOME; sleep 2
 # while you browse (Back), then growing back (Up from the top of the page)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1
 sleep 12
-record yt-motion 60
+record yt-motion 150
 key DPAD_DOWN
 quick DPAD_RIGHT DPAD_RIGHT
 sleep 1.5
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video dQw4w9WgXcQ > /dev/null 2>&1
 sleep 16
+for i in 1 2 3; do
+  screen_has "Hoppsan" || break
+  echo "YouTube did not answer, try $i"
+  key DPAD_CENTER; sleep 16
+done
 shot yt-playing
 key BACK
 sleep 2.5
@@ -163,7 +178,6 @@ shot yt-mini
 quick DPAD_RIGHT DPAD_DOWN DPAD_RIGHT
 sleep 2
 shot yt-mini-browse
-adb logcat -d -s NeonLag:* > /dev/null 2>&1
 key DPAD_UP DPAD_UP DPAD_UP DPAD_UP
 sleep 3
 shot yt-grown
