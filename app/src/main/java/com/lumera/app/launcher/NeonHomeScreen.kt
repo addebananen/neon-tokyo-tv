@@ -296,9 +296,12 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     val lastArrow = remember { longArrayOf(0L) }
     // Neon Tokyo OS: the Top Shelf shows while the Neon Tokyo tile has the focus
     var shelfOn by remember { mutableStateOf(false) }
+    // ...and the music shelf while YT Music or Spotify has it (their packages, else null)
+    var musicShelf by remember { mutableStateOf<List<String>?>(null) }
     fun focusMoved() {
         if (SystemClock.uptimeMillis() - lastArrow[0] < 400) sounds.move()
         shelfOn = false
+        musicShelf = null
     }
     var apps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
     var installed by remember { mutableStateOf(HomeCatalog.favourites.toSet()) }
@@ -731,6 +734,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 )
                 if (com.lumera.app.os.NeonOs.active) {
                     TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { ignite.value })
+                    MusicShelf(musicShelf, tab == HomeTab.Home, tabsTop, look.accent, ignite = { ignite.value })
                 }
 
                 Row(
@@ -892,7 +896,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             onFocusColor = { pkg, title, color ->
                                 focusMoved()
                                 wallpaper = NeonWallpaper.forCard(pkg, title, color.toArgb())
-                                shelfOn = com.lumera.app.os.NeonOs.active && slots.firstOrNull { it.key == pkg }?.known == HomeCatalog.NeonTokyo
+                                val known = slots.firstOrNull { it.key == pkg }?.known
+                                shelfOn = com.lumera.app.os.NeonOs.active && known == HomeCatalog.NeonTokyo
+                                musicShelf = if (com.lumera.app.os.NeonOs.active && (known == HomeCatalog.YtMusic || known == HomeCatalog.Spotify)) known.packages else null
                             },
                             onSpot = {
                                 spot = it

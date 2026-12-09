@@ -177,6 +177,7 @@ class NeonHomeActivity : ComponentActivity() {
         HomeToday.demo = preview && intent.getStringExtra(EXTRA_TODAY) == "demo"
         // The CI's Top Shelf preview (Neon Tokyo OS): a few well-known films instead of the history
         TopShelfDemo.on = preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("shelf") == "demo"
+        MusicShelfDemo.on = preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("shelf") == "music"
         if (preview) previewBluetooth = intent.getStringExtra(EXTRA_BLUETOOTH)
         if (preview) previewBluetoothList = intent.getStringExtra(EXTRA_BLUETOOTH_LIST)
         setContent { com.lumera.app.ui.motion.GlideScroll {

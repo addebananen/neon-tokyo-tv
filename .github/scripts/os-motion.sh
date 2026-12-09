@@ -66,6 +66,22 @@ adb shell input keyevent DPAD_LEFT
 sleep 3
 record_end top-shelf
 
+# The music shelf: YT Music in focus while it plays turns the picture into the song (a painted
+# cover and a made-up song here); Spotify, which plays nothing, brings the home film back
+adb shell am force-stop "$PKG"
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es shelf music > /dev/null 2>&1
+sleep 15
+record music-shelf 24
+adb shell input keyevent DPAD_RIGHT
+sleep 5
+shot music-shelf
+sleep 5
+adb shell input keyevent DPAD_RIGHT
+sleep 3
+adb shell input keyevent DPAD_LEFT
+sleep 5
+record_end music-shelf
+
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
 sleep 6
 record switcher 30
