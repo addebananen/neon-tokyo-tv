@@ -50,6 +50,11 @@ import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
+/** Whether the Control Center is on screen, for Home (same process) to step its top buttons back. */
+object CcShown {
+    var on by mutableStateOf(false)
+}
+
 /** The pages of the Control Center: the buttons, and the lists some of them open. */
 enum class CcPage { Main, Audio, Wifi, Profiles, Sleep, Eq, Picture, Modes }
 
@@ -137,8 +142,8 @@ class CcModel {
         add(CcRow("pic-format", "Resolution", (if (uiPick.isEmpty()) "Auto · " else "") + (home?.let { DisplayPrefs.name(it) } ?: "Not reported"), CcRow.Kind.Display, opens = true))
         add(CcRow("pic-match", "Match frame rate", if (ugoosAfr) "Ugoos AFR switches the rate" else "Films play at their own 24, 25 or 50 Hz", CcRow.Kind.Film, toggle = matchRate && !ugoosAfr))
         add(CcRow("h:picture", "PICTURE", header = true))
-        add(CcRow("pic-diag", "Signal check", modeNow?.let { "Now ${DisplayPrefs.name(it)} · HDR and frame pacing" } ?: "HDR, frame rate and frame pacing", CcRow.Kind.Pulse))
-        add(CcRow("pic-box", "Colour and HDR output…", "The box's own picture settings", CcRow.Kind.Settings))
+        add(CcRow("pic-diag", "Signal check", modeNow?.let { "Now ${DisplayPrefs.name(it)} · HDR and frame pacing" } ?: "HDR, frame rate and frame pacing", CcRow.Kind.Pulse, opens = true))
+        add(CcRow("pic-box", "Colour and HDR output", "The box's own picture settings", CcRow.Kind.Settings))
     }
 
     private fun modeRows(): List<CcRow> = buildList {
@@ -154,7 +159,7 @@ class CcModel {
                     add(CcRow("mode:$key", DisplayPrefs.hzName(m.hz), if (modeNow?.let { DisplayPrefs.key(it) } == key) "On screen now" else null, CcRow.Kind.Display, checked = uiPick == key))
                 }
             }
-        add(CcRow("mode-note", "Home and Neon's players use this. Films still switch to their own rate", kind = CcRow.Kind.Note, header = true))
+        add(CcRow("mode-note", "Used by Home and Neon's players. Films still play at their own frame rate", kind = CcRow.Kind.Note, header = true))
     }
 
     private fun eqRows(): List<CcRow> {
@@ -511,6 +516,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             stopLive()
             return
         }
+        CcShown.on = true
         lastKey = SystemClock.uptimeMillis()
         handler.postDelayed(idle, IDLE_MS)
         if (page != CcPage.Main) show(page)
@@ -518,6 +524,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
 
     fun close() {
         val w = window ?: return
+        CcShown.on = false
         shortcutPage = null
         eqFromAudio = false
         handler.removeCallbacks(idle)
@@ -528,6 +535,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     }
 
     private fun closeNow() {
+        CcShown.on = false
         shortcutPage = null
         eqFromAudio = false
         handler.removeCallbacks(idle)
@@ -807,7 +815,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     private var netKnown = false
 
     private fun refresh() {
-        model.clock = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
+        model.clock = clockNow()
         // The network once, right away, the first time; after that the last reading shows while a
         // fresh one is made off the main thread, so the panel's opening spring never waits on it
         if (!netKnown) {
@@ -831,6 +839,11 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             model.batteries = list.zip(listOf(98, 90)).associate { (d, level) -> d.address to level }
         }
     }
+
+    /** The time as Home writes it in Neon Tokyo OS (4:44 or 16:44, no AM/PM), else the TV's own way. */
+    private fun clockNow(): String =
+        if (NeonOs.active) java.text.SimpleDateFormat(if (android.text.format.DateFormat.is24HourFormat(service)) "HH:mm" else "h:mm", java.util.Locale.getDefault()).format(Date())
+        else DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
 
     private fun readDisplay() {
         val (modes, now) = HdmiModeOwner.read(service)
@@ -874,7 +887,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 }
             }
             while (isActive) {
-                model.clock = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
+                model.clock = clockNow()
                 val end = sleepEndsAt[0]
                 model.sleepLeft = if (end > 0) (end - SystemClock.elapsedRealtime()).coerceAtLeast(0L) else -1L
                 delay(1_000L)

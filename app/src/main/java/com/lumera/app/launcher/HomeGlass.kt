@@ -141,6 +141,13 @@ internal fun Modifier.glassPane(
         center = Offset(size.width * 0.5f, size.height * 0.38f),
         radius = maxOf(size.width, size.height) * 0.62f
     )
+    // Neon Tokyo OS: one rim for every pane, light from the top left fading to a breath at the
+    // bottom right, instead of an even outline all round (tvOS 26)
+    val os = com.lumera.app.os.NeonOs.active
+    val osRim = Brush.linearGradient(
+        0f to Color.White.copy(alpha = 0.5f), 0.35f to Color.White.copy(alpha = 0.16f), 1f to Color.White.copy(alpha = 0.05f),
+        start = Offset.Zero, end = Offset(size.width, size.height)
+    )
     val wide = Stroke(16.dp.toPx())
     val mid = Stroke(9.dp.toPx())
     val near = Stroke(4.dp.toPx())
@@ -174,8 +181,13 @@ internal fun Modifier.glassPane(
                     drawRect(foot)
                     val g = glow?.invoke()?.coerceIn(0f, 1f) ?: l
                     if (g > 0f) drawRect(shine, alpha = g)
-                    drawPath(path, Color.White, style = hair, alpha = 0.10f)
-                    drawPath(path, rimBrush, style = rim, alpha = if (real) 0.22f + 0.12f * l else 0.55f)
+                    if (os) {
+                        drawPath(path, osRim, style = hair, alpha = 0.8f + 0.2f * l)
+                        if (l > 0f) drawPath(path, rimBrush, style = rim, alpha = 0.3f * l)
+                    } else {
+                        drawPath(path, Color.White, style = hair, alpha = 0.10f)
+                        drawPath(path, rimBrush, style = rim, alpha = if (real) 0.22f + 0.12f * l else 0.55f)
+                    }
                 }
                 drawPath(path, gloss)
             }

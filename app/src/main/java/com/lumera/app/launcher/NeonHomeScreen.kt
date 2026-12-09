@@ -779,10 +779,15 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         )
                     }
                     Spacer(Modifier.weight(1f))
+                    // Neon Tokyo OS: the top buttons step back while the Control Center hangs over them
+                    val ccOver by animateFloatAsState(
+                        if (com.lumera.app.os.NeonOs.active && com.lumera.app.control.CcShown.on) 1f else 0f,
+                        tween(220, easing = FastOutSlowInEasing), label = "ccOver"
+                    )
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = ignite.value }
+                        modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = ignite.value * (1f - ccOver) }
                     ) {
                         fun up(paper: NeonWallpaper) {
                             focusMoved()
@@ -816,7 +821,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         // A newer version says so in words, whatever the profile's buttons show
                         val newer = updateState is UpdateState.UpdateAvailable
                         RoundButton(
-                            if (newer) "Update" else shortVersion(),
+                            if (newer) "Update" else if (com.lumera.app.os.NeonOs.active) "Updates" else shortVersion(),
                             namesAlways || newer,
                             Modifier.focusRequester(versionPill),
                             onClick = {
