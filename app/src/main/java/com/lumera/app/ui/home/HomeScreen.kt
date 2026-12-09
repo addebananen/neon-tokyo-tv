@@ -374,7 +374,8 @@ fun CinematicLayout(
     }
 
     fun updatePreviewItem(item: MetaItem?) {
-        focusedHub = null
+        // Neon Tokyo OS: a service's hero stays until the title's own picture is ready (below)
+        if (!com.lumera.app.ui.motion.NeonMotion.enabled) focusedHub = null
         if (item == null) return
         onPreviewItemVisible(item)
         val now = System.currentTimeMillis()
@@ -397,6 +398,17 @@ fun CinematicLayout(
         // The backdrop showing: the next one takes over once its picture is decoded and in memory.
         // Neon Tokyo OS hangs the hero text on the same state, so words and picture change in one frame.
         val backdropShown = rememberBackdropReady(bgItem)
+        if (com.lumera.app.ui.motion.NeonMotion.enabled) {
+            // Leaving a streaming service for a title: its scene gives way once the title's
+            // backdrop is in memory (or after 1.5 s), so the hero never stands empty in between
+            val wanted = instantFocusItem
+            LaunchedEffect(wanted?.id, backdropShown?.id) {
+                if (focusedHub == null || wanted == null) return@LaunchedEffect
+                if (backdropShown != null && backdropShown.id == wanted.id && backdropShown.type == wanted.type) { focusedHub = null; return@LaunchedEffect }
+                delay(1_500)
+                focusedHub = null
+            }
+        }
         CinematicBackground(backdropShown)
         Crossfade(targetState = focusedHub?.let { it.title to it.serviceCode }, animationSpec = tween(400), label = "HubGlow") { hub ->
             val serviceCode = hub?.second
@@ -419,7 +431,7 @@ fun CinematicLayout(
             ) {
                 // The fades get room around the text, so a glowing title isn't clipped while they run
                 AnimatedContent(
-                    targetState = if (com.lumera.app.ui.motion.NeonMotion.enabled) backdropShown else renderedPreviewItem,
+                    targetState = if (com.lumera.app.ui.motion.NeonMotion.enabled) (if (focusedHub != null) null else backdropShown) else renderedPreviewItem,
                     transitionSpec = {
                         if (com.lumera.app.ui.motion.NeonMotion.enabled) {
                             fadeIn(tween(450, delayMillis = 120, easing = com.lumera.app.ui.motion.NeonMotion.Enter)).togetherWith(fadeOut(tween(250)))
@@ -741,7 +753,7 @@ fun CinematicLayout(
                                 drawContent()
                                 drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.14f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                             }
-                            .background(Brush.horizontalGradient(0f to shade.copy(alpha = 0.9f), 0.55f to shade.copy(alpha = 0.82f), 1f to Color.Transparent))
+                            .background(Brush.horizontalGradient(0f to shade.copy(alpha = 0.94f), 0.78f to shade.copy(alpha = 0.88f), 1f to Color.Transparent))
                     )
                 }
             }
@@ -1235,10 +1247,16 @@ private fun PersistLazyListPosition(
  * memory. It used to fade in while still loading, so the old one went away over an empty frame and
  * the hero blinked to the bare background.
  */
+/** Neon Tokyo OS: the title the film app's hero showed last, for a hero that never opens empty. */
+private object HeroMemory { @Volatile var last: MetaItem? = null }
+
 @Composable
 internal fun rememberBackdropReady(item: MetaItem?): MetaItem? {
     val context = LocalContext.current
-    var ready by remember { mutableStateOf(item) }
+    // Neon Tokyo OS: back from a title's page, the hero opens on the picture it showed last
+    // instead of an empty frame while the focus finds its way back
+    var ready by remember { mutableStateOf(item ?: if (com.lumera.app.ui.motion.NeonMotion.enabled) HeroMemory.last else null) }
+    if (com.lumera.app.ui.motion.NeonMotion.enabled) ready?.let { HeroMemory.last = it }
     LaunchedEffect(item) {
         val next = item
         val os = com.lumera.app.ui.motion.NeonMotion.enabled
