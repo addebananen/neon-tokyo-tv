@@ -102,6 +102,7 @@ import com.lumera.app.ui.components.TitleLogo
 import com.lumera.app.ui.motion.kenBurns
 import com.lumera.app.ui.motion.lightLeak
 import com.lumera.app.ui.motion.shine
+import com.lumera.app.ui.motion.glint
 import com.lumera.app.ui.components.backdropRequest
 import androidx.compose.ui.platform.LocalContext
 import com.lumera.app.domain.AddonSubtitle
@@ -1117,6 +1118,7 @@ private fun ExpandableIconButton(
         }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val accentColor = MaterialTheme.colorScheme.primary
+    val neonMotion = com.lumera.app.ui.motion.NeonMotion.enabled
     // On glass a button is frosted at rest and turns white in focus, its writing dark, in
     // sentence case: the Apple TV's buttons
     val glass = isGlass
@@ -1199,9 +1201,18 @@ private fun ExpandableIconButton(
                     shadowElevation = 10.dp.toPx() * ((scale - 1f) / (Glass.LIFT_SMALL - 1f)).coerceIn(0f, 1f)
                     shape = RoundedCornerShape(21.dp)
                 }
+                // Neon Tokyo OS: the button in focus floats on a glow of the theme's neon
+                if (neonMotion) {
+                    val k = ((scale - 1f) / ((if (glass) Glass.LIFT_SMALL else 1.05f) - 1f)).coerceIn(0f, 1f)
+                    shadowElevation = 16.dp.toPx() * k
+                    shape = RoundedCornerShape(21.dp)
+                    ambientShadowColor = accentColor
+                    spotShadowColor = accentColor
+                }
             }
             .clip(RoundedCornerShape(21.dp))
             .background(bgColor)
+            .glint(isFocused)
             .then(holdModifier)
             .border(
                 width = if (isFocused && !glass) 2.dp else 1.dp,

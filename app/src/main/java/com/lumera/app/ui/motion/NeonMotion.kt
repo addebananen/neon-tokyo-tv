@@ -412,3 +412,35 @@ fun Modifier.lightLeak(color: Color, durationMs: Int = 9_000): Modifier = compos
         )
     }
 }
+
+/**
+ * A quick glint across a button the moment it takes the focus: one band of light in about half
+ * a second, drawn over what is under it (clip the button first). Off when the motion is off.
+ */
+fun Modifier.glint(focused: Boolean): Modifier = composed {
+    if (!NeonMotion.enabled) return@composed this
+    val p = remember { Animatable(1f) }
+    LaunchedEffect(focused) {
+        if (focused) {
+            p.snapTo(0f)
+            p.animateTo(1f, tween(560, delayMillis = 40, easing = NeonMotion.Enter))
+        }
+    }
+    drawWithContent {
+        drawContent()
+        val v = p.value
+        if (v >= 1f) return@drawWithContent
+        val w = size.width
+        val band = maxOf(w * 0.5f, 40.dp.toPx())
+        val x = -band + (w + band * 2f) * v
+        drawRect(
+            Brush.linearGradient(
+                0f to Color.Transparent,
+                0.5f to Color.White.copy(alpha = 0.32f),
+                1f to Color.Transparent,
+                start = Offset(x - band / 2f, 0f),
+                end = Offset(x + band / 2f, size.height)
+            )
+        )
+    }
+}
