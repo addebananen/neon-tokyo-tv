@@ -61,10 +61,10 @@ record top-shelf 40
 for k in DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; do adb shell input keyevent $k; sleep 1.2; done
 sleep 4
 shot top-shelf
-# The fourth title has only a poster: it stands beside the words over the home picture
-sleep 19
+# The second title has only a poster: it stands beside the words over the home picture
+sleep 7
 shot top-shelf-poster
-sleep 3
+sleep 15
 adb shell input keyevent DPAD_LEFT
 sleep 3
 record_end top-shelf

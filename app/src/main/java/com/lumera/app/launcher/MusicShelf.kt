@@ -45,7 +45,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -92,14 +92,17 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
         // under the words, so they read over any picture
         Box(
             Modifier.fillMaxSize().drawBehind {
-                val c = Offset(size.width * 0.8f, size.height * 0.22f)
+                val c = Offset(size.width * 0.74f, size.height * 0.30f)
                 drawCircle(
-                    Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.42f), Color.Transparent), center = c, radius = size.width * 0.34f),
-                    radius = size.width * 0.34f,
+                    Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent), center = c, radius = size.width * 0.46f),
+                    radius = size.width * 0.46f,
                     center = c
                 )
             }
         )
+        // The cover's own most vivid colour lights it (the theme's accent when there is no picture)
+        val coverArt = song.art
+        val glow = remember(coverArt, accent) { coverArt?.let { vivid(it) } ?: accent }
         // Sharp cover, title, artist, meter and progress, on the right above the tabs
         Crossfade(song.title, animationSpec = tween(500), label = "musicText", modifier = Modifier.fillMaxSize()) { key ->
             Box(Modifier.fillMaxSize()) {
@@ -110,12 +113,12 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                     verticalAlignment = Alignment.Bottom
                 ) {
                     Column(Modifier.widthIn(max = 460.dp), horizontalAlignment = Alignment.End) {
-                        Meter(song.playing, accent, Modifier.riseIn(40, key).size(34.dp, 18.dp))
+                        Meter(song.playing, glow, Modifier.riseIn(40, key).size(34.dp, 18.dp))
                         Spacer(Modifier.height(10.dp))
                         BasicText(
                             song.title,
                             modifier = Modifier.riseIn(110, key),
-                            style = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White),
+                            style = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.45f), blurRadius = 18f)),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -123,13 +126,13 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                         BasicText(
                             listOfNotNull(song.artist, song.album).joinToString("  ·  "),
                             modifier = Modifier.riseIn(190, key),
-                            style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.78f)),
+                            style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.82f), shadow = Shadow(Color.Black.copy(alpha = 0.45f), blurRadius = 18f)),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         if (song.duration > 0 && song.position >= 0) {
                             Spacer(Modifier.height(14.dp))
-                            Progress(song, accent, Modifier.riseIn(260, key).size(220.dp, 4.dp))
+                            Progress(song, glow, Modifier.riseIn(260, key).size(220.dp, 4.dp))
                         }
                     }
                     Spacer(Modifier.width(26.dp))
@@ -142,12 +145,12 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                                 // Neon light under the cover, in the theme's colour
                                 drawRoundRect(
                                     Brush.radialGradient(
-                                        listOf(accent.copy(alpha = 0.55f), Color.Transparent),
+                                        listOf(glow.copy(alpha = 0.75f), Color.Transparent),
                                         center = Offset(size.width / 2, size.height * 0.62f),
-                                        radius = size.width * 0.85f
+                                        radius = size.width * 1.25f
                                     ),
-                                    topLeft = Offset(-size.width * 0.3f, -size.height * 0.2f),
-                                    size = Size(size.width * 1.6f, size.height * 1.6f)
+                                    topLeft = Offset(-size.width * 0.65f, -size.height * 0.55f),
+                                    size = Size(size.width * 2.3f, size.height * 2.3f)
                                 )
                             }
                             .clip(RoundedCornerShape(14.dp))
@@ -166,6 +169,25 @@ private fun Cover(song: Track, modifier: Modifier) {
         !song.artUri.isNullOrBlank() -> AsyncImage(song.artUri, null, modifier, contentScale = ContentScale.Crop)
         else -> Box(modifier.drawBehind { drawRect(Brush.linearGradient(listOf(Color(0xFF2A1450), Color(0xFF0B2A4A)))) })
     }
+}
+
+/** The most vivid colour in [art], from a small copy of it, lifted so it glows; null when it is grey. */
+private fun vivid(art: Bitmap): Color? {
+    val small = runCatching { Bitmap.createScaledBitmap(art, 12, 12, true) }.getOrNull() ?: return null
+    val hsv = FloatArray(3)
+    var best = 0f
+    var pick: Int? = null
+    for (y in 0 until small.height) for (x in 0 until small.width) {
+        val c = small.getPixel(x, y)
+        android.graphics.Color.colorToHSV(c, hsv)
+        val score = hsv[1] * hsv[2]
+        if (score > best) { best = score; pick = c }
+    }
+    if (best < 0.18f) return null
+    android.graphics.Color.colorToHSV(pick ?: return null, hsv)
+    hsv[1] = hsv[1].coerceAtLeast(0.6f)
+    hsv[2] = 1f
+    return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
 /** Five bars that dance while the song plays and settle low when it pauses; drawn, never recomposed. */

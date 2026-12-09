@@ -64,6 +64,10 @@ adb logcat -d -s NeonGlassPanes:D | tail -n 3 > "$OUT/panes-home-row.txt"
 key DPAD_DOWN
 sleep 1.5
 shot home-today
+# Where the glass panes are once the focus has settled on the tile (does the GL pane follow its scale?)
+sleep 8
+shot home-today-settled
+adb logcat -d -s NeonGlassPanes:D | tail -n 2 > "$OUT/panes-home-today.txt"
 key DPAD_UP DPAD_UP DPAD_UP
 sleep 1.5
 shot home-top

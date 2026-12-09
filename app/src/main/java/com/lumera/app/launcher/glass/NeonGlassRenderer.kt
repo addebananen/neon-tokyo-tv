@@ -288,6 +288,10 @@ internal class NeonGlassRenderer private constructor() {
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, blurTex[1])
         GLES20.glUniform1i(GLES20.glGetUniformLocation(progPane, "uBlur"), 0)
+        // Liquid glass shows more of the film's shapes: the 1/8 step of the chain, less blurred
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fboTex[1])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(progPane, "uClear"), 2)
         // The quarter-size film before the blur: the rim bends real detail, not only colour
         GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fboTex[0])
@@ -483,6 +487,7 @@ void main() {
 precision highp float;
 uniform sampler2D uBlur;
 uniform sampler2D uSharp;
+uniform sampler2D uClear;
 uniform vec2 uOut;
 uniform vec4 uRect;
 uniform vec2 uShape;
@@ -492,6 +497,9 @@ float box(vec2 p, vec2 hs, float r) {
 }
 vec3 soft(vec2 px) {
     return texture2D(uBlur, vec2(px.x / uOut.x, 1.0 - px.y / uOut.y)).rgb;
+}
+vec3 clear(vec2 px) {
+    return texture2D(uClear, vec2(px.x / uOut.x, 1.0 - px.y / uOut.y)).rgb;
 }
 vec3 sharp(vec2 px) {
     return texture2D(uSharp, vec2(px.x / uOut.x, 1.0 - px.y / uOut.y)).rgb;
@@ -517,15 +525,16 @@ void main() {
     vec3 col;
     if (kind < 0.5) {
         float split = rim * rim * rim * 2.5;
-        col = vec3(soft(q - n * split).r, soft(q).g, soft(q + n * split).b);
+        col = vec3(clear(q - n * split).r, clear(q).g, clear(q + n * split).b);
+        col = mix(col, soft(q), 0.35);
         // Near the rim the lens bends what is really behind, sharp, as thick glass does
-        col = mix(col, sharp(q), rim * rim * 0.7);
+        col = mix(col, sharp(q), rim * rim * rim * 0.5);
     } else {
         col = soft(q);
     }
     // A touch more colour and light than the film, as glass gathers it
     float luma = dot(col, vec3(0.299, 0.587, 0.114));
-    col = mix(vec3(luma), col, 1.18);
+    col = mix(vec3(luma), col, kind < 0.5 ? 1.35 : 1.18);
     if (kind > 1.5) {
         col = col * 0.62;
     } else if (kind > 0.5) {
@@ -533,7 +542,7 @@ void main() {
     } else {
         // Liquid glass tones itself to what is behind: a bright film is dimmed under it so
         // white writing on it stays clear, a dark one lifted a little so the pane still reads
-        col = col * mix(1.06, 0.72, smoothstep(0.45, 0.85, luma)) + 0.03 * (1.0 - luma);
+        col = col * mix(1.04, 0.82, smoothstep(0.45, 0.85, luma)) + 0.03 * (1.0 - luma);
     }
     // The glass's own thickness catching light just inside the rim, and the light from the top
     // left caught along that edge (strongest at the corner), with a fainter bounce opposite

@@ -77,6 +77,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -2295,7 +2296,9 @@ private fun RoundButton(
     val shape = RoundedCornerShape(50)
     var focused by remember { mutableStateOf(false) }
     val lit = rememberLit(focused)
-    val scale by animateFloatAsState(if (focused) 1.04f else 1f, spring(dampingRatio = 0.62f, stiffness = 380f), label = "ButtonScale")
+    // Neon Tokyo OS on liquid glass: the button comes clearly forward, its word under it
+    val big = com.lumera.app.os.NeonOs.active && look.glassMode == HomeGlass.Liquid
+    val scale by animateFloatAsState(if (focused) (if (big) 1.12f else 1.04f) else 1f, spring(dampingRatio = if (big) 0.72f else 0.62f, stiffness = 380f), label = "ButtonScale")
     val sheen = remember { Animatable(0f) }
     LaunchedEffect(focused) {
         sheen.snapTo(0f)
@@ -2312,11 +2315,12 @@ private fun RoundButton(
         BasicText(
             text = text,
             maxLines = 1,
-            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 11.sp, color = Color.White),
+            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 12.sp, color = Color.White),
+            // Laid over the button's own size, so a long word never widens its place in the row
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .wrapContentWidth(unbounded = true)
-                .offset(y = 22.dp)
+                .matchParentSize()
+                .wrapContentSize(Alignment.Center, unbounded = true)
+                .offset(y = 30.dp)
                 .graphicsLayer {
                     val l = lit.value
                     alpha = l

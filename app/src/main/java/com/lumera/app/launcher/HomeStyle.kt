@@ -266,5 +266,7 @@ val HomeStyle.still: Int?
         HomeStyle.Nature -> R.raw.home_still_nature
         HomeStyle.Clean -> R.raw.home_still_clean
         HomeStyle.Dusk -> R.raw.home_still_dusk
+        // Through the video path NeonGlass gets the painting too, so Aurora's panes are real glass
+        HomeStyle.Aurora -> R.raw.home_still_aurora
         else -> null
     }

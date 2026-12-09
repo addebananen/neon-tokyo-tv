@@ -253,6 +253,9 @@ object RecentApps {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }
 
+    /** Whether a picture of [pkg] was taken (a quick look at the disk, for the switcher's way in). */
+    fun hasShot(context: Context, pkg: String): Boolean = cache.get(pkg) != null || shotFile(context, pkg).exists()
+
     /** The picture last taken of [pkg], small, or null when there is none. */
     suspend fun shot(context: Context, pkg: String): ImageBitmap? {
         cache.get(pkg)?.let { return it }

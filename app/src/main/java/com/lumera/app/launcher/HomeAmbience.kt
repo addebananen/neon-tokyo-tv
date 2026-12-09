@@ -279,25 +279,28 @@ private fun DrawScope.aurora(t: Float, light: ImageBitmap?) {
     val w = size.width
     val h = size.height
     if (light != null) {
-        val strips = 14
+        val strips = 28
         // The pulse: a wave of light running along the band every 23 seconds
         val run = fract(t / 23f) * 1.6f - 0.3f
+        // How bright the curtain is at x (0..1): slow waves along it, smooth from strip to strip
+        fun glow(x: Float): Float {
+            val ripple = 0.5f + 0.25f * sin(t * 0.41f + x * 9.0f) + 0.25f * sin(t * 0.27f - x * 15.0f + 1.7f)
+            val pulse = exp(-((x - run) / 0.12f).pow(2))
+            return (0.16f + 0.34f * ripple + 0.45f * pulse).coerceAtMost(1f)
+        }
         var edge = 0
         for (k in 1..strips) {
             val next = (light.width * k / strips)
             val mid = (edge + next) / 2f / light.width
-            val ripple = 0.5f + 0.5f * sin(t * (0.35f + 0.22f * rnd(k, 1)) + rnd(k, 2) * 6.28f)
-            val pulse = exp(-((mid - run) / 0.12f).pow(2))
-            val a = (0.16f + 0.34f * ripple + 0.45f * pulse).coerceAtMost(1f)
             val x0 = (edge.toFloat() / light.width * w).roundToInt()
             val x1 = (next.toFloat() / light.width * w).roundToInt()
             drawImage(
                 light,
                 srcOffset = IntOffset(edge, 0),
-                srcSize = IntSize(next - edge, (light.height * 0.62f).roundToInt()),
+                srcSize = IntSize(next - edge, light.height),
                 dstOffset = IntOffset(x0, 0),
-                dstSize = IntSize(x1 - x0, (h * 0.62f).roundToInt()),
-                alpha = a,
+                dstSize = IntSize(x1 - x0, h.roundToInt()),
+                alpha = glow(mid),
                 blendMode = BlendMode.Plus
             )
             edge = next

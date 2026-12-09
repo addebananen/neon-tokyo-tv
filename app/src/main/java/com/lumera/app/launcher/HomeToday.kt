@@ -568,7 +568,8 @@ private fun BoxScope.WeatherCard(forecast: Forecast, color: Color, focused: Bool
             val today = forecast.today
             Words(listOfNotNull(now.place, today?.let { "H ${it.high}°  L ${it.low}°" }).joinToString("  ·  "), 10.5.sp, alpha = 0.7f)
             // The next few hours, small, along the foot
-            val coming = forecast.hours.filter { it.at > minute }.take(3)
+            // Two on Neon Tokyo OS, whose times are written out in full and need the room
+            val coming = forecast.hours.filter { it.at > minute }.take(if (com.lumera.app.os.NeonOs.active) 2 else 3)
             if (coming.isNotEmpty()) {
                 Spacer(Modifier.height(3.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {

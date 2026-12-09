@@ -70,10 +70,22 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
     val list = entries.orEmpty()
         .filter { (!it.background.isNullOrBlank() || !it.poster.isNullOrBlank()) && it.id !in failed }
         .take(MAX)
-    val wanted = shown && list.isNotEmpty()
+    var index by remember { mutableIntStateOf(0) }
+    // The first picture and its logo are fetched before anything shows, so the shelf comes in
+    // whole, picture, shade and words together, never the bare picture with the words late
+    suspend fun fetch(e: ContinueEntry): Boolean {
+        val ok = context.imageLoader.execute(ImageRequest.Builder(context).data(e.art).build()) is SuccessResult
+        e.logo?.takeIf { it.isNotBlank() }?.let { logo ->
+            if (context.imageLoader.execute(ImageRequest.Builder(context).data(logo).build()) !is SuccessResult) noLogo = noLogo + e.id
+        }
+        if (ok) loaded = loaded + e.id else failed = failed + e.id
+        return ok
+    }
+    val first = list.getOrNull(index.coerceAtMost((list.size - 1).coerceAtLeast(0)))
+    LaunchedEffect(first?.id) { if (first != null && first.id !in loaded) fetch(first) }
+    val wanted = shown && first != null && first.id in loaded
     val on by animateFloatAsState(if (wanted) 1f else 0f, tween(if (wanted) 650 else 420), label = "shelf")
     if (on == 0f && !wanted) return
-    var index by remember { mutableIntStateOf(0) }
     LaunchedEffect(wanted, list.size) {
         if (!wanted) return@LaunchedEffect
         index = index.coerceIn(0, (list.size - 1).coerceAtLeast(0))
@@ -84,26 +96,21 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
             var step = 1
             while (step < list.size) {
                 val next = list[(index + step) % list.size]
-                val ok = context.imageLoader.execute(
-                    ImageRequest.Builder(context).data(next.art).build()
-                ) is SuccessResult
-                if (ok) {
-                    loaded = loaded + next.id
+                if (next.id in loaded || fetch(next)) {
                     index = (index + step) % list.size
                     break
                 }
-                failed = failed + next.id
                 step++
             }
             if (step >= list.size) break
         }
     }
     val entry = list.getOrNull(index.coerceAtMost(list.lastIndex.coerceAtLeast(0))) ?: return
-    val ready by animateFloatAsState(if (entry.id in loaded) 1f else 0f, tween(500), label = "shelfReady")
+    val ready by animateFloatAsState(if (entry.id in loaded) 1f else 0f, tween(400, delayMillis = 250), label = "shelfReady")
     // A title with only a standing poster keeps the home picture behind it: a poster blown up to
     // the whole screen would be soft. Its poster stands sharp beside the words instead.
     val wide = !entry.background.isNullOrBlank()
-    val shade by animateFloatAsState(if (wide && entry.id in loaded) 1f else 0f, tween(700), label = "shelfShade")
+    val shade by animateFloatAsState(if (wide) 1f else 0f, tween(700), label = "shelfShade")
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = on * ignite() }) {
         Crossfade(entry, animationSpec = tween(700, easing = FastOutSlowInEasing), label = "shelfArt") { shown ->
             Box(Modifier.fillMaxSize()) {
@@ -126,9 +133,9 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                     Brush.verticalGradient(
                         0f to Color.Black.copy(alpha = 0.18f),
                         0.3f to Color.Black.copy(alpha = 0.12f),
-                        0.42f to Color.Black.copy(alpha = 0.45f),
-                        0.6f to Color.Black.copy(alpha = 0.72f),
-                        1f to Color.Black.copy(alpha = 0.86f)
+                        0.42f to Color.Black.copy(alpha = 0.35f),
+                        0.6f to Color.Black.copy(alpha = 0.55f),
+                        1f to Color.Black.copy(alpha = 0.70f)
                     )
                 )
             }
@@ -245,18 +252,18 @@ internal object TopShelfDemo {
     val entries: List<ContinueEntry>
         get() = listOf(
             "tt0816692" to "Interstellar",
-            "tt1375666" to "Inception",
-            "tt0903747" to "Breaking Bad",
             // One with only a poster, as some addons give: it stands beside the words instead
-            "tt0111161" to "The Shawshank Redemption"
+            "tt0111161" to "The Shawshank Redemption",
+            "tt1375666" to "Inception",
+            "tt0903747" to "Breaking Bad"
         ).mapIndexed { i, (id, name) ->
             ContinueEntry(
-                id = id, type = if (i == 2) "series" else "movie", name = name,
+                id = id, type = if (i == 3) "series" else "movie", name = name,
                 poster = "https://images.metahub.space/poster/medium/$id/img",
-                background = if (i == 3) null else "https://images.metahub.space/background/medium/$id/img",
+                background = if (i == 1) null else "https://images.metahub.space/background/medium/$id/img",
                 logo = "https://images.metahub.space/logo/medium/$id/img",
                 progress = 0.25f + 0.2f * i, hasNewEpisode = false,
-                season = if (i == 2) 3 else null, episode = if (i == 2) 7 else null,
+                season = if (i == 3) 3 else null, episode = if (i == 3) 7 else null,
                 lastActivity = 0L
             )
         }

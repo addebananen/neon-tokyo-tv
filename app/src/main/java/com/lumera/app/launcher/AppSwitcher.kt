@@ -146,9 +146,15 @@ internal fun AppSwitcher(
     }
     // Neon Tokyo OS: the app just left shrinks from the whole screen into its card, as on Apple TV
     val arrive = remember { Animatable(if (NeonOs.active) 1f else 0f) }
+    // Only an app that was really on the screen, with a picture of it, shrinks into its card:
+    // opened from Home (or with no picture) the cards simply come in, never a black screen first
+    val grows = remember(apps?.lastOrNull()?.packageName) {
+        val last = apps?.lastOrNull()?.packageName
+        last != null && last != context.packageName && RecentApps.hasShot(appContext, last)
+    }
     LaunchedEffect(apps != null) {
         if (apps != null && arrive.value > 0f) {
-            if (apps.isEmpty()) arrive.snapTo(0f) else arrive.animateTo(0f, spring(dampingRatio = 0.84f, stiffness = 210f))
+            if (apps.isEmpty()) arrive.snapTo(0f) else arrive.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 300f))
         }
     }
     val focus = apps?.indexOfFirst { it.packageName == focusKey }?.takeIf { it >= 0 } ?: ((apps?.size ?: 1) - 1)
@@ -282,7 +288,7 @@ internal fun AppSwitcher(
                 .graphicsLayer { alpha = shown.value }
                 .background(
                     Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.78f),
+                        0f to Color.Black.copy(alpha = if (NeonOs.active) 0.9f else 0.78f),
                         0.5f to Color.Black.copy(alpha = 0.62f),
                         1f to Color.Black.copy(alpha = 0.82f)
                     )
@@ -331,10 +337,10 @@ internal fun AppSwitcher(
                 val isOpening = opening == app.packageName
                 val anyOpening = opening != null
                 val newest = index == lastIndex
-                val grown = { if (isOpening) zoom.value else if (newest) arrive.value else 0f }
+                val grown = { if (isOpening) zoom.value else if (newest && grows) arrive.value else 0f }
                 Column(
                     Modifier
-                        .zIndex(if (isOpening || (newest && arrive.value > 0f)) 10f else SwitcherRules.pose(target).z)
+                        .zIndex(if (isOpening || (newest && grows && arrive.value > 0f)) 10f else SwitcherRules.pose(target).z)
                         .offset(x = cardLeft, y = cardTop - HEADER)
                         .width(cardW)
                         .graphicsLayer {

@@ -117,6 +117,7 @@ object NeonGlass {
             }
             r.setPanes(collect(v))
             lean?.invoke()?.let { (o, sc) -> r.setLean(o.x, o.y, sc) } ?: r.setLean(0f, 0f, 1f)
+            r.drawNow()
             Choreographer.getInstance().postFrameCallback(this)
         }
     }
