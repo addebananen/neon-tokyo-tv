@@ -97,7 +97,8 @@ private const val LIST_W_TV = 288
 private val PANEL_W get() = if (Os) 272 else PANEL_W_TV
 private val LIST_W get() = if (Os) 272 else LIST_W_TV
 private val Sheet = RoundedCornerShape(28.dp)
-private val Smoke = Color(0x9410131B)
+// Neon Tokyo OS: denser, so the Home tiles behind never show through the rows (no blur across windows yet)
+private val Smoke get() = if (Os) Color(0xC20C0F16) else Color(0x9410131B)
 private const val GAP = 8
 private const val UNIT_H = 44
 private val UNIT_W get() = (PANEL_W - 3 * GAP) / 4f
@@ -594,7 +595,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
 private fun Modifier.osRow(shape: Shape, lit: () -> Float): Modifier = drawBehind {
     val l = lit()
     val outline = shape.createOutline(size, layoutDirection, this)
-    drawOutline(outline, Color.White.copy(alpha = 0.07f * (1f - l)))
+    drawOutline(outline, Color.White.copy(alpha = 0.10f * (1f - l)))
     if (l > 0f) drawOutline(outline, Color.White.copy(alpha = 0.95f), alpha = l)
 }
 

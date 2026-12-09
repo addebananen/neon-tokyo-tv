@@ -1824,7 +1824,7 @@ internal fun NeonTile(
             focused -> when {
                 motion == GlassFocus.Layers -> HomeMotion.pop.scale
                 motion == GlassFocus.Depth -> 1.08f
-                liquid -> 1f + (HomeMotion.pop.scale - 1f) * 1.43f
+                liquid -> if (com.lumera.app.os.NeonOs.active) 1.12f else 1f + (HomeMotion.pop.scale - 1f) * 1.43f
                 glass -> 1f + (HomeMotion.pop.scale - 1f) * 0.57f
                 else -> HomeMotion.pop.scale
             }
@@ -2005,7 +2005,8 @@ internal fun NeonTile(
                     .size(width, height)
                     // Liquid glass comes forward by its size and its light alone: a shadow
                     // round clear glass reads as a dark outline
-                    .then(if (liquid) Modifier else Modifier.glassShadow(shape) { tube })
+                    // Neon Tokyo OS: the soft drop shadow (no ring) lifts the focused glass off a bright picture
+                    .then(if (liquid && !com.lumera.app.os.NeonOs.active) Modifier else Modifier.glassShadow(shape) { tube })
                     .glassPane(
                         look.glassMode, shape, lit = { tube }, dim = look.shade == null,
                         glow = breath?.let { b -> { tube * b.value } }

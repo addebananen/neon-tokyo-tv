@@ -1,5 +1,6 @@
 package com.lumera.app.launcher
 
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -68,11 +69,37 @@ internal fun Modifier.glassShadow(shape: Shape, lift: () -> Float): Modifier = d
     val rings = (if (os) listOf(5.dp, 11.dp, 19.dp, 28.dp) else listOf(3.dp, 7.dp, 12.dp, 18.dp)).map { Stroke(it.toPx() * 2f) }
     val drop = (if (os) 10.dp else 4.dp).toPx()
     val ringAlpha = if (os) 0.045f else 0.07f
+    // Neon Tokyo OS: one truly soft shadow (the shape blurred on the graphics chip), no rings
+    val soft = if (os) android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.BLACK
+        maskFilter = android.graphics.BlurMaskFilter(16.dp.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
+    } else null
+    val softPath = if (os) android.graphics.Path().apply {
+        val o = shape.createOutline(size, layoutDirection, this@drawWithCache)
+        when (o) {
+            is androidx.compose.ui.graphics.Outline.Rounded -> addRoundRect(
+                android.graphics.RectF(0f, 0f, size.width, size.height),
+                floatArrayOf(o.roundRect.topLeftCornerRadius.x, o.roundRect.topLeftCornerRadius.y, o.roundRect.topRightCornerRadius.x, o.roundRect.topRightCornerRadius.y,
+                    o.roundRect.bottomRightCornerRadius.x, o.roundRect.bottomRightCornerRadius.y, o.roundRect.bottomLeftCornerRadius.x, o.roundRect.bottomLeftCornerRadius.y),
+                android.graphics.Path.Direction.CW
+            )
+            else -> addRect(0f, 0f, size.width, size.height, android.graphics.Path.Direction.CW)
+        }
+    } else null
+    val softDrop = 8.dp.toPx()
     onDrawBehind {
         val l = lift().coerceIn(0f, 1f)
         if (l <= 0f) return@onDrawBehind
         clipPath(path, ClipOp.Difference) {
-            translate(top = drop * l) {
+            if (soft != null && softPath != null) {
+                soft.alpha = (0.28f * 255 * l).toInt()
+                drawContext.canvas.let { c ->
+                    c.nativeCanvas.save()
+                    c.nativeCanvas.translate(0f, softDrop * l)
+                    c.nativeCanvas.drawPath(softPath, soft)
+                    c.nativeCanvas.restore()
+                }
+            } else translate(top = drop * l) {
                 rings.forEach { drawPath(path, Color.Black, style = it, alpha = ringAlpha * l) }
             }
         }

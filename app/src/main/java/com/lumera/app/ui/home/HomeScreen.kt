@@ -392,7 +392,10 @@ fun CinematicLayout(
             state.tmdbEnrichedIds.contains("${renderedPreviewItem.type}:${renderedPreviewItem.id}")) {
             renderedPreviewItem
         } else null
-        CinematicBackground(bgItem)
+        // The backdrop showing: the next one takes over once its picture is decoded and in memory.
+        // Neon Tokyo OS hangs the hero text on the same state, so words and picture change in one frame.
+        val backdropShown = rememberBackdropReady(bgItem)
+        CinematicBackground(backdropShown)
         Crossfade(targetState = focusedHub?.let { it.title to it.serviceCode }, animationSpec = tween(400), label = "HubGlow") { hub ->
             val serviceCode = hub?.second
             when {
@@ -414,7 +417,7 @@ fun CinematicLayout(
             ) {
                 // The fades get room around the text, so a glowing title isn't clipped while they run
                 AnimatedContent(
-                    targetState = if (com.lumera.app.ui.motion.NeonMotion.enabled) rememberPictureFirst(renderedPreviewItem, bgItem) else renderedPreviewItem,
+                    targetState = if (com.lumera.app.ui.motion.NeonMotion.enabled) backdropShown else renderedPreviewItem,
                     transitionSpec = {
                         if (com.lumera.app.ui.motion.NeonMotion.enabled) {
                             fadeIn(tween(450, delayMillis = 120, easing = com.lumera.app.ui.motion.NeonMotion.Enter)).togetherWith(fadeOut(tween(250)))
@@ -719,6 +722,19 @@ fun CinematicLayout(
                             }
                         }
                     }
+                }
+                // Neon Tokyo OS: a poster scrolled past the start goes away under a soft shade, so it
+                // never shows through beside the menu rail
+                if (com.lumera.app.ui.motion.NeonMotion.enabled && !isTopNav) {
+                    val shade = androidx.compose.material3.MaterialTheme.colorScheme.background
+                    Spacer(
+                        Modifier
+                            .align(Alignment.CenterStart)
+                            .fillMaxHeight()
+                            .width(startPadding - 12.dp)
+                            .zIndex(3f)
+                            .background(Brush.horizontalGradient(0f to shade.copy(alpha = 0.9f), 0.55f to shade.copy(alpha = 0.82f), 1f to Color.Transparent))
+                    )
                 }
             }
         }
@@ -1207,24 +1223,25 @@ private fun PersistLazyListPosition(
 }
 
 /**
- * Neon Tokyo OS: the hero text for [item] waits for the backdrop the background shows for it
- * ([bgItem], once its picture is in memory), so the title and the picture change together. The
- * same title with fresher details shows at once.
+ * The item whose backdrop should show: the next one takes over once its picture is decoded and in
+ * memory. It used to fade in while still loading, so the old one went away over an empty frame and
+ * the hero blinked to the bare background.
  */
 @Composable
-private fun rememberPictureFirst(item: MetaItem?, bgItem: MetaItem?): MetaItem? {
+internal fun rememberBackdropReady(item: MetaItem?): MetaItem? {
     val context = LocalContext.current
-    var shown by remember { mutableStateOf(item) }
-    LaunchedEffect(item?.type, item?.id, bgItem?.id) {
+    var ready by remember { mutableStateOf(item) }
+    LaunchedEffect(item) {
         val next = item
-        if (next == null || (shown?.id == next.id && shown?.type == next.type)) { shown = next; return@LaunchedEffect }
-        if (bgItem?.id != next.id) return@LaunchedEffect
-        backdropRequest(context, next.background, next.poster)?.request?.let { r ->
-            kotlinx.coroutines.withTimeoutOrNull(1_500) { coil.Coil.imageLoader(context).execute(r) }
+        if (next != null) {
+            val request = backdropRequest(context, next.background, next.poster)?.request
+            if (request != null) {
+                kotlinx.coroutines.withTimeoutOrNull(1_500) { coil.Coil.imageLoader(context).execute(request) }
+            }
         }
-        shown = next
+        ready = next
     }
-    return if (item != null && shown?.id == item.id && shown?.type == item.type) item else shown
+    return ready
 }
 
 @Composable
@@ -1240,20 +1257,8 @@ fun CinematicBackground(item: MetaItem?) {
             // fades and grain are drawn once over both: a focus change no longer composites two
             // offscreen copies of the whole hero for 0.7 s on the TV's GPU
             val context = LocalContext.current
-            // The next backdrop waits until its picture is decoded and in memory, then fades in
-            // over the last: it used to fade in while still loading, so the old one went away
-            // over an empty frame and the hero blinked to the bare background
-            var ready by remember { mutableStateOf(item) }
-            LaunchedEffect(item) {
-                val next = item
-                if (next != null) {
-                    val request = backdropRequest(context, next.background, next.poster)?.request
-                    if (request != null) {
-                        kotlinx.coroutines.withTimeoutOrNull(1_500) { coil.Coil.imageLoader(context).execute(request) }
-                    }
-                }
-                ready = next
-            }
+            // [item] is already the one whose picture is in memory (rememberBackdropReady)
+            val ready = item
             com.lumera.app.ui.motion.LayeredFade(
                 target = ready,
                 durationMs = 700,

@@ -193,7 +193,7 @@ internal fun AppSwitcher(
         closing = app.packageName
         scope.launch {
             lift.snapTo(0f)
-            lift.animateTo(1f, tween(300, easing = CubicBezierEasing(0.5f, 0f, 0.9f, 0.6f)))
+            lift.animateTo(1f, tween(if (NeonOs.active) 240 else 300, easing = CubicBezierEasing(0.5f, 0f, 0.9f, 0.6f)))
             // The neighbour on the left slides out of the stack into its place
             focusKey = list.getOrNull(SwitcherRules.afterClose(focus, list.size).let { if (it >= focus) focus + 1 else it })?.packageName
             gone = gone + app.packageName
@@ -364,7 +364,7 @@ internal fun AppSwitcher(
                             scaleX = s + (fullScale - s) * z
                             scaleY = s + (fullScale - s) * z
                             val seen = if (glide == 0f && !leaving) 1f else enter
-                            alpha = (pose.alpha * seen * (1f - 0.6f * l)).coerceIn(0f, 1f) *
+                            alpha = (pose.alpha * seen * (1f - (if (NeonOs.active) l else 0.6f * l))).coerceIn(0f, 1f) *
                                 if (anyOpening && !isOpening) 1f - zoom.value else 1f
                             transformOrigin = TransformOrigin(0.5f, (HEADER + cardH / 2) / (HEADER + cardH))
                         }
@@ -391,7 +391,7 @@ internal fun AppSwitcher(
                 Modifier
                     .align(Alignment.TopCenter)
                     .offset(y = cardTop + cardH + 34.dp)
-                    .graphicsLayer { alpha = shown.value * (1f - zoom.value) * 0.85f },
+                    .graphicsLayer { alpha = shown.value * (1f - zoom.value) * 0.85f * (if (NeonOs.active) 1f - (sweep.value * 4f).coerceAtMost(1f) else 1f) },
                 horizontalArrangement = Arrangement.spacedBy(30.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {

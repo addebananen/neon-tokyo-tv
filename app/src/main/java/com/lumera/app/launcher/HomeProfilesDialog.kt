@@ -40,6 +40,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import com.lumera.app.ui.settings.DreamVideoDialog
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -96,8 +97,9 @@ fun HomeProfilesDialog(profiles: HomeProfiles, onDismiss: () -> Unit) {
     var editing by remember { mutableStateOf<String?>(null) }
     val look = LocalHomeLook.current
     Dialog(onDismissRequest = { if (editing != null) editing = null else onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        if (OsPicker) PickerBlur()
         // Neon Tokyo OS: the picker takes the whole screen, Home dimmed well back behind it (tvOS)
-        Box(Modifier.fillMaxSize().then(if (OsPicker) Modifier.background(Color.Black.copy(alpha = 0.45f)) else Modifier), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().then(if (OsPicker) Modifier.background(Color.Black.copy(alpha = if (pickerBlurs()) 0.4f else 0.66f)) else Modifier), contentAlignment = Alignment.Center) {
             AnimatedContent(
                 targetState = editing,
                 transitionSpec = { (fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.97f)).togetherWith(fadeOut(tween(140))) },
@@ -173,7 +175,7 @@ private fun ProfileList(
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             // The look and layout of the profile that is home: style, glass, rows and icons
             list.firstOrNull { it.id == activeId }?.let { active ->
-                PanelButton("Customize", look) { onEdit(active) }
+                if (OsPicker) OsPlateButton("Customize", look) { onEdit(active) } else PanelButton("Customize", look) { onEdit(active) }
             }
             if (!OsPicker) PanelNote("OK switches  ·  hold OK to change a profile", look)
         }
@@ -184,6 +186,58 @@ private const val MaxProfiles = 6
 
 /** Neon Tokyo OS draws the picker as tvOS does: full screen, big faces, no rings or hints. */
 private val OsPicker get() = com.lumera.app.os.NeonOs.active
+
+/** Neon Tokyo OS: whether the TV blurs across windows (Android 12+, when the maker left it on). */
+@Composable
+private fun pickerBlurs(): Boolean {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return remember {
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+            runCatching { context.getSystemService(android.view.WindowManager::class.java).isCrossWindowBlurEnabled }.getOrDefault(false)
+    }
+}
+
+/** Neon Tokyo OS: Home goes soft behind "Who's watching?" where the TV can blur behind a window, as tvOS does. */
+@Composable
+private fun PickerBlur() {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val blurs = pickerBlurs()
+    DisposableEffect(view, blurs) {
+        if (blurs && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { window ->
+                window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                window.attributes = window.attributes.apply { blurBehindRadius = with(density) { 30.dp.roundToPx() } }
+            }
+        }
+        onDispose { }
+    }
+}
+
+/** Neon Tokyo OS: a quiet glass capsule that turns into a white plate with dark words in focus. */
+@Composable
+private fun OsPlateButton(text: String, look: HomeLook, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Surface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(shape = shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.White.copy(alpha = 0.12f),
+            contentColor = Color.White,
+            focusedContainerColor = Color.White,
+            focusedContentColor = Color(0xFF111111)
+        ),
+        border = ClickableSurfaceDefaults.border(),
+        glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(elevationColor = Color.Black.copy(alpha = 0.4f), elevation = 14.dp))
+    ) {
+        BasicText(
+            text,
+            style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = androidx.tv.material3.LocalContentColor.current),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 9.dp)
+        )
+    }
+}
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
