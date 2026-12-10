@@ -427,10 +427,11 @@ private fun CardHeader(app: SwitcherEntry, front: () -> Float, stacked: () -> Bo
                     shape = RoundedCornerShape(10.dp)
                     clip = true
                 }
-                .background(Color.White.copy(alpha = 0.12f))
         ) {
-            // The icon fades in as it arrives instead of popping onto the empty square
-            val shownIcon by animateFloatAsState(if (icon != null) 1f else 0f, tween(180), label = "switcherIcon")
+            // The icon fades in as it arrives, on the card face's own 200 ms, instead of popping
+            // onto the empty square (Neon Tokyo OS: no empty square first at all)
+            val shownIcon by animateFloatAsState(if (icon != null) 1f else 0f, tween(200), label = "switcherIcon")
+            Box(Modifier.fillMaxSize().graphicsLayer { if (com.lumera.app.os.NeonOs.active) alpha = shownIcon }.background(Color.White.copy(alpha = 0.12f)))
             icon?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = shownIcon }) }
         }
         Spacer(Modifier.width(14.dp))

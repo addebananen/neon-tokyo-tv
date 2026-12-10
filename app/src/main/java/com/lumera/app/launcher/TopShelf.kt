@@ -151,12 +151,14 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
             Modifier.fillMaxSize().graphicsLayer { alpha = ready }.drawBehind {
                 // Darker over the home picture, where no backdrop of the title's own shades it
                 val c = Offset(size.width * 0.8f, size.height * 0.26f)
-                val r = size.width * (if (wide) 0.36f else 0.44f)
-                drawCircle(Brush.radialGradient(listOf(Color.Black.copy(alpha = if (wide) 0.5f else 0.6f), Color.Transparent), center = c, radius = r), radius = r, center = c)
+                // Follows the backdrop's own fade between a wide picture and a poster, never a jump
+                val r = size.width * (0.44f - 0.08f * shade)
+                drawCircle(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.6f - 0.1f * shade), Color.Transparent), center = c, radius = r), radius = r, center = c)
             }
         )
         // Title, where you are, and how far: over the sky on the right, just above the tabs
-        Crossfade(entry, animationSpec = tween(300, delayMillis = 150), label = "shelfText", modifier = Modifier.fillMaxSize().graphicsLayer { alpha = ready }) { shown ->
+        // Neon Tokyo OS: the words on the picture's own curve and time, so both change as one
+        Crossfade(entry, animationSpec = if (com.lumera.app.os.NeonOs.active) tween(700, easing = FastOutSlowInEasing) else tween(300, delayMillis = 150), label = "shelfText", modifier = Modifier.fillMaxSize().graphicsLayer { alpha = ready }) { shown ->
             Box(Modifier.fillMaxSize()) {
             Row(
                 Modifier

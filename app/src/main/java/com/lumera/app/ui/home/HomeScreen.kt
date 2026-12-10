@@ -434,7 +434,9 @@ fun CinematicLayout(
                     targetState = if (com.lumera.app.ui.motion.NeonMotion.enabled) (if (focusedHub != null) null else backdropShown) else renderedPreviewItem,
                     transitionSpec = {
                         if (com.lumera.app.ui.motion.NeonMotion.enabled) {
-                            fadeIn(tween(450, delayMillis = 120, easing = com.lumera.app.ui.motion.NeonMotion.Enter)).togetherWith(fadeOut(tween(250)))
+                            // On the backdrop's own curve and time (LayeredFade, 700 ms), so the words
+                            // and the picture arrive as one, the old words gone before the new ones read
+                            fadeIn(tween(700)).togetherWith(fadeOut(tween(240)))
                         } else fadeIn(tween(400)).togetherWith(fadeOut(tween(200)))
                     },
                     label = "Info",
