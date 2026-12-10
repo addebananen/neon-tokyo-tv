@@ -68,6 +68,14 @@ shot home-today
 sleep 8
 shot home-today-settled
 adb logcat -d -s NeonGlassPanes:D | tail -n 2 > "$OUT/panes-home-today.txt"
+# The hockey card's panel, with its ways to watch (Right reaches it from weather, stays put on it)
+key DPAD_RIGHT
+sleep 1
+key DPAD_CENTER
+sleep 2.5
+shot home-hockey-panel
+key BACK
+sleep 1.5
 key DPAD_UP DPAD_UP DPAD_UP
 sleep 1.5
 shot home-top

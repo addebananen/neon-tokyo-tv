@@ -29,6 +29,8 @@ object HomeCatalog {
     val YtMusic = KnownApp("YT Music", Glyph.YtMusic, Color(0xFFFF6FB5), listOf("com.google.android.youtube.tvmusic"))
     val Spotify = KnownApp("Spotify", Glyph.Spotify, Color(0xFF4DFFA6), listOf("com.spotify.tv.android"))
     val Stremio = KnownApp("Stremio", Glyph.Stremio, Color(0xFFB58CFF), listOf("com.stremio.one"))
+    /** SHL's home in Sweden (TV4 holds the rights): one of the ways the hockey card offers a game. */
+    val Tv4Play = KnownApp("TV4 Play", Glyph.Mic, Color(0xFFFF4D88), listOf("se.tv4.tv4playtab", "se.tv4.tv4play"))
     val NeonTokyo = KnownApp("Neon Tokyo", Glyph.NeonTokyo, Color(0xFFFF3D9A), listOf("com.neontokyo.tv", "com.neontokyo.tv.test", "com.neontokyo.os"))
 
     /**
@@ -70,7 +72,7 @@ object HomeCatalog {
         KnownApp("SmartTube", Glyph.Tube, Color(0xFFFF5A5A), listOf("com.teamsmart.videomanager.tv", "com.liskovsoft.smarttubetv.beta", "org.smartteam.smarttube.tv")),
         KnownApp("Viaplay", Glyph.Ticket, Color(0xFFFF7AC8), listOf("com.viaplay.android")),
         KnownApp("SVT Play", Glyph.Tower, Color(0xFF4DFFB8), listOf("se.svt.android.svtplay", "se.svt.svtplay.tv")),
-        KnownApp("TV4 Play", Glyph.Mic, Color(0xFFFF4D88), listOf("se.tv4.tv4playtab", "se.tv4.tv4play")),
+        Tv4Play,
         KnownApp("Allente", Glyph.Satellite, Color(0xFF6A8BFF), listOf("allente.b2c.tvclient")),
         KnownApp("Apple TV", Glyph.Projector, Color(0xFFE8E8F0), listOf("com.apple.atve.androidtv.appletv")),
         KnownApp("SkyShowtime", Glyph.Star, Color(0xFF9DB4FF), listOf("com.skyshowtime.skyshowtime.google")),

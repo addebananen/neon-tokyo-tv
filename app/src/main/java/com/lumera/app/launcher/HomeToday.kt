@@ -411,7 +411,8 @@ internal fun TodayRow(
     val hockeyNow = remember(hockey, minute) { hockey?.let { HomeHockey.pick(it.games, it.team, System.currentTimeMillis()) } }
     val showWeather = TodayCard.Weather in cards && forecast != null
     val showHockey = TodayCard.Hockey in cards && hockeyNow != null
-    val showMusic = TodayCard.Music in cards && (track != null || spotify || !musicAllowed)
+    // Neon Tokyo OS: no music card, as the music shelf above already shows what plays
+    val showMusic = !os && TodayCard.Music in cards && (track != null || spotify || !musicAllowed)
     val showLights = TodayCard.Lights in cards && (lights.lights.isNotEmpty() || lights.bridge != null)
     // Neon Tokyo OS: for the first few seconds a card still on its way keeps its place as a faint
     // pane, so the row never reflows from one card to two to three as the answers come in
@@ -426,16 +427,8 @@ internal fun TodayRow(
     val holdHockey = waiting && !showLights && !showHockey && TodayCard.Hockey in cards
     if (!showWeather && !showHockey && !showMusic && !showLights && !holdWeather && !holdHockey) return
 
-    // Neon Tokyo OS: weather, hockey and music share the row out to the same right edge as the top
-    // bar, as tvOS lines every row up on one margin (with lights the row scrolls as before)
-    val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
-    val fill = if (os && !showLights) {
-        val w = showWeather || holdWeather
-        val h = showHockey || holdHockey
-        val shown = (if (w) 222 else 0) + (if (h) 266 else 0) + (if (showMusic) 231 else 0)
-        val gaps = 15 * (listOf(w, h, showMusic).count { it } - 1)
-        if (shown > 0) ((screenW - 2 * Side.value - gaps) / shown).coerceIn(1f, 1.8f) else 1f
-    } else 1f
+    // Neon Tokyo OS: small cards of their own size, as tvOS keeps its glanceable bits quiet
+    val fill = 1f
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         RowTitle("Today")
         // A scrolling row clips at its own edges: it reaches out past the row's start, with the
@@ -463,11 +456,11 @@ internal fun TodayRow(
                     onFocusRect = { onSpot(Spot(it, color)) }
                 ) { focused -> WeatherCard(forecast, color, focused, minute) }
             }
-            if (holdHockey) key("hockey") { TodayHold(266.dp * fill, shape) }
+            if (holdHockey) key("hockey") { TodayHold((if (os) 236.dp else 266.dp * fill), shape) }
             if (showHockey && hockeyNow != null) key("hockey") {
                 val color = if (hockeyNow.team == HomeHockey.DEFAULT_TEAM) LuleaRed else look.accent
                 NeonTile(
-                    width = if (os) 266.dp * fill else 284.dp, height = TodayHeight, shape = shape, color = color,
+                    width = if (os) 236.dp else 284.dp, height = TodayHeight, shape = shape, color = color,
                     onClick = { open("hockey", TodayPanel.Hockey) },
                     focusRequester = requester("hockey"),
                     onFocus = { onFocusColor(null, hockeyNow.game.side(hockeyNow.team).long, color) },
@@ -786,7 +779,8 @@ private fun BoxScope.HockeyCard(now: HockeyNow, color: Color, focused: Boolean, 
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TeamBadge(game.home, Modifier.size(28.dp))
+            val small = com.lumera.app.os.NeonOs.active
+            TeamBadge(game.home, Modifier.size(if (small) 22.dp else 28.dp))
             Spacer(Modifier.width(6.dp))
             Words(game.home.short, 13.sp, Modifier.weight(1f), bold = game.home.code == now.team)
             val score = if (game.homeScore != null && game.awayScore != null) "${game.homeScore} – ${game.awayScore}" else "vs"
@@ -795,10 +789,10 @@ private fun BoxScope.HockeyCard(now: HockeyNow, color: Color, focused: Boolean, 
                 transitionSpec = { (slideInVertically { -it / 2 } + fadeIn()) togetherWith (slideOutVertically { it / 2 } + fadeOut()) },
                 label = "Score"
             ) { text ->
-                Words(text, if (text == "vs") 12.sp else 20.sp, Modifier.padding(horizontal = 6.dp), alpha = if (text == "vs") 0.6f else 1f, glow = color, bold = text != "vs")
+                Words(text, if (text == "vs") 12.sp else if (small) 17.sp else 20.sp, Modifier.padding(horizontal = 6.dp), alpha = if (text == "vs") 0.6f else 1f, glow = color, bold = text != "vs")
             }
             Words(game.away.short, 13.sp, Modifier.weight(1f).padding(start = 6.dp), bold = game.away.code == now.team)
-            TeamBadge(game.away, Modifier.size(28.dp))
+            TeamBadge(game.away, Modifier.size(if (small) 22.dp else 28.dp))
         }
         val foot = when (now.mode) {
             HockeyNow.Mode.Next -> game.venue ?: "SHL"
@@ -879,6 +873,31 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
                 PanelNote("SHL 2026/27  ·  ${played.size} played  ·  $wins won", look)
             }
         }
+        val os = com.lumera.app.os.NeonOs.active
+        // Neon Tokyo OS: the ways to watch the next game come first, right under the team
+        if (os && current != null) {
+            val tv4 = remember { HomeApps.isInstalled(context, HomeCatalog.Tv4Play) }
+            val game = current.game
+            val live = current.mode == HockeyNow.Mode.Live
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PanelNote(
+                    (if (live) "ON NOW  ·  " else "NEXT  ·  ") + game.home.short + " – " + game.away.short + "  ·  " +
+                        listOfNotNull(if (live) null else HomeHockey.whenText(game.start, now), game.venue).joinToString("  ·  "),
+                    look
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PanelButton(if (live) "● Watch on Live TV" else "Live TV", look, primary = true, modifier = Modifier.focusRequester(first)) {
+                        watchGame(context, game)
+                        onDismiss()
+                    }
+                    if (tv4) PanelButton("TV4 Play", look) {
+                        HomeApps.open(context, HomeCatalog.Tv4Play)
+                        onDismiss()
+                    }
+                    if (!liveTv) PanelNote("Live TV opens its setup until your TV service is added", look)
+                }
+            }
+        }
         val coming = games.filter { it.live(now) || (it.coming && it.start > now) }.take(5)
         val played = games.filter { it.played }.takeLast(5).asReversed()
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -925,7 +944,9 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (liveTv && current != null) {
+            if (os && current != null) {
+                PanelButton("Done", look, onClick = onDismiss)
+            } else if (liveTv && current != null) {
                 PanelButton(if (current.mode == HockeyNow.Mode.Live) "● Watch now" else "Find it on Live TV", look, primary = true, modifier = Modifier.focusRequester(first)) {
                     watchGame(context, current.game)
                     onDismiss()
