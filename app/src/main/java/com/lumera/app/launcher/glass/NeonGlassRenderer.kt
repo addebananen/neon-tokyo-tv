@@ -298,21 +298,39 @@ internal class NeonGlassRenderer private constructor() {
         GLES20.glUniform1i(GLES20.glGetUniformLocation(progPane, "uSharp"), 1)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glUniform2f(GLES20.glGetUniformLocation(progPane, "uOut"), outW.toFloat(), outH.toFloat())
+        // The very soft 1/16 film: where the light around each pane comes from
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fboTex[2])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(progPane, "uWide"), 3)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         val uRect = GLES20.glGetUniformLocation(progPane, "uRect")
         val uShape = GLES20.glGetUniformLocation(progPane, "uShape")
-        var i = 0
-        while (i + PANE_FLOATS <= p.size) {
-            val x = p[i]; val y = p[i + 1]; val w = p[i + 2]; val h = p[i + 3]
-            val cl = p[i + 6].coerceAtLeast(0f); val ct = p[i + 7].coerceAtLeast(0f)
-            val cr = p[i + 8].coerceAtMost(outW.toFloat()); val cb = p[i + 9].coerceAtMost(outH.toFloat())
-            if (w > 1f && h > 1f && cr > cl && cb > ct) {
-                // Scissor in GL's bottom-up pixels
-                GLES20.glScissor(cl.toInt(), (outH - cb).toInt(), (cr - cl).toInt() + 1, (cb - ct).toInt() + 1)
-                GLES20.glUniform4f(uRect, x, y, w, h)
-                GLES20.glUniform2f(uShape, p[i + 4], p[i + 5])
-                rect(x - 2f, y - 2f, x + w + 2f, y + h + 2f)
+        val uPass = GLES20.glGetUniformLocation(progPane, "uPass")
+        // Every shadow first, then every pane, so no shadow falls across a neighbour's glass
+        for (pass in 0..1) {
+            GLES20.glUniform1f(uPass, pass.toFloat())
+            var i = 0
+            while (i + PANE_FLOATS <= p.size) {
+                val x = p[i]; val y = p[i + 1]; val w = p[i + 2]; val h = p[i + 3]
+                var cl = p[i + 6].coerceAtLeast(0f); var ct = p[i + 7].coerceAtLeast(0f)
+                var cr = p[i + 8].coerceAtMost(outW.toFloat()); var cb = p[i + 9].coerceAtMost(outH.toFloat())
+                // The shadow reaches past the pane, on each side the pane itself is not cut off
+                val m = if (pass == 0) (minOf(w, h) * 0.16f).coerceIn(6f, 46f) * (if (p[i + 5] > 1.5f) 1.5f else 1f) * 3.2f else 2f
+                if (pass == 0) {
+                    if (x >= cl) cl = maxOf(0f, x - m)
+                    if (y >= ct) ct = maxOf(0f, y - m)
+                    if (x + w <= cr) cr = minOf(outW.toFloat(), x + w + m)
+                    if (y + h <= cb) cb = minOf(outH.toFloat(), y + h + m)
+                }
+                if (w > 1f && h > 1f && cr > cl && cb > ct) {
+                    // Scissor in GL's bottom-up pixels
+                    GLES20.glScissor(cl.toInt(), (outH - cb).toInt(), (cr - cl).toInt() + 1, (cb - ct).toInt() + 1)
+                    GLES20.glUniform4f(uRect, x, y, w, h)
+                    GLES20.glUniform2f(uShape, p[i + 4], p[i + 5])
+                    rect(x - m, y - m, x + w + m, y + h + m)
+                }
+                i += PANE_FLOATS
             }
-            i += PANE_FLOATS
         }
         GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
         GLES20.glDisable(GLES20.GL_BLEND)
@@ -491,6 +509,8 @@ uniform sampler2D uClear;
 uniform vec2 uOut;
 uniform vec4 uRect;
 uniform vec2 uShape;
+uniform sampler2D uWide;
+uniform float uPass;
 float box(vec2 p, vec2 hs, float r) {
     vec2 q = abs(p) - hs + r;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
@@ -504,6 +524,39 @@ vec3 clear(vec2 px) {
 vec3 sharp(vec2 px) {
     return texture2D(uSharp, vec2(px.x / uOut.x, 1.0 - px.y / uOut.y)).rgb;
 }
+vec3 wide(vec2 px) {
+    return texture2D(uWide, vec2(px.x / uOut.x, 1.0 - px.y / uOut.y)).rgb;
+}
+// Where the light comes from: the film around the pane, very soft, looked at in eight
+// directions. xy = towards the light (screen pixels, y down), z = how bright, rgb out = its colour
+vec3 lightCol;
+vec3 light(vec2 c, vec2 hs) {
+    float reach = max(hs.x, hs.y) * 0.9 + 60.0;
+    vec2 sum = vec2(0.0);
+    vec3 tint = vec3(0.0);
+    float total = 0.0;
+    float top = 0.0;
+    for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.7853982;
+        vec2 dir = vec2(cos(a), sin(a));
+        vec2 at = clamp(c + dir * (hs + reach), vec2(1.0), uOut - 1.0);
+        vec3 f = wide(at);
+        float l = dot(f, vec3(0.299, 0.587, 0.114));
+        float w = l * l;
+        sum += dir * w;
+        tint += f * w;
+        total += w;
+        top = max(top, l);
+    }
+    lightCol = total > 1e-4 ? tint / total : vec3(1.0);
+    // Toward white, so the light tints the glass rather than paints it
+    lightCol = mix(vec3(1.0), lightCol / max(max(lightCol.r, max(lightCol.g, lightCol.b)), 1e-3), 0.45);
+    // How sure the film is about a side: an even film keeps the light from the top left
+    float sure = clamp(length(sum) / max(total, 1e-4) * 2.2, 0.0, 1.0);
+    vec2 dflt = normalize(vec2(-0.6, -0.8));
+    vec2 L = sure > 0.0 ? normalize(mix(dflt, normalize(sum + 1e-5), 0.75 * sure)) : dflt;
+    return vec3(L, top);
+}
 void main() {
     vec2 px = vec2(gl_FragCoord.x, uOut.y - gl_FragCoord.y);
     vec2 hs = uRect.zw * 0.5;
@@ -511,12 +564,24 @@ void main() {
     vec2 p = px - c;
     float r = min(uShape.x, min(hs.x, hs.y));
     float d = box(p, hs, r);
+    float kind = uShape.y;
+    if (uPass < 0.5) {
+        // The shadow: soft, a little away from the light, darker the brighter that light is
+        if (d < -1.0) discard;
+        vec3 lt = light(c, hs);
+        float m = clamp(min(hs.x, hs.y) * 0.32, 6.0, 46.0) * (kind > 1.5 ? 1.5 : 1.0);
+        float sd = box(p + lt.xy * m * 0.35, hs, r);
+        float k = (kind > 1.5 ? 0.26 : 0.16) * (0.55 + 0.6 * lt.z);
+        float a = k * exp(-max(sd, 0.0) / (m * 0.42)) * clamp(d + 1.0, 0.0, 1.0);
+        if (a < 0.003) discard;
+        gl_FragColor = vec4(0.0, 0.0, 0.0, a);
+        return;
+    }
     float alpha = clamp(0.5 - d, 0.0, 1.0);
     if (alpha <= 0.0) discard;
     vec2 eps = vec2(1.0, 0.0);
     vec2 n = normalize(vec2(box(p + eps.xy, hs, r) - box(p - eps.xy, hs, r),
                             box(p + eps.yx, hs, r) - box(p - eps.yx, hs, r)) + 1e-5);
-    float kind = uShape.y;
     float thick = clamp(min(hs.x, hs.y) * 0.45, 6.0, 64.0);
     // 1 at the rim, 0 a lens-thickness inside
     float rim = clamp(1.0 + d / thick, 0.0, 1.0);
@@ -547,11 +612,23 @@ void main() {
     // The glass's own thickness catching light just inside the rim, and the light from the top
     // left caught along that edge (strongest at the corner), with a fainter bounce opposite
     col += vec3(0.05) * pow(rim, 3.0);
+    // The light comes from where the film is bright, in its colour, and moves with it
+    vec3 lt = light(c, hs);
+    vec2 L = lt.xy;
+    float bright = smoothstep(0.08, 0.85, lt.z);
+    float facing = dot(p / max(hs.x, hs.y), L);
     if (kind < 1.5) {
-        vec2 L = normalize(vec2(-0.6, -0.8));
         float edge = pow(rim, 4.0);
-        float spec = 0.55 * pow(max(dot(n, L), 0.0), 6.0) * edge + 0.25 * pow(max(dot(n, -L), 0.0), 6.0) * edge;
-        col += vec3(spec);
+        float spec = (0.32 + 0.38 * bright) * pow(max(dot(n, L), 0.0), 6.0) * edge
+            + (0.14 + 0.14 * bright) * pow(max(dot(n, -L), 0.0), 6.0) * edge;
+        col += lightCol * spec;
+        // The face a shade lighter on the side toward the light
+        col += lightCol * (0.028 * bright * (0.5 + 0.5 * facing));
+    } else {
+        // Dark panels: no gloss, a low glow along the rim that faces the light, as smoked glass
+        float glow = pow(rim, 2.0) * pow(max(dot(n, L), 0.0), 2.0);
+        col += lightCol * (0.05 + 0.10 * bright) * glow;
+        col += lightCol * (0.018 * bright * (0.5 + 0.5 * facing));
     }
     gl_FragColor = vec4(clamp(col, 0.0, 1.0), alpha);
 }"""
