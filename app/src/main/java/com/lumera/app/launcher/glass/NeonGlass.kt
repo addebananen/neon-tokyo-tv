@@ -145,8 +145,16 @@ object NeonGlass {
             val dx = (viewAt[0] - inWindow[0] - at[0]).toFloat()
             val dy = (viewAt[1] - inWindow[1] - at[1]).toFloat()
             // Unclipped corners (with any scale a parent layer gives the pane), and the clipped box
-            val tl = c.localToWindow(Offset.Zero)
-            val br = c.localToWindow(Offset(c.size.width.toFloat(), c.size.height.toFloat()))
+            // A tilted pane (the focus leans it in 3D) is a trapezoid on the screen: the plate takes
+            // the largest upright box inside its four corners, so it never shows past the rim
+            val cw = c.size.width.toFloat()
+            val ch = c.size.height.toFloat()
+            val p0 = c.localToWindow(Offset.Zero)
+            val p1 = c.localToWindow(Offset(cw, 0f))
+            val p2 = c.localToWindow(Offset(0f, ch))
+            val p3 = c.localToWindow(Offset(cw, ch))
+            val tl = Offset(maxOf(p0.x, p2.x), maxOf(p0.y, p1.y))
+            val br = Offset(minOf(p1.x, p3.x), minOf(p2.y, p3.y))
             val w = br.x - tl.x
             val h = br.y - tl.y
             if (w <= 1f || h <= 1f) continue

@@ -174,6 +174,9 @@ internal fun Modifier.glassPane(
     // Neon Tokyo OS: one rim for every pane, light from the top left fading to a breath at the
     // bottom right, instead of an even outline all round (tvOS 26)
     val os = com.lumera.app.os.NeonOs.active
+    // Over real glass in the OS, NeonGlass lights the rim from wherever the film is bright: the
+    // painted rim stays an even hairline and the focus no longer whitens the glass to milk
+    val osReal = os && real
     val osRim = Brush.linearGradient(
         0f to Color.White.copy(alpha = 0.5f), 0.35f to Color.White.copy(alpha = 0.16f), 1f to Color.White.copy(alpha = 0.05f),
         start = Offset.Zero, end = Offset(size.width, size.height)
@@ -199,7 +202,7 @@ internal fun Modifier.glassPane(
             HomeGlass.Liquid -> {
                 if (smoke.alpha > 0f) drawPath(path, smoke)
                 drawPath(path, body, alpha = 1f - l)
-                if (l > 0f) drawPath(path, bodyLit, alpha = l)
+                if (l > 0f) drawPath(path, bodyLit, alpha = l * (if (osReal) 0.5f else 1f))
                 clipPath(path) {
                     // The glass's thickness glowing at its edges, the same in focus as at rest
                     // (real glass draws its own, lit from one side, under this)
@@ -210,8 +213,10 @@ internal fun Modifier.glassPane(
                     }
                     drawRect(foot)
                     val g = glow?.invoke()?.coerceIn(0f, 1f) ?: l
-                    if (g > 0f) drawRect(shine, alpha = g)
-                    if (os) {
+                    if (g > 0f) drawRect(shine, alpha = g * (if (osReal) 0.45f else 1f))
+                    if (osReal) {
+                        drawPath(path, Color.White, style = hair, alpha = 0.16f + 0.12f * l)
+                    } else if (os) {
                         drawPath(path, osRim, style = hair, alpha = 0.8f + 0.2f * l)
                         if (l > 0f) drawPath(path, rimBrush, style = rim, alpha = 0.3f * l)
                     } else {
@@ -219,7 +224,7 @@ internal fun Modifier.glassPane(
                         drawPath(path, rimBrush, style = rim, alpha = if (real) 0.22f + 0.12f * l else 0.55f)
                     }
                 }
-                drawPath(path, gloss)
+                if (!osReal) drawPath(path, gloss)
             }
         }
     }

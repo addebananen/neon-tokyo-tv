@@ -78,6 +78,11 @@ internal class NeonGlassRenderer private constructor() {
     private val easeTex = IntArray(2)
     private var easeIdx = 0
     private var easeAt = 0L
+    // Each pane's light, worked out once per frame (two texels a pane: side + brightness, colour)
+    // rather than in every pixel of the pane
+    private var progLight = 0
+    private val lightFbo = IntArray(1)
+    private val lightTex = IntArray(1)
     private lateinit var quad: FloatBuffer
 
     private val frameCallback = object : Choreographer.FrameCallback {
@@ -124,6 +129,7 @@ internal class NeonGlassRenderer private constructor() {
         progUp = program(VS, FS_UP) ?: return false
         progPane = program(VS, FS_PANE) ?: return false
         progEase = program(VS, FS_EASE) ?: return false
+        progLight = program(VS, FS_LIGHT) ?: return false
         quad = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         Choreographer.getInstance().postFrameCallback(frameCallback)
         return true
@@ -241,6 +247,14 @@ internal class NeonGlassRenderer private constructor() {
         GLES20.glGenTextures(2, easeTex, 0)
         for (i in 0..1) target(easeFbo[i], easeTex[i], fboW[2], fboH[2])
         easeAt = 0L
+        GLES20.glDeleteFramebuffers(1, lightFbo, 0)
+        GLES20.glDeleteTextures(1, lightTex, 0)
+        GLES20.glGenFramebuffers(1, lightFbo, 0)
+        GLES20.glGenTextures(1, lightTex, 0)
+        target(lightFbo[0], lightTex[0], MAX_LIT * 2, 1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lightTex[0])
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
     }
 
     private fun target(fb: Int, tex: Int, w: Int, h: Int) {
@@ -292,6 +306,7 @@ internal class NeonGlassRenderer private constructor() {
         pass(progUp, fboTex[2], fboW[2], fboH[2], blurFbo[0], fboW[1], fboH[1])
         pass(progUp, blurTex[0], fboW[1], fboH[1], blurFbo[1], fboW[0], fboH[0])
         ease()
+        if (p.isNotEmpty()) lights(p)
         // 2. The film sharp on the screen
         film(0, outW, outH, r)
         // 3. Each pane of glass
@@ -317,15 +332,20 @@ internal class NeonGlassRenderer private constructor() {
         GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, easeTex[easeIdx])
         GLES20.glUniform1i(GLES20.glGetUniformLocation(progPane, "uWide"), 3)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE4)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lightTex[0])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(progPane, "uLight"), 4)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         val uRect = GLES20.glGetUniformLocation(progPane, "uRect")
         val uShape = GLES20.glGetUniformLocation(progPane, "uShape")
         val uPass = GLES20.glGetUniformLocation(progPane, "uPass")
         val uLift = GLES20.glGetUniformLocation(progPane, "uLift")
+        val uSlot = GLES20.glGetUniformLocation(progPane, "uSlot")
         // Every shadow first, then every pane, so no shadow falls across a neighbour's glass
         for (pass in 0..1) {
             GLES20.glUniform1f(uPass, pass.toFloat())
             var i = 0
+            var slot = 0
             while (i + PANE_FLOATS <= p.size) {
                 val x = p[i]; val y = p[i + 1]; val w = p[i + 2]; val h = p[i + 3]
                 var cl = p[i + 6].coerceAtLeast(0f); var ct = p[i + 7].coerceAtLeast(0f)
@@ -333,11 +353,12 @@ internal class NeonGlassRenderer private constructor() {
                 // The shadow reaches past the pane, on each side the pane itself is not cut off
                 val lift = p[i + 10]
                 val m = if (pass == 0) (minOf(w, h) * 0.16f).coerceIn(6f, 46f) * (if (p[i + 5] > 1.5f) 1.5f else 1f) * 3.2f * (1f + lift) else 2f
+                // (a focused pane grows past its row's clip, and its shadow must not end in a hard line)
                 if (pass == 0) {
-                    if (x >= cl) cl = maxOf(0f, x - m)
-                    if (y >= ct) ct = maxOf(0f, y - m)
-                    if (x + w <= cr) cr = minOf(outW.toFloat(), x + w + m)
-                    if (y + h <= cb) cb = minOf(outH.toFloat(), y + h + m)
+                    cl = maxOf(0f, minOf(cl, x) - m)
+                    ct = maxOf(0f, minOf(ct, y) - m)
+                    cr = minOf(outW.toFloat(), maxOf(cr, x + w) + m)
+                    cb = minOf(outH.toFloat(), maxOf(cb, y + h) + m)
                 }
                 if (w > 1f && h > 1f && cr > cl && cb > ct) {
                     // Scissor in GL's bottom-up pixels
@@ -345,9 +366,11 @@ internal class NeonGlassRenderer private constructor() {
                     GLES20.glUniform4f(uRect, x, y, w, h)
                     GLES20.glUniform2f(uShape, p[i + 4], p[i + 5])
                     GLES20.glUniform1f(uLift, lift)
+                    GLES20.glUniform1f(uSlot, if (slot < MAX_LIT) slot.toFloat() else -1f)
                     rect(x - m, y - m, x + w + m, y + h + m)
                 }
                 i += PANE_FLOATS
+                slot++
             }
         }
         GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
@@ -376,6 +399,30 @@ internal class NeonGlassRenderer private constructor() {
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         ndc(0f, 0f, 1f, 1f)
         easeIdx = next
+    }
+
+    /** The light round each of the first [MAX_LIT] panes, from the eased film, into [lightTex]. */
+    private fun lights(p: FloatArray) {
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, lightFbo[0])
+        GLES20.glUseProgram(progLight)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, easeTex[easeIdx])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(progLight, "uWide"), 0)
+        GLES20.glUniform2f(GLES20.glGetUniformLocation(progLight, "uOut"), outW.toFloat(), outH.toFloat())
+        val uRect = GLES20.glGetUniformLocation(progLight, "uRect")
+        val uWhich = GLES20.glGetUniformLocation(progLight, "uWhich")
+        var i = 0
+        var slot = 0
+        while (i + PANE_FLOATS <= p.size && slot < MAX_LIT) {
+            GLES20.glUniform4f(uRect, p[i], p[i + 1], p[i + 2], p[i + 3])
+            for (which in 0..1) {
+                GLES20.glViewport(slot * 2 + which, 0, 1, 1)
+                GLES20.glUniform1f(uWhich, which.toFloat())
+                quadDraw(-1f, 1f, 1f, -1f)
+            }
+            i += PANE_FLOATS
+            slot++
+        }
     }
 
     private fun film(target: Int, w: Int, h: Int, r: FloatArray) {
@@ -459,6 +506,8 @@ internal class NeonGlassRenderer private constructor() {
     companion object {
         private const val TAG = "NeonGlass"
         const val PANE_FLOATS = 11
+        /** Panes whose light comes from the film; any further ones keep the light from the top left. */
+        private const val MAX_LIT = 32
 
         /** A renderer with its GL thread running, or null where the chip can't do it (the old path stays). */
         fun create(): NeonGlassRenderer? {
@@ -508,8 +557,53 @@ void main() {
     gl_FragColor = vec4(texture2D(uTex, uv).rgb, 1.0);
 }"""
 
-        // Dual Kawase down-sample: the centre and four diagonal neighbours
         private const val EASE_SECONDS = 0.45f
+
+        // One texel of a pane's light: uWhich 0 = side (xy, 0.5 + 0.5 * dir) and brightness, 1 = colour
+        private const val FS_LIGHT = """
+precision highp float;
+uniform sampler2D uWide;
+uniform vec2 uOut;
+uniform vec4 uRect;
+uniform float uWhich;
+vec3 wide(vec2 px) {
+    return texture2D(uWide, vec2(px.x / uOut.x, 1.0 - px.y / uOut.y)).rgb;
+}
+// Where the light comes from: the film around the pane, very soft, looked at in eight
+// directions. xy = towards the light (screen pixels, y down), z = how bright, rgb out = its colour
+vec3 lightCol;
+vec3 light(vec2 c, vec2 hs) {
+    float reach = max(hs.x, hs.y) * 0.9 + 60.0;
+    vec2 sum = vec2(0.0);
+    vec3 tint = vec3(0.0);
+    float total = 0.0;
+    float top = 0.0;
+    for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.7853982;
+        vec2 dir = vec2(cos(a), sin(a));
+        vec2 at = clamp(c + dir * (hs + reach), vec2(1.0), uOut - 1.0);
+        vec3 f = wide(at);
+        float l = dot(f, vec3(0.299, 0.587, 0.114));
+        float w = l * l;
+        sum += dir * w;
+        tint += f * w;
+        total += w;
+        top = max(top, l);
+    }
+    lightCol = total > 1e-4 ? tint / total : vec3(1.0);
+    // Toward white, so the light tints the glass rather than paints it
+    lightCol = mix(vec3(1.0), lightCol / max(max(lightCol.r, max(lightCol.g, lightCol.b)), 1e-3), 0.32);
+    // How sure the film is about a side: an even film keeps the light from the top left
+    float sure = clamp(length(sum) / max(total, 1e-4) * 2.2, 0.0, 1.0);
+    vec2 dflt = normalize(vec2(-0.6, -0.8));
+    vec2 L = sure > 0.0 ? normalize(mix(dflt, normalize(sum + 1e-5), 0.75 * sure)) : dflt;
+    return vec3(L, top);
+}
+void main() {
+    vec2 hs = uRect.zw * 0.5;
+    vec3 lt = light(uRect.xy + hs, hs);
+    gl_FragColor = uWhich < 0.5 ? vec4(lt.xy * 0.5 + 0.5, lt.z, 1.0) : vec4(lightCol, 1.0);
+}"""
 
         private const val FS_EASE = """
 precision mediump float;
@@ -521,6 +615,7 @@ void main() {
     gl_FragColor = mix(texture2D(uPrev, vUv), texture2D(uNow, vUv), uRate);
 }"""
 
+        // Dual Kawase down-sample: the centre and four diagonal neighbours
         private const val FS_DOWN = """
 precision mediump float;
 uniform sampler2D uTex;
@@ -566,6 +661,8 @@ uniform vec2 uShape;
 uniform sampler2D uWide;
 uniform float uPass;
 uniform float uLift;
+uniform sampler2D uLight;
+uniform float uSlot;
 float box(vec2 p, vec2 hs, float r) {
     vec2 q = abs(p) - hs + r;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
@@ -582,35 +679,17 @@ vec3 sharp(vec2 px) {
 vec3 wide(vec2 px) {
     return texture2D(uWide, vec2(px.x / uOut.x, 1.0 - px.y / uOut.y)).rgb;
 }
-// Where the light comes from: the film around the pane, very soft, looked at in eight
-// directions. xy = towards the light (screen pixels, y down), z = how bright, rgb out = its colour
+// The light round this pane, worked out once per frame by FS_LIGHT
 vec3 lightCol;
-vec3 light(vec2 c, vec2 hs) {
-    float reach = max(hs.x, hs.y) * 0.9 + 60.0;
-    vec2 sum = vec2(0.0);
-    vec3 tint = vec3(0.0);
-    float total = 0.0;
-    float top = 0.0;
-    for (int i = 0; i < 8; i++) {
-        float a = float(i) * 0.7853982;
-        vec2 dir = vec2(cos(a), sin(a));
-        vec2 at = clamp(c + dir * (hs + reach), vec2(1.0), uOut - 1.0);
-        vec3 f = wide(at);
-        float l = dot(f, vec3(0.299, 0.587, 0.114));
-        float w = l * l;
-        sum += dir * w;
-        tint += f * w;
-        total += w;
-        top = max(top, l);
+vec3 light() {
+    if (uSlot < 0.0) {
+        lightCol = vec3(1.0);
+        return vec3(normalize(vec2(-0.6, -0.8)), 0.4);
     }
-    lightCol = total > 1e-4 ? tint / total : vec3(1.0);
-    // Toward white, so the light tints the glass rather than paints it
-    lightCol = mix(vec3(1.0), lightCol / max(max(lightCol.r, max(lightCol.g, lightCol.b)), 1e-3), 0.45);
-    // How sure the film is about a side: an even film keeps the light from the top left
-    float sure = clamp(length(sum) / max(total, 1e-4) * 2.2, 0.0, 1.0);
-    vec2 dflt = normalize(vec2(-0.6, -0.8));
-    vec2 L = sure > 0.0 ? normalize(mix(dflt, normalize(sum + 1e-5), 0.75 * sure)) : dflt;
-    return vec3(L, top);
+    vec4 a = texture2D(uLight, vec2((uSlot * 2.0 + 0.5) / 64.0, 0.5));
+    vec4 b = texture2D(uLight, vec2((uSlot * 2.0 + 1.5) / 64.0, 0.5));
+    lightCol = b.rgb;
+    return vec3(normalize(a.xy * 2.0 - 1.0 + 1e-5), a.z);
 }
 void main() {
     vec2 px = vec2(gl_FragCoord.x, uOut.y - gl_FragCoord.y);
@@ -623,7 +702,7 @@ void main() {
     if (uPass < 0.5) {
         // The shadow: soft, a little away from the light, darker the brighter that light is
         if (d < -1.0) discard;
-        vec3 lt = light(c, hs);
+        vec3 lt = light();
         // A pane in focus stands higher: its shadow falls further, wider and softer
         float m = clamp(min(hs.x, hs.y) * 0.32, 6.0, 46.0) * (kind > 1.5 ? 1.5 : 1.0) * (1.0 + 0.6 * uLift);
         float sd = box(p + lt.xy * m * (0.35 + 0.5 * uLift), hs, r);
@@ -669,14 +748,14 @@ void main() {
     // left caught along that edge (strongest at the corner), with a fainter bounce opposite
     col += vec3(0.05) * pow(rim, 3.0);
     // The light comes from where the film is bright, in its colour, and moves with it
-    vec3 lt = light(c, hs);
+    vec3 lt = light();
     vec2 L = lt.xy;
     float bright = smoothstep(0.08, 0.85, lt.z);
     float facing = dot(p / max(hs.x, hs.y), L);
     if (kind < 1.5) {
         float edge = pow(rim, 4.0);
         float spec = (0.32 + 0.38 * bright) * pow(max(dot(n, L), 0.0), 6.0) * edge
-            + (0.14 + 0.14 * bright) * pow(max(dot(n, -L), 0.0), 6.0) * edge;
+            + (0.06 + 0.06 * bright) * pow(max(dot(n, -L), 0.0), 6.0) * edge;
         col += lightCol * spec * (1.0 + 0.5 * uLift);
         // The face a shade lighter on the side toward the light
         col += lightCol * (0.028 * bright * (0.5 + 0.5 * facing));

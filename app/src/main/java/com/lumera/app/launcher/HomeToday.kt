@@ -789,7 +789,7 @@ private fun BoxScope.HockeyCard(now: HockeyNow, color: Color, focused: Boolean, 
                 transitionSpec = { (slideInVertically { -it / 2 } + fadeIn()) togetherWith (slideOutVertically { it / 2 } + fadeOut()) },
                 label = "Score"
             ) { text ->
-                Words(text, if (text == "vs") 12.sp else if (small) 17.sp else 20.sp, Modifier.padding(horizontal = 6.dp), alpha = if (text == "vs") 0.6f else 1f, glow = color, bold = text != "vs")
+                Words(text, if (text == "vs") 12.sp else if (small) 17.sp else 20.sp, Modifier.padding(horizontal = 6.dp), alpha = if (text == "vs") 0.6f else 1f, glow = color.takeIf { text != "vs" }, bold = text != "vs")
             }
             Words(game.away.short, 13.sp, Modifier.weight(1f).padding(start = 6.dp), bold = game.away.code == now.team)
             TeamBadge(game.away, Modifier.size(if (small) 22.dp else 28.dp))
@@ -1378,11 +1378,17 @@ private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, content: @Com
     val look = LocalHomeLook.current
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            // Neon Tokyo OS: a dialog is a window of its own, which NeonGlass doesn't draw under,
+            // so it brings its own night: the home behind steps back and the panel is dark smoked glass
+            val os = com.lumera.app.os.NeonOs.active
+            if (os) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
             Column(
                 Modifier
                     .widthIn(max = width)
                     .fillMaxWidth()
-                    .panelIn().homePanel(look, RoundedCornerShape(18.dp))
+                    .panelIn()
+                    .then(if (os) Modifier.background(Color(0xC20A0C12), RoundedCornerShape(18.dp)) else Modifier)
+                    .homePanel(look, RoundedCornerShape(18.dp))
                     .padding(horizontal = 30.dp, vertical = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) { content() }
