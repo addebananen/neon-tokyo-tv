@@ -33,7 +33,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ColorFilter
@@ -81,7 +83,10 @@ enum class IconPack(val key: String, val title: String) {
     Glass("glass", "Glass");
 
     companion object {
-        fun of(key: String?): IconPack = values().firstOrNull { it.key == key } ?: Neon
+        /** Neon Tokyo OS starts on the apps' own icons (with a liquid glass flare); the TV app on neon. */
+        val default: IconPack get() = if (com.lumera.app.os.NeonOs.active) Original else Neon
+
+        fun of(key: String?): IconPack = values().firstOrNull { it.key == key } ?: default
     }
 }
 
@@ -199,11 +204,12 @@ internal fun BoxScope.GlassFace(
     glyph: @Composable BoxScope.(ink: () -> Color) -> Unit
 ) {
     val look = LocalHomeLook.current
-    // Neon Tokyo OS: Apple's layout, each tile filled edge to edge with the app's own colour art
-    // (its TV banner); an app without one keeps its sign on the glass
-    val pack = if (com.lumera.app.os.NeonOs.active) IconPack.Banner else chosenPack
+    val pack = chosenPack
     val tint = LocalIconTint.current
-    val filter = remember(tint, brand) { if (com.lumera.app.os.NeonOs.active) null else tint.filter(brand) }
+    val filter = remember(tint, brand) { tint.filter(brand) }
+    // Neon Tokyo OS: an app's own icon on liquid glass is drawn larger and gets a liquid glass
+    // flare of its own (a light along its top edge, a bright rim, a sheen as the focus lands)
+    val osGlassIcon = com.lumera.app.os.NeonOs.active && look.glassMode == HomeGlass.Liquid
     // The sign takes the app's full colour in focus (a washed mix read as faded on the frost)
     val toBrand = 1f
     val ink = { lerp(Color.White.copy(alpha = 0.94f), brand, if (look.brandInFocus) lit() * toBrand else 0f) }
@@ -211,6 +217,50 @@ internal fun BoxScope.GlassFace(
     fun Sign(art: Art) {
         val image = art.image
         when {
+            image != null && osGlassIcon -> {
+                val big = size * 1.45f
+                val iconShape = RoundedCornerShape(big * 0.24f)
+                Box(
+                    Modifier
+                        .align(Alignment.Center)
+                        .size(big)
+                        .graphicsLayer {
+                            val l = lit()
+                            translationY = -2.5f * density * l
+                            val sc = 1f + 0.03f * l
+                            scaleX = sc
+                            scaleY = sc
+                        }
+                        .clip(iconShape)
+                        .drawWithContent {
+                            drawContent()
+                            val l = lit()
+                            // Glass over the icon: light pooled along the top, a soft dark floor
+                            drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.30f + 0.10f * l), 0.42f to Color.Transparent, 0.8f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.16f)))
+                            // A diagonal glint that rides across as the focus lands
+                            if (l > 0f) {
+                                val x = this.size.width * (-0.6f + 1.9f * l)
+                                drawRect(
+                                    Brush.linearGradient(
+                                        0f to Color.Transparent, 0.5f to Color.White.copy(alpha = 0.22f * (1f - (l - 0.5f).let { it * it } * 2f)), 1f to Color.Transparent,
+                                        start = Offset(x - this.size.width * 0.35f, 0f), end = Offset(x + this.size.width * 0.35f, this.size.height)
+                                    )
+                                )
+                            }
+                            // The glass edge: bright at the top, fading down the sides
+                            val w = 1.2f * density
+                            drawRoundRect(
+                                Brush.verticalGradient(0f to Color.White.copy(alpha = 0.75f), 0.5f to Color.White.copy(alpha = 0.18f), 1f to Color.White.copy(alpha = 0.35f)),
+                                topLeft = Offset(w / 2, w / 2),
+                                size = Size(this.size.width - w, this.size.height - w),
+                                cornerRadius = CornerRadius(big.toPx() * 0.24f - w / 2),
+                                style = Stroke(w)
+                            )
+                        }
+                ) {
+                    Image(bitmap = image, contentDescription = name, contentScale = ContentScale.Crop, colorFilter = filter, modifier = Modifier.fillMaxSize())
+                }
+            }
             image != null -> Image(
                 bitmap = image,
                 contentDescription = name,

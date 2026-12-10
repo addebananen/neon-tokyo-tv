@@ -25,7 +25,7 @@ data class HomeProfile(
     /** A video file the screensaver plays while this profile shows, or null for its style's own. */
     val dreamVideo: String? = null,
     /** How the apps on its tiles look: neon, or their own icons. */
-    val icons: IconPack = IconPack.Neon,
+    val icons: IconPack = IconPack.default,
     /** The colours those icons are shown in: their own, or a remix. */
     val tint: IconTint = IconTint.Own,
     // How its home screen is laid out, each null for what its style does
