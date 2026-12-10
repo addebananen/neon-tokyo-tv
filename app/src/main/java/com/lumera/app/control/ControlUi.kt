@@ -1,5 +1,10 @@
 package com.lumera.app.control
 
+import com.lumera.app.launcher.stillSource
+import com.lumera.app.launcher.rememberStillBackdrop
+import com.lumera.app.launcher.LocalBackdrop
+import androidx.compose.runtime.CompositionLocalProvider
+import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
@@ -135,7 +140,13 @@ private fun Modifier.ccPane(shape: Shape, lit: () -> Float): Modifier =
 @Composable
 internal fun ControlPanel(model: CcModel, shown: Boolean) {
     val enter by entrance(shown)
-    Box(Modifier.fillMaxSize()) {
+    // A still of what lay under the panel as it opened: the glass blurs and bends it, as Apple's
+    // does. Over a protected film there is none, and the panel keeps its smoked glass
+    val still = model.still
+    val backdrop = rememberStillBackdrop()
+    val glassy = still != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    CompositionLocalProvider(LocalBackdrop provides if (glassy) backdrop else null) {
+    Box(Modifier.fillMaxSize().stillSource(backdrop, still)) {
         // Dim down the whole right side the panel hangs on (a long list reaches the bottom), so
         // the clear glass keeps its look but text behind it never fights the panel's own
         Box(
@@ -144,8 +155,8 @@ internal fun ControlPanel(model: CcModel, shown: Boolean) {
                     Brush.horizontalGradient(
                         0f to Color.Transparent,
                         (if (Os) 0.30f else 0.40f) to Color.Transparent,
-                        0.62f to Color.Black.copy(alpha = if (Os) 0.34f else 0.58f),
-                        1f to Color.Black.copy(alpha = if (Os) 0.6f else 0.78f)
+                        0.62f to Color.Black.copy(alpha = if (Os || glassy) 0.34f else 0.58f),
+                        1f to Color.Black.copy(alpha = if (Os) 0.6f else if (glassy) 0.5f else 0.78f)
                     )
                 )
             }
@@ -168,8 +179,8 @@ internal fun ControlPanel(model: CcModel, shown: Boolean) {
                 // Over another app nothing can be blurred, so the frost lies on a smoked layer that
                 // keeps the film's own writing from showing through the rows
                 modifier = Modifier
-                    .drawBehind { drawOutline(Sheet.createOutline(size, layoutDirection, this), Smoke) }
-                    .btPanel(Sheet, sheet = true)
+                    .then(if (glassy) Modifier else Modifier.drawBehind { drawOutline(Sheet.createOutline(size, layoutDirection, this), Smoke) })
+                    .btPanel(Sheet, sheet = true, tone = 0.8f)
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 transitionSpec = {
                     val deeper = targetState != CcPage.Main
@@ -185,6 +196,7 @@ internal fun ControlPanel(model: CcModel, shown: Boolean) {
             }
         }
         if (model.poweringOff) PowerOff()
+    }
     }
 }
 

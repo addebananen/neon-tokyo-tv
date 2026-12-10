@@ -1,5 +1,6 @@
 package com.lumera.app.control
 
+import com.lumera.app.overlay.ScreenStill
 import android.accessibilityservice.AccessibilityService
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -18,6 +19,7 @@ import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.lumera.app.launcher.BluetoothHelper
@@ -90,6 +92,8 @@ class CcModel {
     var devices by mutableStateOf<List<BtDevice>>(emptyList())
     var batteries by mutableStateOf<Map<String, Int>>(emptyMap())
     var btReady by mutableStateOf(true)
+    /** A still of what lay under the panel as it opened, for its glass; null over a protected film. */
+    var still by mutableStateOf<ImageBitmap?>(null)
     /** The TV's own outputs (its speakers, a sound system on HDMI), read as the Sound page opens. */
     var wired by mutableStateOf<WiredSound?>(null)
     var offerHdmi by mutableStateOf(false)
@@ -413,7 +417,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             }
             HomeStep.PressHome -> {
                 handler.removeCallbacks(checkHold)
-                if (isOpen) closeNow()
+                if (isOpen || opening) closeNow()
                 replayUntil = SystemClock.uptimeMillis() + REPLAY_MS
                 if (!service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)) {
                     Log.w(TAG, "The TV did not take Home")
@@ -436,6 +440,11 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             lastKey = now
             // The gear twice, quickly: straight to the sound, where the sound goes (Bluetooth, the
             // TV's speakers, the sound system on HDMI). Once still opens the panel at once
+            if (opening) {
+                // The second press came while the still was being taken
+                if (now - gearOpenedAt < GEAR_TWICE_MS) openingPage = CcPage.Audio
+                return true
+            }
             if (isOpen && now - gearOpenedAt < GEAR_TWICE_MS) {
                 gearOpenedAt = 0L
                 eqFromAudio = false
@@ -489,7 +498,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         return true
     }
 
-    fun toggle() = if (isOpen) close() else open()
+    fun toggle() = if (isOpen || opening) close() else open()
 
     /** Opens on [page], from ADB or the Siri Remote. [devices] fills the sound list for a preview. */
     fun open(page: CcPage = CcPage.Main, devices: List<String>? = null) {
@@ -501,6 +510,43 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             show(page)
             return
         }
+        if (opening) {
+            if (page != CcPage.Main) openingPage = page
+            preview?.let { openingPreview = it }
+            return
+        }
+        // A still of the screen first, for the glass to blur and bend; the panel opens as it
+        // comes, or a moment later without it
+        opening = true
+        openingPage = page
+        openingPreview = preview
+        handler.postDelayed(stillLate, STILL_WAIT_MS)
+        ScreenStill.take(service) { arrive(it) }
+    }
+
+    /** Opening, waiting a moment for the still of the screen. */
+    private var opening = false
+    private var openingPage = CcPage.Main
+    private var openingPreview: List<BtDevice>? = null
+    private val stillLate = Runnable { arrive(null) }
+
+    private fun arrive(still: ImageBitmap?) {
+        if (!opening) return
+        opening = false
+        handler.removeCallbacks(stillLate)
+        model.still = still
+        openNow(openingPage, openingPreview)
+        openingPreview = null
+    }
+
+    private fun stopOpening() {
+        if (!opening) return
+        opening = false
+        handler.removeCallbacks(stillLate)
+        openingPreview = null
+    }
+
+    private fun openNow(page: CcPage, preview: List<BtDevice>?) {
         previewDevices = preview
         warning?.hide()
         warning = null
@@ -530,19 +576,25 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     }
 
     fun close() {
+        stopOpening()
         val w = window ?: return
         CcShown.on = false
         shortcutPage = null
         eqFromAudio = false
         handler.removeCallbacks(idle)
         w.hide {
-            if (window === w) window = null
+            if (window === w) {
+                window = null
+                model.still = null
+            }
             stopLive()
         }
     }
 
     private fun closeNow() {
         CcShown.on = false
+        stopOpening()
+        model.still = null
         shortcutPage = null
         eqFromAudio = false
         handler.removeCallbacks(idle)
@@ -958,6 +1010,9 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         /** Left open and forgotten, it goes by itself. */
         private const val IDLE_MS = 45_000L
         private const val GEAR_TWICE_MS = 600L
+
+        /** How long the panel waits for its still of the screen before it opens without one. */
+        private const val STILL_WAIT_MS = 260L
         private const val REPLAY_MS = 400L
         private const val POWER_OFF_MS = 560L
     }
