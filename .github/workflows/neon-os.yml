@@ -97,7 +97,7 @@ jobs:
           path: rel
       - name: Deep Blue boot animation (1080p and 4K)
         run: |
-          sudo apt-get install -y -qq ffmpeg > /dev/null
+          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg > /dev/null
           pip install -q pillow
           mkdir -p out
           for r in "1920 1080" "3840 2160"; do
