@@ -156,6 +156,8 @@ object NeonGlass {
             out[n++] = tl.x + dx; out[n++] = tl.y + dy; out[n++] = w; out[n++] = h
             out[n++] = node.radiusPx * scale; out[n++] = node.kind
             out[n++] = clip.left + dx; out[n++] = clip.top + dy; out[n++] = clip.right + dx; out[n++] = clip.bottom + dy
+            // How far the pane is lifted toward the viewer (a focused tile grows): 0..1
+            out[n++] = ((scale - 1f) * 12f).coerceIn(0f, 1f)
         }
         val result = if (n == out.size) out else out.copyOf(n)
         if (!result.contentEquals(last)) {

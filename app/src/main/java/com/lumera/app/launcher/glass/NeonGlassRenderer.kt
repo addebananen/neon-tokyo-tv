@@ -71,6 +71,13 @@ internal class NeonGlassRenderer private constructor() {
     private val fboH = IntArray(3)
     private val blurFbo = IntArray(2)
     private val blurTex = IntArray(2)
+    // The light: the 1/16 film eased over time (two targets in turn), so the glass's light
+    // drifts after the film rather than jumping on every cut
+    private var progEase = 0
+    private val easeFbo = IntArray(2)
+    private val easeTex = IntArray(2)
+    private var easeIdx = 0
+    private var easeAt = 0L
     private lateinit var quad: FloatBuffer
 
     private val frameCallback = object : Choreographer.FrameCallback {
@@ -116,6 +123,7 @@ internal class NeonGlassRenderer private constructor() {
         progDown = program(VS, FS_DOWN) ?: return false
         progUp = program(VS, FS_UP) ?: return false
         progPane = program(VS, FS_PANE) ?: return false
+        progEase = program(VS, FS_EASE) ?: return false
         quad = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         Choreographer.getInstance().postFrameCallback(frameCallback)
         return true
@@ -160,7 +168,7 @@ internal class NeonGlassRenderer private constructor() {
         handler.post { dirty = true }
     }
 
-    /** Panes as [x, y, w, h, radius, kind, clipL, clipT, clipR, clipB] per pane, in surface pixels. */
+    /** Panes as [x, y, w, h, radius, kind, clipL, clipT, clipR, clipB, lift] per pane, in surface pixels. */
     fun setPanes(data: FloatArray) {
         panes.set(data)
     }
@@ -227,6 +235,12 @@ internal class NeonGlassRenderer private constructor() {
         GLES20.glGenTextures(2, blurTex, 0)
         target(blurFbo[0], blurTex[0], fboW[1], fboH[1])
         target(blurFbo[1], blurTex[1], fboW[0], fboH[0])
+        GLES20.glDeleteFramebuffers(2, easeFbo, 0)
+        GLES20.glDeleteTextures(2, easeTex, 0)
+        GLES20.glGenFramebuffers(2, easeFbo, 0)
+        GLES20.glGenTextures(2, easeTex, 0)
+        for (i in 0..1) target(easeFbo[i], easeTex[i], fboW[2], fboH[2])
+        easeAt = 0L
     }
 
     private fun target(fb: Int, tex: Int, w: Int, h: Int) {
@@ -277,6 +291,7 @@ internal class NeonGlassRenderer private constructor() {
         pass(progDown, fboTex[1], fboW[1], fboH[1], fbo[2], fboW[2], fboH[2])
         pass(progUp, fboTex[2], fboW[2], fboH[2], blurFbo[0], fboW[1], fboH[1])
         pass(progUp, blurTex[0], fboW[1], fboH[1], blurFbo[1], fboW[0], fboH[0])
+        ease()
         // 2. The film sharp on the screen
         film(0, outW, outH, r)
         // 3. Each pane of glass
@@ -300,12 +315,13 @@ internal class NeonGlassRenderer private constructor() {
         GLES20.glUniform2f(GLES20.glGetUniformLocation(progPane, "uOut"), outW.toFloat(), outH.toFloat())
         // The very soft 1/16 film: where the light around each pane comes from
         GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fboTex[2])
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, easeTex[easeIdx])
         GLES20.glUniform1i(GLES20.glGetUniformLocation(progPane, "uWide"), 3)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         val uRect = GLES20.glGetUniformLocation(progPane, "uRect")
         val uShape = GLES20.glGetUniformLocation(progPane, "uShape")
         val uPass = GLES20.glGetUniformLocation(progPane, "uPass")
+        val uLift = GLES20.glGetUniformLocation(progPane, "uLift")
         // Every shadow first, then every pane, so no shadow falls across a neighbour's glass
         for (pass in 0..1) {
             GLES20.glUniform1f(uPass, pass.toFloat())
@@ -315,7 +331,8 @@ internal class NeonGlassRenderer private constructor() {
                 var cl = p[i + 6].coerceAtLeast(0f); var ct = p[i + 7].coerceAtLeast(0f)
                 var cr = p[i + 8].coerceAtMost(outW.toFloat()); var cb = p[i + 9].coerceAtMost(outH.toFloat())
                 // The shadow reaches past the pane, on each side the pane itself is not cut off
-                val m = if (pass == 0) (minOf(w, h) * 0.16f).coerceIn(6f, 46f) * (if (p[i + 5] > 1.5f) 1.5f else 1f) * 3.2f else 2f
+                val lift = p[i + 10]
+                val m = if (pass == 0) (minOf(w, h) * 0.16f).coerceIn(6f, 46f) * (if (p[i + 5] > 1.5f) 1.5f else 1f) * 3.2f * (1f + lift) else 2f
                 if (pass == 0) {
                     if (x >= cl) cl = maxOf(0f, x - m)
                     if (y >= ct) ct = maxOf(0f, y - m)
@@ -327,6 +344,7 @@ internal class NeonGlassRenderer private constructor() {
                     GLES20.glScissor(cl.toInt(), (outH - cb).toInt(), (cr - cl).toInt() + 1, (cb - ct).toInt() + 1)
                     GLES20.glUniform4f(uRect, x, y, w, h)
                     GLES20.glUniform2f(uShape, p[i + 4], p[i + 5])
+                    GLES20.glUniform1f(uLift, lift)
                     rect(x - m, y - m, x + w + m, y + h + m)
                 }
                 i += PANE_FLOATS
@@ -334,6 +352,30 @@ internal class NeonGlassRenderer private constructor() {
         }
         GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
         GLES20.glDisable(GLES20.GL_BLEND)
+    }
+
+    /** The light target follows the 1/16 film with a time constant of about half a second. */
+    private fun ease() {
+        val now = System.nanoTime()
+        val rate = if (easeAt == 0L) 1f else {
+            val dt = ((now - easeAt) / 1e9f).coerceIn(0f, 0.25f)
+            1f - kotlin.math.exp(-dt / EASE_SECONDS)
+        }
+        easeAt = now
+        val next = 1 - easeIdx
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, easeFbo[next])
+        GLES20.glViewport(0, 0, fboW[2], fboH[2])
+        GLES20.glUseProgram(progEase)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, easeTex[easeIdx])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(progEase, "uPrev"), 0)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fboTex[2])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(progEase, "uNow"), 1)
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(progEase, "uRate"), rate)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        ndc(0f, 0f, 1f, 1f)
+        easeIdx = next
     }
 
     private fun film(target: Int, w: Int, h: Int, r: FloatArray) {
@@ -416,7 +458,7 @@ internal class NeonGlassRenderer private constructor() {
 
     companion object {
         private const val TAG = "NeonGlass"
-        const val PANE_FLOATS = 10
+        const val PANE_FLOATS = 11
 
         /** A renderer with its GL thread running, or null where the chip can't do it (the old path stays). */
         fun create(): NeonGlassRenderer? {
@@ -467,6 +509,18 @@ void main() {
 }"""
 
         // Dual Kawase down-sample: the centre and four diagonal neighbours
+        private const val EASE_SECONDS = 0.45f
+
+        private const val FS_EASE = """
+precision mediump float;
+uniform sampler2D uPrev;
+uniform sampler2D uNow;
+uniform float uRate;
+varying vec2 vUv;
+void main() {
+    gl_FragColor = mix(texture2D(uPrev, vUv), texture2D(uNow, vUv), uRate);
+}"""
+
         private const val FS_DOWN = """
 precision mediump float;
 uniform sampler2D uTex;
@@ -511,6 +565,7 @@ uniform vec4 uRect;
 uniform vec2 uShape;
 uniform sampler2D uWide;
 uniform float uPass;
+uniform float uLift;
 float box(vec2 p, vec2 hs, float r) {
     vec2 q = abs(p) - hs + r;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
@@ -569,9 +624,10 @@ void main() {
         // The shadow: soft, a little away from the light, darker the brighter that light is
         if (d < -1.0) discard;
         vec3 lt = light(c, hs);
-        float m = clamp(min(hs.x, hs.y) * 0.32, 6.0, 46.0) * (kind > 1.5 ? 1.5 : 1.0);
-        float sd = box(p + lt.xy * m * 0.35, hs, r);
-        float k = (kind > 1.5 ? 0.26 : 0.16) * (0.55 + 0.6 * lt.z);
+        // A pane in focus stands higher: its shadow falls further, wider and softer
+        float m = clamp(min(hs.x, hs.y) * 0.32, 6.0, 46.0) * (kind > 1.5 ? 1.5 : 1.0) * (1.0 + 0.6 * uLift);
+        float sd = box(p + lt.xy * m * (0.35 + 0.5 * uLift), hs, r);
+        float k = (kind > 1.5 ? 0.26 : 0.16) * (0.55 + 0.6 * lt.z) * (1.0 + 0.4 * uLift);
         float a = k * exp(-max(sd, 0.0) / (m * 0.42)) * clamp(d + 1.0, 0.0, 1.0);
         if (a < 0.003) discard;
         gl_FragColor = vec4(0.0, 0.0, 0.0, a);
@@ -621,7 +677,7 @@ void main() {
         float edge = pow(rim, 4.0);
         float spec = (0.32 + 0.38 * bright) * pow(max(dot(n, L), 0.0), 6.0) * edge
             + (0.14 + 0.14 * bright) * pow(max(dot(n, -L), 0.0), 6.0) * edge;
-        col += lightCol * spec;
+        col += lightCol * spec * (1.0 + 0.5 * uLift);
         // The face a shade lighter on the side toward the light
         col += lightCol * (0.028 * bright * (0.5 + 0.5 * facing));
     } else {
