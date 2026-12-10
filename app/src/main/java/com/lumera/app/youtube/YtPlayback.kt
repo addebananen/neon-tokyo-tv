@@ -86,7 +86,9 @@ data class YtNowPlaying(
     /** The quality picked by hand (its height class), or 0 for Auto. */
     val qualityPick: Int = 0,
     /** What the picture plays in right now. */
-    val playingQuality: YtQuality? = null
+    val playingQuality: YtQuality? = null,
+    /** The playback speed picked in the player's settings (1 = normal). Songs always play at 1. */
+    val speed: Float = 1f
 ) {
     val ownQueue: Boolean get() = queued > 0
     /** Music, or a song's video on screen: plays on behind other apps, and what follows is a song too. */
@@ -324,8 +326,11 @@ object YtPlayback {
             upNext = queue, showVideo = !music, startedAsMusic = music, history = history,
             addedBy = keep.filterKeys { id -> id == video.id || queue.any { it.id == id } },
             queued = queue.size,
-            qualityPick = qualityPick
+            qualityPick = qualityPick,
+            speed = if (music) 1f else speed
         )
+        // the speed picked stays for the videos that follow in this sitting, as on YouTube; songs play at 1
+        player.setPlaybackSpeed(if (music) 1f else speed)
         setVideoShown(!music)
         player.stop()
         // the last video's subtitle choice must not carry over to this one's tracks (a quality
@@ -511,6 +516,17 @@ object YtPlayback {
         val est = bandwidth?.bitrateEstimate ?: return
         val ctx = app ?: return
         if (est > 0) YtSettings.get(ctx).lastBandwidth = est
+    }
+
+    /** The speed picked for videos in this sitting (not kept across restarts). */
+    private var speed = 1f
+
+    /** Plays videos at [value] (0.25-2), from now and for the next ones in this sitting. */
+    fun setSpeed(value: Float) {
+        speed = value.coerceIn(0.25f, 2f)
+        exo?.setPlaybackSpeed(speed)
+        _state.update { it.copy(speed = speed) }
+        Log.i("NeonYouTube", "speed $speed")
     }
 
     /** Picks the picture quality by hand ([height] class), or Auto with 0. Applies at once. */
