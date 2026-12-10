@@ -609,6 +609,19 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             if (runCatching { back.requestFocus() }.isSuccess) return@LaunchedEffect
         }
     }
+    // Neon Tokyo OS: a panel the Control Center asked for (its buttons left the top bar);
+    // closing it gives the focus back to the profile button
+    val askedPanel = HomePanelAsk.want
+    LaunchedEffect(askedPanel) {
+        val panel = askedPanel ?: return@LaunchedEffect
+        HomePanelAsk.want = null
+        reopen = profilePill
+        when (panel) {
+            "inputs" -> showInputs = true
+            "bluetooth" -> showBluetooth = true
+            "motion" -> showMotion = true
+        }
+    }
     // Home pressed while the home screen shows: back to the start, as on other TV home screens
     LaunchedEffect(homePresses) {
         if (homePresses == 0) return@LaunchedEffect
@@ -810,16 +823,19 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         RoundButton("Search", namesAlways, onClick = { openSearch(context) }, onFocus = { up(NeonWallpaper.TOKYO) }) { ink ->
                             ButtonGlyph(Glyph.Search, ink)
                         }
-                        RoundButton("AirPlay", namesAlways, onClick = { startAirPlay(context) }, onFocus = { up(NeonWallpaper.OCEAN) }) { ink ->
+                        // Neon Tokyo OS: Apple's top bar holds only the profile, Search, Updates and
+                        // Settings; AirPlay, Inputs, Bluetooth and Motion live in the Control Center
+                        val appleBar = com.lumera.app.os.NeonOs.active
+                        if (!appleBar) RoundButton("AirPlay", namesAlways, onClick = { startAirPlay(context) }, onFocus = { up(NeonWallpaper.OCEAN) }) { ink ->
                             ButtonGlyph(Glyph.AirPlay, ink)
                         }
-                        RoundButton("Inputs", namesAlways, Modifier.focusRequester(inputsPill), onClick = {
+                        if (!appleBar) RoundButton("Inputs", namesAlways, Modifier.focusRequester(inputsPill), onClick = {
                             reopen = inputsPill
                             showInputs = true
                         }, onFocus = { up(NeonWallpaper.OCEAN) }) { ink ->
                             ButtonGlyph(Glyph.Hdmi, ink)
                         }
-                        RoundButton("Bluetooth", namesAlways, Modifier.focusRequester(bluetoothPill), onClick = {
+                        if (!appleBar) RoundButton("Bluetooth", namesAlways, Modifier.focusRequester(bluetoothPill), onClick = {
                             reopen = bluetoothPill
                             showBluetooth = true
                         }, onFocus = { up(NeonWallpaper.OCEAN) }) { ink ->
@@ -839,7 +855,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         ) { ink ->
                             ButtonGlyph(Glyph.Update, ink)
                         }
-                        RoundButton("Motion", namesAlways, Modifier.focusRequester(motionPill), onClick = {
+                        if (!appleBar) RoundButton("Motion", namesAlways, Modifier.focusRequester(motionPill), onClick = {
                             reopen = motionPill
                             showMotion = true
                         }, onFocus = { up(NeonWallpaper.TOKYO) }) { ink ->
@@ -1124,7 +1140,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     },
                     onAll = {
                         btCorner = false
-                        reopen = bluetoothPill
+                        reopen = if (com.lumera.app.os.NeonOs.active) profilePill else bluetoothPill
                         showBluetooth = true
                     },
                     onDismiss = { hadFocus ->

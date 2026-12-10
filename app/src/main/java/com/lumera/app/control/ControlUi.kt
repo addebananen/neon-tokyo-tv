@@ -193,7 +193,7 @@ private fun MainPage(model: CcModel) {
     Column(Modifier.width(PANEL_W.dp)) {
         Header(model, Modifier)
         Spacer(Modifier.height(10.dp))
-        val rows = 4
+        val rows = if (Os) 5 else 4
         Box(Modifier.fillMaxWidth().height((rows * UNIT_H + (rows - 1) * GAP).dp)) {
             CcLayout.CELLS.filter { it.y >= 0f }.forEach { cell ->
                 val x = cell.x * (UNIT_W + GAP)
@@ -351,7 +351,8 @@ private fun Button(model: CcModel, item: CcItem) {
     }
 }
 
-private fun round(item: CcItem) = item == CcItem.Screensaver || item == CcItem.Diagnostics || item == CcItem.Gaming || item == CcItem.Settings
+private fun round(item: CcItem) = item == CcItem.Screensaver || item == CcItem.Diagnostics || item == CcItem.Gaming || item == CcItem.Settings ||
+    item == CcItem.AirPlay || item == CcItem.Inputs || item == CcItem.Bluetooth || item == CcItem.Motion
 
 private fun glyphOf(item: CcItem): Glyph = when (item) {
     CcItem.Profile -> Glyph.Star
@@ -364,6 +365,10 @@ private fun glyphOf(item: CcItem): Glyph = when (item) {
     CcItem.Diagnostics -> if (com.lumera.app.os.NeonOs.active) Glyph.TvScreen else Glyph.Pulse
     CcItem.Gaming -> Glyph.Gamepad
     CcItem.Settings -> Glyph.Gear
+    CcItem.AirPlay -> Glyph.AirPlay
+    CcItem.Inputs -> Glyph.Hdmi
+    CcItem.Bluetooth -> Glyph.Bluetooth
+    CcItem.Motion -> Glyph.Sparkle
 }
 
 /** The Sound button's mark: what plays the sound now (the device, the soundbar or the TV). */
@@ -381,6 +386,10 @@ private fun labelOf(item: CcItem): String = when (item) {
     CcItem.Diagnostics -> "Picture"
     CcItem.Gaming -> "Gaming HUD"
     CcItem.Settings -> "Settings"
+    CcItem.AirPlay -> "AirPlay"
+    CcItem.Inputs -> "Inputs"
+    CcItem.Bluetooth -> "Bluetooth"
+    CcItem.Motion -> "Motion"
 }
 
 private fun accentOf(item: CcItem): Color = when (item) {

@@ -164,7 +164,8 @@ class NeonHomeActivity : ComponentActivity() {
             },
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
-        preview = !intent.hasCategory(Intent.CATEGORY_HOME)
+        intent.getStringExtra(EXTRA_PANEL)?.let { HomePanelAsk.want = it }
+        preview = !intent.hasCategory(Intent.CATEGORY_HOME) && !intent.hasExtra(EXTRA_PANEL)
         // Started by the first of two Home presses: the second one opens the app switcher
         if (!preview) lastHomeAt = SystemClock.uptimeMillis()
         if (intent.hasExtra(EXTRA_SWITCHER)) {
@@ -217,6 +218,8 @@ class NeonHomeActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Neon Tokyo OS: the Control Center asks for one of Home's panels (no other change)
+        intent.getStringExtra(EXTRA_PANEL)?.let { HomePanelAsk.want = it; return }
         // Home pressed again while the home screen shows, or a preview that became the home screen
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             preview = false
@@ -275,6 +278,9 @@ class NeonHomeActivity : ComponentActivity() {
         /** The intro has played and the home screen settled before the setup card comes. */
         private const val SETUP_DELAY_MS = 4_000L
 
+        /** Neon Tokyo OS: a panel of Home's to open, asked by the Control Center: inputs, bluetooth or motion. */
+        const val EXTRA_PANEL = "panel"
+
         /** The key of a [HomeStyle] to show a preview in. */
         const val EXTRA_STYLE = "style"
 
@@ -322,3 +328,8 @@ class NeonHomeActivity : ComponentActivity() {
 
 /** Neon Tokyo OS: the box's picture settings are written down once per app start. */
 private object PictureReport { @Volatile var done = false }
+
+/** Neon Tokyo OS: the Home panel the Control Center asked for, taken by the home screen. */
+internal object HomePanelAsk {
+    var want by androidx.compose.runtime.mutableStateOf<String?>(null)
+}

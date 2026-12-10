@@ -189,7 +189,7 @@ private fun rememberAppSign(packages: List<String>): Art {
  */
 @Composable
 internal fun BoxScope.GlassFace(
-    pack: IconPack,
+    chosenPack: IconPack,
     packages: List<String>,
     name: String,
     shape: RoundedCornerShape,
@@ -199,8 +199,11 @@ internal fun BoxScope.GlassFace(
     glyph: @Composable BoxScope.(ink: () -> Color) -> Unit
 ) {
     val look = LocalHomeLook.current
+    // Neon Tokyo OS: Apple's layout, each tile filled edge to edge with the app's own colour art
+    // (its TV banner); an app without one keeps its sign on the glass
+    val pack = if (com.lumera.app.os.NeonOs.active) IconPack.Banner else chosenPack
     val tint = LocalIconTint.current
-    val filter = remember(tint, brand) { tint.filter(brand) }
+    val filter = remember(tint, brand) { if (com.lumera.app.os.NeonOs.active) null else tint.filter(brand) }
     // The sign takes the app's full colour in focus (a washed mix read as faded on the frost)
     val toBrand = 1f
     val ink = { lerp(Color.White.copy(alpha = 0.94f), brand, if (look.brandInFocus) lit() * toBrand else 0f) }

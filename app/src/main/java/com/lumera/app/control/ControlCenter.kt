@@ -649,6 +649,11 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 CcItem.Diagnostics -> if (NeonOs.active) show(CcPage.Picture) else { closeNow(); actions.diagnostics() }
                 CcItem.Gaming -> { closeNow(); actions.hud() }
                 CcItem.Settings -> { closeNow(); start(Intent(Settings.ACTION_SETTINGS)) }
+                // Neon Tokyo OS: what left Home's top bar for Apple's layout
+                CcItem.AirPlay -> { closeNow(); com.lumera.app.launcher.HomeApps.open(service, com.lumera.app.launcher.HomeCatalog.AirPlay) }
+                CcItem.Inputs -> { closeNow(); openHomePanel("inputs") }
+                CcItem.Bluetooth -> { closeNow(); openHomePanel("bluetooth") }
+                CcItem.Motion -> { closeNow(); openHomePanel("motion") }
             }
             return
         }
@@ -745,6 +750,15 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             BtConnect.Failed -> "Couldn't reach ${device.name}"
         }
         note?.let { Toast.makeText(service, it, Toast.LENGTH_LONG).show() }
+    }
+
+    /** Brings Neon Home forward with one of its panels open (inputs, Bluetooth, motion). */
+    private fun openHomePanel(panel: String) {
+        start(
+            Intent(service, com.lumera.app.launcher.NeonHomeActivity::class.java)
+                .putExtra(com.lumera.app.launcher.NeonHomeActivity.EXTRA_PANEL, panel)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        )
     }
 
     private fun start(intent: Intent): Boolean = runCatching {
