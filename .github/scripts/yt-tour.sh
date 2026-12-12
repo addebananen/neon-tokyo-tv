@@ -205,7 +205,7 @@ key KEYCODE_DPAD_RIGHT; sleep 1.2
 shot musikspelare-fokus-ko
 key KEYCODE_DPAD_DOWN; sleep 1.2
 shot musikspelare-fokus-ko-2
-key KEYCODE_DPAD_UP KEYCODE_DPAD_UP KEYCODE_DPAD_UP; sleep 1
+for i in 1 2 3 4 5 6 7 8 9; do adb shell input keyevent KEYCODE_DPAD_UP; sleep 0.5; done; sleep 1
 shot musikspelare-fokus-flikar
 key KEYCODE_DPAD_RIGHT KEYCODE_DPAD_CENTER; sleep 6
 shot musikspelare-fokus-lattext

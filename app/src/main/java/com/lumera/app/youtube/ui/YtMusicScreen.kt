@@ -155,6 +155,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
     // press went into the hidden feed underneath.
     var inside by remember { mutableStateOf(false) }
     var inPane by remember { mutableStateOf(false) }
+    val queueList = rememberLazyListState()
     LaunchedEffect(inside, active) {
         if (inside || !active) return@LaunchedEffect
         delay(80)
@@ -163,7 +164,11 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
             if (inside) return@LaunchedEffect
             val target = when {
                 attempt >= 4 -> playRequester
-                inPane && !lyricsOn && YtPlayback.state.value.upNext.isNotEmpty() -> firstRowRequester
+                inPane && !lyricsOn && YtPlayback.state.value.upNext.isNotEmpty() -> {
+                    // the first song may be scrolled away: bring it back so it can take focus
+                    if (queueList.firstVisibleItemIndex > 0) runCatching { queueList.scrollToItem(0) }
+                    firstRowRequester
+                }
                 inPane -> tabRequester
                 else -> playRequester
             }
@@ -284,7 +289,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                         AnimatedVisibility(party != null, enter = fadeIn(tween(240)) + scaleIn(spring(dampingRatio = 0.7f), initialScale = 0.9f), exit = fadeOut(tween(200))) {
                             party?.let { PartyCard(it) }
                         }
-                        QueueList(now, firstRowRequester) { v -> YtPlayback.play(context, v, now.upNext.drop(now.upNext.indexOf(v) + 1).take((now.queued - now.upNext.indexOf(v) - 1).coerceAtLeast(0)), true) }
+                        QueueList(now, firstRowRequester, queueList) { v -> YtPlayback.play(context, v, now.upNext.drop(now.upNext.indexOf(v) + 1).take((now.queued - now.upNext.indexOf(v) - 1).coerceAtLeast(0)), true) }
                     }
                 }
             }
@@ -650,7 +655,7 @@ private fun LyricLine(text: String, synced: Boolean, light: () -> Float) {
 }
 
 @Composable
-private fun QueueList(now: YtNowPlaying, first: FocusRequester, onPick: (YtVideo) -> Unit) {
+private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.compose.foundation.lazy.LazyListState, onPick: (YtVideo) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
         Text(if (now.queued > 0) "I kön" else "Härnäst", style = Yt.body(13.sp, Yt.Muted, FontWeight.Medium))
         Spacer(Modifier.width(10.dp))
@@ -663,7 +668,6 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, onPick: (YtVideo
     if (now.queued == 0) {
         Text("Tryck på Sök & köa för att lägga till låtar medan musiken spelar", style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(bottom = 8.dp))
     }
-    val list = rememberLazyListState()
     LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
         // Keyed by song, so a new song slides the others down with a spring instead of redrawing all
         itemsIndexed(now.upNext.take(60).distinctBy { it.id }, key = { _, v -> v.id }) { i, v ->

@@ -65,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
@@ -299,13 +300,19 @@ private fun QueryBox(
                     modifier = Modifier.fillMaxWidth().focusRequester(field).onFocusChanged { onFieldFocus(it.isFocused) }
                 )
             } else Row(verticalAlignment = Alignment.CenterVertically) {
-                if (query.isEmpty()) Text("Sök på YouTube", style = Yt.body(18.sp, Yt.Muted), maxLines = 1)
-                else Text(
-                    query, style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                // a still caret: nothing in the tabs may redraw the screen forever
-                Box(Modifier.padding(start = 2.dp).width(2.dp).height(22.dp).background(Yt.Glow))
+                // a still caret (nothing in the tabs may redraw the screen forever): after the
+                // words, or before the grey hint while nothing is typed
+                val caret = @Composable { Box(Modifier.padding(horizontal = 1.dp).width(2.dp).height(22.dp).background(Yt.Glow)) }
+                if (query.isEmpty()) {
+                    caret()
+                    Text("Sök på YouTube", style = Yt.body(18.sp, Yt.Muted), maxLines = 1)
+                } else {
+                    Text(
+                        query, style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    caret()
+                }
             }
         }
         if (loading) NeonSpinner(Modifier.padding(start = 8.dp), size = 20.dp)
@@ -457,6 +464,7 @@ private fun hits(rows: List<YtRow>): List<Hit> {
     return out
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun SearchResults(
     results: com.lumera.app.youtube.Feed,
@@ -492,7 +500,11 @@ private fun SearchResults(
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
                     state = grid,
-                    contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp, start = 6.dp, end = 6.dp),
+                    // Coming over from the keyboard lands on the result you left (the first at first),
+                    // not on whichever card happens to sit nearest the key
+                    modifier = Modifier.focusRestorer { firstRequester },
+                    // room under the last row for the mini player
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 150.dp, start = 6.dp, end = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
