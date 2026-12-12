@@ -1,0 +1,46 @@
+12-12 17:58:32.020 I/NeonYouTube( 2649): feed rows=9
+12-12 17:59:56.217 I/NeonYouTube( 2649): feed rows=3
+12-12 18:02:03.730 I/NeonYouTube( 6009): chunk groups=3 kept=2 items=14
+12-12 18:02:03.967 I/NeonYouTube( 6009): feed rows=9
+12-12 18:02:22.447 I/NeonYouTube( 6131): chunk groups=3 kept=2 items=14
+12-12 18:02:22.824 I/NeonYouTube( 6131): feed rows=9
+12-12 18:02:51.041 I/NeonYouTube( 6131): asking again as another client for LAYc_PYXeTA (LOGIN_REQUIRED)
+12-12 18:02:54.946 I/NeonYouTube( 6131): asking again as another client for LAYc_PYXeTA (LOGIN_REQUIRED)
+12-12 18:02:58.571 W/NeonYouTube( 6131): problem LAYc_PYXeTA: LOGIN_REQUIRED
+12-12 18:03:27.720 I/NeonYouTube( 6610): chunk groups=3 kept=2 items=14
+12-12 18:03:27.942 I/NeonYouTube( 6610): music rows=10
+12-12 18:05:36.334 I/NeonYouTube( 6610): asking again as another client for 7PmzsP81iAQ (UNPLAYABLE)
+12-12 18:05:40.503 I/NeonYouTube( 6610): asking again as another client for 7PmzsP81iAQ (UNPLAYABLE)
+12-12 18:05:44.221 W/NeonYouTube( 6610): problem 7PmzsP81iAQ: UNPLAYABLE
+12-12 18:06:01.974 I/NeonYouTube( 6610): asking again as another client for uZzfpyRB-C4 (LOGIN_REQUIRED)
+12-12 18:06:05.969 I/NeonYouTube( 6610): asking again as another client for uZzfpyRB-C4 (LOGIN_REQUIRED)
+12-12 18:06:09.735 W/NeonYouTube( 6610): problem uZzfpyRB-C4: LOGIN_REQUIRED
+12-12 18:06:37.716 I/NeonYouTube( 7578): chunk groups=3 kept=2 items=14
+12-12 18:06:37.755 I/NeonYouTube( 7578): music rows=10
+12-12 18:07:56.887 I/NeonYouTube( 7578): asking again as another client for YJvFJLVzvew (LOGIN_REQUIRED)
+12-12 18:08:00.555 I/NeonYouTube( 7578): asking again as another client for YJvFJLVzvew (LOGIN_REQUIRED)
+12-12 18:08:04.181 W/NeonYouTube( 7578): problem YJvFJLVzvew: LOGIN_REQUIRED
+12-12 18:08:12.563 I/NeonYouTube( 7578): asking again as another client for YJvFJLVzvew (LOGIN_REQUIRED)
+12-12 18:08:16.255 I/NeonYouTube( 7578): asking again as another client for YJvFJLVzvew (LOGIN_REQUIRED)
+12-12 18:08:20.046 W/NeonYouTube( 7578): problem YJvFJLVzvew: LOGIN_REQUIRED
+12-12 18:09:11.484 I/NeonYouTube( 8990): only the 360p fallback stream for dQw4w9WgXcQ: asking another client for the real ones
+12-12 18:09:12.238 I/NeonYouTube( 8990): stream dQw4w9WgXcQ: dash, 26 streams
+12-12 18:09:14.104 I/NeonYouTube( 8990): chunk groups=3 kept=2 items=14
+12-12 18:09:14.309 I/NeonYouTube( 8990): playing dQw4w9WgXcQ video=video/x-vnd.on2.vp9 1080p audio=audio/opus
+12-12 18:09:14.462 I/NeonYouTube( 8990): feed rows=10
+12-12 18:10:25.399 I/NeonYouTube( 8990): speed 1.25
+12-12 18:11:12.131 I/NeonYouTube( 8990): listen dQw4w9WgXcQ
+12-12 18:11:48.868 I/NeonYouTube( 8990): watch dQw4w9WgXcQ
+12-12 18:12:10.787 I/NeonYouTube(10035): feed rows=10
+12-12 18:12:55.876 I/NeonYouTube(10035): chunk groups=3 kept=2 items=14
+12-12 18:12:56.066 I/NeonYouTube(10035): music rows=10
+12-12 18:13:11.929 I/NeonYouTube(10589): chunk groups=3 kept=2 items=14
+12-12 18:13:12.380 I/NeonYouTube(10589): music rows=10
+12-12 18:13:40.001 I/NeonYouTube(10589): asking again as another client for nUsrYVxrDwI (LOGIN_REQUIRED)
+12-12 18:13:45.193 I/NeonYouTube(10589): asking again as another client for nUsrYVxrDwI (LOGIN_REQUIRED)
+12-12 18:13:49.750 W/NeonYouTube(10589): problem nUsrYVxrDwI: LOGIN_REQUIRED
+12-12 18:14:08.572 I/NeonYouTube(11139): chunk groups=3 kept=2 items=14
+12-12 18:14:08.938 I/NeonYouTube(11139): music rows=10
+12-12 18:14:26.559 I/NeonYouTube(11139): asking again as another client for aAkMkVFwAoo (LOGIN_REQUIRED)
+12-12 18:14:31.340 I/NeonYouTube(11139): asking again as another client for aAkMkVFwAoo (LOGIN_REQUIRED)
+12-12 18:14:36.658 W/NeonYouTube(11139): problem aAkMkVFwAoo: LOGIN_REQUIRED
