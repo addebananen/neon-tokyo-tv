@@ -28,7 +28,12 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.neontokyo.tv"
+        // -PntEdition=os builds Neon Tokyo OS, the Ugoos SK3 edition: its own app (com.neontokyo.os),
+        // its own name and update channel. The default is the Google TV app, unchanged.
+        val neonOs = (project.findProperty("ntEdition") as String?) == "os"
+        applicationId = if (neonOs) "com.neontokyo.os" else "com.neontokyo.tv"
+        buildConfigField("boolean", "NEON_OS", "$neonOs")
+        if (neonOs) resValue("string", "app_name", "Neon Tokyo OS")
         minSdk = 26
         targetSdk = 34
         // CI passes -PntVersionCode / -PntVersionName so every build is a new, updatable release

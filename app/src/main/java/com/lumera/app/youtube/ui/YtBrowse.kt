@@ -127,9 +127,17 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                         transitionSpec = { if (targetState == androidx.compose.animation.EnterExitState.Visible) tween(260, 60) else tween(160) },
                         label = "tabFade"
                     ) { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
+                    val depth = com.lumera.app.ui.motion.NeonMotion.enabled
                     Box(Modifier.fillMaxSize().graphicsLayer {
                         alpha = shown
                         compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                        // Neon Tokyo OS: the new tab comes forward out of depth, the old one passes you
+                        if (depth && shown < 1f) {
+                            val coming = transition.targetState == androidx.compose.animation.EnterExitState.Visible
+                            val z = if (coming) 0.965f + 0.035f * shown else 1f + 0.025f * (1f - shown)
+                            scaleX = z
+                            scaleY = z
+                        }
                     }) {
                     when (t) {
                         YtTab.Home -> FeedScreen(model, model.home, open, hero = true, music = false, empty = "Inga videor just nu")

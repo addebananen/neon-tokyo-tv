@@ -41,6 +41,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.lumera.app.dream.BACKDROP_DETACH_MS
 import com.lumera.app.dream.backdropLoadControl
 import com.lumera.app.dream.videoFrame
+import com.lumera.app.launcher.glass.NeonGlass
+import com.lumera.app.launcher.glass.NeonGlassRenderer
 import kotlinx.coroutines.delay
 import java.io.File
 
@@ -90,9 +92,11 @@ internal class Plane {
  */
 @OptIn(UnstableApi::class)
 @Composable
-internal fun PlaneSurface(plane: Plane, media: PlaneMedia?) {
+internal fun PlaneSurface(plane: Plane, media: PlaneMedia?, glass: Boolean = false) {
     val context = LocalContext.current
-    val view = remember { PlaneView(context) }
+    val view = remember { PlaneView(context, glass && NeonGlass.wanted(context)) }
+    // Declared before the player's effect, so it lets go after the player has (effects end in reverse)
+    DisposableEffect(view) { onDispose { view.release() } }
     // Goes up for a whole new player, when the old one got stuck on the TV's decoder
     var generation by remember { mutableIntStateOf(0) }
     val player = remember(generation) { quietPlayer(context) }
@@ -147,7 +151,9 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?) {
             }
         }
         player.addListener(listener)
-        player.setVideoSurfaceView(view.surface)
+        // NeonGlass takes the film onto the graphics chip, to draw real glass over it
+        val glassInput = view.renderer?.input
+        if (glassInput != null) player.setVideoSurface(glassInput) else player.setVideoSurfaceView(view.surface)
         // The surface goes just after the window hides: the decoder has let go of it by then
         view.onGone = { letGo() }
         onDispose {
@@ -267,6 +273,10 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?) {
             }
         }
     }
+    if (view.renderer != null) {
+        val showing = plane.shown != null
+        LaunchedEffect(showing) { NeonGlass.showing = showing }
+    }
     AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
 }
 
@@ -381,9 +391,12 @@ internal fun VideoShade() {
  * The SurfaceView, centred: it fills the screen when that only trims the edges a little, and
  * shows a phone's upright film whole rather than as a strip, as the video screensaver does.
  */
-private class PlaneView(context: Context) : FrameLayout(context), SurfaceHolder.Callback {
+private class PlaneView(context: Context, glass: Boolean) : FrameLayout(context), SurfaceHolder.Callback {
     val surface = SurfaceView(context)
     private var aspect = 0f
+
+    /** NeonGlass, when asked for and the graphics chip can run it; it then fits the film itself. */
+    val renderer: NeonGlassRenderer? = if (glass) NeonGlassRenderer.create() else null
 
     /** Whether the surface is there to show a picture on, and how many it has had so far. */
     var live = false
@@ -408,16 +421,35 @@ private class PlaneView(context: Context) : FrameLayout(context), SurfaceHolder.
         surfaces++
     }
 
-    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        renderer?.attach(holder.surface, width, height)
+    }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         live = false
         onGone?.invoke()
+        renderer?.attach(null, 0, 0)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        renderer?.let { NeonGlass.bind(it, surface) }
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        if (renderer != null) NeonGlass.unbind(renderer)
+    }
+
+    fun release() {
+        if (renderer != null) NeonGlass.unbind(renderer)
+        renderer?.release()
     }
 
     fun fit(videoAspect: Float) {
         aspect = videoAspect
-        place(width, height)
+        // NeonGlass places the film inside its full-screen surface
+        if (renderer != null) renderer.setVideoAspect(videoAspect) else place(width, height)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

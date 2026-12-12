@@ -77,6 +77,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -273,7 +274,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     val consolesOnHome = previewLayout?.let { "consoles" in it } ?: if (own) profile.showConsoles else style.consolesOnHome
     val squareIcons = previewLayout?.let { "square" in it } ?: if (own) profile.square else style.squareIcons
     val namesAlways = previewLayout?.let { "names" in it } ?: if (own) profile.namesAlways else style.namesAlways
-    val focusMotion = previewFocus ?: if (own) profile.focusMotion else GlassFocus.Glow
+    val focusMotion = previewFocus ?: if (own) profile.focusMotion else GlassFocus.DEFAULT
     val look = remember(style, glass, focusMotion) { style.look.inGlass(glass).copy(focusMotion = focusMotion) }
     val inputs = remember { TvInputs(appContext) }
     val links = remember { ConsoleLinks(appContext) }
@@ -294,13 +295,24 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     }
     // Only a move the remote made ticks: not the focus the screen sets itself as it opens
     val lastArrow = remember { longArrayOf(0L) }
+    // Neon Tokyo OS: the Top Shelf shows while the Neon Tokyo tile has the focus
+    var shelfOn by remember { mutableStateOf(false) }
+    // ...and the music shelf while YT Music or Spotify has it (their packages, else null)
+    var musicShelf by remember { mutableStateOf<List<String>?>(null) }
     fun focusMoved() {
         if (SystemClock.uptimeMillis() - lastArrow[0] < 400) sounds.move()
+        shelfOn = false
+        musicShelf = null
     }
     var apps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
     var installed by remember { mutableStateOf(HomeCatalog.favourites.toSet()) }
     var appsVersion by remember { mutableIntStateOf(0) }
     var resumes by remember { mutableIntStateOf(0) }
+    // Times Home came back after an app had covered it (a side panel such as Settings never stops it)
+    var returns by remember { mutableIntStateOf(0) }
+    // Neon Tokyo OS: Home is put in its starting pose while an app covers it, so the first frame
+    // it shows on the way back is already that pose, never the resting one followed by a pop
+    var away by remember { mutableStateOf(false) }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
@@ -321,12 +333,14 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         settled.run()
                     } else {
                         later.postDelayed(settled, RETURN_SETTLE_MS)
+                        returns++
                     }
                 }
                 Lifecycle.Event.ON_RESUME -> {
                     resumes++
                 }
                 Lifecycle.Event.ON_STOP -> {
+                    if (com.lumera.app.os.NeonOs.active) away = true
                     later.removeCallbacks(settled)
                     inputs.stop()
                     bt.stop()
@@ -595,6 +609,19 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             if (runCatching { back.requestFocus() }.isSuccess) return@LaunchedEffect
         }
     }
+    // Neon Tokyo OS: a panel the Control Center asked for (its buttons left the top bar);
+    // closing it gives the focus back to the profile button
+    val askedPanel = HomePanelAsk.want
+    LaunchedEffect(askedPanel) {
+        val panel = askedPanel ?: return@LaunchedEffect
+        HomePanelAsk.want = null
+        reopen = profilePill
+        when (panel) {
+            "inputs" -> showInputs = true
+            "bluetooth" -> showBluetooth = true
+            "motion" -> showMotion = true
+        }
+    }
     // Home pressed while the home screen shows: back to the start, as on other TV home screens
     LaunchedEffect(homePresses) {
         if (homePresses == 0) return@LaunchedEffect
@@ -662,10 +689,29 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     }
 
     val backdrop = rememberBackdrop()
+    // Neon Tokyo OS: back from an app, Home settles from a touch closer into place, as if the
+    // app had just pulled away from it (the first show has its own ignite)
+    val homeBack = remember { Animatable(1f) }
+    LaunchedEffect(returns) {
+        if (com.lumera.app.os.NeonOs.active && returns > 0) {
+            homeBack.snapTo(0f)
+            away = false
+            // One settle with no overshoot (about 0.35 s); no fade, since Home's window is
+            // see-through and a fade would show the system wallpaper behind it
+            homeBack.animateTo(1f, spring(dampingRatio = 1f, stiffness = 380f))
+        }
+    }
     CompositionLocalProvider(LocalHomeLook provides look, LocalIconPack provides (previewIcons ?: profile.icons), LocalIconTint provides (previewTint ?: profile.tint), LocalBackdrop provides backdrop) {
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
+                .then(
+                    if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer {
+                        val k = if (away) 1f else 1f - homeBack.value
+                        scaleX = 1f + 0.04f * k
+                        scaleY = scaleX
+                    } else Modifier
+                )
                 // The arrows the remote presses, for the tick as the focus moves, and a blip on OK
                 .onPreviewKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown) {
@@ -699,7 +745,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             val leanX = with(LocalDensity.current) { HomeMotion.lean.across.dp.toPx() }
             val leanY = with(LocalDensity.current) { HomeMotion.lean.down.dp.toPx() }
             val tabsTop = maxHeight * 0.415f
-            val rowsTop = maxHeight * 0.485f
+            val rowsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.47f else 0.485f)
             // With Watch & listen down at the foot, the tabs and the rows of Home sit low under the
             // picture, and rise to their usual place for the other tabs, which need the room
             val density = LocalDensity.current
@@ -726,6 +772,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     spotOn = { spotOn },
                     ignite = { ignite.value }
                 )
+                if (com.lumera.app.os.NeonOs.active) {
+                    TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { ignite.value })
+                    MusicShelf(musicShelf, tab == HomeTab.Home, tabsTop, look.accent, ignite = { ignite.value })
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(start = Side, end = Side, top = 30.dp),
@@ -749,10 +799,15 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         )
                     }
                     Spacer(Modifier.weight(1f))
+                    // Neon Tokyo OS: the top buttons step back while the Control Center hangs over them
+                    val ccOver by animateFloatAsState(
+                        if (com.lumera.app.os.NeonOs.active && com.lumera.app.control.CcShown.on) 1f else 0f,
+                        tween(220, easing = FastOutSlowInEasing), label = "ccOver"
+                    )
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = ignite.value }
+                        modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = ignite.value * (1f - ccOver) }
                     ) {
                         fun up(paper: NeonWallpaper) {
                             focusMoved()
@@ -768,16 +823,19 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         RoundButton("Search", namesAlways, onClick = { openSearch(context) }, onFocus = { up(NeonWallpaper.TOKYO) }) { ink ->
                             ButtonGlyph(Glyph.Search, ink)
                         }
-                        RoundButton("AirPlay", namesAlways, onClick = { startAirPlay(context) }, onFocus = { up(NeonWallpaper.OCEAN) }) { ink ->
+                        // Neon Tokyo OS: Apple's top bar holds only the profile, Search, Updates and
+                        // Settings; AirPlay, Inputs, Bluetooth and Motion live in the Control Center
+                        val appleBar = com.lumera.app.os.NeonOs.active
+                        if (!appleBar) RoundButton("AirPlay", namesAlways, onClick = { startAirPlay(context) }, onFocus = { up(NeonWallpaper.OCEAN) }) { ink ->
                             ButtonGlyph(Glyph.AirPlay, ink)
                         }
-                        RoundButton("Inputs", namesAlways, Modifier.focusRequester(inputsPill), onClick = {
+                        if (!appleBar) RoundButton("Inputs", namesAlways, Modifier.focusRequester(inputsPill), onClick = {
                             reopen = inputsPill
                             showInputs = true
                         }, onFocus = { up(NeonWallpaper.OCEAN) }) { ink ->
                             ButtonGlyph(Glyph.Hdmi, ink)
                         }
-                        RoundButton("Bluetooth", namesAlways, Modifier.focusRequester(bluetoothPill), onClick = {
+                        if (!appleBar) RoundButton("Bluetooth", namesAlways, Modifier.focusRequester(bluetoothPill), onClick = {
                             reopen = bluetoothPill
                             showBluetooth = true
                         }, onFocus = { up(NeonWallpaper.OCEAN) }) { ink ->
@@ -786,7 +844,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         // A newer version says so in words, whatever the profile's buttons show
                         val newer = updateState is UpdateState.UpdateAvailable
                         RoundButton(
-                            if (newer) "Update" else shortVersion(),
+                            if (newer) "Update" else if (com.lumera.app.os.NeonOs.active) "Updates" else shortVersion(),
                             namesAlways || newer,
                             Modifier.focusRequester(versionPill),
                             onClick = {
@@ -797,7 +855,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         ) { ink ->
                             ButtonGlyph(Glyph.Update, ink)
                         }
-                        RoundButton("Motion", namesAlways, Modifier.focusRequester(motionPill), onClick = {
+                        if (!appleBar) RoundButton("Motion", namesAlways, Modifier.focusRequester(motionPill), onClick = {
                             reopen = motionPill
                             showMotion = true
                         }, onFocus = { up(NeonWallpaper.TOKYO) }) { ink ->
@@ -883,7 +941,13 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             },
                             onChange = { changing = it },
                             firstFavourite = firstFavourite,
-                            onFocusColor = { pkg, title, color -> focusMoved(); wallpaper = NeonWallpaper.forCard(pkg, title, color.toArgb()) },
+                            onFocusColor = { pkg, title, color ->
+                                focusMoved()
+                                wallpaper = NeonWallpaper.forCard(pkg, title, color.toArgb())
+                                val known = slots.firstOrNull { it.key == pkg }?.known
+                                shelfOn = com.lumera.app.os.NeonOs.active && known == HomeCatalog.NeonTokyo
+                                musicShelf = if (com.lumera.app.os.NeonOs.active && (known == HomeCatalog.YtMusic || known == HomeCatalog.Spotify)) known.packages else null
+                            },
                             onSpot = {
                                 spot = it
                                 spotOn = true
@@ -1076,7 +1140,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     },
                     onAll = {
                         btCorner = false
-                        reopen = bluetoothPill
+                        reopen = if (com.lumera.app.os.NeonOs.active) profilePill else bluetoothPill
                         showBluetooth = true
                     },
                     onDismiss = { hadFocus ->
@@ -1167,6 +1231,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             AppSwitcher(
                 onDone = {
                     switcher = false
+                    // Neon Tokyo OS: the focus lands on Home in the same frame the switcher goes,
+                    // never a frame or two with nothing in focus
+                    if (com.lumera.app.os.NeonOs.active && tab == HomeTab.Home) runCatching { firstFavourite.requestFocus() }
                     focusFirst++
                 },
                 onBluetooth = { btCorner = true },
@@ -1225,7 +1292,7 @@ private fun HomeRows(
         // Down at the foot, Watch & listen is the lowest row and the others stack up over it
         Column(
             modifier = Modifier.onSizeChanged { onHeight(it.height) },
-            verticalArrangement = Arrangement.spacedBy(17.dp)
+            verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 11.dp else 17.dp)
         ) {
             (if (down) rows.asReversed() else rows).forEach { row -> row() }
         }
@@ -1782,7 +1849,8 @@ internal fun NeonTile(
             pressed -> if (liquid) 1.06f else if (glass) 0.985f else 1.03f
             focused -> when {
                 motion == GlassFocus.Layers -> HomeMotion.pop.scale
-                liquid -> 1f + (HomeMotion.pop.scale - 1f) * 1.43f
+                motion == GlassFocus.Depth -> 1.08f
+                liquid -> if (com.lumera.app.os.NeonOs.active) 1.12f else 1f + (HomeMotion.pop.scale - 1f) * 1.43f
                 glass -> 1f + (HomeMotion.pop.scale - 1f) * 0.57f
                 else -> HomeMotion.pop.scale
             }
@@ -1815,6 +1883,23 @@ internal fun NeonTile(
             }
         }
     }
+    // Depth: the lean it tipped in with (1) springing upright (0), then seconds of faint sway
+    val floatSec = remember { mutableFloatStateOf(0f) }
+    val tip = remember { Animatable(0f) }
+    if (motion == GlassFocus.Depth) {
+        LaunchedEffect(focused) {
+            floatSec.floatValue = 0f
+            if (!focused) {
+                tip.snapTo(0f)
+                return@LaunchedEffect
+            }
+            tip.snapTo(1f)
+            tip.animateTo(0f, DepthLand)
+            val start = withFrameNanos { it }
+            while (floatSec.floatValue < DEPTH_SWAY_S) withFrameNanos { floatSec.floatValue = (it - start) / 1e9f }
+        }
+    }
+    val depth = { if (focused) depthTilt(tip.value, from[0], floatSec.floatValue) else Offset.Zero }
     // Breathe: the light inside rises and falls slowly while the tile is in focus
     val breath = if (motion == GlassFocus.Breathe && focused) {
         rememberBeatLoop(1f, 0.45f, 1600, FastOutSlowInEasing, reverse = true)
@@ -1926,6 +2011,12 @@ internal fun NeonTile(
                         rotationY = from[0] * 7f * lean
                         rotationX = -2f * lean
                     }
+                    GlassFocus.Depth -> if (focused) {
+                        val a = depth()
+                        cameraDistance = 12f * density
+                        rotationY = a.x
+                        rotationX = a.y
+                    }
                     else -> Unit
                 }
                 alpha = faded
@@ -1940,12 +2031,13 @@ internal fun NeonTile(
                     .size(width, height)
                     // Liquid glass comes forward by its size and its light alone: a shadow
                     // round clear glass reads as a dark outline
-                    .then(if (liquid) Modifier else Modifier.glassShadow(shape) { tube })
+                    // Neon Tokyo OS: the soft drop shadow (no ring) lifts the focused glass off a bright picture
+                    .then(if (liquid && !com.lumera.app.os.NeonOs.active) Modifier else Modifier.glassShadow(shape) { tube })
                     .glassPane(
                         look.glassMode, shape, lit = { tube }, dim = look.shade == null,
                         glow = breath?.let { b -> { tube * b.value } }
                     )
-                    .then(if (motion != null) Modifier.glassFocusFx(motion, shape, { land.value }, { tube }, { from[0] }) else Modifier)
+                    .then(if (motion != null) Modifier.glassFocusFx(motion, shape, { land.value }, { tube }, { from[0] }, depth) else Modifier)
                     .glassSheen(shape) { if (motion == null || motion.sweeps) sheen.value else 0f }
             )
         } else {
@@ -2001,7 +2093,8 @@ internal fun NeonTile(
                     }
                     Box(
                         Modifier.size(width, height).graphicsLayer {
-                            alpha = if (dimmed) 0.5f else 1f
+                            // Neon Tokyo OS: an app not on the box yet is faint at rest but whole in focus, so focus never reads as fading
+                            alpha = if (dimmed) (if (com.lumera.app.os.NeonOs.active) 0.5f + 0.5f * tube else 0.5f) else 1f
                             when (motion) {
                                 // The icon lifts off the glass
                                 GlassFocus.Layers -> {
@@ -2012,6 +2105,15 @@ internal fun NeonTile(
                                 }
                                 GlassFocus.Liquid -> translationY = bob(land.value) * size.height
                                 GlassFocus.Tilt -> if (focused) translationX = from[0] * 3.dp.toPx() * (1f - easeOut(land.value))
+                                // The icon hovers over the glass and slides against the tilt
+                                GlassFocus.Depth -> {
+                                    val a = depth()
+                                    val l = tube
+                                    scaleX = 1f + 0.04f * l
+                                    scaleY = scaleX
+                                    translationX = a.x * 0.8.dp.toPx()
+                                    translationY = -a.y * 0.8.dp.toPx() - 2.dp.toPx() * l
+                                }
                                 else -> Unit
                             }
                         }
@@ -2227,18 +2329,42 @@ private fun RoundButton(
     val shape = RoundedCornerShape(50)
     var focused by remember { mutableStateOf(false) }
     val lit = rememberLit(focused)
-    val scale by animateFloatAsState(if (focused) 1.04f else 1f, spring(dampingRatio = 0.62f, stiffness = 380f), label = "ButtonScale")
+    // Neon Tokyo OS on liquid glass: the button comes clearly forward, its word under it
+    val big = com.lumera.app.os.NeonOs.active && look.glassMode == HomeGlass.Liquid
+    val scale by animateFloatAsState(if (focused) (if (big) 1.12f else 1.04f) else 1f, spring(dampingRatio = if (big) 0.72f else 0.62f, stiffness = 380f), label = "ButtonScale")
     val sheen = remember { Animatable(0f) }
     LaunchedEffect(focused) {
         sheen.snapTo(0f)
         if (focused) sheen.animateTo(1f, tween(900, delayMillis = 50, easing = SheenEasing))
     }
-    // Dark writing on the white button in focus; liquid glass keeps it white
-    val turnsWhite = look.glassMode != HomeGlass.Liquid
+    // Dark writing on the white button in focus; liquid glass keeps it white, except in Neon Tokyo
+    // OS, where a focused button turns to a white plate as the Control Center's do (tvOS 26)
+    val turnsWhite = look.glassMode != HomeGlass.Liquid || com.lumera.app.os.NeonOs.active
     val ink = { if (turnsWhite) lerp(Color.White, GlassInk, lit.value) else Color.White }
+    // Neon Tokyo OS: the buttons never move. The word shows under the button in focus instead of
+    // opening the button wider, which pushed every button beside it along
+    val under = com.lumera.app.os.NeonOs.active && !labelled
+    Box(modifier) {
+    if (under) {
+        BasicText(
+            text = text,
+            maxLines = 1,
+            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 12.sp, color = Color.White),
+            // Laid over the button's own size, so a long word never widens its place in the row
+            modifier = Modifier
+                .matchParentSize()
+                .wrapContentSize(Alignment.Center, unbounded = true)
+                .offset(y = 30.dp)
+                .graphicsLayer {
+                    val l = lit.value
+                    alpha = l
+                    translationY = (1f - l) * -4.dp.toPx()
+                }
+        )
+    }
     Surface(
         onClick = onClick,
-        modifier = modifier
+        modifier = Modifier
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -2265,19 +2391,22 @@ private fun RoundButton(
         Row(
             modifier = Modifier
                 .then(
-                    if (look.glassy) Modifier.glassPane(look.glassMode, shape, lit = { lit.value }, white = turnsWhite)
+                    // (no glass while the Control Center hangs over the buttons: NeonGlass would still
+                    // draw their panes under it after the buttons themselves faded out)
+                    if (look.glassy && com.lumera.app.os.NeonOs.active && com.lumera.app.control.CcShown.on) Modifier
+                    else if (look.glassy) Modifier.glassPane(look.glassMode, shape, lit = { lit.value }, white = turnsWhite)
                     else Modifier.flairPane(look.pill, look.accent, look.accent2, shape, lit = { lit.value })
                 )
                 .glassSheen(shape) { sheen.value }
                 .height(32.dp)
                 .defaultMinSize(minWidth = 32.dp)
-                .padding(start = if (round) 4.dp else 10.dp, end = if (round && !labelled && !focused) 4.dp else 11.dp),
+                .padding(start = if (round) 4.dp else 10.dp, end = if (round && !labelled && (!focused || under)) 4.dp else 11.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
             face(ink)
             AnimatedVisibility(
-                visible = labelled || focused,
+                visible = labelled || (focused && !under),
                 enter = fadeIn(tween(200, delayMillis = 60)) + expandHorizontally(spring(dampingRatio = 0.8f, stiffness = 420f)),
                 exit = fadeOut(tween(120)) + shrinkHorizontally(spring(dampingRatio = 0.9f, stiffness = 520f))
             ) {
@@ -2290,6 +2419,7 @@ private fun RoundButton(
                 )
             }
         }
+    }
     }
 }
 
@@ -3224,6 +3354,17 @@ private fun HomeBackdrop(style: HomeStyle, picture: String?, wallpaper: NeonWall
     LaunchedEffect(picture) { if (picture != null && !isVideo(picture)) PictureStill.make(context, picture) }
     val made = PictureStill.made
     val media = remember(style, picture, made) { planeMedia(context, style, picture) }
+    // NeonGlass (Neon Tokyo OS only) leans and enlarges the film itself, on the graphics chip: its
+    // surface must stay put under the panes, whose places it is given in screen pixels
+    val glass = remember { com.lumera.app.launcher.glass.NeonGlass.wanted(context) }
+    if (glass) {
+        DisposableEffect(Unit) {
+            com.lumera.app.launcher.glass.NeonGlass.lean = { lean() to LEAN_SCALE }
+            onDispose { com.lumera.app.launcher.glass.NeonGlass.lean = null }
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+    if (glass) PlaneSurface(plane, media, glass = true)
     Box(
         Modifier
             .fillMaxSize()
@@ -3236,11 +3377,12 @@ private fun HomeBackdrop(style: HomeStyle, picture: String?, wallpaper: NeonWall
                 scaleY = LEAN_SCALE
             }
     ) {
-        PlaneSurface(plane, media)
+        if (!glass) PlaneSurface(plane, media)
         Crossfade(targetState = picture to style, animationSpec = tween(650), label = "HomeBackdrop") { (shownPicture, shown) ->
             val mine = remember(shown, shownPicture, made) { planeMedia(context, shown, shownPicture) }
             StyleCover(plane, mine, shown, shownPicture, wallpaper)
         }
+    }
     }
 }
 

@@ -31,6 +31,11 @@ internal class NeonRenderersFactory(
     private val assHandler: AssHandler?
 ) : DefaultRenderersFactory(context) {
 
+    init {
+        // Neon Tokyo OS: the box's hardware decoders first, Android's software ones last
+        if (com.lumera.app.os.NeonOs.active) setMediaCodecSelector(com.lumera.app.os.DecoderManager.selector)
+    }
+
     override fun buildTextRenderers(
         context: Context,
         output: TextOutput,

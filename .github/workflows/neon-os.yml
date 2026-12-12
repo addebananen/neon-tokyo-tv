@@ -1,0 +1,228 @@
+name: Neon Tokyo OS
+
+# Neon Tokyo OS, the Ugoos SK3 edition: its own app (com.neontokyo.os, built with -PntEdition=os)
+# and the Magisk module that makes it the whole TV. Separate from the Google TV app's Build APK
+# workflow, which it never slows down or changes.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-a33w5v]
+    paths:
+      - .github/workflows/neon-os.yml
+      - .github/scripts/os-4k.sh
+      - .github/scripts/os-motion.sh
+      - app/**
+      - tools/sk3/magisk/**
+      - tools/sk3/bootanim/**
+
+permissions:
+  contents: write
+
+concurrency:
+  group: neon-os-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VERSION_NAME: 0.2.0-nt.${{ github.run_number }}
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+      TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+      TRAKT_CLIENT_SECRET: ${{ secrets.TRAKT_CLIENT_SECRET }}
+      SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+      SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+      SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+      SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch assrender module
+        run: git clone --depth 1 https://github.com/LumeraD3v/assrender ../assrender
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install NDK
+        run: |
+          for i in 1 2 3 4; do
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973" > /dev/null && break
+            echo "NDK download failed, retry $i"; rm -rf "$ANDROID_HOME/ndk/27.0.12077973"; sleep $((i * 10))
+          done
+          test -f "$ANDROID_HOME/ndk/27.0.12077973/source.properties"
+      - name: Build Siri Remote engine
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi
+          cargo install cargo-ndk --locked --version 3.5.4
+          cd native/siri-remote
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973" cargo ndk -t arm64-v8a -t armeabi-v7a --platform 26 \
+            -o ../../app/src/main/jniLibs build --release
+      - name: Write local.properties
+        run: |
+          echo "tmdb.api_key=${TMDB_API_KEY}" > local.properties
+          echo "TRAKT_CLIENT_ID=${TRAKT_CLIENT_ID}" >> local.properties
+          echo "TRAKT_CLIENT_SECRET=${TRAKT_CLIENT_SECRET}" >> local.properties
+      - name: Decode signing key
+        if: env.SIGNING_KEYSTORE_BASE64 != ''
+        run: |
+          echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+      - name: Build Neon Tokyo OS APK
+        run: ./gradlew :app:assembleRelease -PntEdition=os -PntVersionCode=${{ github.run_number }}0 -PntVersionName=$VERSION_NAME --stacktrace
+      - name: Check it is the OS app
+        run: |
+          APK=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
+          aapt="$(ls -d "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)"
+          "$aapt" dump badging "$APK" | grep -E "^package:|^application-label:"
+          "$aapt" dump badging "$APK" | grep -q "name='com.neontokyo.os'" || { echo "not com.neontokyo.os"; exit 1; }
+          cp "$APK" "neon-tokyo-os-$VERSION_NAME.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neon-tokyo-os-apk
+          path: neon-tokyo-os-*.apk
+          retention-days: 14
+
+  module:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: neon-tokyo-os-apk
+          path: rel
+      - name: Deep Blue boot animation (1080p and 4K)
+        run: |
+          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg > /dev/null
+          pip install -q pillow
+          mkdir -p out
+          for r in "1920 1080" "3840 2160"; do
+            set -- $r
+            python3 tools/sk3/bootanim/make.py app/src/main/res/raw/home_style_deepblue.mp4 \
+              app/src/main/res/font/nunito_bold.ttf "$1" "$2" "out/boot-$2.zip"
+          done
+      - name: Build module
+        run: |
+          bash tools/sk3/magisk/build.sh rel/*.apk "os-$VERSION_NAME" "${{ github.run_number }}" out/neon-tokyo-os-magisk.zip out/boot-1080.zip out/boot-2160.zip
+          unzip -l out/neon-tokyo-os-magisk.zip
+          unzip -p out/neon-tokyo-os-magisk.zip system/etc/permissions/privapp-permissions-neontokyo-os.xml
+          unzip -p out/neon-tokyo-os-magisk.zip module.prop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neon-tokyo-os-magisk
+          path: out/neon-tokyo-os-magisk.zip
+          retention-days: 14
+
+  # The OS app in the SK3's 4K UI on an emulator: screenshots to the os-4k-screens branch
+  four-k:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: neon-tokyo-os-apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prepare test APK
+        run: |
+          APK=$(ls neon-tokyo-os-*.apk | head -1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          cp "$APK" stripped.apk
+          zip -q -d stripped.apk 'lib/*' 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.MF' || true
+          "$BT/zipalign" -f 4 stripped.apk aligned.apk
+          keytool -genkeypair -keystore test.jks -storepass android -keypass android -alias test \
+            -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Neon Tokyo OS Test"
+          "$BT/apksigner" sign --ks test.jks --ks-pass pass:android --key-pass pass:android --out neon-os-test.apk aligned.apk
+      - name: 4K pass
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          # Not the android-tv image: its framework caps the UI at 1920 wide (config_maxUiWidth) and
+          # forces 1920x1080 over any panel. The plain image on the 4K TV profile gives a true 4K UI.
+          target: default
+          arch: x86_64
+          profile: tv_4k
+          ram-size: 4096M
+          disk-size: 4096M
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash .github/scripts/os-4k.sh neon-os-test.apk os-shots
+      - name: Publish screenshots to the os-4k-screens branch
+        if: always()
+        continue-on-error: true
+        run: |
+          [ -d os-shots ] || exit 0
+          cd os-shots
+          echo "run ${{ github.run_number }} · ${{ github.sha }}" > RUN.txt
+          git init -q -b os-4k-screens
+          git config user.name "neon-tokyo-ci"
+          git config user.email "ci@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Neon Tokyo OS 4K screenshots, run ${{ github.run_number }}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" os-4k-screens
+
+  motion:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: neon-tokyo-os-apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prepare test APK
+        run: |
+          APK=$(ls neon-tokyo-os-*.apk | head -1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          cp "$APK" stripped.apk
+          zip -q -d stripped.apk 'lib/*' 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.MF' || true
+          # YouTube's player script needs V8: the x86 one for the Android TV emulator
+          curl -sfL -o j2v8.aar https://repo1.maven.org/maven2/com/eclipsesource/j2v8/j2v8/6.2.1/j2v8-6.2.1.aar \
+            && unzip -q -o j2v8.aar 'jni/x86/libj2v8.so' -d j2v8 && mkdir -p lib/x86 && cp j2v8/jni/x86/libj2v8.so lib/x86/ \
+            && zip -q -0 stripped.apk lib/x86/libj2v8.so || echo "no x86 V8"
+          "$BT/zipalign" -f 4 stripped.apk aligned.apk
+          keytool -genkeypair -keystore test.jks -storepass android -keypass android -alias test \
+            -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Neon Tokyo OS Test"
+          "$BT/apksigner" sign --ks test.jks --ks-pass pass:android --key-pass pass:android --out neon-os-test.apk aligned.apk
+      - name: Motion pass
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          # The Android TV image at 1080p: YouTube plays there (the plain 4K image can't)
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          ram-size: 3072M
+          disk-size: 4096M
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash .github/scripts/os-motion.sh neon-os-test.apk os-shots
+      - name: Publish clips to the os-motion-screens branch
+        if: always()
+        continue-on-error: true
+        run: |
+          [ -d os-shots ] || exit 0
+          cd os-shots
+          echo "run ${{ github.run_number }} · ${{ github.sha }}" > RUN.txt
+          git init -q -b os-motion-screens
+          git config user.name "neon-tokyo-ci"
+          git config user.email "ci@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Neon Tokyo OS motion clips, run ${{ github.run_number }}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" os-motion-screens

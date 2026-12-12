@@ -75,7 +75,7 @@ class ControlRulesTest {
         while (frontier.isNotEmpty()) {
             frontier = frontier.flatMap { from -> Direction.entries.mapNotNull { CcLayout.move(from, it) } }.filter { seen.add(it) }
         }
-        assertEquals(CcItem.entries.toSet(), seen)
+        assertEquals(CcLayout.CELLS.map { it.item }.toSet(), seen)
     }
 
     @Test

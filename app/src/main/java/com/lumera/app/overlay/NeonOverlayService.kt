@@ -176,13 +176,15 @@ class NeonOverlayService : AccessibilityService() {
                 "off" -> { hideDiagnostics(); hideHud(); control?.close() }
                 "control" -> control?.toggle()
                 // What diagnostics read now, printed by am broadcast
-                "control:audio", "control:wifi", "control:profiles", "control:sleep", "control:eq", "control:main" -> {
+                "control:audio", "control:wifi", "control:profiles", "control:sleep", "control:eq", "control:picture", "control:modes", "control:main" -> {
                     val page = when (intent.getStringExtra("show")) {
                         "control:audio" -> CcPage.Audio
                         "control:wifi" -> CcPage.Wifi
                         "control:profiles" -> CcPage.Profiles
                         "control:sleep" -> CcPage.Sleep
                         "control:eq" -> CcPage.Eq
+                        "control:picture" -> CcPage.Picture
+                        "control:modes" -> CcPage.Modes
                         else -> CcPage.Main
                     }
                     val devices = intent.getStringExtra("devices")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }

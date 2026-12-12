@@ -1,0 +1,238 @@
+package com.lumera.app.launcher.glass
+
+import android.content.Context
+import android.view.Choreographer
+import android.view.View
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.GlobalPositionAwareModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.LayoutDirection
+
+/**
+ * Whether the home screen's glass is real (NeonGlass) and where its panes are.
+ *
+ * On by default on Neon Tokyo OS (the Ugoos SK3), whose graphics chip draws the film and
+ * the blur at 4K with room to spare. Off on TVs like the TCL, where the film stays on the video
+ * chip and the glass stays smoked. `neon_glass` in the `ui_look` prefs overrides either way
+ * ("on"/"off"), for testing on the emulator.
+ */
+object NeonGlass {
+    /** True while a NeonGlass renderer draws the home film; the panes then draw no smoke of their own. */
+    var active by mutableStateOf(false)
+        internal set
+
+    /** True while the film is actually on the screen under the panes (not a painting standing in). */
+    var showing by mutableStateOf(false)
+        internal set
+
+    /** Real glass right now: the panes may drop their smoke. */
+    val real: Boolean get() = active && showing
+
+    /** Set by a test preview to force NeonGlass on or off; null leaves the choice to the device. */
+    var previewOverride: Boolean? = null
+
+    fun wanted(context: Context): Boolean {
+        previewOverride?.let { return it }
+        when (context.getSharedPreferences("ui_look", Context.MODE_PRIVATE).getString("neon_glass", null)) {
+            "on" -> return true
+            "off" -> return false
+        }
+        // Only on Neon Tokyo OS: on Google TV the film stays on the video chip, as it always has
+        return com.lumera.app.os.NeonOs.active
+    }
+
+    // ---- panes ----
+
+    internal const val KIND_LIQUID = 0f
+    internal const val KIND_FROST = 1f
+    internal const val KIND_PANEL = 2f
+
+    private val nodes = LinkedHashSet<PaneNode>()
+    private var renderer: NeonGlassRenderer? = null
+    private var surfaceView: View? = null
+    private val at = IntArray(2)
+    private val viewAt = IntArray(2)
+    private val inWindow = IntArray(2)
+    private var polling = false
+
+    internal fun add(node: PaneNode) { nodes += node }
+    internal fun remove(node: PaneNode) { nodes -= node }
+
+    /** The renderer and the view it draws on: from then on the pane rectangles go to it every frame. */
+    internal fun bind(r: NeonGlassRenderer?, view: View?) {
+        surfaceView?.viewTreeObserver?.let { if (it.isAlive) it.removeOnPreDrawListener(preDraw) }
+        renderer = r
+        surfaceView = view
+        active = r != null
+        // Where the panes are is read just before the window draws them (after this frame's
+        // layout and animation), and the glass is drawn for the same frame at once, so the blur
+        // and the rims Compose draws over it move together rather than a frame apart
+        view?.viewTreeObserver?.addOnPreDrawListener(preDraw)
+        if (r != null && !polling) {
+            polling = true
+            Choreographer.getInstance().postFrameCallback(poll)
+        }
+    }
+
+    /** Lets go of [r] if it is the one bound (a newer home screen may have taken over). */
+    internal fun unbind(r: NeonGlassRenderer) {
+        if (renderer === r) bind(null, null)
+    }
+
+    /** The home screen's lean (in px) and enlargement, which NeonGlass gives the film itself. */
+    var lean: (() -> Pair<Offset, Float>)? = null
+
+    private val preDraw = android.view.ViewTreeObserver.OnPreDrawListener {
+        val r = renderer
+        val v = surfaceView
+        if (r != null && v != null) {
+            r.setPanes(collect(v))
+            lean?.invoke()?.let { (o, sc) -> r.setLean(o.x, o.y, sc) } ?: r.setLean(0f, 0f, 1f)
+            r.drawNow()
+        }
+        true
+    }
+
+    private val poll = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            val r = renderer
+            val v = surfaceView
+            if (r == null || v == null) {
+                polling = false
+                return
+            }
+            r.setPanes(collect(v))
+            lean?.invoke()?.let { (o, sc) -> r.setLean(o.x, o.y, sc) } ?: r.setLean(0f, 0f, 1f)
+            r.drawNow()
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+
+    private var last = FloatArray(0)
+    private var loggedAt = 0L
+    private var dirty = false
+
+    private fun collect(surface: View): FloatArray {
+        surface.getLocationOnScreen(at)
+        val out = FloatArray(nodes.size * NeonGlassRenderer.PANE_FLOATS)
+        var n = 0
+        for (node in nodes) {
+            val c = node.coords ?: continue
+            if (!c.isAttached) continue
+            val host = node.hostView ?: continue
+            // Only this window's panes: an overlay's glass (the Control Center over Home) would be
+            // drawn under Home's own buttons and stay behind after its window went
+            if (host.rootView !== surface.rootView) continue
+            // localToWindow is in window coordinates: the window's own place on screen is the host's
+            // place on screen minus its place in the window (not zero when the window runs under
+            // a status bar and the content sits below it)
+            host.getLocationOnScreen(viewAt)
+            host.getLocationInWindow(inWindow)
+            val dx = (viewAt[0] - inWindow[0] - at[0]).toFloat()
+            val dy = (viewAt[1] - inWindow[1] - at[1]).toFloat()
+            // Unclipped corners (with any scale a parent layer gives the pane), and the clipped box
+            // A tilted pane (the focus leans it in 3D) is a trapezoid on the screen: the plate takes
+            // the largest upright box inside its four corners, so it never shows past the rim
+            val cw = c.size.width.toFloat()
+            val ch = c.size.height.toFloat()
+            val p0 = c.localToWindow(Offset.Zero)
+            val p1 = c.localToWindow(Offset(cw, 0f))
+            val p2 = c.localToWindow(Offset(0f, ch))
+            val p3 = c.localToWindow(Offset(cw, ch))
+            val tl = Offset(maxOf(p0.x, p2.x), maxOf(p0.y, p1.y))
+            val br = Offset(minOf(p1.x, p3.x), minOf(p2.y, p3.y))
+            val w = br.x - tl.x
+            val h = br.y - tl.y
+            if (w <= 1f || h <= 1f) continue
+            val clip = c.boundsInWindow()
+            if (clip.width <= 0f || clip.height <= 0f) continue
+            val scale = if (c.size.width > 0) w / c.size.width else 1f
+            out[n++] = tl.x + dx; out[n++] = tl.y + dy; out[n++] = w; out[n++] = h
+            out[n++] = node.radiusPx * scale; out[n++] = node.kind
+            out[n++] = clip.left + dx; out[n++] = clip.top + dy; out[n++] = clip.right + dx; out[n++] = clip.bottom + dy
+            // How far the pane is lifted toward the viewer (a focused tile grows): 0..1
+            out[n++] = ((scale - 1f) * 12f).coerceIn(0f, 1f)
+        }
+        val result = if (n == out.size) out else out.copyOf(n)
+        if (!result.contentEquals(last)) {
+            last = result
+            dirty = true
+        }
+        // For the 4K pass: where the panes are, once they have moved, at most once a second
+        val now = android.os.SystemClock.uptimeMillis()
+        if (dirty && now - loggedAt > 1000) {
+            loggedAt = now
+            dirty = false
+            val sb = StringBuilder("panes ${last.size / NeonGlassRenderer.PANE_FLOATS}:")
+            var i = 0
+            while (i + NeonGlassRenderer.PANE_FLOATS <= last.size) {
+                sb.append(" [${last[i].toInt()},${last[i + 1].toInt()} ${last[i + 2].toInt()}x${last[i + 3].toInt()} k${last[i + 5].toInt()}]")
+                i += NeonGlassRenderer.PANE_FLOATS
+            }
+            android.util.Log.d("NeonGlassPanes", sb.toString())
+        }
+        // Same panes in the same places: the old array, so the renderer sees nothing new
+        return last
+    }
+}
+
+/** Marks a pane of glass for NeonGlass to fill with the blurred film behind it. */
+internal fun Modifier.neonGlassPane(shape: Shape, kind: Float): Modifier = this then PaneElement(shape, kind)
+
+private data class PaneElement(val shape: Shape, val kind: Float) : ModifierNodeElement<PaneNode>() {
+    override fun create() = PaneNode(shape, kind)
+    override fun update(node: PaneNode) {
+        node.shape = shape
+        node.kind = kind
+        node.coords?.let { node.measure(it) }
+    }
+    override fun InspectorInfo.inspectableProperties() { name = "neonGlassPane" }
+}
+
+internal class PaneNode(var shape: Shape, var kind: Float) :
+    Modifier.Node(), GlobalPositionAwareModifierNode, CompositionLocalConsumerModifierNode {
+    var coords: LayoutCoordinates? = null
+    var hostView: View? = null
+    var radiusPx = 0f
+
+    override fun onAttach() {
+        hostView = currentValueOf(LocalView)
+        NeonGlass.add(this)
+    }
+
+    override fun onDetach() {
+        NeonGlass.remove(this)
+        coords = null
+        hostView = null
+    }
+
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        coords = coordinates
+        measure(coordinates)
+    }
+
+    fun measure(c: LayoutCoordinates) {
+        if (!isAttached) return
+        val size = Size(c.size.width.toFloat(), c.size.height.toFloat())
+        radiusPx = when (val o = shape.createOutline(size, LayoutDirection.Ltr, currentValueOf(LocalDensity))) {
+            is Outline.Rounded -> o.roundRect.topLeftCornerRadius.x
+            is Outline.Rectangle -> 0f
+            // A generic outline (a squircle): a rounded box close to it
+            is Outline.Generic -> minOf(size.width, size.height) * 0.25f
+        }
+    }
+}

@@ -99,6 +99,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import com.lumera.app.ui.components.TitleLogo
+import com.lumera.app.ui.motion.kenBurns
+import com.lumera.app.ui.motion.lightLeak
+import com.lumera.app.ui.motion.shine
+import com.lumera.app.ui.motion.glint
 import com.lumera.app.ui.components.backdropRequest
 import androidx.compose.ui.platform.LocalContext
 import com.lumera.app.domain.AddonSubtitle
@@ -371,29 +375,13 @@ private fun DetailsScreenBody(
 
     Box(modifier = Modifier.fillMaxSize().background(bg)) {
         // Loading sweep — solid bg with subtle light sweep while data loads
-        if (!contentReady) {
-            com.lumera.app.ui.components.DetailsLoadingSweep()
+        // Neon Tokyo OS: the picture the hero showed stands in until the page is ready, so the
+        // page opens on it at once and the real artwork settles in over the same image
+        val hint = remember(type, id) {
+            if (com.lumera.app.ui.motion.NeonMotion.enabled) com.lumera.app.ui.components.DetailsHint.get("$type:$id") else null
         }
-        if (showMovieContent && !tmdbPending) {
-            val currentMovie = requireNotNull(movie)
-            val detailsContext = LocalContext.current
-            val backdrop = remember(currentMovie.background, currentMovie.poster) {
-                backdropRequest(detailsContext, currentMovie.background, currentMovie.poster)
-            }
-            Box(modifier = Modifier.graphicsLayer { alpha = contentAlpha }) {
-            AsyncImage(
-                model = backdrop?.request,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                // The artwork in its own colours on the right, where nothing is written over it
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { scaleX = backdropScale; scaleY = backdropScale }
-                    .alpha(if (backdrop?.wash == true) 0.5f else 0.84f)
-            )
-
-            Box(
-                modifier = Modifier
+        // The shade over the artwork: dark behind the words on the left, a floor under the rows
+        val heroShade = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.horizontalGradient(
@@ -419,7 +407,47 @@ private fun DetailsScreenBody(
                             1f to bg.copy(alpha = 0.78f)
                         )
                     )
+        // The stand-in stays under the page until the page has fully faded in, so there is no dip to dark
+        if (hint != null && (!contentReady || contentAlpha < 1f)) {
+            val ctx = LocalContext.current
+            val early = remember(hint) { backdropRequest(ctx, hint.first, hint.second) }
+            AsyncImage(
+                model = early?.request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { scaleX = backdropScale; scaleY = backdropScale }
+                    .alpha(if (early?.wash == true) 0.5f else 0.84f)
             )
+            // Neon Tokyo OS: the page's shade is there from the first frame with the picture, and
+            // hands over to the page's own as that fades in
+            Box(modifier = Modifier.graphicsLayer { alpha = 1f - contentAlpha }.then(heroShade))
+        } else if (!contentReady) {
+            com.lumera.app.ui.components.DetailsLoadingSweep()
+        }
+        if (showMovieContent && !tmdbPending) {
+            val currentMovie = requireNotNull(movie)
+            val detailsContext = LocalContext.current
+            val backdrop = remember(currentMovie.background, currentMovie.poster) {
+                backdropRequest(detailsContext, currentMovie.background, currentMovie.poster)
+            }
+            Box(modifier = Modifier.graphicsLayer { alpha = contentAlpha }) {
+            AsyncImage(
+                model = backdrop?.request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                // The artwork in its own colours on the right, where nothing is written over it
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { scaleX = backdropScale; scaleY = backdropScale }
+                    // Neon Tokyo OS: the shot keeps drifting closer and a neon light leak crosses it once
+                    .kenBurns()
+                    .lightLeak(MaterialTheme.colorScheme.primary)
+                    .alpha(if (backdrop?.wash == true) 0.5f else 0.84f)
+            )
+
+            Box(modifier = heroShade)
             com.lumera.app.ui.components.NoiseOverlay()
 
             val enrichment = state.tmdbEnrichment
@@ -445,7 +473,8 @@ private fun DetailsScreenBody(
             ) {
                 val titleStyle = NeonType.headline(36.sp, glow = MaterialTheme.colorScheme.primary).themed()
 
-                Box(modifier = Modifier.entranceStep(0, heroPlayed)) {
+                // Neon Tokyo OS: the title catches a band of light once it has landed
+                Box(modifier = Modifier.entranceStep(0, heroPlayed).shine(contentReady, delayMs = 650)) {
                 if (!currentMovie.logo.isNullOrEmpty()) {
                     TitleLogo(
                         url = currentMovie.logo.orEmpty(),
@@ -1110,6 +1139,7 @@ private fun ExpandableIconButton(
         }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val accentColor = MaterialTheme.colorScheme.primary
+    val neonMotion = com.lumera.app.ui.motion.NeonMotion.enabled
     // On glass a button is frosted at rest and turns white in focus, its writing dark, in
     // sentence case: the Apple TV's buttons
     val glass = isGlass
@@ -1192,9 +1222,18 @@ private fun ExpandableIconButton(
                     shadowElevation = 10.dp.toPx() * ((scale - 1f) / (Glass.LIFT_SMALL - 1f)).coerceIn(0f, 1f)
                     shape = RoundedCornerShape(21.dp)
                 }
+                // Neon Tokyo OS: the button in focus floats on a glow of the theme's neon
+                if (neonMotion) {
+                    val k = ((scale - 1f) / ((if (glass) Glass.LIFT_SMALL else 1.05f) - 1f)).coerceIn(0f, 1f)
+                    shadowElevation = 16.dp.toPx() * k
+                    shape = RoundedCornerShape(21.dp)
+                    ambientShadowColor = accentColor
+                    spotShadowColor = accentColor
+                }
             }
             .clip(RoundedCornerShape(21.dp))
             .background(bgColor)
+            .glint(isFocused)
             .then(holdModifier)
             .border(
                 width = if (isFocused && !glass) 2.dp else 1.dp,

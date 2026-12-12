@@ -28,6 +28,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.lifecycle.lifecycleScope
+import com.lumera.app.os.NeonOs
 import com.lumera.app.youtube.ui.LocalFocusSink
 import com.lumera.app.youtube.ui.OpenCard
 import com.lumera.app.youtube.ui.YtChannelScreen
@@ -57,10 +58,16 @@ class YouTubeActivity : ComponentActivity() {
     private var shownEmail: String? = UNSET
     private var pendingAsMusic = true
 
+    /** Neon Tokyo OS: the video plays on in the corner while you browse ([YtMiniPlayer]). */
+    private val mini = androidx.compose.runtime.mutableStateOf(false)
+    /** The corner video growing back to the whole screen, before the full player takes over. */
+    private val miniGrowing = androidx.compose.runtime.mutableStateOf(false)
+
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         val created = android.os.SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
+        com.lumera.app.os.NeonOs.fullScreen(this)
         if (intent?.getBooleanExtra(EXTRA_WATCH_MAIN, false) == true) MainWatch.start()
         if (intent?.getBooleanExtra("demo_quality", false) == true) YtPlayback.demoQualities = true
         YtPlayback.screens++
@@ -82,8 +89,12 @@ class YouTubeActivity : ComponentActivity() {
                         listen()
                         return
                     }
-                    // Leaving a video stops it; leaving the music screen keeps the music going
-                    if (!s.music) YtPlayback.leaveVideo()
+                    // Leaving a video stops it; leaving the music screen keeps the music going.
+                    // Neon Tokyo OS: a video that plays shrinks into the corner and plays on.
+                    if (!s.music) {
+                        if (NeonOs.active && s.video != null && s.problem == null) mini.value = true
+                        else YtPlayback.leaveVideo()
+                    }
                     model.refreshResume()
                 }
                 if (model.pop()) {
@@ -91,6 +102,8 @@ class YouTubeActivity : ComponentActivity() {
                     return
                 }
                 if (model.tab.value != YtTab.Home) { model.tab.value = YtTab.Home; return }
+                // Back on the Home tab closes the corner video first, then the app
+                if (mini.value) { closeMini(); return }
                 finish()
             }
         })
@@ -175,6 +188,8 @@ class YouTubeActivity : ComponentActivity() {
                             YtScreen.SignIn -> YtSignInScreen(onDone = { model.pop(); model.tab.value = YtTab.Home; model.resetAll() })
                         }
                     }
+                    // Neon Tokyo OS: the video in the corner over the tabs, channels and lists
+                    if (NeonOs.active) MiniCorner(top)
                     val pending by model.pendingAdd.collectAsState()
                     val queued by remember { derivedQueued() }.collectAsState(0)
                     AddToQueueSheet(pending?.first, queued, onChoice = { c -> choose(c) }, onDismiss = { closeAddSheet() })
@@ -194,6 +209,13 @@ class YouTubeActivity : ComponentActivity() {
 
     // The remote's play/pause button pauses the music on any screen; the player screens handle it themselves first
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        // Up that no page used (focus already at the top) brings the corner video back
+        if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP && event.repeatCount == 0 && mini.value &&
+            model.pendingAdd.value == null && !model.partySheet.value
+        ) {
+            growMini()
+            return true
+        }
         val media = keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
             keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY || keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PAUSE
         if (media && YtPlayback.state.value.video != null) {
@@ -217,6 +239,37 @@ class YouTubeActivity : ComponentActivity() {
         YtPlayback.watch()
         model.popTo { it == YtScreen.NowPlaying }
         model.push(YtScreen.Player)
+    }
+
+    /** The corner video, in its own scope so what plays is read only here (OS app only). */
+    @androidx.compose.runtime.Composable
+    private fun MiniCorner(top: YtScreen?) {
+        val now by YtPlayback.state.collectAsState()
+        val on = mini.value && now.video != null && !now.music &&
+            top != YtScreen.Player && top != YtScreen.NowPlaying && top != YtScreen.SignIn
+        LaunchedEffect(mini.value, now.video == null, now.music) {
+            if (mini.value && (now.video == null || now.music)) { mini.value = false; miniGrowing.value = false }
+        }
+        if (on) {
+            com.lumera.app.youtube.ui.YtMiniPlayer(miniGrowing.value, onGrown = {
+                mini.value = false
+                miniGrowing.value = false
+                model.push(YtScreen.Player)
+            })
+        }
+    }
+
+    /** The corner video back to the whole screen (Up from the top of a page, or picked again). */
+    private fun growMini() {
+        if (mini.value && !miniGrowing.value) miniGrowing.value = true
+    }
+
+    /** Closes the corner video: it stops, as leaving a video does. */
+    private fun closeMini() {
+        mini.value = false
+        miniGrowing.value = false
+        YtPlayback.leaveVideo()
+        model.refreshResume()
     }
 
     private fun derivedQueued() = YtPlayback.state.map { it.queued }.distinctUntilChanged()
@@ -260,13 +313,16 @@ class YouTubeActivity : ComponentActivity() {
                 val s = YtPlayback.state.value
                 // What already plays, picked again: back to it where it is, not from the start.
                 // A song opens the music screen; a video card (a video put to Lyssna) brings its picture back.
+                if (mini.value && !s.music && s.video?.id == video.id && s.problem == null) { growMini(); return }
                 if (s.music && s.video?.id == video.id && s.problem == null) {
                     if (asMusic) { if (model.stack.value.lastOrNull() != YtScreen.NowPlaying) model.push(YtScreen.NowPlaying) }
                     else watch()
                     return
                 }
                 // (any song or video you could listen to: most search hits are plain videos)
-                if (s.music && s.video != null && s.video.id != video.id && !video.isLive && model.stack.value.lastOrNull() != YtScreen.NowPlaying) {
+                // ...and so does a new video while one plays in the corner: Spela nu or Spela härnäst
+                val cornerPlays = mini.value && !s.music && s.video != null
+                if ((s.music || cornerPlays) && s.video != null && s.video.id != video.id && !video.isLive && model.stack.value.lastOrNull() != YtScreen.NowPlaying) {
                     pendingAsMusic = asMusic
                     model.pendingAdd.value = video to row
                     return
@@ -281,6 +337,8 @@ class YouTubeActivity : ComponentActivity() {
         // ...and so does a video playlist opened on its own page
         val fromList = model.stack.value.lastOrNull() is YtScreen.Grid
         val queue = if ((asMusic || fromList) && row != null) row.items.dropWhile { it.key != video.key }.drop(1).filter { it.playable } else emptyList()
+        mini.value = false
+        miniGrowing.value = false
         YtPlayback.play(this, video, queue, asMusic)
         model.push(if (asMusic) YtScreen.NowPlaying else YtScreen.Player)
     }

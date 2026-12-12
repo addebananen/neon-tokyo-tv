@@ -82,6 +82,7 @@ fun StyleAmbience(ambience: Ambience, modifier: Modifier = Modifier, light: Int?
                     Ambience.Lake -> lake(t, lightImage)
                     Ambience.Calm -> calm(t)
                     Ambience.Dusk -> dusk(t, lightImage)
+                    Ambience.Aurora -> aurora(t, lightImage)
                     Ambience.NeonSky, Ambience.None -> Unit
                 }
             }
@@ -266,6 +267,51 @@ private fun DrawScope.calm(t: Float) {
         Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.4f * fade), Color.Transparent), startX = x - w * 0.08f, endX = x + w * 0.08f),
         Offset(x - w * 0.08f, y), Offset(x + w * 0.08f, y), strokeWidth = 1.dp.toPx()
     )
+}
+
+/**
+ * Aurora (Neon Tokyo OS), a winter night over a frozen lake in the north: the northern lights
+ * ripple, each fold of the curtain brightening and fading on its own, a pulse of light now and
+ * then runs along the band from west to east, and the stars twinkle. [light] is the aurora
+ * alone, laid on the painting with light added to light.
+ */
+private fun DrawScope.aurora(t: Float, light: ImageBitmap?) {
+    val w = size.width
+    val h = size.height
+    if (light != null) {
+        val strips = 28
+        // The pulse: a wave of light running along the band every 23 seconds
+        val run = fract(t / 23f) * 1.6f - 0.3f
+        // How bright the curtain is at x (0..1): slow waves along it, smooth from strip to strip
+        fun glow(x: Float): Float {
+            val ripple = 0.5f + 0.25f * sin(t * 0.41f + x * 9.0f) + 0.25f * sin(t * 0.27f - x * 15.0f + 1.7f)
+            val pulse = exp(-((x - run) / 0.12f).pow(2))
+            return (0.16f + 0.34f * ripple + 0.45f * pulse).coerceAtMost(1f)
+        }
+        var edge = 0
+        for (k in 1..strips) {
+            val next = (light.width * k / strips)
+            val mid = (edge + next) / 2f / light.width
+            val x0 = (edge.toFloat() / light.width * w).roundToInt()
+            val x1 = (next.toFloat() / light.width * w).roundToInt()
+            drawImage(
+                light,
+                srcOffset = IntOffset(edge, 0),
+                srcSize = IntSize(next - edge, light.height),
+                dstOffset = IntOffset(x0, 0),
+                dstSize = IntSize(x1 - x0, h.roundToInt()),
+                alpha = glow(mid),
+                blendMode = BlendMode.Plus
+            )
+            edge = next
+        }
+    }
+    // Stars twinkling in the dark above the lights
+    for (i in 0 until 14) {
+        val c = at(0.04f + 0.92f * rnd(i, 7), 0.03f + 0.2f * rnd(i, 8))
+        val tw = 0.5f + 0.5f * sin(t * (1.1f + rnd(i, 9)) + rnd(i, 10) * 6.28f)
+        softLight(c, w * 0.004f, Color(0xFFE8F4FF), 0.55f * tw * tw)
+    }
 }
 
 /** Golden Dusk: the violet bulbs of the street lamps in the painting, near to far, and their size. */

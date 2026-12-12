@@ -11,6 +11,8 @@ import android.util.Log
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.lumera.app.os.NeonOs
+import com.lumera.app.os.RootShell
 import com.lumera.app.siri.ShizukuBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,6 +79,34 @@ internal object SwitcherRules {
         else -> 0
     }
 
+    /**
+     * Neon Tokyo OS: the apps that really run, newest first, read from the system as root.
+     * [recents] is `dumpsys activity recents` (each task's `realActivity=pkg/...`, newest task
+     * first), [ps] the names of the running processes (`pkg` or `pkg:part`). A task whose app no
+     * longer runs (ended by the system or by a close) is left out, so the switcher shows exactly
+     * what is running.
+     */
+    fun systemRunning(recents: String, ps: String): List<String> {
+        val running = ps.lineSequence().map { it.trim().substringBefore(':') }.filter { it.isNotEmpty() }.toHashSet()
+        return Regex("""realActivity=\{?([A-Za-z0-9_.]+)/""").findAll(recents)
+            .map { it.groupValues[1] }
+            .filter { it in running }
+            .distinct()
+            .take(MAX)
+            .toList()
+    }
+
+    /** Where [own] (Neon Tokyo itself, which the system list can't tell from Neon Home) goes. */
+    fun withOwn(system: List<String>, before: List<RecentApp>, own: String): List<String> {
+        val at = before.indexOfFirst { it.packageName == own }
+        if (at < 0) return system
+        val list = system.filter { it != own }.toMutableList()
+        // As many of the apps before it in the old list as are still there come first
+        val ahead = before.take(at).count { it.packageName in list }
+        list.add(ahead.coerceAtMost(list.size), own)
+        return list.take(MAX)
+    }
+
     fun pose(d: Float): CardPose {
         if (d >= 0f) {
             // The focused card and the ones on its right, side by side
@@ -140,6 +170,23 @@ object RecentApps {
         prefs(app).edit().putString(KEY, SwitcherRules.encode(after)).apply()
     }
 
+    /**
+     * Neon Tokyo OS with root: the apps that run right now, newest first, from the system itself,
+     * also the ones started outside Neon Home. Null without root (then the remembered list
+     * stands). Off the main thread.
+     */
+    fun systemList(context: Context): List<String>? {
+        if (!RootShell.possible) return null
+        val out = RootShell.run(
+            "dumpsys activity recents | grep -E 'Recent #|realActivity='; echo $SPLIT; ps -A -o NAME"
+        ) ?: return null
+        val recents = out.substringBefore(SPLIT)
+        val ps = out.substringAfter(SPLIT, "")
+        val app = context.applicationContext
+        val system = SwitcherRules.systemRunning(recents, ps).filter { switchable(app, it) }
+        return SwitcherRules.withOwn(system, list(app).value.orEmpty(), app.packageName)
+    }
+
     /** Whether a package that came to the front is an app to show, rather than part of the TV. */
     fun switchable(context: Context, pkg: String): Boolean {
         if (pkg == context.packageName) return false
@@ -186,6 +233,12 @@ object RecentApps {
         }
         runCatching { am.killBackgroundProcesses(pkg) }.onFailure { Log.w(TAG, "Could not end $pkg", it) }
         thread(name = "switcher-close", isDaemon = true) {
+            // Neon Tokyo OS stops it outright as root, foreground services and all; no Shizuku there
+            if (RootShell.possible && SAFE_PKG.matches(pkg) && RootShell.run("am force-stop $pkg") != null) {
+                Log.i(TAG, "Closed $pkg (stopped as root)")
+                return@thread
+            }
+            if (NeonOs.active) return@thread
             val stopped = runCatching { ShizukuBridge.run("am force-stop $pkg") }.getOrNull()
             Log.i(TAG, "Closed $pkg${if (stopped != null) " (stopped through Shizuku)" else ""}")
         }
@@ -193,9 +246,15 @@ object RecentApps {
 
     // --- Pictures of the apps
 
+    private const val SPLIT = "@@NEON_PS@@"
+    private val SAFE_PKG = Regex("[A-Za-z0-9_.]+")
+
     private val cache = object : LruCache<String, ImageBitmap>(8 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }
+
+    /** Whether a picture of [pkg] was taken (a quick look at the disk, for the switcher's way in). */
+    fun hasShot(context: Context, pkg: String): Boolean = cache.get(pkg) != null || shotFile(context, pkg).exists()
 
     /** The picture last taken of [pkg], small, or null when there is none. */
     suspend fun shot(context: Context, pkg: String): ImageBitmap? {

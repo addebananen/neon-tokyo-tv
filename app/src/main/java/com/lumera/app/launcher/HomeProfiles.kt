@@ -25,7 +25,7 @@ data class HomeProfile(
     /** A video file the screensaver plays while this profile shows, or null for its style's own. */
     val dreamVideo: String? = null,
     /** How the apps on its tiles look: neon, or their own icons. */
-    val icons: IconPack = IconPack.Neon,
+    val icons: IconPack = IconPack.default,
     /** The colours those icons are shown in: their own, or a remix. */
     val tint: IconTint = IconTint.Own,
     // How its home screen is laid out, each null for what its style does
@@ -66,7 +66,7 @@ data class HomeProfile(
     val showConsoles: Boolean get() = consolesOnHome ?: style.consolesOnHome
     val square: Boolean get() = squareIcons ?: style.squareIcons
     val namesAlways: Boolean get() = names ?: style.namesAlways
-    val focusMotion: GlassFocus get() = focus ?: GlassFocus.Glow
+    val focusMotion: GlassFocus get() = focus ?: GlassFocus.DEFAULT
 }
 
 /** A profile's own choices for how a style lays out its home screen, each null for what the style does. */
@@ -222,13 +222,13 @@ class HomeProfiles private constructor(private val context: Context) {
                     looks = o.optJSONObject("looks")?.let { looks ->
                         looks.keys().asSequence().mapNotNull { key ->
                             // A style since removed has nothing to come back to
-                            HomeStyle.entries.firstOrNull { it.key == key }?.let { it to HomeLayout.of(looks.getJSONObject(key)) }
+                            HomeStyle.choices.firstOrNull { it.key == key }?.let { it to HomeLayout.of(looks.getJSONObject(key)) }
                         }.toMap()
                     } ?: emptyMap()
                 )
             }
         }.getOrDefault(emptyList())
-        return list.ifEmpty { listOf(HomeProfile(FIRST_ID, "Neon", HomeStyle.Neon)) }
+        return list.ifEmpty { listOf(HomeProfile(FIRST_ID, "Neon", HomeStyle.BASE)) }
     }
 
     companion object {

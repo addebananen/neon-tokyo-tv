@@ -77,6 +77,19 @@ class NeonHomeActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Neon Tokyo OS: back on Home means back to the UI's 4K60, whatever a film or app left behind
+        if (com.lumera.app.os.NeonOs.active) {
+            com.lumera.app.os.HdmiModeOwner.home(this)
+            // A mode picked in the Control Center's Picture page shows at once behind it
+            com.lumera.app.os.DisplayPrefs.onChange = { runOnUiThread { com.lumera.app.os.HdmiModeOwner.home(this) } }
+            // Once per start: what the box's own picture settings hold, for box day (no root)
+            if (!PictureReport.done) {
+                PictureReport.done = true
+                val app = applicationContext
+                Thread { com.lumera.app.os.BestPicture.report(app) }.apply { isDaemon = true }.start()
+            }
+        }
+        com.lumera.app.os.NeonOs.fullScreen(this)
         // New on this TV: the Control Center asks once, with the remote, for what it still needs
         if (!preview && com.lumera.app.control.ControlSetupActivity.dueOnHome(this)) {
             window.decorView.postDelayed({
@@ -87,6 +100,11 @@ class NeonHomeActivity : ComponentActivity() {
                 }
             }, SETUP_DELAY_MS)
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        com.lumera.app.os.DisplayPrefs.onChange = null
     }
 
     override fun onStop() {
@@ -136,6 +154,7 @@ class NeonHomeActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.DecoderManager.report(this)
         ContextCompat.registerReceiver(
             this,
             screen,
@@ -145,7 +164,8 @@ class NeonHomeActivity : ComponentActivity() {
             },
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
-        preview = !intent.hasCategory(Intent.CATEGORY_HOME)
+        intent.getStringExtra(EXTRA_PANEL)?.let { HomePanelAsk.want = it }
+        preview = !intent.hasCategory(Intent.CATEGORY_HOME) && !intent.hasExtra(EXTRA_PANEL)
         // Started by the first of two Home presses: the second one opens the app switcher
         if (!preview) lastHomeAt = SystemClock.uptimeMillis()
         if (intent.hasExtra(EXTRA_SWITCHER)) {
@@ -164,11 +184,16 @@ class NeonHomeActivity : ComponentActivity() {
         if (preview) previewTint = intent.getStringExtra(EXTRA_TINT)?.let(IconTint::of)
         if (preview) previewTiles = tilesOf(intent)
         if (preview) previewGlass = HomeGlass.of(intent.getStringExtra(EXTRA_GLASS))
+        // The test forces NeonGlass on or off for this preview only
+        if (preview) com.lumera.app.launcher.glass.NeonGlass.previewOverride = intent.getStringExtra(EXTRA_NEON_GLASS)?.let { it == "on" }
         if (preview) previewFocus = GlassFocus.of(intent.getStringExtra(EXTRA_FOCUS))
         if (preview) previewLayout = layoutOf(intent)
         if (preview) previewWake = intent.getStringExtra(EXTRA_WAKE)
         HomeWidgets.preview(if (preview) widgetsOf(intent) else null)
         HomeToday.demo = preview && intent.getStringExtra(EXTRA_TODAY) == "demo"
+        // The CI's Top Shelf preview (Neon Tokyo OS): a few well-known films instead of the history
+        TopShelfDemo.on = preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("shelf") == "demo"
+        MusicShelfDemo.on = preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("shelf") == "music"
         if (preview) previewBluetooth = intent.getStringExtra(EXTRA_BLUETOOTH)
         if (preview) previewBluetoothList = intent.getStringExtra(EXTRA_BLUETOOTH_LIST)
         setContent { com.lumera.app.ui.motion.GlideScroll {
@@ -193,6 +218,8 @@ class NeonHomeActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Neon Tokyo OS: the Control Center asks for one of Home's panels (no other change)
+        intent.getStringExtra(EXTRA_PANEL)?.let { HomePanelAsk.want = it; return }
         // Home pressed again while the home screen shows, or a preview that became the home screen
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             preview = false
@@ -251,6 +278,9 @@ class NeonHomeActivity : ComponentActivity() {
         /** The intro has played and the home screen settled before the setup card comes. */
         private const val SETUP_DELAY_MS = 4_000L
 
+        /** Neon Tokyo OS: a panel of Home's to open, asked by the Control Center: inputs, bluetooth or motion. */
+        const val EXTRA_PANEL = "panel"
+
         /** The key of a [HomeStyle] to show a preview in. */
         const val EXTRA_STYLE = "style"
 
@@ -262,6 +292,9 @@ class NeonHomeActivity : ComponentActivity() {
 
         /** The key of a [HomeGlass] to show a preview in. */
         const val EXTRA_GLASS = "glass"
+
+        /** "on" or "off": NeonGlass (the film on the graphics chip under real glass) for a preview. */
+        const val EXTRA_NEON_GLASS = "neonglass"
 
         /** The key of a [GlassFocus] the liquid glass tiles of a preview play. */
         const val EXTRA_FOCUS = "focus"
@@ -291,4 +324,12 @@ class NeonHomeActivity : ComponentActivity() {
         /** Opens the app switcher at once, as Home pressed twice does. */
         const val EXTRA_SWITCHER = "switcher"
     }
+}
+
+/** Neon Tokyo OS: the box's picture settings are written down once per app start. */
+private object PictureReport { @Volatile var done = false }
+
+/** Neon Tokyo OS: the Home panel the Control Center asked for, taken by the home screen. */
+internal object HomePanelAsk {
+    var want by androidx.compose.runtime.mutableStateOf<String?>(null)
 }

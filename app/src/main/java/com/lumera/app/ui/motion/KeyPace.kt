@@ -30,6 +30,7 @@ object KeyPace {
     /** True when this key press should be dropped to keep the pace. Call from dispatchKeyEvent. */
     fun drop(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN) return false
+        NeonMotion.noteKey(event)
         val code = event.keyCode
         val upDown = code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN
         val sideways = code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT

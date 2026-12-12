@@ -35,6 +35,9 @@ import com.lumera.app.launcher.SoundOutputs
 import com.lumera.app.launcher.WiredOutput
 import com.lumera.app.launcher.WiredSound
 import com.lumera.app.overlay.OverlayPrefs
+import com.lumera.app.os.DisplayPrefs
+import com.lumera.app.os.HdmiModeOwner
+import com.lumera.app.os.NeonOs
 import com.lumera.app.overlay.OverlayWindow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,8 +52,13 @@ import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
+/** Whether the Control Center is on screen, for Home (same process) to step its top buttons back. */
+object CcShown {
+    var on by mutableStateOf(false)
+}
+
 /** The pages of the Control Center: the buttons, and the lists some of them open. */
-enum class CcPage { Main, Audio, Wifi, Profiles, Sleep, Eq }
+enum class CcPage { Main, Audio, Wifi, Profiles, Sleep, Eq, Picture, Modes }
 
 /** A row of a list page. A [header] row only names the rows under it and never takes the focus. */
 data class CcRow(
@@ -63,9 +71,13 @@ data class CcRow(
     val battery: Int? = null,
     val bars: Int? = null,
     val secure: Boolean = false,
-    val profile: HomeProfile? = null
+    val profile: HomeProfile? = null,
+    /** A switch rather than a pick: on or off, shown as a little glass switch (null = not one). */
+    val toggle: Boolean? = null,
+    /** Opens a page of its own: ends in an arrow. */
+    val opens: Boolean = false
 ) {
-    enum class Kind { Plain, Tv, Hdmi, Headphones, Earbuds, Speaker, Wifi, Profile, Timer, Settings, Note, Eq }
+    enum class Kind { Plain, Tv, Hdmi, Headphones, Earbuds, Speaker, Wifi, Profile, Timer, Settings, Note, Eq, Display, Film, Pulse }
 }
 
 /** Everything the Control Center shows, as Compose state, so the panel follows it as it changes. */
@@ -99,6 +111,13 @@ class CcModel {
     var eqGlobal by mutableStateOf<Boolean?>(null)
     /** A row of the list just pressed, so a preset can flash as it takes. */
     var rowPressed by mutableStateOf<Pair<String, Long>?>(null)
+    /** Neon Tokyo OS, Picture page: the TV's modes, the one showing, the pick, frame rate matching. */
+    var modes by mutableStateOf<List<HdmiModeOwner.Mode>>(emptyList())
+    var modeNow by mutableStateOf<HdmiModeOwner.Mode?>(null)
+    var uiPick by mutableStateOf("")
+    var matchRate by mutableStateOf(true)
+    var ugoosAfr by mutableStateOf(false)
+    var bestPicture by mutableStateOf(false)
 
     val connected: BtDevice? get() = devices.firstOrNull { it.connected }
 
@@ -115,7 +134,41 @@ class CcModel {
                 CcRow("sleep:$m", SleepRules.label(m), if (m == 0) "The TV stays on" else null, CcRow.Kind.Timer, checked = m == sleepMinutes)
             }
             CcPage.Eq -> eqRows()
+            CcPage.Picture -> pictureRows()
+            CcPage.Modes -> modeRows()
         }
+
+    /** The mode Home shows: the pick, or Auto's choice. */
+    val homeMode: HdmiModeOwner.Mode? get() = HdmiModeOwner.uiMode(modes, uiPick)
+
+    private fun pictureRows(): List<CcRow> = buildList {
+        add(CcRow("h:display", "DISPLAY", header = true))
+        // One press: 4K at 60 Hz, films at their own rate, the box's own picture extras off
+        add(CcRow("pic-best", "Best picture for this TV", if (bestPicture) "On · 4K 60 Hz, films at their own speed" else "4K 60 Hz, films at their own speed", CcRow.Kind.Display, checked = bestPicture))
+        val home = homeMode
+        add(CcRow("pic-format", "Resolution", (if (uiPick.isEmpty()) "Auto · " else "") + (home?.let { DisplayPrefs.name(it) } ?: "Not reported"), CcRow.Kind.Display, opens = true))
+        add(CcRow("pic-match", "Match frame rate", if (ugoosAfr) "Ugoos AFR switches the rate" else "Films play at their own 24, 25 or 50 Hz", CcRow.Kind.Film, toggle = matchRate && !ugoosAfr))
+        add(CcRow("h:picture", "PICTURE", header = true))
+        add(CcRow("pic-diag", "Signal check", modeNow?.let { "Now ${DisplayPrefs.name(it)} · HDR and frame pacing" } ?: "HDR, frame rate and frame pacing", CcRow.Kind.Pulse, opens = true))
+        add(CcRow("pic-box", "Colour and HDR output", "The box's own picture settings", CcRow.Kind.Settings))
+    }
+
+    private fun modeRows(): List<CcRow> = buildList {
+        val auto = HdmiModeOwner.uiMode(modes)
+        add(CcRow("mode:auto", "Auto", auto?.let { "${DisplayPrefs.name(it)} · the sharpest picture at 60 Hz" } ?: "The sharpest picture at 60 Hz", CcRow.Kind.Display, checked = uiPick.isEmpty()))
+        val sizes = modes.groupBy { it.width to it.height }
+        sizes.toList()
+            .sortedByDescending { (size, _) -> size.first.toLong() * size.second }
+            .forEach { (size, list) ->
+                // A size heading only where the TV offers more than one size
+                if (sizes.size > 1) add(CcRow("h:${size.first}x${size.second}", DisplayPrefs.sizeName(list.first()), header = true))
+                list.sortedByDescending { it.hz }.distinctBy { DisplayPrefs.key(it) }.forEach { m ->
+                    val key = DisplayPrefs.key(m)
+                    add(CcRow("mode:$key", if (sizes.size > 1) DisplayPrefs.hzName(m.hz) else DisplayPrefs.name(m), "${size.first} × ${size.second}", CcRow.Kind.Display, checked = uiPick == key))
+                }
+            }
+        add(CcRow("mode-note", "Used by Home and Neon's players. Films still play at their own frame rate", kind = CcRow.Kind.Note, header = true))
+    }
 
     private fun eqRows(): List<CcRow> {
         val list = mutableListOf<CcRow>()
@@ -136,7 +189,10 @@ class CcModel {
         val now = connected
         val w = wired
         val onHdmi = now == null && w?.inUse == WiredOutput.Hdmi
-        val list = mutableListOf(CcRow("tv", "TV Speakers", if (now == null && !onHdmi) "Playing now" else null, CcRow.Kind.Tv, checked = now == null && !onHdmi))
+        // Neon Tokyo OS: the wired outputs get their own header, as the Bluetooth groups below do
+        val list = mutableListOf<CcRow>()
+        if (com.lumera.app.os.NeonOs.active) list += CcRow("h:wired", "SPEAKERS", header = true)
+        list += listOf(CcRow("tv", "TV Speakers", if (now == null && !onHdmi) "Playing now" else null, CcRow.Kind.Tv, checked = now == null && !onHdmi))
         if (offerHdmi || w?.hdmiOn == true) {
             val arc = if (w?.earc == true) "HDMI eARC" else "HDMI ARC"
             val detail = when {
@@ -513,6 +569,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             stopLive()
             return
         }
+        CcShown.on = true
         lastKey = SystemClock.uptimeMillis()
         handler.postDelayed(idle, IDLE_MS)
         if (page != CcPage.Main) show(page)
@@ -521,6 +578,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     fun close() {
         stopOpening()
         val w = window ?: return
+        CcShown.on = false
         shortcutPage = null
         eqFromAudio = false
         handler.removeCallbacks(idle)
@@ -534,6 +592,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     }
 
     private fun closeNow() {
+        CcShown.on = false
         stopOpening()
         model.still = null
         shortcutPage = null
@@ -590,6 +649,12 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             sounds?.move()
             return show(CcPage.Audio)
         }
+        if (model.page == CcPage.Modes) {
+            sounds?.move()
+            show(CcPage.Picture)
+            model.row = model.rows.indexOfFirst { it.key == "pic-format" }.coerceAtLeast(0)
+            return
+        }
         if (model.page == shortcutPage) return close()
         val from = when (model.page) {
             CcPage.Audio -> CcItem.Audio
@@ -597,6 +662,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             CcPage.Profiles -> CcItem.Profile
             CcPage.Sleep -> CcItem.Sleep
             CcPage.Eq -> CcItem.Audio
+            CcPage.Picture, CcPage.Modes -> CcItem.Diagnostics
             CcPage.Main -> model.focus
         }
         model.page = CcPage.Main
@@ -631,9 +697,15 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 CcItem.Audio -> show(CcPage.Audio)
                 CcItem.Sleep -> show(CcPage.Sleep)
                 CcItem.Screensaver -> { closeNow(); startScreensaver() }
-                CcItem.Diagnostics -> { closeNow(); actions.diagnostics() }
+                // Neon Tokyo OS: the Picture page (modes, frame rate matching, the signal check)
+                CcItem.Diagnostics -> if (NeonOs.active) show(CcPage.Picture) else { closeNow(); actions.diagnostics() }
                 CcItem.Gaming -> { closeNow(); actions.hud() }
                 CcItem.Settings -> { closeNow(); start(Intent(Settings.ACTION_SETTINGS)) }
+                // Neon Tokyo OS: what left Home's top bar for Apple's layout
+                CcItem.AirPlay -> { closeNow(); com.lumera.app.launcher.HomeApps.open(service, com.lumera.app.launcher.HomeCatalog.AirPlay) }
+                CcItem.Inputs -> { closeNow(); openHomePanel("inputs") }
+                CcItem.Bluetooth -> { closeNow(); openHomePanel("bluetooth") }
+                CcItem.Motion -> { closeNow(); openHomePanel("motion") }
             }
             return
         }
@@ -684,6 +756,34 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 readEq()
             }
             row.key == "eq-tv" -> { closeNow(); start(Intent(Settings.ACTION_SOUND_SETTINGS)) }
+            row.key == "pic-format" -> show(CcPage.Modes)
+            row.key == "pic-best" -> {
+                model.rowPressed = row.key to SystemClock.uptimeMillis()
+                // It may ask for root (Magisk asks Adrian once) and reads the system: off the main thread
+                Thread {
+                    com.lumera.app.os.BestPicture.apply(service)
+                    handler.post { readDisplay() }
+                    handler.postDelayed({ readDisplay() }, 1200)
+                }.apply { isDaemon = true }.start()
+            }
+            row.key == "pic-match" -> {
+                if (model.ugoosAfr) return
+                DisplayPrefs.setMatchRate(service, !model.matchRate)
+                model.rowPressed = row.key to SystemClock.uptimeMillis()
+                readDisplay()
+            }
+            row.key == "pic-diag" -> { closeNow(); actions.diagnostics() }
+            row.key == "pic-box" -> {
+                closeNow()
+                if (!start(Intent("android.settings.DISPLAY_SETTINGS"))) start(Intent(Settings.ACTION_SETTINGS))
+            }
+            row.key.startsWith("mode:") -> {
+                // The picture changes behind the panel at once and the list stays, to see the next
+                DisplayPrefs.setUiPick(service, row.key.removePrefix("mode:").let { if (it == "auto") "" else it })
+                model.rowPressed = row.key to SystemClock.uptimeMillis()
+                readDisplay()
+                handler.postDelayed({ readDisplay() }, 1200)
+            }
             row.key.startsWith("sleep:") -> {
                 setSleep(row.key.removePrefix("sleep:").toIntOrNull() ?: 0, quiet = false)
                 back()
@@ -702,6 +802,15 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             BtConnect.Failed -> "Couldn't reach ${device.name}"
         }
         note?.let { Toast.makeText(service, it, Toast.LENGTH_LONG).show() }
+    }
+
+    /** Brings Neon Home forward with one of its panels open (inputs, Bluetooth, motion). */
+    private fun openHomePanel(panel: String) {
+        start(
+            Intent(service, com.lumera.app.launcher.NeonHomeActivity::class.java)
+                .putExtra(com.lumera.app.launcher.NeonHomeActivity.EXTRA_PANEL, panel)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        )
     }
 
     private fun start(intent: Intent): Boolean = runCatching {
@@ -788,7 +897,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     private var netKnown = false
 
     private fun refresh() {
-        model.clock = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
+        model.clock = clockNow()
         // The network once, right away, the first time; after that the last reading shows while a
         // fresh one is made off the main thread, so the panel's opening spring never waits on it
         if (!netKnown) {
@@ -805,11 +914,27 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         model.profile = profiles.active()
         model.quiet = Quiet.on(service)
         readEq()
+        if (NeonOs.active) readDisplay()
         previewDevices?.let { list ->
             model.devices = list
             model.btReady = true
             model.batteries = list.zip(listOf(98, 90)).associate { (d, level) -> d.address to level }
         }
+    }
+
+    /** The time as Home writes it in Neon Tokyo OS (4:44 or 16:44, no AM/PM), else the TV's own way. */
+    private fun clockNow(): String =
+        if (NeonOs.active) java.text.SimpleDateFormat(if (android.text.format.DateFormat.is24HourFormat(service)) "HH:mm" else "h:mm", java.util.Locale.getDefault()).format(Date())
+        else DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
+
+    private fun readDisplay() {
+        val (modes, now) = HdmiModeOwner.read(service)
+        model.modes = modes
+        model.modeNow = now
+        model.uiPick = DisplayPrefs.uiPick(service)
+        model.matchRate = DisplayPrefs.matchRate(service)
+        model.ugoosAfr = !HdmiModeOwner.neonSwitches(service)
+        model.bestPicture = com.lumera.app.os.BestPicture.applied(service) && model.uiPick.isEmpty() && model.matchRate && !model.ugoosAfr
     }
 
     private fun readEq() {
@@ -845,7 +970,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 }
             }
             while (isActive) {
-                model.clock = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
+                model.clock = clockNow()
                 val end = sleepEndsAt[0]
                 model.sleepLeft = if (end > 0) (end - SystemClock.elapsedRealtime()).coerceAtLeast(0L) else -1L
                 delay(1_000L)

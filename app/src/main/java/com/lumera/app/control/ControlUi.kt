@@ -53,6 +53,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
@@ -86,18 +88,25 @@ private val Body = FontFamily(Font(R.font.outfit_medium, FontWeight.Medium))
 private val Ink = GlassInk
 private val Soft = Color.White.copy(alpha = 0.62f)
 private val Calm = Color(0xFF9B8CFF)
+/** Neon Tokyo OS: the Control Center in tvOS 26's own terms (system blue, plain ticks, On/Off). */
+private val Os get() = com.lumera.app.os.NeonOs.active
+private val SystemBlue = Color(0xFF0A84FF)
 /** Inside each pane: just enough shade for white text over a bright film, the glass stays clear. */
 private val Clear = Color(0x2E05060A)
 
 // Sized as Apple TV's: a small cluster in the corner, the film all round it, on one sheet of
 // frosted glass as the sound corner on Neon Home
-private const val PANEL_W = 236
-private const val LIST_W = 288
+private const val PANEL_W_TV = 236
+private const val LIST_W_TV = 288
+// Neon Tokyo OS: one width for every page, so a page changes inside the same panel
+private val PANEL_W get() = if (Os) 272 else PANEL_W_TV
+private val LIST_W get() = if (Os) 272 else LIST_W_TV
 private val Sheet = RoundedCornerShape(28.dp)
-private val Smoke = Color(0x9410131B)
+// Neon Tokyo OS: denser, so the Home tiles behind never show through the rows (no blur across windows yet)
+private val Smoke get() = if (Os) Color(0xEB0C0F16) else Color(0x9410131B)
 private const val GAP = 8
 private const val UNIT_H = 44
-private val UNIT_W = (PANEL_W - 3 * GAP) / 4f
+private val UNIT_W get() = (PANEL_W - 3 * GAP) / 4f
 
 /** 0 to 1 as the panel comes down, back to 0 as it goes. */
 @Composable
@@ -145,9 +154,9 @@ internal fun ControlPanel(model: CcModel, shown: Boolean) {
                 drawRect(
                     Brush.horizontalGradient(
                         0f to Color.Transparent,
-                        0.40f to Color.Transparent,
-                        0.62f to Color.Black.copy(alpha = if (glassy) 0.34f else 0.58f),
-                        1f to Color.Black.copy(alpha = if (glassy) 0.5f else 0.78f)
+                        (if (Os) 0.30f else 0.40f) to Color.Transparent,
+                        0.62f to Color.Black.copy(alpha = if (Os || glassy) 0.34f else 0.58f),
+                        1f to Color.Black.copy(alpha = if (Os) 0.6f else if (glassy) 0.5f else 0.78f)
                     )
                 )
             }
@@ -196,7 +205,7 @@ private fun MainPage(model: CcModel) {
     Column(Modifier.width(PANEL_W.dp)) {
         Header(model, Modifier)
         Spacer(Modifier.height(10.dp))
-        val rows = 4
+        val rows = if (Os) 5 else 4
         Box(Modifier.fillMaxWidth().height((rows * UNIT_H + (rows - 1) * GAP).dp)) {
             CcLayout.CELLS.filter { it.y >= 0f }.forEach { cell ->
                 val x = cell.x * (UNIT_W + GAP)
@@ -213,8 +222,13 @@ private fun MainPage(model: CcModel) {
                 }
             }
         }
-        // Room for the name under a round button in focus
-        Spacer(Modifier.height(18.dp))
+        // Room for the name under a round button in focus (Neon Tokyo OS: only while one has it,
+        // so the panel ends close under the buttons at rest)
+        if (Os) {
+            val roundFocused = model.page == CcPage.Main && round(model.focus)
+            val room by animateFloatAsState(if (roundFocused) 18f else 4f, spring(dampingRatio = 1f, stiffness = 520f), label = "CcRoom")
+            Spacer(Modifier.height(room.dp))
+        } else Spacer(Modifier.height(18.dp))
     }
 }
 
@@ -224,7 +238,7 @@ private fun Header(model: CcModel, modifier: Modifier) {
     Row(modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
         BasicText(
             model.clock,
-            style = TextStyle(fontFamily = Numbers, fontSize = 16.sp, color = Color.White, shadow = shade(0f))
+            style = TextStyle(fontFamily = if (Os) Body else Numbers, fontSize = if (Os) 15.sp else 16.sp, color = Color.White, shadow = shade(0f))
         )
         Spacer(Modifier.weight(1f))
         model.connected?.let { d ->
@@ -267,7 +281,8 @@ private fun Button(model: CcModel, item: CcItem) {
     val focused = model.page == CcPage.Main && model.focus == item
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(120), label = "CcLit")
     val pressedAt = model.pressed?.takeIf { it.first == item }?.second
-    val base = if (item == CcItem.Power) 1.07f else if (round(item)) 1.13f else 1.07f
+    // Neon Tokyo OS: wide tiles grow less, so a focused tile keeps its gutter to the next one
+    val base = if (item == CcItem.Power) (if (Os) 1.05f else 1.07f) else if (round(item)) 1.13f else if (Os) 1.04f else 1.07f
     // Grows to the focus and settles there, no wobble
     val scale by animateFloatAsState(if (focused) base else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "CcScale")
     // A short dip as OK goes down on it
@@ -321,12 +336,13 @@ private fun Button(model: CcModel, item: CcItem) {
             Box(
                 Modifier.size(30.dp).then(
                     // On: the sound corner's drop of blue glass (violet for Do Not Disturb, sun for the timer)
-                    if (on) Modifier.blueDisc(tint = tint)
+                    if (on && Os) Modifier.drawBehind { drawCircle(SystemBlue) }
+                    else if (on) Modifier.blueDisc(tint = tint)
                     else Modifier.drawBehind { drawCircle(Color.White.copy(alpha = 0.12f + 0.06f * lit)) }
                 ),
                 contentAlignment = Alignment.Center
             ) {
-                NeonGlyph(if (item == CcItem.Audio) soundGlyph(model) else glyphOf(item), { if (on) Ink else lerp(Color.White, Ink, lit) }, Modifier.size(17.dp), plain = true)
+                NeonGlyph(if (item == CcItem.Audio) soundGlyph(model) else glyphOf(item), { if (on) (if (Os) Color.White else Ink) else lerp(Color.White, Ink, lit) }, Modifier.size(17.dp), plain = true)
             }
             Spacer(Modifier.width(6.dp))
             // As on Apple TV, a button that is off says only its name, over two lines if it needs them
@@ -347,7 +363,8 @@ private fun Button(model: CcModel, item: CcItem) {
     }
 }
 
-private fun round(item: CcItem) = item == CcItem.Screensaver || item == CcItem.Diagnostics || item == CcItem.Gaming || item == CcItem.Settings
+private fun round(item: CcItem) = item == CcItem.Screensaver || item == CcItem.Diagnostics || item == CcItem.Gaming || item == CcItem.Settings ||
+    item == CcItem.AirPlay || item == CcItem.Inputs || item == CcItem.Bluetooth || item == CcItem.Motion
 
 private fun glyphOf(item: CcItem): Glyph = when (item) {
     CcItem.Profile -> Glyph.Star
@@ -357,9 +374,13 @@ private fun glyphOf(item: CcItem): Glyph = when (item) {
     CcItem.Audio -> Glyph.Earbuds
     CcItem.Sleep -> Glyph.Timer
     CcItem.Screensaver -> Glyph.Dream
-    CcItem.Diagnostics -> Glyph.Pulse
+    CcItem.Diagnostics -> if (com.lumera.app.os.NeonOs.active) Glyph.TvScreen else Glyph.Pulse
     CcItem.Gaming -> Glyph.Gamepad
     CcItem.Settings -> Glyph.Gear
+    CcItem.AirPlay -> Glyph.AirPlay
+    CcItem.Inputs -> Glyph.Hdmi
+    CcItem.Bluetooth -> Glyph.Bluetooth
+    CcItem.Motion -> Glyph.Sparkle
 }
 
 /** The Sound button's mark: what plays the sound now (the device, the soundbar or the TV). */
@@ -377,6 +398,10 @@ private fun labelOf(item: CcItem): String = when (item) {
     CcItem.Diagnostics -> "Picture"
     CcItem.Gaming -> "Gaming HUD"
     CcItem.Settings -> "Settings"
+    CcItem.AirPlay -> "AirPlay"
+    CcItem.Inputs -> "Inputs"
+    CcItem.Bluetooth -> "Bluetooth"
+    CcItem.Motion -> "Motion"
 }
 
 private fun accentOf(item: CcItem): Color = when (item) {
@@ -417,8 +442,18 @@ private fun ListPage(model: CcModel, page: CcPage) {
     }
     Column(Modifier.width(LIST_W.dp)) {
         Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
-            BasicText("‹", style = TextStyle(fontFamily = Body, fontSize = 18.sp, color = Color.White, shadow = shade(0f)))
-            Spacer(Modifier.width(8.dp))
+            if (Os) {
+                // A real back chevron, centred on the title's capitals
+                Canvas(Modifier.size(13.dp)) {
+                    val k = size.minDimension / 100f
+                    val p = androidx.compose.ui.graphics.Path().apply { moveTo(64f * k, 14f * k); lineTo(28f * k, 50f * k); lineTo(64f * k, 86f * k) }
+                    drawPath(p, Color.White, style = Stroke(width = 13f * k, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                }
+                Spacer(Modifier.width(9.dp))
+            } else {
+                BasicText("‹", style = TextStyle(fontFamily = Body, fontSize = 18.sp, color = Color.White, shadow = shade(0f)))
+                Spacer(Modifier.width(8.dp))
+            }
             BasicText(
                 when (page) {
                     CcPage.Audio -> "Sound"
@@ -426,12 +461,14 @@ private fun ListPage(model: CcModel, page: CcPage) {
                     CcPage.Profiles -> "Who's watching?"
                     CcPage.Sleep -> "Sleep Timer"
                     CcPage.Eq -> "Equalizer"
+                    CcPage.Picture -> "Picture"
+                    CcPage.Modes -> "Resolution"
                     CcPage.Main -> ""
                 },
                 style = TextStyle(fontFamily = Body, fontSize = 14.sp, color = Color.White, shadow = shade(0f))
             )
             Spacer(Modifier.weight(1f))
-            BasicText(model.clock, style = TextStyle(fontFamily = Numbers, fontSize = 16.sp, color = Color.White, shadow = shade(0f)))
+            if (!Os) BasicText(model.clock, style = TextStyle(fontFamily = if (Os) Body else Numbers, fontSize = if (Os) 15.sp else 16.sp, color = Color.White, shadow = shade(0f)))
         }
         Spacer(Modifier.height(8.dp))
         if (page == CcPage.Eq) {
@@ -441,7 +478,21 @@ private fun ListPage(model: CcModel, page: CcPage) {
         }
         LazyColumn(
             state = list,
-            modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)
+                // Rows that go on below the panel's foot fade out there instead of being cut
+                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    if (list.canScrollForward) {
+                        val fade = (if (Os) 40 else 28).dp.toPx()
+                        drawRect(
+                            Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - fade, endY = size.height),
+                            topLeft = Offset(0f, size.height - fade), size = Size(size.width, fade),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                        )
+                    }
+                },
+            contentPadding = PaddingValues(bottom = if (Os) 16.dp else 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             userScrollEnabled = false
         ) {
@@ -456,11 +507,12 @@ private fun ListPage(model: CcModel, page: CcPage) {
 private fun HeaderRow(row: CcRow) {
     BasicText(
         row.title,
-        modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 1.dp),
+        modifier = Modifier.padding(start = 12.dp, top = if (Os) 10.dp else 6.dp, bottom = if (Os) 2.dp else 1.dp),
         style = TextStyle(
-            fontFamily = Body, fontSize = if (row.kind == CcRow.Kind.Note) 10.sp else 9.sp,
-            letterSpacing = if (row.kind == CcRow.Kind.Note) 0.sp else 1.4.sp,
-            color = Color.White.copy(alpha = 0.7f), shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 1f), 6f)
+            fontFamily = Body, fontSize = if (row.kind == CcRow.Kind.Note) 10.sp else if (Os) 10.sp else 9.sp,
+            fontWeight = if (Os && row.kind != CcRow.Kind.Note) FontWeight.SemiBold else null,
+            letterSpacing = if (row.kind == CcRow.Kind.Note) 0.sp else if (Os) 0.7.sp else 1.4.sp,
+            color = Color.White.copy(alpha = if (Os) 0.55f else 0.7f), shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 1f), 6f)
         )
     )
 }
@@ -468,7 +520,7 @@ private fun HeaderRow(row: CcRow) {
 @Composable
 private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(120), label = "CcRowLit")
-    val scale by animateFloatAsState(if (focused) 1.05f else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "CcRowScale")
+    val scale by animateFloatAsState(if (focused) (if (Os) 1.03f else 1.05f) else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "CcRowScale")
     val shape = RoundedCornerShape(50)
     val ink = lerp(Color.White, Ink, lit)
     // A picked row gives a short press, so a preset that changes only the sound still answers
@@ -486,11 +538,15 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             .padding(horizontal = 4.dp)
             .height(if (row.detail != null || row.battery != null) 48.dp else 42.dp)
             .graphicsLayer { val s = scale * (1f - 0.05f * pulse.value); scaleX = s; scaleY = s }
-            .ccPane(shape) { lit }
+            .then(if (Os) Modifier.osRow(shape) { lit } else Modifier.ccPane(shape) { lit })
             .padding(start = 8.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (row.profile != null) {
+        val plain = Os && row.profile == null && row.kind in OsPlainKinds
+        if (plain) {
+            // A list of choices (a timer, a mode, a preset) is words only, as tvOS lists are
+            Spacer(Modifier.width(6.dp))
+        } else if (row.profile != null) {
             ProfileFace(row.profile, Modifier.size(28.dp), letterSize = 13.sp)
         } else {
             val glyph = when (row.kind) {
@@ -503,12 +559,24 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                 CcRow.Kind.Timer -> Glyph.Timer
                 CcRow.Kind.Eq -> Glyph.Sliders
                 CcRow.Kind.Settings -> Glyph.Gear
+                CcRow.Kind.Display -> Glyph.TvScreen
+                CcRow.Kind.Film -> Glyph.Clapper
+                CcRow.Kind.Pulse -> Glyph.Pulse
                 else -> Glyph.Ring
             }
             if (row.kind == CcRow.Kind.Settings) {
                 // A way into the TV's own settings: just its mark, no disc
                 Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
                     NeonGlyph(glyph, { ink }, Modifier.size(17.dp), plain = true)
+                }
+            } else if (Os) {
+                // A grey drop of glass, the mark turning dark with the row in focus
+                Box(
+                    Modifier.size(30.dp).drawBehind { drawCircle(lerp(Color.White.copy(alpha = 0.14f), Ink.copy(alpha = 0.08f), lit)) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (row.kind == CcRow.Kind.Wifi && row.bars != null) Bars(row.bars, ink)
+                    else NeonGlyph(glyph, { ink }, Modifier.size(17.dp), plain = true)
                 }
             } else {
                 // As in the sound corner: the mark in a drop of blue glass, full while it is in use
@@ -540,10 +608,25 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             NeonGlyph(Glyph.Lock, { ink.copy(alpha = 0.7f) }, Modifier.size(12.dp), plain = true)
             Spacer(Modifier.width(8.dp))
         }
-        if (row.key == "eq-open") Chevron(ink)
+        if (row.toggle != null && Os) {
+            // tvOS writes a setting's state as a word on the right
+            BasicText(if (row.toggle) "On" else "Off", style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
+            Spacer(Modifier.width(4.dp))
+        } else if (row.toggle != null) Switch(row.toggle, lit)
+        else if (row.key == "eq-open" || row.opens || (Os && row.kind == CcRow.Kind.Settings)) Chevron(ink)
         else if (row.kind != CcRow.Kind.Settings && row.kind != CcRow.Kind.Note) Tick(row.checked, ink, lit)
     }
 }
+
+/** A list row in Neon Tokyo OS: a breath of white at rest with no outline, a white plate in focus. */
+private fun Modifier.osRow(shape: Shape, lit: () -> Float): Modifier = drawBehind {
+    val l = lit()
+    val outline = shape.createOutline(size, layoutDirection, this)
+    drawOutline(outline, Color.White.copy(alpha = 0.10f * (1f - l)))
+    if (l > 0f) drawOutline(outline, Color.White.copy(alpha = 0.95f), alpha = l)
+}
+
+private val OsPlainKinds = setOf(CcRow.Kind.Timer, CcRow.Kind.Eq, CcRow.Kind.Display, CcRow.Kind.Film, CcRow.Kind.Pulse, CcRow.Kind.Plain, CcRow.Kind.Settings)
 
 /** A row that opens a page of its own ends in a small arrow, not a ring to tick. */
 @Composable
@@ -555,9 +638,39 @@ private fun Chevron(ink: Color) {
     }
 }
 
+/**
+ * A switch at a row's end, as tvOS draws one: a capsule that fills with the accent when on, its
+ * knob gliding across on a spring.
+ */
+@Composable
+private fun Switch(on: Boolean, lit: Float) {
+    val t by animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = 0.78f, stiffness = 520f), label = "CcSwitch")
+    Canvas(Modifier.size(width = 34.dp, height = 20.dp)) {
+        val r = CornerRadius(size.height / 2f)
+        val off = lerp(Color.White.copy(alpha = 0.22f), Ink.copy(alpha = 0.16f), lit)
+        val fill = lerp(off, Color(0xFF34C759), t)
+        drawRoundRect(fill, cornerRadius = r)
+        val pad = 2.dp.toPx()
+        val d = size.height - 2 * pad
+        val x = pad + (size.width - 2 * pad - d) * t
+        drawCircle(Color.Black.copy(alpha = 0.18f), d / 2f, Offset(x + d / 2f, pad + d / 2f + 0.8.dp.toPx()))
+        drawCircle(Color.White, d / 2f, Offset(x + d / 2f, pad + d / 2f))
+    }
+}
+
 /** The round mark at a row's end: an empty ring, or a filled one with a tick for what is in use. */
 @Composable
 private fun Tick(checked: Boolean, ink: Color, lit: Float) {
+    if (Os) {
+        // Only the choice in use is marked: a plain tick, no rings on the others
+        Canvas(Modifier.size(18.dp)) {
+            if (!checked) return@Canvas
+            val k = size.minDimension / 100f
+            val p = androidx.compose.ui.graphics.Path().apply { moveTo(22f * k, 52f * k); lineTo(42f * k, 71f * k); lineTo(80f * k, 29f * k) }
+            drawPath(p, ink, style = Stroke(width = 10f * k, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        }
+        return
+    }
     Canvas(Modifier.size(18.dp)) {
         val r = size.minDimension / 2f
         if (checked) {

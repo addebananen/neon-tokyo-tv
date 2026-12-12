@@ -92,6 +92,8 @@ fun HubCard(
     
     // Shape based on user preference
     val glass = isGlass
+    // Neon Tokyo OS: every card lifts, tips and glows the same way (NeonMotion)
+    val neon = com.lumera.app.ui.motion.NeonMotion.enabled
     val cardShape = if (!roundCorners) RectangleShape else if (glass) RoundedCornerShape(Glass.CardCorner) else RoundedCornerShape(12.dp)
     val focusedCardShape = if (!roundCorners) RectangleShape else if (glass) cardShape else RoundedCornerShape(16.dp)
 
@@ -100,7 +102,7 @@ fun HubCard(
             .width(cardWidth)
             .aspectRatio(shape.aspectRatio)
             .zIndex(if (isFocused) 10f else 0f)
-            .then(if (glass) Modifier.glassLift(isFocused, cardShape) else Modifier.graphicsLayer { clip = false })
+            .then(if (glass || neon) Modifier.glassLift(isFocused, cardShape) else Modifier.graphicsLayer { clip = false })
     ) {
         Surface(
             onClick = onClick,
@@ -114,7 +116,7 @@ fun HubCard(
                 shape = cardShape,
                 focusedShape = focusedCardShape
             ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = if (glass) 1f else 1.05f),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = if (glass || neon) 1f else 1.05f),
             colors = ClickableSurfaceDefaults.colors(
                 containerColor = MaterialTheme.colorScheme.surface,
                 focusedContainerColor = MaterialTheme.colorScheme.surface,

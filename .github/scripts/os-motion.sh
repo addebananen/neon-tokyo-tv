@@ -1,0 +1,202 @@
+#!/usr/bin/env bash
+# Neon Tokyo OS motion pass: the OS app's new Apple-style movement recorded as clips, on the
+# Android TV image at 1080p (YouTube plays there; the plain 4K image has no working WebView for
+# YouTube's sign of life). Clips: switcher.mp4, film-focus.mp4, yt-motion.mp4, plus stills.
+set -u
+APK="$1"
+OUT="$2"
+PKG=com.neontokyo.os
+mkdir -p "$OUT"
+: > "$OUT/FAILURES.txt"
+step=0
+fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
+shot() {
+  step=$((step + 1))
+  local name; name=$(printf "%02d-%s" "$step" "$1")
+  adb exec-out screencap -p > "$OUT/$name.png"
+  timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/$name.xml" >/dev/null 2>&1
+  echo "step $name"
+}
+key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.8; done; }
+quick() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.45; done; }
+screen_has() { timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -qi "$1"; }
+wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 1; done; return 1; }
+# hold_keys <code> <seconds>: a key held down like a thumb on the remote (HoldKey.java injects
+# the down, the repeats and the up; `input keyevent` can only tap)
+hold_keys() {
+  if ! adb shell ls /data/local/tmp/holdkey.dex >/dev/null 2>&1; then
+    local sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}" build tools
+    build=$(mktemp -d)
+    tools=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)
+    echo "building HoldKey" >> "$OUT/holdkey.txt"
+    javac -nowarn --release 8 -cp "$sdk/platforms/android-30/android.jar" -d "$build" "$(dirname "$0")/HoldKey.java" &&
+      "$tools/d8" --min-api 30 --lib "$sdk/platforms/android-30/android.jar" --output "$build" "$build/HoldKey.class" &&
+      adb push "$build/classes.dex" /data/local/tmp/holdkey.dex >/dev/null || return 1
+  fi
+  adb shell CLASSPATH=/data/local/tmp/holdkey.dex app_process /system/bin HoldKey "$1" "$(awk -v s="$2" 'BEGIN { printf "%d", s * 1000 }')" >> "$OUT/holdkey.txt" 2>&1
+}
+# record <name> <seconds>: a clip of the screen at 1080p while the following steps run
+record() { adb shell screenrecord --time-limit "$2" --size 1920x1080 --bit-rate 10000000 "/sdcard/$1.mp4" > /dev/null 2>&1 & REC=$!; sleep 1; }
+record_end() { adb shell pkill -INT screenrecord > /dev/null 2>&1; sleep 1; wait "$REC" 2>/dev/null; adb pull "/sdcard/$1.mp4" "$OUT/$1.mp4" > /dev/null 2>&1 || fail "no clip $1"; }
+
+adb install -r -g "$APK" > "$OUT/install.txt" 2>&1 || { fail "install: $(cat "$OUT/install.txt")"; exit 1; }
+
+# --- Motion (the new Apple-style movement of the OS app), recorded at 1080p -----------------
+# The same 960x540 dp layout as the SK3's 4K at a quarter of the pixels, so the emulator's
+# software GPU keeps up and the clips show the motion rather than the emulator's lag.
+adb shell wm density 320
+adb shell settings put global animator_duration_scale 1
+adb shell settings put global transition_animation_scale 1
+adb shell settings put global window_animation_scale 1
+adb shell am force-stop "$PKG"
+sleep 2
+
+# The app switcher: the newest card shrinks out of the whole screen, cards glide, Up throws one
+# away, holding Up throws them all away (made-up apps: the preview never closes real ones)
+# The Top Shelf: the Neon Tokyo tile in focus turns the picture behind Home into what you were
+# watching (three well-known films stand in for a history here)
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es shelf demo > /dev/null 2>&1
+sleep 15
+record top-shelf 40
+for k in DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; do adb shell input keyevent $k; sleep 1.2; done
+sleep 4
+shot top-shelf
+# The second title has only a poster: it stands beside the words over the home picture
+sleep 7
+shot top-shelf-poster
+sleep 15
+adb shell input keyevent DPAD_LEFT
+sleep 3
+record_end top-shelf
+
+# The music shelf: YT Music in focus while it plays turns the picture into the song (a painted
+# cover and a made-up song here); Spotify, which plays nothing, brings the home film back
+adb shell am force-stop "$PKG"
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es shelf music > /dev/null 2>&1
+sleep 15
+record music-shelf 24
+adb shell input keyevent DPAD_RIGHT
+sleep 5
+shot music-shelf
+sleep 5
+adb shell input keyevent DPAD_RIGHT
+sleep 3
+adb shell input keyevent DPAD_LEFT
+sleep 5
+record_end music-shelf
+
+# Aurora (an OS-only style) with the OS's default focus, Depth: the glass tips in from the side
+# the focus came from and floats, the icon hovers over it and slides against the tilt
+adb shell am force-stop "$PKG"
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es style aurora > /dev/null 2>&1
+sleep 15
+record aurora-depth 26
+for k in DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT; do adb shell input keyevent $k; sleep 1.6; done
+sleep 3
+shot aurora-depth
+sleep 12
+record_end aurora-depth
+
+# Back from an app: Home settles from a touch closer into place
+# (a full-screen app: TV Settings is a side panel, which leaves Home running behind it)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1
+sleep 6
+record home-return 8
+# Back out of the app, as on the remote (starting Home again would stack a second one)
+adb shell input keyevent BACK
+sleep 6
+record_end home-return
+
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+sleep 6
+record switcher 30
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es switcher "com.android.settings,com.android.deskclock,com.android.contacts,com.neontokyo.os" > /dev/null 2>&1
+sleep 3
+quick DPAD_LEFT DPAD_LEFT DPAD_RIGHT
+sleep 1
+key DPAD_UP
+sleep 1.5
+hold_keys 19 1.4
+sleep 2
+record_end switcher
+screen_has 'text="Close app"' && fail "holding Up did not close every app in the switcher"
+key BACK; sleep 1
+
+# The film app: a profile first (first start), then posters in focus and a film opened
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1
+sleep 10
+shot film-start
+if screen_has "Create First Profile"; then
+  key DPAD_CENTER
+  wait_for "call you" 15
+  sleep 3
+  # The keyboard may still be coming up: type until the name is in the field
+  for i in 1 2 3; do
+    adb shell input text "Adrian"; sleep 2
+    screen_has 'text="Adrian"' && break
+    sleep 2
+  done
+  shot film-name
+  key ENTER; sleep 2
+  screen_has "Enter Name" && { key ENTER; sleep 2; }
+  key DPAD_CENTER; sleep 2   # avatar
+  key DPAD_CENTER; sleep 4   # theme
+fi
+key DPAD_CENTER
+wait_for "Continue\\|Popular\\|Trending\\|Top" 60 || fail "the film app never showed catalog rows"
+sleep 8
+shot film-home
+adb shell dumpsys gfxinfo "$PKG" reset > /dev/null 2>&1
+record film-focus 30
+# Down to the first poster row, a calm walk along it (each poster tips in from the side the
+# focus came from), then one film opened and closed again
+key DPAD_DOWN DPAD_DOWN
+sleep 1.2
+for k in DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT; do adb shell input keyevent $k; sleep 1.1; done
+sleep 1.5
+key DPAD_CENTER
+sleep 5
+key BACK
+sleep 2.5
+record_end film-focus
+adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-film-motion.txt"
+shot film-after
+adb shell input keyevent DPAD_RIGHT; sleep 0.18
+adb exec-out screencap -p > "$OUT/film-tilt.png"
+key HOME; sleep 2
+
+# YouTube: cards in focus, a tab change out of depth, and a video shrinking into the corner
+# while you browse (Back), then growing back (Up from the top of the page)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1
+sleep 12
+record yt-motion 150
+key DPAD_DOWN
+quick DPAD_RIGHT DPAD_RIGHT
+sleep 1.5
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video dQw4w9WgXcQ > /dev/null 2>&1
+sleep 16
+for i in 1 2 3; do
+  screen_has "Hoppsan" || break
+  echo "YouTube did not answer, try $i"
+  key DPAD_CENTER; sleep 16
+done
+shot yt-playing
+key BACK
+sleep 2.5
+shot yt-mini
+quick DPAD_RIGHT DPAD_DOWN DPAD_RIGHT
+sleep 2
+shot yt-mini-browse
+key DPAD_UP DPAD_UP DPAD_UP DPAD_UP
+sleep 3
+shot yt-grown
+record_end yt-motion
+adb shell settings put global animator_duration_scale 0
+
+
+# Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then)
+if adb logcat -d | grep -q "AndroidRuntime: Process: com.neontokyo.os"; then
+  adb logcat -d | grep -B1 -A20 "AndroidRuntime: Process: com.neontokyo.os" | head -40 > "$OUT/crash.txt"
+  fail "the OS app crashed: $(head -3 "$OUT/crash.txt" | tr '\n' ' ')"
+fi
+[ -s "$OUT/FAILURES.txt" ] && exit 1 || exit 0

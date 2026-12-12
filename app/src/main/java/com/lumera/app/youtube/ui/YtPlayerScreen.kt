@@ -461,17 +461,26 @@ private fun ControlDeck(
                 AsyncImage(now.channelAvatar, null, Modifier.size(48.dp).clip(CircleShape))
                 Spacer(Modifier.width(16.dp))
             }
+            // Neon Tokyo OS: one line for the title, and the words fade in as they arrive instead of popping
+            val os = com.lumera.app.ui.motion.NeonMotion.enabled
+            val metaIn by animateFloatAsState(if (!os || now.views.isNotBlank() || now.published.isNotBlank()) 1f else 0f, tween(200), label = "metaIn")
             Column(Modifier.weight(1f)) {
-                Text(now.title, style = YtType.headline(26.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val titleIn by animateFloatAsState(if (!os || now.title.isNotBlank()) 1f else 0f, tween(200), label = "titleIn")
+                Text(now.title, style = YtType.headline(26.sp), maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
                 val meta = listOf(now.channel, now.views, now.published).filter { it.isNotBlank() }.joinToString("  •  ")
-                Text(meta, style = Yt.body(15.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(meta, style = Yt.body(15.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.4f + 0.6f * metaIn else 1f })
             }
+            // Neon Tokyo OS: the title ends well clear of the clock
+            if (os) Spacer(Modifier.width(32.dp))
             WallClock()
         }
 
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = Yt.Gutter, vertical = 40.dp)) {
             val chapter by remember(now.chapters) { derivedStateOf { now.chapters.lastOrNull { it.startMs <= clock().pos } } }
-            chapter?.let { chapter -> Text(chapter.title, style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.padding(bottom = 8.dp)) }
+            // Neon Tokyo OS: the chapter line keeps its place (empty) so the bar never moves when it arrives
+            val osDeck = com.lumera.app.ui.motion.NeonMotion.enabled
+            if (osDeck) Text(chapter?.title ?: "", style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(bottom = 8.dp))
+            else chapter?.let { chapter -> Text(chapter.title, style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.padding(bottom = 8.dp)) }
             SeekBar(clock, now.chapters, now.segments, bar, playButton, onSeek, onPlayPause)
             Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 // Whole seconds: the text changes once a second, not on every clock read
@@ -484,7 +493,9 @@ private fun ControlDeck(
             // Three groups as in YouTube's TV player: the channel at the left, play in the middle,
             // what you do with the video (and its settings) at the right
             Box(Modifier.fillMaxWidth().padding(top = 18.dp)) {
-                Row(Modifier.align(Alignment.CenterStart), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Neon Tokyo OS: the channel's chips fade in when the channel is known instead of popping
+                val chipsIn by animateFloatAsState(if (!osDeck || now.channelId != null) 1f else 0f, tween(200), label = "chipsIn")
+                Row(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = chipsIn }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (now.channelId != null) TextChip("Kanal") { onChannel() }
                     if (now.channelId != null) TextChip(if (now.subscribed) "Prenumererar" else "Prenumerera", lit = !now.subscribed) { YtPlayback.toggleSubscribe() }
                 }
@@ -496,7 +507,11 @@ private fun ControlDeck(
                 Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) "Gillad" else "Gilla", lit = now.liked) { YtPlayback.toggleLike() }
                     DeckButton(Icons.Rounded.Headphones, "Lyssna", onClick = onListen)
-                    if (now.captions.isNotEmpty()) {
+                    // Neon Tokyo OS: the subtitles button's place is held from the first frame, so the
+                    // buttons beside it never shift when the video's subtitles become known
+                    val ccIn by animateFloatAsState(if (now.captions.isNotEmpty()) 1f else 0f, tween(200), label = "ccIn")
+                    if (osDeck && now.captions.isEmpty()) Spacer(Modifier.width(52.dp))
+                    if (now.captions.isNotEmpty()) Box(Modifier.graphicsLayer { alpha = if (osDeck) ccIn else 1f }) {
                         DeckButton(
                             if (now.caption >= 0) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
                             if (now.caption >= 0) "Undertexter på" else "Undertexter", lit = now.caption >= 0, requester = ccButton, onClick = onCaptions
@@ -511,7 +526,9 @@ private fun ControlDeck(
                 }
             }
             // Down from the buttons opens Härnäst: a quiet hint of it under them, tappable on a phone remote
-            if (now.upNext.isNotEmpty()) {
+            // Neon Tokyo OS: the hint's line is held from the first frame and fades in, so nothing above it jumps
+            val hintIn by animateFloatAsState(if (now.upNext.isNotEmpty()) 1f else 0f, tween(200), label = "hintIn")
+            if (now.upNext.isNotEmpty() || osDeck) {
                 Text(
                     "▾  Härnäst",
                     style = Yt.body(13.sp, Yt.Muted, FontWeight.Medium),
@@ -519,8 +536,9 @@ private fun ControlDeck(
                         .align(Alignment.CenterHorizontally)
                         // clear of the focused button's name above it
                         .padding(top = 14.dp)
+                        .graphicsLayer { alpha = if (osDeck) hintIn else 1f }
                         .focusProperties { canFocus = false }
-                        .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onUpNext)
+                        .clickable(remember { MutableInteractionSource() }, indication = null, enabled = now.upNext.isNotEmpty(), onClick = onUpNext)
                 )
             }
         }

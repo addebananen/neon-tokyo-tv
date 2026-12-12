@@ -1,0 +1,82 @@
+name: SK3 firmware inventory
+
+# Phase 0 of Neon Tokyo OS: download Ugoos' official SK3 firmware, unpack it on the runner and
+# publish a TEXT-ONLY inventory (partitions, props, apps, signing key, boot logo sizes).
+# No Ugoos binaries are uploaded or committed: the repo is public.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Firmware download link (mega.nz or https)
+        required: false
+  push:
+    branches: [claude/project-thread-a33w5v]
+    paths:
+      - .github/workflows/sk3-firmware.yml
+      - tools/sk3/inventory.sh
+      - tools/sk3/*.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sk3-firmware
+  cancel-in-progress: true
+
+env:
+  # Ugoos SK3 firmware v1.0.0 (official link from ugoos.com SK3 firmware page / 4PDA)
+  DEFAULT_URL: https://mega.nz/file/L9dAERCY#R-24Bw6I_AOh0h7efVdBrsn8qUhJEMNV0NjlScpGXIQ
+
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq megatools 7zip android-sdk-libsparse-utils erofs-utils > /dev/null
+          7z | head -2; megadl --version | head -1; fsck.erofs -V || true
+
+      - name: Download
+        env:
+          URL: ${{ github.event.inputs.url }}
+        run: |
+          u="${URL:-$DEFAULT_URL}"
+          mkdir -p "$RUNNER_TEMP/dl"
+          case "$u" in
+            *mega.nz*) megadl --path "$RUNNER_TEMP/dl" "$u" ;;
+            *) curl -fL --retry 3 -o "$RUNNER_TEMP/dl/firmware.bin" "$u" ;;
+          esac
+          ls -la "$RUNNER_TEMP/dl"
+
+      - name: AOSP platform test key (for comparison)
+        run: |
+          curl -fsSL 'https://android.googlesource.com/platform/build/+/refs/heads/android12-release/target/product/security/platform.x509.pem?format=TEXT' \
+            | base64 -d > "$RUNNER_TEMP/aosp-platform.pem" || true
+          head -1 "$RUNNER_TEMP/aosp-platform.pem" || true
+
+      - name: Unpack and inventory
+        env:
+          AOSP_PLATFORM_PEM: ${{ runner.temp }}/aosp-platform.pem
+        run: |
+          f="$(ls -S "$RUNNER_TEMP"/dl/* | head -1)"
+          mkdir -p out
+          bash tools/sk3/inventory.sh "$f" "$RUNNER_TEMP/work" out/sk3-inventory.md
+          cat out/sk3-inventory.md >> "$GITHUB_STEP_SUMMARY"
+          echo "=====INVENTORY====="; cat out/sk3-inventory.md
+          wc -l out/sk3-inventory.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sk3-inventory
+          path: out/sk3-inventory.md
+          retention-days: 30
+

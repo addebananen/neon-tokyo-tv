@@ -68,7 +68,7 @@ class HomeHold(private val holdMs: Long = HOLD_MS) {
 }
 
 /** The buttons of the Control Center's front page. */
-enum class CcItem { Profile, Power, Wifi, Quiet, Audio, Sleep, Screensaver, Diagnostics, Gaming, Settings }
+enum class CcItem { Profile, Power, Wifi, Quiet, Audio, Sleep, Screensaver, Diagnostics, Gaming, Settings, AirPlay, Inputs, Bluetooth, Motion }
 
 /** Where a button sits on the page's grid, in cells: four across, the header a row above. */
 data class CcCell(val item: CcItem, val x: Float, val y: Float, val w: Float, val h: Float) {
@@ -86,7 +86,17 @@ enum class Direction { Up, Down, Left, Right }
  * the sleep timer under them, and a row of round buttons at the foot.
  */
 object CcLayout {
-    val CELLS = listOf(
+    /** The page's buttons; Neon Tokyo OS adds a row for what left Home's top bar (Apple's layout). */
+    val CELLS: List<CcCell> get() = if (com.lumera.app.os.NeonOs.active) BASE + OS_ROW else BASE
+
+    private val OS_ROW = listOf(
+        CcCell(CcItem.AirPlay, 0f, 4f, 1f, 1f),
+        CcCell(CcItem.Inputs, 1f, 4f, 1f, 1f),
+        CcCell(CcItem.Bluetooth, 2f, 4f, 1f, 1f),
+        CcCell(CcItem.Motion, 3f, 4f, 1f, 1f)
+    )
+
+    private val BASE = listOf(
         CcCell(CcItem.Profile, 2f, -1f, 2f, 1f),
         CcCell(CcItem.Power, 0f, 0f, 2f, 2f),
         CcCell(CcItem.Wifi, 2f, 0f, 2f, 1f),

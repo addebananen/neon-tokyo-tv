@@ -1,0 +1,286 @@
+package com.lumera.app.launcher
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalContext
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.lumera.app.domain.ContinueEntry
+import com.lumera.app.ui.motion.kenBurns
+import com.lumera.app.ui.motion.lightLeak
+import com.lumera.app.ui.motion.riseIn
+import kotlinx.coroutines.delay
+
+/**
+ * Neon Tokyo OS: the Top Shelf, as on Apple TV. With the Neon Tokyo tile in focus the whole
+ * picture behind Home becomes what you were watching: its artwork drifting closer, its title
+ * over the open sky above the tabs, how far you got, and every seven seconds the next one in a
+ * slow dissolve. Leaving the tile brings the home film back. Drawn under the glass, which blurs
+ * it like anything else behind the tiles; nothing here takes the focus.
+ */
+@Composable
+internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp, accent: Color, ignite: () -> Float) {
+    val context = LocalContext.current
+    // Artwork that would not load is left out, and the shelf waits for a picture before it shows
+    var failed by remember { mutableStateOf(emptySet<String>()) }
+    var loaded by remember { mutableStateOf(emptySet<String>()) }
+    var noLogo by remember { mutableStateOf(emptySet<String>()) }
+    val list = entries.orEmpty()
+        .filter { (!it.background.isNullOrBlank() || !it.poster.isNullOrBlank()) && it.id !in failed }
+        .take(MAX)
+    var index by remember { mutableIntStateOf(0) }
+    // The first picture and its logo are fetched before anything shows, so the shelf comes in
+    // whole, picture, shade and words together, never the bare picture with the words late
+    suspend fun fetch(e: ContinueEntry): Boolean {
+        // The same request the shelf draws with (same size, same memory key), so the picture is
+        // in memory when the crossfade starts instead of popping in one frame later
+        val ok = context.imageLoader.execute(if (!e.background.isNullOrBlank()) shelfArt(context, e.background.orEmpty()) else ImageRequest.Builder(context).data(e.art).build()) is SuccessResult
+        e.logo?.takeIf { it.isNotBlank() }?.let { logo ->
+            if (context.imageLoader.execute(ImageRequest.Builder(context).data(logo).build()) !is SuccessResult) noLogo = noLogo + e.id
+        }
+        if (ok) loaded = loaded + e.id else failed = failed + e.id
+        return ok
+    }
+    val first = list.getOrNull(index.coerceAtMost((list.size - 1).coerceAtLeast(0)))
+    LaunchedEffect(first?.id) { if (first != null && first.id !in loaded) fetch(first) }
+    val wanted = shown && first != null && first.id in loaded
+    val on by animateFloatAsState(if (wanted) 1f else 0f, tween(if (wanted) 650 else 420), label = "shelf")
+    if (on == 0f && !wanted) return
+    LaunchedEffect(wanted, list.size) {
+        if (!wanted) return@LaunchedEffect
+        index = index.coerceIn(0, (list.size - 1).coerceAtLeast(0))
+        while (list.size > 1) {
+            delay(CYCLE_MS)
+            // The next picture is fetched first and the shelf moves on only once it is there, so
+            // the home picture never flashes through between two titles
+            var step = 1
+            while (step < list.size) {
+                val next = list[(index + step) % list.size]
+                if (next.id in loaded || fetch(next)) {
+                    index = (index + step) % list.size
+                    break
+                }
+                step++
+            }
+            if (step >= list.size) break
+        }
+    }
+    val entry = list.getOrNull(index.coerceAtMost(list.lastIndex.coerceAtLeast(0))) ?: return
+    val ready by animateFloatAsState(if (entry.id in loaded) 1f else 0f, tween(400, delayMillis = 250), label = "shelfReady")
+    // A title with only a standing poster keeps the home picture behind it: a poster blown up to
+    // the whole screen would be soft. Its poster stands sharp beside the words instead.
+    val wide = !entry.background.isNullOrBlank()
+    val shade by animateFloatAsState(if (wide) 1f else 0f, tween(700), label = "shelfShade")
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = on * ignite() }) {
+        Crossfade(entry, animationSpec = tween(700, easing = FastOutSlowInEasing), label = "shelfArt") { shown ->
+            Box(Modifier.fillMaxSize()) {
+                if (!shown.background.isNullOrBlank()) {
+                    AsyncImage(
+                        model = remember(shown.background) { shelfArt(context, shown.background.orEmpty()) },
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        onSuccess = { loaded = loaded + shown.id },
+                        onError = { failed = failed + shown.id },
+                        modifier = Modifier.fillMaxSize().kenBurns().lightLeak(accent, durationMs = 6_500)
+                    )
+                }
+            }
+        }
+        // The rows and the glass stay readable over any picture: clear sky on top, night below
+        Box(
+            Modifier.fillMaxSize().graphicsLayer { alpha = shade }.drawBehind {
+                drawRect(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.18f),
+                        0.3f to Color.Black.copy(alpha = 0.12f),
+                        0.42f to Color.Black.copy(alpha = 0.35f),
+                        0.6f to Color.Black.copy(alpha = 0.55f),
+                        1f to Color.Black.copy(alpha = 0.70f)
+                    )
+                )
+                // Neon Tokyo OS: a little more night on the left, where the tabs and row titles sit
+                if (com.lumera.app.os.NeonOs.active) drawRect(
+                    Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.35f), 0.4f to Color.Transparent, endX = size.width)
+                )
+            }
+        )
+        // Shade under the title on the right (the clock keeps the left), fading out on every side
+        Box(
+            Modifier.fillMaxSize().graphicsLayer { alpha = ready }.drawBehind {
+                // Darker over the home picture, where no backdrop of the title's own shades it
+                val c = Offset(size.width * 0.8f, size.height * 0.26f)
+                // Follows the backdrop's own fade between a wide picture and a poster, never a jump
+                val r = size.width * (0.44f - 0.08f * shade)
+                drawCircle(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.6f - 0.1f * shade), Color.Transparent), center = c, radius = r), radius = r, center = c)
+            }
+        )
+        // Title, where you are, and how far: over the sky on the right, just above the tabs
+        // Neon Tokyo OS: the words on the picture's own curve and time, so both change as one
+        Crossfade(entry, animationSpec = if (com.lumera.app.os.NeonOs.active) tween(700, easing = FastOutSlowInEasing) else tween(300, delayMillis = 150), label = "shelfText", modifier = Modifier.fillMaxSize().graphicsLayer { alpha = ready }) { shown ->
+            Box(Modifier.fillMaxSize()) {
+            Row(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = Side, top = (tabsTop - (if (shown.background.isNullOrBlank()) 196.dp else 132.dp)).coerceAtLeast(84.dp)),
+                verticalAlignment = Alignment.Bottom
+            ) {
+            Column(Modifier.widthIn(max = 560.dp), horizontalAlignment = Alignment.End) {
+                Box(Modifier.height(72.dp).riseIn(80, shown.id), contentAlignment = Alignment.BottomEnd) {
+                    if (!shown.logo.isNullOrBlank() && shown.id !in noLogo) {
+                        AsyncImage(
+                            model = shown.logo,
+                            contentDescription = shown.name,
+                            contentScale = ContentScale.Fit,
+                            alignment = Alignment.BottomEnd,
+                            onError = { noLogo = noLogo + shown.id },
+                            modifier = Modifier.heightIn(max = 72.dp).widthIn(max = 340.dp)
+                        )
+                    } else {
+                        BasicText(
+                            shown.name,
+                            style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.riseIn(200, shown.id), verticalAlignment = Alignment.CenterVertically) {
+                    val where = episodeLabel(shown)
+                    BasicText(
+                        (if (shown.hasNewEpisode) "New episode" else "Continue watching") + (where?.let { "  ·  $it" } ?: ""),
+                        style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.92f))
+                    )
+                    if (shown.progress in 0.02f..0.98f) {
+                        Spacer(Modifier.width(14.dp))
+                        Box(
+                            Modifier
+                                .size(120.dp, 4.dp)
+                                .background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(2.dp))
+                                .drawBehind {
+                                    drawRoundRect(accent, size = Size(size.width * shown.progress, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
+                                }
+                        )
+                    }
+                }
+                if (list.size > 1) {
+                    Spacer(Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        list.indices.forEach { i ->
+                            val lit = i == index
+                            Box(
+                                Modifier
+                                    .size(if (lit) 18.dp else 6.dp, 6.dp)
+                                    .background(if (lit) Color.White else Color.White.copy(alpha = 0.35f), RoundedCornerShape(3.dp))
+                            )
+                        }
+                    }
+                }
+            }
+            if (shown.background.isNullOrBlank() && !shown.poster.isNullOrBlank()) {
+                Spacer(Modifier.width(26.dp))
+                // The poster standing sharp in a neon light, as the music shelf's cover
+                AsyncImage(
+                    model = shown.poster,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    onSuccess = { loaded = loaded + shown.id },
+                    onError = { failed = failed + shown.id },
+                    modifier = Modifier
+                        .riseIn(0, shown.id)
+                        .size(112.dp, 168.dp)
+                        .drawBehind {
+                            drawRoundRect(
+                                Brush.radialGradient(
+                                    listOf(accent.copy(alpha = 0.5f), Color.Transparent),
+                                    center = Offset(size.width / 2, size.height * 0.6f),
+                                    radius = size.height * 0.8f
+                                ),
+                                topLeft = Offset(-size.width * 0.4f, -size.height * 0.2f),
+                                size = Size(size.width * 1.8f, size.height * 1.4f)
+                            )
+                        }
+                        .clip(RoundedCornerShape(12.dp))
+                )
+            }
+            }
+            }
+        }
+    }
+}
+
+/** The picture the shelf shows for [this]: its wide backdrop, or else its poster. */
+private val ContinueEntry.art: String?
+    get() = background?.takeIf { it.isNotBlank() } ?: poster
+
+/** The CI's preview: well-known films with Cinemeta's artwork, in place of a watch history. */
+internal object TopShelfDemo {
+    @Volatile var on = false
+    val entries: List<ContinueEntry>
+        get() = listOf(
+            "tt0816692" to "Interstellar",
+            // One with only a poster, as some addons give: it stands beside the words instead
+            "tt0111161" to "The Shawshank Redemption",
+            "tt1375666" to "Inception",
+            "tt0903747" to "Breaking Bad"
+        ).mapIndexed { i, (id, name) ->
+            ContinueEntry(
+                id = id, type = if (i == 3) "series" else "movie", name = name,
+                poster = "https://images.metahub.space/poster/medium/$id/img",
+                background = if (i == 1) null else "https://images.metahub.space/background/medium/$id/img",
+                logo = "https://images.metahub.space/logo/medium/$id/img",
+                progress = 0.25f + 0.2f * i, hasNewEpisode = false,
+                season = if (i == 3) 3 else null, episode = if (i == 3) 7 else null,
+                lastActivity = 0L
+            )
+        }
+}
+
+private const val MAX = 5
+private const val CYCLE_MS = 7_000L
+
+/** A shelf backdrop at screen size at most, one memory key for the fetch and the drawing. */
+private fun shelfArt(context: android.content.Context, url: String): ImageRequest =
+    ImageRequest.Builder(context).data(url).size(1920, 1080).precision(coil.size.Precision.INEXACT).crossfade(false).build()

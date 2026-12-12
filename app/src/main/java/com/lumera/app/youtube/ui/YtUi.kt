@@ -1,5 +1,6 @@
 package com.lumera.app.youtube.ui
 
+import com.lumera.app.ui.motion.neonFocus
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -269,10 +270,16 @@ fun YtCard(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(ratio)
-                .graphicsLayer {
-                    val s = 1f + 0.06f * lift
-                    scaleX = s; scaleY = s
-                }
+                // Neon Tokyo OS: the card tips toward you from where focus came, as on Apple TV
+                .then(
+                    if (com.lumera.app.ui.motion.NeonMotion.enabled) {
+                        // (the card's own light band below stays; the lift's own sweep is off)
+                        Modifier.neonFocus(focused, cardShape, lift = 1.08f, sweep = false)
+                    } else Modifier.graphicsLayer {
+                        val s = 1f + 0.06f * lift
+                        scaleX = s; scaleY = s
+                    }
+                )
                 .ytFocusRing(Color.White, if (channel) width / 2 else Yt.CardCorner) { lift }
                 .clip(cardShape)
                 .background(Yt.Raised)

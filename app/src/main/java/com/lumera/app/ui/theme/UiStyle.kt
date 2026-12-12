@@ -1,5 +1,6 @@
 package com.lumera.app.ui.theme
 
+import com.lumera.app.ui.motion.neonFocus
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -130,7 +131,20 @@ fun Modifier.glassLift(
     shape: Shape,
     lift: Float = Glass.LIFT,
     gloss: Boolean = true
-): Modifier = composed {
+): Modifier = if (com.lumera.app.ui.motion.NeonMotion.enabled) {
+    // Neon Tokyo OS: cards and posters tip, catch the light and breathe; small things only lift
+    val card = lift >= Glass.LIFT
+    composed {
+        // Cards glow in the theme's neon from underneath; small things keep a plain shadow
+        val accent = androidx.compose.material3.MaterialTheme.colorScheme.primary
+        Modifier.neonFocus(
+            focused, shape,
+            lift = if (card) com.lumera.app.ui.motion.NeonMotion.POSTER_LIFT else lift,
+            sweep = card, breathe = card,
+            glow = if (card) accent else Color.Unspecified
+        )
+    }
+} else composed {
     val t by animateFloatAsState(if (focused) 1f else 0f, Glass.Motion, label = "glass_lift")
     graphicsLayer {
         val k = t.coerceIn(-0.1f, 1.15f)

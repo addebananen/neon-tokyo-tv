@@ -99,7 +99,7 @@ data class HomeLook(
  * What moves in a style's picture. Each is a few lights or specks drawn on one layer, and only
  * while the home screen shows.
  */
-enum class Ambience { NeonSky, Lake, Calm, Dusk, None }
+enum class Ambience { NeonSky, Lake, Calm, Dusk, Aurora, None }
 
 /**
  * The looks a home profile can wear. Neon is the original: the skyline that takes the colour of
@@ -130,7 +130,9 @@ enum class HomeStyle(
     /** Square glass icons, as on Apple TV, rather than wide tiles. */
     val squareIcons: Boolean = false,
     /** The apps' names under their tiles and the words on the buttons at the top all the time, not only in focus. */
-    val namesAlways: Boolean = true
+    val namesAlways: Boolean = true,
+    /** Offered on Neon Tokyo OS only; the Google TV app never lists it. */
+    val osOnly: Boolean = false
 ) {
     Neon(
         "neon", "Neon", "Tokyo at night, lit in the colour of what you point at",
@@ -221,15 +223,38 @@ enum class HomeStyle(
         video = R.raw.home_style_icelake,
         glass = HomeGlass.Liquid,
         rowsDown = true
+    ),
+    Aurora(
+        "aurora", "Aurora", "Northern lights rippling over a frozen lake, a cabin lit on the shore",
+        R.drawable.home_style_aurora, Ambience.Aurora,
+        HomeLook(
+            accent = Color(0xFF5CFFB8), accent2 = Color(0xFFB58CFF), text = Color(0xFFEFFFF8), dim = Color(0xFFA8CCC4),
+            pane = Color(0xB3061420), pill = Color(0x99061420), pillFocused = Color(0xCC0C2C3A),
+            tileTop = Color(0xD90A2433), tileBottom = Color(0xD9040E18),
+            font = NunitoFamily, weight = FontWeight.Bold, italic = false,
+            clockSize = 66.sp, clockColor = Color(0xFFEFFFF8), clockGlow = Color(0x8800140E), clockBlur = 22f,
+            shade = Color(0x80000A10), corner = 16.dp, glow = 14.dp, toward = Color(0xFF7DFFC8), pull = 0.3f,
+            letterSpacing = 1.5.sp
+        ),
+        light = R.drawable.home_style_aurora_glow,
+        glass = HomeGlass.Liquid,
+        namesAlways = false,
+        osOnly = true
     );
 
     companion object {
-        fun of(key: String?): HomeStyle = entries.firstOrNull { it.key == key } ?: Neon
+        fun of(key: String?): HomeStyle = choices.firstOrNull { it.key == key } ?: BASE
+
+        /** The styles this app offers: the OS-only ones only on Neon Tokyo OS. */
+        val choices: List<HomeStyle> get() = entries.filter { !it.osOnly || com.lumera.app.os.NeonOs.active }
+
+        /** Where new profiles and unknown keys land: Deep Blue on Neon Tokyo OS, Neon on Google TV. */
+        val BASE: HomeStyle get() = if (com.lumera.app.os.NeonOs.active) DeepBlue else Neon
     }
 }
 
 /** The look of the profile whose home screen shows. */
-val LocalHomeLook = staticCompositionLocalOf { HomeStyle.Neon.look }
+val LocalHomeLook = staticCompositionLocalOf { HomeStyle.BASE.look }
 
 /**
  * The style's painting as a one frame film, so the TV's video chip shows it at the panel's own
@@ -241,5 +266,7 @@ val HomeStyle.still: Int?
         HomeStyle.Nature -> R.raw.home_still_nature
         HomeStyle.Clean -> R.raw.home_still_clean
         HomeStyle.Dusk -> R.raw.home_still_dusk
+        // Through the video path NeonGlass gets the painting too, so Aurora's panes are real glass
+        HomeStyle.Aurora -> R.raw.home_still_aurora
         else -> null
     }

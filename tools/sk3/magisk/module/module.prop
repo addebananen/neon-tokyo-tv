@@ -1,0 +1,7 @@
+id=neon_tokyo_os
+name=Neon Tokyo OS
+version=@VERSION@
+versionCode=@VERSIONCODE@
+author=Adrian (Neon Tokyo)
+description=Neon Tokyo as the whole TV: system app, Home, Deep Blue boot animation, window blur, Ugoos bloat hidden. Remove the module to get the stock box back.
+updateJson=https://github.com/addebananen/neon-tokyo-tv/releases/latest/download/neon-os-update.json

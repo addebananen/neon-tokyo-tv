@@ -40,6 +40,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import com.lumera.app.ui.settings.DreamVideoDialog
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -96,7 +97,9 @@ fun HomeProfilesDialog(profiles: HomeProfiles, onDismiss: () -> Unit) {
     var editing by remember { mutableStateOf<String?>(null) }
     val look = LocalHomeLook.current
     Dialog(onDismissRequest = { if (editing != null) editing = null else onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        if (OsPicker) PickerBlur()
+        // Neon Tokyo OS: the picker takes the whole screen, Home dimmed well back behind it (tvOS)
+        Box(Modifier.fillMaxSize().then(if (OsPicker) Modifier.background(Color.Black.copy(alpha = if (pickerBlurs()) 0.45f else 0.76f)) else Modifier), contentAlignment = Alignment.Center) {
             AnimatedContent(
                 targetState = editing,
                 transitionSpec = { (fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.97f)).togetherWith(fadeOut(tween(140))) },
@@ -113,7 +116,7 @@ fun HomeProfilesDialog(profiles: HomeProfiles, onDismiss: () -> Unit) {
                             onDismiss()
                         },
                         onEdit = { editing = it.id },
-                        onAdd = { editing = profiles.add("Profile ${list.size + 1}", HomeStyle.Neon).id }
+                        onAdd = { editing = profiles.add("Profile ${list.size + 1}", HomeStyle.BASE).id }
                     )
                 } else {
                     ProfileEditor(
@@ -149,13 +152,14 @@ private fun ProfileList(
     }
     Column(
         modifier = Modifier
-            .panelIn().homePanel(look, RoundedCornerShape(18.dp))
+            .panelIn().then(if (OsPicker) Modifier else Modifier.homePanel(look, RoundedCornerShape(18.dp)))
             .padding(horizontal = 30.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(if (OsPicker) 26.dp else 18.dp)
     ) {
-        PanelTitle("Who's home?", look)
-        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        if (OsPicker) BasicText("Who's watching?", style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, color = Color.White))
+        else PanelTitle("Who's home?", look)
+        Row(horizontalArrangement = Arrangement.spacedBy(if (OsPicker) 40.dp else 18.dp)) {
             list.forEach { profile ->
                 ProfileCard(
                     profile = profile,
@@ -171,14 +175,69 @@ private fun ProfileList(
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             // The look and layout of the profile that is home: style, glass, rows and icons
             list.firstOrNull { it.id == activeId }?.let { active ->
-                PanelButton("Customize", look) { onEdit(active) }
+                if (OsPicker) OsPlateButton("Customize", look) { onEdit(active) } else PanelButton("Customize", look) { onEdit(active) }
             }
-            PanelNote("OK switches  ·  hold OK to change a profile", look)
+            if (!OsPicker) PanelNote("OK switches  ·  hold OK to change a profile", look)
         }
     }
 }
 
 private const val MaxProfiles = 6
+
+/** Neon Tokyo OS draws the picker as tvOS does: full screen, big faces, no rings or hints. */
+private val OsPicker get() = com.lumera.app.os.NeonOs.active
+
+/** Neon Tokyo OS: whether the TV blurs across windows (Android 12+, when the maker left it on). */
+@Composable
+private fun pickerBlurs(): Boolean {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return remember {
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+            runCatching { context.getSystemService(android.view.WindowManager::class.java).isCrossWindowBlurEnabled }.getOrDefault(false)
+    }
+}
+
+/** Neon Tokyo OS: Home goes soft behind "Who's watching?" where the TV can blur behind a window, as tvOS does. */
+@Composable
+private fun PickerBlur() {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val blurs = pickerBlurs()
+    DisposableEffect(view, blurs) {
+        if (blurs && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { window ->
+                window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                window.attributes = window.attributes.apply { blurBehindRadius = with(density) { 30.dp.roundToPx() } }
+            }
+        }
+        onDispose { }
+    }
+}
+
+/** Neon Tokyo OS: a quiet glass capsule that turns into a white plate with dark words in focus. */
+@Composable
+private fun OsPlateButton(text: String, look: HomeLook, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Surface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(shape = shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.White.copy(alpha = 0.12f),
+            contentColor = Color.White,
+            focusedContainerColor = Color.White,
+            focusedContentColor = Color(0xFF111111)
+        ),
+        border = ClickableSurfaceDefaults.border(),
+        glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(elevationColor = Color.Black.copy(alpha = 0.4f), elevation = 14.dp))
+    ) {
+        BasicText(
+            text,
+            style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = androidx.tv.material3.LocalContentColor.current),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 9.dp)
+        )
+    }
+}
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -191,30 +250,34 @@ private fun ProfileCard(
     modifier: Modifier = Modifier
 ) {
     var focused by remember { mutableStateOf(false) }
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(104.dp)) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(if (OsPicker) 132.dp else 104.dp)) {
         Surface(
             onClick = onClick,
             onLongClick = onLongClick,
-            modifier = modifier.size(84.dp).onFocusChanged { focused = it.isFocused },
+            // Neon Tokyo OS: the faces not in focus step back (tvOS)
+            modifier = modifier.size(if (OsPicker) 108.dp else 84.dp).onFocusChanged { focused = it.isFocused }
+                .then(if (OsPicker) Modifier.graphicsLayer { alpha = if (focused) 1f else 0.6f } else Modifier),
             shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.1f),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsPicker) 1.14f else 1.1f),
             colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent),
-            border = ClickableSurfaceDefaults.border(
+            border = if (OsPicker) ClickableSurfaceDefaults.border() else ClickableSurfaceDefaults.border(
                 border = Border(BorderStroke(if (active) 2.dp else 1.dp, if (active) profile.style.look.accent else look.text.copy(alpha = 0.2f)), shape = CircleShape),
                 focusedBorder = Border(BorderStroke(2.5.dp, look.accent), shape = CircleShape)
             ),
-            glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(elevationColor = look.accent.copy(alpha = 0.5f), elevation = look.glow))
+            // A face that comes forward with a soft shadow under it, never a coloured ring
+            glow = if (OsPicker) ClickableSurfaceDefaults.glow(focusedGlow = Glow(elevationColor = Color.Black.copy(alpha = 0.55f), elevation = 18.dp))
+            else ClickableSurfaceDefaults.glow(focusedGlow = Glow(elevationColor = look.accent.copy(alpha = 0.5f), elevation = look.glow))
         ) {
             ProfileFace(profile, Modifier.fillMaxSize())
         }
         Spacer(Modifier.height(10.dp))
         BasicText(
             profile.name,
-            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 13.sp, color = if (focused || active) look.text else look.dim),
+            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (focused || active) look.text else look.dim),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        BasicText(
+        if (!OsPicker) BasicText(
             profile.style.title,
             style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 10.sp, color = profile.style.look.accent.copy(alpha = 0.9f)),
             maxLines = 1
@@ -225,24 +288,25 @@ private fun ProfileCard(
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun AddCard(look: HomeLook, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(104.dp)) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(if (OsPicker) 132.dp else 104.dp)) {
         Surface(
             onClick = onClick,
-            modifier = Modifier.size(84.dp),
+            modifier = Modifier.size(if (OsPicker) 108.dp else 84.dp),
             shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.1f),
-            colors = ClickableSurfaceDefaults.colors(containerColor = look.text.copy(alpha = 0.06f), focusedContainerColor = look.accent.copy(alpha = 0.18f)),
-            border = ClickableSurfaceDefaults.border(
+            scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsPicker) 1.14f else 1.1f),
+            colors = if (OsPicker) ClickableSurfaceDefaults.colors(containerColor = Color.White.copy(alpha = 0.12f), contentColor = Color.White, focusedContainerColor = Color.White.copy(alpha = 0.92f), focusedContentColor = Color(0xFF14161C))
+            else ClickableSurfaceDefaults.colors(containerColor = look.text.copy(alpha = 0.06f), focusedContainerColor = look.accent.copy(alpha = 0.18f)),
+            border = if (OsPicker) ClickableSurfaceDefaults.border() else ClickableSurfaceDefaults.border(
                 border = Border(BorderStroke(1.dp, look.text.copy(alpha = 0.25f)), shape = CircleShape),
                 focusedBorder = Border(BorderStroke(2.5.dp, look.accent), shape = CircleShape)
             )
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                BasicText("+", style = TextStyle(fontFamily = look.font, fontSize = 34.sp, color = look.text))
+                BasicText("+", style = TextStyle(fontFamily = look.font, fontSize = 34.sp, color = if (OsPicker) androidx.tv.material3.LocalContentColor.current else look.text))
             }
         }
         Spacer(Modifier.height(10.dp))
-        BasicText("New", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 13.sp, color = look.dim))
+        BasicText("New", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (OsPicker) Color.White.copy(alpha = 0.75f) else look.dim))
     }
 }
 
@@ -340,7 +404,7 @@ private fun ProfileEditor(
         }
         // A style brings its own glass and layout, or the ones this profile chose for it before; the rows under it then change them
         OptionRow("Style", look) {
-            HomeStyle.entries.forEach { style ->
+            HomeStyle.choices.forEach { style ->
                 PanelButton(
                     style.title,
                     look,
@@ -375,7 +439,7 @@ private fun ProfileEditor(
         // How liquid glass tiles come forward in focus; the other glass keeps its own
         if (profile.glassLook == HomeGlass.Liquid) {
             OptionRow("Focus", look) {
-                GlassFocus.entries.forEach { motion ->
+                GlassFocus.choices.forEach { motion ->
                     PanelButton(motion.title, look, primary = motion == profile.focusMotion) { change { it.copy(focus = motion) } }
                 }
             }
