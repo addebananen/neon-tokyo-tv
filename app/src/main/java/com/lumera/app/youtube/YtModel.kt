@@ -250,9 +250,22 @@ class YtModel(private val scope: CoroutineScope) {
         ensure(t)
     }
 
+    /** What the results on screen were searched for; the same words again fetch nothing new. */
+    var searchedFor = ""
+        private set
+
     fun search(query: String) {
-        if (query.isBlank()) return
-        load(searchResults, maxRows = 12) { YtEngine.search(query) }
+        val q = query.trim()
+        if (q.isBlank() || (q == searchedFor && (searchResults.value.loading || searchResults.value.rows.isNotEmpty()))) return
+        searchedFor = q
+        load(searchResults, maxRows = 12) { YtEngine.search(q) }
+    }
+
+    /** The field emptied: no results either, as on YouTube. */
+    fun clearSearch() {
+        jobs[searchResults]?.cancel()
+        searchedFor = ""
+        searchResults.value = Feed()
     }
 
     /** Fetches the next page of [row] in [feed] and puts it in place. */
@@ -274,7 +287,8 @@ class YtModel(private val scope: CoroutineScope) {
     private fun load(target: MutableStateFlow<Feed>, maxRows: Int, fallback: (() -> Flow<List<YtRow>>)? = null, source: () -> Flow<List<YtRow>>) {
         jobs[target]?.cancel()
         // An old feed being refreshed stays on screen until the new rows arrive (no skeleton flash)
-        target.value = if (target !== searchResults && target.value.rows.isNotEmpty()) target.value.copy(loading = true) else Feed(loading = true)
+        // (search results too: they refine live as letters are typed, without a spinner between)
+        target.value = if (target.value.rows.isNotEmpty()) target.value.copy(loading = true, error = null) else Feed(loading = true)
         jobs[target] = scope.launch {
             var rows = emptyList<YtRow>()
             source()
@@ -303,7 +317,8 @@ class YtModel(private val scope: CoroutineScope) {
                     if (rows.size >= 8) throw StopFeed()
                 }
             }
-            target.update { it.copy(loading = false, loadedAt = System.currentTimeMillis(), error = if (rows.isEmpty()) "YouTube svarar inte just nu" else null) }
+            // Nothing found: the last answer's rows must not stay up as if they were this one's
+            target.update { it.copy(rows = if (rows.isEmpty()) emptyList() else it.rows, loading = false, loadedAt = System.currentTimeMillis(), error = if (rows.isEmpty()) (if (target === searchResults) "Inga träffar på YouTube" else "YouTube svarar inte just nu") else null) }
             Log.i("NeonYouTube", "feed rows=${target.value.rows.size}")
         }.also { job ->
             job.invokeOnCompletion { e -> if (e is StopFeed) { target.update { it.copy(loading = false) }; Log.i("NeonYouTube", "feed rows=${target.value.rows.size}") } }
