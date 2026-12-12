@@ -451,7 +451,7 @@ fun FeedScreen(
     // The first visit lands on the first card, as YouTube does; coming back keeps where you were
     val showing = state.rows.isNotEmpty() && !holding
     LaunchedEffect(showing) {
-        if (showing && model.lastFocus == null) runCatching { delay(120); first.requestFocus() }
+        if (showing && model.lastFocus == null) runCatching { delay(120); if (model.stack.value.isEmpty()) first.requestFocus() }
     }
     val title = model.tab.collectAsState().value.label
     Column(Modifier.fillMaxSize()) {

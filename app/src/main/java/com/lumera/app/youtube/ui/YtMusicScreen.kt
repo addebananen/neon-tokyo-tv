@@ -106,6 +106,8 @@ import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.gestures.animateScrollBy
 import kotlinx.coroutines.launch
 
@@ -118,7 +120,7 @@ import kotlinx.coroutines.launch
  * so the rest of the screen is never redrawn by them.
  */
 @Composable
-fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> Unit) {
+fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> Unit) {
     val context = LocalContext.current
     val player = remember { YtPlayback.player(context) }
     val now by YtPlayback.state.collectAsState()
@@ -128,6 +130,8 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
     val pos = remember { mutableLongStateOf(0L) }
     val dur = remember { mutableLongStateOf(0L) }
     val playRequester = remember { FocusRequester() }
+    val firstRowRequester = remember { FocusRequester() }
+    val tabRequester = remember { FocusRequester() }
     // The right pane shows the queue or the song's words; the choice stays for the next songs
     var lyricsOn by remember { mutableStateOf(com.lumera.app.youtube.YtSettings.get(context).showLyrics) }
     fun showLyrics(on: Boolean) { lyricsOn = on; com.lumera.app.youtube.YtSettings.get(context).showLyrics = on }
@@ -144,7 +148,34 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
         player.addListener(l)
         onDispose { player.removeListener(l) }
     }
-    LaunchedEffect(Unit) { runCatching { delay(80); playRequester.requestFocus() } }
+    // Focus never leaves this screen while it shows. It lands on Play when the screen opens, and
+    // comes back on its own when the thing that had it goes away: the song you picked (or the one
+    // that just ended) leaves the queue, and its row with it. Back in the pane it goes to the queue's
+    // new first song, otherwise to Play. Without this the remote had nothing to move, and the next
+    // press went into the hidden feed underneath.
+    var inside by remember { mutableStateOf(false) }
+    var inPane by remember { mutableStateOf(false) }
+    val queueList = rememberLazyListState()
+    LaunchedEffect(inside, active) {
+        if (inside || !active) return@LaunchedEffect
+        delay(80)
+        // a few tries: the screen may still be coming in, or the queue still settling
+        repeat(12) { attempt ->
+            if (inside) return@LaunchedEffect
+            val target = when {
+                attempt >= 4 -> playRequester
+                inPane && !lyricsOn && YtPlayback.state.value.upNext.isNotEmpty() -> {
+                    // the first song may be scrolled away: bring it back so it can take focus
+                    if (queueList.firstVisibleItemIndex > 0) runCatching { queueList.scrollToItem(0) }
+                    firstRowRequester
+                }
+                inPane -> tabRequester
+                else -> playRequester
+            }
+            runCatching { target.requestFocus() }
+            delay(120)
+        }
+    }
     // The clock moves only while the song plays and the screen shows: read once more on a pause
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(playing, lifecycle, lyricsOn) {
@@ -181,13 +212,15 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
                     else -> false
                 }
             }
+            .onFocusChanged { inside = it.hasFocus }
+            .focusGroup()
     ) {
         CityPopSky(cover, playing)
 
         Row(Modifier.fillMaxSize().padding(start = 72.dp, end = 48.dp, top = 40.dp, bottom = 32.dp)) {
             // Left: the record and the song. The sleeve takes what the title, the bar and the buttons
             // leave, so the buttons always stay on the screen (a 260 dp sleeve pushed them off it)
-            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().onFocusChanged { if (it.hasFocus) inPane = false }) {
             val sleeve = (maxHeight - 300.dp).coerceIn(150.dp, 260.dp)
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
                 Record(cover, playing, now.loading, sleeve)
@@ -209,7 +242,7 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
                     }
                 }
                 Spacer(Modifier.height(16.dp))
-                MusicProgress({ pos.longValue }, { dur.longValue }, onSeekBy = { d ->
+                MusicProgress({ pos.longValue }, { dur.longValue }, downTo = playRequester, onSeekBy = { d ->
                     // From the player's own place (it already counts a seek just made), so held
                     // presses add up instead of all starting from the last clock read
                     val end = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
@@ -242,11 +275,12 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
                     .clip(RoundedCornerShape(24.dp))
                     .background(Color.Black.copy(alpha = 0.42f))
                     .border(1.dp, Yt.Glow.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
+                    .onFocusChanged { if (it.hasFocus) inPane = true }
                     .padding(horizontal = 14.dp, vertical = 14.dp)
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
-                    PaneTab(if (now.queued > 0) "Din kö" else "Härnäst", !lyricsOn) { showLyrics(false) }
-                    PaneTab("Låttext", lyricsOn) { showLyrics(true) }
+                    PaneTab(if (now.queued > 0) "Din kö" else "Härnäst", !lyricsOn, if (!lyricsOn) tabRequester else null) { showLyrics(false) }
+                    PaneTab("Låttext", lyricsOn, if (lyricsOn) tabRequester else null) { showLyrics(true) }
                 }
                 AnimatedContent(lyricsOn, transitionSpec = { fadeIn(tween(220, 60)) togetherWith fadeOut(tween(140)) }, label = "pane") { words ->
                     if (words) {
@@ -255,7 +289,7 @@ fun YtMusicScreen(onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> U
                         AnimatedVisibility(party != null, enter = fadeIn(tween(240)) + scaleIn(spring(dampingRatio = 0.7f), initialScale = 0.9f), exit = fadeOut(tween(200))) {
                             party?.let { PartyCard(it) }
                         }
-                        QueueList(now) { v -> YtPlayback.play(context, v, now.upNext.drop(now.upNext.indexOf(v) + 1).take((now.queued - now.upNext.indexOf(v) - 1).coerceAtLeast(0)), true) }
+                        QueueList(now, firstRowRequester, queueList) { v -> YtPlayback.play(context, v, now.upNext.drop(now.upNext.indexOf(v) + 1).take((now.queued - now.upNext.indexOf(v) - 1).coerceAtLeast(0)), true) }
                     }
                 }
             }
@@ -363,7 +397,7 @@ private fun Record(cover: String?, playing: Boolean, loading: Boolean, sleeve: a
 }
 
 @Composable
-private fun MusicProgress(pos: () -> Long, dur: () -> Long, onSeekBy: (Long) -> Unit) {
+private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequester, onSeekBy: (Long) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "mp")
     Column(Modifier.width(560.dp)) {
@@ -371,6 +405,8 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, onSeekBy: (Long) -> 
             Modifier
                 .fillMaxWidth()
                 .height(18.dp)
+                // Down lands on Play, the middle of the row, not on whichever end is nearest
+                .focusProperties { down = downTo }
                 .onFocusChanged { focused = it.isFocused }
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -480,7 +516,7 @@ private fun PartyCard(info: YtParty.Info) {
 
 /** One of the right pane's two tabs: the queue or the words. Lit when chosen, white-hot in focus. */
 @Composable
-private fun PaneTab(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun PaneTab(label: String, selected: Boolean, requester: FocusRequester? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "tab")
     Text(
@@ -493,6 +529,7 @@ private fun PaneTab(label: String, selected: Boolean, onClick: () -> Unit) {
                 if (f > 0.01f) drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.22f * f, style = Stroke(5.dp.toPx()))
                 drawRoundRect(androidx.compose.ui.graphics.lerp(if (selected) Yt.Glow.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.07f), Yt.GlowCore, f), cornerRadius = r)
             }
+            .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -618,7 +655,7 @@ private fun LyricLine(text: String, synced: Boolean, light: () -> Float) {
 }
 
 @Composable
-private fun QueueList(now: YtNowPlaying, onPick: (YtVideo) -> Unit) {
+private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.compose.foundation.lazy.LazyListState, onPick: (YtVideo) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
         Text(if (now.queued > 0) "I kön" else "Härnäst", style = Yt.body(13.sp, Yt.Muted, FontWeight.Medium))
         Spacer(Modifier.width(10.dp))
@@ -631,7 +668,6 @@ private fun QueueList(now: YtNowPlaying, onPick: (YtVideo) -> Unit) {
     if (now.queued == 0) {
         Text("Tryck på Sök & köa för att lägga till låtar medan musiken spelar", style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(bottom = 8.dp))
     }
-    val list = rememberLazyListState()
     LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
         // Keyed by song, so a new song slides the others down with a spring instead of redrawing all
         itemsIndexed(now.upNext.take(60).distinctBy { it.id }, key = { _, v -> v.id }) { i, v ->
@@ -639,14 +675,14 @@ private fun QueueList(now: YtNowPlaying, onPick: (YtVideo) -> Unit) {
                 if (i == now.queued && now.queued > 0) {
                     Text("Sen spelar YouTube", style = YtType.eyebrow(10.sp, Yt.Muted), modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                 }
-                QueueRow(v, now.addedBy[v.id], i, onPick)
+                QueueRow(v, now.addedBy[v.id], i, if (i == 0) first else null, onPick)
             }
         }
     }
 }
 
 @Composable
-private fun QueueRow(v: YtVideo, by: String?, index: Int, onPick: (YtVideo) -> Unit) {
+private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusRequester?, onPick: (YtVideo) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "q")
     val enter = rememberQueueEntrance(index)
@@ -654,8 +690,16 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, onPick: (YtVideo) -> U
         Modifier
             .fillMaxWidth()
             .graphicsLayer { alpha = enter.value.coerceIn(0f, 1f); translationX = 28.dp.toPx() * (1 - enter.value); val s = 1f + 0.03f * f; scaleX = s; scaleY = s }
+            // In focus the row lights up like the buttons: a bright glass plate in a neon rim
+            .drawBehind {
+                if (f > 0.01f) {
+                    val r = CornerRadius(12.dp.toPx())
+                    drawRoundRect(Color.White, cornerRadius = r, alpha = 0.16f * f)
+                    drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.75f * f, style = Stroke(2.dp.toPx()))
+                }
+            }
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.10f * f))
+            .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null) { onPick(v) }
             .padding(8.dp),

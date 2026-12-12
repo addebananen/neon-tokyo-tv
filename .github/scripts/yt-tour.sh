@@ -86,20 +86,29 @@ shot meny-utfalld
 key KEYCODE_DPAD_RIGHT; sleep 1
 
 # --- Search -------------------------------------------------------------------------------
+# Laid out as YouTube's TV app: the remote's keyboard on the left, results live on the right
 rail "$RAIL_SEARCH"
 shot sok
-key KEYCODE_DPAD_CENTER; sleep 2
-type_text "city pop"
-sleep 3
-shot sok-skriver
+shot sok-senaste-sokningar
+key KEYCODE_DPAD_RIGHT KEYCODE_DPAD_DOWN KEYCODE_DPAD_CENTER; sleep 1
+shot sok-tangent-fokus
+key KEYCODE_DPAD_UP KEYCODE_DPAD_LEFT; sleep 0.5
+adb shell input keyevent KEYCODE_DEL; sleep 0.5
 mark
-key KEYCODE_ENTER
-sleep 8
-sleep 6
-key KEYCODE_BACK; sleep 1
-shot sok-resultat
-key KEYCODE_DPAD_DOWN; sleep 1.5
+type_text "city pop"
+sleep 9
+shot sok-skriver-resultat-direkt
+key KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN; sleep 1
+shot sok-forslag
+key KEYCODE_DPAD_UP KEYCODE_DPAD_UP KEYCODE_DPAD_UP KEYCODE_DPAD_UP KEYCODE_DPAD_UP; sleep 0.5
+key KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT; sleep 1.5
 shot sok-resultat-fokus
+key KEYCODE_DPAD_DOWN; sleep 1.5
+shot sok-resultat-rad-2
+key KEYCODE_BACK; sleep 1.5
+shot sok-bakat-till-tangentbordet
+key KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_CENTER; sleep 9
+shot sok-forslag-valt
 
 # --- Subscriptions, library, account ------------------------------------------------------
 rail "$RAIL_SUBS"; sleep 2; shot prenumerationer
@@ -157,14 +166,10 @@ tap_text "Party"; sleep 10
 shot musikspelare-party
 tap_text "Sök & köa"; sleep 3
 shot musik-sok-och-koa
-key KEYCODE_DPAD_CENTER; sleep 2
+adb shell input keyevent KEYCODE_MOVE_END; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell input keyevent KEYCODE_DEL; done
 type_text "plastic love"
-mark
-key KEYCODE_ENTER
-sleep 8
-sleep 6
-key KEYCODE_BACK; sleep 1
-key KEYCODE_DPAD_DOWN; sleep 1.5
+sleep 10
+key KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT; sleep 1.5
 shot musik-sokresultat
 key KEYCODE_DPAD_CENTER; sleep 2.5
 shot musik-var-i-kon
@@ -185,6 +190,33 @@ sleep 5
 key KEYCODE_DPAD_CENTER
 sleep 10
 shot musikspelare-ko
+# The remote alone round the music screen (2026-12-12: the arrows did nothing here and OK played
+# a card from the hidden feed). Each picture should show one lit thing, where the arrows took it.
+shot musikspelare-fokus-spela
+key KEYCODE_DPAD_LEFT KEYCODE_DPAD_LEFT KEYCODE_DPAD_LEFT; sleep 1
+shot musikspelare-fokus-blanda-vanster-stannar
+key KEYCODE_DPAD_UP; sleep 1
+shot musikspelare-fokus-tidslinje
+key KEYCODE_DPAD_DOWN; sleep 1
+shot musikspelare-fokus-ner-till-spela
+key KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT; sleep 1
+shot musikspelare-fokus-party
+key KEYCODE_DPAD_RIGHT; sleep 1.2
+shot musikspelare-fokus-ko
+key KEYCODE_DPAD_DOWN; sleep 1.2
+shot musikspelare-fokus-ko-2
+for i in 1 2 3 4 5 6 7 8 9; do adb shell input keyevent KEYCODE_DPAD_UP; sleep 0.5; done; sleep 1
+shot musikspelare-fokus-flikar
+key KEYCODE_DPAD_RIGHT KEYCODE_DPAD_CENTER; sleep 6
+shot musikspelare-fokus-lattext
+key KEYCODE_DPAD_LEFT KEYCODE_DPAD_CENTER; sleep 1.5
+key KEYCODE_DPAD_DOWN; sleep 1.2
+shot musikspelare-fokus-tillbaka-i-kon
+mark
+key KEYCODE_DPAD_CENTER; sleep 6
+shot musikspelare-ko-vald-fokus-kvar
+key KEYCODE_DPAD_LEFT; sleep 1.2
+shot musikspelare-fokus-vanster-till-knapparna
 # the song's words in the right pane (fetched for real; the song itself does not play here)
 tap_text "Låttext"; sleep 10
 shot musikspelare-lattext
@@ -280,6 +312,17 @@ music_tour() {
 fresh --es tab music
 wait_log "music rows=[1-9]" 120
 film film-musik 40 music_tour
+nav_tour() {
+  sleep 2
+  key KEYCODE_DPAD_CENTER; sleep 9
+  key KEYCODE_DPAD_LEFT KEYCODE_DPAD_LEFT; sleep 0.6; key KEYCODE_DPAD_UP; sleep 0.6; key KEYCODE_DPAD_DOWN; sleep 0.6
+  key KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT; sleep 0.6
+  key KEYCODE_DPAD_RIGHT KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_UP KEYCODE_DPAD_UP KEYCODE_DPAD_UP; sleep 0.6
+  key KEYCODE_DPAD_RIGHT KEYCODE_DPAD_LEFT KEYCODE_DPAD_DOWN KEYCODE_DPAD_LEFT KEYCODE_DPAD_LEFT; sleep 2
+}
+fresh --es tab music
+wait_log "music rows=[1-9]" 120
+film film-musikspelare-navigering 45 nav_tour
 
 kill "$LOGCAT" 2>/dev/null
 grep "NeonYouTube" "$LOG" > "$OUT/youtube-log.txt" || true
