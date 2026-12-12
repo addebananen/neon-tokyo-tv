@@ -1,0 +1,64 @@
+Applications Graphics Acceleration Info:
+Uptime: 819447 Realtime: 819447
+
+** Graphics info for pid 2373 [com.neontokyo.os] **
+
+Stats since: 109981506425ns
+Total frames rendered: 412
+Janky frames: 406 (98.54%)
+50th percentile: 1100ms
+90th percentile: 3000ms
+95th percentile: 3900ms
+99th percentile: 4950ms
+Number Missed Vsync: 155
+Number High input latency: 0
+Number Slow UI thread: 176
+Number Slow bitmap uploads: 63
+Number Slow issue draw commands: 391
+Number Frame deadline missed: 406
+HISTOGRAM: 5ms=0 6ms=0 7ms=0 8ms=0 9ms=0 10ms=0 11ms=0 12ms=0 13ms=0 14ms=0 15ms=0 16ms=0 17ms=1 18ms=1 19ms=1 20ms=0 21ms=0 22ms=0 23ms=0 24ms=0 25ms=0 26ms=0 27ms=1 28ms=0 29ms=0 30ms=0 31ms=0 32ms=0 34ms=0 36ms=0 38ms=0 40ms=0 42ms=0 44ms=1 46ms=0 48ms=1 53ms=0 57ms=0 61ms=1 65ms=0 69ms=0 73ms=0 77ms=0 81ms=1 85ms=0 89ms=0 93ms=0 97ms=0 101ms=0 105ms=1 109ms=1 113ms=0 117ms=0 121ms=1 125ms=1 129ms=1 133ms=0 150ms=3 200ms=0 250ms=0 300ms=2 350ms=5 400ms=8 450ms=10 500ms=3 550ms=5 600ms=2 650ms=7 700ms=11 750ms=19 800ms=28 850ms=23 900ms=28 950ms=22 1000ms=5 1050ms=8 1100ms=7 1150ms=8 1200ms=11 1250ms=7 1300ms=11 1350ms=10 1400ms=3 1450ms=11 1500ms=6 1550ms=2 1600ms=5 1650ms=5 1700ms=8 1750ms=5 1800ms=6 1850ms=3 1900ms=3 1950ms=1 2000ms=1 2050ms=3 2100ms=3 2150ms=10 2200ms=3 2250ms=1 2300ms=4 2350ms=4 2400ms=1 2450ms=1 2500ms=4 2550ms=5 2600ms=2 2650ms=3 2700ms=1 2750ms=2 2800ms=1 2850ms=5 2900ms=2 2950ms=0 3000ms=2 3050ms=1 3100ms=2 3150ms=0 3200ms=0 3250ms=2 3300ms=2 3350ms=1 3400ms=0 3450ms=0 3500ms=2 3550ms=3 3600ms=1 3650ms=3 3700ms=1 3750ms=0 3800ms=0 3850ms=1 3900ms=1 3950ms=2 4000ms=1 4050ms=0 4100ms=3 4150ms=0 4200ms=0 4250ms=1 4300ms=0 4350ms=1 4400ms=1 4450ms=0 4500ms=0 4550ms=0 4600ms=1 4650ms=0 4700ms=0 4750ms=0 4800ms=2 4850ms=0 4900ms=0 4950ms=8
+50th gpu percentile: 4950ms
+90th gpu percentile: 4950ms
+95th gpu percentile: 4950ms
+99th gpu percentile: 4950ms
+GPU HISTOGRAM: 1ms=0 2ms=0 3ms=0 4ms=1 5ms=0 6ms=0 7ms=1 8ms=0 9ms=1 10ms=0 11ms=0 12ms=0 13ms=0 14ms=0 15ms=0 16ms=0 17ms=0 18ms=0 19ms=0 20ms=0 21ms=0 22ms=0 23ms=0 24ms=0 25ms=0 4950ms=376
+Font Cache (CPU):
+  Size: 2413.64 kB 
+  Glyph Count: 111 
+CPU Caches:
+GPU Caches:
+  Shadow Gaussian Falloff:
+    Texture: 128.00 bytes (1 entry)
+  SW Path Mask:
+    Texture: 26.23 KB (8 entries)
+  Other:
+    Other: 131.14 KB (1 entry)
+  RoundRect Blur Mask:
+    RenderTarget: 452.89 KB (1 entry)
+  Image:
+    Texture: 8.17 MB (26 entries)
+  Scratch:
+    RenderTarget: 9.95 MB (28 entries)
+    Texture: 15.66 MB (44 entries)
+    Buffer Object: 174.00 KB (5 entries)
+Other Caches:
+                         Current / Maximum
+  Layers Total           0.00 KB (numLayers = 0)
+Total GPU memory usage:
+  36230856 bytes, 34.55 MB (16.33 MB is purgeable)
+
+
+Pipeline=Skia (OpenGL)
+Profile data in ms:
+
+	com.neontokyo.os/com.lumera.app.youtube.YouTubeActivity/android.view.ViewRootImpl@1727ba4 (visibility=0)
+View hierarchy:
+
+  com.neontokyo.os/com.lumera.app.youtube.YouTubeActivity/android.view.ViewRootImpl@1727ba4
+  6 views, 9.39 kB of render nodes
+
+
+Total ViewRootImpl   : 1
+Total attached Views : 6
+Total RenderNode     : 9.39 kB (used) / 33.47 kB (capacity)
+

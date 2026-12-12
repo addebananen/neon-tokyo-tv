@@ -1,0 +1,12 @@
+--------- beginning of main
+--------- beginning of system
+--------- beginning of kernel
+12-12 18:32:28.574  2373  2373 I NeonGlass: NeonGlass running
+12-12 18:32:35.413  2373  2373 I PlaneSurface: showing 2131755025
+12-12 18:33:25.885  2373  2373 I PlaneSurface: showing 2131755025
+12-12 18:34:17.975  2373  2373 I PlaneSurface: showing 2131755025
+12-12 18:35:07.788  2373  2373 I PlaneSurface: showing 2131755025
+12-12 18:35:59.146  2373  2373 I PlaneSurface: showing 2131755025
+12-12 18:36:49.876  2373  2373 I PlaneSurface: showing 2131755025
+12-12 18:37:40.299  2373  2373 I PlaneSurface: showing 2131755025
+12-12 18:38:29.751  2373  2373 I PlaneSurface: showing 2131755025

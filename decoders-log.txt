@@ -1,0 +1,19 @@
+--------- beginning of main
+--------- beginning of system
+--------- beginning of kernel
+12-12 18:32:27.910  2373  2405 I NeonDecoders: Neon Tokyo OS decoders
+12-12 18:32:27.910  2373  2405 I NeonDecoders: video/avc: 
+12-12 18:32:27.910  2373  2405 I NeonDecoders:   OMX.android.goldfish.h264.decoder hw 4K60=true secure=false tunnel=false profiles=[cbaseline,baseline,main,chigh,high]
+12-12 18:32:27.910  2373  2405 I NeonDecoders:   OMX.google.h264.decoder sw 4K60=false secure=false tunnel=false profiles=[cbaseline,baseline,main,chigh,high]
+12-12 18:32:27.910  2373  2405 I NeonDecoders: video/hevc: 
+12-12 18:32:27.910  2373  2405 I NeonDecoders:   OMX.google.hevc.decoder sw 4K60=false secure=false tunnel=false profiles=[main,still]
+12-12 18:32:27.910  2373  2405 I NeonDecoders: video/x-vnd.on2.vp9: 
+12-12 18:32:27.910  2373  2405 I NeonDecoders:   OMX.android.goldfish.vp9.decoder hw 4K60=false secure=false tunnel=false profiles=[p0,p2,p2hdr,p2hdr10+]
+12-12 18:32:27.910  2373  2405 I NeonDecoders:   OMX.google.vp9.decoder sw 4K60=false secure=false tunnel=false profiles=[p0,p2,p2hdr,p2hdr10+]
+12-12 18:32:27.910  2373  2405 I NeonDecoders: video/av01: none
+12-12 18:32:27.910  2373  2405 I NeonDecoders: video/dolby-vision: none
+12-12 18:32:27.910  2373  2405 I NeonDecoders: display hdr: []
+12-12 18:32:27.910  2373  2405 I NeonDecoders: display modes: 1:3840x2160@60.000
+12-12 18:32:27.910  2373  2405 I NeonDecoders: display now: 3840x2160@60.000004
+12-12 18:32:27.910  2373  2405 I NeonDecoders: hdmi owner: neon
+12-12 18:32:27.910  2373  2405 I NeonDecoders: 
