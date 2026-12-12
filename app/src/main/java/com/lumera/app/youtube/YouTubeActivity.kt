@@ -168,7 +168,7 @@ class YouTubeActivity : ComponentActivity() {
                             YtScreen.NowPlaying -> YtMusicScreen(
                                 active = arriving,
                                 onBack = { onBackPressedDispatcher.onBackPressed() },
-                                onSearch = { model.popTo { it == YtScreen.NowPlaying }; model.tab.value = YtTab.Search },
+                                onSearch = { model.popTo { it == YtScreen.NowPlaying }; model.openSearch() },
                                 onShowVideo = { watch() }
                             )
                             YtScreen.SignIn -> YtSignInScreen(onDone = { model.pop(); model.tab.value = YtTab.Home; model.resetAll() })
