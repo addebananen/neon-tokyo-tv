@@ -57,6 +57,7 @@ class YouTubeActivity : ComponentActivity() {
     private var shownEmail: String? = UNSET
     private var pendingAsMusic = true
 
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         val created = android.os.SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
