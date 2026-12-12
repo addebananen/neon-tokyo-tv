@@ -468,8 +468,8 @@ private fun SearchResults(
 ) {
     val hits = remember(results.rows) { hits(results.rows) }
     val grid = rememberLazyGridState()
-    // New words, new answer: back to its top
-    LaunchedEffect(results.rows.firstOrNull()?.raw) { if (grid.firstVisibleItemIndex > 0) grid.scrollToItem(0) }
+    // New words, new answer: back to its top (a next page keeps the first hit, so it stays put)
+    LaunchedEffect(hits.firstOrNull()?.video?.key) { if (grid.firstVisibleItemIndex > 0) grid.scrollToItem(0) }
     val state = when {
         hits.isNotEmpty() -> 0
         results.loading -> 1
