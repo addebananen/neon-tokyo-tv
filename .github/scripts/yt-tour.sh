@@ -185,6 +185,33 @@ sleep 5
 key KEYCODE_DPAD_CENTER
 sleep 10
 shot musikspelare-ko
+# The remote alone round the music screen (2026-12-12: the arrows did nothing here and OK played
+# a card from the hidden feed). Each picture should show one lit thing, where the arrows took it.
+shot musikspelare-fokus-spela
+key KEYCODE_DPAD_LEFT KEYCODE_DPAD_LEFT KEYCODE_DPAD_LEFT; sleep 1
+shot musikspelare-fokus-blanda-vanster-stannar
+key KEYCODE_DPAD_UP; sleep 1
+shot musikspelare-fokus-tidslinje
+key KEYCODE_DPAD_DOWN; sleep 1
+shot musikspelare-fokus-ner-till-spela
+key KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT; sleep 1
+shot musikspelare-fokus-party
+key KEYCODE_DPAD_RIGHT; sleep 1.2
+shot musikspelare-fokus-ko
+key KEYCODE_DPAD_DOWN; sleep 1.2
+shot musikspelare-fokus-ko-2
+key KEYCODE_DPAD_UP KEYCODE_DPAD_UP KEYCODE_DPAD_UP; sleep 1
+shot musikspelare-fokus-flikar
+key KEYCODE_DPAD_RIGHT KEYCODE_DPAD_CENTER; sleep 6
+shot musikspelare-fokus-lattext
+key KEYCODE_DPAD_LEFT KEYCODE_DPAD_CENTER; sleep 1.5
+key KEYCODE_DPAD_DOWN; sleep 1.2
+shot musikspelare-fokus-tillbaka-i-kon
+mark
+key KEYCODE_DPAD_CENTER; sleep 6
+shot musikspelare-ko-vald-fokus-kvar
+key KEYCODE_DPAD_LEFT; sleep 1.2
+shot musikspelare-fokus-vanster-till-knapparna
 # the song's words in the right pane (fetched for real; the song itself does not play here)
 tap_text "Låttext"; sleep 10
 shot musikspelare-lattext
@@ -280,6 +307,17 @@ music_tour() {
 fresh --es tab music
 wait_log "music rows=[1-9]" 120
 film film-musik 40 music_tour
+nav_tour() {
+  sleep 2
+  key KEYCODE_DPAD_CENTER; sleep 9
+  key KEYCODE_DPAD_LEFT KEYCODE_DPAD_LEFT; sleep 0.6; key KEYCODE_DPAD_UP; sleep 0.6; key KEYCODE_DPAD_DOWN; sleep 0.6
+  key KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT; sleep 0.6
+  key KEYCODE_DPAD_RIGHT KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_UP KEYCODE_DPAD_UP KEYCODE_DPAD_UP; sleep 0.6
+  key KEYCODE_DPAD_RIGHT KEYCODE_DPAD_LEFT KEYCODE_DPAD_DOWN KEYCODE_DPAD_LEFT KEYCODE_DPAD_LEFT; sleep 2
+}
+fresh --es tab music
+wait_log "music rows=[1-9]" 120
+film film-musikspelare-navigering 45 nav_tour
 
 kill "$LOGCAT" 2>/dev/null
 grep "NeonYouTube" "$LOG" > "$OUT/youtube-log.txt" || true
