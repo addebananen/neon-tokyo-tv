@@ -155,7 +155,7 @@ class YouTubeActivity : ComponentActivity() {
                         label = "screen"
                     ) { screen ->
                         // Only the screen coming in keeps focus; one fading out lets it go
-                        val arriving = transition.targetState == androidx.compose.animation.EnterExitState.Visible
+                        val arriving = screen == top
                         when (screen) {
                             null -> Box(Modifier)
                             is YtScreen.Grid -> YtGridScreen(model, screen, open)
