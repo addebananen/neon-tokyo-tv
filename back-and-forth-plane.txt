@@ -1,0 +1,7 @@
+--------- beginning of system
+--------- beginning of main
+12-12 19:04:37.371  2520  2520 I PlaneSurface: showing 2131755024
+12-12 19:04:47.641  2520  2520 I PlaneSurface: showing 2131755024
+12-12 19:04:56.824  2520  2520 I PlaneSurface: showing 2131755024
+12-12 19:05:06.158  2520  2520 I PlaneSurface: showing 2131755024
+12-12 19:05:12.366  2520  2520 I PlaneSurface: showing 2131755024

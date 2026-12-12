@@ -1,0 +1,7 @@
+big provider: list shown after 10 s
+--------- beginning of main
+--------- beginning of system
+focus moved from '★  Favourites' to 'SE | Group 0'
+        TOTAL   577439   561296     1748        0   577439   540285   118821   411983
+           Java Heap:   112884                         129916
+           TOTAL PSS:   577439            TOTAL RSS:   713384      TOTAL SWAP (KB):        0

@@ -1,0 +1,25 @@
+DREAM MANAGER (dumpsys dreams)
+
+mCurrentDreamToken=android.os.Binder@b17ffd6
+mCurrentDreamName=ComponentInfo{com.neontokyo.tv/com.lumera.app.dream.NeonDreamService}
+mCurrentDreamUserId=0
+mCurrentDreamIsTest=false
+mCurrentDreamCanDoze=false
+mCurrentDreamIsDozing=false
+mCurrentDreamIsWaking=false
+mForceAmbientDisplayEnabled=false
+mCurrentDreamDozeScreenState=UNKNOWN
+mCurrentDreamDozeScreenBrightness=-1
+getDozeComponent()=null
+
+Dreamland:
+  mCurrentDream:
+    mToken=android.os.Binder@b17ffd6
+    mName=ComponentInfo{com.neontokyo.tv/com.lumera.app.dream.NeonDreamService}
+    mIsTest=false
+    mCanDoze=false
+    mUserId=0
+    mBound=true
+    mService=android.service.dreams.IDreamService$Stub$Proxy@eaf5257
+    mSentStartBroadcast=true
+    mWakingGently=false

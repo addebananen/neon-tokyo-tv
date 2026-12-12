@@ -1,0 +1,8 @@
+12-12 19:28:34.193 I/NeonYouTube( 2520): chunk groups=3 kept=2 items=14
+12-12 19:28:34.194 I/NeonYouTube( 2520): feed rows=10
+12-12 19:28:55.488 I/NeonYouTube( 2520): asking again as another client for dS9inxxumSk (LOGIN_REQUIRED)
+12-12 19:28:57.995 I/NeonYouTube( 2520): asking again as another client for dS9inxxumSk (LOGIN_REQUIRED)
+12-12 19:29:00.577 W/NeonYouTube( 2520): problem dS9inxxumSk: LOGIN_REQUIRED
+12-12 19:29:04.968 I/NeonYouTube( 2520): asking again as another client for dS9inxxumSk (LOGIN_REQUIRED)
+12-12 19:29:12.642 I/NeonYouTube( 2520): chunk groups=3 kept=2 items=14
+12-12 19:29:13.500 I/NeonYouTube( 2520): music rows=10
