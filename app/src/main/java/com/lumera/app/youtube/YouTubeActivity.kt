@@ -21,6 +21,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.lifecycle.lifecycleScope
 import com.lumera.app.os.NeonOs
 import com.lumera.app.youtube.ui.LocalFocusSink
@@ -57,6 +63,7 @@ class YouTubeActivity : ComponentActivity() {
     /** The corner video growing back to the whole screen, before the full player takes over. */
     private val miniGrowing = androidx.compose.runtime.mutableStateOf(false)
 
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         val created = android.os.SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
@@ -134,10 +141,18 @@ class YouTubeActivity : ComponentActivity() {
                         tween(if (top == null) 240 else 200, delayMillis = if (top == null) 0 else 80),
                         label = "tabs"
                     )
-                    YtTabs(model, account, open, Modifier.graphicsLayer {
-                        alpha = tabsShown
-                        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
-                    })
+                    YtTabs(model, account, open, Modifier
+                        .graphicsLayer {
+                            alpha = tabsShown
+                            compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                        }
+                        // Covered by a screen, the tabs take no focus and no keys: the arrows used to
+                        // wander into the hidden feed under the music screen, and OK then played
+                        // whatever card sat there. Read live, so a pop opens them at once.
+                        .onPreviewKeyEvent { e -> model.stack.value.isNotEmpty() && e.key in COVERED_KEYS }
+                        .focusProperties { enter = { if (model.stack.value.isNotEmpty()) FocusRequester.Cancel else FocusRequester.Default } }
+                        .focusGroup()
+                    )
                     AnimatedContent(
                         top,
                         transitionSpec = {
@@ -153,6 +168,8 @@ class YouTubeActivity : ComponentActivity() {
                         contentKey = { it?.javaClass to (it as? YtScreen.Grid)?.title + (it as? YtScreen.Channel)?.channelId },
                         label = "screen"
                     ) { screen ->
+                        // Only the screen coming in keeps focus; one fading out lets it go
+                        val arriving = screen == top
                         when (screen) {
                             null -> Box(Modifier)
                             is YtScreen.Grid -> YtGridScreen(model, screen, open)
@@ -163,8 +180,9 @@ class YouTubeActivity : ComponentActivity() {
                                 onChannel = { id, name -> model.push(YtScreen.Channel(id, name)) }
                             )
                             YtScreen.NowPlaying -> YtMusicScreen(
+                                active = arriving,
                                 onBack = { onBackPressedDispatcher.onBackPressed() },
-                                onSearch = { model.popTo { it == YtScreen.NowPlaying }; model.tab.value = YtTab.Search },
+                                onSearch = { model.popTo { it == YtScreen.NowPlaying }; model.openSearch() },
                                 onShowVideo = { watch() }
                             )
                             YtScreen.SignIn -> YtSignInScreen(onDone = { model.pop(); model.tab.value = YtTab.Home; model.resetAll() })
@@ -398,3 +416,9 @@ class YouTubeActivity : ComponentActivity() {
         }
     }
 }
+
+/** The keys that would move or press something in the tabs; Back and the media keys still pass. */
+private val COVERED_KEYS = setOf(
+    Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight,
+    Key.DirectionCenter, Key.Enter, Key.NumPadEnter
+)

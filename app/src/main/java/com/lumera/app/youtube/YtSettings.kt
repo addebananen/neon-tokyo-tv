@@ -51,7 +51,21 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean(KEY_LYRICS, false)
         set(value) = prefs.edit().putBoolean(KEY_LYRICS, value).apply()
 
+    /** What was searched for, newest first, as YouTube's own search lists it before you type. */
+    var searchHistory: List<String>
+        get() = prefs.getString(KEY_HISTORY, "").orEmpty().split('\u001F').filter { it.isNotBlank() }
+        set(value) = prefs.edit().putString(KEY_HISTORY, value.take(MAX_HISTORY).joinToString("\u001F")).apply()
+
+    /** Puts [query] first in the search history (once, whatever its case). */
+    fun rememberSearch(query: String) {
+        val q = query.trim()
+        if (q.length < 2) return
+        searchHistory = listOf(q) + searchHistory.filterNot { it.equals(q, ignoreCase = true) }
+    }
+
     companion object {
+        private const val KEY_HISTORY = "search_history"
+        private const val MAX_HISTORY = 20
         private const val KEY_LYRICS = "show_lyrics"
         private const val KEY_BANDWIDTH = "last_bandwidth"
         private const val KEY_CAPTIONS = "captions_lang"

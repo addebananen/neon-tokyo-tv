@@ -1,13 +1,16 @@
 package com.lumera.app.youtube.ui
 
-import androidx.compose.animation.AnimatedVisibility
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,7 +20,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,78 +30,135 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SpaceBar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.lumera.app.youtube.YtEngine
 import com.lumera.app.youtube.YtModel
+import com.lumera.app.youtube.YtRow
+import com.lumera.app.youtube.YtSettings
 import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
 
-/** Search: type with the TV's keyboard (or its microphone), pick a suggestion, results as rows. */
+/**
+ * Search, laid out as YouTube's own TV app does it: a keyboard on the left that the remote types
+ * on, what YouTube suggests (or what you searched before) under it, and the results on the right,
+ * filling in live as you type. No system keyboard covers half the screen; it is one key away for
+ * those who want it, and so is the voice search. Keys from a real keyboard (or `adb input text`)
+ * type straight in.
+ */
 @Composable
 fun YtSearch(model: YtModel, open: OpenCard) {
-    // Kept in the model too: coming back to Search shows what you searched for above its results.
-    // The field itself reads local state, so fast typing never waits a frame for a flow
+    val context = LocalContext.current
+    val settings = remember { YtSettings.get(context) }
+    // Kept in the model too: coming back to Search shows what you searched for above its results
     var query by remember { mutableStateOf(model.searchQuery.value) }
     var suggestions by remember { mutableStateOf(emptyList<String>()) }
-    var fieldFocused by remember { mutableStateOf(false) }
-    val keyboard = LocalSoftwareKeyboardController.current
+    var history by remember { mutableStateOf(settings.searchHistory) }
+    var symbols by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+    var resultsFocused by remember { mutableStateOf(false) }
     val results by model.searchResults.collectAsState()
-    val glow by animateFloatAsState(if (fieldFocused) 1f else 0f, tween(220), label = "field")
-    // Opened from the Search pill or with OK in the menu: the field takes the focus and the
-    // keyboard comes up. Just passing over Search in the menu leaves the focus in the menu.
-    val field = remember { androidx.compose.ui.focus.FocusRequester() }
-    val ask by model.searchFocus.collectAsState()
-    LaunchedEffect(ask) {
-        if (ask != 0L && System.nanoTime() - ask < 2_000_000_000L) { delay(180); runCatching { field.requestFocus() } }
-    }
 
-    LaunchedEffect(query) {
-        if (query.isBlank()) { suggestions = emptyList(); return@LaunchedEffect }
-        delay(220)
-        suggestions = YtEngine.suggestions(query).take(8)
-    }
-
-    // After a search the focus goes down to the first result, ready to browse
-    val firstResult = remember { androidx.compose.ui.focus.FocusRequester() }
-    var landOnResults by remember { mutableStateOf(false) }
-    fun go(q: String) {
+    fun setQuery(q: String) {
         query = q
         model.searchQuery.value = q
-        keyboard?.hide()
-        landOnResults = true
+        if (q.isBlank()) model.clearSearch()
+    }
+
+    // The keyboard remembers the key you left, so coming back from the results lands on it
+    val keyRequesters = remember { List(KEY_COUNT) { FocusRequester() } }
+    var lastKey by remember { mutableIntStateOf(0) }
+    val field = remember { FocusRequester() }
+    fun focusKeyboard() { runCatching { keyRequesters[lastKey].requestFocus() } }
+
+    // Opened from the Search pill, OK on Search in the menu, or "Sök & köa": the keyboard takes the
+    // focus. Just passing over Search in the menu leaves the focus in the menu.
+    val ask by model.searchFocus.collectAsState()
+    LaunchedEffect(ask) {
+        if (ask != 0L && System.nanoTime() - ask < 2_000_000_000L) { delay(180); focusKeyboard() }
+    }
+
+    // Suggestions follow the letters; with nothing typed the list shows your last searches
+    LaunchedEffect(query) {
+        if (query.isBlank()) { suggestions = emptyList(); return@LaunchedEffect }
+        delay(200)
+        suggestions = YtEngine.suggestions(query).take(6)
+    }
+    // ...and so do the results, once you stop typing for a moment
+    LaunchedEffect(query) {
+        val q = query.trim()
+        if (q.length < 2) return@LaunchedEffect
+        delay(650)
         model.search(q)
     }
-    val haveResults = results.rows.isNotEmpty()
+
+    // A chosen search (a suggestion, a past search, the voice, the system keyboard's Search) goes
+    // into the history and the focus goes on to the first result once it is there
+    val firstResult = remember { FocusRequester() }
+    var landOnResults by remember { mutableStateOf(false) }
+    fun go(q: String) {
+        val t = q.trim()
+        if (t.isEmpty()) return
+        setQuery(t)
+        settings.rememberSearch(t); history = settings.searchHistory
+        landOnResults = true
+        model.search(t)
+    }
+    val haveResults = results.rows.isNotEmpty() && !results.loading
     LaunchedEffect(haveResults, landOnResults) {
         if (haveResults && landOnResults) {
             delay(90)
@@ -104,76 +166,401 @@ fun YtSearch(model: YtModel, open: OpenCard) {
             landOnResults = false
         }
     }
+    val openResult: OpenCard = { v, r, music ->
+        // what led to something you opened is worth finding again
+        settings.rememberSearch(query); history = settings.searchHistory
+        open(v, r, music)
+    }
 
-    Column(Modifier.fillMaxSize().padding(top = 48.dp)) {
-        Text("SÖK", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(start = Yt.Gutter))
-        Row(
-            Modifier
-                .padding(start = Yt.Gutter, end = 120.dp, top = 10.dp)
-                .fillMaxWidth()
-                .height(64.dp)
-                .clip(RoundedCornerShape(32.dp))
-                .background(Color.White.copy(alpha = 0.06f + 0.06f * glow))
-                .border(1.5.dp, Color.White.copy(alpha = 0.18f + 0.82f * glow), RoundedCornerShape(32.dp))
-                .padding(horizontal = 22.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Rounded.Search, null, tint = Yt.Text, modifier = Modifier.size(26.dp))
-            Spacer(Modifier.width(14.dp))
-            Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) Text("Sök på YouTube", style = Yt.body(20.sp, Yt.Muted))
-                BasicTextField(
-                    value = query,
-                    onValueChange = { query = it; model.searchQuery.value = it },
-                    singleLine = true,
-                    textStyle = Yt.body(20.sp, Yt.Text),
-                    cursorBrush = SolidColor(Color.White),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { go(query) }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(field).onFocusChanged { fieldFocused = it.isFocused }
-                )
+    // Back from the results goes to the keyboard first, as on YouTube; Back there leaves Search
+    BackHandler(enabled = resultsFocused) { focusKeyboard() }
+
+    val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { go(it) }
+    }
+    val voiceIntent = remember {
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Säg vad du vill se")
+    }
+    val canSpeak = remember { voiceIntent.resolveActivity(context.packageManager) != null }
+
+    Row(
+        Modifier
+            .fillMaxSize()
+            .padding(start = 28.dp, top = 36.dp, end = 24.dp)
+            // A real keyboard types straight into the search
+            .onPreviewKeyEvent { e ->
+                if (editing || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (e.key == Key.Backspace) { setQuery(query.dropLast(1)); return@onPreviewKeyEvent true }
+                val c = e.nativeKeyEvent.unicodeChar
+                if (c == 0 || Character.isISOControl(c)) return@onPreviewKeyEvent false
+                setQuery(query + String(Character.toChars(c)))
+                true
             }
-        }
-        AnimatedVisibility(suggestions.isNotEmpty(), enter = fadeIn() + slideInVertically { -it / 3 }, exit = fadeOut() + slideOutVertically { -it / 3 }) {
-            LazyRow(contentPadding = PaddingValues(horizontal = Yt.Gutter, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(suggestions, key = { it }) { s -> SuggestionChip(s) { go(s) } }
-            }
-        }
-        when {
-            results.rows.isEmpty() && results.loading -> Box(Modifier.fillMaxWidth().padding(60.dp), contentAlignment = Alignment.Center) { NeonSpinner() }
-            results.rows.isEmpty() && results.error != null -> EmptyNote(results.error!!)
-            results.rows.isEmpty() -> EmptyNote("Sök efter videor, kanaler, låtar och spellistor")
-            // Results look like Home: Shorts upright, songs with square covers, the same calm glide
-            else -> YtRowsPivot { LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                itemsIndexed(results.rows, key = { i, r -> "${r.title}|${r.items.firstOrNull()?.key}#$i" }) { i, row ->
-                    YtRowView(
-                        row,
-                        onOpen = { v, r -> open(v, r, v.kind == YtVideo.Kind.Music) },
-                        onFocused = { model.focused.value = it },
-                        onNeedMore = { model.more(model.searchResults, it) },
-                        square = row.items.count { it.kind == YtVideo.Kind.Music } * 2 > row.items.size,
-                        vertical = com.lumera.app.youtube.HomeRows.isShorts(row),
-                        firstRequester = if (i == 0) firstResult else null
-                    )
+    ) {
+        // ── Left: what you typed, the keyboard, suggestions ──
+        val panelDim by animateFloatAsState(if (resultsFocused) 0.55f else 1f, tween(260), label = "panel")
+        Column(Modifier.width(PANEL).fillMaxHeight().graphicsLayer { alpha = panelDim }) {
+            QueryBox(
+                query, editing, results.loading, field,
+                onEdit = { setQuery(it) },
+                onImeSearch = { editing = false; go(query) },
+                onFieldFocus = { if (!it) editing = false }
+            )
+            LaunchedEffect(editing) { if (editing) { delay(60); runCatching { field.requestFocus() } } }
+            Spacer(Modifier.height(12.dp))
+            SearchKeyboard(
+                symbols = symbols,
+                requesters = keyRequesters,
+                onFocusKey = { lastKey = it },
+                onChar = { setQuery(query + it) },
+                onSpace = { if (query.isNotEmpty() && !query.endsWith(" ")) setQuery("$query ") },
+                onBackspace = { setQuery(query.dropLast(1)) },
+                onClear = { setQuery("") },
+                onSymbols = { symbols = !symbols },
+                onVoice = if (canSpeak) ({ runCatching { voice.launch(voiceIntent) } }) else null,
+                onSystemKeyboard = { editing = true }
+            )
+            Spacer(Modifier.height(10.dp))
+            val showingHistory = query.isBlank()
+            val lines = if (showingHistory) history.take(6) else suggestions
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                if (showingHistory && lines.isNotEmpty()) item(key = "h") {
+                    Text("SENASTE SÖKNINGAR", style = YtType.eyebrow(10.sp), modifier = Modifier.padding(start = 10.dp, top = 4.dp, bottom = 4.dp))
                 }
-            } }
+                itemsIndexed(lines, key = { _, s -> (if (showingHistory) "h:" else "s:") + s }) { _, s ->
+                    SuggestionLine(s, if (showingHistory) Icons.Rounded.History else Icons.Rounded.Search, query) { go(s) }
+                }
+                if (showingHistory && lines.isNotEmpty()) item(key = "clear") {
+                    SuggestionLine("Rensa sökhistoriken", Icons.Rounded.Clear, "", muted = true) {
+                        settings.searchHistory = emptyList(); history = emptyList(); focusKeyboard()
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.width(24.dp))
+        // ── Right: the results, live ──
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .onFocusChanged { resultsFocused = it.hasFocus }
+        ) {
+            SearchResults(
+                results = results,
+                query = query,
+                firstRequester = firstResult,
+                open = openResult,
+                onFocused = { model.focused.value = it },
+                onNeedMore = { model.more(model.searchResults, it) }
+            )
         }
     }
 }
 
+private val PANEL = 300.dp
+private const val KEY_COUNT = 32 + 6
+
+/** What you typed, YouTube's red caret after it; becomes a real text field for the system keyboard. */
 @Composable
-private fun SuggestionChip(text: String, onClick: () -> Unit) {
+private fun QueryBox(
+    query: String,
+    editing: Boolean,
+    loading: Boolean,
+    field: FocusRequester,
+    onEdit: (String) -> Unit,
+    onImeSearch: () -> Unit,
+    onFieldFocus: (Boolean) -> Unit
+) {
+    val lit by animateFloatAsState(if (editing) 1f else 0f, tween(200), label = "box")
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .clip(RoundedCornerShape(25.dp))
+            .background(Color.White.copy(alpha = 0.07f + 0.05f * lit))
+            .border(1.dp, Color.White.copy(alpha = 0.14f + 0.6f * lit), RoundedCornerShape(25.dp))
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Rounded.Search, null, tint = Yt.Muted, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f)) {
+            if (editing) {
+                BasicTextField(
+                    value = query,
+                    onValueChange = onEdit,
+                    singleLine = true,
+                    textStyle = Yt.body(18.sp, Yt.Text, FontWeight.Medium),
+                    cursorBrush = SolidColor(Yt.Glow),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onImeSearch() }),
+                    modifier = Modifier.fillMaxWidth().focusRequester(field).onFocusChanged { onFieldFocus(it.isFocused) }
+                )
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
+                // a still caret (nothing in the tabs may redraw the screen forever): after the
+                // words, or before the grey hint while nothing is typed
+                val caret = @Composable { Box(Modifier.padding(horizontal = 1.dp).width(2.dp).height(22.dp).background(Yt.Glow)) }
+                if (query.isEmpty()) {
+                    caret()
+                    Text("Sök på YouTube", style = Yt.body(18.sp, Yt.Muted), maxLines = 1)
+                } else {
+                    Text(
+                        query, style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    caret()
+                }
+            }
+        }
+        if (loading) NeonSpinner(Modifier.padding(start = 8.dp), size = 20.dp)
+    }
+}
+
+/**
+ * The remote's keyboard: letters with å, ä and ö (or digits and signs), then space, delete, clear,
+ * the signs, the voice and the system keyboard. Each key glows as the buttons do.
+ */
+@Composable
+private fun SearchKeyboard(
+    symbols: Boolean,
+    requesters: List<FocusRequester>,
+    onFocusKey: (Int) -> Unit,
+    onChar: (String) -> Unit,
+    onSpace: () -> Unit,
+    onBackspace: () -> Unit,
+    onClear: () -> Unit,
+    onSymbols: () -> Unit,
+    onVoice: (() -> Unit)?,
+    onSystemKeyboard: () -> Unit
+) {
+    val keys = if (symbols) SYMBOLS else LETTERS
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        keys.chunked(8).forEachIndexed { r, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                row.forEachIndexed { c, k ->
+                    val i = r * 8 + c
+                    KbKey(k, requesters[i], { onFocusKey(i) }) { onChar(k) }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            KbKey(if (symbols) "ABC" else "&123", requesters[32], { onFocusKey(32) }, weight = 1.4f, small = true, onClick = onSymbols)
+            KbKey(null, requesters[33], { onFocusKey(33) }, icon = Icons.Rounded.SpaceBar, label = "Mellanslag", weight = 2.2f, onClick = onSpace)
+            KbKey(null, requesters[34], { onFocusKey(34) }, icon = Icons.AutoMirrored.Rounded.Backspace, label = "Radera", weight = 1.2f, onClick = onBackspace)
+            KbKey(null, requesters[35], { onFocusKey(35) }, icon = Icons.Rounded.Clear, label = "Rensa", weight = 1.2f, onClick = onClear)
+            if (onVoice != null) KbKey(null, requesters[36], { onFocusKey(36) }, icon = Icons.Rounded.Mic, label = "Röstsökning", weight = 1.2f, onClick = onVoice)
+            KbKey(null, requesters[37], { onFocusKey(37) }, icon = Icons.Rounded.Keyboard, label = "Tangentbord", weight = 1.2f, onClick = onSystemKeyboard)
+        }
+    }
+}
+
+private val LETTERS = listOf(
+    "a", "b", "c", "d", "e", "f", "g", "h",
+    "i", "j", "k", "l", "m", "n", "o", "p",
+    "q", "r", "s", "t", "u", "v", "w", "x",
+    "y", "z", "å", "ä", "ö", "-", "'", "&"
+)
+private val SYMBOLS = listOf(
+    "1", "2", "3", "4", "5", "6", "7", "8",
+    "9", "0", ".", ",", "?", "!", ":", "/",
+    "(", ")", "#", "@", "+", "\"", "*", "%",
+    "é", "ü", "ø", "æ", "ñ", "ç", "ß", "$"
+)
+
+@Composable
+private fun RowScope.KbKey(
+    text: String?,
+    requester: FocusRequester,
+    onFocus: () -> Unit,
+    icon: ImageVector? = null,
+    label: String? = null,
+    weight: Float = 1f,
+    small: Boolean = false,
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "key")
+    Box(
+        Modifier
+            .weight(weight)
+            .height(33.dp)
+            .graphicsLayer { val s = 1f + 0.10f * f; scaleX = s; scaleY = s }
+            // white-hot in focus with the red halo, like the player's buttons
+            .drawBehind {
+                val r = CornerRadius(8.dp.toPx())
+                if (f > 0.01f) drawRoundRect(Yt.Glow, topLeft = androidx.compose.ui.geometry.Offset(-3.dp.toPx(), -3.dp.toPx()),
+                    size = androidx.compose.ui.geometry.Size(size.width + 6.dp.toPx(), size.height + 6.dp.toPx()),
+                    cornerRadius = CornerRadius(11.dp.toPx()), alpha = 0.30f * f)
+                drawRoundRect(lerp(Color.White.copy(alpha = 0.08f), Yt.GlowCore, f), cornerRadius = r)
+            }
+            .focusRequester(requester)
+            .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        val tint = lerp(Yt.Text, Yt.Night, f)
+        if (icon != null) Icon(icon, label, tint = tint, modifier = Modifier.size(18.dp))
+        else Text(text.orEmpty(), style = Yt.body(if (small) 12.sp else 16.sp, tint, FontWeight.Medium))
+    }
+}
+
+/** One suggestion or past search; the letters you typed stay grey, the rest of the words bright. */
+@Composable
+private fun SuggestionLine(text: String, icon: ImageVector, typed: String, muted: Boolean = false, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "sug")
-    Text(
-        text,
-        style = Yt.body(15.sp, if (focused) Yt.Night else Yt.Text),
-        modifier = Modifier
-            .graphicsLayer { val s = 1f + 0.06f * f; scaleX = s; scaleY = s }
-            .clip(RoundedCornerShape(20.dp))
-            .background(if (focused) Color.White else Color.White.copy(alpha = 0.08f))
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(34.dp)
+            .drawBehind { if (f > 0.01f) drawRoundRect(Yt.GlowCore, cornerRadius = CornerRadius(17.dp.toPx()), alpha = f) }
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 9.dp)
-    )
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val ink = lerp(if (muted) Yt.Muted else Yt.Text, Yt.Night, f)
+        Icon(icon, null, tint = lerp(Yt.Muted, Yt.Night, f), modifier = Modifier.size(17.dp))
+        Spacer(Modifier.width(10.dp))
+        val start = typed.trim()
+        val lead = if (start.isNotEmpty() && text.startsWith(start, ignoreCase = true)) text.substring(0, start.length) else ""
+        Text(
+            androidx.compose.ui.text.buildAnnotatedString {
+                if (lead.isNotEmpty()) {
+                    pushStyle(androidx.compose.ui.text.SpanStyle(color = lerp(Yt.Muted, Yt.Night.copy(alpha = 0.6f), f)))
+                    append(lead); pop()
+                }
+                pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = if (lead.isNotEmpty()) FontWeight.Bold else FontWeight.Medium))
+                append(text.substring(lead.length)); pop()
+            },
+            style = Yt.body(15.sp, ink), maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** A result: a video or playlist card in the grid, or a channel across the whole width. */
+private sealed interface Hit {
+    val video: YtVideo
+    val row: YtRow
+    data class Card(override val video: YtVideo, override val row: YtRow) : Hit
+    data class Channel(override val video: YtVideo, override val row: YtRow) : Hit
+}
+
+/** All of YouTube's result shelves as one grid, as its TV app shows them; Shorts kept to a few. */
+private fun hits(rows: List<YtRow>): List<Hit> {
+    val seen = HashSet<String>()
+    var shorts = 0
+    val out = ArrayList<Hit>()
+    rows.forEach { row ->
+        row.items.forEach { v ->
+            if (!seen.add(v.key)) return@forEach
+            if (v.isShorts && ++shorts > 6) return@forEach
+            out += if (v.kind == YtVideo.Kind.Channel) Hit.Channel(v, row) else Hit.Card(v, row)
+        }
+    }
+    return out
+}
+
+@Composable
+private fun SearchResults(
+    results: com.lumera.app.youtube.Feed,
+    query: String,
+    firstRequester: FocusRequester,
+    open: OpenCard,
+    onFocused: (YtVideo) -> Unit,
+    onNeedMore: (YtRow) -> Unit
+) {
+    val hits = remember(results.rows) { hits(results.rows) }
+    val grid = rememberLazyGridState()
+    // New words, new answer: back to its top (a next page keeps the first hit, so it stays put)
+    LaunchedEffect(hits.firstOrNull()?.video?.key) { if (grid.firstVisibleItemIndex > 0) grid.scrollToItem(0) }
+    val state = when {
+        hits.isNotEmpty() -> 0
+        results.loading -> 1
+        query.isBlank() -> 2
+        else -> 3
+    }
+    AnimatedContent(state, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) }, label = "results") { s ->
+        when (s) {
+            1 -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
+            2 -> Column(Modifier.fillMaxSize().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Rounded.Search, null, tint = Yt.Faint, modifier = Modifier.size(56.dp))
+                Text("Skriv med fjärrkontrollen, eller säg det", style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), modifier = Modifier.padding(top = 14.dp))
+                Text("Videor, kanaler, låtar och spellistor visas här medan du skriver", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))
+            }
+            3 -> Column(Modifier.fillMaxSize().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(results.error ?: "Inga träffar", style = Yt.body(18.sp, Yt.Text, FontWeight.Medium))
+                Text("Prova andra ord, eller kolla stavningen", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))
+            }
+            else -> YtRowsPivot(at = 24.dp) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    state = grid,
+                    // room under the last row for the mini player
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 150.dp, start = 6.dp, end = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                ) {
+                    itemsIndexed(
+                        hits,
+                        key = { i, h -> "${h.video.key}#$i" },
+                        span = { _, h -> if (h is Hit.Channel) GridItemSpan(maxLineSpan) else GridItemSpan(1) }
+                    ) { i, h ->
+                        // near the end, YouTube's next page of results
+                        if (i >= hits.size - 6) {
+                            val grow = results.rows.firstOrNull { it.canGrow }
+                            if (grow != null) LaunchedEffect(grow.items.size) { onNeedMore(grow) }
+                        }
+                        val m = if (i == 0) Modifier.focusRequester(firstRequester) else Modifier
+                        when (h) {
+                            is Hit.Channel -> ChannelHit(h.video, m) { open(h.video, h.row, false) }
+                            is Hit.Card -> YtCard(
+                                h.video,
+                                onClick = { open(h.video, h.row, h.video.kind == YtVideo.Kind.Music) },
+                                onFocused = { onFocused(h.video) },
+                                modifier = m,
+                                fill = true
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A channel among the results: its round picture, its name and subscribers, across the grid. */
+@Composable
+private fun ChannelHit(video: YtVideo, modifier: Modifier, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "ch")
+    val self = remember { FocusRequester() }
+    val sink = LocalFocusSink.current
+    Row(
+        modifier
+            .fillMaxWidth()
+            .graphicsLayer { val s = 1f + 0.02f * f; scaleX = s; scaleY = s }
+            .drawBehind {
+                if (f > 0.01f) {
+                    val r = CornerRadius(18.dp.toPx())
+                    drawRoundRect(Color.White, cornerRadius = r, alpha = 0.10f * f)
+                    drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.7f * f, style = Stroke(2.dp.toPx()))
+                }
+            }
+            .focusRequester(self)
+            .onFocusChanged { focused = it.isFocused; if (it.isFocused) sink(self) }
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AsyncImage(video.thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.size(72.dp).clip(CircleShape).background(Yt.Raised))
+        Spacer(Modifier.width(18.dp))
+        Column(Modifier.weight(1f)) {
+            Text(video.title, style = Yt.body(19.sp, Yt.Text, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (video.subtitle.isNotBlank()) Text(video.subtitle, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text("KANAL", style = YtType.eyebrow(10.sp))
+    }
 }
