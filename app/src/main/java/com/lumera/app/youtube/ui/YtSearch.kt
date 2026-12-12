@@ -65,7 +65,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
@@ -464,7 +463,6 @@ private fun hits(rows: List<YtRow>): List<Hit> {
     return out
 }
 
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun SearchResults(
     results: com.lumera.app.youtube.Feed,
@@ -500,9 +498,6 @@ private fun SearchResults(
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
                     state = grid,
-                    // Coming over from the keyboard lands on the result you left (the first at first),
-                    // not on whichever card happens to sit nearest the key
-                    modifier = Modifier.focusRestorer { firstRequester },
                     // room under the last row for the mini player
                     contentPadding = PaddingValues(top = 8.dp, bottom = 150.dp, start = 6.dp, end = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
