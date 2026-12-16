@@ -570,6 +570,9 @@ internal class NeonGlassRenderer private constructor() {
         GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, rawTex[3])
         GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uL32"), 3)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE5)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, rawTex[1])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uL8"), 5)
         // The motes, never while they are being drawn into
         if (p == progTide) {
             GLES20.glActiveTexture(GLES20.GL_TEXTURE4)
@@ -839,6 +842,7 @@ void main() {
 precision highp float;
 uniform samplerExternalOES uTex;
 uniform mat4 uTexMatrix;
+uniform sampler2D uL8;
 uniform sampler2D uL16;
 uniform sampler2D uL32;
 uniform sampler2D uMotes;
@@ -856,9 +860,13 @@ void main() {
     vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
     // The deep water's centre leans with the sun, as the light does
     float deep = smoothstep(0.15, 0.95, length(vec2((uv.x - 0.53 - uN[13] * 0.06) * uAspect * 0.7, max(0.0, uv.y - 0.33) * 1.4)));
-    vec3 tint = mix(uC[0], uC[1], smoothstep(0.0, 0.45, l));
-    tint = mix(tint, uC[2], smoothstep(0.4, 0.72, l));
-    tint = mix(tint, uC[3], smoothstep(0.68, 1.0, l));
+    // The colour travels down the light's shafts rather than sitting in rings round the core:
+    // the ramp reads a brightness nudged along the angle from the sun
+    float ang = atan(uv.x - 0.53 - uN[13] * 0.06, max(uv.y - 0.08, 0.02)) * 9.0 + uTime * 0.03;
+    float gr = clamp(l + (sin(ang) * 0.6 + sin(ang * 2.3 + 1.7) * 0.4) * 0.07 * smoothstep(0.3, 0.7, ll), 0.0, 1.0);
+    vec3 tint = mix(uC[0], uC[1], smoothstep(0.0, 0.45, gr));
+    tint = mix(tint, uC[2], smoothstep(0.4, 0.72, gr));
+    tint = mix(tint, uC[3], smoothstep(0.68, 1.0, gr));
     tint = mix(tint, uC[4], sunMask * uN[1]);
     float T = pow(clamp(l, 0.0, 1.0), uN[5]) * uN[4];
     // The light itself: narrower, dimmer rays (rays > 1) or broader ones, leaning to the sun's side
@@ -872,7 +880,11 @@ void main() {
     o *= 1.0 + 0.6 * (l - ll);
     // Silhouettes inked against the lit water
     // (a shape darker than the water round it, the girl and the fish, in lit water)
-    o = mix(o, uC[0] * 0.6, clamp(uN[14] * smoothstep(0.05, 0.18, wide - l) * smoothstep(0.3, 0.55, wide) * 1.2, 0.0, 1.0));
+    // (by difference against the wide water; by ratio at 1/8, for the fish inside the bright core)
+    float l8 = lum(texture2D(uL8, s).rgb);
+    float ink = max(smoothstep(0.05, 0.18, wide - l) * smoothstep(0.3, 0.55, wide),
+                    (1.0 - smoothstep(0.65, 0.85, l / max(l8, 0.05))) * smoothstep(0.55, 0.85, l8));
+    o = mix(o, uC[0] * 0.6, clamp(uN[14] * ink * 1.2, 0.0, 1.0));
     // The neon rim: a glow in the water along the lit top of a dark shape
     float edge = mo.a * smoothstep(0.4, 0.65, l) * (1.0 - sunMask);
     vec3 rimGlow = uC[5] * edge * max(halo, 0.35) * uN[2] * 1.4;

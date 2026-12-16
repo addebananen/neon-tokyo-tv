@@ -33,7 +33,7 @@ LOOKS={
  # day is the film as made (mix 0); its colours are the film's own, so a look melting into day
  # passes through the film's blues rather than through grey, and the film takes over at the very end
  'day':    dict(S='#04263F',M='#0F6E96',X='#5CC8DA',Hh='#D8FFFF',sun='#E8FFFF',rim='#7FE8FF',sunAmt=.3,rimAmt=0,deep=.8,expo=1,keep=.5,mix=0.0),
- 'night':  dict(S='#010512',M='#06184A',X='#1E3E8C',Hh='#3B5FB0',sun='#9FB8F0',rim='#33E6FF',far='#7A3CFF',neon=.24,sil=.3,sunAmt=.6,rimAmt=.5,deep=.45,expo=.7,gamma=1.35,keep=.0,plankton=1,burn=.05,sat=1.1,rays=1.6),
+ 'night':  dict(S='#010512',M='#06184A',X='#1E3E8C',Hh='#3B5FB0',sun='#9FB8F0',rim='#33E6FF',far='#7A3CFF',neon=.24,sil=.3,sunAmt=.6,rimAmt=.5,deep=.45,expo=.7,gamma=1.35,keep=.0,plankton=1,burn=.05,sat=1.1,rays=2.2),
  'predawn':dict(S='#0A0F33',M='#262A6E',X='#6E62C8',Hh='#C9B8FF',sun='#D8CCFF',rim='#8C6CFF',far='#33C8FF',neon=.2,sunAmt=.45,rimAmt=.45,deep=.5,expo=.8,gamma=1.15,keep=.05,plankton=.35,sat=1.2,rays=1.35,side=-.5,sil=.3),
  'dawn':   dict(S='#0B1636',M='#3F6F9E',X='#C89AA8',Hh='#FFE1C8',sun='#FFD2B4',rim='#FFA0B8',sunAmt=.55,rimAmt=.35,deep=.62,expo=1.0,keep=.12,rays=.9,side=-.7,sil=.85),
  'golden': dict(S='#081A33',M='#1F4FB8',X='#F2708E',Hh='#FFD9A8',sun='#FFC47A',rim='#FFB45A',sunAmt=.55,rimAmt=.4,deep=.5,expo=1.0,keep=.05,sat=1.05,rays=.85,side=.4,sil=.85),
@@ -141,9 +141,15 @@ def tide(c,p,t=0.0,center=(.53,.33)):
     deep=smooth(.15,.95,np.hypot((u-center[0]-p['side']*.06)*a*.7,np.maximum(0,v-center[1])*1.4))
     S,M,X,Hh,sun,rim,far=(p[k] for k in COLS)
     g=l[...,None]
-    tint=S+(M-S)*smooth(0,.45,g)
-    tint=tint+(X-tint)*smooth(.4,.72,g)
-    tint=tint+(Hh-tint)*smooth(.68,1,g)
+    # the colour travels down the light's shafts rather than sitting in rings round the core:
+    # the ramp reads a brightness nudged along the angle from the sun
+    sx=center[0]+p['side']*.06
+    ang=np.arctan2(u-sx,np.maximum(v-(center[1]-.25),.02))*9.0+t*.03
+    shaft=(np.sin(ang)*.6+np.sin(ang*2.3+1.7)*.4)*.07*smooth(.3,.7,ll)
+    gr=np.clip(l+shaft,0,1)[...,None]
+    tint=S+(M-S)*smooth(0,.45,gr)
+    tint=tint+(X-tint)*smooth(.4,.72,gr)
+    tint=tint+(Hh-tint)*smooth(.68,1,gr)
     tint=tint+(sun-tint)*(sunMask*p['sunAmt'])[...,None]
     T=np.power(np.clip(l,0,1),p['gamma'])*p['expo']
     # the light itself: rays narrower and dimmer (rays > 1) or broader (< 1) in the lit water
@@ -160,7 +166,10 @@ def tide(c,p,t=0.0,center=(.53,.33)):
     # silhouettes inked against the lit water
     # a shape darker than the water round it (the girl, the fish) in lit water
     wide=np.maximum(ll,lum(l32))
-    ink=(p['sil']*smooth(.05,.18,wide-l)*smooth(.3,.55,wide))[...,None]
+    l8=lum(up(down(c,8),W,H))
+    # darker than the water round it: by difference at the wide scales, by ratio at 1/8 (fish in the core)
+    ink=(p['sil']*np.maximum(smooth(.05,.18,wide-l)*smooth(.3,.55,wide),
+                             smooth(.85,.65,l/np.maximum(l8,.05))*smooth(.55,.85,l8)))[...,None]
     out=out+(S*.6-out)*np.clip(ink*1.2,0,1)
     # neon rim: a soft glow where a dark shape meets brighter water (the girl, the fish)
     e=edge_glow(q,W,H,ll,None)
