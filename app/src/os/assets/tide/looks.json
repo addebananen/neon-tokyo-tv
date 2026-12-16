@@ -1,25 +1,26 @@
 {
  "day": {
-  "S": "#000000",
-  "M": "#000000",
-  "X": "#000000",
-  "Hh": "#000000",
-  "sun": "#000000",
-  "rim": "#000000",
+  "S": "#04263F",
+  "M": "#0F6E96",
+  "X": "#5CC8DA",
+  "Hh": "#D8FFFF",
+  "sun": "#E8FFFF",
+  "rim": "#7FE8FF",
   "burn": 0.45,
-  "sunAmt": 0,
+  "sunAmt": 0.3,
   "rimAmt": 0,
-  "deep": 1,
+  "deep": 0.8,
   "expo": 1,
   "gamma": 1.0,
-  "keep": 0.15,
+  "keep": 0.5,
   "sat": 1.0,
   "plankton": 0,
   "snow": 0,
   "petals": 0,
   "mix": 0.0,
   "rays": 1.0,
-  "side": 0.0
+  "side": 0.0,
+  "sil": 0.0
  },
  "night": {
   "S": "#010512",
@@ -41,7 +42,8 @@
   "petals": 0,
   "mix": 1.0,
   "rays": 1.6,
-  "side": 0.0
+  "side": 0.0,
+  "sil": 0.0
  },
  "predawn": {
   "S": "#0A0F33",
@@ -63,7 +65,8 @@
   "petals": 0,
   "mix": 1.0,
   "rays": 1.35,
-  "side": -0.25
+  "side": -0.25,
+  "sil": 0.0
  },
  "dawn": {
   "S": "#0B1636",
@@ -85,12 +88,13 @@
   "petals": 0,
   "mix": 1.0,
   "rays": 0.9,
-  "side": -0.45
+  "side": -0.45,
+  "sil": 0.4
  },
  "golden": {
   "S": "#081A33",
-  "M": "#1E5FA8",
-  "X": "#C98A86",
+  "M": "#2A5BE0",
+  "X": "#F2708E",
   "Hh": "#FFD9A8",
   "sun": "#FFC47A",
   "rim": "#FF8A4D",
@@ -107,7 +111,8 @@
   "petals": 0,
   "mix": 1.0,
   "rays": 0.85,
-  "side": 0.45
+  "side": 0.45,
+  "sil": 0.5
  },
  "dusk": {
   "S": "#08051A",
@@ -129,7 +134,8 @@
   "petals": 0,
   "mix": 1.0,
   "rays": 1.15,
-  "side": 0.35
+  "side": 0.35,
+  "sil": 0.0
  },
  "winter": {
   "S": "#0B2A4A",
@@ -151,28 +157,30 @@
   "petals": 0,
   "mix": 1.0,
   "rays": 1.1,
-  "side": 0.0
+  "side": 0.0,
+  "sil": 0.0
  },
  "sakura": {
-  "S": "#2B2A5E",
-  "M": "#55689E",
-  "X": "#D9A6C4",
+  "S": "#120E2E",
+  "M": "#3A3F86",
+  "X": "#C98FC0",
   "Hh": "#FFE3EE",
   "sun": "#FFE0EC",
   "rim": "#FF9EC4",
   "burn": 0.45,
   "sunAmt": 0.5,
   "rimAmt": 0.4,
-  "deep": 0.62,
+  "deep": 0.5,
   "expo": 0.97,
   "gamma": 1.0,
-  "keep": 0.1,
+  "keep": 0.04,
   "sat": 1.0,
   "plankton": 0,
   "snow": 0,
   "petals": 1,
   "mix": 1.0,
   "rays": 1.0,
-  "side": 0.0
+  "side": 0.0,
+  "sil": 0.45
  }
 }

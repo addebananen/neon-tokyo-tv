@@ -29,11 +29,11 @@ import kotlin.math.tan
 object DeepBlueTide {
     private const val TAG = "DeepBlueTide"
     private val COLS = arrayOf("S", "M", "X", "Hh", "sun", "rim")
-    private val NUMS = arrayOf("burn", "sunAmt", "rimAmt", "deep", "expo", "gamma", "keep", "sat", "plankton", "snow", "petals", "mix", "rays", "side")
+    private val NUMS = arrayOf("burn", "sunAmt", "rimAmt", "deep", "expo", "gamma", "keep", "sat", "plankton", "snow", "petals", "mix", "rays", "side", "sil")
 
-    /** Packed uniforms: 6 colours (18 floats) then the 14 numbers. */
+    /** Packed uniforms: 6 colours (18 floats) then the 15 numbers. */
     const val COLOURS = 6
-    const val NUMBERS = 14
+    const val NUMBERS = 15
     const val FLOATS = COLOURS * 3 + NUMBERS
     /** Where in the packed uniforms: how much of the look shows (0 = the film as made), and the snow. */
     const val MIX = COLOURS * 3 + 11
@@ -124,18 +124,27 @@ object DeepBlueTide {
         return true
     }
 
+    private fun smooth(a: Double, b: Double, x: Double): Double {
+        val t = ((x - a) / (b - a)).coerceIn(0.0, 1.0)
+        return t * t * (3 - 2 * t)
+    }
+
+    /** How much of the relight shows between two looks: into the film as made only at the very end. */
+    private fun mixOf(ma: Double, mb: Double, f: Double): Double = when {
+        ma == mb -> ma
+        mb == 0.0 -> ma * (1 - smooth(0.85, 1.0, f))
+        ma == 0.0 -> mb * smooth(0.0, 0.15, f)
+        else -> ma * (1 - f) + mb * f
+    }
+
+    // Colours through OKLab (day has the film's own, so nothing passes through grey); numbers straight
     private fun mix(a: Look, b: Look, f: Double, out: FloatArray) {
-        val ma = a.nums[11]; val mb = b.nums[11]
         for (c in COLS.indices) {
-            val ok = when {
-                ma == 0.0 -> b.ok[c]
-                mb == 0.0 -> a.ok[c]
-                else -> DoubleArray(3) { a.ok[c][it] * (1 - f) + b.ok[c][it] * f }
-            }
-            val rgb = fromOk(ok)
+            val rgb = fromOk(DoubleArray(3) { a.ok[c][it] * (1 - f) + b.ok[c][it] * f })
             for (k in 0..2) out[c * 3 + k] = rgb[k].toFloat()
         }
         for (n in NUMS.indices) out[COLOURS * 3 + n] = (a.nums[n] * (1 - f) + b.nums[n] * f).toFloat()
+        out[MIX] = mixOf(a.nums[11], b.nums[11], f).toFloat()
     }
 
     /** Sunrise and sunset in local hours (NOAA's short form); polar days and nights kept to a 4 h day. */

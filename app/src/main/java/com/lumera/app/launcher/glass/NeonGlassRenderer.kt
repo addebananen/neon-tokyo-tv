@@ -577,8 +577,8 @@ internal class NeonGlassRenderer private constructor() {
         }
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glUniform2f(GLES20.glGetUniformLocation(p, "uView"), w.toFloat(), h.toFloat())
-        // The neon rim's reach: 1.5 texels of the quarter-size film
-        GLES20.glUniform2f(GLES20.glGetUniformLocation(p, "uStep"), 1.5f / rawW[0], 1.5f / rawH[0])
+        // The neon rim's reach: 2 texels of the quarter-size film
+        GLES20.glUniform2f(GLES20.glGetUniformLocation(p, "uStep"), 2f / rawW[0], 2f / rawH[0])
         val fw = (r[2] - r[0]) * outW
         val fh = (r[3] - r[1]) * outH
         GLES20.glUniform1f(GLES20.glGetUniformLocation(p, "uAspect"), if (fh > 0f) fw / fh else 16f / 9f)
@@ -709,30 +709,34 @@ void main() {
 
         // Deep Blue relit, in two passes (tools/video/tide.py is the same maths in numpy, where the
         // looks are tuned). uC = shadow, middle, bridge, highlight, sun, rim; uN = burn, sun amount,
-        // rim amount, deep, exposure, gamma, keep, saturation, plankton, snow, petals, mix, rays, side
+        // rim amount, deep, exposure, gamma, keep, saturation, plankton, snow, petals, mix, rays, side,
+        // silhouettes
         private const val TIDE_COMMON = """
 uniform vec2 uView;
 uniform float uAspect;
 uniform float uTime;
 uniform vec3 uC[6];
-uniform float uN[14];
+uniform float uN[15];
 varying vec2 vUv;
 float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 """
 
-        // The motes and the rim's glow, at half size: r plankton, g snow, b petals (all halved, as
-        // they may pass 1), a where a dark shape has brighter water beside it
+        // The motes and the rim's glow, at half size: r plankton, g snow (or, with petals, how much
+        // of each petal is its pink tip), b petals, all halved as they may pass 1; a the rim, on the
+        // water's side of a dark shape
         private const val FS_MOTES = """
 precision highp float;
 uniform sampler2D uQ;
 uniform vec2 uStep;
 """ + TIDE_COMMON + """
 float hash(vec2 i, float k) { return fract(sin(i.x * 127.1 + i.y * 311.7 + k * 74.7) * 43758.5453); }
+float sm(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 // Soft motes on a grid n cells high, at most one a cell; each pixel looks at its 2x2 nearest cells
-// so a mote may reach half a cell past its own. r in cells, speed in cells a second (+ sinks)
+// so a mote may reach half a cell past its own. r in cells, speed in cells a second (+ sinks),
+// drift sideways; jit how far from its cell's middle a mote may sit; pulse a slow glow (seconds)
 float motes(vec2 uv, float t, float n, float r, float speed, float amp, float dens, float sway, float hz,
-            float sv, float blur, float pulse, float petal, float spin) {
-    float x = uv.x * n * uAspect;
+            float sv, float blur, float pulse, float petal, float spin, float jit, float drift, inout float tip) {
+    float x = uv.x * n * uAspect - t * drift;
     float y = uv.y * n - t * speed;
     float total = 0.0;
     for (int ox = 0; ox < 2; ox++) {
@@ -741,26 +745,31 @@ float motes(vec2 uv, float t, float n, float r, float speed, float amp, float de
             vec2 hi = vec2(i.x, mod(i.y, 256.0));
             if (hash(hi, 3.0) >= dens) continue;
             float h1 = hash(hi, 1.0); float h2 = hash(hi, 2.0); float h4 = hash(hi, 4.0); float h5 = hash(hi, 5.0);
-            float dx = x - (i.x + 0.3 + 0.4 * h1 + sway * sin(t * 6.28 * hz * (0.7 + 0.6 * h4) + 6.28 * h5));
-            float dy = y - (i.y + 0.3 + 0.4 * h2);
+            float dx = x - (i.x + 0.5 - jit * 0.5 + jit * h1 + sway * sin(t * 6.28 * hz * (0.7 + 0.6 * h4) + 6.28 * h5));
+            float dy = y - (i.y + 0.5 - jit * 0.5 + jit * h2);
             float rr = r * (1.0 + sv * (h5 * 2.0 - 1.0));
             float m;
             if (petal > 0.5) {
                 float a = 6.28 * h4 + t * spin * (0.5 + h1);
                 float ca = cos(a); float sa = sin(a);
-                vec2 p = vec2((dx * ca - dy * sa) / rr, (dx * sa + dy * ca) / (rr * 0.6));
+                // tumbling: the petal turns edge-on and back as it falls
+                vec2 p = vec2((dx * ca - dy * sa) / rr, (dx * sa + dy * ca) / (rr * 0.6 * (0.25 + 0.75 * abs(cos(1.3 * t + 6.28 * h2)))));
                 float d = length(p);
-                float body = 1.0 - smoothstep(0.55, 1.0, d);
+                float body = sm(1.0, 0.6, d);
                 // the notch at the petal's tip
-                float notch = smoothstep(0.18, 0.38, length(p - vec2(1.0, 0.0)));
-                m = body * notch + 0.3 * exp(-d * d * 1.2) * (1.0 - body);
+                float notch = sm(0.12, 0.3, length(p - vec2(0.85, 0.0)));
+                m = body * notch + 0.25 * exp(-d * d * 1.2) * (1.0 - body);
+                tip += m * amp * sm(-0.8, 0.9, p.x);
             } else {
                 float d2 = (dx * dx + dy * dy) / (rr * rr);
                 float k = 2.0 / (1.0 + blur);
                 m = exp(-d2 * k) + 0.25 * exp(-d2 * k / 9.0);
             }
             float g = amp;
-            if (pulse > 0.0) g *= 0.2 + 0.8 * pow(0.5 + 0.5 * sin(6.28 * t / (pulse * (1.0 + h4)) + 6.28 * h1), 3.0);
+            if (pulse > 0.0) {
+                float w = sin(3.14159 * t / (pulse * (1.0 + 0.75 * h4)) + 6.28 * h1);
+                g *= 0.35 + 0.65 * w * w;
+            }
             total += m * g;
         }
     }
@@ -771,31 +780,36 @@ void main() {
     vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
     float t = uTime;
     float l = lum(texture2D(uQ, s).rgb);
-    float nb = l;
-    nb = max(nb, lum(texture2D(uQ, s + uStep * vec2(-1.0, -1.0)).rgb));
-    nb = max(nb, lum(texture2D(uQ, s + uStep * vec2(0.0, -1.0)).rgb));
-    nb = max(nb, lum(texture2D(uQ, s + uStep * vec2(1.0, -1.0)).rgb));
-    nb = max(nb, lum(texture2D(uQ, s + uStep * vec2(-1.0, 0.0)).rgb));
-    nb = max(nb, lum(texture2D(uQ, s + uStep * vec2(1.0, 0.0)).rgb));
-    nb = max(nb, lum(texture2D(uQ, s + uStep * vec2(-1.0, 1.0)).rgb));
-    nb = max(nb, lum(texture2D(uQ, s + uStep * vec2(0.0, 1.0)).rgb));
-    nb = max(nb, lum(texture2D(uQ, s + uStep * vec2(1.0, 1.0)).rgb));
-    float edge = clamp((nb - l) / 0.12, 0.0, 1.0);
+    float mn = l;
+    mn = min(mn, lum(texture2D(uQ, s + uStep * vec2(-1.0, -1.0)).rgb));
+    mn = min(mn, lum(texture2D(uQ, s + uStep * vec2(0.0, -1.0)).rgb));
+    mn = min(mn, lum(texture2D(uQ, s + uStep * vec2(1.0, -1.0)).rgb));
+    mn = min(mn, lum(texture2D(uQ, s + uStep * vec2(-1.0, 0.0)).rgb));
+    mn = min(mn, lum(texture2D(uQ, s + uStep * vec2(1.0, 0.0)).rgb));
+    mn = min(mn, lum(texture2D(uQ, s + uStep * vec2(-1.0, 1.0)).rgb));
+    mn = min(mn, lum(texture2D(uQ, s + uStep * vec2(0.0, 1.0)).rgb));
+    mn = min(mn, lum(texture2D(uQ, s + uStep * vec2(1.0, 1.0)).rgb));
+    float edge = clamp((l - mn) / 0.1, 0.0, 1.0) * (1.0 - sm(0.25, 0.45, mn));
+    float tip = 0.0;
     float pl = 0.0;
     if (uN[8] > 0.0) {
-        pl = motes(uv, t, 14.0, 0.045, -0.11, 1.3, 0.16, 0.12, 0.15, 0.4, 0.0, 1.5, 0.0, 0.0)
-           + motes(uv, t, 26.0, 0.04, -0.06, 0.6, 0.08, 0.1, 0.1, 0.3, 0.0, 2.0, 0.0, 0.0);
+        pl = motes(uv, t, 14.0, 0.045, -0.25, 1.1, 0.16, 0.13, 0.15, 0.3, 0.0, 4.0, 0.0, 0.0, 0.2, 0.0, tip)
+           + motes(uv, t, 14.0, 0.18, -0.25, 0.18, 0.16, 0.13, 0.15, 0.3, 1.0, 4.0, 0.0, 0.0, 0.2, 0.0, tip)
+           + motes(uv, t, 26.0, 0.04, -0.15, 0.5, 0.08, 0.1, 0.1, 0.3, 0.0, 5.0, 0.0, 0.0, 0.4, 0.0, tip)
+           + motes(uv, t, 8.0, 0.05, -0.1, 0.35, 0.1, 0.08, 0.08, 0.0, 2.0, 6.0, 0.0, 0.0, 0.4, 0.0, tip) * sm(0.62, 0.8, uv.y);
     }
     float sn = 0.0;
-    if (uN[9] > 0.0) {
-        sn = motes(uv, t, 60.0, 0.05, 0.22, 0.35, 0.13, 0.08, 0.08, 0.4, 0.0, 0.0, 0.0, 0.0)
-           + motes(uv, t, 34.0, 0.05, 0.22, 0.5, 0.2, 0.1, 0.1, 0.4, 0.5, 0.0, 0.0, 0.0)
-           + motes(uv, t, 16.0, 0.045, 0.18, 0.45, 0.12, 0.1, 0.12, 0.3, 1.5, 0.0, 0.0, 0.0);
+    if (uN[9] > 0.0 && uN[10] <= 0.0) {
+        sn = motes(uv, t, 60.0, 0.11, 0.22, 0.3, 0.13, 0.08, 0.08, 0.3, 0.0, 0.0, 0.0, 0.0, 0.2, 0.0, tip)
+           + motes(uv, t, 34.0, 0.065, 0.22, 0.5, 0.2, 0.1, 0.1, 0.4, 0.5, 0.0, 0.0, 0.0, 0.4, 0.0, tip)
+           + motes(uv, t, 16.0, 0.045, 0.18, 0.45, 0.12, 0.1, 0.12, 0.3, 1.5, 0.0, 0.0, 0.0, 0.4, 0.0, tip)
+           + motes(uv, t, 4.0, 0.03, 0.19, 0.35, 0.35, 0.05, 0.1, 0.3, 3.0, 0.0, 0.0, 0.0, 0.4, 0.0, tip);
     }
     float pt = 0.0;
     if (uN[10] > 0.0) {
-        pt = motes(uv, t, 7.0, 0.05, 0.13, 1.0, 0.35, 0.13, 0.25, 0.25, 0.0, 0.0, 1.0, 1.0)
-           + motes(uv, t, 4.0, 0.06, 0.09, 0.9, 0.3, 0.1, 0.2, 0.2, 0.0, 0.0, 1.0, 0.8);
+        pt = motes(uv, t, 7.0, 0.07, 0.3, 1.0, 0.35, 0.12, 0.25, 0.25, 0.0, 0.0, 1.0, 1.0, 0.4, 0.1, tip)
+           + motes(uv, t, 3.0, 0.055, 0.15, 0.9, 0.33, 0.05, 0.2, 0.2, 0.0, 0.0, 1.0, 0.8, 0.4, 0.04, tip);
+        sn = clamp(tip / max(pt, 0.0001), 0.0, 1.0) * 2.0;
     }
     gl_FragColor = vec4(clamp(vec3(pl, sn, pt) * 0.5, 0.0, 1.0), edge);
 }"""
@@ -832,9 +846,11 @@ void main() {
     o = mix(o, vec3(T), smoothstep(0.88, 1.0, T) * uN[0]);
     o += (c - l) * uN[6];
     o *= 1.0 + 0.6 * (l - ll);
-    // The neon rim: a soft glow where a dark shape meets brighter water
-    float edge = mo.a * smoothstep(0.3, 0.7, ll) * (1.0 - smoothstep(0.3, 0.55, l)) * (1.0 - 0.7 * sunMask);
-    o += uC[5] * edge * halo * uN[2];
+    // Silhouettes inked against the lit water
+    o *= 1.0 - uN[14] * (1.0 - smoothstep(0.2, 0.45, l)) * smoothstep(0.35, 0.8, ll);
+    // The neon rim: a soft glow in the water beside a dark shape
+    float edge = mo.a * smoothstep(0.3, 0.6, l) * (1.0 - sunMask);
+    o += uC[5] * edge * max(halo, 0.35) * uN[2] * 0.8;
     // Deeper water, toward the look's own shadow colour
     o = mix(o, uC[0] * T, (1.0 - uN[3]) * deep);
     float gy = lum(o);
@@ -842,19 +858,20 @@ void main() {
     if (uN[8] > 0.0) {
         float where = max(smoothstep(0.45, 0.8, uv.y), smoothstep(0.22, 0.42, abs(uv.x - 0.53)));
         float pl = mo.r * 2.0 * where * (1.0 - 0.85 * sunMask) * uN[8];
-        o = 1.0 - (1.0 - o) * (1.0 - clamp(vec3(0.235, 1.0, 0.847) * pl, 0.0, 1.0));
+        // Cyan cores, a blue bloom round them
+        vec3 pc = mix(vec3(0.102, 0.549, 1.0), vec3(0.235, 1.0, 0.847), smoothstep(0.12, 0.5, pl));
+        o = 1.0 - (1.0 - o) * (1.0 - clamp(pc * pl, 0.0, 1.0));
     }
-    if (uN[9] > 0.0) {
+    if (uN[9] > 0.0 && uN[10] <= 0.0) {
         float sn = clamp(mo.g * 2.0, 0.0, 1.0) * (1.0 - 0.5 * deep) * uN[9];
         o = 1.0 - (1.0 - o) * (1.0 - clamp(vec3(0.918, 0.973, 1.0) * sn * 0.85, 0.0, 1.0));
     }
     if (uN[10] > 0.0) {
         float pt = clamp(mo.b * 2.0 * uN[10], 0.0, 1.0);
-        // Against the sun a petal is a dark silhouette; elsewhere it glows pink
-        vec3 shade = mix(o, vec3(0.165, 0.102, 0.227), pt * 0.6);
-        vec3 glow = mix(o, vec3(1.0, 0.753, 0.851), pt * 0.9);
-        glow = 1.0 - (1.0 - glow) * (1.0 - vec3(1.0, 0.435, 0.659) * pt * 0.3);
-        o = mix(glow, shade, sunMask);
+        // Pale at the base, pink at the tip; against the sun lit through, with a deeper edge
+        vec3 petal = mix(vec3(1.0, 0.953, 0.969), vec3(1.0, 0.561, 0.722), clamp(mo.g * 2.0, 0.0, 1.0));
+        vec3 back = mix(vec3(0.753, 0.376, 0.565), vec3(1.0, 0.839, 0.902), pt);
+        o = mix(o, mix(petal, back, sunMask), pt * 0.8);
     }
     gl_FragColor = vec4(mix(c, clamp(o, 0.0, 1.0), uN[11]), 1.0);
 }"""
