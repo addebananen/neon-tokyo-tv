@@ -41,8 +41,10 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.lumera.app.dream.BACKDROP_DETACH_MS
 import com.lumera.app.dream.backdropLoadControl
 import com.lumera.app.dream.videoFrame
+import com.lumera.app.launcher.glass.DeepBlueTide
 import com.lumera.app.launcher.glass.NeonGlass
 import com.lumera.app.launcher.glass.NeonGlassRenderer
+import com.lumera.app.os.NeonOs
 import kotlinx.coroutines.delay
 import java.io.File
 
@@ -55,13 +57,14 @@ import java.io.File
  */
 
 /** What the video chip shows: a film on a loop, or a still that plays once and stays. */
-internal data class PlaneMedia(val uri: Uri, val loop: Boolean)
+internal data class PlaneMedia(val uri: Uri, val loop: Boolean, val tide: Boolean = false)
 
 /** What the video chip shows for [style], or for a profile's own [picture]; null when it shows nothing. */
 internal fun planeMedia(context: Context, style: HomeStyle, picture: String?): PlaneMedia? = when {
     picture != null && isVideo(picture) -> PlaneMedia(Uri.fromFile(File(picture)), loop = true)
     picture != null -> PictureStill.of(picture)?.let { PlaneMedia(Uri.fromFile(it), loop = false) }
-    style.video != null -> PlaneMedia(resource(context, style.video), loop = true)
+    // Deep Blue's own film follows the day and the year in the OS (DeepBlueTide)
+    style.video != null -> PlaneMedia(resource(context, style.video), loop = true, tide = NeonOs.active && style.key == "deepblue")
     else -> style.still?.let { PlaneMedia(resource(context, it), loop = false) }
 }
 
@@ -97,6 +100,12 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?, glass: Boolean = fal
     val view = remember { PlaneView(context, glass && NeonGlass.wanted(context)) }
     // Declared before the player's effect, so it lets go after the player has (effects end in reverse)
     DisposableEffect(view) { onDispose { view.release() } }
+    // The relight only once the chip shows that film, so a style switching away never flashes
+    val tide = media?.tide == true && plane.shown == media.uri
+    LaunchedEffect(view, tide) {
+        if (tide) DeepBlueTide.load(context)
+        view.renderer?.setTide(tide)
+    }
     // Goes up for a whole new player, when the old one got stuck on the TV's decoder
     var generation by remember { mutableIntStateOf(0) }
     val player = remember(generation) { quietPlayer(context) }

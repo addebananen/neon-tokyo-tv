@@ -10,6 +10,7 @@ import android.opengl.GLES11Ext
 import android.opengl.GLES20
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.util.Log
 import android.view.Choreographer
 import android.view.Surface
@@ -84,6 +85,18 @@ internal class NeonGlassRenderer private constructor() {
     private val lightFbo = IntArray(1)
     private val lightTex = IntArray(1)
     private lateinit var quad: FloatBuffer
+    // Deep Blue through the day (OS): the film relit by FS_TIDE. It needs the raw film's own soft
+    // light, so the raw film goes through its own small chain (1/4, 1/8, 1/16, 1/32) first
+    private var progTide = 0
+    private val rawFbo = IntArray(4)
+    private val rawTex = IntArray(4)
+    private val rawW = IntArray(4)
+    private val rawH = IntArray(4)
+    @Volatile private var tideWanted = false
+    private val tideU = FloatArray(DeepBlueTide.FLOATS)
+    private var tideOn = false
+    private var tideAt = 0L
+    private val tideStart = SystemClock.elapsedRealtime()
 
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
@@ -130,6 +143,8 @@ internal class NeonGlassRenderer private constructor() {
         progPane = program(VS, FS_PANE) ?: return false
         progEase = program(VS, FS_EASE) ?: return false
         progLight = program(VS, FS_LIGHT) ?: return false
+        // Not having it only means Deep Blue keeps its own light all day
+        progTide = program(VS_FILM, FS_TIDE) ?: 0
         quad = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         Choreographer.getInstance().postFrameCallback(frameCallback)
         return true
@@ -167,6 +182,13 @@ internal class NeonGlassRenderer private constructor() {
         if (x == leanX && y == leanY && scale == leanScale) return
         leanX = x; leanY = y; leanScale = scale
         handler.post { dirty = true }
+    }
+
+    /** Deep Blue's light follows the clock and the year (only for its own film, in the OS). */
+    fun setTide(on: Boolean) {
+        if (on == tideWanted) return
+        tideWanted = on
+        handler.post { tideAt = 0L; dirty = true }
     }
 
     fun setVideoAspect(aspect: Float) {
@@ -259,6 +281,15 @@ internal class NeonGlassRenderer private constructor() {
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lightTex[0])
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
+        GLES20.glDeleteFramebuffers(4, rawFbo, 0)
+        GLES20.glDeleteTextures(4, rawTex, 0)
+        GLES20.glGenFramebuffers(4, rawFbo, 0)
+        GLES20.glGenTextures(4, rawTex, 0)
+        for (i in 0..3) {
+            rawW[i] = maxOf(1, outW shr (2 + i))
+            rawH[i] = maxOf(1, outH shr (2 + i))
+            target(rawFbo[i], rawTex[i], rawW[i], rawH[i])
+        }
     }
 
     private fun target(fb: Int, tex: Int, w: Int, h: Int) {
@@ -303,6 +334,12 @@ internal class NeonGlassRenderer private constructor() {
             return
         }
         val r = frameRect()
+        tideOn = tide()
+        if (tideOn) {
+            // 0. The raw film's own light: 1/4 -> 1/8 -> 1/16 -> 1/32, what FS_TIDE reads
+            film(rawFbo[0], rawW[0], rawH[0], r, progOes)
+            for (i in 0..2) pass(progDown, rawTex[i], rawW[i], rawH[i], rawFbo[i + 1], rawW[i + 1], rawH[i + 1])
+        }
         // 1. The film into the quarter-size target, then the blur chain: 1/4 -> 1/8 -> 1/16 -> 1/8 -> 1/4
         film(fbo[0], fboW[0], fboH[0], r)
         pass(progDown, fboTex[0], fboW[0], fboH[0], fbo[1], fboW[1], fboH[1])
@@ -475,19 +512,58 @@ internal class NeonGlassRenderer private constructor() {
         return inv
     }
 
-    private fun film(target: Int, w: Int, h: Int, r: FloatArray) {
+    /** The look for now, once a second; false when the film shows in its own light. */
+    private fun tide(): Boolean {
+        if (!tideWanted || progTide == 0) return false
+        val now = SystemClock.elapsedRealtime()
+        if (tideAt == 0L || now - tideAt > 1000L) {
+            tideAt = now
+            if (!DeepBlueTide.now(tideU)) tideU[DeepBlueTide.FLOATS - 1] = 0f
+        }
+        // Full day is the film exactly as it was made
+        return tideU[DeepBlueTide.FLOATS - 1] > 0.001f
+    }
+
+    private fun film(target: Int, w: Int, h: Int, r: FloatArray, prog: Int = if (tideOn) progTide else progOes) {
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, target)
         GLES20.glViewport(0, 0, w, h)
         GLES20.glClearColor(0f, 0f, 0f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
-        GLES20.glUseProgram(progOes)
+        GLES20.glUseProgram(prog)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTex)
-        GLES20.glUniform1i(GLES20.glGetUniformLocation(progOes, "uTex"), 0)
-        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(progOes, "uTexMatrix"), 1, false, texMatrix, 0)
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(prog, "uTex"), 0)
+        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(prog, "uTexMatrix"), 1, false, texMatrix, 0)
         // r is in 0..1 of the target, top-down; in clip space the bottom-left corner comes first
-        GLES20.glUniform4f(GLES20.glGetUniformLocation(progOes, "uQuad"), r[0] * 2 - 1, 1 - r[3] * 2, r[2] * 2 - 1, 1 - r[1] * 2)
+        GLES20.glUniform4f(GLES20.glGetUniformLocation(prog, "uQuad"), r[0] * 2 - 1, 1 - r[3] * 2, r[2] * 2 - 1, 1 - r[1] * 2)
+        if (prog == progTide) tideUniforms(w, h, r)
         ndc(r[0], r[1], r[2], r[3])
+    }
+
+    private fun tideUniforms(w: Int, h: Int, r: FloatArray) {
+        val p = progTide
+        // The raw film's light, read at the same place on the screen as the pixel being drawn
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, rawTex[0])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uQ"), 1)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, rawTex[2])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uL16"), 2)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, rawTex[3])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uL32"), 3)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glUniform2f(GLES20.glGetUniformLocation(p, "uView"), w.toFloat(), h.toFloat())
+        // The neon rim's reach: 2 px of a 960-wide picture, as the look was tuned
+        val k = maxOf(1f, outW / 480f)
+        GLES20.glUniform2f(GLES20.glGetUniformLocation(p, "uStep"), k / outW, k / outH)
+        val fw = (r[2] - r[0]) * outW
+        val fh = (r[3] - r[1]) * outH
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(p, "uAspect"), if (fh > 0f) fw / fh else 16f / 9f)
+        // Wrapped hourly so the particles' maths keeps its precision
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(p, "uTime"), ((SystemClock.elapsedRealtime() - tideStart) % 3_600_000L) / 1000f)
+        GLES20.glUniform3fv(GLES20.glGetUniformLocation(p, "uC[0]"), 5, tideU, 0)
+        GLES20.glUniform1fv(GLES20.glGetUniformLocation(p, "uN[0]"), 12, tideU, 15)
     }
 
     private fun pass(prog: Int, src: Int, sw: Int, sh: Int, dst: Int, dw: Int, dh: Int) {
@@ -608,6 +684,110 @@ void main() {
 }"""
 
         private const val EASE_SECONDS = 0.45f
+
+        // Deep Blue relit (tools/video/tide.py is the same maths in numpy, where the looks are
+        // tuned). The film keeps its own brightness, pixel by pixel; the colour comes from the look:
+        // uC = shadow, middle, highlight, sun, rim; uN = burn, sun amount, rim amount, deep, exposure,
+        // gamma, keep, saturation, plankton, snow, petals, mix
+        private const val FS_TIDE = """
+#extension GL_OES_EGL_image_external : require
+precision highp float;
+uniform samplerExternalOES uTex;
+uniform mat4 uTexMatrix;
+uniform sampler2D uQ;
+uniform sampler2D uL16;
+uniform sampler2D uL32;
+uniform vec2 uView;
+uniform vec2 uStep;
+uniform float uAspect;
+uniform float uTime;
+uniform vec3 uC[5];
+uniform float uN[12];
+varying vec2 vUv;
+float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+float hash(vec2 i, float k) { return fract(sin(i.x * 127.1 + i.y * 311.7 + k * 74.7) * 43758.5453); }
+// Soft motes in a grid of cells, one at most per cell: n cells high, radius r of a cell
+float dots(vec2 uv, float t, float n, float r, float fall, float amp, float dens, float sway, float ell, float spin, float vr, float blink) {
+    float x = uv.x * n * uAspect;
+    float y = uv.y * n - t * fall * n;
+    vec2 i = vec2(floor(x), mod(floor(y), 256.0));
+    float h3 = hash(i, 3.0);
+    if (h3 >= dens) return 0.0;
+    float h1 = hash(i, 1.0); float h2 = hash(i, 2.0); float h4 = hash(i, 4.0); float h5 = hash(i, 5.0);
+    float dx = x - (floor(x) + 0.2 + 0.6 * h1 + sway * sin(t * (0.4 + 0.5 * h4) + 6.28 * h5));
+    float dy = y - (floor(y) + 0.2 + 0.6 * h2);
+    if (ell > 0.5) {
+        float a = 6.28 * h4 + t * spin;
+        float ca = cos(a); float sa = sin(a);
+        float rx = dx * ca - dy * sa;
+        dy = (dx * sa + dy * ca) / 0.5;
+        dx = rx;
+    }
+    float rr = r * (vr > 0.5 ? 0.5 + h5 : 1.0);
+    float d2 = (dx * dx + dy * dy) / (rr * rr);
+    if (blink > 0.0) amp *= 0.15 + 0.85 * pow(0.5 + 0.5 * sin(t / max(fall, 0.001) * blink * (0.6 + 0.8 * h4) + 6.28 * h1), 4.0);
+    return (exp(-d2 * 2.0) + 0.25 * exp(-d2 * 2.0 / 9.0)) * amp;
+}
+void main() {
+    vec3 c = texture2D(uTex, (uTexMatrix * vec4(vUv, 0.0, 1.0)).xy).rgb;
+    vec2 s = gl_FragCoord.xy / uView;
+    float l = lum(c);
+    float ll = lum(texture2D(uL16, s).rgb);
+    float halo = smoothstep(0.35, 0.9, lum(texture2D(uL32, s).rgb));
+    float sunMask = smoothstep(0.55, 0.9, l) * smoothstep(0.35, 0.8, ll);
+    vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+    float deep = smoothstep(0.15, 0.95, length(vec2((uv.x - 0.53) * uAspect * 0.7, max(0.0, uv.y - 0.33) * 1.4)));
+    // Colour from the look, brightness from the film
+    vec3 tint = mix(mix(uC[0], uC[1], smoothstep(0.0, 0.5, l)), uC[2], smoothstep(0.5, 1.0, l));
+    tint = mix(tint, uC[3], sunMask * uN[1]);
+    float T = pow(clamp(l, 0.0, 1.0), uN[5]) * uN[4];
+    vec3 o = tint / max(lum(tint), 0.001) * T;
+    o = mix(o, vec3(T), smoothstep(0.88, 1.0, T) * uN[0]);
+    o += (c - l) * uN[6];
+    o *= 1.0 + 0.6 * (l - ll);
+    // The neon rim: where a dark shape meets brighter water
+    float nb = l;
+    nb = max(nb, lum(texture2D(uQ, s + uStep * vec2(-1.0, -1.0)).rgb));
+    nb = max(nb, lum(texture2D(uQ, s + uStep * vec2(0.0, -1.0)).rgb));
+    nb = max(nb, lum(texture2D(uQ, s + uStep * vec2(1.0, -1.0)).rgb));
+    nb = max(nb, lum(texture2D(uQ, s + uStep * vec2(-1.0, 0.0)).rgb));
+    nb = max(nb, lum(texture2D(uQ, s + uStep * vec2(1.0, 0.0)).rgb));
+    nb = max(nb, lum(texture2D(uQ, s + uStep * vec2(-1.0, 1.0)).rgb));
+    nb = max(nb, lum(texture2D(uQ, s + uStep * vec2(0.0, 1.0)).rgb));
+    nb = max(nb, lum(texture2D(uQ, s + uStep * vec2(1.0, 1.0)).rgb));
+    float edge = clamp((nb - l) / 0.12, 0.0, 1.0) * smoothstep(0.3, 0.7, ll) * (1.0 - smoothstep(0.3, 0.55, l)) * (1.0 - 0.7 * sunMask);
+    o += uC[4] * edge * halo * uN[2];
+    // Deeper water, toward the look's own shadow colour
+    o = mix(o, uC[0] * T, (1.0 - uN[3]) * deep);
+    float gy = lum(o);
+    o = clamp(gy + (o - gy) * uN[7], 0.0, 1.0);
+    float t = uTime;
+    if (uN[8] > 0.0) {
+        float pl = dots(uv, -t * 0.15, 22.0, 0.1, 0.02, 0.9, 0.07, 0.25, 0.0, 0.0, 0.0, 0.05)
+            + dots(uv, -t * 0.1, 40.0, 0.08, 0.015, 0.4, 0.05, 0.2, 0.0, 0.0, 0.0, 0.05)
+            + dots(uv, -t * 0.05, 6.0, 0.3, 0.01, 0.2, 0.05, 0.0, 0.0, 0.0, 0.0, 0.05);
+        pl *= smoothstep(0.1, 0.6, uv.y) * (1.0 - 0.8 * sunMask) * uN[8];
+        o = 1.0 - (1.0 - o) * (1.0 - clamp(vec3(0.361, 1.0, 0.894) * pl, 0.0, 1.0));
+    }
+    if (uN[9] > 0.0) {
+        float sn = dots(uv, t, 18.0, 0.07, 0.012, 0.45, 0.2, 0.3, 0.0, 0.0, 1.0, 0.0)
+            + dots(uv, t, 34.0, 0.06, 0.009, 0.55, 0.35, 0.25, 0.0, 0.0, 1.0, 0.0)
+            + dots(uv, t, 60.0, 0.05, 0.006, 0.35, 0.35, 0.2, 0.0, 0.0, 1.0, 0.0);
+        sn *= (1.0 - 0.6 * deep) * uN[9];
+        o = 1.0 - (1.0 - o) * (1.0 - clamp(sn, 0.0, 1.0) * 0.85);
+    }
+    if (uN[10] > 0.0) {
+        float pt = dots(uv, -t * 0.3, 8.0, 0.14, 0.02, 1.2, 0.38, 0.4, 1.0, 0.3, 0.0, 0.0)
+            + dots(uv, -t * 0.3, 14.0, 0.11, 0.015, 1.0, 0.36, 0.35, 1.0, 0.3, 0.0, 0.0)
+            + dots(uv, -t * 0.3, 26.0, 0.08, 0.01, 0.6, 0.3, 0.3, 1.0, 0.4, 0.0, 0.0);
+        pt = clamp(pt * uN[10] * (1.0 - smoothstep(0.05, 0.75, uv.y)), 0.0, 1.0);
+        // Against the sun a petal is a shadow with light through it; elsewhere it glows pink
+        vec3 backlit = o * (1.0 - pt * 0.5 * (1.0 - vec3(0.91, 0.565, 0.675)));
+        vec3 lit = 1.0 - (1.0 - o) * (1.0 - vec3(1.0, 0.561, 0.722) * pt * 0.95);
+        o = mix(lit, backlit, sunMask);
+    }
+    gl_FragColor = vec4(mix(c, clamp(o, 0.0, 1.0), uN[11]), 1.0);
+}"""
 
         // One texel of a pane's light: uWhich 0 = side (xy, 0.5 + 0.5 * dir) and brightness, 1 = colour
         private const val FS_LIGHT = """

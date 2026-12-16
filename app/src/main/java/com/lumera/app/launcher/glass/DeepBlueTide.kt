@@ -1,0 +1,180 @@
+package com.lumera.app.launcher.glass
+
+import android.content.Context
+import android.util.Log
+import org.json.JSONObject
+import java.util.Calendar
+import kotlin.math.PI
+import kotlin.math.acos
+import kotlin.math.cbrt
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.tan
+
+/**
+ * Deep Blue through the day and the year (Neon Tokyo OS only).
+ *
+ * Adrian's film stays exactly as he made it; what changes is its light. NeonGlass relights every
+ * frame on the graphics chip (FS_TIDE): the brightness of each pixel is the film's own, so every
+ * ray, fish and line of the art survives, and the colour comes from a "look": a tritone for the
+ * water, the colour of the sun where it falls, a neon rim on the edges of the fish and the girl,
+ * deeper water away from the light, and drifting plankton, marine snow or sakura petals.
+ *
+ * The looks live in assets/tide/looks.json, made by tools/video/tide.py (its numpy twin of the
+ * shader is where they are tuned). Which look shows follows the real sun at the home's place:
+ * night, blue hour, dawn, day, golden hour, dusk, night again, each melting into the next in
+ * OKLab. Winter takes the place of day from December to February, sakura from April to mid-May.
+ */
+object DeepBlueTide {
+    private const val TAG = "DeepBlueTide"
+    private val COLS = arrayOf("S", "M", "Hh", "sun", "rim")
+    private val NUMS = arrayOf("burn", "sunAmt", "rimAmt", "deep", "expo", "gamma", "keep", "sat", "plankton", "snow", "petals", "mix")
+
+    /** Packed uniforms: 5 colours (15 floats) then the 12 numbers. */
+    const val FLOATS = 27
+
+    private class Look(val ok: Array<DoubleArray>, val nums: DoubleArray)
+
+    @Volatile private var looks: Map<String, Look>? = null
+
+    /** Stockholm, until the home screen knows its own place. */
+    var latitude = 59.33
+    var longitude = 18.07
+
+    /**
+     * For a check: a fixed hour of the day (0..24) and day of the year, from
+     * `adb shell setprop debug.neon.tide 21.5` or `21.5@100`, or one look by name (`dusk`);
+     * empty = the real clock.
+     */
+    private fun test(): String = runCatching {
+        Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, "debug.neon.tide") as String
+    }.getOrNull().orEmpty().trim()
+
+    private var told = ""
+
+    private fun tell(what: String) {
+        if (what == told) return
+        told = what
+        Log.i(TAG, what)
+    }
+
+    fun load(context: Context) {
+        if (looks != null) return
+        looks = runCatching {
+            val json = JSONObject(context.assets.open("tide/looks.json").bufferedReader().use { it.readText() })
+            json.keys().asSequence().associateWith { k ->
+                val o = json.getJSONObject(k)
+                Look(
+                    Array(COLS.size) { toOk(hex(o.getString(COLS[it]))) },
+                    DoubleArray(NUMS.size) { o.getDouble(NUMS[it]) }
+                )
+            }
+        }.onFailure { Log.w(TAG, "no looks", it) }.getOrNull()
+    }
+
+    /** The uniforms for now, or null when the looks could not be read (the film then shows as it is). */
+    fun now(out: FloatArray, millis: Long = System.currentTimeMillis()): Boolean {
+        val all = looks ?: return false
+        val cal = Calendar.getInstance().apply { timeInMillis = millis }
+        val test = test()
+        all[test]?.let { one ->
+            mix(one, one, 0.0, out)
+            tell("look $test (set)")
+            return true
+        }
+        val parts = test.split('@')
+        val testHour = parts[0].toDoubleOrNull()
+        val testDay = parts.getOrNull(1)?.toIntOrNull()
+        val day = testDay ?: cal.get(Calendar.DAY_OF_YEAR)
+        val hour = testHour ?: (cal.get(Calendar.HOUR_OF_DAY) + cal.get(Calendar.MINUTE) / 60.0 + cal.get(Calendar.SECOND) / 3600.0)
+        val tz = cal.timeZone.getOffset(millis) / 3_600_000.0
+        val (rise, set) = sunTimes(day, tz)
+        val dayLook = when (day) {
+            in 1..59, in 335..366 -> "winter"
+            in 91..135 -> "sakura"
+            else -> "day"
+        }
+        // The day's beats, in hours, around the real sunrise and sunset
+        val beats = listOf(
+            rise - 1.5 to "night", rise - 0.75 to "predawn", rise + 0.1 to "dawn", rise + 1.2 to dayLook,
+            set - 1.6 to dayLook, set - 0.6 to "golden", set + 0.35 to "dusk", set + 1.4 to "night"
+        )
+        var a = beats.last(); var b = beats.first(); var span = b.first + 24 - a.first; var at = hour - a.first
+        if (at < 0) at += 24.0
+        for (i in 0 until beats.size - 1) {
+            if (hour >= beats[i].first && hour < beats[i + 1].first) {
+                a = beats[i]; b = beats[i + 1]; span = b.first - a.first; at = hour - a.first
+            }
+        }
+        // Night and the full day hold; the turns between them take the whole gap
+        val f = if (a.second == b.second) 0.0 else (at / span).coerceIn(0.0, 1.0).let { it * it * (3 - 2 * it) }
+        val la = all[a.second] ?: return false
+        val lb = all[b.second] ?: return false
+        mix(la, lb, f, out)
+        tell(String.format(java.util.Locale.ROOT, "look %s -> %s %.1f (sun %.2f-%.2f)", a.second, b.second, f, rise, set))
+        // The season under every hour: winter's marine snow at night too, a few petals at dusk in spring
+        val snowAll = if (dayLook == "winter") 0.45f else 0f
+        out[15 + 9] = maxOf(out[15 + 9], snowAll)
+        return true
+    }
+
+    private fun mix(a: Look, b: Look, f: Double, out: FloatArray) {
+        val ma = a.nums[NUMS.size - 1]; val mb = b.nums[NUMS.size - 1]
+        for (c in COLS.indices) {
+            val ok = when {
+                ma == 0.0 -> b.ok[c]
+                mb == 0.0 -> a.ok[c]
+                else -> DoubleArray(3) { a.ok[c][it] * (1 - f) + b.ok[c][it] * f }
+            }
+            val rgb = fromOk(ok)
+            for (k in 0..2) out[c * 3 + k] = rgb[k].toFloat()
+        }
+        for (n in NUMS.indices) out[15 + n] = (a.nums[n] * (1 - f) + b.nums[n] * f).toFloat()
+    }
+
+    /** Sunrise and sunset in local hours (NOAA's short form); polar days and nights kept to a 4 h day. */
+    internal fun sunTimes(dayOfYear: Int, tz: Double): Pair<Double, Double> {
+        val g = 2 * PI / 365 * (dayOfYear - 1)
+        val eq = 229.18 * (0.000075 + 0.001868 * cos(g) - 0.032077 * sin(g) - 0.014615 * cos(2 * g) - 0.040849 * sin(2 * g))
+        val decl = 0.006918 - 0.399912 * cos(g) + 0.070257 * sin(g) - 0.006758 * cos(2 * g) + 0.000907 * sin(2 * g) - 0.002697 * cos(3 * g) + 0.00148 * sin(3 * g)
+        val lat = Math.toRadians(latitude)
+        val c = (cos(Math.toRadians(90.833)) / (cos(lat) * cos(decl)) - tan(lat) * tan(decl)).coerceIn(-1.0, 1.0)
+        val ha = Math.toDegrees(acos(c))
+        val noon = (720 - 4 * longitude - eq) / 60 + tz
+        val half = (ha * 4 / 60).coerceIn(2.0, 9.5)
+        return (noon - half) to (noon + half)
+    }
+
+    private fun hex(s: String): DoubleArray {
+        val v = s.removePrefix("#").toInt(16)
+        return doubleArrayOf(((v shr 16) and 255) / 255.0, ((v shr 8) and 255) / 255.0, (v and 255) / 255.0)
+    }
+
+    private fun lin(c: Double) = if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+    private fun srgb(c: Double) = if (c <= 0.0031308) c * 12.92 else 1.055 * c.coerceAtLeast(0.0).pow(1 / 2.4) - 0.055
+
+    private fun toOk(c: DoubleArray): DoubleArray {
+        val r = lin(c[0]); val g = lin(c[1]); val b = lin(c[2])
+        val l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+        val m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+        val s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+        return doubleArrayOf(
+            0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+            1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+            0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+        )
+    }
+
+    private fun fromOk(o: DoubleArray): DoubleArray {
+        val l = (o[0] + 0.3963377774 * o[1] + 0.2158037573 * o[2]).pow(3)
+        val m = (o[0] - 0.1055613458 * o[1] - 0.0638541728 * o[2]).pow(3)
+        val s = (o[0] - 0.0894841775 * o[1] - 1.2914855480 * o[2]).pow(3)
+        return doubleArrayOf(
+            srgb(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s).coerceIn(0.0, 1.0),
+            srgb(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s).coerceIn(0.0, 1.0),
+            srgb(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s).coerceIn(0.0, 1.0)
+        )
+    }
+
+}

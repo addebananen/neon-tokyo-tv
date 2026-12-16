@@ -95,6 +95,21 @@ shot home-profiles-focus
 key BACK
 sleep 2
 
+# Deep Blue through the day and the year: each look set by name (DeepBlueTide reads it within a second)
+for look in night predawn dawn golden dusk winter sakura; do
+  adb shell setprop debug.neon.tide "$look"
+  sleep 3
+  shot "tide-$look"
+done
+# And by the clock: a winter's day at noon, with its snow
+adb shell setprop debug.neon.tide "12@350"
+sleep 3
+shot tide-clock-winter-noon
+adb shell setprop debug.neon.tide "''"
+adb logcat -d -s DeepBlueTide:* > "$OUT/tide.txt" 2>&1
+grep -q "look dusk (set)" "$OUT/tide.txt" || fail "Deep Blue's light never followed the set look"
+grep -q "look winter -> winter\|look .* -> winter\|look winter ->" "$OUT/tide.txt" || fail "no winter by the clock"
+
 # The Control Center over Home at 4K: the front page, the Picture page and its modes, Sound,
 # profiles. Each opened fresh by broadcast (keys from adb never reach an accessibility filter)
 adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
