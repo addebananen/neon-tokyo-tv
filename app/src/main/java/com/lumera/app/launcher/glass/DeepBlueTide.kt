@@ -48,13 +48,11 @@ object DeepBlueTide {
     var longitude = 18.07
 
     /**
-     * For a check: a fixed hour of the day (0..24) and day of the year, from
-     * `adb shell setprop debug.neon.tide 21.5` or `21.5@100`, or one look by name (`dusk`);
-     * empty = the real clock.
+     * For a check: one look by name (`dusk`), or a fixed hour of the day and day of the year
+     * (`21.5` or `21.5@350`); empty = the real clock. Set by the CI with
+     * `am start -n <pkg>/com.lumera.app.launcher.NeonHomeActivity --es tide dusk` (`clock` clears it).
      */
-    private fun test(): String = runCatching {
-        Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, "debug.neon.tide") as String
-    }.getOrNull().orEmpty().trim()
+    @Volatile var test: String = ""
 
     private var told = ""
 
@@ -82,7 +80,7 @@ object DeepBlueTide {
     fun now(out: FloatArray, millis: Long = System.currentTimeMillis()): Boolean {
         val all = looks ?: return false
         val cal = Calendar.getInstance().apply { timeInMillis = millis }
-        val test = test()
+        val test = test
         all[test]?.let { one ->
             mix(one, one, 0.0, out)
             tell("look $test (set)")

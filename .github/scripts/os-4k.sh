@@ -95,17 +95,17 @@ shot home-profiles-focus
 key BACK
 sleep 2
 
-# Deep Blue through the day and the year: each look set by name (DeepBlueTide reads it within a second)
+# Deep Blue through the day and the year: each look set by name (DeepBlueTide takes it within a second)
 for look in night predawn dawn golden dusk winter sakura; do
-  adb shell setprop debug.neon.tide "$look"
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide "$look" > /dev/null 2>&1
   sleep 3
   shot "tide-$look"
 done
 # And by the clock: a winter's day at noon, with its snow
-adb shell setprop debug.neon.tide "12@350"
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide "12@350" > /dev/null 2>&1
 sleep 3
 shot tide-clock-winter-noon
-adb shell setprop debug.neon.tide "''"
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide clock > /dev/null 2>&1
 adb logcat -d -s DeepBlueTide:* > "$OUT/tide.txt" 2>&1
 adb logcat -d -s NeonGlass:* | grep -iE "tide|shader|link" >> "$OUT/tide.txt" 2>&1
 grep -q "tide shaders failed" "$OUT/tide.txt" && fail "the tide shaders did not compile: $(grep -i shader "$OUT/tide.txt" | head -3 | tr '\n' ' ')"

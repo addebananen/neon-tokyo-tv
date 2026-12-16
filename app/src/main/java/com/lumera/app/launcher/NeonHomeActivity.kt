@@ -165,6 +165,7 @@ class NeonHomeActivity : ComponentActivity() {
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
         intent.getStringExtra(EXTRA_PANEL)?.let { HomePanelAsk.want = it }
+        tideTest(intent)
         preview = !intent.hasCategory(Intent.CATEGORY_HOME) && !intent.hasExtra(EXTRA_PANEL)
         // Started by the first of two Home presses: the second one opens the app switcher
         if (!preview) lastHomeAt = SystemClock.uptimeMillis()
@@ -216,8 +217,18 @@ class NeonHomeActivity : ComponentActivity() {
         }}
     }
 
+    /** Deep Blue's light held at one look or hour, for the CI's pictures (Neon Tokyo OS). */
+    private fun tideTest(intent: Intent): Boolean {
+        val v = intent.getStringExtra("tide") ?: return false
+        if (!com.lumera.app.os.NeonOs.active) return false
+        com.lumera.app.launcher.glass.DeepBlueTide.test = if (v == "clock") "" else v
+        return true
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // The CI sets Deep Blue's light to one look (no other change)
+        if (tideTest(intent)) return
         // Neon Tokyo OS: the Control Center asks for one of Home's panels (no other change)
         intent.getStringExtra(EXTRA_PANEL)?.let { HomePanelAsk.want = it; return }
         // Home pressed again while the home screen shows, or a preview that became the home screen
