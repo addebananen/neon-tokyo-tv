@@ -1,4 +1,7 @@
-"""Sounds for the Neon Tokyo OS film start (ui/player/os/NeonFilmStart.kt).
+"""Sounds for the Neon Tokyo OS film start (ui/player/os/NeonFilmStart.kt): the first, synthesised set.
+
+Since 2026-12-16 the app ships the cues cut from CC0 recordings by make_film_start_samples.py
+(Adrian found these too ringing). Running this file overwrites those; its filters are shared.
 
 Four cues, all synthesised here so they are ours to ship:
   ignite      0-1.4 s  spark sizzle at the horizon, the starter clack and thump as the tube

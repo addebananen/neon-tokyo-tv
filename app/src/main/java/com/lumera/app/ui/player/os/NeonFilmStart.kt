@@ -78,7 +78,7 @@ fun NeonFilmStart(
     val sound = remember { NeonStartSound(context.applicationContext) }
     DisposableEffect(sound) {
         // the tear's tail rings on after the start has gone, so the pool goes a little later
-        onDispose { Handler(Looper.getMainLooper()).postDelayed({ sound.release() }, 2_600L) }
+        onDispose { sound.quiet(); Handler(Looper.getMainLooper()).postDelayed({ sound.release() }, 2_600L) }
     }
     var t by remember { mutableFloatStateOf(0f) }
     var liftedAt by remember { mutableStateOf(Float.POSITIVE_INFINITY) }
