@@ -1,6 +1,7 @@
 package com.lumera.app.youtube.ui
 
 import androidx.compose.animation.AnimatedContent
+import com.lumera.app.os.osEn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -98,30 +99,30 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                     Spacer(Modifier.width(20.dp))
                 }
                 Column {
-                    Text(account?.name?.ifBlank { null } ?: "Inte inloggad", style = YtType.headline(30.sp))
-                    Text(account?.email?.ifBlank { null } ?: "Logga in för dina rekommendationer, prenumerationer och din musik", style = Yt.body(15.sp, Yt.Muted))
+                    Text(account?.name?.ifBlank { null } ?: osEn("Inte inloggad", "Not signed in"), style = YtType.headline(30.sp))
+                    Text(account?.email?.ifBlank { null } ?: osEn("Logga in för dina rekommendationer, prenumerationer och din musik", "Sign in for your recommendations, subscriptions and music"), style = Yt.body(15.sp, Yt.Muted))
                 }
             }
         }
         item {
-            SettingRow(if (account == null) "Logga in med Google" else "Lägg till ett konto", "Med en kod på youtube.com/activate", accent = account == null) {
+            SettingRow(if (account == null) osEn("Logga in med Google", "Sign in with Google") else osEn("Lägg till ett konto", "Add an account"), osEn("Med en kod på youtube.com/activate", "With a code at youtube.com/activate"), accent = account == null) {
                 model.push(YtScreen.SignIn)
             }
         }
         accounts.filter { !it.selected }.forEach { other ->
             item(key = "acc-${other.email}") {
-                SettingRow("Byt till ${other.name}", other.email) {
+                SettingRow(osEn("Byt till ${other.name}", "Switch to ${other.name}"), other.email) {
                     scope.launch { YtEngine.switchAccount(other.email); model.resetAll(); rev++ }
                 }
             }
         }
         if (account != null) item {
-            SettingRow("Logga ut", account.email) { scope.launch { YtEngine.signOut(); model.resetAll(); rev++ } }
+            SettingRow(osEn("Logga ut", "Sign out"), account.email) { scope.launch { YtEngine.signOut(); model.resetAll(); rev++ } }
         }
 
         item { Group("SPONSORBLOCK") }
         item {
-            ToggleRow("Hoppa över segment", "Sponsorer och liknande hoppas över automatiskt", settings.sponsorBlock.also { rev }) {
+            ToggleRow(osEn("Hoppa över segment", "Skip segments"), osEn("Sponsorer och liknande hoppas över automatiskt", "Sponsors and similar are skipped automatically"), settings.sponsorBlock.also { rev }) {
                 settings.sponsorBlock = !settings.sponsorBlock; rev++
             }
         }
@@ -138,19 +139,19 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
         item { Group("UPPSPELNING") }
         item {
             val current = YtSettings.QUALITIES.firstOrNull { it.first == settings.maxHeight.also { rev } } ?: YtSettings.QUALITIES.first()
-            SettingRow("Högsta kvalitet", current.second) {
+            SettingRow(osEn("Högsta kvalitet", "Highest quality"), current.second) {
                 val i = YtSettings.QUALITIES.indexOf(current)
                 settings.maxHeight = YtSettings.QUALITIES[(i + 1) % YtSettings.QUALITIES.size].first
                 YtPlayback.applySettings(context)
                 rev++
             }
         }
-        item { ToggleRow("Spela nästa automatiskt", null, settings.autoplay.also { rev }) { settings.autoplay = !settings.autoplay; rev++ } }
-        item { ToggleRow("Musik fortsätter i bakgrunden", "Även på Neon Home och i andra appar", settings.musicInBackground.also { rev }) { settings.musicInBackground = !settings.musicInBackground; rev++ } }
-        item { ToggleRow("YouTube-rutorna på Neon Home öppnar Neon-läget", "Av: Googles egna YouTube- och YT Music-appar", settings.homeTilesOpenNeon.also { rev }) { settings.homeTilesOpenNeon = !settings.homeTilesOpenNeon; rev++ } }
+        item { ToggleRow(osEn("Spela nästa automatiskt", "Autoplay next"), null, settings.autoplay.also { rev }) { settings.autoplay = !settings.autoplay; rev++ } }
+        item { ToggleRow(osEn("Musik fortsätter i bakgrunden", "Music keeps playing in the background"), osEn("Även på Neon Home och i andra appar", "Also on Home and in other apps"), settings.musicInBackground.also { rev }) { settings.musicInBackground = !settings.musicInBackground; rev++ } }
+        item { ToggleRow(osEn("YouTube-rutorna på Neon Home öppnar Neon-läget", "YouTube tiles on Home open Neon mode"), osEn("Av: Googles egna YouTube- och YT Music-appar", "Off: Google's own YouTube and YT Music apps"), settings.homeTilesOpenNeon.also { rev }) { settings.homeTilesOpenNeon = !settings.homeTilesOpenNeon; rev++ } }
         item {
             Text(
-                "Motorn kommer från SmartTube (GPL-3.0) och uppdateras automatiskt. Premium gäller som vanligt: ingen reklam blockeras här.",
+                osEn("Motorn kommer från SmartTube (GPL-3.0) och uppdateras automatiskt. Premium gäller som vanligt: ingen reklam blockeras här.", "The engine comes from SmartTube (GPL-3.0) and updates itself. Premium works as usual: no ads are blocked here."),
                 style = Yt.body(12.sp, Yt.Muted), modifier = Modifier.padding(top = 24.dp)
             )
         }
@@ -238,7 +239,7 @@ fun YtSignInScreen(onDone: () -> Unit) {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            problem = "Koden gick ut eller YouTube svarade inte. Hämtar en ny…"
+            problem = osEn("Koden gick ut eller YouTube svarade inte. Hämtar en ny…", "The code expired or YouTube didn't answer. Getting a new one…")
             delay(2500)
             attempt++
         }
@@ -249,11 +250,11 @@ fun YtSignInScreen(onDone: () -> Unit) {
         Row(Modifier.fillMaxSize().padding(horizontal = 96.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("LOGGA IN", style = YtType.eyebrow(13.sp))
-                Text("Logga in på YouTube", style = YtType.display(40.sp))
+                Text(osEn("Logga in på YouTube", "Sign in to YouTube"), style = YtType.display(40.sp))
                 Spacer(Modifier.height(24.dp))
-                Step(1, "Öppna youtube.com/activate på mobilen eller datorn (eller skanna koden)")
-                Step(2, "Skriv in koden här nedanför")
-                Step(3, "Välj ditt Google-konto och tryck Tillåt")
+                Step(1, osEn("Öppna youtube.com/activate på mobilen eller datorn (eller skanna koden)", "Open youtube.com/activate on your phone or computer (or scan the code)"))
+                Step(2, osEn("Skriv in koden här nedanför", "Enter the code shown below"))
+                Step(3, osEn("Välj ditt Google-konto och tryck Tillåt", "Pick your Google account and press Allow"))
                 Spacer(Modifier.height(28.dp))
                 AnimatedContent(code, transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) }, label = "code") { c ->
                     if (c == null) NeonSpinner() else CodeTiles(c)

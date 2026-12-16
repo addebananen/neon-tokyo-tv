@@ -436,7 +436,8 @@ fun CinematicLayout(
                         if (com.lumera.app.ui.motion.NeonMotion.enabled) {
                             // On the backdrop's own curve and time (LayeredFade, 700 ms), so the words
                             // and the picture arrive as one, the old words gone before the new ones read
-                            fadeIn(tween(700)).togetherWith(fadeOut(tween(240)))
+                            // and from a service's words they wait for those to go: never two layers of text at once
+                            fadeIn(tween(700, delayMillis = 150)).togetherWith(fadeOut(tween(240)))
                         } else fadeIn(tween(400)).togetherWith(fadeOut(tween(200)))
                     },
                     label = "Info",
@@ -500,7 +501,10 @@ fun CinematicLayout(
                     // Neon Tokyo OS: the service's words leave as soon as the focus does, even while
                     // its scene is still held under the next title's picture
                     targetState = if (com.lumera.app.ui.motion.NeonMotion.enabled && instantFocusItem != null) null else focusedHub,
-                    transitionSpec = { fadeIn(tween(400)).togetherWith(fadeOut(if (com.lumera.app.ui.motion.NeonMotion.enabled) tween(150) else tween(200))) },
+                    transitionSpec = {
+                        if (com.lumera.app.ui.motion.NeonMotion.enabled) fadeIn(tween(400, delayMillis = 240)).togetherWith(fadeOut(tween(150)))
+                        else fadeIn(tween(400)).togetherWith(fadeOut(tween(200)))
+                    },
                     label = "HubInfo",
                     modifier = Modifier.offset(x = -NeonGlowRoom)
                 ) { hub ->

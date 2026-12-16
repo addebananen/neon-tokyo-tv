@@ -1,6 +1,7 @@
 package com.lumera.app.youtube.ui
 
 import androidx.compose.foundation.focusGroup
+import com.lumera.app.os.osEn
 
 import androidx.compose.ui.focus.focusProperties
 
@@ -140,10 +141,10 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                         }
                     }) {
                     when (t) {
-                        YtTab.Home -> FeedScreen(model, model.home, open, hero = true, music = false, empty = "Inga videor just nu")
-                        YtTab.Subscriptions -> FeedScreen(model, model.subscriptions, open, hero = true, music = false, empty = "Logga in för att se dina prenumerationer")
-                        YtTab.Music -> FeedScreen(model, model.music, open, hero = true, music = true, empty = "Ingen musik just nu")
-                        YtTab.Library -> FeedScreen(model, model.library, open, hero = true, music = false, empty = "Logga in för att se ditt bibliotek")
+                        YtTab.Home -> FeedScreen(model, model.home, open, hero = true, music = false, empty = osEn("Inga videor just nu", "No videos right now"))
+                        YtTab.Subscriptions -> FeedScreen(model, model.subscriptions, open, hero = true, music = false, empty = osEn("Logga in för att se dina prenumerationer", "Sign in to see your subscriptions"))
+                        YtTab.Music -> FeedScreen(model, model.music, open, hero = true, music = true, empty = osEn("Ingen musik just nu", "No music right now"))
+                        YtTab.Library -> FeedScreen(model, model.library, open, hero = true, music = false, empty = osEn("Logga in för att se ditt bibliotek", "Sign in to see your library"))
                         YtTab.Search -> YtSearch(model, open)
                         YtTab.Account -> YtAccountScreen(model, account)
                     }
@@ -321,7 +322,7 @@ private fun RailMusicButton(labels: () -> Float) {
             Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                 val ink = androidx.compose.ui.graphics.lerp(Yt.Glow, Color.Black, lit)
                 if (focused || !playing) {
-                    Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pausa musiken" else "Spela musiken", tint = ink, modifier = Modifier.size(24.dp))
+                    Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) osEn("Pausa musiken", "Pause music") else osEn("Spela musiken", "Play music"), tint = ink, modifier = Modifier.size(24.dp))
                 } else {
                     androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
                         val w = size.width / 5f
@@ -335,7 +336,7 @@ private fun RailMusicButton(labels: () -> Float) {
             }
             Column(Modifier.padding(start = 10.dp, end = 12.dp).graphicsLayer { alpha = labels() }) {
                 val ink = androidx.compose.ui.graphics.lerp(Yt.Text, Color.Black, lit)
-                Text(if (playing) "Pausa musiken" else "Spela musiken", style = Yt.body(14.sp, ink, FontWeight.Bold), maxLines = 1)
+                Text(if (playing) osEn("Pausa musiken", "Pause music") else osEn("Spela musiken", "Play music"), style = Yt.body(14.sp, ink, FontWeight.Bold), maxLines = 1)
                 Text(now.title, style = Yt.body(11.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Color(0xFF555555), lit)), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -374,7 +375,7 @@ private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, a
             }
         }
         Text(
-            if (item.tab == YtTab.Account) account?.name?.takeIf { it.isNotBlank() } ?: "Logga in" else item.tab.label,
+            if (item.tab == YtTab.Account) account?.name?.takeIf { it.isNotBlank() } ?: osEn("Logga in", "Sign in") else item.tab.label,
             style = Yt.body(15.sp, ink, if (selected) FontWeight.Bold else FontWeight.Medium),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -520,11 +521,11 @@ private fun Header(title: String, onSearch: () -> Unit, onParty: (() -> Unit)? =
         // Music on (a song, or a video put to Lyssna): one press up from the rows takes you back to it
         val now by com.lumera.app.youtube.YtPlayback.state.collectAsState()
         if (onNowPlaying != null && now.music && now.video != null) {
-            HeaderPill(Icons.Rounded.GraphicEq, "Spelas nu", onNowPlaying)
+            HeaderPill(Icons.Rounded.GraphicEq, osEn("Spelas nu", "Now playing"), onNowPlaying)
             Spacer(Modifier.width(12.dp))
         }
         if (onParty != null) {
-            HeaderPill(Icons.Rounded.Celebration, "Lyssna tillsammans", onParty)
+            HeaderPill(Icons.Rounded.Celebration, osEn("Lyssna tillsammans", "Listen together"), onParty)
             Spacer(Modifier.width(12.dp))
         }
         SearchPill(onSearch)
@@ -581,7 +582,7 @@ private fun SearchPill(onClick: () -> Unit) {
         val ink = androidx.compose.ui.graphics.lerp(Color.White, Yt.Night, lit)
         Icon(Icons.Rounded.Search, null, tint = ink, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
-        Text("Sök på YouTube", style = Yt.body(14.sp, ink, FontWeight.Medium))
+        Text(osEn("Sök på YouTube", "Search YouTube"), style = Yt.body(14.sp, ink, FontWeight.Medium))
     }
 }
 
@@ -607,13 +608,13 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
             if (playable.size > 1) {
                 val asMusic = playable.count { it.kind == YtVideo.Kind.Music } > playable.size / 2
                 Row(Modifier.padding(start = Yt.Gutter, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TextChip("▶  Spela allt", lit = true) { open(playable.first(), r!!.copy(items = playable), asMusic) }
-                    TextChip("⤮  Blanda") { val mixed = playable.shuffled(); open(mixed.first(), r!!.copy(items = mixed), asMusic) }
+                    TextChip(osEn("▶  Spela allt", "▶  Play all"), lit = true) { open(playable.first(), r!!.copy(items = playable), asMusic) }
+                    TextChip(osEn("⤮  Blanda", "⤮  Shuffle")) { val mixed = playable.shuffled(); open(mixed.first(), r!!.copy(items = mixed), asMusic) }
                 }
             }
             when {
                 r == null && loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
-                r == null -> EmptyNote("Det här gick inte att hämta just nu")
+                r == null -> EmptyNote(osEn("Det här gick inte att hämta just nu", "Couldn't load this right now"))
                 else -> {
                     val music = r.items.count { it.kind == YtVideo.Kind.Music } > r.items.size / 2
                     LazyVerticalGrid(
@@ -659,7 +660,7 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard) {
                 if (rows.size >= 16) return@collect
             }
         }
-        feed.value = feed.value.copy(loading = false, error = if (rows.isEmpty()) "Kanalen gick inte att öppna" else null)
+        feed.value = feed.value.copy(loading = false, error = if (rows.isEmpty()) osEn("Kanalen gick inte att öppna", "Couldn't open the channel") else null)
     }
     val state by feed.collectAsState()
     val first = remember { FocusRequester() }
@@ -670,7 +671,7 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard) {
             SectionTitle(screen.title, "KANAL", Modifier.padding(start = Yt.Gutter, bottom = 18.dp))
             when {
                 state.rows.isEmpty() && state.loading -> YtSkeletonRows()
-                state.rows.isEmpty() -> EmptyNote(state.error ?: "Kanalen är tom")
+                state.rows.isEmpty() -> EmptyNote(state.error ?: osEn("Kanalen är tom", "This channel is empty"))
                 else -> YtRowsPivot { LazyColumn(contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     itemsIndexed(state.rows, key = { i, r -> "${r.title}#$i" }) { i, row ->
                         YtRowView(

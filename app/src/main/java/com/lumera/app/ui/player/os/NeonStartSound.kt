@@ -54,21 +54,21 @@ internal class NeonStartSound(context: Context) {
         if (pool == null) return
         // a cue that is late by more than a moment is dropped: a sound must never trail its picture
         // the pool loads while the first frames draw: each cue is tried until its moment has passed
-        if (!ignited && t < .3f && play(ignite, .2f) != 0) ignited = true
+        if (!ignited && t < .3f && play(ignite, .15f) != 0) ignited = true
         if (humStream == 0 && humStartedAt < 0f && t >= 1.1f && t < reveal + pre) {
             humStream = play(hum, 0f, loop = -1)
             if (humStream != 0) humStartedAt = t
         }
         if (humStream != 0 && !torn) pool.setVolume(humStream, humVol(t), humVol(t))
-        if (!overcharged && t >= reveal && t < reveal + .15f && play(overcharge, .23f) != 0) overcharged = true
+        if (!overcharged && t >= reveal && t < reveal + .15f && play(overcharge, .17f) != 0) overcharged = true
         if (!torn && t >= reveal + pre) {
             torn = true
             if (humStream != 0) { pool.stop(humStream); humStream = 0 }
-            if (t < reveal + pre + .15f) play(tear, .29f)   // one try: by now everything has loaded
+            if (t < reveal + pre + .15f) play(tear, .22f)   // one try: by now everything has loaded
         }
     }
 
-    private fun humVol(t: Float) = .115f * ((t - humStartedAt) / .3f).coerceIn(0f, 1f)
+    private fun humVol(t: Float) = .085f * ((t - humStartedAt) / .3f).coerceIn(0f, 1f)
 
     fun release() {
         pool?.release()

@@ -1,6 +1,7 @@
 package com.lumera.app.youtube
 
 import android.util.Log
+import com.lumera.app.os.osEn
 import androidx.compose.ui.focus.FocusRequester
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -41,7 +42,7 @@ object HomeRows {
     /** Videos started and not finished, here or on the phone: YouTube keeps the place for the account. */
     fun resume(history: YtRow?): YtRow? {
         val items = history?.items.orEmpty().filter { it.playable && !it.isLive && !it.isShorts && it.watchedPercent in 3..95 }.take(20)
-        return if (items.isEmpty()) null else history!!.copy(title = "Fortsätt titta", items = items, raw = null)
+        return if (items.isEmpty()) null else history!!.copy(title = osEn("Fortsätt titta", "Continue watching"), items = items, raw = null)
     }
 
     /**
@@ -74,7 +75,7 @@ object HomeRows {
         val seen = HashMap<String, Int>()
         return rows.map { r ->
             // "Fortsätt titta" is one place whatever was watched last, so a fresh one never moves focus
-            val base = if (r.title == "Fortsätt titta" && r.raw == null) "resume" else "${r.title}|${r.items.firstOrNull()?.key.orEmpty()}"
+            val base = if (r.title == osEn("Fortsätt titta", "Continue watching") && r.raw == null) "resume" else "${r.title}|${r.items.firstOrNull()?.key.orEmpty()}"
             val n = seen.merge(base, 1, Int::plus)!!
             if (n == 1) base else "$base#$n"
         }
@@ -132,7 +133,7 @@ sealed interface YtScreen {
     data object SignIn : YtScreen
 }
 
-enum class YtTab(val label: String) { Search("Sök"), Home("Hem"), Subscriptions("Prenumerationer"), Music("Musik"), Library("Bibliotek"), Account("Konto") }
+enum class YtTab(val label: String) { Search(osEn("Sök", "Search")), Home(osEn("Hem", "Home")), Subscriptions(osEn("Prenumerationer", "Subscriptions")), Music(osEn("Musik", "Music")), Library(osEn("Bibliotek", "Library")), Account(osEn("Konto", "Account")) }
 
 /**
  * What the YouTube screens show, kept for the whole visit so going back and forth between tabs is
@@ -294,7 +295,7 @@ class YtModel(private val scope: CoroutineScope) {
             source()
                 .catch { e ->
                     Log.w(tag, "Feed failed", e)
-                    target.update { it.copy(loading = false, error = if (rows.isEmpty()) "YouTube svarar inte just nu" else null) }
+                    target.update { it.copy(loading = false, error = if (rows.isEmpty()) osEn("YouTube svarar inte just nu", "YouTube isn't answering right now") else null) }
                 }
                 .collect { chunk ->
                     rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
@@ -318,7 +319,7 @@ class YtModel(private val scope: CoroutineScope) {
                 }
             }
             // Nothing found: the last answer's rows must not stay up as if they were this one's
-            target.update { it.copy(rows = if (rows.isEmpty()) emptyList() else it.rows, loading = false, loadedAt = System.currentTimeMillis(), error = if (rows.isEmpty()) (if (target === searchResults) "Inga träffar på YouTube" else "YouTube svarar inte just nu") else null) }
+            target.update { it.copy(rows = if (rows.isEmpty()) emptyList() else it.rows, loading = false, loadedAt = System.currentTimeMillis(), error = if (rows.isEmpty()) (if (target === searchResults) osEn("Inga träffar på YouTube", "No results on YouTube") else osEn("YouTube svarar inte just nu", "YouTube isn't answering right now")) else null) }
             Log.i("NeonYouTube", "feed rows=${target.value.rows.size}")
         }.also { job ->
             job.invokeOnCompletion { e -> if (e is StopFeed) { target.update { it.copy(loading = false) }; Log.i("NeonYouTube", "feed rows=${target.value.rows.size}") } }
@@ -386,15 +387,15 @@ class YtModel(private val scope: CoroutineScope) {
             val own = if (signedIn) launch {
                 val all = runCatching { YtEngine.playlists() }.getOrNull()
                 val card = HomeRows.liked(all)
-                playlists = all?.let { p -> p.copy(title = "Dina spellistor", items = p.items.filterNot { it === card }) }?.takeIf { it.items.isNotEmpty() }
+                playlists = all?.let { p -> p.copy(title = osEn("Dina spellistor", "Your playlists"), items = p.items.filterNot { it === card }) }?.takeIf { it.items.isNotEmpty() }
                 publish(true)
                 if (card != null) {
                     val row = runCatching { YtEngine.open(card) }.getOrNull()
                     if (row != null) {
-                        liked = row.copy(title = if (HomeRows.isMusicLikes(card)) "Gillade låtar" else "Gillade videor")
+                        liked = row.copy(title = if (HomeRows.isMusicLikes(card)) osEn("Gillade låtar", "Liked songs") else osEn("Gillade videor", "Liked videos"))
                     } else {
                         // Couldn't open it: it stays a card among the playlists instead of vanishing
-                        playlists = all?.copy(title = "Dina spellistor")
+                        playlists = all?.copy(title = osEn("Dina spellistor", "Your playlists"))
                     }
                     publish(true)
                 }
@@ -408,7 +409,7 @@ class YtModel(private val scope: CoroutineScope) {
             own?.join()
             publish(false)
             Log.i("NeonYouTube", "music rows=${music.value.rows.size}")
-            if (music.value.rows.isEmpty()) music.update { it.copy(error = "Ingen musik kunde hämtas just nu") }
+            if (music.value.rows.isEmpty()) music.update { it.copy(error = osEn("Ingen musik kunde hämtas just nu", "Couldn't load music right now")) }
         }
     }
 
@@ -417,9 +418,9 @@ class YtModel(private val scope: CoroutineScope) {
         library.value = Feed(loading = true)
         jobs[library] = scope.launch {
             val rows = mutableListOf<YtRow>()
-            runCatching { YtEngine.history() }.getOrNull()?.let { rows += it.copy(title = "Historik") }
+            runCatching { YtEngine.history() }.getOrNull()?.let { rows += it.copy(title = osEn("Historik", "History")) }
             library.value = Feed(rows.toList(), loading = true, loadedAt = System.currentTimeMillis())
-            runCatching { YtEngine.playlists() }.getOrNull()?.let { rows += it.copy(title = "Spellistor") }
+            runCatching { YtEngine.playlists() }.getOrNull()?.let { rows += it.copy(title = osEn("Spellistor", "Playlists")) }
             library.value = Feed(rows.toList(), loading = true, loadedAt = System.currentTimeMillis())
             runCatching {
                 YtEngine.playlistRows().collect { chunk ->
@@ -428,7 +429,7 @@ class YtModel(private val scope: CoroutineScope) {
                 }
             }
             library.value = Feed(rows.distinctBy { it.title }.take(16), loading = false, loadedAt = System.currentTimeMillis(),
-                error = if (rows.isEmpty()) "Logga in för att se ditt bibliotek" else null)
+                error = if (rows.isEmpty()) osEn("Logga in för att se ditt bibliotek", "Sign in to see your library") else null)
         }
     }
 
@@ -436,15 +437,15 @@ class YtModel(private val scope: CoroutineScope) {
         jobs[subscriptions]?.cancel()
         subscriptions.value = Feed(loading = true)
         jobs[subscriptions] = scope.launch {
-            val channels = runCatching { YtEngine.subscribedChannels() }.getOrNull()?.copy(title = "Dina kanaler")
+            val channels = runCatching { YtEngine.subscribedChannels() }.getOrNull()?.copy(title = osEn("Dina kanaler", "Your channels"))
             val videos = runCatching { YtEngine.subscriptions() }.getOrNull()
             // The newest videos, cut into rows of six so the D-pad can walk them like the home feed
             val chunks = videos?.items.orEmpty().chunked(6).mapIndexed { i, part ->
-                YtRow(if (i == 0) "Senaste från dina kanaler" else "", part, if (i == videos!!.items.chunked(6).lastIndex) videos.raw else null, videos.type)
+                YtRow(if (i == 0) osEn("Senaste från dina kanaler", "Latest from your channels") else "", part, if (i == videos!!.items.chunked(6).lastIndex) videos.raw else null, videos.type)
             }
             val rows = listOfNotNull(channels) + chunks
             subscriptions.value = Feed(rows, loading = false, loadedAt = System.currentTimeMillis(),
-                error = if (rows.isEmpty()) "Logga in för att se dina prenumerationer" else null)
+                error = if (rows.isEmpty()) osEn("Logga in för att se dina prenumerationer", "Sign in to see your subscriptions") else null)
         }
     }
 }

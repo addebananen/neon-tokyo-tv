@@ -1,6 +1,7 @@
 package com.lumera.app.youtube
 
 import android.content.Context
+import com.lumera.app.os.osEn
 import android.content.SharedPreferences
 import com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment
 
@@ -86,16 +87,16 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         /** Every kind SponsorBlock knows, with the Swedish name shown in settings and on the skip toast. */
         val CATEGORIES = linkedMapOf(
             SponsorSegment.CATEGORY_SPONSOR to "Sponsor",
-            SponsorSegment.CATEGORY_SELF_PROMO to "Egenreklam",
-            SponsorSegment.CATEGORY_INTERACTION to "Gilla och prenumerera",
+            SponsorSegment.CATEGORY_SELF_PROMO to osEn("Egenreklam", "Self-promotion"),
+            SponsorSegment.CATEGORY_INTERACTION to osEn("Gilla och prenumerera", "Like and subscribe"),
             SponsorSegment.CATEGORY_INTRO to "Intro",
-            SponsorSegment.CATEGORY_OUTRO to "Eftertexter",
-            SponsorSegment.CATEGORY_PREVIEW_RECAP to "Förhandstitt och repris",
-            SponsorSegment.CATEGORY_FILLER to "Utfyllnad",
-            SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC to "Prat i musikvideor"
+            SponsorSegment.CATEGORY_OUTRO to osEn("Eftertexter", "End credits"),
+            SponsorSegment.CATEGORY_PREVIEW_RECAP to osEn("Förhandstitt och repris", "Preview and recap"),
+            SponsorSegment.CATEGORY_FILLER to osEn("Utfyllnad", "Filler"),
+            SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC to osEn("Prat i musikvideor", "Talk in music videos")
         )
 
-        val QUALITIES = listOf(0 to "Bästa (upp till 4K)", 2160 to "4K", 1440 to "1440p", 1080 to "1080p", 720 to "720p")
+        val QUALITIES = listOf(0 to osEn("Bästa (upp till 4K)", "Best (up to 4K)"), 2160 to "4K", 1440 to "1440p", 1080 to "1080p", 720 to "720p")
 
         @Volatile private var instance: YtSettings? = null
         fun get(context: Context): YtSettings = instance ?: synchronized(this) {

@@ -1,6 +1,7 @@
 package com.lumera.app.youtube.ui
 
 import androidx.compose.foundation.border
+import com.lumera.app.os.osEn
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -252,16 +253,16 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                 })
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
-                    DeckButton(Icons.Rounded.Shuffle, "Blanda", compact = true) { YtPlayback.shuffle() }
-                    DeckButton(Icons.Rounded.SkipPrevious, "Föregående", compact = true) { YtPlayback.previous(context) }
-                    DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pausa" else "Spela", big = true, requester = playRequester, compact = true) {
+                    DeckButton(Icons.Rounded.Shuffle, osEn("Blanda", "Shuffle"), compact = true) { YtPlayback.shuffle() }
+                    DeckButton(Icons.Rounded.SkipPrevious, osEn("Föregående", "Previous"), compact = true) { YtPlayback.previous(context) }
+                    DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) osEn("Pausa", "Pause") else osEn("Spela", "Play"), big = true, requester = playRequester, compact = true) {
                         if (player.isPlaying) player.pause() else player.play()
                     }
-                    DeckButton(Icons.Rounded.SkipNext, "Nästa", compact = true) { YtPlayback.next(context) }
-                    DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) "Gillad" else "Gilla", lit = now.liked, compact = true) { YtPlayback.toggleLike() }
-                    DeckButton(Icons.Rounded.Search, "Sök & köa", compact = true, onClick = onSearch)
-                    DeckButton(Icons.Rounded.Tv, "Visa video", compact = true) { onShowVideo() }
-                    DeckButton(Icons.Rounded.Celebration, if (party != null) "Party på" else "Party", lit = party != null, compact = true) {
+                    DeckButton(Icons.Rounded.SkipNext, osEn("Nästa", "Next"), compact = true) { YtPlayback.next(context) }
+                    DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) osEn("Gillad", "Liked") else osEn("Gilla", "Like"), lit = now.liked, compact = true) { YtPlayback.toggleLike() }
+                    DeckButton(Icons.Rounded.Search, osEn("Sök & köa", "Search & queue"), compact = true, onClick = onSearch)
+                    DeckButton(Icons.Rounded.Tv, osEn("Visa video", "Show video"), compact = true) { onShowVideo() }
+                    DeckButton(Icons.Rounded.Celebration, if (party != null) osEn("Party på", "Party on") else "Party", lit = party != null, compact = true) {
                         if (party == null) YtParty.start(context) else YtParty.stop()
                     }
                 }
@@ -279,8 +280,8 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                     .padding(horizontal = 14.dp, vertical = 14.dp)
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
-                    PaneTab(if (now.queued > 0) "Din kö" else "Härnäst", !lyricsOn, if (!lyricsOn) tabRequester else null) { showLyrics(false) }
-                    PaneTab("Låttext", lyricsOn, if (lyricsOn) tabRequester else null) { showLyrics(true) }
+                    PaneTab(if (now.queued > 0) osEn("Din kö", "Your queue") else osEn("Härnäst", "Up next"), !lyricsOn, if (!lyricsOn) tabRequester else null) { showLyrics(false) }
+                    PaneTab(osEn("Låttext", "Lyrics"), lyricsOn, if (lyricsOn) tabRequester else null) { showLyrics(true) }
                 }
                 AnimatedContent(lyricsOn, transitionSpec = { fadeIn(tween(220, 60)) togetherWith fadeOut(tween(140)) }, label = "pane") { words ->
                     if (words) {
@@ -461,15 +462,15 @@ fun PartySheet(visible: Boolean, onClose: () -> Unit) {
                     .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
                     .padding(24.dp)
             ) {
-                Text("Lyssna tillsammans", style = YtType.headline(26.sp))
+                Text(osEn("Lyssna tillsammans", "Listen together"), style = YtType.headline(26.sp))
                 Text(
-                    "Alla med koden lägger till låtar från mobilen, även Spotify-länkar. De spelas här i tur och ordning.",
+                    osEn("Alla med koden lägger till låtar från mobilen, även Spotify-länkar. De spelas här i tur och ordning.", "Anyone with the code adds songs from their phone, Spotify links too. They play here in turn."),
                     style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, bottom = 16.dp)
                 )
                 party?.let { PartyCard(it) } ?: Box(Modifier.fillMaxWidth().height(150.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 40.dp) }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.focusRequester(done)) { TextChip("Klar", lit = true, onClick = onClose) }
-                    if (party != null) TextChip("Avsluta party") { YtParty.stop(); onClose() }
+                    Box(Modifier.focusRequester(done)) { TextChip(osEn("Klar", "Done"), lit = true, onClick = onClose) }
+                    if (party != null) TextChip(osEn("Avsluta party", "End party")) { YtParty.stop(); onClose() }
                 }
             }
         }
@@ -493,7 +494,7 @@ private fun PartyCard(info: YtParty.Info) {
                     // Green while the TV reaches the internet relay, amber while it reconnects
                     Box(Modifier.size(8.dp).clip(CircleShape).background(if (info.online) Color(0xFF3DFFA8) else Yt.Sun))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (info.online) "PARTY · ÖPPET" else "PARTY · ANSLUTER", style = YtType.eyebrow(11.sp, Yt.Sun))
+                    Text(if (info.online) osEn("PARTY · ÖPPET", "PARTY · OPEN") else osEn("PARTY · ANSLUTER", "PARTY · CONNECTING"), style = YtType.eyebrow(11.sp, Yt.Sun))
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(info.pretty, style = YtType.display(44.sp, Yt.Text), maxLines = 1)
@@ -504,8 +505,8 @@ private fun PartyCard(info: YtParty.Info) {
         Spacer(Modifier.height(10.dp))
         val g = info.guests
         Text(
-            if (g.isEmpty()) "Öppna adressen i mobilen och skriv koden, eller skanna. Funkar på 4G också."
-            else "${g.size} med: " + g.take(5).joinToString(", ") + if (g.size > 5) " +${g.size - 5}" else "",
+            if (g.isEmpty()) osEn("Öppna adressen i mobilen och skriv koden, eller skanna. Funkar på 4G också.", "Open the address on your phone and enter the code, or scan. Works on 4G too.")
+            else osEn("${g.size} med: ", "${g.size} in: ") + g.take(5).joinToString(", ") + if (g.size > 5) " +${g.size - 5}" else "",
             style = Yt.body(13.sp, Yt.Muted), maxLines = 2
         )
         AnimatedContent(info.lastEvent, transitionSpec = { (fadeIn(tween(200)) + slideInVertically { it / 2 }) togetherWith fadeOut(tween(150)) }, label = "partyEvent") { e ->
@@ -559,10 +560,10 @@ private fun LyricsPane(now: YtNowPlaying, pos: () -> Long, onSeek: (Long) -> Uni
     when (val l = load) {
         LyricsLoad.Looking -> Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             NeonSpinner(size = 34.dp)
-            Text("Letar efter texten …", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 14.dp))
+            Text(osEn("Letar efter texten …", "Looking for lyrics …"), style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 14.dp))
         }
         LyricsLoad.Missing -> Text(
-            "Ingen text hittades till den här låten",
+            osEn("Ingen text hittades till den här låten", "No lyrics found for this song"),
             style = Yt.body(15.sp, Yt.Muted), modifier = Modifier.padding(top = 24.dp, start = 4.dp)
         )
         is LyricsLoad.Found -> LyricsLines(l.lyrics, pos, onSeek)
@@ -626,7 +627,7 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
                 LyricLine(line.text, lyrics.synced, { if (current < 0) 1f else if (i == current) 1f else if (i < current) 0.32f else 0.55f })
             }
         }
-        Text("Text: ${lyrics.source}", style = Yt.body(11.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, start = 6.dp))
+        Text(osEn("Text: ${lyrics.source}", "Lyrics: ${lyrics.source}"), style = Yt.body(11.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, start = 6.dp))
     }
 }
 
@@ -657,23 +658,23 @@ private fun LyricLine(text: String, synced: Boolean, light: () -> Float) {
 @Composable
 private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.compose.foundation.lazy.LazyListState, onPick: (YtVideo) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
-        Text(if (now.queued > 0) "I kön" else "Härnäst", style = Yt.body(13.sp, Yt.Muted, FontWeight.Medium))
+        Text(if (now.queued > 0) osEn("I kön", "In queue") else osEn("Härnäst", "Up next"), style = Yt.body(13.sp, Yt.Muted, FontWeight.Medium))
         Spacer(Modifier.width(10.dp))
         QueueBadge(now.queued)
     }
     if (now.upNext.isEmpty()) {
-        Text("YouTube väljer nästa låt åt dig", style = Yt.body(14.sp, Yt.Muted))
+        Text(osEn("YouTube väljer nästa låt åt dig", "YouTube picks the next song for you"), style = Yt.body(14.sp, Yt.Muted))
         return
     }
     if (now.queued == 0) {
-        Text("Tryck på Sök & köa för att lägga till låtar medan musiken spelar", style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(bottom = 8.dp))
+        Text(osEn("Tryck på Sök & köa för att lägga till låtar medan musiken spelar", "Press Search & queue to add songs while the music plays"), style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(bottom = 8.dp))
     }
     LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
         // Keyed by song, so a new song slides the others down with a spring instead of redrawing all
         itemsIndexed(now.upNext.take(60).distinctBy { it.id }, key = { _, v -> v.id }) { i, v ->
             Column(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = tween(160), placementSpec = spring(dampingRatio = 0.72f, stiffness = 420f, visibilityThreshold = IntOffset.VisibilityThreshold))) {
                 if (i == now.queued && now.queued > 0) {
-                    Text("Sen spelar YouTube", style = YtType.eyebrow(10.sp, Yt.Muted), modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                    Text(osEn("Sen spelar YouTube", "Then YouTube plays"), style = YtType.eyebrow(10.sp, Yt.Muted), modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                 }
                 QueueRow(v, now.addedBy[v.id], i, if (i == 0) first else null, onPick)
             }

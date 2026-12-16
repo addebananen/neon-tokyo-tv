@@ -1,6 +1,7 @@
 package com.lumera.app.youtube
 
 import android.content.Context
+import com.lumera.app.os.osEn
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -284,11 +285,11 @@ class YouTubeActivity : ComponentActivity() {
         when (choice) {
             QueueChoice.Last -> {
                 YtPlayback.enqueue(this, video, next = false)
-                model.toast("Tillagd i kön  ·  nr ${YtPlayback.state.value.queued}")
+                model.toast(osEn("Tillagd i kön  ·  nr ${YtPlayback.state.value.queued}", "Added to queue  ·  #${YtPlayback.state.value.queued}"))
             }
             QueueChoice.Next -> {
                 YtPlayback.enqueue(this, video, next = true)
-                model.toast("Spelas härnäst")
+                model.toast(osEn("Spelas härnäst", "Plays next"))
             }
             QueueChoice.Now -> {
                 model.pendingAdd.value = null

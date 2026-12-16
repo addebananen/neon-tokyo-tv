@@ -1,6 +1,7 @@
 package com.lumera.app.launcher
 
 import android.app.ActivityOptions
+import com.lumera.app.os.osEn
 import android.app.SearchManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -906,7 +907,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             tab = HomeTab.Apps
                             spotOn = false
                         }, onClick = { focusFirst++ })
-                        TabPill("Källor", tab == HomeTab.Sources, sourcesTab, placed(HomeTab.Sources), onFocus = {
+                        TabPill(osEn("Källor", "Inputs"), tab == HomeTab.Sources, sourcesTab, placed(HomeTab.Sources), onFocus = {
                             focusMoved()
                             tab = HomeTab.Sources
                             spotOn = false

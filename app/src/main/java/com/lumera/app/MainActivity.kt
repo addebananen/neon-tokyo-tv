@@ -1,6 +1,7 @@
 package com.lumera.app
 
 import android.content.Intent
+import com.lumera.app.os.osEn
 import android.net.Uri
 import android.util.Log
 import android.os.Build
@@ -964,7 +965,7 @@ class MainActivity : ComponentActivity() {
                     handoffNavToken++
                     android.widget.Toast.makeText(
                         this@MainActivity,
-                        if (open.from.isNotBlank()) "Fortsätter från ${open.from}" else "Fortsätter där du slutade",
+                        if (open.from.isNotBlank()) osEn("Fortsätter från ${open.from}", "Continuing from ${open.from}") else osEn("Fortsätter där du slutade", "Picking up where you left off"),
                         android.widget.Toast.LENGTH_SHORT
                     ).show()
                 }

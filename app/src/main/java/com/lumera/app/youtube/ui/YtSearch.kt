@@ -1,6 +1,7 @@
 package com.lumera.app.youtube.ui
 
 import android.content.Intent
+import com.lumera.app.os.osEn
 import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -181,7 +182,7 @@ fun YtSearch(model: YtModel, open: OpenCard) {
     val voiceIntent = remember {
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
-            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Säg vad du vill se")
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, osEn("Säg vad du vill se", "Say what you want to watch"))
     }
     val canSpeak = remember { voiceIntent.resolveActivity(context.packageManager) != null }
 
@@ -227,13 +228,13 @@ fun YtSearch(model: YtModel, open: OpenCard) {
             val lines = if (showingHistory) history.take(6) else suggestions
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (showingHistory && lines.isNotEmpty()) item(key = "h") {
-                    Text("SENASTE SÖKNINGAR", style = YtType.eyebrow(10.sp), modifier = Modifier.padding(start = 10.dp, top = 4.dp, bottom = 4.dp))
+                    Text(osEn("SENASTE SÖKNINGAR", "RECENT SEARCHES"), style = YtType.eyebrow(10.sp), modifier = Modifier.padding(start = 10.dp, top = 4.dp, bottom = 4.dp))
                 }
                 itemsIndexed(lines, key = { _, s -> (if (showingHistory) "h:" else "s:") + s }) { _, s ->
                     SuggestionLine(s, if (showingHistory) Icons.Rounded.History else Icons.Rounded.Search, query) { go(s) }
                 }
                 if (showingHistory && lines.isNotEmpty()) item(key = "clear") {
-                    SuggestionLine("Rensa sökhistoriken", Icons.Rounded.Clear, "", muted = true) {
+                    SuggestionLine(osEn("Rensa sökhistoriken", "Clear search history"), Icons.Rounded.Clear, "", muted = true) {
                         settings.searchHistory = emptyList(); history = emptyList(); focusKeyboard()
                     }
                 }
@@ -304,7 +305,7 @@ private fun QueryBox(
                 val caret = @Composable { Box(Modifier.padding(horizontal = 1.dp).width(2.dp).height(22.dp).background(Yt.Glow)) }
                 if (query.isEmpty()) {
                     caret()
-                    Text("Sök på YouTube", style = Yt.body(18.sp, Yt.Muted), maxLines = 1)
+                    Text(osEn("Sök på YouTube", "Search YouTube"), style = Yt.body(18.sp, Yt.Muted), maxLines = 1)
                 } else {
                     Text(
                         query, style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -347,11 +348,11 @@ private fun SearchKeyboard(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             KbKey(if (symbols) "ABC" else "&123", requesters[32], { onFocusKey(32) }, weight = 1.4f, small = true, onClick = onSymbols)
-            KbKey(null, requesters[33], { onFocusKey(33) }, icon = Icons.Rounded.SpaceBar, label = "Mellanslag", weight = 2.2f, onClick = onSpace)
-            KbKey(null, requesters[34], { onFocusKey(34) }, icon = Icons.AutoMirrored.Rounded.Backspace, label = "Radera", weight = 1.2f, onClick = onBackspace)
-            KbKey(null, requesters[35], { onFocusKey(35) }, icon = Icons.Rounded.Clear, label = "Rensa", weight = 1.2f, onClick = onClear)
-            if (onVoice != null) KbKey(null, requesters[36], { onFocusKey(36) }, icon = Icons.Rounded.Mic, label = "Röstsökning", weight = 1.2f, onClick = onVoice)
-            KbKey(null, requesters[37], { onFocusKey(37) }, icon = Icons.Rounded.Keyboard, label = "Tangentbord", weight = 1.2f, onClick = onSystemKeyboard)
+            KbKey(null, requesters[33], { onFocusKey(33) }, icon = Icons.Rounded.SpaceBar, label = osEn("Mellanslag", "Space"), weight = 2.2f, onClick = onSpace)
+            KbKey(null, requesters[34], { onFocusKey(34) }, icon = Icons.AutoMirrored.Rounded.Backspace, label = osEn("Radera", "Delete"), weight = 1.2f, onClick = onBackspace)
+            KbKey(null, requesters[35], { onFocusKey(35) }, icon = Icons.Rounded.Clear, label = osEn("Rensa", "Clear"), weight = 1.2f, onClick = onClear)
+            if (onVoice != null) KbKey(null, requesters[36], { onFocusKey(36) }, icon = Icons.Rounded.Mic, label = osEn("Röstsökning", "Voice search"), weight = 1.2f, onClick = onVoice)
+            KbKey(null, requesters[37], { onFocusKey(37) }, icon = Icons.Rounded.Keyboard, label = osEn("Tangentbord", "Keyboard"), weight = 1.2f, onClick = onSystemKeyboard)
         }
     }
 }
@@ -487,12 +488,12 @@ private fun SearchResults(
             1 -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
             2 -> Column(Modifier.fillMaxSize().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Rounded.Search, null, tint = Yt.Faint, modifier = Modifier.size(56.dp))
-                Text("Skriv med fjärrkontrollen, eller säg det", style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), modifier = Modifier.padding(top = 14.dp))
-                Text("Videor, kanaler, låtar och spellistor visas här medan du skriver", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))
+                Text(osEn("Skriv med fjärrkontrollen, eller säg det", "Type with the remote, or say it"), style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), modifier = Modifier.padding(top = 14.dp))
+                Text(osEn("Videor, kanaler, låtar och spellistor visas här medan du skriver", "Videos, channels, songs and playlists show up here as you type"), style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))
             }
             3 -> Column(Modifier.fillMaxSize().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(results.error ?: "Inga träffar", style = Yt.body(18.sp, Yt.Text, FontWeight.Medium))
-                Text("Prova andra ord, eller kolla stavningen", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))
+                Text(results.error ?: osEn("Inga träffar", "No results"), style = Yt.body(18.sp, Yt.Text, FontWeight.Medium))
+                Text(osEn("Prova andra ord, eller kolla stavningen", "Try other words, or check the spelling"), style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))
             }
             else -> YtRowsPivot(at = 24.dp) {
                 LazyVerticalGrid(

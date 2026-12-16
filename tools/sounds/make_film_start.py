@@ -6,8 +6,8 @@ Four cues, all synthesised here so they are ours to ship:
                        as the title lights
   hum         1 s loop 50 Hz mains hum with buzzing odd harmonics and a faint tube whine
   overcharge  0.45 s   the hum climbing into a whine with a thickening crackle
-  tear        2.2 s    zap + sub drop as the screen tears, a stereo whoosh opening outward,
-                       spark crackle falling away
+  tear        2.2 s    a soft, warm whoomp as the screen opens: sub sinking, dark noise drifting
+                       apart left/right, a short breath of air; nothing bright or ringing
 
 Writes 48 kHz Ogg Vorbis to app/src/os/assets/sounds/ (the hum loop as WAV: Vorbis padding clicks at the loop point). Needs numpy and ffmpeg.
     python3 tools/sounds/make_film_start.py
@@ -174,30 +174,32 @@ def overcharge():
 
 
 def tear():
+    """A soft, warm whoomp as the halves open: no bright zap or ringing (Adrian found the old
+    'kling' tiring). Everything sits under ~4 kHz."""
     t = t_axis(2.2)
     n = len(t)
-    zap = bp(rng.standard_normal(n), 1200, 16000) * np.exp(-t / .03)
-    zap += np.sin(2 * np.pi * (3200 * np.exp(-t / .02) + 200) * t) * np.exp(-t / .04) * .6
-    sub_f = 32 + 60 * np.exp(-t / .12)
-    sub = np.sin(2 * np.pi * np.cumsum(sub_f) / SR) * env(t, .006, .55) * 1.1
-    # whoosh: noise with a falling band, widening from the middle outward (the halves opening)
+    # low whoomp: a sub that sinks as the picture opens
+    sub_f = 38 + 52 * np.exp(-t / .15)
+    sub = np.sin(2 * np.pi * np.cumsum(sub_f) / SR) * env(t, .012, .5)
+    # body: dark noise swelling out, left and right drifting apart (the halves opening)
     w = rng.standard_normal(n)
-    wl = bp(w, 300, 4000) * env(t, .02, .22)
-    wr = bp(np.roll(w, 37), 300, 4000) * env(t, .02, .22)
-    spread = np.clip(t / .35, 0, 1)
-    L = .9 * wl + .1 * wr * (1 - spread)
-    R = .9 * wr + .1 * wl * (1 - spread)
-    # spark crackle falling away (the cap sparks), alternating sides
-    cr_l = bp(crackle(n, 4000 * np.exp(-t / .2), 4), 2000, 14000) * np.exp(-t / .35) * .5
-    cr_r = bp(crackle(n, 4000 * np.exp(-t / .2), 5), 2000, 14000) * np.exp(-t / .35) * .5
+    body_env = env(t, .04, .32)
+    bl = bp(w, 60, 900) * body_env
+    br = bp(np.roll(w, 211), 60, 900) * body_env
+    # a breath of air on top, short and soft
+    air_env = env(t, .05, .16) * .22
+    al = bp(rng.standard_normal(n), 700, 3200) * air_env
+    ar = bp(rng.standard_normal(n), 700, 3200) * air_env
+    spread = np.clip(t / .4, 0, 1)
+    L = bl * (1 - .35 * spread) + br * .35 * (1 - spread) + al
+    R = br * (1 - .35 * spread) + bl * .35 * (1 - spread) + ar
     # the hum dying with the tube
-    hum_tail = hum_wave(t, .5) * np.exp(-t / .05)
-    mono = zap * .8 + sub + hum_tail
-    left = mono + L * .6 + cr_l
-    right = mono + R * .6 + cr_r
-    st = np.stack([left, right])
-    fade = np.clip((2.2 - t) / .8, 0, 1)
-    return norm(np.tanh(st * fade), -2)
+    hum_tail = onepole_lp(hum_wave(t, .5) * np.exp(-t / .06), 3000)
+    mono = sub * 1.1 + hum_tail
+    st = np.stack([mono + L * 1.4, mono + R * 1.4])
+    st = np.stack([onepole_lp(onepole_lp(c, 4500), 4500) for c in st])
+    fade = np.clip((2.2 - t) / .9, 0, 1)
+    return norm(np.tanh(st * fade), -4)
 
 
 if __name__ == "__main__":

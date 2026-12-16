@@ -1,6 +1,7 @@
 package com.lumera.app.youtube.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import com.lumera.app.os.osEn
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -102,7 +103,7 @@ fun AddToQueueSheet(video: YtVideo?, queued: Int, onChoice: (QueueChoice) -> Uni
                         modifier = Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)))
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("SPELA ELLER KÖA", style = YtType.eyebrow(10.sp))
+                        Text(osEn("SPELA ELLER KÖA", "PLAY OR QUEUE"), style = YtType.eyebrow(10.sp))
                         Text(v.title, style = Yt.body(20.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(v.channel, style = Yt.body(14.sp, Yt.Muted), maxLines = 1)
                     }
@@ -111,10 +112,10 @@ fun AddToQueueSheet(video: YtVideo?, queued: Int, onChoice: (QueueChoice) -> Uni
                 // Focus stays inside the card until a choice is made or Back closes it
                 val stay = Modifier.focusProperties { up = FocusRequester.Cancel; down = FocusRequester.Cancel }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ChoiceButton(Icons.Rounded.PlayArrow, "Spela nu", "byter låt",
+                    ChoiceButton(Icons.Rounded.PlayArrow, osEn("Spela nu", "Play now"), osEn("byter låt", "switches song"),
                         Modifier.weight(1f).focusRequester(first).then(stay).focusProperties { left = FocusRequester.Cancel }) { onChoice(QueueChoice.Now) }
-                    ChoiceButton(Icons.AutoMirrored.Rounded.QueueMusic, "Spela härnäst", "direkt efter", Modifier.weight(1f).then(stay)) { onChoice(QueueChoice.Next) }
-                    ChoiceButton(Icons.AutoMirrored.Rounded.PlaylistAdd, "Lägg i kön", if (queued > 0) "som nr ${queued + 1}" else "sist",
+                    ChoiceButton(Icons.AutoMirrored.Rounded.QueueMusic, osEn("Spela härnäst", "Play next"), osEn("direkt efter", "right after"), Modifier.weight(1f).then(stay)) { onChoice(QueueChoice.Next) }
+                    ChoiceButton(Icons.AutoMirrored.Rounded.PlaylistAdd, osEn("Lägg i kön", "Add to queue"), if (queued > 0) osEn("som nr ${queued + 1}", "as #${queued + 1}") else osEn("sist", "last"),
                         Modifier.weight(1f).then(stay).focusProperties { right = FocusRequester.Cancel }) { onChoice(QueueChoice.Last) }
                 }
             }

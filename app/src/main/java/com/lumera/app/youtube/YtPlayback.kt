@@ -1,6 +1,7 @@
 package com.lumera.app.youtube
 
 import android.content.Context
+import com.lumera.app.os.osEn
 import android.media.MediaCodecList
 import android.net.Uri
 import android.os.Build
@@ -254,7 +255,7 @@ object YtPlayback {
                 // Most stream errors heal with fresh streams; only one that does not is a problem to show
                 if (recover(error)) return
                 Log.w("NeonYouTube", "problem ${_state.value.video?.id}: player ${error.errorCodeName}", error)
-                _state.update { it.copy(loading = false, problem = "Videon gick inte att spela (${error.errorCodeName})") }
+                _state.update { it.copy(loading = false, problem = osEn("Videon gick inte att spela (${error.errorCodeName})", "The video couldn't play (${error.errorCodeName})")) }
             }
         })
         exo = player
@@ -351,7 +352,7 @@ object YtPlayback {
             val formats = takePrefetched(video.id)?.also { Log.i("NeonYouTube", "prefetched streams for ${video.id}") }
                 ?: fetchFormats(video)
             if (formats == null || formats.isUnplayable || !formats.containsMedia()) {
-                val why = formats?.playabilityReason?.takeIf { it.isNotBlank() } ?: "YouTube svarade inte"
+                val why = formats?.playabilityReason?.takeIf { it.isNotBlank() } ?: osEn("YouTube svarade inte", "YouTube didn't answer")
                 Log.w("NeonYouTube", "problem ${video.id}: $why")
                 if (demoQualities) {
                     // the picture tour on a cloud emulator, where YouTube never sends streams: the
@@ -368,7 +369,7 @@ object YtPlayback {
                 .onFailure { Log.w(TAG, "No source for ${video.id}", it) }
                 .getOrNull()
             if (source == null) {
-                _state.update { it.copy(loading = false, problem = "Den här videon går inte att spela här än") }
+                _state.update { it.copy(loading = false, problem = osEn("Den här videon går inte att spela här än", "This video can't play here yet")) }
                 applyMetadata(meta.await())
                 return@launch
             }
@@ -477,7 +478,7 @@ object YtPlayback {
         val raw = (s.name ?: s.languageCode ?: "?").trimEnd('*').trim()
         val auto = s.type == "asr" || s.name?.endsWith("*") == true || raw.contains("auto-generated", true)
         val label = raw.replace(Regex("\\s*\\((auto-generated|automatiskt genererad|automatiskt skapad)\\)", RegexOption.IGNORE_CASE), "")
-        YtCaption(if (auto) "$label (automatisk)" else label, s.languageCode.orEmpty(), auto)
+        YtCaption(if (auto) osEn("$label (automatisk)", "$label (auto)") else label, s.languageCode.orEmpty(), auto)
     }
 
     /** Shows subtitle [index] (or none for -1) and remembers its language for the next videos. */
@@ -575,11 +576,11 @@ object YtPlayback {
      * in newer versions, only the status name; a status name is put in words rather than shown raw.
      */
     private fun shownReason(reason: String): String = when (reason.trim().uppercase()) {
-        "LOGIN_REQUIRED" -> "YouTube vill att du loggar in för att se den här videon"
-        "AGE_CHECK_REQUIRED", "CONTENT_CHECK_REQUIRED" -> "Den här videon kräver att du bekräftar din ålder på YouTube"
-        "LIVE_STREAM_OFFLINE" -> "Sändningen har inte börjat än"
-        "UNPLAYABLE" -> "Den här videon går inte att spela här"
-        "ERROR" -> "YouTube kunde inte hitta videon"
+        "LOGIN_REQUIRED" -> osEn("YouTube vill att du loggar in för att se den här videon", "YouTube wants you to sign in to watch this video")
+        "AGE_CHECK_REQUIRED", "CONTENT_CHECK_REQUIRED" -> osEn("Den här videon kräver att du bekräftar din ålder på YouTube", "This video needs you to confirm your age on YouTube")
+        "LIVE_STREAM_OFFLINE" -> osEn("Sändningen har inte börjat än", "The stream hasn't started yet")
+        "UNPLAYABLE" -> osEn("Den här videon går inte att spela här", "This video can't play here")
+        "ERROR" -> osEn("YouTube kunde inte hitta videon", "YouTube couldn't find the video")
         else -> reason
     }
 
@@ -642,7 +643,7 @@ object YtPlayback {
             val source = formats?.takeIf { !it.isUnplayable && it.containsMedia() }
                 ?.let { f -> runCatching { withContext(Dispatchers.IO) { sourceFor(f, video) } }.getOrNull() }
             if (source == null) {
-                _state.update { it.copy(loading = false, problem = "Videon gick inte att spela (${error.errorCodeName})") }
+                _state.update { it.copy(loading = false, problem = osEn("Videon gick inte att spela (${error.errorCodeName})", "The video couldn't play (${error.errorCodeName})")) }
                 return@launch
             }
             player.setMediaSource(source, if (video.isLive) C.TIME_UNSET else pos)

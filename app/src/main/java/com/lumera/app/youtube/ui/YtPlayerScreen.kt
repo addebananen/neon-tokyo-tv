@@ -1,6 +1,7 @@
 package com.lumera.app.youtube.ui
 
 import androidx.compose.foundation.layout.heightIn
+import com.lumera.app.os.osEn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
@@ -496,17 +497,17 @@ private fun ControlDeck(
                 // Neon Tokyo OS: the channel's chips fade in when the channel is known instead of popping
                 val chipsIn by animateFloatAsState(if (!osDeck || now.channelId != null) 1f else 0f, tween(200), label = "chipsIn")
                 Row(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = chipsIn }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (now.channelId != null) TextChip("Kanal") { onChannel() }
-                    if (now.channelId != null) TextChip(if (now.subscribed) "Prenumererar" else "Prenumerera", lit = !now.subscribed) { YtPlayback.toggleSubscribe() }
+                    if (now.channelId != null) TextChip(osEn("Kanal", "Channel")) { onChannel() }
+                    if (now.channelId != null) TextChip(if (now.subscribed) osEn("Prenumererar", "Subscribed") else osEn("Prenumerera", "Subscribe"), lit = !now.subscribed) { YtPlayback.toggleSubscribe() }
                 }
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DeckButton(Icons.Rounded.SkipPrevious, "Föregående") { YtPlayback.previous(context) }
-                    DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pausa" else "Spela", big = true, requester = playButton, onClick = onPlayPause)
-                    DeckButton(Icons.Rounded.SkipNext, "Nästa") { YtPlayback.next(context) }
+                    DeckButton(Icons.Rounded.SkipPrevious, osEn("Föregående", "Previous")) { YtPlayback.previous(context) }
+                    DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) osEn("Pausa", "Pause") else osEn("Spela", "Play"), big = true, requester = playButton, onClick = onPlayPause)
+                    DeckButton(Icons.Rounded.SkipNext, osEn("Nästa", "Next")) { YtPlayback.next(context) }
                 }
                 Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) "Gillad" else "Gilla", lit = now.liked) { YtPlayback.toggleLike() }
-                    DeckButton(Icons.Rounded.Headphones, "Lyssna", onClick = onListen)
+                    DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) osEn("Gillad", "Liked") else osEn("Gilla", "Like"), lit = now.liked) { YtPlayback.toggleLike() }
+                    DeckButton(Icons.Rounded.Headphones, osEn("Lyssna", "Listen"), onClick = onListen)
                     // Neon Tokyo OS: the subtitles button's place is held from the first frame, so the
                     // buttons beside it never shift when the video's subtitles become known
                     val ccIn by animateFloatAsState(if (now.captions.isNotEmpty()) 1f else 0f, tween(200), label = "ccIn")
@@ -514,12 +515,12 @@ private fun ControlDeck(
                     if (now.captions.isNotEmpty()) Box(Modifier.graphicsLayer { alpha = if (osDeck) ccIn else 1f }) {
                         DeckButton(
                             if (now.caption >= 0) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
-                            if (now.caption >= 0) "Undertexter på" else "Undertexter", lit = now.caption >= 0, requester = ccButton, onClick = onCaptions
+                            if (now.caption >= 0) osEn("Undertexter på", "Captions on") else osEn("Undertexter", "Captions"), lit = now.caption >= 0, requester = ccButton, onClick = onCaptions
                         )
                     }
                     // the gear, as on YouTube: quality, speed and subtitles; what plays now on a small badge
                     DeckButton(
-                        Icons.Rounded.Settings, "Inställningar", lit = now.qualityPick > 0 || now.speed != 1f, requester = gearButton,
+                        Icons.Rounded.Settings, osEn("Inställningar", "Settings"), lit = now.qualityPick > 0 || now.speed != 1f, requester = gearButton,
                         badge = if (now.speed != 1f) speedLabel(now.speed) else now.playingQuality?.let { if (it.height >= 2160) it.label.removeSuffix("60") else "${it.height}" },
                         onClick = onSettings
                     )
@@ -530,7 +531,7 @@ private fun ControlDeck(
             val hintIn by animateFloatAsState(if (now.upNext.isNotEmpty()) 1f else 0f, tween(200), label = "hintIn")
             if (now.upNext.isNotEmpty() || osDeck) {
                 Text(
-                    "▾  Härnäst",
+                    osEn("▾  Härnäst", "▾  Up next"),
                     style = Yt.body(13.sp, Yt.Muted, FontWeight.Medium),
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
@@ -717,7 +718,7 @@ fun SkipToast(now: YtNowPlaying, modifier: Modifier = Modifier) {
         ) {
             Box(Modifier.size(10.dp).background(Yt.Sponsor, CircleShape))
             Spacer(Modifier.width(12.dp))
-            Text("Hoppade över ${shown ?: ""}", style = Yt.body(16.sp, Color.White, FontWeight.Medium))
+            Text(osEn("Hoppade över ", "Skipped ") + (shown ?: ""), style = Yt.body(16.sp, Color.White, FontWeight.Medium))
         }
     }
 }
@@ -749,12 +750,12 @@ private fun speedLabel(speed: Float): String =
 @Composable
 private fun SettingsSheet(now: YtNowPlaying, active: Boolean, current: Menu, onOpen: (Menu) -> Unit) {
     val rows = buildList {
-        if (now.qualities.isNotEmpty()) add(PickItem(Menu.Quality.ordinal, "Kvalitet", qualityChip(now)))
-        add(PickItem(Menu.Speed.ordinal, "Hastighet", speedLabel(now.speed)))
-        if (now.captions.isNotEmpty()) add(PickItem(Menu.Captions.ordinal, "Undertexter", now.captions.getOrNull(now.caption)?.label ?: "Av"))
+        if (now.qualities.isNotEmpty()) add(PickItem(Menu.Quality.ordinal, osEn("Kvalitet", "Quality"), qualityChip(now)))
+        add(PickItem(Menu.Speed.ordinal, osEn("Hastighet", "Speed"), speedLabel(now.speed)))
+        if (now.captions.isNotEmpty()) add(PickItem(Menu.Captions.ordinal, osEn("Undertexter", "Captions"), now.captions.getOrNull(now.caption)?.label ?: "Av"))
     }
     val start = rows.firstOrNull { it.key == current.ordinal }?.key ?: rows.first().key
-    PickSheet("INSTÄLLNINGAR", rows, start, active, dots = false, more = true) { onOpen(Menu.values()[it]) }
+    PickSheet(osEn("INSTÄLLNINGAR", "SETTINGS"), rows, start, active, dots = false, more = true) { onOpen(Menu.values()[it]) }
 }
 
 /** The playback speed: 0.25× to 2×, Normal in the middle. */
@@ -782,7 +783,7 @@ private fun CaptionSheet(captions: List<YtCaption>, current: Int, active: Boolea
  */
 @Composable
 private fun QualitySheet(now: com.lumera.app.youtube.YtNowPlaying, active: Boolean, back: Boolean, onPick: (Int) -> Unit) {
-    val items = listOf(PickItem(0, "Auto", "Bästa nätet klarar" + (now.playingQuality?.let { " · nu ${it.label}" } ?: ""))) +
+    val items = listOf(PickItem(0, "Auto", osEn("Bästa nätet klarar", "Best your network handles") + (now.playingQuality?.let { osEn(" · nu ${it.label}", " · now ${it.label}") } ?: ""))) +
         now.qualities.map { PickItem(it.height, it.label, it.note) }
     val current = if (now.qualityPick > 0) now.qualities.firstOrNull { it.height <= now.qualityPick }?.height ?: 0 else 0
     PickSheet("VIDEOKVALITET", items, current, active, back = back, onPick = onPick)
@@ -881,7 +882,7 @@ private fun UpNextShelf(items: List<YtVideo>, onPick: (YtVideo) -> Unit) {
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF2000000))))
             .padding(top = 60.dp, bottom = 30.dp)
     ) {
-        Text("Härnäst", style = YtType.rowTitle(20.sp).copy(color = Yt.Text), modifier = Modifier.padding(start = Yt.Gutter, bottom = 6.dp))
+        Text(osEn("Härnäst", "Up next"), style = YtType.rowTitle(20.sp).copy(color = Yt.Text), modifier = Modifier.padding(start = Yt.Gutter, bottom = 6.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = Yt.Gutter, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             itemsIndexed(items.take(20), key = { i, v -> "${v.key}#$i" }) { i, v ->
                 YtCard(v, onClick = { onPick(v) }, onFocused = {}, modifier = if (i == 0) Modifier.focusRequester(first) else Modifier)
@@ -897,17 +898,17 @@ private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNe
     LaunchedEffect(why) { runCatching { delay(60); first.requestFocus() } }
     Box(Modifier.fillMaxSize().background(Color(0xE6000000)), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(620.dp)) {
-            Text("Hoppsan", style = YtType.display(44.sp))
+            Text(osEn("Hoppsan", "Oops"), style = YtType.display(44.sp))
             Text(why, style = Yt.body(17.sp, Yt.Muted), modifier = Modifier.padding(top = 10.dp, bottom = 26.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.focusRequester(first)) { TextChip("Försök igen", lit = true, onClick = onRetry) }
-                if (video != null) TextChip("Öppna i YouTube-appen") {
+                Box(Modifier.focusRequester(first)) { TextChip(osEn("Försök igen", "Try again"), lit = true, onClick = onRetry) }
+                if (video != null) TextChip(osEn("Öppna i YouTube-appen", "Open in the YouTube app")) {
                     // The safety net: Google's own app plays anything ours can't
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=${video.id}"))
                         .setPackage("com.google.android.youtube.tv").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     runCatching { context.startActivity(intent) }
                 }
-                TextChip("Nästa video", onClick = onNext)
+                TextChip(osEn("Nästa video", "Next video"), onClick = onNext)
             }
         }
     }
