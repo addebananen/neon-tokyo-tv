@@ -22,23 +22,24 @@ def from_ok(o):
 
 # S shadow, M middle, X bridge (high middle: keeps blue -> warm from going through grey), Hh highlight,
 # sun (where the light falls), rim (the neon edge on dark shapes)
-COLS=('S','M','X','Hh','sun','rim')
+COLS=('S','M','X','Hh','sun','rim','far')
 # rays: the light's contrast inside the lit water (>1 narrower, dimmer rays; <1 broader, stronger)
 # side: light leaning to the right (+) or left (-), as if the sun were low on that side
 # sil: silhouettes in the lit water darkened (0..1), so the girl and the fish stay inked against warm light
-NUMS=('burn','sunAmt','rimAmt','deep','expo','gamma','keep','sat','plankton','snow','petals','mix','rays','side','sil')
-BASE=dict(burn=.45,gamma=1.0,keep=.15,sat=1.0,plankton=0,snow=0,petals=0,mix=1.0,rays=1.0,side=0.0,sil=0.0)
+# far + neon: a faint neon wash in the far dark water, the rim colour on the left, far on the right
+NUMS=('burn','sunAmt','rimAmt','deep','expo','gamma','keep','sat','plankton','snow','petals','mix','rays','side','sil','neon')
+BASE=dict(burn=.45,gamma=1.0,keep=.15,sat=1.0,plankton=0,snow=0,petals=0,mix=1.0,rays=1.0,side=0.0,sil=0.0,far='#000000',neon=0.0)
 LOOKS={
  # day is the film as made (mix 0); its colours are the film's own, so a look melting into day
  # passes through the film's blues rather than through grey, and the film takes over at the very end
  'day':    dict(S='#04263F',M='#0F6E96',X='#5CC8DA',Hh='#D8FFFF',sun='#E8FFFF',rim='#7FE8FF',sunAmt=.3,rimAmt=0,deep=.8,expo=1,keep=.5,mix=0.0),
- 'night':  dict(S='#010512',M='#06184A',X='#1E3E8C',Hh='#3B5FB0',sun='#9FB8F0',rim='#33E6FF',sil=.3,sunAmt=.6,rimAmt=.5,deep=.45,expo=.7,gamma=1.35,keep=.0,plankton=1,burn=.05,sat=1.1,rays=1.6),
- 'predawn':dict(S='#0A0F33',M='#262A6E',X='#6E62C8',Hh='#C9B8FF',sun='#D8CCFF',rim='#8C6CFF',sunAmt=.45,rimAmt=.45,deep=.5,expo=.8,gamma=1.15,keep=.05,plankton=.35,sat=1.2,rays=1.35,side=-.5,sil=.3),
+ 'night':  dict(S='#010512',M='#06184A',X='#1E3E8C',Hh='#3B5FB0',sun='#9FB8F0',rim='#33E6FF',far='#7A3CFF',neon=.24,sil=.3,sunAmt=.6,rimAmt=.5,deep=.45,expo=.7,gamma=1.35,keep=.0,plankton=1,burn=.05,sat=1.1,rays=1.6),
+ 'predawn':dict(S='#0A0F33',M='#262A6E',X='#6E62C8',Hh='#C9B8FF',sun='#D8CCFF',rim='#8C6CFF',far='#33C8FF',neon=.2,sunAmt=.45,rimAmt=.45,deep=.5,expo=.8,gamma=1.15,keep=.05,plankton=.35,sat=1.2,rays=1.35,side=-.5,sil=.3),
  'dawn':   dict(S='#0B1636',M='#3F6F9E',X='#C89AA8',Hh='#FFE1C8',sun='#FFD2B4',rim='#FFA0B8',sunAmt=.55,rimAmt=.35,deep=.62,expo=1.0,keep=.12,rays=.9,side=-.7,sil=.85),
  'golden': dict(S='#081A33',M='#1F4FB8',X='#F2708E',Hh='#FFD9A8',sun='#FFC47A',rim='#FFB45A',sunAmt=.55,rimAmt=.4,deep=.5,expo=1.0,keep=.05,sat=1.05,rays=.85,side=.4,sil=.85),
- 'dusk':   dict(S='#08051A',M='#33296A',X='#B0508E',Hh='#FFB8CC',sun='#FF9AB8',rim='#FF3FA4',sunAmt=.55,rimAmt=.5,deep=.5,expo=.86,gamma=1.1,keep=.08,plankton=.25,rays=1.15,side=.6,sil=.85),
+ 'dusk':   dict(S='#08051A',M='#33296A',X='#B0508E',Hh='#FFB8CC',sun='#FF9AB8',rim='#FF3FA4',far='#2E6BFF',neon=.22,sunAmt=.55,rimAmt=.5,deep=.5,expo=.86,gamma=1.1,keep=.08,plankton=.25,rays=1.15,side=.6,sil=.85),
  'winter': dict(S='#0B2A4A',M='#3A6A8A',X='#9CC8DE',Hh='#EAF6FF',sun='#F4FBFF',rim='#CFF6FF',sunAmt=.45,rimAmt=.35,deep=.6,expo=.95,keep=.08,sat=.9,snow=1,rays=1.1),
- 'sakura': dict(S='#0E0A26',M='#2E2C78',X='#C98FC0',Hh='#FFE3EE',sun='#FFE0EC',rim='#FF3FA4',sunAmt=.5,rimAmt=.4,deep=.4,expo=.97,keep=.04,petals=1,sil=.85),
+ 'sakura': dict(S='#0E0A26',M='#2E2C78',X='#C98FC0',Hh='#FFE3EE',sun='#FFE0EC',rim='#FF3FA4',far='#6A4CFF',neon=.15,sunAmt=.5,rimAmt=.4,deep=.4,expo=.97,keep=.04,petals=1,sil=.85),
 }
 def params(name):
     p=dict(BASE); p.update(LOOKS[name]); return p
@@ -138,7 +139,7 @@ def tide(c,p,t=0.0,center=(.53,.33)):
     sunMask=smooth(.55,.9,l)*smooth(.35,.8,ll)
     v,u=np.mgrid[0:H,0:W]; u=(u+.5)/W; v=(v+.5)/H; a=W/H
     deep=smooth(.15,.95,np.hypot((u-center[0]-p['side']*.06)*a*.7,np.maximum(0,v-center[1])*1.4))
-    S,M,X,Hh,sun,rim=(p[k] for k in COLS)
+    S,M,X,Hh,sun,rim,far=(p[k] for k in COLS)
     g=l[...,None]
     tint=S+(M-S)*smooth(0,.45,g)
     tint=tint+(X-tint)*smooth(.4,.72,g)
@@ -166,6 +167,9 @@ def tide(c,p,t=0.0,center=(.53,.33)):
     e=e*smooth(.4,.65,l)*(1-sunMask)
     rimGlow=rim*(e*np.maximum(halo,.35)*p['rimAmt']*1.4)[...,None]
     out=out+(S*T-out)*((1-p['deep'])*deep)[...,None]
+    # neon in the deep: a faint wash in the far dark water, one colour from each side
+    wash=(rim+(far-rim)*u[...,None])*(deep*(1-smooth(.3,.6,l))*p['neon'])[...,None]
+    out=1-(1-np.clip(out,0,1))*(1-np.clip(wash,0,1))
     gy=lum(out)[...,None]; out=gy+(out-gy)*p['sat']
     # the rim after the deep water and the grade, so it stays neon
     out=1-(1-np.clip(out,0,1))*(1-np.clip(rimGlow,0,1))

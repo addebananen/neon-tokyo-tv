@@ -28,12 +28,12 @@ import kotlin.math.tan
  */
 object DeepBlueTide {
     private const val TAG = "DeepBlueTide"
-    private val COLS = arrayOf("S", "M", "X", "Hh", "sun", "rim")
-    private val NUMS = arrayOf("burn", "sunAmt", "rimAmt", "deep", "expo", "gamma", "keep", "sat", "plankton", "snow", "petals", "mix", "rays", "side", "sil")
+    private val COLS = arrayOf("S", "M", "X", "Hh", "sun", "rim", "far")
+    private val NUMS = arrayOf("burn", "sunAmt", "rimAmt", "deep", "expo", "gamma", "keep", "sat", "plankton", "snow", "petals", "mix", "rays", "side", "sil", "neon")
 
-    /** Packed uniforms: 6 colours (18 floats) then the 15 numbers. */
-    const val COLOURS = 6
-    const val NUMBERS = 15
+    /** Packed uniforms: 7 colours (21 floats) then the 16 numbers. */
+    const val COLOURS = 7
+    const val NUMBERS = 16
     const val FLOATS = COLOURS * 3 + NUMBERS
     /** Where in the packed uniforms: how much of the look shows (0 = the film as made), and the snow. */
     const val MIX = COLOURS * 3 + 11

@@ -6,6 +6,7 @@
   "Hh": "#D8FFFF",
   "sun": "#E8FFFF",
   "rim": "#7FE8FF",
+  "far": "#000000",
   "burn": 0.45,
   "sunAmt": 0.3,
   "rimAmt": 0,
@@ -20,7 +21,8 @@
   "mix": 0.0,
   "rays": 1.0,
   "side": 0.0,
-  "sil": 0.0
+  "sil": 0.0,
+  "neon": 0.0
  },
  "night": {
   "S": "#010512",
@@ -29,6 +31,7 @@
   "Hh": "#3B5FB0",
   "sun": "#9FB8F0",
   "rim": "#33E6FF",
+  "far": "#7A3CFF",
   "burn": 0.05,
   "sunAmt": 0.6,
   "rimAmt": 0.5,
@@ -43,7 +46,8 @@
   "mix": 1.0,
   "rays": 1.6,
   "side": 0.0,
-  "sil": 0.3
+  "sil": 0.3,
+  "neon": 0.24
  },
  "predawn": {
   "S": "#0A0F33",
@@ -52,6 +56,7 @@
   "Hh": "#C9B8FF",
   "sun": "#D8CCFF",
   "rim": "#8C6CFF",
+  "far": "#33C8FF",
   "burn": 0.45,
   "sunAmt": 0.45,
   "rimAmt": 0.45,
@@ -66,7 +71,8 @@
   "mix": 1.0,
   "rays": 1.35,
   "side": -0.5,
-  "sil": 0.3
+  "sil": 0.3,
+  "neon": 0.2
  },
  "dawn": {
   "S": "#0B1636",
@@ -75,6 +81,7 @@
   "Hh": "#FFE1C8",
   "sun": "#FFD2B4",
   "rim": "#FFA0B8",
+  "far": "#000000",
   "burn": 0.45,
   "sunAmt": 0.55,
   "rimAmt": 0.35,
@@ -89,7 +96,8 @@
   "mix": 1.0,
   "rays": 0.9,
   "side": -0.7,
-  "sil": 0.85
+  "sil": 0.85,
+  "neon": 0.0
  },
  "golden": {
   "S": "#081A33",
@@ -98,6 +106,7 @@
   "Hh": "#FFD9A8",
   "sun": "#FFC47A",
   "rim": "#FFB45A",
+  "far": "#000000",
   "burn": 0.45,
   "sunAmt": 0.55,
   "rimAmt": 0.4,
@@ -112,7 +121,8 @@
   "mix": 1.0,
   "rays": 0.85,
   "side": 0.4,
-  "sil": 0.85
+  "sil": 0.85,
+  "neon": 0.0
  },
  "dusk": {
   "S": "#08051A",
@@ -121,6 +131,7 @@
   "Hh": "#FFB8CC",
   "sun": "#FF9AB8",
   "rim": "#FF3FA4",
+  "far": "#2E6BFF",
   "burn": 0.45,
   "sunAmt": 0.55,
   "rimAmt": 0.5,
@@ -135,7 +146,8 @@
   "mix": 1.0,
   "rays": 1.15,
   "side": 0.6,
-  "sil": 0.85
+  "sil": 0.85,
+  "neon": 0.22
  },
  "winter": {
   "S": "#0B2A4A",
@@ -144,6 +156,7 @@
   "Hh": "#EAF6FF",
   "sun": "#F4FBFF",
   "rim": "#CFF6FF",
+  "far": "#000000",
   "burn": 0.45,
   "sunAmt": 0.45,
   "rimAmt": 0.35,
@@ -158,7 +171,8 @@
   "mix": 1.0,
   "rays": 1.1,
   "side": 0.0,
-  "sil": 0.0
+  "sil": 0.0,
+  "neon": 0.0
  },
  "sakura": {
   "S": "#0E0A26",
@@ -167,6 +181,7 @@
   "Hh": "#FFE3EE",
   "sun": "#FFE0EC",
   "rim": "#FF3FA4",
+  "far": "#6A4CFF",
   "burn": 0.45,
   "sunAmt": 0.5,
   "rimAmt": 0.4,
@@ -181,6 +196,7 @@
   "mix": 1.0,
   "rays": 1.0,
   "side": 0.0,
-  "sil": 0.85
+  "sil": 0.85,
+  "neon": 0.15
  }
 }

@@ -709,15 +709,15 @@ void main() {
         private const val EASE_SECONDS = 0.45f
 
         // Deep Blue relit, in two passes (tools/video/tide.py is the same maths in numpy, where the
-        // looks are tuned). uC = shadow, middle, bridge, highlight, sun, rim; uN = burn, sun amount,
+        // looks are tuned). uC = shadow, middle, bridge, highlight, sun, rim, far; uN = burn, sun amount,
         // rim amount, deep, exposure, gamma, keep, saturation, plankton, snow, petals, mix, rays, side,
-        // silhouettes
+        // silhouettes, neon wash
         private const val TIDE_COMMON = """
 uniform vec2 uView;
 uniform float uAspect;
 uniform float uTime;
-uniform vec3 uC[6];
-uniform float uN[15];
+uniform vec3 uC[7];
+uniform float uN[16];
 varying vec2 vUv;
 float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 """
@@ -878,6 +878,9 @@ void main() {
     vec3 rimGlow = uC[5] * edge * max(halo, 0.35) * uN[2] * 1.4;
     // Deeper water, toward the look's own shadow colour
     o = mix(o, uC[0] * T, (1.0 - uN[3]) * deep);
+    // Neon in the deep: a faint wash in the far dark water, one colour from each side
+    vec3 wash = mix(uC[5], uC[6], uv.x) * deep * (1.0 - smoothstep(0.3, 0.6, l)) * uN[15];
+    o = 1.0 - (1.0 - clamp(o, 0.0, 1.0)) * (1.0 - clamp(wash, 0.0, 1.0));
     float gy = lum(o);
     o = clamp(gy + (o - gy) * uN[7], 0.0, 1.0);
     // The rim after the deep water and the grade, so it stays neon
