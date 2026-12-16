@@ -91,24 +91,32 @@ val LocalTabsShown = androidx.compose.runtime.compositionLocalOf { true }
  * never as colour splashed around.
  */
 object Yt {
-    val Night = Color(0xFF0F0F0F)
-    val Deep = Color(0xFF0A0A0A)
-    val Panel = Color(0xF2181818)
-    val Raised = Color(0xFF212121)
+    /** Neon Tokyo OS: the OS's deep-blue night and its ice-white focus; YouTube's red stays its own. */
+    private val os = com.lumera.app.os.NeonOs.active
+    val Night = if (os) Color(0xFF07101D) else Color(0xFF0F0F0F)
+    val Deep = if (os) Color(0xFF040A14) else Color(0xFF0A0A0A)
+    val Panel = if (os) Color(0xF20B1525) else Color(0xF2181818)
+    val Raised = if (os) Color(0xFF13203A) else Color(0xFF212121)
     val Line = Color(0x1FFFFFFF)
     val Text = Color(0xFFF1F1F1)
-    val Muted = Color(0xFFA0A0A0)
-    val Faint = Color(0xFF6E6E6E)
+    val Muted = if (os) Color(0xFF9DA9BC) else Color(0xFFA0A0A0)
+    val Faint = if (os) Color(0xFF66718A) else Color(0xFF6E6E6E)
     /** YouTube's red: progress bars, live, the logo. */
     val Red = Color(0xFFFF0033)
     /** The accents the screens used to light in neon; both are quiet now. */
     val Magenta = Red
     val Cyan = Color(0xFFF1F1F1)
     val Sun = Color(0xFFFFC46B)
-    /** The neon: a soft red tube, its warm white-hot core and the deep red its light falls off to. */
-    val Glow = Color(0xFFFF4D63)
-    val GlowCore = Color(0xFFFFEEF0)
-    val GlowDeep = Color(0xFFE0102F)
+    /**
+     * Focus and lit things: a soft red tube, its warm white-hot core and the deep red its light
+     * falls off to. In the OS the same light is ice-white, as everywhere else in the OS.
+     */
+    val Glow = if (os) Color(0xFFDCE8FF) else Color(0xFFFF4D63)
+    val GlowCore = if (os) Color(0xFFF7FAFF) else Color(0xFFFFEEF0)
+    val GlowDeep = if (os) Color(0xFF7C9CD6) else Color(0xFFE0102F)
+    /** YouTube's own red neon, kept on the logo and the progress line in the OS too. */
+    val RedGlow = Color(0xFFFF4D63)
+    val RedDeep = Color(0xFFE0102F)
     val Sponsor = Color(0xFF00D26A)
 
     val Body = FontFamily(
@@ -198,7 +206,7 @@ fun YtBackground(modifier: Modifier = Modifier) {
     Box(
         modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF151618), Yt.Night, Yt.Deep)))
+            .background(Brush.verticalGradient(listOf(if (com.lumera.app.os.NeonOs.active) Color(0xFF0E1A2C) else Color(0xFF151618), Yt.Night, Yt.Deep)))
             .drawWithCache {
                 val spill = Brush.radialGradient(
                     listOf(Yt.GlowDeep.copy(alpha = 0.08f), Yt.GlowDeep.copy(alpha = 0.025f), Color.Transparent),

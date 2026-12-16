@@ -425,8 +425,8 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequest
             val d = dur()
             val p = if (d > 0) (pos().toFloat() / d).coerceIn(0f, 1f) else 0f
             drawRoundRect(Color.White.copy(alpha = 0.18f), Offset(0f, y), Size(size.width, h), CornerRadius(h))
-            drawRoundRect(Yt.Glow, Offset(0f, y - h), Size(size.width * p, h * 3f), CornerRadius(h * 1.5f), alpha = 0.16f)
-            drawRoundRect(Yt.Glow, Offset(0f, y), Size(size.width * p, h), CornerRadius(h))
+            drawRoundRect(Yt.RedGlow, Offset(0f, y - h), Size(size.width * p, h * 3f), CornerRadius(h * 1.5f), alpha = 0.16f)
+            drawRoundRect(Yt.RedGlow, Offset(0f, y), Size(size.width * p, h), CornerRadius(h))
             drawCircle(Color.White, (5 + 4 * lit).dp.toPx(), Offset(size.width * p, size.height / 2))
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {

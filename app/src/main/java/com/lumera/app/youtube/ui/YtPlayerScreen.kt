@@ -603,8 +603,8 @@ private fun SeekBar(
         drawRoundRect(Color.White.copy(alpha = 0.32f), Offset(0f, y), Size(size.width * (c.buffered.toFloat() / dur).coerceIn(0f, 1f), h), r)
         val played = size.width * (c.pos.toFloat() / dur).coerceIn(0f, 1f)
         // what has played glows like neon, deep red at the start, brighter where it is now
-        drawRoundRect(Yt.Glow, Offset(0f, y - h * 0.6f), Size(played, h * 2.2f), CornerRadius(h * 1.1f), alpha = 0.16f)
-        drawRoundRect(Brush.horizontalGradient(listOf(Yt.GlowDeep, Yt.Glow), endX = played.coerceAtLeast(1f)), Offset(0f, y), Size(played, h), r)
+        drawRoundRect(Yt.RedGlow, Offset(0f, y - h * 0.6f), Size(played, h * 2.2f), CornerRadius(h * 1.1f), alpha = 0.16f)
+        drawRoundRect(Brush.horizontalGradient(listOf(Yt.RedDeep, Yt.RedGlow), endX = played.coerceAtLeast(1f)), Offset(0f, y), Size(played, h), r)
         segments.forEach { s ->
             val x0 = size.width * (s.startMs.toFloat() / dur)
             val x1 = size.width * (s.endMs.toFloat() / dur)
@@ -615,7 +615,7 @@ private fun SeekBar(
             drawRect(Color.Black, Offset(x - 1.5f, y - 1f), Size(3f, h + 2f))
         }
         val knob = (6 + 5 * lit).dp.toPx()
-        drawCircle(Yt.Glow, knob * 2.1f, Offset(played, size.height / 2), alpha = 0.18f + 0.12f * lit)
+        drawCircle(Yt.RedGlow, knob * 2.1f, Offset(played, size.height / 2), alpha = 0.18f + 0.12f * lit)
         drawCircle(Yt.GlowCore, knob, Offset(played, size.height / 2))
     }
 }
@@ -818,7 +818,7 @@ private fun PickSheet(
             .width(400.dp)
             .heightIn(max = 470.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(Color(0xF0141416))
+            .background((if (com.lumera.app.os.NeonOs.active) Color(0xF00B1525) else Color(0xF0141416)))
             .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
             .padding(vertical = 14.dp)
     ) {

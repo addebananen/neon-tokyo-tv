@@ -5,6 +5,7 @@ import com.lumera.app.os.osEn
 import androidx.compose.ui.focus.FocusRequester
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,7 +31,7 @@ data class Feed(
 }
 
 /** What Home adds to YouTube's own feed: where you left off (on any device), and the Shorts. */
-data class HomeExtras(val resume: YtRow? = null, val shorts: YtRow? = null, val ready: Boolean = false)
+data class HomeExtras(val resume: YtRow? = null, val shorts: YtRow? = null, val ready: Boolean = false, val subs: YtRow? = null)
 
 /** How Home is laid out, apart from Compose so the tests can read it. */
 object HomeRows {
@@ -56,6 +57,8 @@ object HomeRows {
         val shorts = (inFeed ?: extras.shorts)?.let { it.copy(title = "Shorts") }
         return buildList {
             extras.resume?.let { add(it) }
+            // Neon Tokyo OS: the channels you chose come right after where you left off
+            extras.subs?.takeIf { it.items.isNotEmpty() }?.let { add(it) }
             addAll(rest.take(SHORTS_AT))
             if (shorts != null && rest.isNotEmpty()) add(shorts)
             addAll(rest.drop(SHORTS_AT))
@@ -354,8 +357,12 @@ class YtModel(private val scope: CoroutineScope) {
                 runCatching { YtEngine.shorts() }.getOrNull()?.let { s -> homeExtras.update { it.copy(shorts = s) } }
             }
             if (signedIn) {
+                val subs = if (com.lumera.app.os.NeonOs.active) async {
+                    runCatching { YtEngine.subscriptions() }.getOrNull()
+                        ?.let { r -> r.copy(title = osEn("Senaste från dina kanaler", "Latest from your subscriptions"), items = r.items.filter { !it.isShorts }.take(16), raw = null) }
+                } else null
                 val resume = HomeRows.resume(runCatching { YtEngine.history() }.getOrNull())
-                homeExtras.update { it.copy(resume = resume, ready = true) }
+                homeExtras.update { it.copy(resume = resume, subs = subs?.await(), ready = true) }
             } else homeExtras.update { it.copy(resume = null, ready = true) }
             shorts.join()
         }

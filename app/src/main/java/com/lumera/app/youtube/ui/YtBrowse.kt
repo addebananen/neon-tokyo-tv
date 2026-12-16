@@ -260,8 +260,8 @@ private fun YtLogo(size: androidx.compose.ui.unit.Dp = 30.dp) {
         val g = power.value
         val r = androidx.compose.ui.geometry.CornerRadius(this.size.height * 0.28f)
         // the glow round the mark, widest and faintest first
-        drawRoundRect(Yt.GlowDeep, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(9.dp.toPx()), alpha = 0.12f * g)
-        drawRoundRect(Yt.Glow, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx()), alpha = 0.30f * g)
+        drawRoundRect(Yt.RedDeep, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(9.dp.toPx()), alpha = 0.12f * g)
+        drawRoundRect(Yt.RedGlow, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx()), alpha = 0.30f * g)
         // YouTube's mark as it is
         drawRoundRect(Yt.Red, cornerRadius = r)
         val h = this.size.height * 0.40f
