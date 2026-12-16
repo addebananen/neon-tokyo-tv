@@ -1699,6 +1699,8 @@ private fun OsPlayerControls(
     // GPU next to nothing
     val enter = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(460, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) }
+    // The film's own colour for the shade and the line's glow, while the controls are up
+    val light by com.lumera.app.ui.player.os.rememberFilmLight(active = true, fallback = accent)
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -1711,8 +1713,8 @@ private fun OsPlayerControls(
                             0.0f to Color.Transparent,
                             0.35f to Color.Black.copy(alpha = 0.10f),
                             0.6f to Color.Black.copy(alpha = 0.28f),
-                            0.82f to Color.Black.copy(alpha = 0.44f),
-                            1.0f to Color.Black.copy(alpha = 0.56f)
+                            0.82f to lerp(Color.Black, light, 0.10f).copy(alpha = 0.46f),
+                            1.0f to lerp(Color.Black, light, 0.14f).copy(alpha = 0.58f)
                         )
                     )
                 )
@@ -1790,7 +1792,7 @@ private fun OsPlayerControls(
                 focusRequester = seekBarFocusRequester,
                 upFocusRequester = playPauseFocusRequester,
                 onCenter = onPlayPause,
-                glow = accent
+                glow = light
             )
             Spacer(modifier = Modifier.height(6.dp))
             Box(Modifier.osRise(enter, 0.18f)) { OsTimeRow(currentPositionMs, durationMs) }
