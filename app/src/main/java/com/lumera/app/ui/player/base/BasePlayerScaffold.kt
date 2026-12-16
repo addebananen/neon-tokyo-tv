@@ -1775,6 +1775,41 @@ private val OsNight = Color(0xFF0B1630)
  */
 private data class OsChoice(val id: String?, val name: String, val detail: String?)
 
+/** A language's own English name ("Swedish", "English") from a track's code, or null. */
+private fun osLanguageName(code: String?): String? {
+    val tag = code?.trim()?.replace('_', '-')?.takeIf { it.isNotEmpty() && !it.equals("und", true) } ?: return null
+    val name = runCatching { java.util.Locale.forLanguageTag(tag).getDisplayLanguage(java.util.Locale.ENGLISH) }.getOrNull()
+        ?.takeIf { it.isNotBlank() && !it.equals(tag, true) } ?: return null
+    return name.replaceFirstChar { it.uppercase() }
+}
+
+/**
+ * Subtitle rows by language: the language is the name, where it came from (OpenSubtitles, the
+ * film's own track) the detail, and a number tells apart two from the same place.
+ */
+private fun osSubtitleChoices(tracks: List<PlayerTrackOption>): List<OsChoice> {
+    val base = tracks.map { track ->
+        val language = osLanguageName(track.language)
+        val source = track.label.trim().takeIf { it.isNotEmpty() && !it.equals(language, true) }
+        when {
+            language == null -> OsChoice(track.id, track.label.ifBlank { "Subtitles" }, if (track.isExternal) "Added" else null)
+            track.isExternal -> OsChoice(track.id, language, source ?: "Added")
+            else -> OsChoice(track.id, language, source ?: "In the film")
+        }
+    }
+    val seen = HashMap<String, Int>()
+    val totals = base.groupingBy { it.name + "|" + it.detail }.eachCount()
+    return base.map { choice ->
+        val key = choice.name + "|" + choice.detail
+        if ((totals[key] ?: 0) < 2) choice
+        else {
+            val n = (seen[key] ?: 0) + 1
+            seen[key] = n
+            choice.copy(detail = listOfNotNull(choice.detail, "$n").joinToString(" · "))
+        }
+    }
+}
+
 @Composable
 private fun BoxScope.OsTrackPopover(
     visible: Boolean,
@@ -1797,9 +1832,7 @@ private fun BoxScope.OsTrackPopover(
     ) {
         val rows = remember(tracks, audio) {
             if (audio) tracks.map { OsChoice(it.id, it.label.ifBlank { it.language ?: "Track" }, it.audioFormat) }
-            else listOf(OsChoice(null, "Off", null)) + tracks.filterNot { isSubtitleOffTrack(it) }.map {
-                OsChoice(it.id, it.label.ifBlank { it.language ?: "Subtitles" }, if (it.isExternal) "Added" else null)
-            }
+            else listOf(OsChoice(null, "Off", null)) + osSubtitleChoices(tracks.filterNot { isSubtitleOffTrack(it) })
         }
         val current = remember(rows, selectedId, tracks) {
             val id = selectedId ?: tracks.firstOrNull { it.selected && !isSubtitleOffTrack(it) }?.id

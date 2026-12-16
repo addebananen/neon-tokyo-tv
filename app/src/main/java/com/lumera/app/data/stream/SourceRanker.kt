@@ -84,6 +84,39 @@ object SourceRanker {
     private val cachedPattern = Regex("""(?i)(\[(rd|ad|pm|tb|dl|ed|oc|pk|en|db)\+]|⚡|(?<![a-z])(instant|cached)(?![a-z]))""")
     private val uncachedPattern = Regex("""(?i)(\[(rd|ad|pm|tb|dl|ed|oc|pk|en|db)(\s?download|⏳)]|⏳|(?<![a-z])uncached(?![a-z]))""")
     private val swedishPattern = Regex("""(?i)((?<![a-z])(swe|swedish|svenska|nordic)(?![a-z])|🇸🇪)""")
+    // The language spoken: English (or a dual / multi audio file that has it, or an English dub
+    // of an anime) ahead of a file that speaks only another language
+    // "ENG Sub", "Multi-Subs", "Dual Subs" name subtitles, not the speech, so they don't count
+    private val englishSpeechPattern = Regex(
+        """(?i)((?<![a-z])(eng|english|dual[\s._-]?audio|dual|multi[\s._-]?audio|multi|dub|dubbed|engdub)(?![a-z])(?![\s._-]*(sub|subs|subbed|subtitle|subtitles|softsub)(?![a-z]))|🇬🇧|🇺🇸)"""
+    )
+    private val japaneseSpeechPattern = Regex("""(?i)((?<![a-z])(jpn|jap|japanese|raw|raws)(?![a-z])|🇯🇵)""")
+    private val foreignSpeechPattern = Regex(
+        """(?i)((?<![a-z])(ita|italian|fre|french|truefrench|vff|vfq|vostfr|ger|german|deu|spa|spanish|latino|castellano|hindi|tamil|telugu|malayalam|rus|russian|ukr|por|portuguese|dublado|kor|korean|chi|chinese|mandarin|cantonese|tur|turkish|pol|polish|lektor|hun|cze|thai|arabic)(?![a-z])|🇮🇹|🇫🇷|🇩🇪|🇪🇸|🇲🇽|🇮🇳|🇷🇺|🇺🇦|🇵🇹|🇧🇷|🇰🇷|🇨🇳|🇹🇷|🇵🇱)"""
+    )
+
+    /** An anime by its id (Kitsu, MyAnimeList, AniList, AniDB catalogs), its type or its genres. */
+    fun looksAnime(id: String?, type: String? = null, genres: List<String>? = null): Boolean {
+        val lower = id.orEmpty().lowercase()
+        if (lower.startsWith("kitsu:") || lower.startsWith("mal:") || lower.startsWith("anilist:") || lower.startsWith("anidb:")) return true
+        if (type.equals("anime", ignoreCase = true)) return true
+        return genres.orEmpty().any { it.equals("anime", ignoreCase = true) }
+    }
+
+    /** Where a source's speech puts it: 0 English, 1 an anime's original, 2 another language only. */
+    fun speechTier(stream: Stream, anime: Boolean): Int {
+        val text = StreamParser.combinedText(stream)
+        return when {
+            englishSpeechPattern.containsMatchIn(text) -> 0
+            foreignSpeechPattern.containsMatchIn(text) -> 2
+            // An anime with no language named is almost always the Japanese original: after the
+            // English dubs, before a dub into some other language
+            anime -> 1
+            japaneseSpeechPattern.containsMatchIn(text) -> 2
+            // A film with no language named speaks its own, English for nearly all of them
+            else -> 0
+        }
+    }
 
     fun features(stream: Stream): SourceFeatures {
         val info = StreamParser.parse(stream)
@@ -205,20 +238,27 @@ object SourceRanker {
         }
     }
 
-    /** Best first. Ties keep the addon order the person set. */
+    /**
+     * Best first. Ties keep the addon order the person set. With [englishFirst], English speech
+     * comes before everything else and the quality ranks within it ([anime]: an English dub or a
+     * dual audio release first, then the unmarked ones, then those in another language only).
+     */
     fun rank(
         streams: List<Stream>,
         caps: PlaybackCaps,
         runtimeMinutes: Int? = null,
         isEpisode: Boolean = false,
-        addonSortOrders: Map<String, Int> = emptyMap()
+        addonSortOrders: Map<String, Int> = emptyMap(),
+        englishFirst: Boolean = false,
+        anime: Boolean = false
     ): List<RankedSource> = streams
         .map { stream ->
             val f = features(stream)
             RankedSource(stream, score(f, caps, runtimeMinutes, isEpisode), f)
         }
         .sortedWith(
-            compareByDescending<RankedSource> { it.score }
+            compareBy<RankedSource> { if (englishFirst) speechTier(it.stream, anime) else 0 }
+                .thenByDescending { it.score }
                 .thenBy { addonSortOrders[it.stream.addonTransportUrl] ?: Int.MAX_VALUE }
         )
 

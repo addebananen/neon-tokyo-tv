@@ -129,4 +129,53 @@ class SourceRankerTest {
         assertEquals(45, SourceRanker.runtimeMinutesIn("45"))
         assertEquals(null, SourceRanker.runtimeMinutesIn("N/A"))
     }
+
+    @Test
+    fun english_speech_comes_before_better_quality_in_another_language() {
+        val italian = stream("Film.2024.2160p.WEB-DL.DV.HDR10.DDP5.1.Atmos.HEVC ITA", size = 20L shl 30)
+        val english = stream("Film.2024.1080p.WEB-DL.DDP5.1.H.264", size = 6L shl 30)
+        val ranked = SourceRanker.rank(listOf(italian, english), tcl, 120, englishFirst = true).map { it.stream }
+        assertEquals(english, ranked.first())
+        // Without the English rule the 4K file wins on quality
+        assertEquals(italian, SourceRanker.rank(listOf(italian, english), tcl, 120).first().stream)
+    }
+
+    @Test
+    fun best_quality_ranks_within_english() {
+        val uhd = stream("Film.2024.2160p.WEB-DL.HDR10.DDP5.1.Atmos.HEVC", size = 20L shl 30)
+        val hd = stream("Film.2024.1080p.WEB-DL.DDP5.1.H.264", size = 6L shl 30)
+        val french = stream("Film.2024.2160p.REMUX.DV.TrueHD.Atmos FRENCH", size = 60L shl 30)
+        val ranked = SourceRanker.rank(listOf(hd, french, uhd), tcl, 120, englishFirst = true).map { it.stream }
+        assertEquals(listOf(uhd, hd, french), ranked)
+    }
+
+    @Test
+    fun anime_english_dub_first_then_original_then_other_dubs() {
+        val raw = stream("[SubsPlease] Frieren - 01 (1080p) Multi-Subs")
+        val dual = stream("Frieren S01E01 1080p BluRay Dual Audio x265")
+        val dub = stream("Frieren.S01E01.720p.WEB.ENG.DUB")
+        val german = stream("Frieren.S01E01.1080p.WEB.GERMAN.DL")
+        val ranked = SourceRanker.rank(listOf(german, raw, dub, dual), tcl, 24, isEpisode = true, englishFirst = true, anime = true).map { it.stream }
+        assertEquals(listOf(dual, dub, raw, german), ranked)
+    }
+
+    @Test
+    fun subtitle_marks_are_not_speech() {
+        assertEquals(1, SourceRanker.speechTier(stream("[Erai] Show - 03 [1080p] ENG Sub"), anime = true))
+        assertEquals(1, SourceRanker.speechTier(stream("Show 03 1080p Multi-Subs"), anime = true))
+        assertEquals(0, SourceRanker.speechTier(stream("Show 03 1080p English Dub"), anime = true))
+        assertEquals(0, SourceRanker.speechTier(stream("Film.2023.1080p.BluRay.x264"), anime = false))
+        assertEquals(2, SourceRanker.speechTier(stream("Film.2023.1080p.BluRay.x264 🇮🇹"), anime = false))
+        assertEquals(0, SourceRanker.speechTier(stream("Film.2023.1080p Multi Audio 🇮🇹 🇫🇷"), anime = false))
+        assertEquals(2, SourceRanker.speechTier(stream("Film.2023.1080p.JAPANESE.WEB"), anime = false))
+    }
+
+    @Test
+    fun anime_is_told_by_id_type_or_genre() {
+        assertTrue(SourceRanker.looksAnime("kitsu:1234"))
+        assertTrue(SourceRanker.looksAnime("mal:52991:1"))
+        assertTrue(SourceRanker.looksAnime("tt0000001", "series", listOf("Action", "Anime")))
+        assertTrue(SourceRanker.looksAnime("tt0000001", "anime"))
+        assertFalse(SourceRanker.looksAnime("tt1160419", "movie", listOf("Science Fiction")))
+    }
 }

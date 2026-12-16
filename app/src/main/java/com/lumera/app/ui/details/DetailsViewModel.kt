@@ -762,7 +762,8 @@ class DetailsViewModel @Inject constructor(
                     addonStreams, enabledQualities, excludePhrases, addonSortOrders,
                     profile?.sourceSortPrimary ?: StreamSortingService.SORT_SMART,
                     profile?.sourceMaxSizeGb ?: 0, excludedFormats,
-                    runtimeMinutes = runtime, isEpisode = isEpisode
+                    runtimeMinutes = runtime, isEpisode = isEpisode,
+                    anime = _state.value.meta.let { SourceRanker.looksAnime(it?.id, it?.type, it?.genres) }
                 )
             }
         } else addonStreams

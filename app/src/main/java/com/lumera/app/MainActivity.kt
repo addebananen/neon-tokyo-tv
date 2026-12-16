@@ -2008,7 +2008,7 @@ class MainActivity : ComponentActivity() {
                                                 val excludeP = StreamSortingService.parseExcludePhrases(currentProfile?.sourceExcludePhrases ?: "")
                                                 val addonOrders = addonRepository.getAddonSortOrders()
                                                 val excludedF = StreamSortingService.parseExcludedFormats(currentProfile?.sourceExcludedFormats ?: "")
-                                                streamSortingService.sortAndFilter(rawStreams, enabledQ, excludeP, addonOrders, currentProfile?.sourceSortPrimary ?: StreamSortingService.SORT_SMART, currentProfile?.sourceMaxSizeGb ?: 0, excludedF)
+                                                streamSortingService.sortAndFilter(rawStreams, enabledQ, excludeP, addonOrders, currentProfile?.sourceSortPrimary ?: StreamSortingService.SORT_SMART, currentProfile?.sourceMaxSizeGb ?: 0, excludedF, isEpisode = true, anime = com.lumera.app.data.stream.SourceRanker.looksAnime(nextStreamId))
                                             } else rawStreams
 
                                             if (streams.isEmpty()) {
@@ -2162,7 +2162,7 @@ class MainActivity : ComponentActivity() {
                                                 val excludeP = StreamSortingService.parseExcludePhrases(currentProfile?.sourceExcludePhrases ?: "")
                                                 val addonOrders = addonRepository.getAddonSortOrders()
                                                 val excludedF = StreamSortingService.parseExcludedFormats(currentProfile?.sourceExcludedFormats ?: "")
-                                                streamSortingService.sortAndFilter(rawStreams2, enabledQ, excludeP, addonOrders, currentProfile?.sourceSortPrimary ?: StreamSortingService.SORT_SMART, currentProfile?.sourceMaxSizeGb ?: 0, excludedF)
+                                                streamSortingService.sortAndFilter(rawStreams2, enabledQ, excludeP, addonOrders, currentProfile?.sourceSortPrimary ?: StreamSortingService.SORT_SMART, currentProfile?.sourceMaxSizeGb ?: 0, excludedF, isEpisode = true, anime = com.lumera.app.data.stream.SourceRanker.looksAnime(epStreamId))
                                             } else rawStreams2
 
                                             if (streams.isEmpty()) {

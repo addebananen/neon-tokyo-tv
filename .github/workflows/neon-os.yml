@@ -70,6 +70,8 @@ jobs:
         run: |
           echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+      - name: Source order and subtitle picks (unit tests)
+        run: ./gradlew :app:testReleaseUnitTest -PntEdition=os --tests '*SourceRankerTest' --tests '*SubtitlePickerTest' --stacktrace
       - name: Build Neon Tokyo OS APK
         run: ./gradlew :app:assembleRelease -PntEdition=os -PntVersionCode=${{ github.run_number }}0 -PntVersionName=$VERSION_NAME --stacktrace
       - name: Check it is the OS app
@@ -228,6 +230,27 @@ jobs:
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: bash .github/scripts/os-motion.sh neon-os-test.apk os-shots
+      - name: OpenSubtitles answers (what the player gets)
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p os-shots
+          python3 - > os-shots/opensubtitles.txt <<'PY'
+          import json, urllib.request
+          for label, path in [("Dune (film)", "movie/tt1160419"), ("Breaking Bad S1E1", "series/tt0903747:1:1"),
+                              ("Frieren S1E1 (anime)", "series/tt22248376:1:1")]:
+              url = "https://opensubtitles-v3.strem.io/subtitles/%s.json" % path
+              try:
+                  subs = json.load(urllib.request.urlopen(url, timeout=20)).get("subtitles", [])
+              except Exception as e:
+                  print(label, "FAILED", e); continue
+              sv = [s for s in subs if s.get("lang") in ("swe", "sv")]
+              en = [s for s in subs if s.get("lang") in ("eng", "en")]
+              print("%s: %d subtitles, swe %d, eng %d" % (label, len(subs), len(sv), len(en)))
+              for s in (sv[:3] + en[:3]):
+                  print("   ", s.get("lang"), s.get("id"), s.get("url", "")[:90])
+          PY
+          cat os-shots/opensubtitles.txt
       - name: Publish clips to the os-motion-screens branch
         if: always()
         continue-on-error: true
