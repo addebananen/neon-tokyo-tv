@@ -33,13 +33,13 @@ LOOKS={
  # day is the film as made (mix 0); its colours are the film's own, so a look melting into day
  # passes through the film's blues rather than through grey, and the film takes over at the very end
  'day':    dict(S='#04263F',M='#0F6E96',X='#5CC8DA',Hh='#D8FFFF',sun='#E8FFFF',rim='#7FE8FF',sunAmt=.3,rimAmt=0,deep=.8,expo=1,keep=.5,mix=0.0),
- 'night':  dict(S='#010512',M='#06184A',X='#1E3E8C',Hh='#2E6CD8',sun='#5FA0FF',rim='#33E6FF',far='#7A3CFF',neon=.24,sil=.55,sunAmt=.5,rimAmt=.5,deep=.45,expo=.7,gamma=1.35,keep=.0,plankton=1,burn=.05,sat=1.1,rays=2.2),
+ 'night':  dict(S='#010512',M='#06184A',X='#1E3E8C',Hh='#3F8CF0',sun='#9FE8FF',rim='#33E6FF',far='#7A3CFF',neon=.24,sil=.55,sunAmt=.5,rimAmt=.5,deep=.45,expo=.8,gamma=1.35,keep=.0,plankton=1,burn=.05,sat=1.1,rays=2.2),
  'predawn':dict(S='#0A0F33',M='#262A6E',X='#6E62C8',Hh='#C9B8FF',sun='#D8CCFF',rim='#8C6CFF',far='#33C8FF',neon=.2,sunAmt=.45,rimAmt=.45,deep=.5,expo=.88,gamma=1.25,keep=.05,plankton=.35,sat=1.2,rays=1.35,side=-.5,sil=.3),
  'dawn':   dict(S='#0B1636',M='#3F6F9E',X='#C89AA8',Hh='#FFE1C8',sun='#FFD2B4',rim='#FFA0B8',sunAmt=.55,rimAmt=.35,deep=.62,expo=1.0,keep=.12,rays=.9,side=-.7,sil=.85),
  'golden': dict(S='#081A33',M='#1F4FB8',X='#F2708E',Hh='#FFD9A8',sun='#FFC47A',rim='#FFB45A',sunAmt=.55,rimAmt=.4,deep=.5,expo=1.0,keep=.05,sat=1.05,rays=.85,side=.4,sil=.85),
  'dusk':   dict(S='#08051A',M='#33296A',X='#B0508E',Hh='#FFB8CC',sun='#FF9AB8',rim='#FF3FA4',far='#2E6BFF',neon=.22,sunAmt=.55,rimAmt=.5,deep=.5,expo=.86,gamma=1.1,keep=.08,plankton=.25,rays=1.15,side=.6,sil=.85),
  'winter': dict(S='#081F45',M='#1F5E9A',X='#6FC8F0',Hh='#EAF6FF',sun='#F4FBFF',rim='#7FEBFF',far='#5A6BFF',neon=.14,sunAmt=.45,rimAmt=.4,deep=.6,expo=.95,keep=.08,sat=1.05,snow=1,rays=1.1),
- 'sakura': dict(S='#0E0A26',M='#2E2C78',X='#C98FC0',Hh='#FFE3EE',sun='#FFE0EC',rim='#FF3FA4',far='#6A4CFF',neon=.15,sunAmt=.5,rimAmt=.4,deep=.4,expo=.97,keep=.04,petals=1,sil=.85),
+ 'sakura': dict(S='#0E0A26',M='#2E2C78',X='#D07FC8',Hh='#FFD0E8',sun='#FFD8EA',rim='#FF3FA4',far='#6A4CFF',neon=.15,sunAmt=.5,rimAmt=.4,deep=.4,expo=.97,keep=.04,petals=1,sil=.85),
 }
 def params(name):
     p=dict(BASE); p.update(LOOKS[name]); return p
@@ -146,9 +146,11 @@ def tide(c,p,t=0.0,center=(.53,.33)):
     sx=center[0]+p['side']*.06
     ang=np.arctan2(u-sx,np.maximum(v-(center[1]-.25),.02))*9.0+t*.03
     shaft=(np.sin(ang)*.6+np.sin(ang*2.3+1.7)*.4)*.06*smooth(.3,.7,ll)*smooth(.1,.3,v)
-    gr=np.clip(l+shaft,0,1)[...,None]
+    l8=lum(up(down(c,8),W,H))
+    gr=np.clip(l+(l8-l)*.5+shaft,0,1)[...,None]
     tint=S+(M-S)*smooth(0,.45,gr)
-    tint=tint+(X-tint)*smooth(.4,.72,gr)
+    # (the bridge colour thins in the low water under the girl, where it read as a stain)
+    tint=tint+(X-tint)*smooth(.4,.72,gr)*(1-.5*smooth(.55,.8,v))[...,None]
     tint=tint+(Hh-tint)*smooth(.68,1,gr)
     tint=tint+(sun-tint)*(sunMask*p['sunAmt'])[...,None]
     T=np.power(np.clip(l,0,1),p['gamma'])*p['expo']
@@ -166,7 +168,6 @@ def tide(c,p,t=0.0,center=(.53,.33)):
     # silhouettes inked against the lit water
     # a shape darker than the water round it (the girl, the fish) in lit water
     wide=np.maximum(ll,lum(l32))
-    l8=lum(up(down(c,8),W,H))
     # darker than the water round it: by difference at the wide scales, by ratio at 1/8 (fish in the core)
     ink=(p['sil']*np.maximum(smooth(.05,.18,wide-l)*smooth(.3,.55,wide),
                              smooth(.85,.65,l/np.maximum(l8,.05))*smooth(.55,.85,l8)))[...,None]
@@ -209,7 +210,7 @@ def tide(c,p,t=0.0,center=(.53,.33)):
         pt=np.clip(pt*p['petals'],0,1)[...,None]
         lit=sunMask[...,None]
         # pale at the base, pink at the tip; against the sun lit through, with a deeper edge
-        petal=hexc('#FFD6E4')+(hexc('#F49AC1')-hexc('#FFD6E4'))*frac
+        petal=hexc('#FFC4DA')+(hexc('#FF6FA8')-hexc('#FFC4DA'))*frac
         # against the sun: backlit, a dark plum shape in the light
         col=petal+(hexc('#6A2F4E')-petal)*lit*.7
         out=out+(col-out)*pt*.8

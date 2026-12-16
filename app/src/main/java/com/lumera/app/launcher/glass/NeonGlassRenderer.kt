@@ -863,9 +863,11 @@ void main() {
     // The colour travels down the light's shafts rather than sitting in rings round the core:
     // the ramp reads a brightness nudged along the angle from the sun
     float ang = atan(uv.x - 0.53 - uN[13] * 0.06, max(uv.y - 0.08, 0.02)) * 9.0 + uTime * 0.03;
-    float gr = clamp(l + (sin(ang) * 0.6 + sin(ang * 2.3 + 1.7) * 0.4) * 0.06 * smoothstep(0.3, 0.7, ll) * smoothstep(0.1, 0.3, uv.y), 0.0, 1.0);
+    float l8 = lum(texture2D(uL8, s).rgb);
+    float gr = clamp(mix(l, l8, 0.5) + (sin(ang) * 0.6 + sin(ang * 2.3 + 1.7) * 0.4) * 0.06 * smoothstep(0.3, 0.7, ll) * smoothstep(0.1, 0.3, uv.y), 0.0, 1.0);
     vec3 tint = mix(uC[0], uC[1], smoothstep(0.0, 0.45, gr));
-    tint = mix(tint, uC[2], smoothstep(0.4, 0.72, gr));
+    // (the bridge colour thins in the low water under the girl, where it read as a stain)
+    tint = mix(tint, uC[2], smoothstep(0.4, 0.72, gr) * (1.0 - 0.5 * smoothstep(0.55, 0.8, uv.y)));
     tint = mix(tint, uC[3], smoothstep(0.68, 1.0, gr));
     tint = mix(tint, uC[4], sunMask * uN[1]);
     float T = pow(clamp(l, 0.0, 1.0), uN[5]) * uN[4];
@@ -881,7 +883,6 @@ void main() {
     // Silhouettes inked against the lit water
     // (a shape darker than the water round it, the girl and the fish, in lit water)
     // (by difference against the wide water; by ratio at 1/8, for the fish inside the bright core)
-    float l8 = lum(texture2D(uL8, s).rgb);
     float ink = max(smoothstep(0.05, 0.18, wide - l) * smoothstep(0.3, 0.55, wide),
                     (1.0 - smoothstep(0.65, 0.85, l / max(l8, 0.05))) * smoothstep(0.55, 0.85, l8));
     o = mix(o, uC[0] * 0.6, clamp(uN[14] * ink * 1.2, 0.0, 1.0));
@@ -912,7 +913,7 @@ void main() {
     if (uN[10] > 0.0) {
         float pt = clamp(mo.b * 2.0 * uN[10], 0.0, 1.0);
         // Pale at the base, pink at the tip; against the sun lit through, with a deeper edge
-        vec3 petal = mix(vec3(1.0, 0.839, 0.894), vec3(0.957, 0.604, 0.757), clamp(mo.g * 2.0, 0.0, 1.0));
+        vec3 petal = mix(vec3(1.0, 0.769, 0.855), vec3(1.0, 0.435, 0.659), clamp(mo.g * 2.0, 0.0, 1.0));
         // against the sun: backlit, a dark plum shape in the light
         petal = mix(petal, vec3(0.416, 0.184, 0.306), sunMask * 0.7);
         o = mix(o, petal, pt * 0.8);
