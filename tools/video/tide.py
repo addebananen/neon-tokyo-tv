@@ -34,11 +34,11 @@ LOOKS={
  # passes through the film's blues rather than through grey, and the film takes over at the very end
  'day':    dict(S='#04263F',M='#0F6E96',X='#5CC8DA',Hh='#D8FFFF',sun='#E8FFFF',rim='#7FE8FF',sunAmt=.3,rimAmt=0,deep=.8,expo=1,keep=.5,mix=0.0),
  'night':  dict(S='#010512',M='#06184A',X='#1E3E8C',Hh='#2E6CD8',sun='#5FA0FF',rim='#33E6FF',far='#7A3CFF',neon=.24,sil=.55,sunAmt=.5,rimAmt=.5,deep=.45,expo=.7,gamma=1.35,keep=.0,plankton=1,burn=.05,sat=1.1,rays=2.2),
- 'predawn':dict(S='#0A0F33',M='#262A6E',X='#6E62C8',Hh='#C9B8FF',sun='#D8CCFF',rim='#8C6CFF',far='#33C8FF',neon=.2,sunAmt=.45,rimAmt=.45,deep=.5,expo=.8,gamma=1.15,keep=.05,plankton=.35,sat=1.2,rays=1.35,side=-.5,sil=.3),
+ 'predawn':dict(S='#0A0F33',M='#262A6E',X='#6E62C8',Hh='#C9B8FF',sun='#D8CCFF',rim='#8C6CFF',far='#33C8FF',neon=.2,sunAmt=.45,rimAmt=.45,deep=.5,expo=.88,gamma=1.25,keep=.05,plankton=.35,sat=1.2,rays=1.35,side=-.5,sil=.3),
  'dawn':   dict(S='#0B1636',M='#3F6F9E',X='#C89AA8',Hh='#FFE1C8',sun='#FFD2B4',rim='#FFA0B8',sunAmt=.55,rimAmt=.35,deep=.62,expo=1.0,keep=.12,rays=.9,side=-.7,sil=.85),
  'golden': dict(S='#081A33',M='#1F4FB8',X='#F2708E',Hh='#FFD9A8',sun='#FFC47A',rim='#FFB45A',sunAmt=.55,rimAmt=.4,deep=.5,expo=1.0,keep=.05,sat=1.05,rays=.85,side=.4,sil=.85),
  'dusk':   dict(S='#08051A',M='#33296A',X='#B0508E',Hh='#FFB8CC',sun='#FF9AB8',rim='#FF3FA4',far='#2E6BFF',neon=.22,sunAmt=.55,rimAmt=.5,deep=.5,expo=.86,gamma=1.1,keep=.08,plankton=.25,rays=1.15,side=.6,sil=.85),
- 'winter': dict(S='#0B2A4A',M='#3A6A8A',X='#9CC8DE',Hh='#EAF6FF',sun='#F4FBFF',rim='#CFF6FF',sunAmt=.45,rimAmt=.35,deep=.6,expo=.95,keep=.08,sat=.9,snow=1,rays=1.1),
+ 'winter': dict(S='#081F45',M='#1F5E9A',X='#6FC8F0',Hh='#EAF6FF',sun='#F4FBFF',rim='#7FEBFF',far='#5A6BFF',neon=.14,sunAmt=.45,rimAmt=.4,deep=.6,expo=.95,keep=.08,sat=1.05,snow=1,rays=1.1),
  'sakura': dict(S='#0E0A26',M='#2E2C78',X='#C98FC0',Hh='#FFE3EE',sun='#FFE0EC',rim='#FF3FA4',far='#6A4CFF',neon=.15,sunAmt=.5,rimAmt=.4,deep=.4,expo=.97,keep=.04,petals=1,sil=.85),
 }
 def params(name):
@@ -145,7 +145,7 @@ def tide(c,p,t=0.0,center=(.53,.33)):
     # the ramp reads a brightness nudged along the angle from the sun
     sx=center[0]+p['side']*.06
     ang=np.arctan2(u-sx,np.maximum(v-(center[1]-.25),.02))*9.0+t*.03
-    shaft=(np.sin(ang)*.6+np.sin(ang*2.3+1.7)*.4)*.07*smooth(.3,.7,ll)
+    shaft=(np.sin(ang)*.6+np.sin(ang*2.3+1.7)*.4)*.06*smooth(.3,.7,ll)*smooth(.1,.3,v)
     gr=np.clip(l+shaft,0,1)[...,None]
     tint=S+(M-S)*smooth(0,.45,gr)
     tint=tint+(X-tint)*smooth(.4,.72,gr)
@@ -175,7 +175,8 @@ def tide(c,p,t=0.0,center=(.53,.33)):
     e=edge_glow(q,W,H,ll,None)
     e=e*smooth(.4,.65,l)*(1-sunMask)
     rimGlow=rim*(e*np.maximum(halo,.35)*p['rimAmt']*1.4)[...,None]
-    out=out+(S*T-out)*((1-p['deep'])*deep)[...,None]
+    # the deep water darkens away from the light, but never into a dark ring round the halo
+    out=out+(S*T-out)*((1-p['deep'])*deep*(1-.6*smooth(.3,.6,lum(l32))))[...,None]
     # neon in the deep: a faint wash in the far dark water, one colour from each side
     wash=(rim+(far-rim)*u[...,None])*(deep*(1-smooth(.3,.6,l))*p['neon'])[...,None]
     out=1-(1-np.clip(out,0,1))*(1-np.clip(wash,0,1))
@@ -195,22 +196,22 @@ def tide(c,p,t=0.0,center=(.53,.33)):
     if p['snow']>0:
         sn=(motes(u,v,t,a,34,.035,.12,.5,.22,sway=.1,hz=.1,size_var=.3,tail=0.0)
             +motes(u,v,t,a,16,.04,.4,.7,.16,sway=.08,hz=.15,size_var=.4,tail=.1)
-            +motes(u,v,t,a,3,.09,.25,.15,.45,sway=.03,hz=.1,size_var=.4,bokeh=True))
+            +motes(u,v,t,a,5,.07,.25,.2,.3,sway=.03,hz=.1,size_var=.4,bokeh=True))
         sn=sn*(1-.7*smooth(.4,.8,ll))*p['snow']
         out=out+(hexc('#DCE8F0')-out)*np.clip(sn,0,1)[...,None]*.85
     if p['petals']>0:
         tips=[]
-        pt=(motes(u,v,t,a,7,.07,.18,1.0,.7,sway=.1,hz=.25,size_var=.3,petal=True,spin=1.0,drift=.08,tip=tips)
+        pt=(motes(u,v,t,a,7,.07,.18,1.0,.7,sway=.1,hz=.25,size_var=.6,petal=True,spin=1.0,drift=.08,tip=tips)
             +motes(u,v,t,a,3,.06,.1,.9,.3,sway=.05,hz=.2,size_var=.2,petal=True,spin=.8,drift=.04,tip=tips)
-            +motes(u,v,t,a,1.5,.07,.08,.35,.5,sway=.02,hz=.15,size_var=.2,petal=True,spin=.5,drift=.02,blur=1.5,tip=tips))
+            +motes(u,v,t,a,1.5,.11,.08,.35,.5,sway=.02,hz=.15,size_var=.2,petal=True,spin=.5,drift=.02,blur=1.5,tip=tips))
         tp=sum(tips)
         frac=np.clip(tp/np.maximum(pt,1e-4),0,1)[...,None]
         pt=np.clip(pt*p['petals'],0,1)[...,None]
         lit=sunMask[...,None]
         # pale at the base, pink at the tip; against the sun lit through, with a deeper edge
         petal=hexc('#FFD6E4')+(hexc('#F49AC1')-hexc('#FFD6E4'))*frac
-        # in the light, lit through from behind
-        col=petal+(hexc('#FFF0F6')-petal)*lit*.4
+        # against the sun: backlit, a dark plum shape in the light
+        col=petal+(hexc('#6A2F4E')-petal)*lit*.7
         out=out+(col-out)*pt*.8
     out=np.clip(out,0,1)
     return c+(out-c)*p['mix']

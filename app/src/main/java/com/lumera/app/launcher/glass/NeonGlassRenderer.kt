@@ -824,13 +824,13 @@ void main() {
     if (uN[9] > 0.0 && uN[10] <= 0.0) {
         sn = motes(uv, t, 34.0, 0.035, 0.12, 0.5, 0.22, 0.1, 0.1, 0.3, 0.0, 0.0, 0.0, 0.0, 0.4, 0.0, 0.0, 0.0, 0.0, 0.0, tip)
            + motes(uv, t, 16.0, 0.04, 0.4, 0.7, 0.16, 0.08, 0.15, 0.4, 0.0, 0.0, 0.0, 0.0, 0.4, 0.0, 0.1, 0.0, 0.0, 0.0, tip)
-           + motes(uv, t, 3.0, 0.09, 0.25, 0.15, 0.45, 0.03, 0.1, 0.4, 0.0, 0.0, 2.0, 0.0, 0.4, 0.0, 0.25, 0.0, 0.0, 0.0, tip);
+           + motes(uv, t, 5.0, 0.07, 0.25, 0.2, 0.3, 0.03, 0.1, 0.4, 0.0, 0.0, 2.0, 0.0, 0.4, 0.0, 0.25, 0.0, 0.0, 0.0, tip);
     }
     float pt = 0.0;
     if (uN[10] > 0.0) {
-        pt = motes(uv, t, 7.0, 0.07, 0.18, 1.0, 0.7, 0.1, 0.25, 0.3, 0.0, 0.0, 1.0, 1.0, 0.4, 0.08, 0.25, 0.0, 0.0, 0.0, tip)
+        pt = motes(uv, t, 7.0, 0.07, 0.18, 1.0, 0.7, 0.1, 0.25, 0.6, 0.0, 0.0, 1.0, 1.0, 0.4, 0.08, 0.25, 0.0, 0.0, 0.0, tip)
            + motes(uv, t, 3.0, 0.06, 0.1, 0.9, 0.3, 0.05, 0.2, 0.2, 0.0, 0.0, 1.0, 0.8, 0.4, 0.04, 0.25, 0.0, 0.0, 0.0, tip)
-           + motes(uv, t, 1.5, 0.07, 0.08, 0.35, 0.5, 0.02, 0.15, 0.2, 1.5, 0.0, 1.0, 0.5, 0.4, 0.02, 0.25, 0.0, 0.0, 0.0, tip);
+           + motes(uv, t, 1.5, 0.11, 0.08, 0.35, 0.5, 0.02, 0.15, 0.2, 1.5, 0.0, 1.0, 0.5, 0.4, 0.02, 0.25, 0.0, 0.0, 0.0, tip);
         sn = clamp(tip / max(pt, 0.0001), 0.0, 1.0) * 2.0;
     }
     gl_FragColor = vec4(clamp(vec3(pl, sn, pt) * 0.5, 0.0, 1.0), edge);
@@ -863,7 +863,7 @@ void main() {
     // The colour travels down the light's shafts rather than sitting in rings round the core:
     // the ramp reads a brightness nudged along the angle from the sun
     float ang = atan(uv.x - 0.53 - uN[13] * 0.06, max(uv.y - 0.08, 0.02)) * 9.0 + uTime * 0.03;
-    float gr = clamp(l + (sin(ang) * 0.6 + sin(ang * 2.3 + 1.7) * 0.4) * 0.07 * smoothstep(0.3, 0.7, ll), 0.0, 1.0);
+    float gr = clamp(l + (sin(ang) * 0.6 + sin(ang * 2.3 + 1.7) * 0.4) * 0.06 * smoothstep(0.3, 0.7, ll) * smoothstep(0.1, 0.3, uv.y), 0.0, 1.0);
     vec3 tint = mix(uC[0], uC[1], smoothstep(0.0, 0.45, gr));
     tint = mix(tint, uC[2], smoothstep(0.4, 0.72, gr));
     tint = mix(tint, uC[3], smoothstep(0.68, 1.0, gr));
@@ -889,7 +889,8 @@ void main() {
     float edge = mo.a * smoothstep(0.4, 0.65, l) * (1.0 - sunMask);
     vec3 rimGlow = uC[5] * edge * max(halo, 0.35) * uN[2] * 1.4;
     // Deeper water, toward the look's own shadow colour
-    o = mix(o, uC[0] * T, (1.0 - uN[3]) * deep);
+    // (but never into a dark ring round the halo)
+    o = mix(o, uC[0] * T, (1.0 - uN[3]) * deep * (1.0 - 0.6 * smoothstep(0.3, 0.6, l32)));
     // Neon in the deep: a faint wash in the far dark water, one colour from each side
     vec3 wash = mix(uC[5], uC[6], uv.x) * deep * (1.0 - smoothstep(0.3, 0.6, l)) * uN[15];
     o = 1.0 - (1.0 - clamp(o, 0.0, 1.0)) * (1.0 - clamp(wash, 0.0, 1.0));
@@ -912,8 +913,8 @@ void main() {
         float pt = clamp(mo.b * 2.0 * uN[10], 0.0, 1.0);
         // Pale at the base, pink at the tip; against the sun lit through, with a deeper edge
         vec3 petal = mix(vec3(1.0, 0.839, 0.894), vec3(0.957, 0.604, 0.757), clamp(mo.g * 2.0, 0.0, 1.0));
-        // in the light, lit through from behind
-        petal = mix(petal, vec3(1.0, 0.941, 0.965), sunMask * 0.4);
+        // against the sun: backlit, a dark plum shape in the light
+        petal = mix(petal, vec3(0.416, 0.184, 0.306), sunMask * 0.7);
         o = mix(o, petal, pt * 0.8);
     }
     gl_FragColor = vec4(mix(c, clamp(o, 0.0, 1.0), uN[11]), 1.0);

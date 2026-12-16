@@ -221,7 +221,12 @@ class NeonHomeActivity : ComponentActivity() {
     private fun tideTest(intent: Intent): Boolean {
         val v = intent.getStringExtra("tide") ?: return false
         if (!com.lumera.app.os.NeonOs.active) return false
-        com.lumera.app.launcher.glass.DeepBlueTide.test = if (v == "clock") "" else v
+        val tide = com.lumera.app.launcher.glass.DeepBlueTide
+        tide.test = if (v == "clock") "" else v
+        // Worked out (and logged) at once: the renderer only asks on a new film frame, and a
+        // decoder that can't play the film (the CI emulator) never brings one
+        tide.load(this)
+        tide.now(FloatArray(tide.FLOATS))
         return true
     }
 
