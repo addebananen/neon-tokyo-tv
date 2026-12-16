@@ -1650,10 +1650,10 @@ private fun OsPlayerControls(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
                             0.0f to Color.Transparent,
-                            0.35f to OsNight.copy(alpha = 0.14f),
-                            0.6f to OsNight.copy(alpha = 0.38f),
-                            0.82f to OsNight.copy(alpha = 0.58f),
-                            1.0f to OsNight.copy(alpha = 0.72f)
+                            0.35f to Color.Black.copy(alpha = 0.10f),
+                            0.6f to Color.Black.copy(alpha = 0.28f),
+                            0.82f to Color.Black.copy(alpha = 0.44f),
+                            1.0f to Color.Black.copy(alpha = 0.56f)
                         )
                     )
                 )
@@ -1793,7 +1793,7 @@ private fun BoxScope.OsTrackPopover(
             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.85f, 1f)
         ),
         exit = fadeOut(tween(180)),
-        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 60.dp, bottom = 146.dp)
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 60.dp, bottom = 166.dp)
     ) {
         val rows = remember(tracks, audio) {
             if (audio) tracks.map { OsChoice(it.id, it.label.ifBlank { it.language ?: "Track" }, it.audioFormat) }
@@ -1814,10 +1814,10 @@ private fun BoxScope.OsTrackPopover(
             modifier = Modifier
                 .width(280.dp)
                 .heightIn(max = 340.dp)
-                .background(OsNight.copy(alpha = 0.84f), RoundedCornerShape(24.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(24.dp))
+                .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(28.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
                 .onPreviewKeyEvent { onKey(); false }
-                .padding(8.dp)
+                .padding(12.dp)
                 .verticalScroll(androidx.compose.foundation.rememberScrollState())
         ) {
             Text(
@@ -1907,7 +1907,7 @@ private fun ControlButton(
                 if (it.isFocused) onFocused?.invoke()
             },
         colors = IconButtonDefaults.colors(
-            containerColor = if (glass) OsNight.copy(alpha = 0.38f) else Color.Transparent,
+            containerColor = if (glass) Color.Black.copy(alpha = 0.26f) else Color.Transparent,
             focusedContainerColor = Color.White,
             contentColor = Color.White,
             focusedContentColor = Color.Black
