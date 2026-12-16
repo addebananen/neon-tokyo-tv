@@ -151,12 +151,15 @@ def tide(c,p,t=0.0,center=(.53,.33)):
     T=T*np.clip(1+p['side']*(u-.5)*2.2*smooth(.1,.6,ll),.4,1.35)
     T=T[...,None]
     out=tint/np.maximum(lum(tint),1e-3)[...,None]*T
+    # a soft shoulder per channel, so a saturated core keeps its rays instead of clipping flat
+    out=np.where(out<.7,out,.7+.3*(1-np.exp(-(out-.7)/.3)))
     out=out+(T-out)*smooth(.88,1.0,T)*p['burn']
     out=out+(c-g)*p['keep']
     out=out*(1+.6*(l-ll))[...,None]
     # silhouettes inked against the lit water
     # a shape darker than the water round it (the girl, the fish) in lit water
-    ink=(p['sil']*smooth(.06,.22,ll-l)*smooth(.35,.7,ll))[...,None]
+    wide=np.maximum(ll,lum(l32))
+    ink=(p['sil']*smooth(.05,.18,wide-l)*smooth(.3,.55,wide))[...,None]
     out=out+(S*.6-out)*np.clip(ink*1.2,0,1)
     # neon rim: a soft glow where a dark shape meets brighter water (the girl, the fish)
     e=edge_glow(q,W,H,ll,None)

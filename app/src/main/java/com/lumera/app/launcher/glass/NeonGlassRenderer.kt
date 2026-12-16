@@ -849,7 +849,9 @@ void main() {
     vec4 mo = texture2D(uMotes, s);
     float l = lum(c);
     float ll = lum(texture2D(uL16, s).rgb);
-    float halo = smoothstep(0.35, 0.9, lum(texture2D(uL32, s).rgb));
+    float l32 = lum(texture2D(uL32, s).rgb);
+    float halo = smoothstep(0.35, 0.9, l32);
+    float wide = max(ll, l32);
     float sunMask = smoothstep(0.55, 0.9, l) * smoothstep(0.35, 0.8, ll);
     vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
     // The deep water's centre leans with the sun, as the light does
@@ -863,12 +865,14 @@ void main() {
     T = mix(T, pow(clamp(T, 0.0, 1.0), uN[12]), smoothstep(0.2, 0.75, ll));
     T *= clamp(1.0 + uN[13] * (uv.x - 0.5) * 2.2 * smoothstep(0.1, 0.6, ll), 0.4, 1.35);
     vec3 o = tint / max(lum(tint), 0.001) * T;
+    // A soft shoulder per channel, so a saturated core keeps its rays instead of clipping flat
+    o = mix(o, 0.7 + 0.3 * (1.0 - exp(-(o - 0.7) / 0.3)), step(0.7, o));
     o = mix(o, vec3(T), smoothstep(0.88, 1.0, T) * uN[0]);
     o += (c - l) * uN[6];
     o *= 1.0 + 0.6 * (l - ll);
     // Silhouettes inked against the lit water
     // (a shape darker than the water round it, the girl and the fish, in lit water)
-    o = mix(o, uC[0] * 0.6, clamp(uN[14] * smoothstep(0.06, 0.22, ll - l) * smoothstep(0.35, 0.7, ll) * 1.2, 0.0, 1.0));
+    o = mix(o, uC[0] * 0.6, clamp(uN[14] * smoothstep(0.05, 0.18, wide - l) * smoothstep(0.3, 0.55, wide) * 1.2, 0.0, 1.0));
     // The neon rim: a glow in the water along the lit top of a dark shape
     float edge = mo.a * smoothstep(0.4, 0.65, l) * (1.0 - sunMask);
     vec3 rimGlow = uC[5] * edge * max(halo, 0.35) * uN[2] * 1.4;
