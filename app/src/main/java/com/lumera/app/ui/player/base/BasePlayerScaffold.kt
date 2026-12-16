@@ -882,7 +882,7 @@ fun BasePlayerScaffold(
                                 image,
                                 dstOffset = androidx.compose.ui.unit.IntOffset(((size.width - bw) / 2f).toInt(), ((size.height - bh) / 2f).toInt()),
                                 dstSize = androidx.compose.ui.unit.IntSize(bw.toInt(), bh.toInt()),
-                                alpha = 0.38f * bleed * recede.coerceIn(0f, 1f),
+                                alpha = 0.5f * bleed * recede.coerceIn(0f, 1f),
                                 filterQuality = androidx.compose.ui.graphics.FilterQuality.Low
                             )
                         }
