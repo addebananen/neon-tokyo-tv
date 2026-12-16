@@ -882,7 +882,7 @@ fun BasePlayerScaffold(
         }
 
         AnimatedVisibility(
-            visible = showControls && (!panelOpen || osPopover) && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && !showAudioDelayBar && uiState.errorMessage.isNullOrBlank(),
+            visible = showControls && (!com.lumera.app.os.NeonOs.active || curtainLifted || isTrailer) && (!panelOpen || osPopover) && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && !showAudioDelayBar && uiState.errorMessage.isNullOrBlank(),
             enter = slideInVertically(animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f)) { it / 2 } + fadeIn(animationSpec = tween(180)),
             exit = slideOutVertically(animationSpec = tween(200)) { it / 2 } + fadeOut(animationSpec = tween(160))
         ) {

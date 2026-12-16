@@ -1037,6 +1037,10 @@ class MainActivity : ComponentActivity() {
                 selectedPlaybackId = ""
                 selectedPlaybackType = "movie"
                 selectedPlaybackTitle = android.net.Uri.decode(url.substringAfterLast('/')).substringBeforeLast('.')
+                // A loose file: nothing of the last film opened (its logo, name, poster) goes with it
+                selectedMovieTitle = ""
+                selectedMovieLogo = ""
+                selectedPlaybackPoster = ""
                 selectedTrailerAudioUrl = ""
                 selectedVideoUrl = url
                 activeView = "player"

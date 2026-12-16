@@ -236,12 +236,15 @@ jobs:
         run: |
           mkdir -p os-shots
           python3 - > os-shots/opensubtitles.txt <<'PY'
-          import json, urllib.request
+          import json, urllib.request, urllib.error
           for label, path in [("Dune (film)", "movie/tt1160419"), ("Breaking Bad S1E1", "series/tt0903747:1:1"),
                               ("Frieren S1E1 (anime)", "series/tt22248376:1:1")]:
               url = "https://opensubtitles-v3.strem.io/subtitles/%s.json" % path
               try:
                   subs = json.load(urllib.request.urlopen(url, timeout=20)).get("subtitles", [])
+              except urllib.error.HTTPError as e:
+                  # Why it said no (a CDN page or the addon's own answer), for reading, not retrying
+                  print(label, "FAILED", e.code, e.headers.get("server"), e.read()[:160]); continue
               except Exception as e:
                   print(label, "FAILED", e); continue
               sv = [s for s in subs if s.get("lang") in ("swe", "sv")]

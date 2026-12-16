@@ -242,6 +242,7 @@ PY
   adb shell input keyevent DPAD_RIGHT; sleep 0.8
   adb shell input keyevent DPAD_RIGHT; sleep 1
   pshot player-seekbar
+  adb logcat -d | grep -iE "PlaybackException|ExoPlayerImpl|MediaCodecRenderer|ExoPlayerBackend|Codec.*error|NeonSignal" | tail -n 60 > "$OUT/player-errors.txt"
   sleep 3
   record_end player-controls
   adb shell input keyevent BACK; sleep 1.5
