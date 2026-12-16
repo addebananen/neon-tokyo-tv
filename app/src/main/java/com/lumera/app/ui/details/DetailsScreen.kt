@@ -691,6 +691,7 @@ private fun DetailsScreenBody(
                         ExpandableIconButton(
                             label = playLabel,
                             icon = Icons.Default.PlayArrow,
+                            alwaysLabel = com.lumera.app.os.NeonOs.active,
                             modifier = Modifier.focusRequester(firstButtonFocusRequester),
                             onClick = { playEpisode(choose = false) },
                             onHold = { playEpisode(choose = true) }
@@ -748,6 +749,7 @@ private fun DetailsScreenBody(
                         ExpandableIconButton(
                             label = if (resumePlaybackId != null) "Resume" else "Play",
                             icon = Icons.Default.PlayArrow,
+                            alwaysLabel = com.lumera.app.os.NeonOs.active,
                             modifier = Modifier.focusRequester(firstButtonFocusRequester),
                             onClick = {
                                 pendingPlaybackId = streamId
@@ -1092,7 +1094,9 @@ private fun ExpandableIconButton(
     modifier: Modifier = Modifier,
     isActive: Boolean = false,
     /** Holding OK for a second: the button fills up as it is held, then this instead of [onClick]. */
-    onHold: (() -> Unit)? = null
+    onHold: (() -> Unit)? = null,
+    /** The page's main button keeps its words when not in focus (Neon Tokyo OS: Play / Resume). */
+    alwaysLabel: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val holdScope = rememberCoroutineScope()
@@ -1145,7 +1149,7 @@ private fun ExpandableIconButton(
     val glass = isGlass
     val shownLabel = if (glass) label else label.uppercase()
 
-    val showText = isFocused
+    val showText = isFocused || alwaysLabel
 
     // Estimate expanded width: icon(18) + padding(12+12) + gap(8) + text
     // ~8dp per uppercase character, minimum 110dp to fit short labels like RESUME/WATCHED
@@ -1787,7 +1791,23 @@ private fun BestSourceLine(
                 maxLines = 1
             )
             Spacer(Modifier.width(10.dp))
-            Text(
+            if (com.lumera.app.os.NeonOs.active && best.labels.isNotEmpty()) {
+                // Neon Tokyo OS: what makes it the best, as small glass chips (4K, HDR, Atmos, English)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    best.labels.take(5).forEach { l ->
+                        Text(
+                            text = l,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp),
+                            color = textColor.copy(alpha = 0.95f),
+                            maxLines = 1,
+                            modifier = Modifier
+                                .background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            } else Text(
                 text = best.labels.joinToString("  ·  ").ifEmpty { "Ready to play" },
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium, shadow = shade),
                 color = textColor.copy(alpha = 0.92f),

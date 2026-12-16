@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -228,7 +229,7 @@ class YtModel(private val scope: CoroutineScope) {
                 loadHomeExtras()
                 load(home, maxRows = 40, fallback = {
                 // Trending first; if YouTube sends nothing signed out, what's popular in search and music
-                flow { for (f in listOf({ YtEngine.trending() }, { YtEngine.search("populärt idag") }, { YtEngine.music() })) emitAll(f().catch { }) }
+                flow { for (f in listOf({ YtEngine.trending() }, { YtEngine.search(osEn("populärt idag", "popular today")).map { rs -> rs.map { it.copy(title = osEn(it.title, "Popular today")) } } }, { YtEngine.music() })) emitAll(f().catch { }) }
             }) { YtEngine.home() }
             }
             YtTab.Music -> if (music.value.stale) loadMusic()

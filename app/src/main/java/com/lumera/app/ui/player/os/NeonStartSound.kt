@@ -55,7 +55,7 @@ internal class NeonStartSound(context: Context) {
         if (pool == null) return
         // a cue that is late by more than a moment is dropped: a sound must never trail its picture
         // the pool loads while the first frames draw: each cue is tried until its moment has passed
-        if (!ignited && t < .3f && play(ignite, .15f) != 0) ignited = true
+        if (!ignited && t < .3f && play(ignite, .095f) != 0) ignited = true
         if (humStream == 0 && humStartedAt < 0f && t >= 1.1f && t < reveal + pre) {
             humStream = play(hum, 0f, loop = -1)
             if (humStream != 0) humStartedAt = t
@@ -65,15 +65,15 @@ internal class NeonStartSound(context: Context) {
             val v = if (!torn) humVol(t) else humVol(tornAt) * (1f - (t - tornAt) / .15f)
             if (torn && v <= 0f) { pool.stop(humStream); humStream = 0 } else pool.setVolume(humStream, v, v)
         }
-        if (!overcharged && t >= reveal && t < reveal + .15f && play(overcharge, .17f) != 0) overcharged = true
+        if (!overcharged && t >= reveal && t < reveal + .15f && play(overcharge, .11f) != 0) overcharged = true
         if (!torn && t >= reveal + pre) {
             torn = true
             tornAt = t
-            if (t < reveal + pre + .15f) play(tear, .19f)   // one try: by now everything has loaded
+            if (t < reveal + pre + .15f) play(tear, .12f)   // one try: by now everything has loaded
         }
     }
 
-    private fun humVol(t: Float) = .085f * ((t - humStartedAt) / .3f).coerceIn(0f, 1f)
+    private fun humVol(t: Float) = .055f * ((t - humStartedAt) / .3f).coerceIn(0f, 1f)
 
     /** The scene is gone: the hum loop must not outlive it. */
     fun quiet() {
