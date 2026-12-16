@@ -1,10 +1,16 @@
-"""Numpy twin of the Deep Blue tide shader (FS_TIDE in launcher/glass/NeonGlassRenderer.kt): tune looks here,
-then `python3 -c "import tide; tide.export('../../app/src/os/assets/tide/looks.json')"` from tools/video.
-Preview: python3 tide.py still.png sheet.jpg ; python3 tide_cycle.py out.mp4 (the day and seasons in 26 s)."""
+"""Numpy twin of the Deep Blue tide shaders (FS_MOTES + FS_TIDE in launcher/glass/NeonGlassRenderer.kt):
+tune the looks here, then export them for the app from tools/video:
+    python3 -c "import tide; tide.export('../../app/src/os/assets/tide/looks.json')"
+Preview: python3 tide.py still.png sheet.jpg ; python3 tide_cycle.py out.mp4 (the day and seasons in 26 s).
+
+Two passes, as on the box:
+  motes (half size): plankton, snow, petals and the neon rim's glow, one channel each
+  tide (full size): the film's own brightness, coloured by the look, then the motes laid on
+"""
 import numpy as np, cv2, sys
 def hexc(h): h=h.lstrip('#'); return np.array([int(h[i:i+2],16) for i in (0,2,4)],np.float32)/255
 def smooth(a,b,x): t=np.clip((x-a)/(b-a),0,1); return t*t*(3-2*t)
-# --- OKLab, for blending colours between looks (done once per frame on the CPU in the app)
+# --- OKLab, for blending colours between looks (done once a second on the CPU in the app)
 def _lin(c): c=np.asarray(c,np.float64); return np.where(c<=.04045,c/12.92,((c+.055)/1.055)**2.4)
 def _srgb(c): return np.where(c<=.0031308,c*12.92,1.055*np.power(np.maximum(c,0),1/2.4)-.055)
 def to_ok(c):
@@ -13,18 +19,23 @@ def to_ok(c):
 def from_ok(o):
     L,a,b=o; l=(L+.3963377774*a+.2158037573*b)**3; m=(L-.1055613458*a-.0638541728*b)**3; s=(L-.0894841775*a-1.2914855480*b)**3
     return np.clip(_srgb(np.array([4.0767416621*l-3.3077115913*m+.2309699292*s,-1.2684380046*l+2.6097574011*m-.3413193965*s,-.0041960863*l-.7034186147*m+1.7076147010*s])),0,1).astype(np.float32)
-COLS=('S','M','Hh','sun','rim')
-NUMS=('burn','sunAmt','rimAmt','deep','expo','gamma','keep','sat','plankton','snow','petals','mix')
-BASE=dict(burn=.45,gamma=1.0,keep=.15,sat=1.0,plankton=0,snow=0,petals=0,mix=1.0)
+
+# S shadow, M middle, X bridge (high middle: keeps blue -> warm from going through grey), Hh highlight,
+# sun (where the light falls), rim (the neon edge on dark shapes)
+COLS=('S','M','X','Hh','sun','rim')
+# rays: the light's contrast inside the lit water (>1 narrower, dimmer rays; <1 broader, stronger)
+# side: light leaning to the right (+) or left (-), as if the sun were low on that side
+NUMS=('burn','sunAmt','rimAmt','deep','expo','gamma','keep','sat','plankton','snow','petals','mix','rays','side')
+BASE=dict(burn=.45,gamma=1.0,keep=.15,sat=1.0,plankton=0,snow=0,petals=0,mix=1.0,rays=1.0,side=0.0)
 LOOKS={
- 'day':    dict(S='#000000',M='#000000',Hh='#000000',sun='#000000',rim='#000000',sunAmt=0,rimAmt=0,deep=1,expo=1,mix=0.0),
- 'night':  dict(S='#010512',M='#071A4A',Hh='#3F86F0',sun='#8FE0FF',rim='#FF4FC3',sunAmt=.55,rimAmt=.6,deep=.5,expo=.62,gamma=1.35,keep=.0,plankton=1,burn=.1,sat=1.1),
- 'predawn':dict(S='#04061A',M='#232A5E',Hh='#C6C2EE',sun='#DCD2FF',rim='#9A8BFF',sunAmt=.4,rimAmt=.4,deep=.55,expo=.78,gamma=1.1,keep=.1,plankton=.4),
- 'dawn':   dict(S='#0B1636',M='#3F6F9E',Hh='#FFE1C8',sun='#FFD2B4',rim='#FFA0B8',sunAmt=.55,rimAmt=.35,deep=.65,expo=1.0,keep=.15),
- 'golden': dict(S='#0E1226',M='#2C5A88',Hh='#FFE4B5',sun='#FFC57E',rim='#FF8A4D',sunAmt=.5,rimAmt=.4,deep=.6,expo=1.0,keep=.2),
- 'dusk':   dict(S='#08051A',M='#33296A',Hh='#FFB8CC',sun='#FF9AB8',rim='#FF4FC3',sunAmt=.55,rimAmt=.5,deep=.5,expo=.86,gamma=1.1,keep=.1,plankton=.25),
- 'winter': dict(S='#06101E',M='#3A6A8A',Hh='#EAF6FF',sun='#F4FBFF',rim='#BFE2FF',sunAmt=.45,rimAmt=.25,deep=.6,expo=.95,keep=.1,sat=.75,snow=1),
- 'sakura': dict(S='#1C1634',M='#4C78AC',Hh='#FFEAF1',sun='#FFD6E4',rim='#FF9EC4',sunAmt=.5,rimAmt=.4,deep=.65,expo=.97,keep=.12,petals=1),
+ 'day':    dict(S='#000000',M='#000000',X='#000000',Hh='#000000',sun='#000000',rim='#000000',sunAmt=0,rimAmt=0,deep=1,expo=1,mix=0.0),
+ 'night':  dict(S='#010512',M='#06184A',X='#1E3E8C',Hh='#3B5FB0',sun='#9FB8F0',rim='#FF3DCB',sunAmt=.6,rimAmt=.5,deep=.45,expo=.7,gamma=1.35,keep=.0,plankton=1,burn=.05,sat=1.1,rays=1.6),
+ 'predawn':dict(S='#0A0F33',M='#262A6E',X='#6E62C8',Hh='#C9B8FF',sun='#D8CCFF',rim='#9B7BFF',sunAmt=.45,rimAmt=.45,deep=.5,expo=.8,gamma=1.15,keep=.05,plankton=.35,sat=1.2,rays=1.35,side=-.25),
+ 'dawn':   dict(S='#0B1636',M='#3F6F9E',X='#C89AA8',Hh='#FFE1C8',sun='#FFD2B4',rim='#FFA0B8',sunAmt=.55,rimAmt=.35,deep=.62,expo=1.0,keep=.12,rays=.9,side=-.45),
+ 'golden': dict(S='#081A33',M='#1E5FA8',X='#C98A86',Hh='#FFD9A8',sun='#FFC47A',rim='#FF8A4D',sunAmt=.55,rimAmt=.4,deep=.5,expo=1.0,keep=.05,sat=1.05,rays=.85,side=.45),
+ 'dusk':   dict(S='#08051A',M='#33296A',X='#B0508E',Hh='#FFB8CC',sun='#FF9AB8',rim='#FF5FA2',sunAmt=.55,rimAmt=.5,deep=.5,expo=.86,gamma=1.1,keep=.08,plankton=.25,rays=1.15,side=.35),
+ 'winter': dict(S='#0B2A4A',M='#3A6A8A',X='#9CC8DE',Hh='#EAF6FF',sun='#F4FBFF',rim='#CFF6FF',sunAmt=.45,rimAmt=.35,deep=.6,expo=.95,keep=.08,sat=.9,snow=1,rays=1.1),
+ 'sakura': dict(S='#2B2A5E',M='#55689E',X='#D9A6C4',Hh='#FFE3EE',sun='#FFE0EC',rim='#FF9EC4',sunAmt=.5,rimAmt=.4,deep=.62,expo=.97,keep=.1,petals=1),
 }
 def params(name):
     p=dict(BASE); p.update(LOOKS[name]); return p
@@ -42,74 +53,119 @@ def resolve(p):
     for k in COLS:
         if isinstance(q[k],str): q[k]=hexc(q[k])
     return q
-def lowpass(img):
-    h,w=img.shape[:2]
-    s=cv2.resize(img,(max(1,w//16),max(1,h//16)),interpolation=cv2.INTER_AREA)
-    s=cv2.GaussianBlur(s,(0,0),1.0)
-    return cv2.resize(s,(w,h),interpolation=cv2.INTER_LINEAR)
+def down(img,f):
+    h,w=img.shape[:2]; return cv2.resize(img,(max(1,w//f),max(1,h//f)),interpolation=cv2.INTER_AREA)
+def up(img,w,h): return cv2.resize(img,(w,h),interpolation=cv2.INTER_LINEAR)
 def lum(c): return c[...,0]*.299+c[...,1]*.587+c[...,2]*.114
 def fract(x): return x-np.floor(x)
-def hash2(ix,iy,k): return fract(np.sin(ix*127.1+iy*311.7+k*74.7)*43758.5453)
-def dots(u,v,t,n,r,fall,amp,density,a,sway=0.0,ellipse=False,spin=0.0,var=False,blink=0.0):
-    x=u*n*a; y=v*n - t*fall*n
-    ix=np.floor(x); iy=np.floor(y)
-    h1,h2,h3,h4,h5=(hash2(ix,iy,k) for k in (1.,2.,3.,4.,5.))
-    cx=ix+.2+.6*h1+sway*np.sin(t*(.4+.5*h4)+6.28*h5); cy=iy+.2+.6*h2
-    dx=x-cx; dy=y-cy
-    if ellipse:
-        ang=6.28*h4+t*spin; ca,sa=np.cos(ang),np.sin(ang)
-        dx,dy=dx*ca-dy*sa,(dx*sa+dy*ca)/.5
-    rr=r*((.5+h5) if var else 1)
-    d2=(dx*dx+dy*dy)/(rr*rr)
-    on=(h3<density)
-    if blink>0: amp=amp*(.15+.85*np.power(.5+.5*np.sin(t/max(fall,1e-3)*blink*(.6+.8*h4)+6.28*h1),4))
-    return on*(np.exp(-d2*2)+.25*np.exp(-d2*2/9))*amp
+def hash2(ix,iy,k): return fract(np.sin(ix*127.1+np.mod(iy,256.)*311.7+k*74.7)*43758.5453)
+
+def motes(u,v,t,a,n,r,speed,amp,dens,sway=0.0,hz=.3,size_var=0.0,blur=0.0,pulse=0.0,petal=False,spin=0.0):
+    """Soft motes on a grid of cells, n cells high; each cell has at most one, and a pixel looks at
+    the 2x2 cells nearest it, so a mote may reach half a cell past its own. r in cells; speed in
+    cells a second (+ sinks, - rises); sway in cells; pulse: a glow that comes and goes (seconds)."""
+    x=u*n*a; y=v*n-t*speed
+    total=0
+    for ox in (0,1):
+        for oy in (0,1):
+            ix=np.floor(x-.5)+ox; iy=np.floor(y-.5)+oy
+            h1,h2,h3,h4,h5=(hash2(ix,iy,k) for k in (1.,2.,3.,4.,5.))
+            cx=ix+.3+.4*h1+sway*np.sin(t*6.28*hz*(.7+.6*h4)+6.28*h5); cy=iy+.3+.4*h2
+            dx=x-cx; dy=y-cy
+            rr=r*(1+size_var*(h5*2-1))
+            if petal:
+                ang=6.28*h4+t*spin*(.5+h1)
+                ca,sa=np.cos(ang),np.sin(ang)
+                px=(dx*ca-dy*sa)/rr; py=(dx*sa+dy*ca)/(rr*.6)
+                d=np.sqrt(px*px+py*py)
+                body=smooth(1.0,.55,d)
+                # the notch at the petal's tip
+                notch=smooth(.18,.38,np.hypot(px-1.0,py))
+                m=body*notch+.3*np.exp(-d*d*1.2)*(1-body)
+            else:
+                d2=(dx*dx+dy*dy)/(rr*rr)
+                k=2.0/(1+blur)
+                m=np.exp(-d2*k)+.25*np.exp(-d2*k/9)
+            g=amp*(1+blur*.0)
+            if pulse>0:
+                per=pulse*(1+h4)
+                g=g*(.2+.8*np.power(.5+.5*np.sin(6.28*t/per+6.28*h1),3))
+            total=total+(h3<dens)*m*g
+    return total
+
+def edge_glow(qimg,W,H,llf,lq):
+    """The neon rim's glow: where the quarter-size film's neighbours are brighter than it."""
+    h,w=qimg.shape[:2]; l=lum(qimg)
+    nb=l.copy()
+    for dx,dy in ((-1,-1),(0,-1),(1,-1),(-1,0),(1,0),(-1,1),(0,1),(1,1)):
+        M=np.float32([[1,0,dx*1.5],[0,1,dy*1.5]])
+        nb=np.maximum(nb,cv2.warpAffine(l,M,(w,h),borderMode=cv2.BORDER_REPLICATE))
+    e=np.clip((nb-l)/.12,0,1)
+    return up(e,W,H)
+
 def tide(c,p,t=0.0,center=(.53,.33)):
     p=resolve(p); H,W=c.shape[:2]
     if p['mix']<=0: return c
-    low=lowpass(c); l=lum(c); ll=lum(low)
-    halo=smooth(.35,.9,lum(lowpass(lowpass(c))))
+    q=down(c,2)                       # stands for the box's 1/4 of 4K (960 wide)
+    l16=up(down(c,16),W,H); l32=up(down(c,32),W,H)
+    l=lum(c); ll=lum(l16)
+    halo=smooth(.35,.9,lum(l32))
     sunMask=smooth(.55,.9,l)*smooth(.35,.8,ll)
-    v,u=np.mgrid[0:H,0:W]; u=u/W; v=v/H; a=W/H
-    dx=(u-center[0])*a*.7; dy=np.maximum(0,v-center[1])*1.4
-    deep=smooth(.15,.95,np.hypot(dx,dy))
-    S,M,Hh,sun,rim=(p[k] for k in COLS)
+    v,u=np.mgrid[0:H,0:W]; u=(u+.5)/W; v=(v+.5)/H; a=W/H
+    deep=smooth(.15,.95,np.hypot((u-center[0])*a*.7,np.maximum(0,v-center[1])*1.4))
+    S,M,X,Hh,sun,rim=(p[k] for k in COLS)
     g=l[...,None]
-    w=smooth(0,.5,g); w2=smooth(.5,1,g)
-    tint=S+(M-S)*w; tint=tint+(Hh-tint)*w2
+    tint=S+(M-S)*smooth(0,.45,g)
+    tint=tint+(X-tint)*smooth(.4,.72,g)
+    tint=tint+(Hh-tint)*smooth(.68,1,g)
     tint=tint+(sun-tint)*(sunMask*p['sunAmt'])[...,None]
-    T=np.power(np.clip(g,0,1),p['gamma'])*p['expo']
+    T=np.power(np.clip(l,0,1),p['gamma'])*p['expo']
+    # the light itself: rays narrower and dimmer (rays > 1) or broader (< 1) in the lit water
+    T=T+(np.power(np.clip(T,0,1),p['rays'])-T)*smooth(.2,.75,ll)
+    # and leaning to one side, as if the sun were low there
+    T=T*np.clip(1+p['side']*(u-.5)*1.1*smooth(.1,.6,ll),.4,1.6)
+    T=T[...,None]
     out=tint/np.maximum(lum(tint),1e-3)[...,None]*T
     out=out+(T-out)*smooth(.88,1.0,T)*p['burn']
     out=out+(c-g)*p['keep']
-    out=out*(1+.6*(l-ll))[...,None]                    # the rays' fine structure, sharpened back
-    # neon rim: the edge of a dark shape against brighter water, 2-3 px
-    k=max(1,int(round(W/960*2)))
-    nb=cv2.dilate(l,np.ones((2*k+1,2*k+1),np.float32))
-    edge=np.clip((nb-l)/.12,0,1)*smooth(.3,.7,ll)*smooth(.55,.3,l)*(1-.7*sunMask)
-    out=out+rim*(edge*halo*p['rimAmt'])[...,None]
-    # deeper water: toward the look's own shadow colour, not black
+    out=out*(1+.6*(l-ll))[...,None]
+    # neon rim: a soft glow where a dark shape meets brighter water (the girl, the fish)
+    e=edge_glow(q,W,H,ll,None)
+    e=e*smooth(.3,.7,ll)*(1-smooth(.3,.55,l))*(1-.7*sunMask)
+    out=out+rim*(e*halo*p['rimAmt'])[...,None]
     out=out+(S*T-out)*((1-p['deep'])*deep)[...,None]
     gy=lum(out)[...,None]; out=gy+(out-gy)*p['sat']
     out=np.clip(out,0,1)
     if p['plankton']>0:
-        pl=(dots(u,v,-t*.15,22,.1,.02,.9,.07,a,sway=.25,blink=.05)+dots(u,v,-t*.1,40,.08,.015,.4,.05,a,sway=.2,blink=.05)+dots(u,v,-t*.05,6,.3,.01,.2,.05,a,blink=.05))
-        pl*=smooth(.1,.6,v)
-        pl*=(1-.8*sunMask)*p['plankton']
-        out=1-(1-out)*(1-np.clip(hexc('#5CFFE4')*pl[...,None],0,1))
+        pl=(motes(u,v,t,a,14,.045,-.11,1.3,.16,sway=.12,hz=.15,size_var=.4,pulse=1.5)
+            +motes(u,v,t,a,26,.04,-.06,.6,.08,sway=.1,hz=.1,size_var=.3,pulse=2.0))
+        where=np.maximum(smooth(.45,.8,v),smooth(.22,.42,np.abs(u-.53)))
+        pl=pl*where*(1-.85*sunMask)*p['plankton']
+        out=1-(1-out)*(1-np.clip(hexc('#3CFFD8')*pl[...,None],0,1))
     if p['snow']>0:
-        sn=(dots(u,v,t,18,.07,.012,.45,.2,a,sway=.3,var=True)+dots(u,v,t,34,.06,.009,.55,.35,a,sway=.25,var=True)+dots(u,v,t,60,.05,.006,.35,.35,a,sway=.2,var=True))
-        sn*=(1-.6*deep)*p['snow']
-        out=1-(1-out)*(1-np.clip(sn[...,None],0,1)*.85)
+        sn=(motes(u,v,t,a,60,.05,.22,.35,.13,sway=.08,hz=.08,size_var=.4)
+            +motes(u,v,t,a,34,.05,.22,.5,.2,sway=.1,hz=.1,size_var=.4,blur=.5)
+            +motes(u,v,t,a,16,.045,.18,.45,.12,sway=.1,hz=.12,size_var=.3,blur=1.5))
+        sn=sn*(1-.5*deep)*p['snow']
+        out=1-(1-out)*(1-np.clip(hexc('#EAF8FF')*np.clip(sn,0,1)[...,None]*.85,0,1))
     if p['petals']>0:
-        pt=(dots(u,v,-t*.3,8,.14,.02,1.2,.38,a,sway=.4,ellipse=True,spin=.3)+dots(u,v,-t*.3,14,.11,.015,1.0,.36,a,sway=.35,ellipse=True,spin=.3)+dots(u,v,-t*.3,26,.08,.01,.6,.3,a,sway=.3,ellipse=True,spin=.4))
-        pt=np.clip(pt*p['petals']*smooth(.75,.05,v),0,1)
+        pt=(motes(u,v,t,a,7,.05,.13,1.0,.35,sway=.13,hz=.25,size_var=.25,petal=True,spin=1.0)
+            +motes(u,v,t,a,4,.06,.09,.9,.3,sway=.1,hz=.2,size_var=.2,petal=True,spin=.8))
+        pt=np.clip(pt*p['petals'],0,1)[...,None]
         lit=sunMask[...,None]
-        backlit=out*(1-pt[...,None]*.5*(1-hexc('#E890AC')))
-        screen=1-(1-out)*(1-hexc('#FF8FB8')*pt[...,None]*.95)
-        out=backlit*lit+screen*(1-lit)
+        # against the sun a petal is a dark silhouette; elsewhere it glows pink
+        shade=out+(hexc('#2A1A3A')-out)*pt*.6
+        glow=out+(hexc('#FFC0D9')-out)*pt*.9
+        glow=1-(1-glow)*(1-hexc('#FF6FA8')*pt*.3)
+        out=shade*lit+glow*(1-lit)
     out=np.clip(out,0,1)
     return c+(out-c)*p['mix']
+
+def export(path):
+    import json
+    out={k:{kk:params(k)[kk] for kk in COLS+NUMS} for k in LOOKS}
+    json.dump(out,open(path,'w'),indent=1)
+
 if __name__=='__main__':
     src=cv2.cvtColor(cv2.imread(sys.argv[1]),cv2.COLOR_BGR2RGB).astype(np.float32)/255
     tiles=[]
@@ -121,10 +177,3 @@ if __name__=='__main__':
         print(k,'mean luma %.0f'%(lum(o).mean()*255))
     while len(tiles)%3: tiles.append(np.zeros_like(tiles[0]))
     cv2.imwrite(sys.argv[2],np.vstack([np.hstack(tiles[i:i+3]) for i in range(0,len(tiles),3)]),[cv2.IMWRITE_JPEG_QUALITY,88])
-
-def export(path):
-    import json
-    out={}
-    for k in LOOKS:
-        p=params(k); out[k]={kk:(p[kk] if kk in NUMS else p[kk]) for kk in COLS+NUMS}
-    json.dump(out,open(path,'w'),indent=1)

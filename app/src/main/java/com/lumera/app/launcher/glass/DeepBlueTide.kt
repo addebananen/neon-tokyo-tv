@@ -28,11 +28,16 @@ import kotlin.math.tan
  */
 object DeepBlueTide {
     private const val TAG = "DeepBlueTide"
-    private val COLS = arrayOf("S", "M", "Hh", "sun", "rim")
-    private val NUMS = arrayOf("burn", "sunAmt", "rimAmt", "deep", "expo", "gamma", "keep", "sat", "plankton", "snow", "petals", "mix")
+    private val COLS = arrayOf("S", "M", "X", "Hh", "sun", "rim")
+    private val NUMS = arrayOf("burn", "sunAmt", "rimAmt", "deep", "expo", "gamma", "keep", "sat", "plankton", "snow", "petals", "mix", "rays", "side")
 
-    /** Packed uniforms: 5 colours (15 floats) then the 12 numbers. */
-    const val FLOATS = 27
+    /** Packed uniforms: 6 colours (18 floats) then the 14 numbers. */
+    const val COLOURS = 6
+    const val NUMBERS = 14
+    const val FLOATS = COLOURS * 3 + NUMBERS
+    /** Where in the packed uniforms: how much of the look shows (0 = the film as made), and the snow. */
+    const val MIX = COLOURS * 3 + 11
+    private const val SNOW = COLOURS * 3 + 9
 
     private class Look(val ok: Array<DoubleArray>, val nums: DoubleArray)
 
@@ -115,12 +120,12 @@ object DeepBlueTide {
         tell(String.format(java.util.Locale.ROOT, "look %s -> %s %.1f (sun %.2f-%.2f)", a.second, b.second, f, rise, set))
         // The season under every hour: winter's marine snow at night too, a few petals at dusk in spring
         val snowAll = if (dayLook == "winter") 0.45f else 0f
-        out[15 + 9] = maxOf(out[15 + 9], snowAll)
+        if (out[MIX] > 0f) out[SNOW] = maxOf(out[SNOW], snowAll)
         return true
     }
 
     private fun mix(a: Look, b: Look, f: Double, out: FloatArray) {
-        val ma = a.nums[NUMS.size - 1]; val mb = b.nums[NUMS.size - 1]
+        val ma = a.nums[11]; val mb = b.nums[11]
         for (c in COLS.indices) {
             val ok = when {
                 ma == 0.0 -> b.ok[c]
@@ -130,7 +135,7 @@ object DeepBlueTide {
             val rgb = fromOk(ok)
             for (k in 0..2) out[c * 3 + k] = rgb[k].toFloat()
         }
-        for (n in NUMS.indices) out[15 + n] = (a.nums[n] * (1 - f) + b.nums[n] * f).toFloat()
+        for (n in NUMS.indices) out[COLOURS * 3 + n] = (a.nums[n] * (1 - f) + b.nums[n] * f).toFloat()
     }
 
     /** Sunrise and sunset in local hours (NOAA's short form); polar days and nights kept to a 4 h day. */
