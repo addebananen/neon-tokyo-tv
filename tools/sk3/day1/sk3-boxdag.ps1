@@ -1,4 +1,4 @@
-<#
+﻿<#
   Neon Tokyo OS, boxdagen: den första timmen med Ugoos SK3:an, steg för steg i ett enda fönster.
 
   Ordningen (varje steg frågar innan det börjar, och du kan stoppa när som helst med Ctrl+C):
@@ -118,7 +118,13 @@ try {
     $flag = Join-Path $run "flaggskepp"
     if ($Quick) { & (Join-Path $here "sk3-flagship.ps1") -Box $Box -Rounds 1 -Seconds 2 -Out $flag }
     else { & (Join-Path $here "sk3-flagship.ps1") -Box $Box -Out $flag }
-    $done["Flaggskeppsprovet"] = (Get-Content (Join-Path $flag "summary.txt") -ErrorAction SilentlyContinue | Where-Object { $_ -match "\d" }) -join " | "
+    $fr = @(Import-Csv (Join-Path $flag "results.csv") -ErrorAction SilentlyContinue)
+    if ($fr.Count) {
+      $frames = 0; $dropped = 0; $p99 = 0.0
+      foreach ($row in $fr) { $frames += [int]$row.Frames; $dropped += [int]$row.Dropped; $p99 = [Math]::Max($p99, [double]$row.P99ms) }
+      $verdict = if ($dropped -eq 0) { "PASS" } else { "TAPPADE BILDRUTOR" }
+      $done["Flaggskeppsprovet"] = "$verdict, $dropped tappade av $frames bildrutor ($($fr.Count) rundor, sämsta 99:e percentil $p99 ms)"
+    } else { $done["Flaggskeppsprovet"] = "inget resultat, se mappen flaggskepp" }
   } else { $done["Flaggskeppsprovet"] = "hoppade över" }
 
   # ---- 5. Test files ----
@@ -141,13 +147,13 @@ try {
   # The picture settings the box has now, for the best-picture preset (read only)
   Set-Content (Join-Path $run "bild.txt") (Sh "getprop | grep -iE 'persist.vendor.(resolution|display|dovi|vivid|hwc)|persist.sys.(memc|svep|afr|sf.color)|hdmi|hdr'")
   $summary = ($done.GetEnumerator() | ForEach-Object { "{0,-18} {1}" -f $_.Key, $_.Value }) -join "`n"
-  Set-Content (Join-Path $run "sammanfattning.txt") $summary
+  Set-Content (Join-Path $run "sammanfattning.txt") $summary -Encoding UTF8
   Write-Host "`n$summary" -ForegroundColor Green
 }
 catch {
   Write-Host "`nStoppade: $($_.Exception.Message)" -ForegroundColor Red
   $done["Stopp"] = $_.Exception.Message
-  Set-Content (Join-Path $run "sammanfattning.txt") (($done.GetEnumerator() | ForEach-Object { "{0,-18} {1}" -f $_.Key, $_.Value }) -join "`n")
+  Set-Content (Join-Path $run "sammanfattning.txt") (($done.GetEnumerator() | ForEach-Object { "{0,-18} {1}" -f $_.Key, $_.Value }) -join "`n") -Encoding UTF8
   $failed = $true
 }
 finally {

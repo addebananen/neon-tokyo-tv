@@ -199,6 +199,19 @@ jobs:
           keytool -genkeypair -keystore test.jks -storepass android -keypass android -alias test \
             -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Neon Tokyo OS Test"
           "$BT/apksigner" sign --ks test.jks --ks-pass pass:android --key-pass pass:android --out neon-os-test.apk aligned.apk
+      - name: Test film for the player
+        continue-on-error: true
+        run: |
+          # Six minutes of slow dusk colours with a soft tone, so the player has a picture to sit on
+          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg > /dev/null
+          mkdir -p film
+          ffmpeg -hide_banner -loglevel error -f lavfi \
+            -i "gradients=s=960x540:c0=0x0b1d4d:c1=0xd6336c:c2=0xf6a35b:c3=0x1b6ca8:nb_colors=4:speed=0.012:rate=24:d=360" \
+            -f lavfi -i "sine=frequency=220:sample_rate=48000:d=360" -c:v libx264 -preset ultrafast -crf 30 -pix_fmt yuv420p \
+            -c:a aac -b:a 64k -metadata:s:a:0 language=jpn -movflags +faststart "film/Tokyo Nights.mp4" \
+          || ffmpeg -hide_banner -loglevel error -f lavfi -i "testsrc2=s=960x540:r=24:d=360" -f lavfi -i "sine=d=360" \
+            -c:v libx264 -preset ultrafast -crf 30 -pix_fmt yuv420p -c:a aac "film/Tokyo Nights.mp4"
+          ls -la film
       - name: Motion pass
         uses: reactivecircus/android-emulator-runner@v2
         with:

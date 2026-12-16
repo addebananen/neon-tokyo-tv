@@ -163,6 +163,47 @@ adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-film-motion.txt"
 shot film-after
 adb shell input keyevent DPAD_RIGHT; sleep 0.18
 adb exec-out screencap -p > "$OUT/film-tilt.png"
+
+# The film player as Neon Tokyo OS draws it (tvOS 26): a test film from the runner, the controls
+# coming up, the glass buttons, a scrub with its picture, and the subtitle and audio panels.
+# Plain screencaps: a uiautomator dump waits for an idle screen that a playing film never gives
+pshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
+if [ -f "film/Tokyo Nights.mp4" ]; then
+  (cd film && exec python3 -m http.server 8090 > /dev/null 2>&1) & SRV=$!
+  adb reverse tcp:8090 tcp:8090 > /dev/null
+  sleep 1
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" > /dev/null 2>&1
+  sleep 14
+  adb logcat -d -s NeonSignal:* | tail -n 3 > "$OUT/player-log.txt"
+  pshot player-film
+  record player-controls 40
+  adb shell input keyevent DPAD_UP; sleep 2.2
+  pshot player-controls
+  adb shell input keyevent DPAD_UP; sleep 1.4
+  pshot player-buttons
+  adb shell input keyevent DPAD_RIGHT; sleep 1.2
+  pshot player-button-cc
+  adb shell input keyevent DPAD_CENTER; sleep 2.2
+  pshot player-subtitles
+  adb shell input keyevent BACK; sleep 1.5
+  adb shell input keyevent DPAD_RIGHT; sleep 1
+  adb shell input keyevent DPAD_CENTER; sleep 2.2
+  pshot player-audio
+  adb shell input keyevent BACK; sleep 1.5
+  adb shell input keyevent DPAD_DOWN; sleep 1.2
+  for k in 1 2 3 4; do adb shell input keyevent DPAD_RIGHT; sleep 0.35; done
+  sleep 1.2
+  pshot player-scrub
+  sleep 6
+  pshot player-hidden
+  record_end player-controls
+  adb shell input keyevent BACK; sleep 1.5
+  adb shell input keyevent BACK; sleep 2
+  adb reverse --remove tcp:8090 > /dev/null 2>&1
+  kill "$SRV" 2> /dev/null
+else
+  echo "no test film" > "$OUT/player-log.txt"
+fi
 key HOME; sleep 2
 
 # YouTube: cards in focus, a tab change out of depth, and a video shrinking into the corner

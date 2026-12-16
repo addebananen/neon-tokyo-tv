@@ -103,6 +103,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.IconButton
 import androidx.tv.material3.IconButtonDefaults
@@ -849,7 +850,7 @@ fun BasePlayerScaffold(
         }
 
         AnimatedVisibility(
-            visible = !isTrailer && showControls && !panelOpen && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && !showAudioDelayBar && uiState.errorMessage.isNullOrBlank(),
+            visible = !com.lumera.app.os.NeonOs.active && !isTrailer && showControls && !panelOpen && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && !showAudioDelayBar && uiState.errorMessage.isNullOrBlank(),
             enter = slideInVertically(animationSpec = tween(200)) { -it } + fadeIn(animationSpec = tween(200)),
             exit = slideOutVertically(animationSpec = tween(200)) { -it } + fadeOut(animationSpec = tween(200)),
             modifier = Modifier
@@ -871,6 +872,8 @@ fun BasePlayerScaffold(
         ) {
             PlayerControlsOverlay(
                 accent = accent,
+                title = if (isTrailer) "" else headerInfo.primaryText,
+                subtitle = if (isTrailer) null else headerInfo.secondaryText,
                 thumbnailer = thumbnailer,
                 barSeekPreviewMs = barSeekPreviewMs,
                 showToolsControl = !isTrailer,
@@ -1390,6 +1393,8 @@ private fun SkipIntroButton(
 @Composable
 private fun PlayerControlsOverlay(
     accent: Color,
+    title: String = "",
+    subtitle: String? = null,
     thumbnailer: SeekThumbnailer?,
     barSeekPreviewMs: Long?,
     showToolsControl: Boolean,
@@ -1411,6 +1416,15 @@ private fun PlayerControlsOverlay(
     onShowEpisodesPanel: () -> Unit = {},
     onResetHideTimer: () -> Unit
 ) {
+    if (com.lumera.app.os.NeonOs.active) {
+        OsPlayerControls(
+            accent, title, subtitle, thumbnailer, barSeekPreviewMs, showToolsControl, onShowToolsPanel,
+            currentPositionMs, durationMs, isPlaying, showSourceControl, showAudioControl, showSubtitleControl,
+            playPauseFocusRequester, seekBarFocusRequester, onPlayPause, onSeekBy, onShowSourcesPanel,
+            onShowAudioPanel, onShowSubtitlePanel, showEpisodesControl, onShowEpisodesPanel, onResetHideTimer
+        )
+        return
+    }
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -1551,6 +1565,156 @@ private fun PlayerControlsOverlay(
     }
 }
 
+/**
+ * Neon Tokyo OS: the player's controls as on Apple TV (tvOS 26). The title sits low on the left,
+ * the buttons are drops of glass on the right above one thin line, and under the line the time
+ * played on the left and what is left, with when it ends, on the right. The picture keeps the
+ * screen: only a soft night rises from the bottom.
+ */
+@Composable
+private fun OsPlayerControls(
+    accent: Color,
+    title: String,
+    subtitle: String?,
+    thumbnailer: SeekThumbnailer?,
+    barSeekPreviewMs: Long?,
+    showToolsControl: Boolean,
+    onShowToolsPanel: () -> Unit,
+    currentPositionMs: Long,
+    durationMs: Long,
+    isPlaying: Boolean,
+    showSourceControl: Boolean,
+    showAudioControl: Boolean,
+    showSubtitleControl: Boolean,
+    playPauseFocusRequester: FocusRequester,
+    seekBarFocusRequester: FocusRequester,
+    onPlayPause: () -> Unit,
+    onSeekBy: (Long) -> Unit,
+    onShowSourcesPanel: () -> Unit,
+    onShowAudioPanel: () -> Unit,
+    onShowSubtitlePanel: () -> Unit,
+    showEpisodesControl: Boolean,
+    onShowEpisodesPanel: () -> Unit,
+    onResetHideTimer: () -> Unit
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(300.dp)
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.Transparent,
+                            0.35f to Color.Black.copy(alpha = 0.10f),
+                            0.6f to Color.Black.copy(alpha = 0.30f),
+                            0.82f to Color.Black.copy(alpha = 0.50f),
+                            1.0f to Color.Black.copy(alpha = 0.64f)
+                        )
+                    )
+                )
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .padding(start = 60.dp, end = 60.dp, bottom = 40.dp)
+        ) {
+            Box(Modifier.fillMaxWidth().height(if (barSeekPreviewMs != null) 150.dp else 0.dp)) {
+                if (barSeekPreviewMs != null) {
+                    SeekPreviewBubble(
+                        thumbnailer = thumbnailer,
+                        positionMs = barSeekPreviewMs,
+                        durationMs = durationMs,
+                        accent = accent,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 6.dp)
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Column(Modifier.weight(1f).padding(end = 24.dp)) {
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle.uppercase(),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp),
+                            color = Color.White.copy(alpha = 0.62f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(4.dp))
+                    }
+                    if (title.isNotBlank()) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 28.sp, letterSpacing = 0.sp),
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ControlButton(
+                        icon = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        onClick = onPlayPause,
+                        focusRequester = playPauseFocusRequester,
+                        onFocused = onResetHideTimer,
+                        downFocusRequester = seekBarFocusRequester,
+                        buttonSize = 50.dp,
+                        iconSize = 26.dp,
+                        glass = true
+                    )
+                    if (showSubtitleControl) ControlButton(Icons.Default.ClosedCaption, "Subtitles", onShowSubtitlePanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 50.dp, iconSize = 22.dp, glass = true)
+                    if (showAudioControl) ControlButton(Icons.AutoMirrored.Filled.VolumeUp, "Audio tracks", onShowAudioPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 50.dp, iconSize = 22.dp, glass = true)
+                    if (showEpisodesControl) ControlButton(Icons.Default.VideoLibrary, "Episodes", onShowEpisodesPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 50.dp, iconSize = 22.dp, glass = true)
+                    if (showToolsControl) ControlButton(Icons.Default.Tune, "Picture and sound", onShowToolsPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 50.dp, iconSize = 22.dp, glass = true)
+                    if (showSourceControl) ControlButton(Icons.Default.SwapHoriz, "More sources", onShowSourcesPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 50.dp, iconSize = 22.dp, glass = true)
+                }
+            }
+            Spacer(modifier = Modifier.height(22.dp))
+            FocusableSeekBar(
+                currentPosition = currentPositionMs,
+                duration = durationMs,
+                onSeekBy = onSeekBy,
+                onFocused = onResetHideTimer,
+                focusRequester = seekBarFocusRequester,
+                upFocusRequester = playPauseFocusRequester
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val timeStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium, fontSize = 15.sp)
+                Text(formatTime(currentPositionMs), style = timeStyle, color = Color.White.copy(alpha = 0.82f))
+                Spacer(Modifier.weight(1f))
+                if (durationMs > 0L) {
+                    val remainingMs = (durationMs - currentPositionMs).coerceAtLeast(0L)
+                    val context = LocalContext.current
+                    val minute by androidx.compose.runtime.produceState(System.currentTimeMillis() / 60_000L) {
+                        while (true) {
+                            delay(60_000L - System.currentTimeMillis() % 60_000L + 50L)
+                            value = System.currentTimeMillis() / 60_000L
+                        }
+                    }
+                    val endTime = remember(remainingMs / 60_000, minute) { clockIn(context, remainingMs) }
+                    Text("Ends $endTime", style = timeStyle, color = Color.White.copy(alpha = 0.55f))
+                    Spacer(Modifier.width(16.dp))
+                    Text("\u2212" + formatTime(remainingMs), style = timeStyle, color = Color.White.copy(alpha = 0.82f))
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun ControlButton(
     icon: ImageVector,
@@ -1561,12 +1725,15 @@ private fun ControlButton(
     upFocusRequester: FocusRequester? = null,
     downFocusRequester: FocusRequester? = null,
     buttonSize: Dp = 40.dp,
-    iconSize: Dp = 20.dp
+    iconSize: Dp = 20.dp,
+    glass: Boolean = false
 ) {
     IconButton(
         onClick = onClick,
         modifier = Modifier
             .size(buttonSize)
+            // Neon Tokyo OS: a drop of glass at rest, white in focus (tvOS 26)
+            .then(if (glass) Modifier.border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape) else Modifier)
             .then(
                 if (focusRequester != null) Modifier.focusRequester(focusRequester)
                 else Modifier
@@ -1579,7 +1746,7 @@ private fun ControlButton(
                 if (it.isFocused) onFocused?.invoke()
             },
         colors = IconButtonDefaults.colors(
-            containerColor = Color.Transparent,
+            containerColor = if (glass) Color.White.copy(alpha = 0.14f) else Color.Transparent,
             focusedContainerColor = Color.White,
             contentColor = Color.White,
             focusedContentColor = Color.Black
@@ -1601,7 +1768,8 @@ private fun FocusableSeekBar(
     onSeekBy: (Long) -> Unit,
     onFocused: () -> Unit,
     focusRequester: FocusRequester? = null,
-    downFocusRequester: FocusRequester? = null
+    downFocusRequester: FocusRequester? = null,
+    upFocusRequester: FocusRequester? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -1616,6 +1784,7 @@ private fun FocusableSeekBar(
             )
             .focusProperties {
                 if (downFocusRequester != null) down = downFocusRequester
+                if (upFocusRequester != null) up = upFocusRequester
             }
             .onFocusChanged {
                 if (it.isFocused) onFocused()

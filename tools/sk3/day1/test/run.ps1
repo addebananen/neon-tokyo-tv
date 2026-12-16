@@ -42,7 +42,8 @@ Expect "every partition matched its box checksum" (-not (Select-String -Path (Jo
 $run = Get-ChildItem $neon -Directory -Filter "boxdag-*" | Select-Object -First 1
 Expect "install report, no FAIL" ((Test-Path (Join-Path $run.FullName "install-report.txt")) -and -not (Select-String -Path (Join-Path $run.FullName "install-report.txt") -Pattern "^FAIL" -Quiet))
 Expect "flagship summary" (Test-Path (Join-Path $run.FullName "flaggskepp/summary.txt"))
-$csv = Import-Csv (Join-Path $run.FullName "testfiler/results.csv")
+Expect "flagship verdict in the summary" (Select-String -Path (Join-Path $run.FullName "sammanfattning.txt") -Pattern "PASS, 0 tappade av" -Quiet)
+$csv = @(Import-Csv (Join-Path $run.FullName "testfiler/results.csv"))
 Expect "test file measured and PASS" ($csv.Count -eq 1 -and $csv[0].result -eq "PASS")
 Expect "picture settings read" ((Get-Content (Join-Path $run.FullName "bild.txt")) -match "resolution")
 Expect "summary written" (Test-Path (Join-Path $run.FullName "sammanfattning.txt"))

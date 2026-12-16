@@ -54,5 +54,6 @@ for ($r = 1; $r -le $Rounds; $r++) {
   Write-Host ("Round {0}: {1} frames, {2} dropped, 99th percentile {3} ms" -f $r, $total, $janky, $p99)
 }
 $results | Format-Table | Out-String | Set-Content (Join-Path $out "summary.txt")
+$results | Export-Csv (Join-Path $out "results.csv") -NoTypeInformation
 if (($results | Measure-Object Dropped -Sum).Sum -eq 0) { Write-Host "PASS: everything at once, no dropped frames" -ForegroundColor Green }
 else { Write-Host "Dropped frames found, details in $out" -ForegroundColor Yellow }

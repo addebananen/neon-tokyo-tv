@@ -1036,7 +1036,7 @@ class MainActivity : ComponentActivity() {
                 android.util.Log.i("NeonSignal", "play $url")
                 selectedPlaybackId = ""
                 selectedPlaybackType = "movie"
-                selectedPlaybackTitle = url.substringAfterLast('/')
+                selectedPlaybackTitle = android.net.Uri.decode(url.substringAfterLast('/')).substringBeforeLast('.')
                 selectedTrailerAudioUrl = ""
                 selectedVideoUrl = url
                 activeView = "player"
