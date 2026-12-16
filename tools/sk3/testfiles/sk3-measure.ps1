@@ -12,7 +12,8 @@
   Run (PowerShell):  .\sk3-measure.ps1 -Box 192.168.1.50   [-Only dv81] [-Seconds 20]
 #>
 param([string]$Box = "usb", [string]$Only = "", [int]$Seconds = 20,
-      [string]$Files = "$env:USERPROFILE\NeonTV\testfiles")
+      [string]$Files = (Join-Path $env:USERPROFILE "NeonTV\testfiles"),
+      [string]$Out = (Join-Path $env:USERPROFILE "NeonTV\measure-$(Get-Date -Format yyyyMMdd-HHmm)"))
 $ErrorActionPreference = "Stop"
 $adb = (Get-Command adb -ErrorAction SilentlyContinue).Source
 if (-not $adb) { $adb = (Get-ChildItem "$env:USERPROFILE\platform-tools" -Filter adb.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
@@ -28,11 +29,11 @@ if ((Sh "pm path $pkg") -notmatch "package:") { throw "Neon Tokyo OS is not inst
 # 1. The files, downloaded once from the sk3-testfiles pre-release
 $base = "https://github.com/addebananen/neon-tokyo-tv/releases/download/sk3-testfiles"
 New-Item -ItemType Directory -Force -Path $Files | Out-Null
-$manifestPath = "$Files\manifest.csv"
+$manifestPath = Join-Path $Files "manifest.csv"
 if (-not (Test-Path $manifestPath)) { Invoke-WebRequest "$base/manifest.csv" -OutFile $manifestPath -UseBasicParsing }
 $manifest = Import-Csv $manifestPath
 foreach ($m in $manifest) {
-  $p = "$Files\$($m.file)"
+  $p = Join-Path $Files $m.file
   if (-not (Test-Path $p)) { Write-Host "downloading $($m.file)"; Invoke-WebRequest "$base/$($m.file)" -OutFile $p -UseBasicParsing }
 }
 # Your own files (Atmos, DTS:X, DV profile 5/7) in the same folder play too, with no expectations
@@ -41,7 +42,7 @@ $own = Get-ChildItem $Files -File | Where-Object { $_.Extension -match "mkv|mp4|
 $list = @($manifest) + @($own | ForEach-Object { [pscustomobject]@{ file = $_.Name; video = ""; fps = ""; hdr = ""; audio = ""; passthrough = "" } })
 if ($Only) { $list = $list | Where-Object { $_.file -match $Only } }
 
-$out = "$env:USERPROFILE\NeonTV\measure-$(Get-Date -Format yyyyMMdd-HHmm)"
+$out = $Out
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 # The files are served from the PC: a small web server on localhost, which the box reaches as its own
 # localhost through adb reverse (USB or wireless). Neon streams them like any film.
@@ -125,7 +126,7 @@ foreach ($m in $list) {
   Start-Sleep 4
   $after = Mode
   $log = (& $adb @target logcat -d -s NeonSignal:* NeonMode:* NeonDecoders:* MediaCodecVideoRenderer:* ExoPlayerImplInternal:E 2>&1) -join "`n"
-  Set-Content "$out\$f.log" "$log`n`n== mode while playing`n$(Size $mode) @ $(Hz $mode) Hz`n== HDMI`n$hdmi`n== audio out`n$audioOut`n== mode after`n$(Size $after) @ $(Hz $after) Hz"
+  Set-Content (Join-Path $out "$f.log") "$log`n`n== mode while playing`n$(Size $mode) @ $(Hz $mode) Hz`n== HDMI`n$hdmi`n== audio out`n$audioOut`n== mode after`n$(Size $after) @ $(Hz $after) Hz"
 
   $fmt = ([regex]::Matches($log, "NeonSignal.*format (.*)") | Select-Object -Last 1)
   $end = [regex]::Match($log, "NeonSignal.*end .* dropped=(\d+)")
@@ -154,6 +155,6 @@ foreach ($m in $list) {
 }
 $server.Stop()
 & $adb @target reverse --remove "tcp:$port" | Out-Null
-$rows | Export-Csv "$out\results.csv" -NoTypeInformation -Encoding UTF8
-$rows | Format-Table file, result, tv_hz, decoder, hdr, passthrough, dropped, notes -AutoSize | Out-String -Width 220 | Tee-Object "$out\results.txt"
+$rows | Export-Csv (Join-Path $out "results.csv") -NoTypeInformation -Encoding UTF8
+$rows | Format-Table file, result, tv_hz, decoder, hdr, passthrough, dropped, notes -AutoSize | Out-String -Width 220 | Tee-Object (Join-Path $out "results.txt")
 Write-Host "Saved in $out" -ForegroundColor Cyan

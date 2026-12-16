@@ -9,7 +9,8 @@
   Read-only toward the box's system: it only presses keys and reads counters.
   Run (PowerShell):  .\sk3-flagship.ps1 -Box 192.168.1.50
 #>
-param([string]$Box = "usb", [int]$Rounds = 3, [int]$Seconds = 60)
+param([string]$Box = "usb", [int]$Rounds = 3, [int]$Seconds = 60,
+      [string]$Out = (Join-Path $env:USERPROFILE "NeonTV\flagship-$(Get-Date -Format yyyyMMdd-HHmm)"))
 $ErrorActionPreference = "Stop"
 $adb = (Get-Command adb -ErrorAction SilentlyContinue).Source
 if (-not $adb) { $adb = (Get-ChildItem "$env:USERPROFILE\platform-tools" -Filter adb.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
@@ -21,7 +22,7 @@ function Key([string[]]$k) { foreach ($x in $k) { Sh "input keyevent $x" | Out-N
 
 $pkg = "com.neontokyo.os"
 if ((Sh "pm path $pkg") -notmatch "package:") { throw "Neon Tokyo OS is not installed" }
-$out = "$env:USERPROFILE\NeonTV\flagship-$(Get-Date -Format yyyyMMdd-HHmm)"
+$out = $Out
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 Write-Host "Display: $(Sh 'dumpsys display | grep -m1 mActiveMode')" -ForegroundColor Cyan
 
@@ -45,13 +46,13 @@ for ($r = 1; $r -le $Rounds; $r++) {
     Start-Sleep 2
   }
   $gfx = Sh "dumpsys gfxinfo $pkg"
-  Set-Content "$out\round-$r-gfxinfo.txt" $gfx
+  Set-Content (Join-Path $out "round-$r-gfxinfo.txt") $gfx
   $total = [int]([regex]::Match($gfx, "Total frames rendered: (\d+)").Groups[1].Value)
   $janky = [int]([regex]::Match($gfx, "Janky frames: (\d+)").Groups[1].Value)
   $p99 = [regex]::Match($gfx, "99th percentile: (\d+)ms").Groups[1].Value
   $results += [pscustomobject]@{ Round = $r; Frames = $total; Dropped = $janky; P99ms = $p99 }
   Write-Host ("Round {0}: {1} frames, {2} dropped, 99th percentile {3} ms" -f $r, $total, $janky, $p99)
 }
-$results | Format-Table | Out-String | Set-Content "$out\summary.txt"
+$results | Format-Table | Out-String | Set-Content (Join-Path $out "summary.txt")
 if (($results | Measure-Object Dropped -Sum).Sum -eq 0) { Write-Host "PASS: everything at once, no dropped frames" -ForegroundColor Green }
 else { Write-Host "Dropped frames found, details in $out" -ForegroundColor Yellow }

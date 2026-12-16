@@ -1,0 +1,50 @@
+name: SK3 box-day scripts
+
+# Runs the whole box day (backup, install, flagship test, test files, results zip) against a
+# fake adb: on Linux pwsh, and on Windows PowerShell 5.1 as on Adrian's PC, so the scripts are
+# known to work before the box comes.
+on:
+  push:
+    paths:
+      - "tools/sk3/day1/**"
+      - "tools/sk3/testfiles/sk3-measure.ps1"
+      - ".github/workflows/sk3-scripts.yml"
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Box day against the fake adb (pwsh)
+        shell: pwsh
+        run: |
+          chmod +x tools/sk3/day1/test/adb
+          ./tools/sk3/day1/test/run.ps1
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fake adb.exe (passes its arguments on to the bash fake)
+        shell: powershell
+        run: |
+          Add-Type -OutputType ConsoleApplication -OutputAssembly tools\sk3\day1\test\adb.exe -TypeDefinition @"
+          using System; using System.Diagnostics; using System.Text;
+          public static class FakeAdb {
+            public static int Main(string[] args) {
+              var line = new StringBuilder("\"" + Environment.GetEnvironmentVariable("FAKE_ADB_SH") + "\"");
+              foreach (var a in args) line.Append(" \"" + a.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"");
+              var psi = new ProcessStartInfo(@"C:\Program Files\Git\bin\bash.exe", line.ToString());
+              psi.UseShellExecute = false; psi.RedirectStandardOutput = true;
+              var p = Process.Start(psi);
+              var o = Console.OpenStandardOutput();
+              p.StandardOutput.BaseStream.CopyTo(o);
+              o.Flush(); p.WaitForExit();
+              return p.ExitCode;
+            }
+          }
+          "@
+      - name: Box day against the fake adb (Windows PowerShell 5.1)
+        shell: powershell
+        run: .\tools\sk3\day1\test\run.ps1
