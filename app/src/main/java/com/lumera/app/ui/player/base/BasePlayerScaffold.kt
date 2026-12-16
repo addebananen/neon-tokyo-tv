@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -237,6 +239,12 @@ fun BasePlayerScaffold(
     val containerFocusRequester = remember { FocusRequester() }
     val playPauseFocusRequester = remember { FocusRequester() }
     val seekBarFocusRequester = remember { FocusRequester() }
+    // Neon Tokyo OS: the subtitle and audio buttons get the focus back when their popover closes,
+    // and the subtitle popover's "Style" row opens the full subtitle panel
+    val subtitleButtonFocusRequester = remember { FocusRequester() }
+    val audioButtonFocusRequester = remember { FocusRequester() }
+    var returnFocusTo by remember { mutableStateOf<FocusRequester?>(null) }
+    var subtitleStyleOpen by remember { mutableStateOf(false) }
     val nextEpisodeFocusRequester = remember { FocusRequester() }
     val skipIntroFocusRequester = remember { FocusRequester() }
     val playNextFocusRequester = remember { FocusRequester() }
@@ -458,6 +466,8 @@ fun BasePlayerScaffold(
         )
     }
     val panelOpen = activePanel != PlayerPanel.NONE
+    val osPopover = com.lumera.app.os.NeonOs.active && !subtitleStyleOpen &&
+        (activePanel == PlayerPanel.AUDIO || activePanel == PlayerPanel.SUBTITLES)
     fun displayPositionMs(): Long = pendingPreviewSeekPosition ?: liveUiState.value.positionMs
     val isPlaybackIntended = uiState.playWhenReady
     val showLoadingOverlay = uiState.errorMessage.isNullOrBlank() &&
@@ -506,6 +516,7 @@ fun BasePlayerScaffold(
     fun closePanel() {
         markInteraction()
         activePanel = PlayerPanel.NONE
+        subtitleStyleOpen = false
         if (showControls) {
             scheduleHideControls()
         }
@@ -641,7 +652,11 @@ fun BasePlayerScaffold(
 
         if (showControls && !panelOpen) {
             delay(250)
-            runCatching { playPauseFocusRequester.requestFocus() }
+            // Neon Tokyo OS: on the line, as tvOS (OK plays and pauses, Left/Right scrub), or back
+            // on the button whose popover just closed
+            val target = returnFocusTo ?: if (com.lumera.app.os.NeonOs.active) seekBarFocusRequester else playPauseFocusRequester
+            returnFocusTo = null
+            runCatching { target.requestFocus() }
         } else if (!showControls && !panelOpen) {
             runCatching { containerFocusRequester.requestFocus() }
         }
@@ -866,7 +881,7 @@ fun BasePlayerScaffold(
         }
 
         AnimatedVisibility(
-            visible = showControls && !panelOpen && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && !showAudioDelayBar && uiState.errorMessage.isNullOrBlank(),
+            visible = showControls && (!panelOpen || osPopover) && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && !showAudioDelayBar && uiState.errorMessage.isNullOrBlank(),
             enter = slideInVertically(animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f)) { it / 2 } + fadeIn(animationSpec = tween(180)),
             exit = slideOutVertically(animationSpec = tween(200)) { it / 2 } + fadeOut(animationSpec = tween(160))
         ) {
@@ -914,17 +929,21 @@ fun BasePlayerScaffold(
                 },
                 onShowAudioPanel = {
                     markInteraction()
+                    if (com.lumera.app.os.NeonOs.active) returnFocusTo = audioButtonFocusRequester
                     activePanel = PlayerPanel.AUDIO
                     showControls = true
                     showSeekOverlay = false
                 },
                 onShowSubtitlePanel = {
                     markInteraction()
+                    if (com.lumera.app.os.NeonOs.active) returnFocusTo = subtitleButtonFocusRequester
                     activePanel = PlayerPanel.SUBTITLES
                     showControls = true
                     showSeekOverlay = false
                 },
                 showEpisodesControl = episodes.isNotEmpty() && onEpisodeSelected != null,
+                subtitleButtonFocusRequester = subtitleButtonFocusRequester,
+                audioButtonFocusRequester = audioButtonFocusRequester,
                 onShowEpisodesPanel = {
                     markInteraction()
                     activePanel = PlayerPanel.EPISODES
@@ -1016,8 +1035,27 @@ fun BasePlayerScaffold(
             }
         }
 
+        // Neon Tokyo OS: subtitles and audio in a small glass popover over their buttons (tvOS 26)
+        OsTrackPopover(
+            visible = osPopover,
+            audio = activePanel == PlayerPanel.AUDIO,
+            tracks = if (activePanel == PlayerPanel.AUDIO) audioTracks else subtitleTracks,
+            selectedId = if (activePanel == PlayerPanel.AUDIO) uiState.selectedAudioTrackId else uiState.selectedSubtitleTrackId,
+            onSelect = { id ->
+                markInteraction()
+                if (activePanel == PlayerPanel.AUDIO) playbackController.selectAudioTrack(id)
+                else playbackController.selectSubtitleTrack(id)
+                closePanel()
+            },
+            onStyle = {
+                markInteraction()
+                subtitleStyleOpen = true
+            },
+            onKey = { markInteraction(); scheduleHideControls() }
+        )
+
         AudioSelectionSidePanel(
-            visible = activePanel == PlayerPanel.AUDIO,
+            visible = activePanel == PlayerPanel.AUDIO && !osPopover,
             title = "Audio",
             audioTracks = audioTracks,
             selectedAudioId = uiState.selectedAudioTrackId,
@@ -1029,7 +1067,7 @@ fun BasePlayerScaffold(
         )
 
         SubtitleSelectionSidePanel(
-            visible = activePanel == PlayerPanel.SUBTITLES,
+            visible = activePanel == PlayerPanel.SUBTITLES && !osPopover,
             title = "Subtitles",
             subtitleTracks = subtitleTracks,
             selectedSubtitleId = uiState.selectedSubtitleTrackId,
@@ -1412,16 +1450,19 @@ private fun PlayerControlsOverlay(
     onShowSourcesPanel: () -> Unit,
     onShowAudioPanel: () -> Unit,
     onShowSubtitlePanel: () -> Unit,
-    showEpisodesControl: Boolean = false,
-    onShowEpisodesPanel: () -> Unit = {},
-    onResetHideTimer: () -> Unit
+    showEpisodesControl: Boolean,
+    onShowEpisodesPanel: () -> Unit,
+    onResetHideTimer: () -> Unit,
+    subtitleButtonFocusRequester: FocusRequester? = null,
+    audioButtonFocusRequester: FocusRequester? = null
 ) {
     if (com.lumera.app.os.NeonOs.active) {
         OsPlayerControls(
             accent, title, subtitle, thumbnailer, barSeekPreviewMs, showToolsControl, onShowToolsPanel,
             currentPositionMs, durationMs, isPlaying, showSourceControl, showAudioControl, showSubtitleControl,
             playPauseFocusRequester, seekBarFocusRequester, onPlayPause, onSeekBy, onShowSourcesPanel,
-            onShowAudioPanel, onShowSubtitlePanel, showEpisodesControl, onShowEpisodesPanel, onResetHideTimer
+            onShowAudioPanel, onShowSubtitlePanel, showEpisodesControl, onShowEpisodesPanel, onResetHideTimer,
+            subtitleButtonFocusRequester, audioButtonFocusRequester
         )
         return
     }
@@ -1595,22 +1636,24 @@ private fun OsPlayerControls(
     onShowSubtitlePanel: () -> Unit,
     showEpisodesControl: Boolean,
     onShowEpisodesPanel: () -> Unit,
-    onResetHideTimer: () -> Unit
+    onResetHideTimer: () -> Unit,
+    subtitleButtonFocusRequester: FocusRequester?,
+    audioButtonFocusRequester: FocusRequester?
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(300.dp)
+                .height(260.dp)
                 .align(Alignment.BottomCenter)
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
                             0.0f to Color.Transparent,
-                            0.35f to Color.Black.copy(alpha = 0.10f),
-                            0.6f to Color.Black.copy(alpha = 0.30f),
-                            0.82f to Color.Black.copy(alpha = 0.50f),
-                            1.0f to Color.Black.copy(alpha = 0.64f)
+                            0.35f to OsNight.copy(alpha = 0.14f),
+                            0.6f to OsNight.copy(alpha = 0.38f),
+                            0.82f to OsNight.copy(alpha = 0.58f),
+                            1.0f to OsNight.copy(alpha = 0.72f)
                         )
                     )
                 )
@@ -1634,7 +1677,7 @@ private fun OsPlayerControls(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f).padding(end = 24.dp)) {
                     if (!subtitle.isNullOrBlank()) {
@@ -1658,7 +1701,7 @@ private fun OsPlayerControls(
                     }
                 }
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ControlButton(
@@ -1668,15 +1711,15 @@ private fun OsPlayerControls(
                         focusRequester = playPauseFocusRequester,
                         onFocused = onResetHideTimer,
                         downFocusRequester = seekBarFocusRequester,
-                        buttonSize = 50.dp,
-                        iconSize = 26.dp,
+                        buttonSize = 44.dp,
+                        iconSize = 24.dp,
                         glass = true
                     )
-                    if (showSubtitleControl) ControlButton(Icons.Default.ClosedCaption, "Subtitles", onShowSubtitlePanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 50.dp, iconSize = 22.dp, glass = true)
-                    if (showAudioControl) ControlButton(Icons.AutoMirrored.Filled.VolumeUp, "Audio tracks", onShowAudioPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 50.dp, iconSize = 22.dp, glass = true)
-                    if (showEpisodesControl) ControlButton(Icons.Default.VideoLibrary, "Episodes", onShowEpisodesPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 50.dp, iconSize = 22.dp, glass = true)
-                    if (showToolsControl) ControlButton(Icons.Default.Tune, "Picture and sound", onShowToolsPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 50.dp, iconSize = 22.dp, glass = true)
-                    if (showSourceControl) ControlButton(Icons.Default.SwapHoriz, "More sources", onShowSourcesPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 50.dp, iconSize = 22.dp, glass = true)
+                    if (showSubtitleControl) ControlButton(Icons.Default.ClosedCaption, "Subtitles", onShowSubtitlePanel, focusRequester = subtitleButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true)
+                    if (showAudioControl) ControlButton(Icons.AutoMirrored.Filled.VolumeUp, "Audio tracks", onShowAudioPanel, focusRequester = audioButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true)
+                    if (showEpisodesControl) ControlButton(Icons.Default.VideoLibrary, "Episodes", onShowEpisodesPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true)
+                    if (showToolsControl) ControlButton(Icons.Default.Tune, "Picture and sound", onShowToolsPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true)
+                    if (showSourceControl) ControlButton(Icons.Default.SwapHoriz, "More sources", onShowSourcesPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true)
                 }
             }
             Spacer(modifier = Modifier.height(22.dp))
@@ -1686,7 +1729,8 @@ private fun OsPlayerControls(
                 onSeekBy = onSeekBy,
                 onFocused = onResetHideTimer,
                 focusRequester = seekBarFocusRequester,
-                upFocusRequester = playPauseFocusRequester
+                upFocusRequester = playPauseFocusRequester,
+                onCenter = onPlayPause
             )
             Spacer(modifier = Modifier.height(6.dp))
             OsTimeRow(currentPositionMs, durationMs)
@@ -1701,8 +1745,8 @@ private fun OsTimeRow(currentPositionMs: Long, durationMs: Long) {
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val timeStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium, fontSize = 15.sp)
-        Text(formatTime(currentPositionMs), style = timeStyle, color = Color.White.copy(alpha = 0.82f))
+        val timeStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium, fontSize = 14.sp)
+        Text(formatTime(currentPositionMs), style = timeStyle, color = Color.White.copy(alpha = 0.86f))
         Spacer(Modifier.weight(1f))
         if (durationMs > 0L) {
             val remainingMs = (durationMs - currentPositionMs).coerceAtLeast(0L)
@@ -1714,10 +1758,121 @@ private fun OsTimeRow(currentPositionMs: Long, durationMs: Long) {
                 }
             }
             val endTime = remember(remainingMs / 60_000, minute) { clockIn(context, remainingMs) }
-            Text("Ends $endTime", style = timeStyle, color = Color.White.copy(alpha = 0.55f))
+            Text("Ends at $endTime", style = timeStyle, color = Color.White.copy(alpha = 0.72f))
             Spacer(Modifier.width(16.dp))
-            Text("\u2212" + formatTime(remainingMs), style = timeStyle, color = Color.White.copy(alpha = 0.82f))
+            Text("\u2212" + formatTime(remainingMs), style = timeStyle, color = Color.White.copy(alpha = 0.86f))
         }
+    }
+}
+
+/** Neon Tokyo OS: the deep blue of the night sea, under the player's glass. */
+private val OsNight = Color(0xFF0B1630)
+
+/**
+ * Neon Tokyo OS: subtitles or audio as tvOS 26 shows them, a small popover of glass just above
+ * the player's buttons (the film plays on, undimmed, the controls stay), one row per choice with
+ * a tick on the one in use. Subtitles end in a "Style" row that opens the full subtitle panel.
+ */
+private data class OsChoice(val id: String?, val name: String, val detail: String?)
+
+@Composable
+private fun BoxScope.OsTrackPopover(
+    visible: Boolean,
+    audio: Boolean,
+    tracks: List<PlayerTrackOption>,
+    selectedId: String?,
+    onSelect: (String?) -> Unit,
+    onStyle: () -> Unit,
+    onKey: () -> Unit
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(220)) + androidx.compose.animation.scaleIn(
+            tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            initialScale = 0.92f,
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.85f, 1f)
+        ),
+        exit = fadeOut(tween(180)),
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 60.dp, bottom = 146.dp)
+    ) {
+        val rows = remember(tracks, audio) {
+            if (audio) tracks.map { OsChoice(it.id, it.label.ifBlank { it.language ?: "Track" }, it.audioFormat) }
+            else listOf(OsChoice(null, "Off", null)) + tracks.filterNot { isSubtitleOffTrack(it) }.map {
+                OsChoice(it.id, it.label.ifBlank { it.language ?: "Subtitles" }, if (it.isExternal) "Added" else null)
+            }
+        }
+        val current = remember(rows, selectedId, tracks) {
+            val id = selectedId ?: tracks.firstOrNull { it.selected && !isSubtitleOffTrack(it) }?.id
+            rows.indexOfFirst { it.id != null && it.id == id }.takeIf { it >= 0 } ?: 0
+        }
+        val requesters = remember(rows.size) { List(rows.size + 1) { FocusRequester() } }
+        LaunchedEffect(Unit) {
+            delay(60)
+            runCatching { requesters[current].requestFocus() }
+        }
+        Column(
+            modifier = Modifier
+                .width(280.dp)
+                .heightIn(max = 340.dp)
+                .background(OsNight.copy(alpha = 0.84f), RoundedCornerShape(24.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(24.dp))
+                .onPreviewKeyEvent { onKey(); false }
+                .padding(8.dp)
+                .verticalScroll(androidx.compose.foundation.rememberScrollState())
+        ) {
+            Text(
+                text = if (audio) "AUDIO" else "SUBTITLES",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, fontSize = 12.sp),
+                color = Color.White.copy(alpha = 0.6f),
+                modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 6.dp)
+            )
+            rows.forEachIndexed { i, row ->
+                OsPopoverRow(row.name, row.detail, checked = i == current, requester = requesters[i]) { onSelect(row.id) }
+            }
+            if (!audio) {
+                OsPopoverRow("Style", null, checked = false, requester = requesters[rows.size], chevron = true, onClick = onStyle)
+            }
+        }
+    }
+}
+
+@Composable
+private fun OsPopoverRow(
+    name: String,
+    detail: String?,
+    checked: Boolean,
+    requester: FocusRequester,
+    chevron: Boolean = false,
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val plate by animateFloatAsState(if (focused) 1f else 0f, tween(150), label = "PopoverRow")
+    val ink = androidx.compose.ui.graphics.lerp(Color.White, Color(0xFF101217), plate)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .focusRequester(requester)
+            .onFocusChanged { focused = it.isFocused }
+            .graphicsLayer { val s = 1f + 0.02f * plate; scaleX = s; scaleY = s }
+            .background(Color.White.copy(alpha = 0.96f * plate), RoundedCornerShape(22.dp))
+            .onKeyEvent { e ->
+                if (e.nativeKeyEvent.action == KeyEvent.ACTION_UP &&
+                    (e.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || e.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_ENTER)
+                ) { onClick(); true } else false
+            }
+            .focusable()
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!detail.isNullOrBlank()) {
+                Text(detail, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = ink.copy(alpha = 0.6f), maxLines = 1)
+            }
+        }
+        if (checked) Icon(Icons.Default.Check, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+        if (chevron) Text("›", style = MaterialTheme.typography.bodyLarge.copy(fontSize = 20.sp), color = ink.copy(alpha = 0.7f))
     }
 }
 
@@ -1752,7 +1907,7 @@ private fun ControlButton(
                 if (it.isFocused) onFocused?.invoke()
             },
         colors = IconButtonDefaults.colors(
-            containerColor = if (glass) Color.White.copy(alpha = 0.14f) else Color.Transparent,
+            containerColor = if (glass) OsNight.copy(alpha = 0.38f) else Color.Transparent,
             focusedContainerColor = Color.White,
             contentColor = Color.White,
             focusedContentColor = Color.Black
@@ -1775,7 +1930,8 @@ private fun FocusableSeekBar(
     onFocused: () -> Unit,
     focusRequester: FocusRequester? = null,
     downFocusRequester: FocusRequester? = null,
-    upFocusRequester: FocusRequester? = null
+    upFocusRequester: FocusRequester? = null,
+    onCenter: (() -> Unit)? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -1809,6 +1965,13 @@ private fun FocusableSeekBar(
                         onFocused()
                         onSeekBy(-adaptiveSeekDeltaMs(keyEvent.nativeKeyEvent.repeatCount))
                         true
+                    }
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                        if (onCenter == null) false else {
+                            onFocused()
+                            if (keyEvent.nativeKeyEvent.repeatCount == 0) onCenter()
+                            true
+                        }
                     }
                     else -> false
                 }

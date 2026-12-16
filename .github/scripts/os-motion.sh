@@ -169,20 +169,56 @@ adb exec-out screencap -p > "$OUT/film-tilt.png"
 # Plain screencaps: a uiautomator dump waits for an idle screen that a playing film never gives
 pshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
 if [ -f "film/Tokyo Nights.mp4" ]; then
-  (cd film && exec python3 -m http.server 8090 > /dev/null 2>&1) & SRV=$!
+  # A file server that answers byte ranges, so the player can seek in the film as from any server
+  cat > /tmp/rangeserve.py <<'PY'
+import http.server, os, re, sys
+class H(http.server.SimpleHTTPRequestHandler):
+    def send_head(self):
+        path = self.translate_path(self.path)
+        rng = self.headers.get("Range")
+        if not rng or not os.path.isfile(path):
+            return super().send_head()
+        size = os.path.getsize(path)
+        m = re.match(r"bytes=(\d*)-(\d*)", rng)
+        start = int(m.group(1) or 0); end = int(m.group(2)) if m.group(2) else size - 1
+        end = min(end, size - 1)
+        f = open(path, "rb"); f.seek(start)
+        self.send_response(206)
+        self.send_header("Content-Type", self.guess_type(path))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+        self.send_header("Content-Length", str(end - start + 1))
+        self.end_headers()
+        self.left = end - start + 1
+        return f
+    def copyfile(self, src, dst):
+        left = getattr(self, "left", None)
+        if left is None: return super().copyfile(src, dst)
+        while left > 0:
+            b = src.read(min(65536, left))
+            if not b: break
+            try: dst.write(b)
+            except (BrokenPipeError, ConnectionResetError): break
+            left -= len(b)
+os.chdir(sys.argv[1])
+http.server.ThreadingHTTPServer(("127.0.0.1", 8090), H).serve_forever()
+PY
+  python3 /tmp/rangeserve.py film > /dev/null 2>&1 & SRV=$!
   adb reverse tcp:8090 tcp:8090 > /dev/null
   sleep 1
   adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" > /dev/null 2>&1
   sleep 14
   adb logcat -d -s NeonSignal:* | tail -n 3 > "$OUT/player-log.txt"
   pshot player-film
-  record player-controls 50
+  record player-controls 60
   # The emulator takes a second or two per key, longer than the controls wait while the film
-  # plays: the walk through the buttons runs paused (paused, the controls stay)
+  # plays: the walk through the buttons runs paused (paused, the controls stay). Controls open
+  # with the focus on the line (OK plays and pauses there, as on Apple TV)
   adb shell input keyevent DPAD_UP; sleep 2.5
   pshot player-controls
   adb shell input keyevent DPAD_CENTER; sleep 2
   pshot player-paused
+  adb shell input keyevent DPAD_UP; sleep 1.2
   adb shell input keyevent DPAD_RIGHT; sleep 1.5
   pshot player-button-cc
   adb shell input keyevent DPAD_CENTER; sleep 2.5
@@ -196,8 +232,8 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   for k in 1 2 3 4; do adb shell input keyevent DPAD_RIGHT; sleep 0.3; done
   sleep 2
   pshot player-scrub
-  # Playing again, then left alone: the controls go, and Right alone brings only the bar
-  adb shell input keyevent DPAD_UP; sleep 1.5
+  # Playing again (OK on the line), then left alone: the controls go, and Right alone brings
+  # only the bar
   adb shell input keyevent DPAD_CENTER; sleep 8
   pshot player-hidden
   adb shell input keyevent DPAD_RIGHT; sleep 0.8
