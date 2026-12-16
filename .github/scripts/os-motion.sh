@@ -206,12 +206,17 @@ PY
   python3 /tmp/rangeserve.py film > /dev/null 2>&1 & SRV=$!
   adb reverse tcp:8090 tcp:8090 > /dev/null
   sleep 1
-  # One clip from the opening (the OS curtain opens like a lens on the first frame) through the
+  # One clip from the opening (the neon film start tears open on the first frame) through the
   # walk: ending a screenrecord on the emulator takes its media.codec down, and with it the
   # film's decoder, so it is only stopped once the film is done with
-  record player-controls 110
+  record player-controls 150
+  adb logcat -c
   adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" > /dev/null 2>&1
-  sleep 14
+  # the neon start plays in slow motion on the software GPU (scene time steps at most a 30 fps
+  # frame per drawn frame) and keys during it tear it open early: wait until it says it is done
+  for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
+  adb logcat -d -s NeonStart:* | tail -n 2 > "$OUT/neon-start-log.txt"
+  sleep 2
   adb logcat -d -s NeonSignal:* | tail -n 3 > "$OUT/player-log.txt"
   pshot player-film
   # The emulator takes a second or two per key, longer than the controls wait while the film

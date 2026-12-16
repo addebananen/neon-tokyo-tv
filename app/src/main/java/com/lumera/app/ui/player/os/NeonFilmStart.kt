@@ -2,6 +2,12 @@ package com.lumera.app.ui.player.os
 
 import android.content.Context
 import android.graphics.BlendMode
+import android.view.View
+import android.view.PixelCopy
+import android.graphics.RectF
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.ColorMatrix
+import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -12,9 +18,13 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -27,6 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.res.ResourcesCompat
 import com.lumera.app.R
 import kotlin.math.PI
@@ -56,26 +68,47 @@ fun NeonFilmStart(
     title: String,
     lifted: Boolean,
     onDone: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    skip: Boolean = false,
+    mood: String? = null
 ) {
     val context = LocalContext.current
-    val scene = remember(title) { NeonStartScene(context, title.ifBlank { " " }) }
+    val root = LocalView.current
+    val scene = remember(title, mood) { NeonStartScene(context, title.ifBlank { " " }, mood) }
+    val sound = remember { NeonStartSound(context.applicationContext) }
+    DisposableEffect(sound) {
+        // the tear's tail rings on after the start has gone, so the pool goes a little later
+        onDispose { Handler(Looper.getMainLooper()).postDelayed({ sound.release() }, 2_600L) }
+    }
     var t by remember { mutableFloatStateOf(0f) }
     var liftedAt by remember { mutableStateOf(Float.POSITIVE_INFINITY) }
     var done by remember { mutableStateOf(false) }
     val doneNow by rememberUpdatedState(onDone)
     LaunchedEffect(lifted) { if (lifted && liftedAt == Float.POSITIVE_INFINITY) liftedAt = t }
+    // a key once the film is ready: tear now, the title has had its moment (never before it is lit)
+    LaunchedEffect(skip) { if (skip) scene.skipAt(t) }
     LaunchedEffect(Unit) {
         // scene time moves at most a 30 fps frame per drawn frame: a GPU too slow for the effects plays
         // the tear in slow motion instead of skipping it (the CI emulator drew ~4 fps and jumped straight to the film)
         var last = withFrameNanos { it }
+        val first = last
+        var frames = 0
+        var askedTint = false
+        var askedFrame = false
         while (!done) {
             withFrameNanos { now ->
                 t += min((now - last) / 1e9f, 1f / 30f)
                 last = now
+                frames++
+                // the film's own colour for the overcharging tube, and its picture for the overexposed tear
+                val rv = scene.revealAt(liftedAt)
+                if (!askedTint && t >= rv - .05f) { askedTint = true; grabFilm(root, scene, frame = false) }
+                if (!askedFrame && t >= rv + scene.pre - 2f / 30f) { askedFrame = true; grabFilm(root, scene, frame = true) }
+                sound.tick(t, scene.revealAt(liftedAt), scene.pre)
                 if (scene.finished(t, liftedAt)) done = true
             }
         }
+        Log.i("NeonStart", "done scene %.2f s in %.2f s real, %d frames".format(t, (last - first) / 1e9f, frames))
         doneNow()
     }
     if (done) return
@@ -86,7 +119,64 @@ fun NeonFilmStart(
     }
 }
 
-internal class NeonStartScene(context: Context, private val title: String) {
+/**
+ * A copy of the film as it plays under the start: 32x18 for its colour, or 480x270 for the tear's
+ * overexposed picture, placed where the film's surface sits. A protected picture can't be copied:
+ * then the tube stays in the genre's colour and the tear lights the gap without the picture.
+ */
+private fun grabFilm(root: View, scene: NeonStartScene, frame: Boolean) {
+    val sv = findSurface(root.rootView) ?: return
+    val bmp = Bitmap.createBitmap(if (frame) 480 else 32, if (frame) 270 else 18, Bitmap.Config.ARGB_8888)
+    val loc = IntArray(2)
+    sv.getLocationInWindow(loc)
+    val rw = root.rootView.width.toFloat().coerceAtLeast(1f)
+    val rh = root.rootView.height.toFloat().coerceAtLeast(1f)
+    runCatching {
+        PixelCopy.request(sv, bmp, { result ->
+            if (result != PixelCopy.SUCCESS) return@request
+            if (frame) scene.setFilm(bmp, loc[0] / rw, loc[1] / rh, sv.width / rw, sv.height / rh)
+            else scene.filmTint = strongest(bmp)?.toArgb()?.and(0xFFFFFF)
+        }, Handler(Looper.getMainLooper()))
+    }
+}
+
+internal class NeonStartScene(context: Context, private val title: String, mood: String? = null) {
+    // ---------- the genre's look: horror burns red and flickers, anime goes pink with a gold tag ----------
+    private class Look(
+        val key: String, val halo: Int, val thin: Int, val glow: Int, val deep: Int, val oc: Int, val core: Int,
+        val tagGlow: Int, val tag: Int, val ambient: Float, val signs: Map<Int, Int>
+    )
+    private val look: Look = run {
+        val m = mood.orEmpty().lowercase()
+        when {
+            "horror" in m || "skräck" in m -> Look("horror", 0xFF2A3A, 0xFF96A0, 0xFF2A3A, 0x96102A, 0xFF7882, 0xFF3C46,
+                0xFF2A3A, 0xFFBEBE, .7f, mapOf(0x3FE0FF to 0x8FA8FF, 0xFF3FA4 to 0xFF2D3A, 0xFFB347 to 0xFF5A2D))
+            "anime" in m || "animation" in m -> Look("anime", 0xFF5FC8, 0xFFAAE6, 0xFF5FC8, 0x783CFF, 0xFFAAE6, 0xFF96DC,
+                0xFFC94A, 0xFFE8AA, 1f, mapOf(0xFF3FA4 to 0xFF5FC8, 0xFFB347 to 0xFFD24A))
+            "sci-fi" in m || "science fiction" in m -> Look("scifi", 0x39C6FF, 0x5FF4FF, 0x39C6FF, 0x2A6BFF, 0x7FD4FF, 0x7FD4FF,
+                0xFF3FA4, 0xFFBEE1, 1f, mapOf(0xFF3FA4 to 0x9F7BFF, 0xFFB347 to 0xCFF6FF))
+            "romance" in m -> Look("romance", 0x39C6FF, 0x5FF4FF, 0x39C6FF, 0x2A6BFF, 0x7FD4FF, 0x7FD4FF,
+                0xFF3FA4, 0xFFBEE1, 1f, mapOf(0x3FE0FF to 0xFF9FD0))
+            else -> Look("", 0x39C6FF, 0x5FF4FF, 0x39C6FF, 0x2A6BFF, 0x7FD4FF, 0x7FD4FF, 0xFF3FA4, 0xFFBEE1, 1f, emptyMap())
+        }
+    }
+    private fun pal(c: Int) = look.signs[c] ?: c
+
+    // the film under us, once copied (main thread only, like draw)
+    var filmTint: Int? = null
+    private var filmFrame: Bitmap? = null
+    private val filmRect = RectF(0f, 0f, 1920f, 1080f)
+    private val overexpose = ColorMatrixColorFilter(ColorMatrix(floatArrayOf(
+        1.6f, 0f, 0f, 0f, 46f,
+        0f, 1.6f, 0f, 0f, 58f,
+        0f, 0f, 1.6f, 0f, 71f,
+        0f, 0f, 0f, 1f, 0f
+    )))
+    fun setFilm(b: Bitmap, x: Float, y: Float, w: Float, h: Float) {
+        filmFrame = b
+        filmRect.set(x * 1920f, y * 1080f, (x + w) * 1920f, (y + h) * 1080f)
+    }
+
     // ---------- timing (seconds) and layout (scene units) ----------
     private val W = 1920f
     private val H = 1080f
@@ -99,6 +189,7 @@ internal class NeonStartScene(context: Context, private val title: String) {
     private val IGN = 0.25f
     private val DRAW = 0.30f
     private val TUBE_HALF = 720f
+    private val HORROR_DROPS = listOf(1.22f to .07f, 1.58f to .1f, 1.94f to .07f, 2.38f to .1f)
 
     private val tilt: Typeface = runCatching { Typeface.createFromAsset(context.assets, "fonts/tiltneon.ttf") }.getOrNull()
         ?: runCatching { ResourcesCompat.getFont(context, R.font.outfit_semibold) }.getOrNull() ?: Typeface.DEFAULT
@@ -107,8 +198,14 @@ internal class NeonStartScene(context: Context, private val title: String) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val blurs = HashMap<Int, BlurMaskFilter>()
 
+    val pre get() = PRE
+    private var hold = MIN_HOLD
+    /** A key during the hold brings the tear forward, but never before the title has lit (0.9 s). */
+    fun skipAt(t: Float) { hold = min(hold, max(.9f, t)) }
+    fun revealAt(ready: Float) = max(ready, hold)
+
     fun finished(t: Float, ready: Float): Boolean {
-        val reveal = max(ready, MIN_HOLD)
+        val reveal = revealAt(ready)
         return t > reveal + PRE + 2f / 30f + MOVE / 1.1f + 0.1f
     }
 
@@ -119,6 +216,13 @@ internal class NeonStartScene(context: Context, private val title: String) {
     private fun rnd(i: Double): Float { val x = sin(i * 127.1 + 311.7) * 43758.5453; return (x - floor(x)).toFloat() }
     private fun rnd(i: Int) = rnd(i.toDouble())
     private fun rnd(i: Float) = rnd(i.toDouble())
+    /** rgb a..b by f; a null b leaves a. */
+    private fun mix(a: Int, b: Int?, f: Float): Int {
+        if (b == null || f <= 0f) return a
+        val k = clamp(f)
+        fun ch(sh: Int) = (((a shr sh) and 255) + (((b shr sh) and 255) - ((a shr sh) and 255)) * k).toInt().coerceIn(0, 255) shl sh
+        return ch(16) or ch(8) or ch(0)
+    }
     private fun argb(rgb: Int, a: Float): Int = (clamp(a) * 255f + 0.5f).toInt().shl(24) or (rgb and 0xFFFFFF)
 
     private fun reset(add: Boolean = false) {
@@ -178,7 +282,11 @@ internal class NeonStartScene(context: Context, private val title: String) {
     private fun tubeBright(t: Float): Float {
         if (t < IGN) return 0f
         val p0 = (t - IGN) / DRAW
-        return if (p0 > .30f && p0 < .38f) .35f else if (p0 > .62f && p0 < .68f) .5f else 1f
+        if (p0 > .30f && p0 < .38f) return .35f
+        if (p0 > .62f && p0 < .68f) return .5f
+        // horror: the tube drops out now and then, two or three frames at a time
+        if (look.key == "horror") for ((a, d) in HORROR_DROPS) if (t > a && t < a + d) return .2f
+        return 1f
     }
 
     // ---------- the city ----------
@@ -224,7 +332,12 @@ internal class NeonStartScene(context: Context, private val title: String) {
     private val winNear = cells(near, .012f, 37)
 
     // ---------- the title, laid out once ----------
-    private class Glyph(val ch: String, val x: Float, val y: Float) { var k = 0 }
+    // Monoton (80s multi-tube capitals, +0.04 em, wider word spaces) while its letters stay at least
+    // 125 units tall and the title is Latin; otherwise Tilt Neon (+0.06 em), tinted, on up to two lines
+    private class Glyph(val ch: String, val x: Float, val y: Float, val ring: Boolean = false) { var k = 0 }
+    private val mono: Typeface? = runCatching { Typeface.createFromAsset(context.assets, "fonts/monoton.ttf") }.getOrNull()
+    private val face: Typeface
+    private val monoTitle: Boolean
     private val titleSize: Float
     private val glyphs = ArrayList<Glyph>()
     private val lines = ArrayList<Triple<String, Float, Float>>()   // text, x, y
@@ -234,49 +347,70 @@ internal class NeonStartScene(context: Context, private val title: String) {
     private val titleBottom: Float
     private val stutter: IntArray
 
+    private class Fit(val size: Float, val lines: List<String>)
+
     init {
-        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = tilt }
-        fun meas(s: String, sz: Float): Float {
+        val tp = Paint(Paint.ANTI_ALIAS_FLAG)
+        fun cps(s: String) = s.codePoints().toArray().map { String(Character.toChars(it)) }
+        // the advance of one letter in the face being fitted, with the Monoton extras (word space, colon rings)
+        fun adv(ch: String, sz: Float, isMono: Boolean): Float {
             tp.textSize = sz
-            val cps = s.codePoints().toArray()
-            var w = 0f
-            for (cp in cps) w += tp.measureText(String(Character.toChars(cp)))
-            return w + sz * .06f * (cps.size - 1)
-        }
-        var size = 170f
-        var ls = listOf(title)
-        val w0 = meas(title, size)
-        if (w0 > 1500f) {
-            val fit = size * 1500f / w0
-            if (fit >= 124f) size = fit
-            else {
-                val spaces = title.indices.filter { it > 0 && title[it] == ' ' }
-                val midI = title.length / 2f
-                val at = spaces.minByOrNull { abs(it - midI) } ?: (title.length / 2)
-                ls = listOf(title.substring(0, at).trim(), title.substring(at).trim())
-                size = min(140f, ls.minOf { 140f * 1500f / max(1f, meas(it, 140f)) })
+            return when {
+                isMono && ch == " " -> tp.measureText(ch) + .25f * sz
+                isMono && (ch == ":" || ch == ";") -> .12f * sz + .26f * sz + .30f * sz
+                else -> tp.measureText(ch)
             }
         }
+        fun meas(s: String, sz: Float, isMono: Boolean, tr: Float): Float {
+            val l = cps(s)
+            return l.sumOf { adv(it, sz, isMono).toDouble() }.toFloat() + sz * tr * (l.size - 1)
+        }
+        fun fit(text: String, isMono: Boolean, tr: Float): Fit {
+            var size = 170f
+            var ls = listOf(text)
+            val w0 = meas(text, size, isMono, tr)
+            if (w0 > 1500f) {
+                val f = size * 1500f / w0
+                if (f >= 124f) size = f
+                else {
+                    val spaces = text.indices.filter { it > 0 && text[it] == ' ' }
+                    val midI = text.length / 2f
+                    val at = spaces.minByOrNull { abs(it - midI) } ?: (text.length / 2)
+                    ls = listOf(text.substring(0, at).trim(), text.substring(at).trim())
+                    size = min(140f, ls.minOf { 140f * 1500f / max(1f, meas(it, 140f, isMono, tr)) })
+                }
+            }
+            return Fit(size, ls)
+        }
+        val latin = title.codePoints().allMatch { it <= 0x24F || it in 0x2000..0x206F || it == 0x20AC || it == 0x2122 }
+        var chosen: Fit? = null
+        if (latin && mono != null) {
+            tp.typeface = mono
+            chosen = fit(title.uppercase(), true, .04f).takeIf { it.size >= 125f }
+        }
+        monoTitle = chosen != null
+        face = if (monoTitle) mono!! else tilt
+        tp.typeface = face
+        val tr = if (monoTitle) .04f else .06f
+        val fitted = chosen ?: fit(title, false, tr)
+        val size = fitted.size
         titleSize = size
         tp.textSize = size
-        val y0 = if (ls.size == 1) 380f else 300f
+        // the last line always sits where a one-line title does; leading 1.15
+        val y0 = 380f - (fitted.lines.size - 1) * size * 1.15f
         var half = 0f
-        // every letter is placed from the shaped width of the text before it plus the 0.06 em tracking,
-        // and always drawn on its own: a whole-line draw with letterSpacing landed half a line off on the emulator
-        tp.letterSpacing = 0f
-        val sp = size * .06f
-        ls.forEachIndexed { li, l ->
-            val total = tp.measureText(l) + sp * max(0, l.codePointCount(0, l.length) - 1)
+        fitted.lines.forEachIndexed { li, l ->
+            val chars = cps(l)
+            val total = chars.sumOf { adv(it, size, monoTitle).toDouble() }.toFloat() + size * tr * (chars.size - 1)
             half = max(half, total / 2f)
-            val x0 = CX - total / 2f
-            val y = y0 + li * size * 1.02f
-            lines.add(Triple(l, x0, y))
-            var i = 0; var n = 0
-            while (i < l.length) {
-                val k = Character.charCount(l.codePointAt(i))
-                val ch = l.substring(i, i + k)
-                if (ch != " ") glyphs.add(Glyph(ch, x0 + tp.measureText(l, 0, i) + sp * n, y))
-                i += k; n++
+            var x = CX - total / 2f
+            val y = y0 + li * size * 1.15f
+            lines.add(Triple(l, x, y))
+            for (ch in chars) {
+                val ring = monoTitle && (ch == ":" || ch == ";")
+                if (ring) x += .12f * size
+                if (ch != " ") glyphs.add(Glyph(ch, x, y, ring))
+                x += (if (ring) .26f * size + .30f * size else adv(ch, size, monoTitle)) + size * tr
             }
         }
         titleHalf = half
@@ -308,9 +442,9 @@ internal class NeonStartScene(context: Context, private val title: String) {
         val bright = floatArrayOf(.4f, .7f, 1f)
         var id = 0
         val all = ArrayList<Sign>()
-        for ((tier, items, cols) in defs) items.forEachIndexed { i, (x, s) -> all.add(Sign(tier, x, s, cols[i], scales[tier], bright[tier], id++, true)) }
-        all.add(Sign(1, 995f, "ホテル", 0xFF3FA4, .8f, .8f, id++, false))
-        all.add(Sign(1, 300f, "ゲーム", 0x3FE0FF, .9f, .8f, id++, false))
+        for ((tier, items, cols) in defs) items.forEachIndexed { i, (x, s) -> all.add(Sign(tier, x, s, pal(cols[i]), scales[tier], bright[tier], id++, true)) }
+        all.add(Sign(1, 995f, "ホテル", pal(0xFF3FA4), .8f, .8f, id++, false))
+        all.add(Sign(1, 300f, "ゲーム", pal(0x3FE0FF), .9f, .8f, id++, false))
         val layers = listOf(far, mid, near)
         for (s in all) {
             val n = s.s.length
@@ -339,7 +473,7 @@ internal class NeonStartScene(context: Context, private val title: String) {
     private var post = -1f
 
     fun draw(c: Canvas, w: Float, h: Float, t: Float, ready: Float) {
-        val reveal = max(ready, MIN_HOLD)
+        val reveal = revealAt(ready)
         val pre = if (reveal.isInfinite()) 0f else clamp((t - reveal) / PRE)
         val u = if (reveal.isInfinite()) -1f else t - reveal - PRE + 1e-4f
         val runP = clamp(u / RUN)
@@ -348,7 +482,7 @@ internal class NeonStartScene(context: Context, private val title: String) {
         val reach = tubeReach(t)
         val bright = tubeBright(t)
         val light = reach * bright
-        val ambient = .06f + .94f * easeOut(clamp((t - IGN) / .55f) * (.3f + .7f * reach))
+        val ambient = (.06f + .94f * easeOut(clamp((t - IGN) / .55f) * (.3f + .7f * reach))) * look.ambient
         val lit = clamp(reach)
         val pull = 1f - easeOut(t / 1.8f)
         val halfW = TUBE_HALF * reach
@@ -368,17 +502,38 @@ internal class NeonStartScene(context: Context, private val title: String) {
         val gapT = open(q)
         val gapB = open(qB)
 
-        // the film comes in overexposed and settles over ten frames (the film is under us: lift it)
+        // the film comes in overexposed (about x1.6, lifted blacks, a cyan cast) and settles from 1.06 over
+        // ten frames; strongest at the torn edges, whose light stays pinned to the frame's edge as it fades
         if (q > 0f) {
-            val ex = 1f - easeOut((u - 1f / 30f) / (10f / 30f))
+            val fu = u - 1f / 30f
+            val st = easeOut(fu / (10f / 30f))
+            val ex = 1f - st
             if (ex > 0f) {
-                reset(); p.color = argb(0xDCF2FF, .55f * ex)
-                c.drawRect(0f, HY - gapT - 2f, W, HY + gapB + 2f, p)
+                c.save(); c.clipRect(0f, HY - gapT - 2f, W, HY + gapB + 2f)
+                val fr = filmFrame
+                if (fr != null) {
+                    reset(); p.isFilterBitmap = true; p.colorFilter = overexpose; p.alpha = (255f * ex).toInt()
+                    val fs = 1.06f - .06f * st
+                    val cx = filmRect.centerX(); val cy = filmRect.centerY()
+                    val hw = filmRect.width() * fs / 2f; val hh = filmRect.height() * fs / 2f
+                    c.drawBitmap(fr, null, RectF(cx - hw, cy - hh, cx + hw, cy + hh), p)
+                } else {
+                    reset(); p.color = argb(0xDCF2FF, .55f * ex)
+                    c.drawRect(0f, HY - gapT - 2f, W, HY + gapB + 2f, p)
+                }
+                c.restore()
+            }
+            val ea = .7f * max(ex, 1f - clamp((fu - 10f / 30f) / .35f))
+            if (ea > 0f) for ((y, dir) in listOf(max(0f, HY - gapT) to 1f, min(H, HY + gapB) to -1f)) {
+                val cols = IntArray(5) { k -> val x = k / 4f; argb(0xE1F5FF, ea * (1f - x * x * (3f - 2f * x))) }
+                reset(true)
+                p.shader = LinearGradient(0f, y, 0f, y + dir * 100f, cols, null, Shader.TileMode.CLAMP)
+                c.drawRect(0f, min(y, y + dir * 100f), W, max(y, y + dir * 100f), p)
             }
         }
         // the two halves, pushed and shaking with the charge
         val drift = min(.004f * max(0f, t - 1.8f), .012f)
-        val push = 1f + drift + .02f * easeIn(pre) + (if (u > 0f) .02f else 0f)
+        val push = 1f + drift + .02f * easeIn(pre) + .02f * clamp(u / (3f / 30f))
         val tremor = if (pre > .5f && u < 0f) sin(t * 157f) * clamp((pre - .5f) * 2f) else 0f
         c.save()
         c.translate(CX, HY + tremor); c.scale(push, push); c.translate(-CX, -HY)
@@ -479,7 +634,7 @@ internal class NeonStartScene(context: Context, private val title: String) {
         p.shader = LinearGradient(0f, 0f, 0f, HY, intArrayOf(0xFF02030A.toInt(), 0xFF050B22.toInt(), 0xFF0B1340.toInt()), floatArrayOf(0f, .6f, 1f), Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, W, HY, p)
         reset()
-        p.shader = LinearGradient(0f, HY - 40f, 0f, HY - 260f, intArrayOf(argb(0xFF3FA4, .25f), argb(0xFF3FA4, 0f), argb(0xFF3FA4, 0f)), floatArrayOf(0f, .64f, 1f), Shader.TileMode.CLAMP)
+        p.shader = LinearGradient(0f, HY - 40f, 0f, HY - 260f, intArrayOf(argb(pal(0xFF3FA4), .25f), argb(pal(0xFF3FA4), 0f), argb(pal(0xFF3FA4), 0f)), floatArrayOf(0f, .64f, 1f), Shader.TileMode.CLAMP)
         c.drawRect(0f, HY - 260f, W, HY - 40f, p)
         reset(true)
         p.shader = RadialGradient(CX, HY, 900f, argb(0x2864FF, .25f * lit), argb(0x2864FF, 0f), Shader.TileMode.CLAMP)
@@ -604,43 +759,52 @@ internal class NeonStartScene(context: Context, private val title: String) {
         for (i in glyphs.indices) {
             var on = strike(t, startAt + glyphs[i].k * .045f)
             for ((j, at) in listOf(stutter[0] to 1.0f, stutter[1] to 1.35f)) if (i == j && t > startAt + at && t < startAt + at + .09f) on = if (t - startAt - at < .05f) .12f else .85f
+            // cut dead as the tube eats the light, then climbing back over the last 0.1 s into the flare
             if (cut >= 0f) on = if (post >= 0f) (if (post < 1f / 30f) 1f else if (post < 2f / 30f) .3f else if (post < 3f / 30f) 1f else .55f)
-                else if (cut < .04f) on else if (cut < .08f) .15f else if (cut < .12f) .8f else 0f
+                else if (cut < .04f) on else if (cut < .08f) .15f else if (cut < .12f) .8f else if (cut < .30f) 0f else .9f * easeIn((cut - .30f) / .10f)
             ons[i] = on
         }
         val halo = if (post >= 0f && post < 2f / 30f) 1.4f else 1f
         val glass = if (cut >= .12f && post < 0f) .45f else unlit
-        p.reset(); p.isAntiAlias = true; p.typeface = tilt; p.textSize = titleSize
         // all letters equal (most frames): one colour per pass; else letter by letter
         val same = ons.isNotEmpty() && ons.all { it == ons[0] }
-        fun text(paint: Paint) { for (g in glyphs) c.drawText(g.ch, g.x, g.y, paint) }
-        fun textFor(i: Int, paint: Paint) { val g = glyphs[i]; c.drawText(g.ch, g.x, g.y, paint) }
+        fun glyph(g: Glyph, paint: Paint) {
+            if (!g.ring) { c.drawText(g.ch, g.x, g.y, paint); return }
+            // Monoton has no colon of its own style: two of its ringed O's, small, stacked
+            val ts = paint.textSize; paint.textSize = ts * .3f
+            c.drawText("O", g.x, g.y, paint); c.drawText("O", g.x, g.y - ts * .36f, paint)
+            paint.textSize = ts
+        }
+        fun text(paint: Paint) { for (g in glyphs) glyph(g, paint) }
+        fun textFor(i: Int, paint: Paint) = glyph(glyphs[i], paint)
+        fun titlePaint(add: Boolean) { reset(add); p.typeface = face; p.textSize = titleSize; if (monoTitle) p.letterSpacing = 0f }
         val mA = if (mirror) mirrorAlpha else 1f
-        if (!mirror && glass > .01f) { reset(); p.typeface = tilt; p.textSize = titleSize; p.color = argb(0x141A2A, glass); text(p) }
-        if (!mirror && cut >= .12f && post < 0f) { reset(true); p.typeface = tilt; p.textSize = titleSize; p.color = argb(0x39C6FF, .07f); p.maskFilter = blur(6f); text(p) }
+        val core = if (monoTitle) 0xF4FBFF else look.thin
+        if (!mirror && glass > .01f) { titlePaint(false); p.color = argb(0x141A2A, glass); text(p) }
+        if (!mirror && cut >= .12f && post < 0f) { titlePaint(true); p.color = argb(look.halo, .07f); p.maskFilter = blur(6f); text(p) }
         val passes = if (mirror) listOf(24f to .6f) else listOf(90f to .22f, 24f to .6f, 6f to .9f)
         for ((b, a) in passes) {
-            reset(true); p.typeface = tilt; p.textSize = titleSize; p.maskFilter = blur(b * halo)
-            if (same) { if (ons[0] > .01f) { p.color = argb(0x39C6FF, min(1f, a * ons[0] * halo) * mA); text(p) } }
-            else for (i in glyphs.indices) if (ons[i] > .01f) { p.color = argb(0x39C6FF, min(1f, a * ons[i] * halo) * mA); textFor(i, p) }
+            titlePaint(true); p.maskFilter = blur(b * halo)
+            if (same) { if (ons[0] > .01f) { p.color = argb(look.halo, min(1f, a * ons[0] * halo) * mA); text(p) } }
+            else for (i in glyphs.indices) if (ons[i] > .01f) { p.color = argb(look.halo, min(1f, a * ons[i] * halo) * mA); textFor(i, p) }
         }
-        reset(true); p.typeface = tilt; p.textSize = titleSize
+        titlePaint(true)
         if (mirror) p.maskFilter = blur(10f)
-        if (same) { if (ons[0] > .01f) { p.color = argb(0xF4FBFF, ons[0] * mA); text(p) } }
-        else for (i in glyphs.indices) if (ons[i] > .01f) { p.color = argb(0xF4FBFF, ons[i] * mA); textFor(i, p) }
+        if (same) { if (ons[0] > .01f) { p.color = argb(core, ons[0] * mA); text(p) } }
+        else for (i in glyphs.indices) if (ons[i] > .01f) { p.color = argb(core, ons[i] * mA); textFor(i, p) }
         if (mirror) return
-        // the tag: Japanese close, Latin tracked, in magenta; a two-line title has no room for it
+        // the tag: Japanese close, Latin tracked, under the last line
         var on2 = strike(t, startAt + glyphs.size * .045f + .15f)
         if (cut >= 0f) on2 = if (post >= 0f) (if (post < 2f / 30f) 1f else .55f) else if (cut < .04f) on2 else if (cut < .08f) .15f else if (cut < .12f) .8f else 0f
-        if (lines.size > 1 || on2 <= .01f) return
+        if (on2 <= .01f) return
         reset(true); p.typeface = jp; p.textSize = 24f
         val parts = listOf("ネオン東京" to .15f, "  ·  " to .15f, "NEON TOKYO" to .4f)
         var tw = 0f
         for ((s, em) in parts) for (ch in s) tw += p.measureText(ch.toString()) + 24f * em
-        var tx = CX - tw / 2f
+        var tx: Float
         for (pass in 0..1) {
             p.maskFilter = if (pass == 0) blur(16f) else null
-            p.color = if (pass == 0) argb(0xFF3FA4, on2) else argb(0xFFBEE1, .95f * on2)
+            p.color = if (pass == 0) argb(look.tagGlow, on2) else argb(look.tag, .95f * on2)
             tx = CX - tw / 2f
             for ((s, em) in parts) for (ch in s) { c.drawText(ch.toString(), tx, tagY, p); tx += p.measureText(ch.toString()) + 24f * em }
         }
@@ -781,20 +945,20 @@ internal class NeonStartScene(context: Context, private val title: String) {
             while (x < CX + TUBE_HALF - 40f) { if (x > x0 && x < x1) c.drawRect(x - 2f, y + 4f, x + 2f, y + 30f, p); x += 240f }
         }
         val kk = max(1f, k)
-        glowLine(c, x0, x1, y, 110f * kk, 0x2A6BFF, .5f * k, 30f * kk)
-        glowLine(c, x0, x1, y, 28f * kk, 0x39C6FF, .8f * k, 10f * kk)
+        glowLine(c, x0, x1, y, 110f * kk, mix(look.deep, filmTint, .6f * oc), .5f * k, 30f * kk)
+        glowLine(c, x0, x1, y, 28f * kk, mix(look.glow, filmTint, .6f * oc), .8f * k, 10f * kk)
         if (oc > 0f) {
             // the tube eats the city's light: a wide ellipse of its glow
             reset(true)
             c.save(); c.translate(CX, y); c.scale(1000f / 200f, 1f)
-            p.shader = RadialGradient(0f, 0f, 200f, argb(0x7FD4FF, .5f * oc), argb(0x7FD4FF, 0f), Shader.TileMode.CLAMP)
+            val ocC = mix(look.oc, filmTint, .6f * oc)
+            p.shader = RadialGradient(0f, 0f, 200f, argb(ocC, .5f * oc), argb(ocC, 0f), Shader.TileMode.CLAMP)
             c.drawCircle(0f, 0f, 200f, p); c.restore()
-            glowLine(c, x0, x1, y, 24f + 96f * oc, 0x7FD4FF, .6f + .4f * oc, 10f + 20f * oc)
+            glowLine(c, x0, x1, y, 24f + 96f * oc, ocC, .6f + .4f * oc, 10f + 20f * oc)
         }
         val hot = clamp(oc / .8f)
-        coreLine(c, x0, x1, y, 0x5FD8FF, .9f * k, 8f + 8f * oc)
-        val r = (127 + 128 * hot).toInt(); val g = (212 + 43 * hot).toInt()
-        coreLine(c, x0, x1, y, (r shl 16) or (g shl 8) or 0xFF, max(k, oc), 4f + 12f * oc)
+        coreLine(c, x0, x1, y, look.core, .9f * k, 8f + 8f * oc)
+        coreLine(c, x0, x1, y, mix(look.core, 0xFFFFFF, hot), max(k, oc), 4f + 12f * oc)
         if (oc > 0f) {
             // a bright pulse running back and forth along the tube
             val span = x1 - x0

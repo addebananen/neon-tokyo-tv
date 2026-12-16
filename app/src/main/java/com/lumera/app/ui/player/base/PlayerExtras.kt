@@ -732,11 +732,13 @@ internal fun StartCurtain(
     accent: Color,
     lifted: Boolean,
     modifier: Modifier = Modifier,
-    onDone: () -> Unit = {}
+    onDone: () -> Unit = {},
+    skip: Boolean = false,
+    mood: String? = null
 ) {
     if (com.lumera.app.os.NeonOs.active) {
         // Neon Tokyo OS: the neon film start (a Tokyo street lit by a tube that tears open on the film)
-        com.lumera.app.ui.player.os.NeonFilmStart(title = title, lifted = lifted, onDone = onDone, modifier = modifier)
+        com.lumera.app.ui.player.os.NeonFilmStart(title = title, lifted = lifted, onDone = onDone, modifier = modifier, skip = skip, mood = mood)
         return
     }
     val lift by animateFloatAsState(

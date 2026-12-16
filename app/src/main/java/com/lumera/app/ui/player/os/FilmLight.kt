@@ -63,14 +63,14 @@ fun rememberFilmSample(active: Boolean): State<FilmSample?> {
     return state
 }
 
-private fun findSurface(view: View): SurfaceView? {
+internal fun findSurface(view: View): SurfaceView? {
     if (view is SurfaceView && view.isShown && view.holder.surface?.isValid == true) return view
     if (view is ViewGroup) for (i in 0 until view.childCount) findSurface(view.getChildAt(i))?.let { return it }
     return null
 }
 
 /** The colour that carries the picture: saturated, bright pixels weigh most; lifted to glow. */
-private fun strongest(bitmap: Bitmap): Color? {
+internal fun strongest(bitmap: Bitmap): Color? {
     val hsv = FloatArray(3)
     var x = 0f; var y = 0f; var weight = 0f; var value = 0f
     for (py in 0 until bitmap.height) for (px in 0 until bitmap.width) {

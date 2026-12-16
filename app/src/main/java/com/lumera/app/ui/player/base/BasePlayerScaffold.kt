@@ -487,6 +487,8 @@ fun BasePlayerScaffold(
     // Neon Tokyo OS: the controls come up once the neon start has torn open, not on top of it
     // (the start says when; the delay is only a safety net)
     var osCurtainDone by remember(playbackController) { mutableStateOf(false) }
+    // a key while the neon start holds on a ready film tears it open now
+    var osStartSkip by remember(playbackController) { mutableStateOf(false) }
     LaunchedEffect(curtainLifted) {
         if (curtainLifted) {
             delay(4_000L)
@@ -711,6 +713,11 @@ fun BasePlayerScaffold(
                     return@onPreviewKeyEvent true
                 }
 
+                if (com.lumera.app.os.NeonOs.active && !isTrailer && curtainLifted && !osCurtainDone) {
+                    if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) osStartSkip = true
+                    return@onPreviewKeyEvent true
+                }
+
                 if (!isBackKey(keyEvent.nativeKeyEvent.keyCode) &&
                     (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN ||
                         keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_UP)
@@ -927,7 +934,9 @@ fun BasePlayerScaffold(
                 title = pauseInfo?.title ?: title,
                 accent = accent,
                 lifted = curtainLifted,
-                onDone = { osCurtainDone = true }
+                onDone = { osCurtainDone = true },
+                skip = osStartSkip,
+                mood = pauseInfo?.factsLine
             )
         }
 
