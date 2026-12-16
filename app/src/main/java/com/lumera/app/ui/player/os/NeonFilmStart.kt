@@ -66,10 +66,13 @@ fun NeonFilmStart(
     val doneNow by rememberUpdatedState(onDone)
     LaunchedEffect(lifted) { if (lifted && liftedAt == Float.POSITIVE_INFINITY) liftedAt = t }
     LaunchedEffect(Unit) {
-        val start = withFrameNanos { it }
+        // scene time moves at most a 30 fps frame per drawn frame: a GPU too slow for the effects plays
+        // the tear in slow motion instead of skipping it (the CI emulator drew ~4 fps and jumped straight to the film)
+        var last = withFrameNanos { it }
         while (!done) {
             withFrameNanos { now ->
-                t = (now - start) / 1e9f
+                t += min((now - last) / 1e9f, 1f / 30f)
+                last = now
                 if (scene.finished(t, liftedAt)) done = true
             }
         }
@@ -258,23 +261,22 @@ internal class NeonStartScene(context: Context, private val title: String) {
         tp.textSize = size
         val y0 = if (ls.size == 1) 380f else 300f
         var half = 0f
-        // shaped with the 0.06 em tracking, so a whole line and its letters one by one land on the same spots
-        tp.letterSpacing = .06f
+        // every letter is placed from the shaped width of the text before it plus the 0.06 em tracking,
+        // and always drawn on its own: a whole-line draw with letterSpacing landed half a line off on the emulator
+        tp.letterSpacing = 0f
+        val sp = size * .06f
         ls.forEachIndexed { li, l ->
-            val adv = FloatArray(l.length)
-            tp.getTextWidths(l, adv)
-            val total = adv.sum()
+            val total = tp.measureText(l) + sp * max(0, l.codePointCount(0, l.length) - 1)
             half = max(half, total / 2f)
-            var x = CX - total / 2f
+            val x0 = CX - total / 2f
             val y = y0 + li * size * 1.02f
-            lines.add(Triple(l, x, y))
-            var i = 0
+            lines.add(Triple(l, x0, y))
+            var i = 0; var n = 0
             while (i < l.length) {
-                val n = if (Character.isHighSurrogate(l[i]) && i + 1 < l.length) 2 else 1
-                val ch = l.substring(i, i + n)
-                if (ch != " ") glyphs.add(Glyph(ch, x, y))
-                for (j in 0 until n) x += adv[i + j]
-                i += n
+                val k = Character.charCount(l.codePointAt(i))
+                val ch = l.substring(i, i + k)
+                if (ch != " ") glyphs.add(Glyph(ch, x0 + tp.measureText(l, 0, i) + sp * n, y))
+                i += k; n++
             }
         }
         titleHalf = half
@@ -609,14 +611,10 @@ internal class NeonStartScene(context: Context, private val title: String) {
         val halo = if (post >= 0f && post < 2f / 30f) 1.4f else 1f
         val glass = if (cut >= .12f && post < 0f) .45f else unlit
         p.reset(); p.isAntiAlias = true; p.typeface = tilt; p.textSize = titleSize
-        // all letters equal (most frames): whole lines per pass; else letter by letter
+        // all letters equal (most frames): one colour per pass; else letter by letter
         val same = ons.isNotEmpty() && ons.all { it == ons[0] }
-        fun text(paint: Paint) {
-            paint.letterSpacing = .06f
-            if (same) for ((l, x, y) in lines) c.drawText(l, x, y, paint)
-            else for (g in glyphs) c.drawText(g.ch, g.x, g.y, paint)
-        }
-        fun textFor(i: Int, paint: Paint) { paint.letterSpacing = .06f; val g = glyphs[i]; c.drawText(g.ch, g.x, g.y, paint) }
+        fun text(paint: Paint) { for (g in glyphs) c.drawText(g.ch, g.x, g.y, paint) }
+        fun textFor(i: Int, paint: Paint) { val g = glyphs[i]; c.drawText(g.ch, g.x, g.y, paint) }
         val mA = if (mirror) mirrorAlpha else 1f
         if (!mirror && glass > .01f) { reset(); p.typeface = tilt; p.textSize = titleSize; p.color = argb(0x141A2A, glass); text(p) }
         if (!mirror && cut >= .12f && post < 0f) { reset(true); p.typeface = tilt; p.textSize = titleSize; p.color = argb(0x39C6FF, .07f); p.maskFilter = blur(6f); text(p) }
@@ -627,7 +625,7 @@ internal class NeonStartScene(context: Context, private val title: String) {
             else for (i in glyphs.indices) if (ons[i] > .01f) { p.color = argb(0x39C6FF, min(1f, a * ons[i] * halo) * mA); textFor(i, p) }
         }
         reset(true); p.typeface = tilt; p.textSize = titleSize
-        if (mirror) p.maskFilter = blur(6f)
+        if (mirror) p.maskFilter = blur(10f)
         if (same) { if (ons[0] > .01f) { p.color = argb(0xF4FBFF, ons[0] * mA); text(p) } }
         else for (i in glyphs.indices) if (ons[i] > .01f) { p.color = argb(0xF4FBFF, ons[i] * mA); textFor(i, p) }
         if (mirror) return
@@ -673,7 +671,7 @@ internal class NeonStartScene(context: Context, private val title: String) {
         c.save()
         c.clipRect(0f, HY, W, H)
         c.translate(0f, HY + 175f + (titleBottom - 40f)); c.scale(1f, -1f)
-        drawTitle(c, t, .55f, exposure, -1f, mirror = true, mirrorAlpha = .09f * 1.8f)
+        drawTitle(c, t, .55f, exposure, -1f, mirror = true, mirrorAlpha = .11f)
         c.restore()
         // ripples in the wet asphalt, drifting toward us
         reset(true)
