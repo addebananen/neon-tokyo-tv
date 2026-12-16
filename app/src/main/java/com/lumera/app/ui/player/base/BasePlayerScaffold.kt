@@ -1689,28 +1689,34 @@ private fun OsPlayerControls(
                 upFocusRequester = playPauseFocusRequester
             )
             Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val timeStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium, fontSize = 15.sp)
-                Text(formatTime(currentPositionMs), style = timeStyle, color = Color.White.copy(alpha = 0.82f))
-                Spacer(Modifier.weight(1f))
-                if (durationMs > 0L) {
-                    val remainingMs = (durationMs - currentPositionMs).coerceAtLeast(0L)
-                    val context = LocalContext.current
-                    val minute by androidx.compose.runtime.produceState(System.currentTimeMillis() / 60_000L) {
-                        while (true) {
-                            delay(60_000L - System.currentTimeMillis() % 60_000L + 50L)
-                            value = System.currentTimeMillis() / 60_000L
-                        }
-                    }
-                    val endTime = remember(remainingMs / 60_000, minute) { clockIn(context, remainingMs) }
-                    Text("Ends $endTime", style = timeStyle, color = Color.White.copy(alpha = 0.55f))
-                    Spacer(Modifier.width(16.dp))
-                    Text("\u2212" + formatTime(remainingMs), style = timeStyle, color = Color.White.copy(alpha = 0.82f))
+            OsTimeRow(currentPositionMs, durationMs)
+        }
+    }
+}
+
+/** Neon Tokyo OS: time played on the left; when the film ends and the time left on the right. */
+@Composable
+private fun OsTimeRow(currentPositionMs: Long, durationMs: Long) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val timeStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium, fontSize = 15.sp)
+        Text(formatTime(currentPositionMs), style = timeStyle, color = Color.White.copy(alpha = 0.82f))
+        Spacer(Modifier.weight(1f))
+        if (durationMs > 0L) {
+            val remainingMs = (durationMs - currentPositionMs).coerceAtLeast(0L)
+            val context = LocalContext.current
+            val minute by androidx.compose.runtime.produceState(System.currentTimeMillis() / 60_000L) {
+                while (true) {
+                    delay(60_000L - System.currentTimeMillis() % 60_000L + 50L)
+                    value = System.currentTimeMillis() / 60_000L
                 }
             }
+            val endTime = remember(remainingMs / 60_000, minute) { clockIn(context, remainingMs) }
+            Text("Ends $endTime", style = timeStyle, color = Color.White.copy(alpha = 0.55f))
+            Spacer(Modifier.width(16.dp))
+            Text("\u2212" + formatTime(remainingMs), style = timeStyle, color = Color.White.copy(alpha = 0.82f))
         }
     }
 }
@@ -1879,6 +1885,35 @@ private fun SeekOverlay(
     previewing: Boolean = false,
     accent: Color = MaterialTheme.colorScheme.primary
 ) {
+    // Neon Tokyo OS: the same bar and times as the full controls, only without the buttons
+    if (com.lumera.app.os.NeonOs.active) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.5f to Color.Black.copy(alpha = 0.28f),
+                        1f to Color.Black.copy(alpha = 0.56f)
+                    )
+                )
+                .padding(start = 60.dp, end = 60.dp, top = 48.dp, bottom = 40.dp)
+        ) {
+            if (previewing) {
+                SeekPreviewBubble(
+                    thumbnailer = thumbnailer,
+                    positionMs = currentPositionMs,
+                    durationMs = durationMs,
+                    accent = accent,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+            }
+            ProgressBar(currentPosition = currentPositionMs, duration = durationMs, isFocused = true)
+            Spacer(modifier = Modifier.height(6.dp))
+            OsTimeRow(currentPositionMs, durationMs)
+        }
+        return
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()

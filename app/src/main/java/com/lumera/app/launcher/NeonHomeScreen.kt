@@ -817,8 +817,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         RoundButton(profile.name, namesAlways, Modifier.focusRequester(profilePill), onClick = {
                             reopen = profilePill
                             showProfiles = true
-                        }, onFocus = { up(NeonWallpaper.TOKYO) }, round = true) {
-                            ProfileFace(profile, Modifier.size(24.dp), letterSize = 11.sp)
+                        }, onFocus = { up(NeonWallpaper.TOKYO) }, round = true, avatar = true) {
+                            // Neon Tokyo OS: the face fills its circle (Apple's avatar), with a hairline of glass round it
+                            if (com.lumera.app.os.NeonOs.active) ProfileFace(profile, Modifier.size(30.dp), letterSize = 13.sp)
+                            else ProfileFace(profile, Modifier.size(24.dp), letterSize = 11.sp)
                         }
                         RoundButton("Search", namesAlways, onClick = { openSearch(context) }, onFocus = { up(NeonWallpaper.TOKYO) }) { ink ->
                             ButtonGlyph(Glyph.Search, ink)
@@ -1853,6 +1855,10 @@ internal fun NeonTile(
                 liquid -> if (com.lumera.app.os.NeonOs.active) 1.12f else 1f + (HomeMotion.pop.scale - 1f) * 1.43f
                 glass -> 1f + (HomeMotion.pop.scale - 1f) * 0.57f
                 else -> HomeMotion.pop.scale
+            }.let { s ->
+                // Neon Tokyo OS: a wide card (a Today widget) comes forward by half as much, so
+                // it never closes the gap to its neighbour
+                if (com.lumera.app.os.NeonOs.active && width > 200.dp) 1f + (s - 1f) * 0.5f else s
             }
             else -> 1f
         },
@@ -2323,6 +2329,7 @@ private fun RoundButton(
     onClick: () -> Unit,
     onFocus: () -> Unit,
     round: Boolean = false,
+    avatar: Boolean = false,
     face: @Composable (ink: () -> Color) -> Unit
 ) {
     val look = LocalHomeLook.current
@@ -2400,7 +2407,10 @@ private fun RoundButton(
                 .glassSheen(shape) { sheen.value }
                 .height(32.dp)
                 .defaultMinSize(minWidth = 32.dp)
-                .padding(start = if (round) 4.dp else 10.dp, end = if (round && !labelled && (!focused || under)) 4.dp else 11.dp),
+                .padding(
+                    start = if (round) (if (com.lumera.app.os.NeonOs.active && avatar) 1.dp else 4.dp) else 10.dp,
+                    end = if (round && !labelled && (!focused || under)) (if (com.lumera.app.os.NeonOs.active && avatar) 1.dp else 4.dp) else 11.dp
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {

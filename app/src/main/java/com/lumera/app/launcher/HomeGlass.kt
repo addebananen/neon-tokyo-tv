@@ -202,7 +202,7 @@ internal fun Modifier.glassPane(
             HomeGlass.Liquid -> {
                 if (smoke.alpha > 0f) drawPath(path, smoke)
                 drawPath(path, body, alpha = 1f - l)
-                if (l > 0f) drawPath(path, bodyLit, alpha = l * (if (osReal) 0.5f else 1f))
+                if (l > 0f) drawPath(path, bodyLit, alpha = l * (if (osReal) 0.15f else 1f))
                 clipPath(path) {
                     // The glass's thickness glowing at its edges, the same in focus as at rest
                     // (real glass draws its own, lit from one side, under this)

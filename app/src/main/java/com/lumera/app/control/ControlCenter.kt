@@ -573,11 +573,13 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         lastKey = SystemClock.uptimeMillis()
         handler.postDelayed(idle, IDLE_MS)
         if (page != CcPage.Main) show(page)
+        android.util.Log.i("ControlCenter", "open $page, still ${model.still != null}")
     }
 
     fun close() {
         stopOpening()
         val w = window ?: return
+        android.util.Log.i("ControlCenter", "close ${model.page}")
         CcShown.on = false
         shortcutPage = null
         eqFromAudio = false

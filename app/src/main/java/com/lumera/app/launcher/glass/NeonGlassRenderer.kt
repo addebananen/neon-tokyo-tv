@@ -800,6 +800,9 @@ void main() {
         // Liquid glass tones itself to what is behind: a bright film is dimmed under it so
         // white writing on it stays clear, a dark one lifted a little so the pane still reads
         col = col * mix(1.04, 0.76, smoothstep(0.42, 0.85, luma)) + 0.03 * (1.0 - luma);
+        // and over a bright one it leans to the deep blue of the night sea, so the white
+        // writing on it keeps its contrast (the colour of the film still shows through)
+        col = mix(col, vec3(0.043, 0.133, 0.22), 0.26 * smoothstep(0.45, 0.85, luma));
     }
     // The glass's own thickness catching light just inside the rim, and the light from the top
     // left caught along that edge (strongest at the corner), with a fainter bounce opposite

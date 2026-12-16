@@ -176,26 +176,34 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   sleep 14
   adb logcat -d -s NeonSignal:* | tail -n 3 > "$OUT/player-log.txt"
   pshot player-film
-  record player-controls 40
-  adb shell input keyevent DPAD_UP; sleep 2.2
+  record player-controls 50
+  # The emulator takes a second or two per key, longer than the controls wait while the film
+  # plays: the walk through the buttons runs paused (paused, the controls stay)
+  adb shell input keyevent DPAD_UP; sleep 2.5
   pshot player-controls
-  adb shell input keyevent DPAD_UP; sleep 1.4
-  pshot player-buttons
-  adb shell input keyevent DPAD_RIGHT; sleep 1.2
+  adb shell input keyevent DPAD_CENTER; sleep 2
+  pshot player-paused
+  adb shell input keyevent DPAD_RIGHT; sleep 1.5
   pshot player-button-cc
-  adb shell input keyevent DPAD_CENTER; sleep 2.2
+  adb shell input keyevent DPAD_CENTER; sleep 2.5
   pshot player-subtitles
-  adb shell input keyevent BACK; sleep 1.5
-  adb shell input keyevent DPAD_RIGHT; sleep 1
-  adb shell input keyevent DPAD_CENTER; sleep 2.2
+  adb shell input keyevent BACK; sleep 2
+  adb shell input keyevent DPAD_RIGHT; sleep 1.5
+  adb shell input keyevent DPAD_CENTER; sleep 2.5
   pshot player-audio
-  adb shell input keyevent BACK; sleep 1.5
-  adb shell input keyevent DPAD_DOWN; sleep 1.2
-  for k in 1 2 3 4; do adb shell input keyevent DPAD_RIGHT; sleep 0.35; done
-  sleep 1.2
+  adb shell input keyevent BACK; sleep 2
+  adb shell input keyevent DPAD_DOWN; sleep 1.5
+  for k in 1 2 3 4; do adb shell input keyevent DPAD_RIGHT; sleep 0.3; done
+  sleep 2
   pshot player-scrub
-  sleep 6
+  # Playing again, then left alone: the controls go, and Right alone brings only the bar
+  adb shell input keyevent DPAD_UP; sleep 1.5
+  adb shell input keyevent DPAD_CENTER; sleep 8
   pshot player-hidden
+  adb shell input keyevent DPAD_RIGHT; sleep 0.8
+  adb shell input keyevent DPAD_RIGHT; sleep 1
+  pshot player-seekbar
+  sleep 3
   record_end player-controls
   adb shell input keyevent BACK; sleep 1.5
   adb shell input keyevent BACK; sleep 2

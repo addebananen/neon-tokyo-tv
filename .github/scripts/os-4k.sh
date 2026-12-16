@@ -99,7 +99,9 @@ sleep 2
 # profiles. Each opened fresh by broadcast (keys from adb never reach an accessibility filter)
 adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
 adb shell settings put secure accessibility_enabled 1
-sleep 8
+# The first page only once the service is up (a broadcast before that opens nothing)
+for i in $(seq 1 30); do adb logcat -d -s NeonOverlay:I | grep -q Connected && break; sleep 1; done
+sleep 3
 overlay() { adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show "$1" ${2:+--es devices "'$2'"} > /dev/null 2>&1; }
 # Plain screencaps here: a uiautomator dump takes Accessibility over and drops the overlay service
 cc_shot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
@@ -107,7 +109,8 @@ for page in control:main control:picture control:modes "control:audio" control:p
   if [ "$page" = control:audio ]; then overlay "$page" "AirPods Pro,Erika AirPods,JBL Flip 6"; else overlay "$page"; fi
   sleep 6
   cc_shot "cc-${page#control:}"
-  adb logcat -d -s NeonGlassPanes:D OverlayWindow:* NeonOverlay:* | tail -n 4 >> "$OUT/cc-panes.txt"
+  adb logcat -d -s NeonGlassPanes:D OverlayWindow:* NeonOverlay:* ControlCenter:* | tail -n 6 >> "$OUT/cc-panes.txt"
+  adb shell dumpsys window windows 2>/dev/null | grep -c "NeonOverlay" | sed "s/^/$page overlay windows: /" >> "$OUT/cc-panes.txt"
   overlay off
   sleep 2
 done

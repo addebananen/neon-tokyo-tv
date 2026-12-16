@@ -604,7 +604,8 @@ internal fun PanelTitle(text: String, look: HomeLook) {
 internal fun PanelNote(text: String, look: HomeLook, modifier: Modifier = Modifier) {
     BasicText(
         text,
-        style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 11.sp, letterSpacing = if (look.glassy) 0.2.sp else 0.8.sp, color = look.dim),
+        // Neon Tokyo OS: secondary words are white at 60 %, no colour from the chrome (tvOS)
+        style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 11.sp, letterSpacing = if (look.glassy) 0.2.sp else 0.8.sp, color = if (com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.6f) else look.dim),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
@@ -654,7 +655,8 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
     val shape = RoundedCornerShape(50)
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 180 else 260), label = "ButtonLit")
-    val turnsWhite = look.glassMode != HomeGlass.Liquid
+    // Neon Tokyo OS: every button turns into a white plate in focus, liquid glass too (tvOS 26)
+    val turnsWhite = look.glassMode != HomeGlass.Liquid || com.lumera.app.os.NeonOs.active
     Surface(
         onClick = onClick,
         modifier = modifier.onFocusChanged { focused = it.isFocused },
