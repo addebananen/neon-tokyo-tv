@@ -823,10 +823,55 @@ fun BasePlayerScaffold(
                 }
             }
     ) {
+        // Neon Tokyo OS: paused, the film steps back. It shrinks a touch into a rounded frame on
+        // black and dims, so the pause reads at a glance; playing again it comes forward fast
+        val recedeOn = com.lumera.app.os.NeonOs.active && !isTrailer && curtainLifted &&
+            !isPlaybackIntended && uiState.hasRenderedFirstFrame && uiState.errorMessage.isNullOrBlank()
+        val recede by animateFloatAsState(
+            targetValue = if (recedeOn) 1f else 0f,
+            animationSpec = if (recedeOn) spring(dampingRatio = 1f, stiffness = 140f) else tween(220),
+            label = "os_recede"
+        )
         ComposePlayerSurface(
             renderSurface = renderSurface,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().then(
+                if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer {
+                    val k = 1f - 0.06f * recede
+                    scaleX = k
+                    scaleY = k
+                } else Modifier
+            )
         )
+        if (recede > 0.002f) {
+            Spacer(
+                Modifier.fillMaxSize().drawBehind {
+                    val k = 1f - 0.06f * recede
+                    val w = size.width * k
+                    val h = size.height * k
+                    val left = (size.width - w) / 2f
+                    val top = (size.height - h) / 2f
+                    val r = androidx.compose.ui.geometry.CornerRadius(28.dp.toPx() * recede)
+                    val frame = androidx.compose.ui.geometry.RoundRect(left, top, left + w, top + h, r)
+                    // Black around the frame (it also rounds the film's corners), the film dimmed
+                    // inside, a hairline of light on its edge
+                    val outside = androidx.compose.ui.graphics.Path().apply {
+                        fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+                        addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
+                        addRoundRect(frame)
+                    }
+                    drawPath(outside, Color.Black.copy(alpha = recede.coerceIn(0f, 1f)))
+                    drawRoundRect(
+                        Color.Black.copy(alpha = 0.3f * recede),
+                        topLeft = Offset(left, top), size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = r
+                    )
+                    drawRoundRect(
+                        Color.White.copy(alpha = 0.10f * recede),
+                        topLeft = Offset(left, top), size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = r,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx())
+                    )
+                }
+            )
+        }
 
         AnimatedVisibility(
             visible = showPauseOverlay,
@@ -1645,7 +1690,7 @@ private fun OsPlayerControls(
     // one before, the line last. A layer move only (nothing lays out again), so it costs the SK3's
     // GPU next to nothing
     val enter = remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(Unit) { enter.animateTo(1f, tween(620, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, tween(460, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) }
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -1751,10 +1796,10 @@ private fun OsPlayerControls(
  */
 private fun Modifier.osRise(enter: androidx.compose.animation.core.Animatable<Float, *>, at: Float, blur: Boolean = false): Modifier =
     graphicsLayer {
-        val t = ((enter.value - at) / 0.62f).coerceIn(0f, 1f)
+        val t = ((enter.value - at) / 0.6f).coerceIn(0f, 1f)
         val e = 1f - (1f - t) * (1f - t) * (1f - t)
         alpha = e
-        translationY = (1f - e) * 14.dp.toPx()
+        translationY = (1f - e) * 20.dp.toPx()
         if (blur && android.os.Build.VERSION.SDK_INT >= 31) {
             val r = (1f - e) * 10.dp.toPx()
             renderEffect = if (r > 0.5f) android.graphics.RenderEffect
@@ -2096,10 +2141,15 @@ private fun ProgressBar(
                 val headX = start.x + (end.x - start.x) * played
                 val head = Offset(headX, y)
                 drawLine(Color.White.copy(alpha = 0.26f + 0.06f * f), start, end, track, StrokeCap.Round)
-                if (glow != null && played > 0f) {
-                    // Two wide faint strokes make a soft glow without a blur pass
-                    drawLine(glow.copy(alpha = 0.10f + 0.08f * f), start, head, track * 4.2f, StrokeCap.Round)
-                    drawLine(glow.copy(alpha = 0.18f + 0.10f * f), start, head, track * 2.2f, StrokeCap.Round)
+                if (glow != null && played > 0f && f > 0.01f) {
+                    // Light, not a box: only while the line has the focus, fading out along the
+                    // part played toward the start, strongest at the playhead
+                    val fade = Brush.horizontalGradient(
+                        listOf(Color.Transparent, glow.copy(alpha = 0.16f * f), glow.copy(alpha = 0.42f * f)),
+                        startX = start.x, endX = headX
+                    )
+                    drawLine(fade, start, head, track * 3.4f, StrokeCap.Round, alpha = 0.55f)
+                    drawLine(fade, start, head, track * 1.9f, StrokeCap.Round)
                 }
                 if (played > 0f) drawLine(Color.White.copy(alpha = 0.94f), start, head, track, StrokeCap.Round)
                 val g = glint.value

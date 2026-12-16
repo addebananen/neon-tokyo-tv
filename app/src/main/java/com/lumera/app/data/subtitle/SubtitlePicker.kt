@@ -17,7 +17,7 @@ object SubtitlePicker {
         val code = raw?.trim()?.lowercase()?.replace('_', '-')?.takeIf { it.isNotEmpty() } ?: return null
         val head = code.substringBefore('-')
         return when (head) {
-            "sv", "swe", "swedish", "svenska" -> "sv"
+            "sv", "swe", "sve", "swedish", "svenska" -> "sv"
             "en", "eng", "english" -> "en"
             else -> null
         }

@@ -88,11 +88,20 @@ object SourceRanker {
     // of an anime) ahead of a file that speaks only another language
     // "ENG Sub", "Multi-Subs", "Dual Subs" name subtitles, not the speech, so they don't count
     private val englishSpeechPattern = Regex(
-        """(?i)((?<![a-z])(eng|english|dual[\s._-]?audio|dual|multi[\s._-]?audio|multi|dub|dubbed|engdub)(?![a-z])(?![\s._-]*(sub|subs|subbed|subtitle|subtitles|softsub)(?![a-z]))|🇬🇧|🇺🇸)"""
+        """(?i)((?<![a-z])(eng|english|dual[\s._-]?audio|dual|multi[\s._-]?audio|multi|engdub)(?![a-z])(?![\s._-]*(sub|subs|subbed|subtitle|subtitles|softsub)(?![a-z]))|🇬🇧|🇺🇸)"""
+    )
+    // A dub with no language named is taken as English (the usual meaning on anime releases)
+    private val dubPattern = Regex("""(?i)(?<![a-z])(dub|dubbed)(?![a-z])""")
+    // Subtitle languages ("SUB ITA", "ITA subs", VOSTFR, Legendado) say nothing about the speech:
+    // they are taken out before the speech is read
+    private val subtitleLanguagePatterns = listOf(
+        Regex("""(?i)(?<![a-z])(hard|soft)?subs?(bed|titles?)?[\s._:-]+[a-z]{2,10}(?![a-z])"""),
+        Regex("""(?i)(?<![a-z])[a-z]{2,10}[\s._-]+(hard|soft)?subs?(bed|titles?)?(?![a-z])"""),
+        Regex("""(?i)(?<![a-z])(vostfr|vost|vose|legendado|legendas)(?![a-z])""")
     )
     private val japaneseSpeechPattern = Regex("""(?i)((?<![a-z])(jpn|jap|japanese|raw|raws)(?![a-z])|🇯🇵)""")
     private val foreignSpeechPattern = Regex(
-        """(?i)((?<![a-z])(ita|italian|fre|french|truefrench|vff|vfq|vostfr|ger|german|deu|spa|spanish|latino|castellano|hindi|tamil|telugu|malayalam|rus|russian|ukr|por|portuguese|dublado|kor|korean|chi|chinese|mandarin|cantonese|tur|turkish|pol|polish|lektor|hun|cze|thai|arabic)(?![a-z])|🇮🇹|🇫🇷|🇩🇪|🇪🇸|🇲🇽|🇮🇳|🇷🇺|🇺🇦|🇵🇹|🇧🇷|🇰🇷|🇨🇳|🇹🇷|🇵🇱)"""
+        """(?i)((?<![a-z])(ita|italian|fre|french|truefrench|vff|vfq|ger|german|deu|spa|spanish|latino|castellano|hindi|tamil|telugu|malayalam|rus|russian|ukr|por|portuguese|dublado|kor|korean|chi|chinese|mandarin|cantonese|tur|turkish|pol|polish|lektor|hun|cze|thai|arabic)(?![a-z])|🇮🇹|🇫🇷|🇩🇪|🇪🇸|🇲🇽|🇮🇳|🇷🇺|🇺🇦|🇵🇹|🇧🇷|🇰🇷|🇨🇳|🇹🇷|🇵🇱)"""
     )
 
     /** An anime by its id (Kitsu, MyAnimeList, AniList, AniDB catalogs), its type or its genres. */
@@ -105,10 +114,12 @@ object SourceRanker {
 
     /** Where a source's speech puts it: 0 English, 1 an anime's original, 2 another language only. */
     fun speechTier(stream: Stream, anime: Boolean): Int {
-        val text = StreamParser.combinedText(stream)
+        val text = subtitleLanguagePatterns.fold(StreamParser.combinedText(stream)) { t, p -> p.replace(t, " ") }
+        val foreign = foreignSpeechPattern.containsMatchIn(text)
         return when {
             englishSpeechPattern.containsMatchIn(text) -> 0
-            foreignSpeechPattern.containsMatchIn(text) -> 2
+            dubPattern.containsMatchIn(text) && !foreign -> 0
+            foreign -> 2
             // An anime with no language named is almost always the Japanese original: after the
             // English dubs, before a dub into some other language
             anime -> 1
@@ -257,7 +268,8 @@ object SourceRanker {
             RankedSource(stream, score(f, caps, runtimeMinutes, isEpisode), f)
         }
         .sortedWith(
-            compareBy<RankedSource> { if (englishFirst) speechTier(it.stream, anime) else 0 }
+            // A camera copy goes last whatever it speaks
+            compareBy<RankedSource> { if (englishFirst) (if (it.features.quality == StreamQuality.CAM) 3 else speechTier(it.stream, anime)) else 0 }
                 .thenByDescending { it.score }
                 .thenBy { addonSortOrders[it.stream.addonTransportUrl] ?: Int.MAX_VALUE }
         )

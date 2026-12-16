@@ -832,7 +832,7 @@ private fun OsStartCurtain(
 ) {
     val lift by animateFloatAsState(
         targetValue = if (lifted) 1f else 0f,
-        animationSpec = tween(durationMillis = 1_150, easing = androidx.compose.animation.core.CubicBezierEasing(0.5f, 0f, 0.15f, 1f)),
+        animationSpec = tween(durationMillis = 950, easing = androidx.compose.animation.core.CubicBezierEasing(0.7f, 0f, 0.2f, 1f)),
         label = "os_curtain_lift"
     )
     if (lift >= 0.999f) return
@@ -855,8 +855,9 @@ private fun OsStartCurtain(
                     drawRect(Color.Black)
                 } else {
                     // The iris: clear inside, a wide soft edge, black outside
-                    val inner = (lift * 1.18f - 0.22f).coerceIn(0f, 0.999f)
-                    val outer = (inner + 0.22f).coerceAtMost(1f)
+                    // Opens from a point; the soft edge is a fifth of the opening wide
+                    val outer = (lift * 1.25f).coerceIn(0.001f, 1f)
+                    val inner = (outer * 0.8f).coerceAtMost(0.999f)
                     drawRect(
                         Brush.radialGradient(
                             0f to Color.Transparent,
@@ -882,10 +883,11 @@ private fun OsStartCurtain(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.graphicsLayer {
-                val s = 1f + 0.035f * push.value + 0.32f * lift * lift
+                val s = 1f + 0.035f * push.value + 0.14f * lift
                 scaleX = s
                 scaleY = s
-                alpha = (1f - lift * 1.4f).coerceIn(0f, 1f)
+                // Gone by the time the opening is half way
+                alpha = (1f - lift / 0.55f).coerceIn(0f, 1f)
                 if (android.os.Build.VERSION.SDK_INT >= 31) {
                     val r = lift * 24.dp.toPx()
                     renderEffect = if (r > 0.5f) android.graphics.RenderEffect

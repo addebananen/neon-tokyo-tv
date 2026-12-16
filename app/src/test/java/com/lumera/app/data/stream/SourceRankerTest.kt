@@ -168,6 +168,11 @@ class SourceRankerTest {
         assertEquals(2, SourceRanker.speechTier(stream("Film.2023.1080p.BluRay.x264 🇮🇹"), anime = false))
         assertEquals(0, SourceRanker.speechTier(stream("Film.2023.1080p Multi Audio 🇮🇹 🇫🇷"), anime = false))
         assertEquals(2, SourceRanker.speechTier(stream("Film.2023.1080p.JAPANESE.WEB"), anime = false))
+        assertEquals(2, SourceRanker.speechTier(stream("Show.S01E01.1080p Hindi Dub"), anime = true))
+        assertEquals(0, SourceRanker.speechTier(stream("Film.2023.1080p ITA ENG"), anime = false))
+        assertEquals(0, SourceRanker.speechTier(stream("Film.2023.1080p.WEB SUB ITA"), anime = false))
+        assertEquals(1, SourceRanker.speechTier(stream("Show 05 1080p VOSTFR"), anime = true))
+        assertEquals(0, SourceRanker.speechTier(stream("Revenge.of.the.Length.2021.1080p"), anime = false))
     }
 
     @Test
