@@ -28,7 +28,7 @@
   "X": "#1E3E8C",
   "Hh": "#3B5FB0",
   "sun": "#9FB8F0",
-  "rim": "#FF2FD0",
+  "rim": "#33E6FF",
   "burn": 0.05,
   "sunAmt": 0.6,
   "rimAmt": 0.5,
@@ -89,7 +89,7 @@
   "mix": 1.0,
   "rays": 0.9,
   "side": -0.7,
-  "sil": 0.7
+  "sil": 0.85
  },
  "golden": {
   "S": "#081A33",
@@ -97,7 +97,7 @@
   "X": "#F2708E",
   "Hh": "#FFD9A8",
   "sun": "#FFC47A",
-  "rim": "#FF6A3D",
+  "rim": "#FFB45A",
   "burn": 0.45,
   "sunAmt": 0.55,
   "rimAmt": 0.4,
@@ -111,8 +111,8 @@
   "petals": 0,
   "mix": 1.0,
   "rays": 0.85,
-  "side": 0.6,
-  "sil": 0.7
+  "side": 0.4,
+  "sil": 0.85
  },
  "dusk": {
   "S": "#08051A",
@@ -120,7 +120,7 @@
   "X": "#B0508E",
   "Hh": "#FFB8CC",
   "sun": "#FF9AB8",
-  "rim": "#FF5FA2",
+  "rim": "#FF3FA4",
   "burn": 0.45,
   "sunAmt": 0.55,
   "rimAmt": 0.5,
@@ -135,7 +135,7 @@
   "mix": 1.0,
   "rays": 1.15,
   "side": 0.6,
-  "sil": 0.5
+  "sil": 0.85
  },
  "winter": {
   "S": "#0B2A4A",
@@ -166,7 +166,7 @@
   "X": "#C98FC0",
   "Hh": "#FFE3EE",
   "sun": "#FFE0EC",
-  "rim": "#FF9EC4",
+  "rim": "#FF3FA4",
   "burn": 0.45,
   "sunAmt": 0.5,
   "rimAmt": 0.4,
@@ -181,6 +181,6 @@
   "mix": 1.0,
   "rays": 1.0,
   "side": 0.0,
-  "sil": 0.7
+  "sil": 0.85
  }
 }
