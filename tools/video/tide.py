@@ -33,7 +33,7 @@ LOOKS={
  # day is the film as made (mix 0); its colours are the film's own, so a look melting into day
  # passes through the film's blues rather than through grey, and the film takes over at the very end
  'day':    dict(S='#04263F',M='#0F6E96',X='#5CC8DA',Hh='#D8FFFF',sun='#E8FFFF',rim='#7FE8FF',sunAmt=.3,rimAmt=0,deep=.8,expo=1,keep=.5,mix=0.0),
- 'night':  dict(S='#010512',M='#06184A',X='#1E3E8C',Hh='#3B5FB0',sun='#9FB8F0',rim='#33E6FF',far='#7A3CFF',neon=.24,sil=.3,sunAmt=.6,rimAmt=.5,deep=.45,expo=.7,gamma=1.35,keep=.0,plankton=1,burn=.05,sat=1.1,rays=2.2),
+ 'night':  dict(S='#010512',M='#06184A',X='#1E3E8C',Hh='#2E6CD8',sun='#5FA0FF',rim='#33E6FF',far='#7A3CFF',neon=.24,sil=.55,sunAmt=.5,rimAmt=.5,deep=.45,expo=.7,gamma=1.35,keep=.0,plankton=1,burn=.05,sat=1.1,rays=2.2),
  'predawn':dict(S='#0A0F33',M='#262A6E',X='#6E62C8',Hh='#C9B8FF',sun='#D8CCFF',rim='#8C6CFF',far='#33C8FF',neon=.2,sunAmt=.45,rimAmt=.45,deep=.5,expo=.8,gamma=1.15,keep=.05,plankton=.35,sat=1.2,rays=1.35,side=-.5,sil=.3),
  'dawn':   dict(S='#0B1636',M='#3F6F9E',X='#C89AA8',Hh='#FFE1C8',sun='#FFD2B4',rim='#FFA0B8',sunAmt=.55,rimAmt=.35,deep=.62,expo=1.0,keep=.12,rays=.9,side=-.7,sil=.85),
  'golden': dict(S='#081A33',M='#1F4FB8',X='#F2708E',Hh='#FFD9A8',sun='#FFC47A',rim='#FFB45A',sunAmt=.55,rimAmt=.4,deep=.5,expo=1.0,keep=.05,sat=1.05,rays=.85,side=.4,sil=.85),
