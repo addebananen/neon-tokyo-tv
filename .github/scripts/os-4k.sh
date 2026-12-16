@@ -107,6 +107,8 @@ sleep 3
 shot tide-clock-winter-noon
 adb shell setprop debug.neon.tide "''"
 adb logcat -d -s DeepBlueTide:* > "$OUT/tide.txt" 2>&1
+adb logcat -d -s NeonGlass:* | grep -iE "tide|shader|link" >> "$OUT/tide.txt" 2>&1
+grep -q "tide shaders failed" "$OUT/tide.txt" && fail "the tide shaders did not compile: $(grep -i shader "$OUT/tide.txt" | head -3 | tr '\n' ' ')"
 grep -q "look dusk (set)" "$OUT/tide.txt" || fail "Deep Blue's light never followed the set look"
 grep -q "look winter -> winter\|look .* -> winter\|look winter ->" "$OUT/tide.txt" || fail "no winter by the clock"
 

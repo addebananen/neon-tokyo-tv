@@ -28,7 +28,7 @@
   "X": "#1E3E8C",
   "Hh": "#3B5FB0",
   "sun": "#9FB8F0",
-  "rim": "#FF3DCB",
+  "rim": "#FF2FD0",
   "burn": 0.05,
   "sunAmt": 0.6,
   "rimAmt": 0.5,
@@ -43,7 +43,7 @@
   "mix": 1.0,
   "rays": 1.6,
   "side": 0.0,
-  "sil": 0.0
+  "sil": 0.3
  },
  "predawn": {
   "S": "#0A0F33",
@@ -51,7 +51,7 @@
   "X": "#6E62C8",
   "Hh": "#C9B8FF",
   "sun": "#D8CCFF",
-  "rim": "#9B7BFF",
+  "rim": "#8C6CFF",
   "burn": 0.45,
   "sunAmt": 0.45,
   "rimAmt": 0.45,
@@ -65,8 +65,8 @@
   "petals": 0,
   "mix": 1.0,
   "rays": 1.35,
-  "side": -0.25,
-  "sil": 0.0
+  "side": -0.5,
+  "sil": 0.3
  },
  "dawn": {
   "S": "#0B1636",
@@ -88,16 +88,16 @@
   "petals": 0,
   "mix": 1.0,
   "rays": 0.9,
-  "side": -0.45,
-  "sil": 0.4
+  "side": -0.7,
+  "sil": 0.7
  },
  "golden": {
   "S": "#081A33",
-  "M": "#2A5BE0",
+  "M": "#1F4FB8",
   "X": "#F2708E",
   "Hh": "#FFD9A8",
   "sun": "#FFC47A",
-  "rim": "#FF8A4D",
+  "rim": "#FF6A3D",
   "burn": 0.45,
   "sunAmt": 0.55,
   "rimAmt": 0.4,
@@ -111,8 +111,8 @@
   "petals": 0,
   "mix": 1.0,
   "rays": 0.85,
-  "side": 0.45,
-  "sil": 0.5
+  "side": 0.6,
+  "sil": 0.7
  },
  "dusk": {
   "S": "#08051A",
@@ -134,8 +134,8 @@
   "petals": 0,
   "mix": 1.0,
   "rays": 1.15,
-  "side": 0.35,
-  "sil": 0.0
+  "side": 0.6,
+  "sil": 0.5
  },
  "winter": {
   "S": "#0B2A4A",
@@ -161,8 +161,8 @@
   "sil": 0.0
  },
  "sakura": {
-  "S": "#120E2E",
-  "M": "#3A3F86",
+  "S": "#0E0A26",
+  "M": "#2E2C78",
   "X": "#C98FC0",
   "Hh": "#FFE3EE",
   "sun": "#FFE0EC",
@@ -170,7 +170,7 @@
   "burn": 0.45,
   "sunAmt": 0.5,
   "rimAmt": 0.4,
-  "deep": 0.5,
+  "deep": 0.4,
   "expo": 0.97,
   "gamma": 1.0,
   "keep": 0.04,
@@ -181,6 +181,6 @@
   "mix": 1.0,
   "rays": 1.0,
   "side": 0.0,
-  "sil": 0.45
+  "sil": 0.7
  }
 }

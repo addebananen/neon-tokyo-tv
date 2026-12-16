@@ -153,6 +153,7 @@ internal class NeonGlassRenderer private constructor() {
         // Not having it only means Deep Blue keeps its own light all day
         progMotes = program(VS_FILM, FS_MOTES) ?: 0
         progTide = if (progMotes != 0) program(VS_FILM, FS_TIDE) ?: 0 else 0
+        if (progTide == 0) Log.w(TAG, "tide shaders failed, Deep Blue keeps its own light")
         quad = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         Choreographer.getInstance().postFrameCallback(frameCallback)
         return true
@@ -577,8 +578,8 @@ internal class NeonGlassRenderer private constructor() {
         }
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glUniform2f(GLES20.glGetUniformLocation(p, "uView"), w.toFloat(), h.toFloat())
-        // The neon rim's reach: 2 texels of the quarter-size film
-        GLES20.glUniform2f(GLES20.glGetUniformLocation(p, "uStep"), 2f / rawW[0], 2f / rawH[0])
+        // The neon rim's reach: 3 texels of the quarter-size film
+        GLES20.glUniform2f(GLES20.glGetUniformLocation(p, "uStep"), 3f / rawW[0], 3f / rawH[0])
         val fw = (r[2] - r[0]) * outW
         val fh = (r[3] - r[1]) * outH
         GLES20.glUniform1f(GLES20.glGetUniformLocation(p, "uAspect"), if (fh > 0f) fw / fh else 16f / 9f)
@@ -735,7 +736,8 @@ float sm(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.
 // so a mote may reach half a cell past its own. r in cells, speed in cells a second (+ sinks),
 // drift sideways; jit how far from its cell's middle a mote may sit; pulse a slow glow (seconds)
 float motes(vec2 uv, float t, float n, float r, float speed, float amp, float dens, float sway, float hz,
-            float sv, float blur, float pulse, float petal, float spin, float jit, float drift, inout float tip) {
+            float sv, float blur, float pulse, float petal, float spin, float jit, float drift, float tail, float flash,
+            inout float tip) {
     float x = uv.x * n * uAspect - t * drift;
     float y = uv.y * n - t * speed;
     float total = 0.0;
@@ -754,21 +756,28 @@ float motes(vec2 uv, float t, float n, float r, float speed, float amp, float de
                 float ca = cos(a); float sa = sin(a);
                 // tumbling: the petal turns edge-on and back as it falls
                 vec2 p = vec2((dx * ca - dy * sa) / rr, (dx * sa + dy * ca) / (rr * 0.6 * (0.25 + 0.75 * abs(cos(1.3 * t + 6.28 * h2)))));
+                // a teardrop: narrow at the stem, wide at the notched tip
+                p.y /= max(0.55 + 0.45 * p.x, 0.12);
                 float d = length(p);
-                float body = sm(1.0, 0.6, d);
-                // the notch at the petal's tip
-                float notch = sm(0.12, 0.3, length(p - vec2(0.85, 0.0)));
+                float body = sm(1.0 + 0.3 * blur, 0.6 - 0.3 * blur, d);
+                float notch = sm(0.2, 0.45, length(vec2(p.x - 0.9, p.y * 1.4)));
                 m = body * notch + 0.25 * exp(-d * d * 1.2) * (1.0 - body);
                 tip += m * amp * sm(-0.8, 0.9, p.x);
             } else {
                 float d2 = (dx * dx + dy * dy) / (rr * rr);
                 float k = 2.0 / (1.0 + blur);
-                m = exp(-d2 * k) + 0.25 * exp(-d2 * k / 9.0);
+                m = exp(-d2 * k) + tail * exp(-d2 * k / 9.0);
             }
             float g = amp;
             if (pulse > 0.0) {
                 float w = sin(3.14159 * t / (pulse * (1.0 + 0.75 * h4)) + 6.28 * h1);
                 g *= 0.35 + 0.65 * w * w;
+            }
+            if (flash > 0.0 && h5 < 0.3) {
+                // now and then a mote flares, as plankton do when touched
+                float fp = 8.0 + 4.0 * h4;
+                float ph = fract(t / fp + h1) * fp;
+                g *= 1.0 + flash * clamp(1.0 - abs(ph - 0.2) / 0.2, 0.0, 1.0);
             }
             total += m * g;
         }
@@ -793,22 +802,21 @@ void main() {
     float tip = 0.0;
     float pl = 0.0;
     if (uN[8] > 0.0) {
-        pl = motes(uv, t, 14.0, 0.045, -0.25, 1.1, 0.16, 0.13, 0.15, 0.3, 0.0, 4.0, 0.0, 0.0, 0.2, 0.0, tip)
-           + motes(uv, t, 14.0, 0.18, -0.25, 0.18, 0.16, 0.13, 0.15, 0.3, 1.0, 4.0, 0.0, 0.0, 0.2, 0.0, tip)
-           + motes(uv, t, 26.0, 0.04, -0.15, 0.5, 0.08, 0.1, 0.1, 0.3, 0.0, 5.0, 0.0, 0.0, 0.4, 0.0, tip)
-           + motes(uv, t, 8.0, 0.05, -0.1, 0.35, 0.1, 0.08, 0.08, 0.0, 2.0, 6.0, 0.0, 0.0, 0.4, 0.0, tip) * sm(0.62, 0.8, uv.y);
+        pl = motes(uv, t, 14.0, 0.04, -0.25, 1.1, 0.16, 0.05, 0.15, 0.3, 0.0, 4.0, 0.0, 0.0, 0.1, 0.0, 0.25, 1.5, tip)
+           + motes(uv, t, 14.0, 0.2, -0.25, 0.45, 0.16, 0.05, 0.15, 0.3, 0.0, 4.0, 0.0, 0.0, 0.1, 0.0, 0.0, 1.5, tip)
+           + motes(uv, t, 26.0, 0.04, -0.15, 0.5, 0.08, 0.1, 0.1, 0.3, 0.0, 5.0, 0.0, 0.0, 0.4, 0.0, 0.25, 0.0, tip);
     }
     float sn = 0.0;
     if (uN[9] > 0.0 && uN[10] <= 0.0) {
-        sn = motes(uv, t, 60.0, 0.11, 0.22, 0.3, 0.13, 0.08, 0.08, 0.3, 0.0, 0.0, 0.0, 0.0, 0.2, 0.0, tip)
-           + motes(uv, t, 34.0, 0.065, 0.22, 0.5, 0.2, 0.1, 0.1, 0.4, 0.5, 0.0, 0.0, 0.0, 0.4, 0.0, tip)
-           + motes(uv, t, 16.0, 0.045, 0.18, 0.45, 0.12, 0.1, 0.12, 0.3, 1.5, 0.0, 0.0, 0.0, 0.4, 0.0, tip)
-           + motes(uv, t, 4.0, 0.03, 0.19, 0.35, 0.35, 0.05, 0.1, 0.3, 3.0, 0.0, 0.0, 0.0, 0.4, 0.0, tip);
+        sn = motes(uv, t, 34.0, 0.065, 0.22, 0.5, 0.2, 0.1, 0.1, 0.4, 0.5, 0.0, 0.0, 0.0, 0.4, 0.0, 0.25, 0.0, tip)
+           + motes(uv, t, 16.0, 0.05, 0.18, 0.5, 0.12, 0.1, 0.12, 0.3, 1.5, 0.0, 0.0, 0.0, 0.4, 0.0, 0.25, 0.0, tip)
+           + motes(uv, t, 3.0, 0.09, 0.08, 0.35, 0.45, 0.04, 0.1, 0.4, 2.0, 0.0, 0.0, 0.0, 0.4, 0.0, 0.0, 0.0, tip);
     }
     float pt = 0.0;
     if (uN[10] > 0.0) {
-        pt = motes(uv, t, 7.0, 0.07, 0.3, 1.0, 0.35, 0.12, 0.25, 0.25, 0.0, 0.0, 1.0, 1.0, 0.4, 0.1, tip)
-           + motes(uv, t, 3.0, 0.055, 0.15, 0.9, 0.33, 0.05, 0.2, 0.2, 0.0, 0.0, 1.0, 0.8, 0.4, 0.04, tip);
+        pt = motes(uv, t, 7.0, 0.09, 0.3, 1.0, 0.35, 0.1, 0.25, 0.2, 0.0, 0.0, 1.0, 1.0, 0.4, 0.1, 0.25, 0.0, tip)
+           + motes(uv, t, 3.0, 0.07, 0.15, 0.9, 0.33, 0.05, 0.2, 0.2, 0.0, 0.0, 1.0, 0.8, 0.4, 0.04, 0.25, 0.0, tip)
+           + motes(uv, t, 2.0, 0.09, 0.12, 0.5, 0.6, 0.03, 0.15, 0.2, 1.0, 0.0, 1.0, 0.5, 0.4, 0.03, 0.25, 0.0, tip);
         sn = clamp(tip / max(pt, 0.0001), 0.0, 1.0) * 2.0;
     }
     gl_FragColor = vec4(clamp(vec3(pl, sn, pt) * 0.5, 0.0, 1.0), edge);
@@ -833,7 +841,8 @@ void main() {
     float halo = smoothstep(0.35, 0.9, lum(texture2D(uL32, s).rgb));
     float sunMask = smoothstep(0.55, 0.9, l) * smoothstep(0.35, 0.8, ll);
     vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
-    float deep = smoothstep(0.15, 0.95, length(vec2((uv.x - 0.53) * uAspect * 0.7, max(0.0, uv.y - 0.33) * 1.4)));
+    // The deep water's centre leans with the sun, as the light does
+    float deep = smoothstep(0.15, 0.95, length(vec2((uv.x - 0.53 - uN[13] * 0.06) * uAspect * 0.7, max(0.0, uv.y - 0.33) * 1.4)));
     vec3 tint = mix(uC[0], uC[1], smoothstep(0.0, 0.45, l));
     tint = mix(tint, uC[2], smoothstep(0.4, 0.72, l));
     tint = mix(tint, uC[3], smoothstep(0.68, 1.0, l));
@@ -841,20 +850,22 @@ void main() {
     float T = pow(clamp(l, 0.0, 1.0), uN[5]) * uN[4];
     // The light itself: narrower, dimmer rays (rays > 1) or broader ones, leaning to the sun's side
     T = mix(T, pow(clamp(T, 0.0, 1.0), uN[12]), smoothstep(0.2, 0.75, ll));
-    T *= clamp(1.0 + uN[13] * (uv.x - 0.5) * 1.1 * smoothstep(0.1, 0.6, ll), 0.4, 1.6);
+    T *= clamp(1.0 + uN[13] * (uv.x - 0.5) * 2.2 * smoothstep(0.1, 0.6, ll), 0.4, 1.6);
     vec3 o = tint / max(lum(tint), 0.001) * T;
     o = mix(o, vec3(T), smoothstep(0.88, 1.0, T) * uN[0]);
     o += (c - l) * uN[6];
     o *= 1.0 + 0.6 * (l - ll);
     // Silhouettes inked against the lit water
-    o *= 1.0 - uN[14] * (1.0 - smoothstep(0.2, 0.45, l)) * smoothstep(0.35, 0.8, ll);
-    // The neon rim: a soft glow in the water beside a dark shape
-    float edge = mo.a * smoothstep(0.3, 0.6, l) * (1.0 - sunMask);
-    o += uC[5] * edge * max(halo, 0.35) * uN[2] * 0.8;
+    o = mix(o, uC[0] * 0.6, clamp(uN[14] * (1.0 - smoothstep(0.2, 0.55, l)) * smoothstep(0.35, 0.8, ll) * 1.07, 0.0, 1.0));
+    // The neon rim: a glow in the water beside a dark shape, hotter right at the edge
+    float edge = mo.a * smoothstep(0.4, 0.65, l) * (1.0 - sunMask);
+    vec3 rimGlow = uC[5] * edge * max(halo, 0.35) * uN[2] * 1.6 * (1.0 + 0.5 * smoothstep(0.8, 1.0, mo.a));
     // Deeper water, toward the look's own shadow colour
     o = mix(o, uC[0] * T, (1.0 - uN[3]) * deep);
     float gy = lum(o);
     o = clamp(gy + (o - gy) * uN[7], 0.0, 1.0);
+    // The rim after the deep water and the grade, so it stays neon
+    o = 1.0 - (1.0 - o) * (1.0 - clamp(rimGlow, 0.0, 1.0));
     if (uN[8] > 0.0) {
         float where = max(smoothstep(0.45, 0.8, uv.y), smoothstep(0.22, 0.42, abs(uv.x - 0.53)));
         float pl = mo.r * 2.0 * where * (1.0 - 0.85 * sunMask) * uN[8];
@@ -863,13 +874,14 @@ void main() {
         o = 1.0 - (1.0 - o) * (1.0 - clamp(pc * pl, 0.0, 1.0));
     }
     if (uN[9] > 0.0 && uN[10] <= 0.0) {
-        float sn = clamp(mo.g * 2.0, 0.0, 1.0) * (1.0 - 0.5 * deep) * uN[9];
-        o = 1.0 - (1.0 - o) * (1.0 - clamp(vec3(0.918, 0.973, 1.0) * sn * 0.85, 0.0, 1.0));
+        float sn = clamp(mo.g * 2.0, 0.0, 1.0) * (0.4 + 0.6 * deep) * uN[9];
+        o = mix(o, vec3(0.957, 0.984, 1.0), clamp(sn, 0.0, 1.0) * 0.85);
     }
     if (uN[10] > 0.0) {
         float pt = clamp(mo.b * 2.0 * uN[10], 0.0, 1.0);
         // Pale at the base, pink at the tip; against the sun lit through, with a deeper edge
-        vec3 petal = mix(vec3(1.0, 0.953, 0.969), vec3(1.0, 0.561, 0.722), clamp(mo.g * 2.0, 0.0, 1.0));
+        vec3 petal = mix(vec3(1.0, 0.761, 0.839), vec3(1.0, 0.965, 0.980), clamp(mo.g * 2.0, 0.0, 1.0));
+        petal = mix(vec3(0.878, 0.478, 0.651), petal, smoothstep(0.25, 0.7, pt));
         vec3 back = mix(vec3(0.753, 0.376, 0.565), vec3(1.0, 0.839, 0.902), pt);
         o = mix(o, mix(petal, back, sunMask), pt * 0.8);
     }
