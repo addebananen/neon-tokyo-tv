@@ -27,6 +27,12 @@ android {
     namespace = "com.lumera.app"
     compileSdk = 36
 
+    // Neon Tokyo OS only: its own assets (the neon tube font for the film start), so the Google TV
+    // app's APK stays exactly as it was
+    if ((project.findProperty("ntEdition") as String?) == "os") {
+        sourceSets["main"].assets.srcDir("src/os/assets")
+    }
+
     defaultConfig {
         // -PntEdition=os builds Neon Tokyo OS, the Ugoos SK3 edition: its own app (com.neontokyo.os),
         // its own name and update channel. The default is the Google TV app, unchanged.

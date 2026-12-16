@@ -484,11 +484,12 @@ fun BasePlayerScaffold(
             curtainLifted = true
         }
     }
-    // Neon Tokyo OS: the controls come up once the lens has mostly opened, not on top of it
+    // Neon Tokyo OS: the controls come up once the neon start has torn open, not on top of it
+    // (the start says when; the delay is only a safety net)
     var osCurtainDone by remember(playbackController) { mutableStateOf(false) }
     LaunchedEffect(curtainLifted) {
         if (curtainLifted) {
-            delay(650L)
+            delay(4_000L)
             osCurtainDone = true
         }
     }
@@ -925,7 +926,8 @@ fun BasePlayerScaffold(
                 logoUrl = pauseInfo?.logoUrl,
                 title = pauseInfo?.title ?: title,
                 accent = accent,
-                lifted = curtainLifted
+                lifted = curtainLifted,
+                onDone = { osCurtainDone = true }
             )
         }
 

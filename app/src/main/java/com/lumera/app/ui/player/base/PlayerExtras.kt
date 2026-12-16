@@ -731,10 +731,12 @@ internal fun StartCurtain(
     title: String,
     accent: Color,
     lifted: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDone: () -> Unit = {}
 ) {
     if (com.lumera.app.os.NeonOs.active) {
-        OsStartCurtain(logoUrl, title, accent, lifted, modifier)
+        // Neon Tokyo OS: the neon film start (a Tokyo street lit by a tube that tears open on the film)
+        com.lumera.app.ui.player.os.NeonFilmStart(title = title, lifted = lifted, onDone = onDone, modifier = modifier)
         return
     }
     val lift by animateFloatAsState(
@@ -805,128 +807,6 @@ internal fun StartCurtain(
                         drawRect(
                             Brush.horizontalGradient(
                                 listOf(Color.Transparent, Color.White.copy(alpha = 0.7f), Color.Transparent),
-                                startX = x, endX = x + w
-                            ),
-                            topLeft = Offset(x, 0f),
-                            size = Size(w, size.height)
-                        )
-                    }
-            )
-        }
-    }
-}
-
-/**
- * Neon Tokyo OS: the film opens like a lens. While it loads the title sits in the dark on a slow
- * push-in with a breathing glow; when the first frame is there the black opens from the middle in
- * a soft-edged iris while the title grows past the camera and goes out of focus. All of it is one
- * drawn layer and one blurred text layer, which the SK3's GPU does in well under a frame.
- */
-@Composable
-private fun OsStartCurtain(
-    logoUrl: String?,
-    title: String,
-    accent: Color,
-    lifted: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val lift by animateFloatAsState(
-        targetValue = if (lifted) 1f else 0f,
-        animationSpec = tween(durationMillis = 950, easing = androidx.compose.animation.core.CubicBezierEasing(0.7f, 0f, 0.2f, 1f)),
-        label = "os_curtain_lift"
-    )
-    if (lift >= 0.999f) return
-    val push = remember { Animatable(0f) }
-    val breathe = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { push.animateTo(1f, tween(9_000, easing = androidx.compose.animation.core.LinearEasing)) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            breathe.animateTo(1f, tween(1_600, easing = FastOutSlowInEasing))
-            breathe.animateTo(0f, tween(1_600, easing = FastOutSlowInEasing))
-        }
-    }
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .drawBehind {
-                val c = Offset(size.width / 2f, size.height / 2f)
-                val reach = kotlin.math.hypot(size.width / 2f, size.height / 2f)
-                if (lift <= 0.001f) {
-                    drawRect(Color.Black)
-                } else {
-                    // The iris: clear inside, a wide soft edge, black outside
-                    // Opens from a point; the soft edge is a fifth of the opening wide
-                    val outer = (lift * 1.25f).coerceIn(0.001f, 1f)
-                    val inner = (outer * 0.8f).coerceAtMost(0.999f)
-                    drawRect(
-                        Brush.radialGradient(
-                            0f to Color.Transparent,
-                            inner to Color.Transparent,
-                            outer to Color.Black,
-                            1f to Color.Black,
-                            center = c,
-                            radius = reach
-                        )
-                    )
-                }
-                val glow = (1f - lift).coerceIn(0f, 1f)
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(accent.copy(alpha = (0.18f + 0.07f * breathe.value) * glow), Color.Transparent),
-                        center = c,
-                        radius = size.minDimension * (0.6f + 0.25f * lift)
-                    )
-                )
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.graphicsLayer {
-                val s = 1f + 0.035f * push.value + 0.14f * lift
-                scaleX = s
-                scaleY = s
-                // Gone by the time the opening is half way
-                alpha = (1f - lift / 0.55f).coerceIn(0f, 1f)
-                if (android.os.Build.VERSION.SDK_INT >= 31) {
-                    val r = lift * 24.dp.toPx()
-                    renderEffect = if (r > 0.5f) android.graphics.RenderEffect
-                        .createBlurEffect(r, r, android.graphics.Shader.TileMode.DECAL)
-                        .asComposeRenderEffect() else null
-                }
-            }
-        ) {
-            if (!logoUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = logoUrl,
-                    contentDescription = title,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.widthIn(max = 520.dp).height(132.dp)
-                )
-            } else {
-                Text(
-                    text = title,
-                    color = Color.White,
-                    fontSize = 44.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-0.5).sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(Modifier.height(30.dp))
-            Box(
-                modifier = Modifier
-                    .width(180.dp)
-                    .height(2.dp)
-                    .clip(RoundedCornerShape(1.dp))
-                    .background(Color.White.copy(alpha = 0.2f))
-                    .drawBehind {
-                        val w = size.width * 0.38f
-                        val x = (size.width - w) * breathe.value
-                        drawRect(
-                            Brush.horizontalGradient(
-                                listOf(Color.Transparent, accent.copy(alpha = 0.9f), Color.White, accent.copy(alpha = 0.9f), Color.Transparent),
                                 startX = x, endX = x + w
                             ),
                             topLeft = Offset(x, 0f),
