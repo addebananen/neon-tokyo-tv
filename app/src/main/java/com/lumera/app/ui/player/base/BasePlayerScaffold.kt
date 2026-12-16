@@ -1,6 +1,7 @@
 package com.lumera.app.ui.player.base
 
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.asComposeRenderEffect
 
 import android.view.KeyEvent
@@ -850,6 +851,10 @@ fun BasePlayerScaffold(
                 } else Modifier
             )
         )
+        // The film's own light spills into the dark around the paused frame: its tiny copy drawn
+        // past the screen's edges, smoothed by the scaling itself
+        val filmSample by com.lumera.app.ui.player.os.rememberFilmSample(active = recedeOn)
+        val bleed by animateFloatAsState(if (recedeOn && filmSample != null) 1f else 0f, tween(600), label = "os_bleed")
         if (recede > 0.002f) {
             Spacer(
                 Modifier.fillMaxSize().drawBehind {
@@ -868,6 +873,20 @@ fun BasePlayerScaffold(
                         addRoundRect(frame)
                     }
                     drawPath(outside, Color.Black.copy(alpha = recede.coerceIn(0f, 1f)))
+                    val image = filmSample?.image
+                    if (image != null && bleed > 0.01f) {
+                        clipPath(outside) {
+                            val bw = size.width * 1.1f
+                            val bh = size.height * 1.1f
+                            drawImage(
+                                image,
+                                dstOffset = androidx.compose.ui.unit.IntOffset(((size.width - bw) / 2f).toInt(), ((size.height - bh) / 2f).toInt()),
+                                dstSize = androidx.compose.ui.unit.IntSize(bw.toInt(), bh.toInt()),
+                                alpha = 0.38f * bleed * recede.coerceIn(0f, 1f),
+                                filterQuality = androidx.compose.ui.graphics.FilterQuality.Low
+                            )
+                        }
+                    }
                     drawRoundRect(
                         Color.Black.copy(alpha = 0.3f * recede),
                         topLeft = Offset(left, top), size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = r
@@ -2176,6 +2195,10 @@ private fun ProgressBar(
                     )
                 }
                 // The playhead only shows while the bar is in focus, like a finger on the line
+                if (glow != null && f < 0.99f && played > 0f) {
+                    // Out of focus the position still shows: a small white dot
+                    drawCircle(Color.White.copy(alpha = 0.9f * (1f - f)), radius = 3.dp.toPx(), center = head)
+                }
                 if (f > 0.01f) {
                     if (glow != null) drawCircle(
                         Brush.radialGradient(listOf(glow.copy(alpha = 0.45f * f), Color.Transparent), center = head, radius = 22.dp.toPx()),
@@ -2220,7 +2243,10 @@ private fun SeekOverlay(
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
             }
-            ProgressBar(currentPosition = currentPositionMs, duration = durationMs, isFocused = true)
+            // Same box, glow and place as the line in the full controls, so nothing jumps between them
+            Box(Modifier.fillMaxWidth().height(20.dp)) {
+                ProgressBar(currentPosition = currentPositionMs, duration = durationMs, isFocused = true, glow = accent)
+            }
             Spacer(modifier = Modifier.height(6.dp))
             OsTimeRow(currentPositionMs, durationMs)
         }

@@ -920,7 +920,7 @@ private fun OsStartCurtain(
                     .width(180.dp)
                     .height(2.dp)
                     .clip(RoundedCornerShape(1.dp))
-                    .background(Color.White.copy(alpha = 0.10f))
+                    .background(Color.White.copy(alpha = 0.2f))
                     .drawBehind {
                         val w = size.width * 0.38f
                         val x = (size.width - w) * breathe.value
