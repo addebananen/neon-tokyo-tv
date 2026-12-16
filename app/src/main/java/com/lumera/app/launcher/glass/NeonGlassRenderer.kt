@@ -174,7 +174,11 @@ internal class NeonGlassRenderer private constructor() {
         handler.post { dirty = true }
     }
 
-    /** Panes as [x, y, w, h, radius, kind, clipL, clipT, clipR, clipB, lift] per pane, in surface pixels. */
+    /**
+     * Panes as [x, y, w, h, radius, kind, clipL, clipT, clipR, clipB, lift, tl.x, tl.y, tr.x, tr.y,
+     * bl.x, bl.y, br.x, br.y, width, height] per pane: the box round it, its corners on the screen
+     * (in surface pixels) and its own unscaled size.
+     */
     fun setPanes(data: FloatArray) {
         panes.set(data)
     }
@@ -341,6 +345,8 @@ internal class NeonGlassRenderer private constructor() {
         val uPass = GLES20.glGetUniformLocation(progPane, "uPass")
         val uLift = GLES20.glGetUniformLocation(progPane, "uLift")
         val uSlot = GLES20.glGetUniformLocation(progPane, "uSlot")
+        val uInv = GLES20.glGetUniformLocation(progPane, "uInv")
+        val uLocal = GLES20.glGetUniformLocation(progPane, "uLocal")
         // Every shadow first, then every pane, so no shadow falls across a neighbour's glass
         for (pass in 0..1) {
             GLES20.glUniform1f(uPass, pass.toFloat())
@@ -367,6 +373,10 @@ internal class NeonGlassRenderer private constructor() {
                     GLES20.glUniform2f(uShape, p[i + 4], p[i + 5])
                     GLES20.glUniform1f(uLift, lift)
                     GLES20.glUniform1f(uSlot, if (slot < MAX_LIT) slot.toFloat() else -1f)
+                    val cw = p[i + 19]; val ch = p[i + 20]
+                    val s = (kotlin.math.hypot(p[i + 13] - p[i + 11], p[i + 14] - p[i + 12]) / cw).coerceAtLeast(0.01f)
+                    GLES20.glUniformMatrix3fv(uInv, 1, false, screenToPane(p, i, cw, ch), 0)
+                    GLES20.glUniform3f(uLocal, cw, ch, s)
                     rect(x - m, y - m, x + w + m, y + h + m)
                 }
                 i += PANE_FLOATS
@@ -423,6 +433,46 @@ internal class NeonGlassRenderer private constructor() {
             i += PANE_FLOATS
             slot++
         }
+    }
+
+    private val inv = FloatArray(9)
+
+    /**
+     * The map from a screen pixel to the pane's own (unscaled, unleaned) pixel: the inverse of the
+     * projective map of its rectangle onto its four corners on the screen (Heckbert's
+     * square-to-quad), column-major for GL.
+     */
+    private fun screenToPane(p: FloatArray, i: Int, cw: Float, ch: Float): FloatArray {
+        // Unit square (0,0) (1,0) (1,1) (0,1) -> top-left, top-right, bottom-right, bottom-left
+        val x0 = p[i + 11].toDouble(); val y0 = p[i + 12].toDouble()
+        val x1 = p[i + 13].toDouble(); val y1 = p[i + 14].toDouble()
+        val x2 = p[i + 17].toDouble(); val y2 = p[i + 18].toDouble()
+        val x3 = p[i + 15].toDouble(); val y3 = p[i + 16].toDouble()
+        val dx1 = x1 - x2; val dx2 = x3 - x2; val dx3 = x0 - x1 + x2 - x3
+        val dy1 = y1 - y2; val dy2 = y3 - y2; val dy3 = y0 - y1 + y2 - y3
+        val a: Double; val b: Double; val d: Double; val e: Double; val g: Double; val h: Double
+        val den = dx1 * dy2 - dx2 * dy1
+        if ((kotlin.math.abs(dx3) < 1e-6 && kotlin.math.abs(dy3) < 1e-6) || kotlin.math.abs(den) < 1e-9) {
+            a = x1 - x0; b = x2 - x1; d = y1 - y0; e = y2 - y1; g = 0.0; h = 0.0
+        } else {
+            g = (dx3 * dy2 - dx2 * dy3) / den
+            h = (dx1 * dy3 - dx3 * dy1) / den
+            a = x1 - x0 + g * x1; b = x3 - x0 + h * x3
+            d = y1 - y0 + g * y1; e = y3 - y0 + h * y3
+        }
+        // Pane pixels in: u = lx / cw, v = ly / ch
+        val m00 = a / cw; val m01 = b / ch; val m02 = x0
+        val m10 = d / cw; val m11 = e / ch; val m12 = y0
+        val m20 = g / cw; val m21 = h / ch; val m22 = 1.0
+        // Inverse by the adjugate (the scale of a projective map doesn't matter)
+        val c00 = m11 * m22 - m12 * m21; val c01 = m02 * m21 - m01 * m22; val c02 = m01 * m12 - m02 * m11
+        val c10 = m12 * m20 - m10 * m22; val c11 = m00 * m22 - m02 * m20; val c12 = m02 * m10 - m00 * m12
+        val c20 = m10 * m21 - m11 * m20; val c21 = m01 * m20 - m00 * m21; val c22 = m00 * m11 - m01 * m10
+        // Row-major (r, c) -> column-major index c * 3 + r
+        inv[0] = c00.toFloat(); inv[3] = c01.toFloat(); inv[6] = c02.toFloat()
+        inv[1] = c10.toFloat(); inv[4] = c11.toFloat(); inv[7] = c12.toFloat()
+        inv[2] = c20.toFloat(); inv[5] = c21.toFloat(); inv[8] = c22.toFloat()
+        return inv
     }
 
     private fun film(target: Int, w: Int, h: Int, r: FloatArray) {
@@ -505,7 +555,7 @@ internal class NeonGlassRenderer private constructor() {
 
     companion object {
         private const val TAG = "NeonGlass"
-        const val PANE_FLOATS = 11
+        const val PANE_FLOATS = 21
         /** Panes whose light comes from the film; any further ones keep the light from the top left. */
         private const val MAX_LIT = 32
 
@@ -663,6 +713,9 @@ uniform float uPass;
 uniform float uLift;
 uniform sampler2D uLight;
 uniform float uSlot;
+// Screen pixel -> the pane's own pixel, and the pane's own size + its scale on the screen
+uniform mat3 uInv;
+uniform vec3 uLocal;
 float box(vec2 p, vec2 hs, float r) {
     vec2 q = abs(p) - hs + r;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
@@ -693,19 +746,23 @@ vec3 light() {
 }
 void main() {
     vec2 px = vec2(gl_FragCoord.x, uOut.y - gl_FragCoord.y);
-    vec2 hs = uRect.zw * 0.5;
-    vec2 c = uRect.xy + hs;
-    vec2 p = px - c;
-    float r = min(uShape.x, min(hs.x, hs.y));
-    float d = box(p, hs, r);
+    // The shape is worked out in the pane's own plane, so a scaled, leaned pane is exact
+    vec3 hq = uInv * vec3(px, 1.0);
+    vec2 lp = hq.xy / hq.z;
+    float s = uLocal.z;
+    vec2 hs = uLocal.xy * 0.5;
+    vec2 p = lp - hs;
+    float r = min(uShape.x / s, min(hs.x, hs.y));
+    // Distances in screen pixels
+    float d = box(p, hs, r) * s;
     float kind = uShape.y;
     if (uPass < 0.5) {
         // The shadow: soft, a little away from the light, darker the brighter that light is
         if (d < -1.0) discard;
         vec3 lt = light();
         // A pane in focus stands higher: its shadow falls further, wider and softer
-        float m = clamp(min(hs.x, hs.y) * 0.32, 6.0, 46.0) * (kind > 1.5 ? 1.5 : 1.0) * (1.0 + 0.6 * uLift);
-        float sd = box(p + lt.xy * m * (0.35 + 0.5 * uLift), hs, r);
+        float m = clamp(min(hs.x, hs.y) * s * 0.32, 6.0, 46.0) * (kind > 1.5 ? 1.5 : 1.0) * (1.0 + 0.6 * uLift);
+        float sd = box(p + lt.xy * m * (0.35 + 0.5 * uLift) / s, hs, r) * s;
         float k = (kind > 1.5 ? 0.26 : 0.16) * (0.55 + 0.6 * lt.z) * (1.0 + 0.4 * uLift);
         float a = k * exp(-max(sd, 0.0) / (m * 0.42)) * clamp(d + 1.0, 0.0, 1.0);
         if (a < 0.003) discard;
@@ -717,7 +774,7 @@ void main() {
     vec2 eps = vec2(1.0, 0.0);
     vec2 n = normalize(vec2(box(p + eps.xy, hs, r) - box(p - eps.xy, hs, r),
                             box(p + eps.yx, hs, r) - box(p - eps.yx, hs, r)) + 1e-5);
-    float thick = clamp(min(hs.x, hs.y) * 0.45, 6.0, 64.0);
+    float thick = clamp(min(hs.x, hs.y) * s * 0.45, 6.0, 64.0);
     // 1 at the rim, 0 a lens-thickness inside
     float rim = clamp(1.0 + d / thick, 0.0, 1.0);
     float bend = kind < 0.5 ? rim * rim * thick * 0.55 : rim * rim * thick * 0.15;
@@ -742,7 +799,7 @@ void main() {
     } else {
         // Liquid glass tones itself to what is behind: a bright film is dimmed under it so
         // white writing on it stays clear, a dark one lifted a little so the pane still reads
-        col = col * mix(1.04, 0.82, smoothstep(0.45, 0.85, luma)) + 0.03 * (1.0 - luma);
+        col = col * mix(1.04, 0.76, smoothstep(0.42, 0.85, luma)) + 0.03 * (1.0 - luma);
     }
     // The glass's own thickness catching light just inside the rim, and the light from the top
     // left caught along that edge (strongest at the corner), with a fainter bounce opposite

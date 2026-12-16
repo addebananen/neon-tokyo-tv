@@ -145,27 +145,31 @@ object NeonGlass {
             val dx = (viewAt[0] - inWindow[0] - at[0]).toFloat()
             val dy = (viewAt[1] - inWindow[1] - at[1]).toFloat()
             // Unclipped corners (with any scale a parent layer gives the pane), and the clipped box
-            // A tilted pane (the focus leans it in 3D) is a trapezoid on the screen: the plate takes
-            // the largest upright box inside its four corners, so it never shows past the rim
+            // A pane that the focus scales and leans in 3D is a trapezoid on the screen: its four
+            // corners go to the renderer, which draws the glass in the pane's own (leaned) plane,
+            // so the plate matches the painted rim exactly; the box round them bounds the draw
             val cw = c.size.width.toFloat()
             val ch = c.size.height.toFloat()
             val p0 = c.localToWindow(Offset.Zero)
             val p1 = c.localToWindow(Offset(cw, 0f))
             val p2 = c.localToWindow(Offset(0f, ch))
             val p3 = c.localToWindow(Offset(cw, ch))
-            val tl = Offset(maxOf(p0.x, p2.x), maxOf(p0.y, p1.y))
-            val br = Offset(minOf(p1.x, p3.x), minOf(p2.y, p3.y))
+            val tl = Offset(minOf(p0.x, p1.x, p2.x, p3.x), minOf(p0.y, p1.y, p2.y, p3.y))
+            val br = Offset(maxOf(p0.x, p1.x, p2.x, p3.x), maxOf(p0.y, p1.y, p2.y, p3.y))
             val w = br.x - tl.x
             val h = br.y - tl.y
             if (w <= 1f || h <= 1f) continue
             val clip = c.boundsInWindow()
             if (clip.width <= 0f || clip.height <= 0f) continue
-            val scale = if (c.size.width > 0) w / c.size.width else 1f
+            val scale = if (cw > 0f) (p1 - p0).getDistance() / cw else 1f
             out[n++] = tl.x + dx; out[n++] = tl.y + dy; out[n++] = w; out[n++] = h
             out[n++] = node.radiusPx * scale; out[n++] = node.kind
             out[n++] = clip.left + dx; out[n++] = clip.top + dy; out[n++] = clip.right + dx; out[n++] = clip.bottom + dy
             // How far the pane is lifted toward the viewer (a focused tile grows): 0..1
             out[n++] = ((scale - 1f) * 12f).coerceIn(0f, 1f)
+            out[n++] = p0.x + dx; out[n++] = p0.y + dy; out[n++] = p1.x + dx; out[n++] = p1.y + dy
+            out[n++] = p2.x + dx; out[n++] = p2.y + dy; out[n++] = p3.x + dx; out[n++] = p3.y + dy
+            out[n++] = cw; out[n++] = ch
         }
         val result = if (n == out.size) out else out.copyOf(n)
         if (!result.contentEquals(last)) {

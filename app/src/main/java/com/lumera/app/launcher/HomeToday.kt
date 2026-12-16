@@ -814,7 +814,9 @@ private fun BoxScope.Ice(color: Color) {
     Box(
         Modifier.matchParentSize().clip(RoundedCornerShape(LocalHomeLook.current.corner)).drawBehind {
             val x = sweep * size.width
-            drawRect(Brush.horizontalGradient(listOf(Color.Transparent, color.copy(alpha = 0.14f), Color.Transparent), startX = x - size.width * 0.25f, endX = x + size.width * 0.25f))
+            // Neon Tokyo OS: white light on clear glass; the team's colour reads as a dark smudge there
+            val tint = if (com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.08f) else color.copy(alpha = 0.14f)
+            drawRect(Brush.horizontalGradient(listOf(Color.Transparent, tint, Color.Transparent), startX = x - size.width * 0.25f, endX = x + size.width * 0.25f))
         }
     )
 }
