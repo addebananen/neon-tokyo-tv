@@ -206,14 +206,14 @@ PY
   python3 /tmp/rangeserve.py film > /dev/null 2>&1 & SRV=$!
   adb reverse tcp:8090 tcp:8090 > /dev/null
   sleep 1
-  # The film's opening (the OS curtain opens like a lens on the first frame), filmed
-  record player-open 18
+  # One clip from the opening (the OS curtain opens like a lens on the first frame) through the
+  # walk: ending a screenrecord on the emulator takes its media.codec down, and with it the
+  # film's decoder, so it is only stopped once the film is done with
+  record player-controls 110
   adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" > /dev/null 2>&1
   sleep 14
-  record_end player-open
   adb logcat -d -s NeonSignal:* | tail -n 3 > "$OUT/player-log.txt"
   pshot player-film
-  record player-controls 60
   # The emulator takes a second or two per key, longer than the controls wait while the film
   # plays: the walk through the buttons runs paused (paused, the controls stay). Controls open
   # with the focus on the line (OK plays and pauses there, as on Apple TV)

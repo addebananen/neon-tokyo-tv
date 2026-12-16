@@ -483,6 +483,14 @@ fun BasePlayerScaffold(
             curtainLifted = true
         }
     }
+    // Neon Tokyo OS: the controls come up once the lens has mostly opened, not on top of it
+    var osCurtainDone by remember(playbackController) { mutableStateOf(false) }
+    LaunchedEffect(curtainLifted) {
+        if (curtainLifted) {
+            delay(650L)
+            osCurtainDone = true
+        }
+    }
     val canShowPauseOverlay = !isPlaybackIntended &&
         !uiState.isBuffering &&
         uiState.isReady &&
@@ -927,7 +935,7 @@ fun BasePlayerScaffold(
         }
 
         AnimatedVisibility(
-            visible = showControls && (!com.lumera.app.os.NeonOs.active || curtainLifted || isTrailer) && (!panelOpen || osPopover) && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && !showAudioDelayBar && uiState.errorMessage.isNullOrBlank(),
+            visible = showControls && (!com.lumera.app.os.NeonOs.active || osCurtainDone || isTrailer) && (!panelOpen || osPopover) && !showSubtitleOffsetBar && !showSubtitleSizeBar && !showSubtitleDelayBar && !showSubtitleColorBar && !showAudioDelayBar && uiState.errorMessage.isNullOrBlank(),
             enter = slideInVertically(animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f)) { it / 2 } + fadeIn(animationSpec = tween(180)),
             exit = slideOutVertically(animationSpec = tween(200)) { it / 2 } + fadeOut(animationSpec = tween(160))
         ) {
