@@ -1,6 +1,7 @@
 package com.lumera.app.ui.player.base
 
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asComposeRenderEffect
 
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
@@ -1640,6 +1641,11 @@ private fun OsPlayerControls(
     subtitleButtonFocusRequester: FocusRequester?,
     audioButtonFocusRequester: FocusRequester?
 ) {
+    // The controls come up in a short cascade: the shade, the title, each button a beat after the
+    // one before, the line last. A layer move only (nothing lays out again), so it costs the SK3's
+    // GPU next to nothing
+    val enter = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, tween(620, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) }
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -1679,7 +1685,7 @@ private fun OsPlayerControls(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(Modifier.weight(1f).padding(end = 24.dp)) {
+                Column(Modifier.weight(1f).padding(end = 24.dp).osRise(enter, 0f, blur = true)) {
                     if (!subtitle.isNullOrBlank()) {
                         Text(
                             text = subtitle.uppercase(),
@@ -1704,7 +1710,7 @@ private fun OsPlayerControls(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ControlButton(
+                    Box(Modifier.osRise(enter, 0.06f)) { ControlButton(
                         icon = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = if (isPlaying) "Pause" else "Play",
                         onClick = onPlayPause,
@@ -1714,12 +1720,12 @@ private fun OsPlayerControls(
                         buttonSize = 44.dp,
                         iconSize = 24.dp,
                         glass = true
-                    )
-                    if (showSubtitleControl) ControlButton(Icons.Default.ClosedCaption, "Subtitles", onShowSubtitlePanel, focusRequester = subtitleButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true)
-                    if (showAudioControl) ControlButton(Icons.AutoMirrored.Filled.VolumeUp, "Audio tracks", onShowAudioPanel, focusRequester = audioButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true)
-                    if (showEpisodesControl) ControlButton(Icons.Default.VideoLibrary, "Episodes", onShowEpisodesPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true)
-                    if (showToolsControl) ControlButton(Icons.Default.Tune, "Picture and sound", onShowToolsPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true)
-                    if (showSourceControl) ControlButton(Icons.Default.SwapHoriz, "More sources", onShowSourcesPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true)
+                    ) }
+                    if (showSubtitleControl) Box(Modifier.osRise(enter, 0.09f)) { ControlButton(Icons.Default.ClosedCaption, "Subtitles", onShowSubtitlePanel, focusRequester = subtitleButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true) }
+                    if (showAudioControl) Box(Modifier.osRise(enter, 0.12f)) { ControlButton(Icons.AutoMirrored.Filled.VolumeUp, "Audio tracks", onShowAudioPanel, focusRequester = audioButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true) }
+                    if (showEpisodesControl) Box(Modifier.osRise(enter, 0.15f)) { ControlButton(Icons.Default.VideoLibrary, "Episodes", onShowEpisodesPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true) }
+                    if (showToolsControl) Box(Modifier.osRise(enter, 0.18f)) { ControlButton(Icons.Default.Tune, "Picture and sound", onShowToolsPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true) }
+                    if (showSourceControl) Box(Modifier.osRise(enter, 0.21f)) { ControlButton(Icons.Default.SwapHoriz, "More sources", onShowSourcesPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true) }
                 }
             }
             Spacer(modifier = Modifier.height(22.dp))
@@ -1730,13 +1736,31 @@ private fun OsPlayerControls(
                 onFocused = onResetHideTimer,
                 focusRequester = seekBarFocusRequester,
                 upFocusRequester = playPauseFocusRequester,
-                onCenter = onPlayPause
+                onCenter = onPlayPause,
+                glow = accent
             )
             Spacer(modifier = Modifier.height(6.dp))
-            OsTimeRow(currentPositionMs, durationMs)
+            Box(Modifier.osRise(enter, 0.18f)) { OsTimeRow(currentPositionMs, durationMs) }
         }
     }
 }
+
+/**
+ * One step of the controls' cascade: rises 14 dp into place and fades in, starting [at] (0..1 of
+ * the whole entrance). With [blur] it also comes out of a soft focus (Android 12 and up).
+ */
+private fun Modifier.osRise(enter: androidx.compose.animation.core.Animatable<Float, *>, at: Float, blur: Boolean = false): Modifier =
+    graphicsLayer {
+        val t = ((enter.value - at) / 0.62f).coerceIn(0f, 1f)
+        val e = 1f - (1f - t) * (1f - t) * (1f - t)
+        alpha = e
+        translationY = (1f - e) * 14.dp.toPx()
+        if (blur && android.os.Build.VERSION.SDK_INT >= 31) {
+            val r = (1f - e) * 10.dp.toPx()
+            renderEffect = if (r > 0.5f) android.graphics.RenderEffect
+                .createBlurEffect(r, r, android.graphics.Shader.TileMode.DECAL).asComposeRenderEffect() else null
+        }
+    }
 
 /** Neon Tokyo OS: time played on the left; when the film ends and the time left on the right. */
 @Composable
@@ -1964,7 +1988,8 @@ private fun FocusableSeekBar(
     focusRequester: FocusRequester? = null,
     downFocusRequester: FocusRequester? = null,
     upFocusRequester: FocusRequester? = null,
-    onCenter: (() -> Unit)? = null
+    onCenter: (() -> Unit)? = null,
+    glow: Color? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -2014,7 +2039,8 @@ private fun FocusableSeekBar(
         ProgressBar(
             currentPosition = currentPosition,
             duration = duration,
-            isFocused = isFocused
+            isFocused = isFocused,
+            glow = glow
         )
     }
 }
@@ -2029,8 +2055,16 @@ private fun FocusableSeekBar(
 private fun ProgressBar(
     currentPosition: Long,
     duration: Long,
-    isFocused: Boolean = false
+    isFocused: Boolean = false,
+    // Neon Tokyo OS: the small spin on Apple's line. The part played sits on a soft neon glow, a
+    // glint runs along it once as the controls come up, and the playhead carries a halo
+    glow: Color? = null
 ) {
+    val glint = remember { androidx.compose.animation.core.Animatable(if (glow != null) 0f else 1f) }
+    if (glow != null) LaunchedEffect(Unit) {
+        delay(160)
+        glint.animateTo(1f, tween(1_100, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
     val progress = if (duration > 0) {
         (currentPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
     } else {
@@ -2062,9 +2096,31 @@ private fun ProgressBar(
                 val headX = start.x + (end.x - start.x) * played
                 val head = Offset(headX, y)
                 drawLine(Color.White.copy(alpha = 0.26f + 0.06f * f), start, end, track, StrokeCap.Round)
+                if (glow != null && played > 0f) {
+                    // Two wide faint strokes make a soft glow without a blur pass
+                    drawLine(glow.copy(alpha = 0.10f + 0.08f * f), start, head, track * 4.2f, StrokeCap.Round)
+                    drawLine(glow.copy(alpha = 0.18f + 0.10f * f), start, head, track * 2.2f, StrokeCap.Round)
+                }
                 if (played > 0f) drawLine(Color.White.copy(alpha = 0.94f), start, head, track, StrokeCap.Round)
+                val g = glint.value
+                if (glow != null && played > 0f && g < 1f) {
+                    val w = 120.dp.toPx()
+                    val x = start.x - w + (headX - start.x + w) * g
+                    drawLine(
+                        Brush.horizontalGradient(
+                            listOf(Color.Transparent, glow.copy(alpha = 0.9f), Color.White, glow.copy(alpha = 0.9f), Color.Transparent),
+                            startX = x, endX = x + w
+                        ),
+                        Offset(maxOf(start.x, x), y), Offset(minOf(headX, x + w), y), track * 1.6f, StrokeCap.Round,
+                        alpha = (1f - g) * 0.9f + 0.1f
+                    )
+                }
                 // The playhead only shows while the bar is in focus, like a finger on the line
                 if (f > 0.01f) {
+                    if (glow != null) drawCircle(
+                        Brush.radialGradient(listOf(glow.copy(alpha = 0.45f * f), Color.Transparent), center = head, radius = 22.dp.toPx()),
+                        radius = 22.dp.toPx(), center = head
+                    )
                     val r = 7.dp.toPx() * f
                     drawCircle(Color.Black.copy(alpha = 0.28f * f), radius = r + 2.dp.toPx(), center = head + Offset(0f, 1.dp.toPx()))
                     drawCircle(Color.White, radius = r, center = head)
