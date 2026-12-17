@@ -218,7 +218,7 @@ internal fun Modifier.glassPane(
                     }
                     drawRect(foot)
                     val g = glow?.invoke()?.coerceIn(0f, 1f) ?: l
-                    if (g > 0f) drawRect(shine, alpha = g * (if (osReal) 0.45f else 1f))
+                    if (g > 0f) drawRect(shine, alpha = g * (if (osReal) 0.3f else 1f))
                     if (osReal) {
                         // The pane in focus says so with a clear white rim (critic: a lighter pane alone was too shy)
                         drawPath(path, Color.White, style = hair, alpha = 0.16f + 0.46f * l)

@@ -211,7 +211,8 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                             if (shown.progress in 0.02f..0.98f) {
                                 Box(
                                     Modifier
-                                        .size(220.dp, 4.dp)
+                                        // Beside a standing poster the words sit nearer the middle: a shorter line there
+                                        .size(if (posterBeside) 120.dp else 220.dp, 4.dp)
                                         .background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(2.dp))
                                         .drawBehind {
                                             drawRoundRect(accent, size = Size(size.width * shown.progress, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
