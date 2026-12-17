@@ -129,6 +129,14 @@ def edge_glow(qimg,W,H,llf,lq):
             e=np.maximum(e,wt*np.clip((l-nb)/.1,0,1)*(1-smooth(.25,.45,nb)))
     return up(e,W,H)
 
+def nearness(d):
+    """A depth map (0 far .. 1 near, as Depth Anything gives it, normalised) as the layers read it:
+    a shape in front of the water round it counts as near even when it is far from the camera
+    (the girl, the fish), and the whale close by stays near."""
+    d=d.astype(np.float32); h,w=d.shape
+    loc=np.clip((d-cv2.GaussianBlur(d,(0,0),w/40))*5,0,1)
+    return cv2.GaussianBlur(np.maximum(np.power(d,.6),loc),(0,0),.8)
+
 def layers(out,rimGlow,depth,p,S,T,wide,rim,far,u,W,H):
     """The film in layers by its depth: the near shapes (the girl, the rock) inked and rimmed in the
     look's neon, the far water hazed into the look's own deep colour, so the light reads as
@@ -141,7 +149,7 @@ def layers(out,rimGlow,depth,p,S,T,wide,rim,far,u,W,H):
     o2=np.clip((cv2.GaussianBlur(d,(0,0),W/140)-d)*5,0,1)
     outer=np.maximum(o1,o2*.55)*(1-near)
     # near shapes inked against lit water, harder in warm looks (sil)
-    inkn=(near*smooth(.25,.5,wide)*(.35+.65*p['sil']))[...,None]
+    inkn=(near*smooth(.25,.5,wide)*(.35+.65*p['sil'])*.6)[...,None]
     out=out+(S*.55-out)*np.clip(inkn,0,1)
     # the far water hazes into the deep colour, more where the look wants its depth (1 - deep)
     hz=(farw*(1-p['deep'])*.5*(1-smooth(.1,.32,wide)))[...,None]

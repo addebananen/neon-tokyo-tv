@@ -1,16 +1,21 @@
 """Deep Blue's painting relit in each look, for the OS Home to show while the film loads (and in its
 place on a TV that can't play it), so the change to the relit film never shows. From tools/video:
-    python3 tide_stills.py ../../app/src/main/res/drawable-nodpi/home_style_deepblue.webp ../../app/src/os/assets/tide
+    python3 tide_stills.py ../../app/src/main/res/drawable-nodpi/home_style_deepblue.webp ../../app/src/os/assets/tide deepblue_painting_depth.png
+deepblue_painting_depth.png: the painting's depth from Depth Anything V2 small (depth_still.py), so the near shapes
+(the whale, the girl, the fish) get their neon rim and the far water its haze.
 """
 import sys, os, cv2, numpy as np
 import tide
 
 src, out = sys.argv[1], sys.argv[2]
 img = cv2.cvtColor(cv2.imread(src), cv2.COLOR_BGR2RGB).astype(np.float32) / 255
+def read_depth(path):
+    return cv2.imread(path, cv2.IMREAD_GRAYSCALE).astype(np.float32) / 255 if path.endswith('.png') else np.load(path)
+depth = tide.nearness(read_depth(sys.argv[3])) if len(sys.argv) > 3 else None
 for k in tide.LOOKS:
     p = tide.params(k)
     if p['mix'] <= 0: continue          # day is the painting as made
-    o = tide.tide(img, p, t=3.0)
+    o = tide.tide(img, p, t=3.0, depth=depth)
     o8 = cv2.cvtColor((np.clip(o, 0, 1) * 255 + .5).astype(np.uint8), cv2.COLOR_RGB2BGR)
     path = os.path.join(out, f'still_{k}.webp')
     cv2.imwrite(path, o8, [cv2.IMWRITE_WEBP_QUALITY, 82])
