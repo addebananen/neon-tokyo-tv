@@ -504,7 +504,8 @@ fun WizardNameStep(initialName: String, onNext: (String) -> Unit, onCancel: () -
 /** Neon Tokyo OS: the name over the OS's own grid of keys, the whole step on one calm page. */
 @Composable
 private fun OsWizardNameStep(initialName: String, onNext: (String) -> Unit, onCancel: () -> Unit) {
-    var name by remember { mutableStateOf(initialName) }
+    val nameState = remember { mutableStateOf(initialName) }
+    val name by nameState
     val keys = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(100); runCatching { keys.requestFocus() } }
     BackHandler { onCancel() }
@@ -539,9 +540,8 @@ private fun OsWizardNameStep(initialName: String, onNext: (String) -> Unit, onCa
         }
         Spacer(Modifier.height(18.dp))
         com.lumera.app.ui.search.OsNameKeys(
-            name = name,
-            onName = { name = it },
-            onDone = { onNext(name.trim()) },
+            nameState = nameState,
+            onDone = { onNext(nameState.value.trim()) },
             entryRequester = keys
         )
     }

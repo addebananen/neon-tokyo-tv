@@ -440,12 +440,15 @@ private const val KEY_DONE = "done"
  */
 @Composable
 internal fun OsNameKeys(
-    name: String,
-    onName: (String) -> Unit,
+    nameState: androidx.compose.runtime.MutableState<String>,
     onDone: () -> Unit,
     entryRequester: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
+    // Read and written through the state itself, never a copy from the last frame: keys typed
+    // faster than a frame (a real keyboard, `adb input text`) each add their letter
+    var name by nameState
+    fun onName(v: String) { name = v }
     fun type(ch: String) {
         if (name.length >= 24) return
         val upper = name.isEmpty() || name.endsWith(" ") || name.endsWith("-")

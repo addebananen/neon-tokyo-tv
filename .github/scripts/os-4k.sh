@@ -71,6 +71,8 @@ adb logcat -d -s NeonGlassPanes:D | tail -n 2 > "$OUT/panes-home-today.txt"
 # The hockey card's panel, with its ways to watch (Down from the Neon Tokyo tile lands on hockey)
 key DPAD_CENTER
 sleep 2.5
+wait_for "Done" 8
+sleep 1
 shot home-hockey-panel
 key BACK
 sleep 1.5
@@ -141,7 +143,7 @@ key BACK; sleep 2
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1
 sleep 12
 shot youtube
-key DPAD_DOWN DPAD_RIGHT; sleep 1.5
+key DPAD_DOWN DPAD_RIGHT; sleep 3.5
 shot youtube-focus
 adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-all.txt"
 grep -E "Total frames|Janky|percentile" "$OUT/gfx-all.txt" | head -8
