@@ -55,6 +55,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -160,7 +161,8 @@ internal fun OsSearch(
             Spacer(Modifier.height(14.dp))
             LazyRow(
                 state = keyRow,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                // The whole alphabet on one line, as on tvOS: bare letters, only the one in focus lit
+                horizontalArrangement = Arrangement.spacedBy(1.dp),
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -223,15 +225,16 @@ private const val KEY_DELETE = "delete"
 private fun OsKey(key: String, onClick: () -> Unit, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     val lift by animateFloatAsState(if (focused) 1.18f else 1f, tween(140), label = "key")
-    val wide = key == KEY_SPACE
+    val width = when (key) { KEY_SPACE -> 46.dp; KEY_VOICE, KEY_DELETE -> 32.dp; else -> 19.dp }
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
+            .zIndex(if (focused) 1f else 0f)
             .graphicsLayer { scaleX = lift; scaleY = lift }
             .height(40.dp)
-            .width(if (wide) 64.dp else 34.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.06f))
+            .width(width)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (focused) Color(0xFFF4FBFF) else if (key.length > 1) Color.White.copy(alpha = 0.06f) else Color.Transparent)
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) {
@@ -240,7 +243,7 @@ private fun OsKey(key: String, onClick: () -> Unit, modifier: Modifier) {
             KEY_VOICE -> Icon(Icons.Rounded.Mic, contentDescription = "Voice search", tint = if (focused) ink else NeonPalette.Cyan, modifier = Modifier.size(20.dp))
             KEY_DELETE -> Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = "Delete", tint = ink, modifier = Modifier.size(18.dp))
             KEY_SPACE -> Text("space", color = ink, fontSize = 13.sp)
-            else -> Text(key, color = ink, fontSize = 19.sp, fontWeight = FontWeight.Medium)
+            else -> Text(key, color = ink, fontSize = 17.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
