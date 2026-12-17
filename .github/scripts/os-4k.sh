@@ -52,6 +52,8 @@ grep -q "Override size: 3840x2160" "$OUT/display.txt" || { ! grep -q "Override s
 
 # Home as Neon Tokyo OS opens it: Deep Blue, NeonGlass on
 adb logcat -c
+# A big log, so the early lines (glass, tide) are still there at the checks after many sounds and dumps
+adb logcat -G 16M > /dev/null 2>&1 || true
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
 sleep 12
 shot home
