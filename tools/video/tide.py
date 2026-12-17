@@ -129,7 +129,29 @@ def edge_glow(qimg,W,H,llf,lq):
             e=np.maximum(e,wt*np.clip((l-nb)/.1,0,1)*(1-smooth(.25,.45,nb)))
     return up(e,W,H)
 
-def tide(c,p,t=0.0,center=(.53,.33)):
+def layers(out,rimGlow,depth,p,S,T,wide,rim,far,u,W,H):
+    """The film in layers by its depth: the near shapes (the girl, the rock) inked and rimmed in the
+    look's neon, the far water hazed into the look's own deep colour, so the light reads as
+    behind the girl rather than painted over her."""
+    d=up(depth.astype(np.float32),W,H)
+    near=smooth(.45,.8,d)
+    farw=1-smooth(.15,.55,d)
+    # just outside a near shape, in the water: a tight line and a softer bloom
+    o1=np.clip((cv2.GaussianBlur(d,(0,0),W/480)-d)*9,0,1)
+    o2=np.clip((cv2.GaussianBlur(d,(0,0),W/140)-d)*5,0,1)
+    outer=np.maximum(o1,o2*.55)*(1-near)
+    # near shapes inked against lit water, harder in warm looks (sil)
+    inkn=(near*smooth(.25,.5,wide)*(.35+.65*p['sil']))[...,None]
+    out=out+(S*.55-out)*np.clip(inkn,0,1)
+    # the far water hazes into the deep colour, more where the look wants its depth (1 - deep)
+    hz=(farw*(1-p['deep'])*.5*(1-smooth(.1,.32,wide)))[...,None]
+    out=out+(S*np.minimum(T,.6)+(far*p['neon'])-out)*hz
+    # the neon rim round the near shapes, all the way round, brightest on top
+    rimGlow=rimGlow+rim*(outer*p['rimAmt']*1.3)[...,None]
+    return out,rimGlow
+
+def tide(c,p,t=0.0,center=(.53,.33),depth=None):
+    """depth: optional HxW nearness 0 (far water) .. 1 (the girl, the rock), from tools/video/depth_atlas.py."""
     p=resolve(p); H,W=c.shape[:2]
     if p['mix']<=0: return c
     q=down(c,2)                       # stands for the box's 1/4 of 4K (960 wide)
@@ -182,6 +204,8 @@ def tide(c,p,t=0.0,center=(.53,.33)):
     wash=(rim+(far-rim)*u[...,None])*(deep*(1-smooth(.3,.6,l))*p['neon'])[...,None]
     out=1-(1-np.clip(out,0,1))*(1-np.clip(wash,0,1))
     gy=lum(out)[...,None]; out=gy+(out-gy)*p['sat']
+    if depth is not None:
+        out,rimGlow=layers(out,rimGlow,depth,p,S,T,wide,rim,far,u,W,H)
     # the rim after the deep water and the grade, so it stays neon
     out=1-(1-np.clip(out,0,1))*(1-np.clip(rimGlow,0,1))
     out=np.clip(out,0,1)

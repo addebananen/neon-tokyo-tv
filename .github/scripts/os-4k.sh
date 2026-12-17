@@ -140,7 +140,9 @@ for page in control:main control:picture control:modes "control:audio" control:p
   # Until the panel says it has been drawn all the way in (the emulator's software GPU can be slow), at most 20 s
   for _ in $(seq 1 40); do [ "$(adb logcat -d -s ControlCenter:I | grep -c "drawn")" -gt "$drawn0" ] && break; sleep 0.5; done
   [ "$(adb logcat -d -s ControlCenter:I | grep -c "drawn")" -gt "$drawn0" ] || echo "$page: the panel never said it was drawn" >> "$OUT/cc-panes.txt"
-  sleep 1.5
+  # "drawn" is said when Compose records the frame; the emulator's software GPU then takes a few
+  # seconds more to put a 4K glass page on the screen
+  sleep 5
   cc_shot "cc-${page#control:}"
   adb logcat -d -s NeonGlassPanes:D OverlayWindow:* NeonOverlay:* ControlCenter:* | tail -n 6 >> "$OUT/cc-panes.txt"
   adb shell dumpsys window windows 2>/dev/null | grep -c "NeonOverlay" | sed "s/^/$page overlay windows: /" >> "$OUT/cc-panes.txt"
