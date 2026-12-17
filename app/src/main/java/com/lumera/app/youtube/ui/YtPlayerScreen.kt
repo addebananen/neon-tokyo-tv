@@ -354,7 +354,8 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
                     AsyncImage(v.wideThumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.35f })
                 }
                 Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color.Transparent, Color(0xCC000000)))))
-                NeonSpinner(size = 72.dp)
+                // OS: with the controls up the ring goes round Play, never a second one in the middle
+                if (!(controls && com.lumera.app.ui.motion.NeonMotion.enabled)) NeonSpinner(size = 72.dp)
             }
         }
         // Neon Tokyo OS: with the controls up, the ring goes round Play instead of over it
@@ -382,7 +383,7 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
         ) {
             ControlDeck(
                 now, { clock }, playing, playButton, bar, ccButton, gearButton,
-                buffering = buffering && !waiting,
+                buffering = buffering || (waiting && now.problem == null),
                 onPlayPause = { if (player.isPlaying) player.pause() else player.play(); poke.longValue = System.currentTimeMillis() },
                 onSeek = { seekBy(it) },
                 onListen = onListen,
