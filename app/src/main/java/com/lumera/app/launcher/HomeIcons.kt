@@ -423,7 +423,7 @@ internal class Shine(val time: State<Float>, val lit: State<Float>, private val 
 @Composable
 private fun rememberShine(focused: Boolean, wanted: Boolean): Shine {
     val time = rememberFocusClock(focused && wanted)
-    val lit = animateFloatAsState(if (focused) 1f else 0f, tween(320, easing = FastOutSlowInEasing), label = "IconShine")
+    val lit = animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 320 else if (com.lumera.app.os.NeonOs.active) 120 else 320, easing = FastOutSlowInEasing), label = "IconShine")
     // Kept out of state: only the drawing reads it, and the clock it is read with redraws anyway
     val landedAt = remember { FloatArray(1) }
     LaunchedEffect(focused) { if (focused) landedAt[0] = time.value }

@@ -293,7 +293,8 @@ class NeonHomeActivity : ComponentActivity() {
         super.onNewIntent(intent)
         // The CI sets Deep Blue's light to one look (no other change)
         if (tideTest(intent)) return
-        // The CI asks Home to go quiet (no other change)
+        // The CI asks Home to go quiet (no other change), with one of the clock's faces for a moment
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("clock")) QuietClock.trying = intent.getStringExtra("clock")?.takeIf { it != "chosen" }
         if (com.lumera.app.os.NeonOs.active && intent.hasExtra("ambient")) { HomeAmbient.soon(); return }
         // The CI plays the TV's wake intro over Home (no other change)
         if (com.lumera.app.os.NeonOs.active && intent.hasExtra("intro")) { playOsIntro(); return }

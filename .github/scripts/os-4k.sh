@@ -108,7 +108,7 @@ key BACK
 sleep 2
 
 # Deep Blue through the day and the year: each look set by name (DeepBlueTide takes it within a second)
-for look in night predawn dawn golden dusk winter sakura holiday newyear; do
+for look in night predawn dawn golden dusk winter sakura holiday newyear aurora; do
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide "$look" > /dev/null 2>&1
   # The look's still crossfades in; at 4K the emulator's software GPU draws a frame every second
   # or two, so at 3 s each shot still showed the look before it
@@ -149,17 +149,32 @@ sleep 4
 key DPAD_DOWN DPAD_RIGHT
 sleep 2
 shot themes-motion
+# The Clock tab: each face of the quiet Home's clock drawn small on its card; Right tries Neon
+key DPAD_UP DPAD_RIGHT
+sleep 4
+key DPAD_DOWN DPAD_RIGHT
+sleep 3
+shot themes-clock
 key BACK
 sleep 3
 adb logcat -d -s OsThemes:I > "$OUT/themes.txt" 2>&1
 grep -q "trying deepblue:golden" "$OUT/themes.txt" || fail "the theme picker never tried Deep Blue at golden hour"
 grep -q "trying glass:" "$OUT/themes.txt" || echo "::warning::the theme picker's Glass tab never tried a glass"
 grep -q "trying motion:" "$OUT/themes.txt" || echo "::warning::the theme picker's Motion tab never tried a motion"
+grep -q "trying clock:" "$OUT/themes.txt" || echo "::warning::the theme picker's Clock tab never showed a face"
 # Home goes quiet: the rows, shelves and glass fade away over the film and a large clock comes in;
 # the first key only wakes it
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es ambient now > /dev/null 2>&1
 sleep 10
 shot home-quiet
+# The clock's other faces on the quiet Home (tried, not kept), then back to the one chosen
+for face in neon stacked centre; do
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es ambient now --es clock "$face" > /dev/null 2>&1
+  sleep 5
+  shot "home-quiet-$face"
+done
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es ambient now --es clock chosen > /dev/null 2>&1
+sleep 3
 key DPAD_DOWN
 sleep 4
 shot home-woke
@@ -196,7 +211,8 @@ overlay() { adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show "$1" ${
 cc_shot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
 for page in control:main control:picture control:modes "control:audio" control:profiles control:sleep; do
   drawn0=$(adb logcat -d -s ControlCenter:I | grep -c "drawn")
-  if [ "$page" = control:audio ]; then overlay "$page" "AirPods Pro,Erika AirPods,JBL Flip 6"; else overlay "$page"; fi
+  # The same stand-in headphones on every page, so the Sound tile and the Sound page agree
+  overlay "$page" "AirPods Pro,Erika AirPods,JBL Flip 6"
   # Until the panel says it has been drawn all the way in (the emulator's software GPU can be slow), at most 20 s
   for _ in $(seq 1 40); do [ "$(adb logcat -d -s ControlCenter:I | grep -c "drawn")" -gt "$drawn0" ] && break; sleep 0.5; done
   [ "$(adb logcat -d -s ControlCenter:I | grep -c "drawn")" -gt "$drawn0" ] || echo "$page: the panel never said it was drawn" >> "$OUT/cc-panes.txt"

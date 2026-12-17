@@ -29,8 +29,9 @@ COLS=('S','M','X','Hh','sun','rim','far')
 # far + neon: a faint neon wash in the far dark water, the rim colour on the left, far on the right
 # lights: the plankton turned to warm fairy lights (0 cyan plankton .. 1 gold), for the holiday look
 # bursts: New Year's Eve fireworks seen through the water (drawn by the GPU only, NeonGlassRenderer FS_TIDE)
-NUMS=('burn','sunAmt','rimAmt','deep','expo','gamma','keep','sat','plankton','snow','petals','mix','rays','side','sil','neon','lights','bursts')
-BASE=dict(burn=.45,gamma=1.0,keep=.15,sat=1.0,plankton=0,snow=0,petals=0,mix=1.0,rays=1.0,side=0.0,sil=0.0,far='#000000',neon=0.0,lights=0.0,bursts=0.0)
+# aurora: northern lights over the surface on a clear winter night (FS_TIDE aurora(); aurora() here for the stills)
+NUMS=('burn','sunAmt','rimAmt','deep','expo','gamma','keep','sat','plankton','snow','petals','mix','rays','side','sil','neon','lights','bursts','aurora')
+BASE=dict(burn=.45,gamma=1.0,keep=.15,sat=1.0,plankton=0,snow=0,petals=0,mix=1.0,rays=1.0,side=0.0,sil=0.0,far='#000000',neon=0.0,lights=0.0,bursts=0.0,aurora=0.0)
 LOOKS={
  # day is the film as made (mix 0); its colours are the film's own, so a look melting into day
  # passes through the film's blues rather than through grey, and the film takes over at the very end
@@ -42,10 +43,13 @@ LOOKS={
  'dusk':   dict(S='#08051A',M='#33296A',X='#B0508E',Hh='#FFB8CC',sun='#FF9AB8',rim='#FF3FA4',far='#2E6BFF',neon=.22,sunAmt=.55,rimAmt=.5,deep=.5,expo=.86,gamma=1.1,keep=.08,plankton=.25,rays=1.15,side=.6,sil=.85),
  'winter': dict(S='#081F45',M='#1F5E9A',X='#6FC8F0',Hh='#EAF6FF',sun='#F4FBFF',rim='#7FEBFF',far='#5A6BFF',neon=.14,sunAmt=.45,rimAmt=.4,deep=.6,expo=.95,keep=.08,sat=1.05,snow=1,rays=1.1),
  # Christmas nights (18-26 Dec) under the sea: midnight water, warm fairy lights drifting, snow, red and gold neon
- 'holiday':dict(S='#020614',M='#0A1A50',X='#33449E',Hh='#F2EAFF',sun='#FFEBD0',rim='#FF3B4E',far='#FFB040',neon=.26,sil=.6,sunAmt=.35,rimAmt=.55,deep=.45,expo=.8,gamma=1.32,keep=.0,plankton=.95,lights=1.0,snow=.6,burn=.06,sat=1.1,rays=2.0),
+ 'holiday':dict(S='#020614',M='#0A1A50',X='#2F4AA0',Hh='#F2F0FF',sun='#FFE6C0',rim='#FF2E3E',far='#FFB040',neon=.36,sil=.6,sunAmt=.4,rimAmt=.85,deep=.45,expo=.8,gamma=1.32,keep=.0,plankton=1.35,lights=1.0,snow=.95,burn=.06,sat=1.12,rays=2.0),
  # New Year's Eve (31 Dec evening to 03:00 on 1 Jan): midnight water lit by fireworks above the surface,
  # champagne-gold plankton rising, magenta and gold neon at the edges
  'newyear':dict(S='#020512',M='#08184C',X='#25439A',Hh='#EEF2FF',sun='#FFF1D6',rim='#FFC34D',far='#B03CFF',neon=.22,sil=.62,sunAmt=.35,rimAmt=.55,deep=.45,expo=.78,gamma=1.34,keep=.0,plankton=.8,lights=.55,burn=.06,sat=1.12,rays=2.0,bursts=1.0),
+ # Clear winter nights (Dec-Feb, a clear sky by the weather): northern lights folding over the surface,
+ # their green running down the shafts, violet in the far water, the plankton thinned so the sky leads
+ 'aurora': dict(S='#010814',M='#04213F',X='#1A5A72',Hh='#7FF2C8',sun='#B8FFE0',rim='#3DFFB0',far='#9A5CFF',neon=.3,sil=.6,sunAmt=.45,rimAmt=.6,deep=.45,expo=.82,gamma=1.3,keep=.0,plankton=.45,snow=.3,burn=.05,sat=1.12,rays=2.0,aurora=1.0),
  'sakura': dict(S='#0E0A26',M='#2E2C78',X='#D07FC8',Hh='#FFD0E8',sun='#FFD8EA',rim='#FF3FA4',far='#6A4CFF',neon=.15,sunAmt=.5,rimAmt=.4,deep=.4,expo=.97,keep=.04,petals=1,sil=.85),
 }
 def params(name):
@@ -258,6 +262,9 @@ def tide(c,p,t=0.0,center=(.53,.33),depth=None):
         out=out+(col-out)*pt*.8
     out=np.clip(out,0,1)
     res=c+(out-c)*p['mix']
+    if p.get('aurora',0)>0:
+        au=aurora(H,W,t)*p['aurora']*(1-.6*smooth(.45,.85,l))[...,None]
+        res=1-(1-np.clip(res,0,1))*(1-np.clip(au,0,1))
     if p.get('bursts',0)>0:
         fw=fireworks(H,W,t,STILL_BURSTS)*p['bursts']*(1-.5*smooth(.5,.9,l))[...,None]
         res=1-(1-np.clip(res,0,1))*(1-np.clip(fw,0,1))
@@ -293,6 +300,30 @@ def fireworks(H,W,t,bursts):
         acc+=core*((head*1.6+tail)*fade)[...,None]
         acc+=col*((np.exp(-r*r*22)*.5+np.exp(-r*r*2.5)*.08)*np.exp(-age*3.2))[...,None]
     return acc
+
+def aurora(H,W,t):
+    """The GPU's northern lights (NeonGlassRenderer FS_TIDE aurora()) in numpy, for the stills."""
+    yy,xx=np.mgrid[0:H,0:W].astype(np.float32)
+    u=(xx+.5)/W; v=(yy+.5)/H; aspect=W/H
+    px=u+.005*np.sin(v*47+t*1.6); py=v+.005*np.sin(u*36+t*1.2)
+    x=px*aspect
+    acc=np.zeros((H,W,3),np.float32)
+    for i in range(2):
+        fi=float(i)
+        hem=(.11+.08*fi+.06*np.sin(x*(2.0+.7*fi)+t*(.06+.03*fi)+fi*2.3)
+             +.035*np.sin(x*(4.7+1.3*fi)-t*.11+fi*1.7)+.02*np.sin(x*8.9+t*.2+fi*4.1))
+        up=hem-py
+        rays=.5+.5*np.sin(x*(31+11*fi)+2.4*np.sin(x*2.7+t*.17+fi)-t*(.35+.1*fi))
+        rays=.4+.6*rays*rays
+        along=smooth(-.35,.75,np.sin(x*(1.7+.6*fi)+t*(.04+.02*fi)+fi*3.0+.8*np.sin(x*.7-t*.03)))
+        on=smooth(-.07,.004,up)
+        tall=12*(1+.6*np.sin(x*7.3+t*.13+fi*5.0))
+        green=on*np.exp(-np.maximum(up,0)*tall)
+        violet=on*smooth(.02,.07,up)*np.exp(-np.maximum(up-.06,0)*9)
+        w=(1-.35*fi)*along
+        acc+=(np.array([.22,1.0,.6],np.float32)*(green*.9*rays*w)[...,None]+np.array([.58,.32,1.0],np.float32)*(violet*.5*rays*w)[...,None])
+        acc+=np.array([.1,.6,.42],np.float32)*(np.exp(-np.maximum(-up,0)*6)*.03*w)[...,None]
+    return acc*(1-smooth(.3,.58,v))[...,None]
 
 def export(path):
     import json

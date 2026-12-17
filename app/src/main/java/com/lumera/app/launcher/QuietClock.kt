@@ -1,0 +1,257 @@
+package com.lumera.app.launcher
+
+import android.content.Context
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.lumera.app.R
+
+/**
+ * Neon Tokyo OS: the faces the quiet Home's clock can wear, a kind of theme of its own (the
+ * picker's Clock tab). The face chosen is kept for the whole box, not per profile: it is the TV's
+ * clock, whoever was watching last.
+ */
+internal object QuietClock {
+    class Face(val key: String, val name: String, val blurb: String, val tags: List<String>)
+
+    val faces = listOf(
+        Face("classic", "Classic", "Large and calm at the foot of the film, with the date and the day at a glance under it.", listOf("Calm", "Weather and game")),
+        Face("neon", "Neon", "The time in a glowing neon tube that flickers awake on every new minute, ネオン東京 beside the date.", listOf("Glow", "Neon tube")),
+        Face("stacked", "Stacked", "The hour over the minutes, big and bold at the right of the screen, the film free on the left.", listOf("Bold", "Big")),
+        Face("centre", "Bedside", "A large clock in the middle of the screen, readable from across the room, the date under it.", listOf("Easy to read", "Centred"))
+    )
+
+    private const val PREFS = "os_quiet_clock"
+
+    /** The face in use. */
+    var face by mutableStateOf("classic")
+        private set
+
+    /** A face the picker (or the CI) is trying for a moment; never kept. */
+    var trying by mutableStateOf<String?>(null)
+
+    /** What the quiet Home shows now. */
+    val shown: String get() = trying ?: face
+
+    private var loaded = false
+
+    fun load(context: Context) {
+        if (loaded) return
+        loaded = true
+        face = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("face", "classic")
+            ?.takeIf { key -> faces.any { it.key == key } } ?: "classic"
+    }
+
+    fun choose(context: Context, key: String) {
+        if (faces.none { it.key == key }) return
+        face = key
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("face", key).apply()
+    }
+}
+
+private val OutfitRegular = FontFamily(Font(R.font.outfit_regular, FontWeight.Normal))
+private val OutfitSemi = FontFamily(Font(R.font.outfit_semibold, FontWeight.SemiBold))
+private val NeonJp = FontFamily(Font(R.font.neon_jp, FontWeight.Normal))
+private val Night = Color(0x73000A1E)
+private val TubeCore = Color(0xFFF4FBFF)
+private val TubeHalo = Color(0xFF39C6FF)
+
+/** The neon tube's face, read once from the OS's own fonts (Outfit where the OS has none). */
+@Composable
+private fun tiltNeon(): FontFamily {
+    val context = LocalContext.current
+    return remember {
+        runCatching {
+            FontFamily(androidx.compose.ui.text.font.Typeface(android.graphics.Typeface.createFromAsset(context.assets, "fonts/tiltneon.ttf")))
+        }.getOrNull() ?: OutfitFamily
+    }
+}
+
+/**
+ * One face of the quiet clock over the whole screen: [time] "16:44", [date] "Thursday 17
+ * December", [line] the day at a glance (or null). [layer] fades it in and out with Home's hush.
+ */
+@Composable
+internal fun BoxScope.QuietClockFace(face: String, time: String, date: String, line: String?, layer: GraphicsLayerScope.() -> Unit = {}) {
+    when (face) {
+        "neon" -> NeonFace(time, date, line, layer)
+        "stacked" -> StackedFace(time, date, line, layer)
+        "centre" -> CentreFace(time, date, line, layer)
+        else -> ClassicFace(time, date, line, layer)
+    }
+}
+
+@Composable
+private fun BoxScope.ClassicFace(time: String, date: String, line: String?, layer: GraphicsLayerScope.() -> Unit) {
+    Column(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 46.dp).graphicsLayer(layer)) {
+        BasicText(time, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 76.sp, letterSpacing = (-1.5).sp, color = Color.White, shadow = Shadow(Night, blurRadius = 28f)))
+        BasicText(
+            date,
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 17.sp, letterSpacing = 0.6.sp, color = Color.White.copy(alpha = 0.8f), shadow = Shadow(Night, blurRadius = 14f)),
+            modifier = Modifier.padding(start = 4.dp)
+        )
+        if (line != null) DayLine(line, Modifier.padding(start = 4.dp, top = 12.dp))
+    }
+}
+
+@Composable
+private fun DayLine(line: String, modifier: Modifier, align: TextAlign = TextAlign.Start) {
+    BasicText(
+        line,
+        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, letterSpacing = 0.5.sp, color = Color.White.copy(alpha = 0.6f), shadow = Shadow(Night, blurRadius = 12f), textAlign = align),
+        modifier = modifier
+    )
+}
+
+/** Neon: three passes of the same words (a wide halo, a tight glow, the white-hot core), as a real tube lights the air round it. */
+@Composable
+private fun BoxScope.NeonFace(time: String, date: String, line: String?, layer: GraphicsLayerScope.() -> Unit) {
+    val tube = tiltNeon()
+    val px = LocalDensity.current.density
+    // The tube stutters awake on each new minute, as at the film start: never dark, only dimmer for a beat
+    val flicker = remember { Animatable(1f) }
+    LaunchedEffect(time) {
+        flicker.snapTo(0.3f)
+        flicker.animateTo(1f, keyframes {
+            durationMillis = 520
+            0.3f at 0
+            1f at 70
+            0.45f at 130
+            0.95f at 210
+            0.7f at 260
+            1f at 340
+        })
+    }
+    Column(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 44.dp).graphicsLayer(layer)) {
+        Box(Modifier.graphicsLayer { alpha = 0.55f + 0.45f * flicker.value }) {
+            val base = TextStyle(fontFamily = tube, fontSize = 92.sp, letterSpacing = 1.sp)
+            BasicText(time, style = base.copy(color = TubeHalo.copy(alpha = 0.55f), shadow = Shadow(TubeHalo, blurRadius = 34f * px)))
+            BasicText(time, style = base.copy(color = Color(0xFF9BE7FF), shadow = Shadow(TubeHalo, blurRadius = 10f * px)))
+            BasicText(time, style = base.copy(color = TubeCore, shadow = Shadow(Color(0xFFBFF2FF), blurRadius = 2.5f * px)))
+        }
+        val words = remember(date) {
+            buildAnnotatedString {
+                append(date.uppercase())
+                append("   ·   ")
+                withStyle(SpanStyle(fontFamily = NeonJp, letterSpacing = 1.sp, color = Color(0xFFFF5FB8))) { append("ネオン東京") }
+            }
+        }
+        BasicText(
+            words,
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, letterSpacing = 2.6.sp, color = Color(0xFFB8EEFF), shadow = Shadow(TubeHalo.copy(alpha = 0.6f), blurRadius = 6f * px)),
+            modifier = Modifier.padding(start = 6.dp, top = 2.dp)
+        )
+        if (line != null) DayLine(line, Modifier.padding(start = 6.dp, top = 12.dp))
+    }
+}
+
+/** Stacked: the hour over the minutes at the right, with the date above them. */
+@Composable
+private fun BoxScope.StackedFace(time: String, date: String, line: String?, layer: GraphicsLayerScope.() -> Unit) {
+    val hour = time.substringBefore(':')
+    val minutes = time.substringAfter(':', "")
+    Column(
+        Modifier.align(Alignment.BottomEnd).padding(end = Side, bottom = 40.dp).graphicsLayer(layer),
+        horizontalAlignment = Alignment.End
+    ) {
+        BasicText(
+            date.uppercase(),
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, letterSpacing = 2.4.sp, color = Color.White.copy(alpha = 0.8f), shadow = Shadow(Night, blurRadius = 14f)),
+            modifier = Modifier.padding(end = 6.dp, bottom = 2.dp)
+        )
+        val big = TextStyle(fontFamily = OutfitSemi, fontWeight = FontWeight.SemiBold, fontSize = 132.sp, lineHeight = 116.sp, letterSpacing = (-4).sp, color = Color.White, shadow = Shadow(Night, blurRadius = 36f), textAlign = TextAlign.End)
+        BasicText(hour, style = big)
+        // The minutes a shade softer, so the two read as one time and not two numbers
+        BasicText(minutes, style = big.copy(color = Color.White.copy(alpha = 0.78f)), modifier = Modifier.offset(y = (-14).dp))
+        if (line != null) DayLine(line, Modifier.padding(end = 6.dp), align = TextAlign.End)
+    }
+}
+
+/** Bedside: large in the middle of the screen, a soft night behind it so it reads over any light. */
+@Composable
+private fun BoxScope.CentreFace(time: String, date: String, line: String?, layer: GraphicsLayerScope.() -> Unit) {
+    Column(
+        Modifier
+            .align(Alignment.Center)
+            .offset(y = (-8).dp)
+            .graphicsLayer(layer)
+            .drawBehind {
+                drawCircle(
+                    Brush.radialGradient(listOf(Color(0x59020814), Color.Transparent), center = Offset(size.width / 2f, size.height / 2f), radius = size.width * 0.75f),
+                    radius = size.width * 0.75f,
+                    center = Offset(size.width / 2f, size.height / 2f)
+                )
+            },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        BasicText(time, style = TextStyle(fontFamily = OutfitRegular, fontWeight = FontWeight.Normal, fontSize = 150.sp, letterSpacing = (-3).sp, color = Color.White, shadow = Shadow(Night, blurRadius = 40f)))
+        BasicText(
+            date,
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 20.sp, letterSpacing = 0.8.sp, color = Color.White.copy(alpha = 0.82f), shadow = Shadow(Night, blurRadius = 14f)),
+            modifier = Modifier.offset(y = (-10).dp)
+        )
+        if (line != null) DayLine(line, Modifier.padding(top = 4.dp), align = TextAlign.Center)
+    }
+}
+
+/**
+ * A face on a picker card: the whole screen's face drawn at the card's size, so the card shows
+ * exactly what the quiet Home will.
+ */
+@Composable
+internal fun QuietClockSample(face: String) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val k = maxWidth / 960.dp
+        Box(
+            Modifier
+                .wrapContentSize(Alignment.TopStart, unbounded = true)
+                .requiredSize(960.dp, 540.dp)
+                .graphicsLayer {
+                    scaleX = k
+                    scaleY = k
+                    transformOrigin = TransformOrigin(0f, 0f)
+                }
+        ) {
+            QuietClockFace(face, "21:30", "Friday 18 December", "\u22124°  Snow")
+        }
+    }
+}

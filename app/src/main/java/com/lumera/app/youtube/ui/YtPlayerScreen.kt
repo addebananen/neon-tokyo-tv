@@ -464,18 +464,32 @@ private fun ControlDeck(
         // Top: who and what (in a layer of its own: the glowing title is blurred once, not on
         // every frame the seek bar moves)
         Row(Modifier.padding(start = Yt.Gutter, top = 40.dp, end = Yt.Gutter), verticalAlignment = Alignment.CenterVertically) {
+            val os = com.lumera.app.ui.motion.NeonMotion.enabled
             if (now.channelAvatar != null) {
                 AsyncImage(now.channelAvatar, null, Modifier.size(48.dp).clip(CircleShape))
                 Spacer(Modifier.width(16.dp))
+            } else if (os && now.title.isBlank()) {
+                // Neon Tokyo OS: while the video's page loads, quiet shapes stand where its words will be
+                val breath = loadingBreath()
+                Box(Modifier.size(48.dp).graphicsLayer { alpha = breath.value }.clip(CircleShape).background(Color.White.copy(alpha = 0.08f)))
+                Spacer(Modifier.width(16.dp))
             }
             // Neon Tokyo OS: one line for the title, and the words fade in as they arrive instead of popping
-            val os = com.lumera.app.ui.motion.NeonMotion.enabled
             val metaIn by animateFloatAsState(if (!os || now.views.isNotBlank() || now.published.isNotBlank()) 1f else 0f, tween(200), label = "metaIn")
-            Column(Modifier.weight(1f)) {
+            Box(Modifier.weight(1f)) {
                 val titleIn by animateFloatAsState(if (!os || now.title.isNotBlank()) 1f else 0f, tween(200), label = "titleIn")
-                Text(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp), maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
-                val meta = listOf(now.channel, now.views, if (os) osDate(now.published) else now.published).filter { it.isNotBlank() }.joinToString("  •  ")
-                Text(meta, style = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.74f) else Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.4f + 0.6f * metaIn else 1f })
+                if (os && titleIn < 1f) {
+                    val breath = loadingBreath()
+                    Column(Modifier.graphicsLayer { alpha = (1f - titleIn) * breath.value }) {
+                        Box(Modifier.padding(top = 6.dp).width(420.dp).height(22.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.09f)))
+                        Box(Modifier.padding(top = 12.dp).width(240.dp).height(12.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.07f)))
+                    }
+                }
+                if (!os || titleIn > 0f) Column {
+                    Text(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp), maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
+                    val meta = listOf(now.channel, now.views, if (os) osDate(now.published) else now.published).filter { it.isNotBlank() }.joinToString("  •  ")
+                    Text(meta, style = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.74f) else Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.4f + 0.6f * metaIn else 1f })
+                }
             }
             // Neon Tokyo OS: the title ends well clear of the clock
             if (os) Spacer(Modifier.width(32.dp))
@@ -506,11 +520,19 @@ private fun ControlDeck(
                     // buttons beside it never shift when the video's subtitles become known
                     val ccIn by animateFloatAsState(if (now.captions.isNotEmpty()) 1f else 0f, tween(200), label = "ccIn")
                     // With no subtitles yet the button shows, quiet and out of reach, so the row has no hole
-                    if (osDeck && now.captions.isEmpty()) Box(
-                        Modifier.size(52.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.05f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.ClosedCaptionOff, null, tint = Color.White.copy(alpha = 0.32f), modifier = Modifier.size(26.dp))
+                    // (laid out as the buttons are, its unseen name under it, so it sits on their line)
+                    if (osDeck && now.captions.isEmpty()) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            Modifier.size(52.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.06f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.ClosedCaptionOff, null, tint = Color.White.copy(alpha = 0.32f), modifier = Modifier.size(26.dp))
+                        }
+                        Text(
+                            osEn("Undertexter", "Captions"),
+                            style = Yt.body(if (com.lumera.app.ui.motion.NeonMotion.enabled) 13.sp else 11.sp, Yt.Text),
+                            modifier = Modifier.padding(top = if (com.lumera.app.ui.motion.NeonMotion.enabled) 12.dp else 6.dp).graphicsLayer { alpha = 0f }
+                        )
                     }
                     if (now.captions.isNotEmpty()) Box(Modifier.graphicsLayer { alpha = if (osDeck) ccIn else 1f }) {
                         DeckButton(
@@ -550,11 +572,12 @@ private fun ControlDeck(
                     style = if (osDeck) Yt.body(16.sp, Color.White.copy(alpha = 0.86f), FontWeight.Medium) else Yt.body(13.sp, Yt.Muted, FontWeight.Medium),
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
-                        // OS: a small glass capsule, so it reads as a way on and not a caption
-                        .then(if (osDeck) Modifier.padding(top = 4.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 16.dp, vertical = 5.dp) else Modifier)
-                        // clear of the focused button's name above it
-                        .padding(top = 14.dp)
+                        // the capsule and its words fade in together (the glass alone showed as an empty pill)
                         .graphicsLayer { alpha = if (osDeck) hintIn else 1f }
+                        // clear of the focused button's name above it (outside the capsule, which hugs its words)
+                        .padding(top = if (osDeck) 18.dp else 14.dp)
+                        // OS: a small glass capsule, so it reads as a way on and not a caption
+                        .then(if (osDeck) Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 16.dp, vertical = 5.dp) else Modifier)
                         .focusProperties { canFocus = false }
                         .clickable(remember { MutableInteractionSource() }, indication = null, enabled = now.upNext.isNotEmpty(), onClick = onUpNext)
                 )
@@ -936,6 +959,15 @@ private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNe
         }
     }
 }
+
+/** Neon Tokyo OS: a slow breath for the shapes that stand in for words still loading (0.55 to 1), read in a layer. */
+@Composable
+private fun loadingBreath(): androidx.compose.runtime.State<Float> =
+    androidx.compose.animation.core.rememberInfiniteTransition(label = "loading").animateFloat(
+        0.55f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(tween(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "breath"
+    )
 
 /**
  * Neon Tokyo OS: the player's title without the tags in brackets that only repeat what the

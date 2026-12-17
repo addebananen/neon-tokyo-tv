@@ -159,6 +159,12 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                 // Follows the backdrop's own fade between a wide picture and a poster, never a jump
                 val r = size.width * (0.44f - 0.08f * shade)
                 drawCircle(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.6f - 0.1f * shade), Color.Transparent), center = c, radius = r), radius = r, center = c)
+                // Neon Tokyo OS: and under the lines of words lower down, a bright suit or sky there too
+                if (com.lumera.app.os.NeonOs.active) {
+                    val c2 = Offset(size.width * 0.82f, size.height * 0.5f)
+                    val r2 = size.width * 0.26f
+                    drawCircle(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.4f), Color.Transparent), center = c2, radius = r2), radius = r2, center = c2)
+                }
             }
         )
         // Title, where you are, and how far: over the sky on the right, just above the tabs
@@ -207,7 +213,8 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                     BasicText(
                         (if (shown.hasNewEpisode) "New episode" else "Continue watching") + (where?.let { "  ·  $it" } ?: ""),
                         modifier = Modifier.riseIn(200, shown.id),
-                        style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.94f))
+                        // A soft dark halo under the words, so they hold on a bright patch of the picture
+                        style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.96f), shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1f), 14f))
                     )
                     val left = shelfLeft(shown.leftMs)
                     if (shown.progress in 0.02f..0.98f || left != null) {
@@ -228,7 +235,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                                 Spacer(Modifier.width(14.dp))
                                 BasicText(
                                     left,
-                                    style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.72f))
+                                    style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.8f), shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1f), 12f))
                                 )
                             }
                         }

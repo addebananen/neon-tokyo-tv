@@ -976,6 +976,7 @@ fun BasePlayerScaffold(
         ) {
             PlayerControlsOverlay(
                 accent = accent,
+                osOpen = if (osPopover) activePanel else PlayerPanel.NONE,
                 title = if (isTrailer) "" else headerInfo.primaryText,
                 subtitle = if (isTrailer) null else headerInfo.secondaryText,
                 thumbnailer = thumbnailer,
@@ -1565,6 +1566,7 @@ private fun SkipIntroButton(
 @Composable
 private fun PlayerControlsOverlay(
     accent: Color,
+    osOpen: PlayerPanel = PlayerPanel.NONE,
     title: String = "",
     subtitle: String? = null,
     thumbnailer: SeekThumbnailer?,
@@ -1596,7 +1598,7 @@ private fun PlayerControlsOverlay(
             currentPositionMs, durationMs, isPlaying, showSourceControl, showAudioControl, showSubtitleControl,
             playPauseFocusRequester, seekBarFocusRequester, onPlayPause, onSeekBy, onShowSourcesPanel,
             onShowAudioPanel, onShowSubtitlePanel, showEpisodesControl, onShowEpisodesPanel, onResetHideTimer,
-            subtitleButtonFocusRequester, audioButtonFocusRequester
+            subtitleButtonFocusRequester, audioButtonFocusRequester, osOpen
         )
         return
     }
@@ -1775,7 +1777,8 @@ private fun OsPlayerControls(
     onShowEpisodesPanel: () -> Unit,
     onResetHideTimer: () -> Unit,
     subtitleButtonFocusRequester: FocusRequester?,
-    audioButtonFocusRequester: FocusRequester?
+    audioButtonFocusRequester: FocusRequester?,
+    open: PlayerPanel = PlayerPanel.NONE
 ) {
     // The controls come up in a short cascade: the shade, the title, each button a beat after the
     // one before, the line last. A layer move only (nothing lays out again), so it costs the SK3's
@@ -1861,8 +1864,8 @@ private fun OsPlayerControls(
                         iconSize = 24.dp,
                         glass = true
                     ) }
-                    if (showSubtitleControl) Box(Modifier.osRise(enter, 0.09f)) { ControlButton(Icons.Default.ClosedCaption, "Subtitles", onShowSubtitlePanel, focusRequester = subtitleButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true) }
-                    if (showAudioControl) Box(Modifier.osRise(enter, 0.12f)) { ControlButton(Icons.AutoMirrored.Filled.VolumeUp, "Audio tracks", onShowAudioPanel, focusRequester = audioButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true) }
+                    if (showSubtitleControl) Box(Modifier.osRise(enter, 0.09f)) { ControlButton(Icons.Default.ClosedCaption, "Subtitles", onShowSubtitlePanel, focusRequester = subtitleButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true, open = open == PlayerPanel.SUBTITLES) }
+                    if (showAudioControl) Box(Modifier.osRise(enter, 0.12f)) { ControlButton(Icons.AutoMirrored.Filled.VolumeUp, "Audio tracks", onShowAudioPanel, focusRequester = audioButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true, open = open == PlayerPanel.AUDIO) }
                     if (showEpisodesControl) Box(Modifier.osRise(enter, 0.15f)) { ControlButton(Icons.Default.VideoLibrary, "Episodes", onShowEpisodesPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true) }
                     if (showToolsControl) Box(Modifier.osRise(enter, 0.18f)) { ControlButton(Icons.Default.Tune, "Picture and sound", onShowToolsPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true) }
                     if (showSourceControl) Box(Modifier.osRise(enter, 0.21f)) { ControlButton(Icons.Default.SwapHoriz, "More sources", onShowSourcesPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true) }
@@ -2089,14 +2092,16 @@ private fun ControlButton(
     downFocusRequester: FocusRequester? = null,
     buttonSize: Dp = 40.dp,
     iconSize: Dp = 20.dp,
-    glass: Boolean = false
+    glass: Boolean = false,
+    open: Boolean = false
 ) {
     IconButton(
         onClick = onClick,
         modifier = Modifier
             .size(buttonSize)
-            // Neon Tokyo OS: a drop of glass at rest, white in focus (tvOS 26)
-            .then(if (glass) Modifier.border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape) else Modifier)
+            // Neon Tokyo OS: a drop of glass at rest, white in focus (tvOS 26); the button whose
+            // popover is up stays half lit under it, so you see where the list came from
+            .then(if (glass) Modifier.border(1.dp, Color.White.copy(alpha = if (open) 0.6f else 0.22f), CircleShape) else Modifier)
             .then(
                 if (focusRequester != null) Modifier.focusRequester(focusRequester)
                 else Modifier
@@ -2109,9 +2114,9 @@ private fun ControlButton(
                 if (it.isFocused) onFocused?.invoke()
             },
         colors = IconButtonDefaults.colors(
-            containerColor = if (glass) Color.Black.copy(alpha = 0.26f) else Color.Transparent,
+            containerColor = if (open) Color.White.copy(alpha = 0.72f) else if (glass) Color.Black.copy(alpha = 0.26f) else Color.Transparent,
             focusedContainerColor = Color.White,
-            contentColor = Color.White,
+            contentColor = if (open) Color(0xFF0A1530) else Color.White,
             focusedContentColor = Color.Black
         ),
         shape = IconButtonDefaults.shape(shape = CircleShape)

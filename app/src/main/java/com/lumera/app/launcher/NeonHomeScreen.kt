@@ -587,7 +587,13 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         tween(if (HomeAmbient.on) 2400 else 420, easing = FastOutSlowInEasing),
         label = "homeHush"
     )
-    LaunchedEffect(Unit) { snapshotFlow { hush }.collect { com.lumera.app.launcher.glass.NeonGlass.fade(1f - it) } }
+    // Neon Tokyo OS: under the app switcher Home steps away too, its words and its glass, so
+    // nothing of it reads through the night between the cards
+    val switchHush by animateFloatAsState(
+        if (com.lumera.app.os.NeonOs.active && switcher) 1f else 0f,
+        tween(if (switcher) 220 else 360, easing = FastOutSlowInEasing), label = "switchHush"
+    )
+    LaunchedEffect(Unit) { snapshotFlow { maxOf(hush, switchHush) }.collect { com.lumera.app.launcher.glass.NeonGlass.fade(1f - it) } }
     DisposableEffect(Unit) { onDispose { com.lumera.app.launcher.glass.NeonGlass.fade(1f) } }
     // Neon Tokyo OS: under the theme picker the rows step away, so the theme being tried shows
     // clean behind it; the clock and the top buttons stay (they show the glass being tried), and
@@ -605,8 +611,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         }
     }
     // How much of Home shows: its entrance, less the quiet (and the rows, less the picker)
-    fun topShown(): Float = ignite.value * (1f - hush)
-    fun shown(): Float = ignite.value * (1f - maxOf(hush, sheetHush))
+    fun topShown(): Float = ignite.value * (1f - maxOf(hush, switchHush))
+    fun shown(): Float = ignite.value * (1f - maxOf(hush, sheetHush, switchHush))
 
     // Puts the app with [key] on the Home tile at [index]; one already on Home trades places
     fun placeOnHome(key: String, index: Int) {
@@ -1565,7 +1571,7 @@ private fun HdmiLabel(console: Console, color: Color, modifier: Modifier = Modif
 /** How lit a glass tile is, from 0 at rest to 1 in focus, read where it is drawn. */
 @Composable
 private fun rememberLit(focused: Boolean): State<Float> =
-    animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 220 else if (com.lumera.app.os.NeonOs.active) 150 else 320, easing = FastOutSlowInEasing), label = "GlassLit")
+    animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 220 else if (com.lumera.app.os.NeonOs.active) 120 else 320, easing = FastOutSlowInEasing), label = "GlassLit")
 
 /**
  * Continue watching: what the Neon Tokyo profile with the same name as the home profile left part
@@ -2981,7 +2987,7 @@ private fun BoxScope.TileScene(app: KnownApp, color: Color, focused: Boolean, sh
     // On a pale tile the names are dark, so the film strip they run into is pale too
     val paper = LocalHomeLook.current.text.luminance() < 0.4f
     val clock = rememberFocusClock(focused)
-    val lit = animateFloatAsState(if (focused) 1f else 0f, tween(320, easing = FastOutSlowInEasing), label = "SceneLight")
+    val lit = animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 320 else if (com.lumera.app.os.NeonOs.active) 120 else 320, easing = FastOutSlowInEasing), label = "SceneLight")
     val time = { clock.value }
     val light = { lit.value }
     Spacer(
@@ -3671,35 +3677,15 @@ private fun BoxScope.AmbientClock(hush: () -> Float) {
     }
     val time = remember(now) { com.lumera.app.os.osClock(context, now) }
     val date = remember(now) { com.lumera.app.os.osDate(now) }
-    Column(
-        Modifier
-            .align(Alignment.BottomStart)
-            .padding(start = Side, bottom = 46.dp)
-            .graphicsLayer {
-                // In after the rows have mostly gone, out at once on a key
-                val h = ((hush() - 0.35f) / 0.65f).coerceIn(0f, 1f)
-                alpha = h
-                translationY = (1f - h) * 12.dp.toPx()
-            }
-    ) {
-        BasicText(
-            time,
-            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 76.sp, letterSpacing = (-1.5).sp, color = Color.White, shadow = Shadow(Color(0x73000A1E), blurRadius = 28f))
-        )
-        BasicText(
-            date,
-            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 17.sp, letterSpacing = 0.6.sp, color = Color.White.copy(alpha = 0.8f), shadow = Shadow(Color(0x73000A1E), blurRadius = 14f)),
-            modifier = Modifier.padding(start = 4.dp)
-        )
-        // The day at a glance under it, as the Today row knew it: the weather, and the team's game
-        val line = remember(now) { ambientLine(context, now) }
-        if (line != null) {
-            BasicText(
-                line,
-                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, letterSpacing = 0.5.sp, color = Color.White.copy(alpha = 0.6f), shadow = Shadow(Color(0x73000A1E), blurRadius = 12f)),
-                modifier = Modifier.padding(start = 4.dp, top = 12.dp)
-            )
-        }
+    // The day at a glance under it, as the Today row knew it: the weather, and the team's game
+    val line = remember(now) { ambientLine(context, now) }
+    remember { QuietClock.load(context.applicationContext) }
+    // The face chosen in the theme picker's Clock tab
+    QuietClockFace(QuietClock.shown, time, date, line) {
+        // In after the rows have mostly gone, out at once on a key
+        val h = ((hush() - 0.35f) / 0.65f).coerceIn(0f, 1f)
+        alpha = h
+        translationY = (1f - h) * 12.dp.toPx()
     }
 }
 
@@ -3733,7 +3719,7 @@ private fun ambientLine(context: android.content.Context, now: Long): String? {
 
 private val TideBright = mapOf(
     "night" to 0f, "predawn" to 0.15f, "dawn" to 0.55f, "day" to 0.6f, "golden" to 1f,
-    "dusk" to 0.45f, "winter" to 0.6f, "sakura" to 0.8f, "holiday" to 0.1f, "newyear" to 0.1f
+    "dusk" to 0.45f, "winter" to 0.6f, "sakura" to 0.8f, "holiday" to 0.1f, "newyear" to 0.1f, "aurora" to 0.1f
 )
 
 private fun smoothTide(a: Double, b: Double, x: Double): Float {

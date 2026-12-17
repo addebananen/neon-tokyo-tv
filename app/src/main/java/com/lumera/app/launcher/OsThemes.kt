@@ -113,7 +113,7 @@ internal val OsThemes: List<OsTheme> by lazy {
     listOf(
         OsTheme(
             "deepblue", HomeStyle.DeepBlue, "", "Deep Blue",
-            "The girl adrift under the sea, relit through the day by the real sun: dawn, golden hour, dusk and a neon night, snow in winter, petals in spring, fairy lights at Christmas, fireworks on New Year's Eve.",
+            "The girl adrift under the sea, relit by the real sun and sky: dawn, golden hour, neon nights, snow when it snows, northern lights on clear winter nights, Christmas and New Year.",
             listOf("Living film", "Follows the sun", "Seasons"), DEEP
         ),
         deep("night", "Deep Blue Night", "The sea after dark, lit in neon from far away, all day long.", "Always night"),
@@ -124,6 +124,7 @@ internal val OsThemes: List<OsTheme> by lazy {
         deep("sakura", "Deep Blue Sakura", "Spring light with cherry petals sinking slowly past.", "Petals"),
         deep("holiday", "Deep Blue Holiday", "Christmas under the sea: warm fairy lights drifting through midnight water, snow falling, red and gold neon at the edges.", "Fairy lights"),
         deep("newyear", "Deep Blue New Year", "New Year's Eve under the sea: fireworks bursting over the surface in gold, magenta and ice, seen through the water, a salvo at midnight.", "Fireworks"),
+        deep("aurora", "Deep Blue Northern Lights", "A clear winter night under the sea: green curtains of the northern lights folding over the surface, violet in the far water, their glow on every shape.", "Northern lights"),
         deep("day", "Deep Blue As Filmed", "The film just as it was made, untouched by the clock.", "As filmed"),
         OsTheme(
             "icelake", HomeStyle.IceLake, null, "Ice Lake",
@@ -146,7 +147,8 @@ internal fun osThemeName(style: HomeStyle): String = OsThemes.firstOrNull {
 private enum class ThemeTab(val title: String, val verb: String) {
     Wallpaper("Wallpaper", "theme"),
     Glass("Glass", "glass"),
-    Motion("Motion", "motion")
+    Motion("Motion", "motion"),
+    Clock("Clock", "clock")
 }
 
 /** One card of any tab: what it is called, what it says, and what OK puts on the profile. */
@@ -159,7 +161,8 @@ private class ThemePick(
     val group: String,
     val theme: OsTheme? = null,
     val glass: HomeGlass? = null,
-    val motion: GlassFocus? = null
+    val motion: GlassFocus? = null,
+    val clock: String? = null
 )
 
 private fun wallpaperPicks(): List<ThemePick> = OsThemes.map {
@@ -174,6 +177,11 @@ private fun glassPicks(on: String): List<ThemePick> {
         ThemePick("glass:frost", "Frost", "Frost", "Smoked glass the picture shows through, white signs on it and a white plate behind whatever has the focus.", listOf("Smoked", "White focus"), group, glass = HomeGlass.Frost),
         ThemePick("glass:off", "Lit edges", "Lit edges", "No glass at all: the theme's own dark tiles, lit along their edges in its colour.", listOf("Solid", "Neon edges"), group, glass = HomeGlass.Off)
     )
+}
+
+/** The faces the quiet Home's clock can wear (Home goes quiet after a minute and a half with no key). */
+private fun clockPicks(): List<ThemePick> = QuietClock.faces.map {
+    ThemePick("clock:${it.key}", it.name, it.name, it.blurb, it.tags, "When Home goes quiet", clock = it.key)
 }
 
 private fun motionPicks(liquid: Boolean): List<ThemePick> {
@@ -196,9 +204,9 @@ private fun motionPicks(liquid: Boolean): List<ThemePick> {
 }
 
 /**
- * The picker, over Home with nothing dimmed. Three tabs: the wallpaper (Deep Blue's living light,
- * the films, the paintings, neon and quiet), the glass the tiles and menus are made of, and the
- * motion a tile plays as the focus lands. The card in focus is tried on Home itself after 350 ms
+ * The picker, over Home with nothing dimmed. Four tabs: the wallpaper (Deep Blue's living light,
+ * the films, the paintings, neon and quiet), the glass the tiles and menus are made of, the
+ * motion a tile plays as the focus lands, and the face of the clock when Home goes quiet. The card in focus is tried on Home itself after 350 ms
  * at rest (a fast run along the row doesn't swap films under it at every card); a motion plays on
  * its own card. OK keeps it, Back leaves everything as it was.
  */
@@ -207,6 +215,7 @@ private fun motionPicks(liquid: Boolean): List<ThemePick> {
 internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismiss: () -> Unit) {
     val context = LocalContext.current
     remember { DeepBlueTide.load(context.applicationContext) }
+    remember { QuietClock.load(context.applicationContext) }
     val inUse = remember(profile.style) {
         OsThemes.firstOrNull { it.style == profile.style && (it.light == null || it.light == DeepBlueTide.hold) }
             ?: OsThemes.first { it.style == profile.style || it.style == HomeStyle.DeepBlue }
@@ -217,6 +226,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             ThemeTab.Wallpaper -> wallpaperPicks()
             ThemeTab.Glass -> glassPicks(inUse.name)
             ThemeTab.Motion -> motionPicks(profile.glassLook == HomeGlass.Liquid)
+            ThemeTab.Clock -> clockPicks()
         }
     }
     val inUsePick = remember(picks) {
@@ -224,6 +234,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             ThemeTab.Wallpaper -> picks.first { it.theme === inUse }
             ThemeTab.Glass -> picks.firstOrNull { it.glass == profile.glassLook } ?: picks.first()
             ThemeTab.Motion -> picks.firstOrNull { it.motion == profile.focusMotion } ?: picks.first()
+            ThemeTab.Clock -> picks.firstOrNull { it.clock == QuietClock.face } ?: picks.first()
         }
     }
     var focused by remember(picks) { mutableStateOf(inUsePick) }
@@ -262,6 +273,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             if (theme.style == HomeStyle.DeepBlue) DeepBlueTide.choose(context.applicationContext, theme.light.orEmpty())
         }
         pick.glass?.let { glass -> profiles.edit(profile.id) { it.copy(glass = glass) } }
+        pick.clock?.let { QuietClock.choose(context.applicationContext, it) }
         // A motion plays on liquid glass only, so choosing one puts the tiles in liquid glass
         pick.motion?.let { motion ->
             profiles.edit(profile.id) { p -> p.copy(focus = motion, glass = if (p.glassLook == HomeGlass.Liquid) p.glass else HomeGlass.Liquid) }
@@ -343,6 +355,8 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                     BasicText(
                         focused.blurb,
                         style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.72f)),
+                        // Two lines kept whatever the blurb, so the tabs and the name above never move
+                        minLines = 2,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.widthIn(max = 520.dp)
@@ -402,6 +416,10 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                                 pick.motion != null -> {
                                                     ThemePicture(inUse)
                                                     MotionSample(pick.motion, playing = k > 0.5f)
+                                                }
+                                                pick.clock != null -> {
+                                                    ThemePicture(inUse)
+                                                    QuietClockSample(pick.clock)
                                                 }
                                                 else -> {}
                                             }
@@ -647,9 +665,20 @@ private fun GlassSample(glass: HomeGlass) {
  */
 @Composable
 private fun MotionSample(motion: GlassFocus, playing: Boolean) {
-    val clock = remember { Animatable(0.999f) }
+    // At rest each card holds its motion's own moment (the lean, the squash, the light halfway
+    // across), so the row tells them apart before one plays; in focus it plays round
+    val still = when (motion) {
+        GlassFocus.Glow, GlassFocus.Rim -> 0.19f
+        GlassFocus.Breathe -> 0.62f
+        GlassFocus.Tilt -> 0.1f
+        GlassFocus.Liquid -> 0.08f
+        GlassFocus.Drop -> 0.22f
+        GlassFocus.Depth -> 0.14f
+        GlassFocus.Layers -> 0.999f
+    }
+    val clock = remember(motion) { Animatable(still) }
     LaunchedEffect(playing) {
-        if (!playing) { clock.snapTo(0.999f); return@LaunchedEffect }
+        if (!playing) { clock.snapTo(still); return@LaunchedEffect }
         while (true) {
             clock.snapTo(0f)
             clock.animateTo(1f, tween(2400, easing = androidx.compose.animation.core.LinearEasing))

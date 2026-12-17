@@ -267,9 +267,9 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
                     OsArtwork(
                         cover, now.loading, { tone?.value ?: Yt.GlowDeep },
-                        Modifier.weight(1f, fill = false).sizeIn(maxWidth = 300.dp, maxHeight = 300.dp).aspectRatio(1f)
+                        Modifier.weight(1f, fill = false).sizeIn(maxWidth = 340.dp, maxHeight = 340.dp).aspectRatio(1f)
                     )
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(16.dp))
                     AnimatedContent(
                         video?.id,
                         transitionSpec = { (fadeIn(tween(300, 120)) + slideInHorizontally(tween(420)) { it / 8 }) togetherWith (fadeOut(tween(160)) + slideOutHorizontally(tween(240)) { -it / 10 }) },
@@ -379,8 +379,10 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
             Column(
                 Modifier.width(if (NeonOs.active) 340.dp else 356.dp).fillMaxHeight()
                     .clip(RoundedCornerShape(24.dp))
-                    .background(Color.Black.copy(alpha = 0.42f))
-                    .border(1.dp, Yt.Glow.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
+                    // Neon Tokyo OS: the lighter night glass of the OS's own panels, the cover's
+                    // colour coming through it, rather than a black slab
+                    .background(if (NeonOs.active) Color(0x4D0E1A2E) else Color.Black.copy(alpha = 0.42f))
+                    .border(1.dp, if (NeonOs.active) Color.White.copy(alpha = 0.12f) else Yt.Glow.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
                     .onFocusChanged { if (it.hasFocus) inPane = true }
                     .padding(horizontal = 14.dp, vertical = 14.dp)
             ) {

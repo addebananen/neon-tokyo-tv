@@ -144,7 +144,7 @@ class CcModel {
         if (!com.lumera.app.os.NeonOs.active) return emptyList()
         val now = profile ?: return emptyList()
         return listOf(
-            CcRow("h:theme", "THEME", header = true),
+            CcRow("h:theme", "LOOK", header = true),
             CcRow("themes", "Themes", com.lumera.app.launcher.osThemeName(now.style), CcRow.Kind.Theme, opens = true)
         )
     }

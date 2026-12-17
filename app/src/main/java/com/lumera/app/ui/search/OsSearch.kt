@@ -124,9 +124,10 @@ internal fun OsSearch(
     var lastKey by remember { mutableIntStateOf(0) }
 
     val searching = state.query.length >= 3
-    val items: List<MetaItem> = if (searching) state.results else remember(state.discoverItems, state.decade, state.minRating) {
+    val popular: List<MetaItem> = remember(state.discoverItems, state.decade, state.minRating) {
         state.discoverItems.filteredFor(decade = state.decade, minRating = state.minRating)
     }
+    val items: List<MetaItem> = if (searching) state.results else popular
 
     fun press(key: String) {
         // The keys click softly (delete lower); the voice key keeps the usual drop
@@ -215,6 +216,18 @@ internal fun OsSearch(
 
                 when {
                     searching && state.isLoading && state.results.isEmpty() -> OsSearchNote("Searching…", null)
+                    // Nothing matched: say so in one line and offer what is popular, never an empty page
+                    searching && state.results.isEmpty() && popular.isNotEmpty() -> OsResults(
+                        items = popular,
+                        topHit = false,
+                        title = "Nothing for “${state.query.trim()}”  ·  Popular right now",
+                        entryRequester = resultsRequester,
+                        lastFocusedId = lastFocusedId,
+                        onFocusedIdChange = onFocusedIdChange,
+                        onClick = { item -> onFocusedIdChange(item.id); onDiscoverClick(item) },
+                        onNearEnd = {},
+                        watchedIds = watchedIds
+                    )
                     searching && state.results.isEmpty() -> OsSearchNote(
                         "Nothing found for “${state.query.trim()}”",
                         if (canSpeak) "Try fewer letters, or say it with the mic key" else "Try fewer letters"
@@ -288,10 +301,10 @@ private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewMod
     LazyRow(
         state = chipRow,
         // More chips past the edge fade out there instead of stopping at a cut
-        modifier = Modifier.osTrailingFade(48.dp) { chipRow.canScrollForward },
+        modifier = Modifier.osTrailingFade(80.dp) { chipRow.canScrollForward },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         // room past the last chip, so it can come fully out of the fade
-        contentPadding = PaddingValues(start = 4.dp, end = 52.dp, top = 4.dp, bottom = 4.dp),
+        contentPadding = PaddingValues(start = 4.dp, end = 84.dp, top = 4.dp, bottom = 4.dp),
     ) {
         itemsIndexed(chips) { i, chip ->
             var focused by remember { mutableStateOf(false) }
@@ -373,7 +386,7 @@ private fun OsResults(
             }
         } else if (!title.isNullOrBlank()) {
             item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
-                Text(title, fontFamily = GlassFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.9f))
+                Text(title, fontFamily = GlassFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         itemsIndexed(rest, key = { i, m -> "${m.id}#$i" }) { i, m ->

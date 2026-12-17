@@ -27,17 +27,20 @@ import kotlin.math.tan
  * OKLab. Winter takes the place of day from December to February, sakura from April to mid-May,
  * and from 18 to 26 December the nights are the holiday's: fairy lights and snow in midnight water.
  * New Year's Eve, from dusk on 31 December to three in the morning, has fireworks over the surface.
+ * And the real sky comes down into the water: on a clear winter night (the weather Home last read)
+ * the night takes northern lights folding over the surface, and while it snows outside, it snows
+ * in the sea too.
  */
 object DeepBlueTide {
     private const val TAG = "DeepBlueTide"
     /** The looks in tide/looks.json; day is the film as made. */
-    val LOOK_NAMES = setOf("day", "night", "predawn", "dawn", "golden", "dusk", "winter", "sakura", "holiday", "newyear")
+    val LOOK_NAMES = setOf("day", "night", "predawn", "dawn", "golden", "dusk", "winter", "sakura", "holiday", "newyear", "aurora")
     private val COLS = arrayOf("S", "M", "X", "Hh", "sun", "rim", "far")
-    private val NUMS = arrayOf("burn", "sunAmt", "rimAmt", "deep", "expo", "gamma", "keep", "sat", "plankton", "snow", "petals", "mix", "rays", "side", "sil", "neon", "lights", "bursts")
+    private val NUMS = arrayOf("burn", "sunAmt", "rimAmt", "deep", "expo", "gamma", "keep", "sat", "plankton", "snow", "petals", "mix", "rays", "side", "sil", "neon", "lights", "bursts", "aurora")
 
-    /** Packed uniforms: 7 colours (21 floats) then the 18 numbers. */
+    /** Packed uniforms: 7 colours (21 floats) then the 19 numbers. */
     const val COLOURS = 7
-    const val NUMBERS = 18
+    const val NUMBERS = 19
     /** Which number is how many fireworks there are (New Year's Eve), counted from the first number. */
     const val BURSTS = 17
     const val FLOATS = COLOURS * 3 + NUMBERS
@@ -153,8 +156,24 @@ object DeepBlueTide {
         Log.i(TAG, what)
     }
 
+    /** What the sky over the home is doing, from the weather Home last read (an hour old at most here). */
+    @Volatile private var skyAt = 0L
+    @Volatile private var clearNight = false
+    @Volatile private var snowing = false
+    @Volatile private var app: Context? = null
+
+    private fun sky(now: Long) {
+        if (now - skyAt < 10 * 60_000L) return
+        skyAt = now
+        val w = app?.let { runCatching { com.lumera.app.launcher.HomeWeather.last(it) }.getOrNull() }
+            ?.takeIf { now - it.at in 0..3 * 3_600_000L }
+        clearNight = w != null && w.kind == com.lumera.app.launcher.WeatherKind.Clear && !w.day
+        snowing = w?.kind == com.lumera.app.launcher.WeatherKind.Snow
+    }
+
     fun load(context: Context) {
         assets = context.applicationContext.assets
+        app = context.applicationContext
         hold = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("hold", "").orEmpty().takeIf { it in LOOK_NAMES } ?: ""
         if (looks != null) return
         looks = runCatching {
@@ -194,13 +213,13 @@ object DeepBlueTide {
         // New Year's Eve its fireworks, from the evening of the year's last day to three in the morning
         val lastDay = if (testDay != null) 365 else cal.getActualMaximum(Calendar.DAY_OF_YEAR)
         val early = hour < rise - 1.5
-        val morning = if (day in 352..360) "holiday" else "night"
+        val morning = plain(if (day in 352..360) "holiday" else "night", dayLook, testDay != null, millis)
         // (the hours after midnight belong to the evening before them)
         val evening = when {
             day in 352..360 -> "holiday"
             (!early && day >= lastDay) || (early && day == 1 && hour < 3.0) -> "newyear"
             else -> "night"
-        }
+        }.let { plain(it, dayLook, testDay != null, millis) }
         // The day's beats, in hours, around the real sunrise and sunset
         val beats = listOf(
             rise - 1.5 to morning, rise - 0.75 to "predawn", rise + 0.1 to "dawn", rise + 1.2 to dayLook,
@@ -218,7 +237,14 @@ object DeepBlueTide {
         return Turn(a.second, b.second, f, dayLook, rise, set)
     }
 
-    private val NIGHTS = setOf("night", "holiday", "newyear")
+    private val NIGHTS = setOf("night", "holiday", "newyear", "aurora")
+
+    /** A plain winter night under a clear sky (by the weather; a test day has none) has the northern lights. */
+    private fun plain(night: String, dayLook: String, test: Boolean, millis: Long): String {
+        if (night != "night" || dayLook != "winter" || test) return night
+        sky(millis)
+        return if (clearNight) "aurora" else night
+    }
 
     /** The first minutes of the new year (and its last ten seconds), when the fireworks come as a salvo. */
     fun midnight(millis: Long = System.currentTimeMillis()): Boolean {
@@ -242,9 +268,11 @@ object DeepBlueTide {
         val lb = all[t.to] ?: return false
         mix(la, lb, t.f, out)
         tell(String.format(java.util.Locale.ROOT, "look %s -> %s %.1f (sun %.2f-%.2f)", t.from, t.to, t.f, t.rise, t.set))
-        // The season under every hour: winter's marine snow at night too, a few petals at dusk in spring
-        val snowAll = if (t.dayLook == "winter") 0.45f else 0f
-        if (out[MIX] > 0f) out[SNOW] = maxOf(out[SNOW], snowAll)
+        // The season under every hour: winter's marine snow at night too, a few petals at dusk in spring;
+        // and when it snows outside, it snows in the sea
+        sky(millis)
+        val snowAll = if (snowing) 0.9f else if (t.dayLook == "winter") 0.45f else 0f
+        if (out[MIX] > 0f && out[COLOURS * 3 + 10] <= 0f) out[SNOW] = maxOf(out[SNOW], snowAll)
         return true
     }
 

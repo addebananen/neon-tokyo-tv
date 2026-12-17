@@ -948,10 +948,13 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
         }
         val os = com.lumera.app.os.NeonOs.active
         // Neon Tokyo OS: the ways to watch the next game come first, right under the team
-        if (os && current != null) {
+        // (the game on now, else the next one not yet played: a game already over is in PLAYED)
+        val upNext = current?.takeIf { it.mode == HockeyNow.Mode.Live }?.game
+            ?: games.filter { it.coming && it.start > now }.minByOrNull { it.start }
+        if (os && upNext != null) {
             val tv4 = remember { HomeApps.isInstalled(context, HomeCatalog.Tv4Play) }
-            val game = current.game
-            val live = current.mode == HockeyNow.Mode.Live
+            val game = upNext
+            val live = current?.mode == HockeyNow.Mode.Live
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PanelNote(
                     (if (live) "ON NOW  ·  " else "NEXT  ·  ") + game.home.short + " – " + game.away.short + "  ·  " +
@@ -967,7 +970,7 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
                         HomeApps.open(context, HomeCatalog.Tv4Play)
                         onDismiss()
                     }
-                    if (!liveTv) PanelNote(com.lumera.app.os.osEn("Live TV opens its setup until your TV service is added", "Opens Live TV setup"), look)
+                    if (!liveTv) PanelNote(com.lumera.app.os.osEn("Live TV opens its setup until your TV service is added", "Add your TV service in Live TV to watch here"), look)
                 }
             }
         }
@@ -1013,7 +1016,7 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
                         }
                         Words(
                             (if (game.home.code == team) "vs " else "@ ") + game.other(team).short +
-                                (if (game.shootout) "  SO" else if (game.overtime) "  OT" else ""),
+                                (if (game.shootout) (if (os) " · SO" else "  SO") else if (game.overtime) (if (os) " · OT" else "  OT") else ""),
                             12.sp, Modifier.weight(1f)
                         )
                         Words(HomeHockey.dayText(game.start, now), 10.5.sp, alpha = 0.55f)
@@ -1022,7 +1025,7 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (os && current != null) {
+            if (os && upNext != null) {
                 PanelButton("Done", look, onClick = onDismiss)
             } else if (liveTv && current != null) {
                 PanelButton(if (current.mode == HockeyNow.Mode.Live) "● Watch now" else "Find it on Live TV", look, primary = true, modifier = Modifier.focusRequester(first)) {

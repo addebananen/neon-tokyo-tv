@@ -21,6 +21,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -549,7 +550,7 @@ internal fun NextUpCard(
                 scaleX = scale
                 scaleY = scale
             }
-            .width(if (com.lumera.app.os.NeonOs.active) 404.dp else 400.dp)
+            .width(if (com.lumera.app.os.NeonOs.active) 468.dp else 400.dp)
             .then(
                 // A soft shadow under the card in focus, so it floats over the film like the OS's panels
                 if (osCard) Modifier.shadow(if (focused) 22.dp else 10.dp, RoundedCornerShape(18.dp), ambientColor = Color.Black, spotColor = Color.Black)
@@ -565,24 +566,32 @@ internal fun NextUpCard(
             .clickable(interactionSource = interaction, indication = null) { onPlayNow() }
             .focusRequester(focusRequester)
             .focusable(interactionSource = interaction)
-            .padding(10.dp)
+            // Neon Tokyo OS: the ring a little further in from the card's edge
+            .padding(if (osCard) PaddingValues(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 20.dp) else PaddingValues(10.dp))
     ) {
         val os = com.lumera.app.os.NeonOs.active
         Box(
             Modifier
-                .width(if (os) 160.dp else 150.dp)
-                .height(if (os) 90.dp else 84.dp)
+                .width(if (os) 144.dp else 150.dp)
+                .height(if (os) 81.dp else 84.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(if (os) Brush.linearGradient(listOf(Color(0xFF0B1A33), Color(0xFF14315C))) else androidx.compose.ui.graphics.SolidColor(Color(0xFF1C1C22)))
+                .background(if (os) Brush.linearGradient(listOf(Color(0xFF0B1A33), accent.copy(alpha = 0.55f).compositeOver(Color(0xFF14315C)))) else androidx.compose.ui.graphics.SolidColor(Color(0xFF1C1C22)))
         ) {
-            // Neon Tokyo OS: an episode with no still of its own shows its number, large, on the night
+            // Neon Tokyo OS: an episode with no still of its own shows its season and number, quietly,
+            // on the night lit in the film's colour
             if (os && info.thumbnail.isNullOrBlank()) {
-                Text(
-                    text = "E${info.episodeNumber}",
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp),
-                    color = Color.White.copy(alpha = 0.78f),
-                    modifier = Modifier.align(Alignment.Center)
-                )
+                Column(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 8.dp)) {
+                    Text(
+                        text = "SEASON ${info.seasonNumber}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp),
+                        color = Color.White.copy(alpha = 0.6f)
+                    )
+                    Text(
+                        text = "Episode ${info.episodeNumber}",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White.copy(alpha = 0.9f)
+                    )
+                }
             }
             if (!info.thumbnail.isNullOrBlank()) {
                 AsyncImage(
@@ -615,13 +624,39 @@ internal fun NextUpCard(
                 text = info.title,
                 style = if (os) MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 17.sp) else MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = Color.White,
-                maxLines = 2,
+                maxLines = if (os) 1 else 2,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
-                text = if (running) (if (os) "Plays in $countdownSeconds s  ·  Back to keep watching" else "Plays in $countdownSeconds s  ·  Back to stay") else "Paused  ·  OK to play",
-                style = if (os) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = if (os) 0.68f else 0.55f)
+            if (os) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                // Neon Tokyo OS: the countdown, then Back as a key the remote has, as in the OS's own hints
+                Text(
+                    text = if (running) "Plays in $countdownSeconds s" else "Paused",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.72f),
+                    maxLines = 1
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = if (running) "Back" else "OK",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = if (running) "Keep watching" else "Play",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.6f),
+                    maxLines = 1
+                )
+            } else Text(
+                text = if (running) "Plays in $countdownSeconds s  ·  Back to stay" else "Paused  ·  OK to play",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.55f)
             )
         }
         Box(

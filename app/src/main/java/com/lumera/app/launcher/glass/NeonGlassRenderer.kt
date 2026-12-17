@@ -843,13 +843,13 @@ void main() {
         // Deep Blue relit, in two passes (tools/video/tide.py is the same maths in numpy, where the
         // looks are tuned). uC = shadow, middle, bridge, highlight, sun, rim, far; uN = burn, sun amount,
         // rim amount, deep, exposure, gamma, keep, saturation, plankton, snow, petals, mix, rays, side,
-        // silhouettes, neon wash, fairy lights, New Year's fireworks
+        // silhouettes, neon wash, fairy lights, New Year's fireworks, northern lights
         private const val TIDE_COMMON = """
 uniform vec2 uView;
 uniform float uAspect;
 uniform float uTime;
 uniform vec3 uC[7];
-uniform float uN[18];
+uniform float uN[19];
 varying vec2 vUv;
 float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 """
@@ -1017,6 +1017,37 @@ vec3 fireworks(vec2 uv) {
     }
     return acc;
 }
+// Northern lights on a clear winter night, seen up through the surface: two curtains of green light
+// with violet tops folding slowly along the top of the water, fine rays drifting along inside them,
+// the whole picture of them broken by the waves; their light reaches a little way down into the water
+vec3 aurora(vec2 uv) {
+    float t = uTime;
+    vec2 p = uv + 0.005 * vec2(sin(uv.y * 47.0 + t * 1.6), sin(uv.x * 36.0 + t * 1.2));
+    float x = p.x * uAspect;
+    vec3 acc = vec3(0.0);
+    for (int i = 0; i < 2; i++) {
+        float fi = float(i);
+        // the curtain's lower hem, folding and drifting; above it (toward the surface) its light,
+        // a ribbon only so tall, the rays inside it of many heights
+        float hem = 0.11 + 0.08 * fi + 0.06 * sin(x * (2.0 + 0.7 * fi) + t * (0.06 + 0.03 * fi) + fi * 2.3)
+            + 0.035 * sin(x * (4.7 + 1.3 * fi) - t * 0.11 + fi * 1.7) + 0.02 * sin(x * 8.9 + t * 0.2 + fi * 4.1);
+        float up = hem - p.y;
+        float rays = 0.5 + 0.5 * sin(x * (31.0 + 11.0 * fi) + 2.4 * sin(x * 2.7 + t * 0.17 + fi) - t * (0.35 + 0.1 * fi));
+        rays = 0.4 + 0.6 * rays * rays;
+        // in lengths, not one band across the sky: some stretches bright, some gone
+        float along = smoothstep(-0.35, 0.75, sin(x * (1.7 + 0.6 * fi) + t * (0.04 + 0.02 * fi) + fi * 3.0 + 0.8 * sin(x * 0.7 - t * 0.03)));
+        float on = smoothstep(-0.07, 0.004, up);
+        float tall = 12.0 * (1.0 + 0.6 * sin(x * 7.3 + t * 0.13 + fi * 5.0));
+        float green = on * exp(-max(up, 0.0) * tall);
+        float violet = on * smoothstep(0.02, 0.07, up) * exp(-max(up - 0.06, 0.0) * 9.0);
+        float w = (1.0 - 0.35 * fi) * along;
+        acc += (vec3(0.22, 1.0, 0.6) * green * 0.9 + vec3(0.58, 0.32, 1.0) * violet * 0.5) * rays * w;
+        // its light a little way into the water under it
+        acc += vec3(0.1, 0.6, 0.42) * exp(-max(-up, 0.0) * 6.0) * 0.03 * w;
+    }
+    // up near the surface only
+    return acc * (1.0 - smoothstep(0.3, 0.58, uv.y));
+}
 // Where [uv] (top down) lies in tile [i] of the depth atlas (16 x 25 tiles of 256 x 144), kept half
 // a texel inside the tile so the next tile never bleeds in
 vec2 depthUv(float i, vec2 uv) {
@@ -1122,6 +1153,10 @@ void main() {
     vec3 outC = mix(c, clamp(o, 0.0, 1.0), uN[11]);
     // The ring's crests catch the look's light, a little more where the water is dark
     outC += crest * 0.065 * mix(vec3(1.0), uC[5], 0.4) * (1.0 - 0.6 * smoothstep(0.3, 0.7, l));
+    if (uN[18] > 0.0) {
+        vec3 au = aurora(uv) * uN[18] * (1.0 - 0.6 * smoothstep(0.45, 0.85, l));
+        outC = 1.0 - (1.0 - clamp(outC, 0.0, 1.0)) * (1.0 - clamp(au, 0.0, 1.0));
+    }
     if (uN[17] > 0.0) {
         vec3 fw = fireworks(uv) * uN[17] * (1.0 - 0.5 * smoothstep(0.5, 0.9, l));
         outC = 1.0 - (1.0 - clamp(outC, 0.0, 1.0)) * (1.0 - clamp(fw, 0.0, 1.0));

@@ -98,13 +98,22 @@ internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier) {
                 val x = GUIDE_HALF_HOUR * i
                 // A mark too near the end to read whole is left out, and so is one the now pill
                 // would sit on: "19:11" covered "19:00"
-                if (x + 46.dp > w || abs((x + 28.dp - xNow).value) < 48f) continue
+                if (x + 30.dp > w || abs((x - xNow).value) < 52f) continue
+                // Centred on its half hour, a short tick under it, so "20:30" reads at 20:30
                 Text(
                     hhmm(start + i * HALF_HOUR),
                     color = Color.White.copy(alpha = 0.62f),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
-                    modifier = Modifier.offset(x = x + 10.dp)
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.offset(x = x - 30.dp).width(60.dp)
+                )
+                Box(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .offset(x = x - 0.5.dp)
+                        .size(width = 1.dp, height = 5.dp)
+                        .background(Color.White.copy(alpha = 0.35f))
                 )
             }
             // Now, as a small pill on the line
@@ -299,7 +308,8 @@ internal fun OsGuideRow(
                     for (p in shows) {
                         val x0 = x(p.start).coerceAtLeast(0f)
                         val x1 = x(p.stop).coerceAtMost(w)
-                        if (x1 - x0 < 2f) continue
+                        // A sliver too thin for a title (a programme cut by the start of the line) is left out
+                        if (x1 - x0 < 14.dp.toPx()) continue
                         val onNow = p.isOn(now)
                         val plate = if (onNow) lit else 0f
                         val base = if (onNow) 0.13f else 0.06f
@@ -330,8 +340,13 @@ internal fun OsGuideRow(
                             }
                         }
                     }
-                    // Now, across every row (deeper where it crosses the lit plate)
-                    drawRect(lerp(NeonPalette.Cyan.copy(alpha = 0.85f), DeepCyan, lit), topLeft = Offset(x(now) - 1f, -6.dp.toPx()), size = Size(2f, h + 12.dp.toPx()))
+                    // Now, across every row: bright in the gaps between the rows, and only a faint
+                    // trace over the programmes, so it never cuts through their titles
+                    val xn = x(now) - 1f
+                    val line = NeonPalette.Cyan.copy(alpha = 0.85f)
+                    drawRect(line, topLeft = Offset(xn, -6.dp.toPx()), size = Size(2f, 6.dp.toPx()))
+                    drawRect(line, topLeft = Offset(xn, h), size = Size(2f, 6.dp.toPx()))
+                    drawRect(lerp(NeonPalette.Cyan.copy(alpha = 0.22f), DeepCyan.copy(alpha = 0.35f), lit), topLeft = Offset(xn, 0f), size = Size(2f, h))
                 }
         ) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
