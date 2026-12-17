@@ -78,8 +78,15 @@ sleep 1
 shot home-hockey-panel
 key BACK
 sleep 1.5
-key DPAD_UP DPAD_UP DPAD_UP
-sleep 1.5
+# Up until the focus is in the top bar (a key lost while the panel closes left it on the tiles once)
+for _ in 1 2 3 4 5 6; do
+  timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  top=$(adb shell cat /sdcard/ui.xml 2>/dev/null | grep -o 'focused="true"[^>]*bounds="\[[0-9]*,[0-9]*\]' | head -1 | sed 's/.*,\([0-9]*\)\]$/\1/')
+  echo "focus top: ${top:-none}" >> "$OUT/focus-walk.txt"
+  [ -n "$top" ] && [ "$top" -lt 200 ] && break
+  key DPAD_UP; sleep 1
+done
+sleep 1
 shot home-top
 adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-home.txt"
 adb logcat -d -s NeonGlass:* PlaneSurface:* > "$OUT/neonglass.txt" 2>&1
