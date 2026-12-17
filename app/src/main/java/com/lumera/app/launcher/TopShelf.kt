@@ -169,7 +169,9 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
             Column(Modifier.widthIn(max = 560.dp), horizontalAlignment = Alignment.End) {
                 // Neon Tokyo OS: with the poster beside the words, its title is already there
                 val posterBeside = com.lumera.app.os.NeonOs.active && shown.background.isNullOrBlank() && !shown.poster.isNullOrBlank()
-                if (!posterBeside) Box(Modifier.height(72.dp).riseIn(80, shown.id), contentAlignment = Alignment.BottomEnd) {
+                // Neon Tokyo OS: the title's own logo carries the shelf, so it stands a size larger
+                val logoH = if (com.lumera.app.os.NeonOs.active) 104.dp else 72.dp
+                if (!posterBeside) Box(Modifier.height(logoH).riseIn(80, shown.id), contentAlignment = Alignment.BottomEnd) {
                     if (!shown.logo.isNullOrBlank() && shown.id !in noLogo) {
                         val logoContext = androidx.compose.ui.platform.LocalContext.current
                         AsyncImage(
@@ -182,7 +184,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                             // A logo cut out of a picture (its own dark box round it) looks broken
                             // on the backdrop: the name is set in type instead
                             onSuccess = { ok -> if (com.lumera.app.os.NeonOs.active && boxedLogo(ok.result.drawable)) noLogo = noLogo + shown.id },
-                            modifier = Modifier.heightIn(max = 72.dp).widthIn(max = 340.dp)
+                            modifier = Modifier.heightIn(max = logoH).widthIn(max = if (com.lumera.app.os.NeonOs.active) 420.dp else 340.dp)
                         )
                     } else {
                         BasicText(
@@ -194,7 +196,38 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Row(Modifier.riseIn(200, shown.id), verticalAlignment = Alignment.CenterVertically) {
+                if (com.lumera.app.os.NeonOs.active) {
+                    // Neon Tokyo OS: what it is on one line, how far and how long left on the next
+                    val where = episodeLabel(shown)
+                    BasicText(
+                        (if (shown.hasNewEpisode) "New episode" else "Continue watching") + (where?.let { "  ·  $it" } ?: ""),
+                        modifier = Modifier.riseIn(200, shown.id),
+                        style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.94f))
+                    )
+                    val left = shelfLeft(shown.leftMs)
+                    if (shown.progress in 0.02f..0.98f || left != null) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(Modifier.riseIn(260, shown.id), verticalAlignment = Alignment.CenterVertically) {
+                            if (shown.progress in 0.02f..0.98f) {
+                                Box(
+                                    Modifier
+                                        .size(220.dp, 4.dp)
+                                        .background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(2.dp))
+                                        .drawBehind {
+                                            drawRoundRect(accent, size = Size(size.width * shown.progress, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
+                                        }
+                                )
+                            }
+                            if (left != null) {
+                                Spacer(Modifier.width(14.dp))
+                                BasicText(
+                                    left,
+                                    style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.72f))
+                                )
+                            }
+                        }
+                    }
+                } else Row(Modifier.riseIn(200, shown.id), verticalAlignment = Alignment.CenterVertically) {
                     val where = episodeLabel(shown)
                     BasicText(
                         (if (shown.hasNewEpisode) "New episode" else "Continue watching") + (where?.let { "  ·  $it" } ?: ""),
@@ -257,6 +290,13 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
     }
 }
 
+/** "1 h 12 min left" / "42 min left", or null when the length isn't known or almost nothing is left. */
+private fun shelfLeft(ms: Long): String? {
+    val min = ((ms + 30_000L) / 60_000L).toInt()
+    if (min < 1) return null
+    return if (min >= 60) "${min / 60} h ${min % 60} min left".replace(" 0 min", "") else "$min min left"
+}
+
 /** The picture the shelf shows for [this]: its wide backdrop, or else its poster. */
 private val ContinueEntry.art: String?
     get() = background?.takeIf { it.isNotBlank() } ?: poster
@@ -279,7 +319,8 @@ internal object TopShelfDemo {
                 logo = "https://images.metahub.space/logo/medium/$id/img",
                 progress = 0.25f + 0.2f * i, hasNewEpisode = false,
                 season = if (i == 3) 3 else null, episode = if (i == 3) 7 else null,
-                lastActivity = 0L
+                lastActivity = 0L,
+                leftMs = longArrayOf(169, 142, 148, 47)[i] * 60_000L * (75 - 20 * i) / 100
             )
         }
 }

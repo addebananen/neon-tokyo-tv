@@ -56,7 +56,8 @@ fun Modifier.osTopFade(height: Dp, on: () -> Boolean): Modifier =
         drawContext.canvas.saveLayer(Rect(-reach, 0f, size.width + reach, h), Paint())
         clipRect(-reach, 0f, size.width + reach, h) { this@drawWithContent.drawContent() }
         drawRect(
-            Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = h),
+            // Nothing in the top third (the TV's overscan), then the rows come in
+            Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = h),
             topLeft = Offset(-reach, 0f),
             size = Size(size.width + 2 * reach, h),
             blendMode = BlendMode.DstIn,

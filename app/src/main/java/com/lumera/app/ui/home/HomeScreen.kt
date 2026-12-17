@@ -489,7 +489,7 @@ fun CinematicLayout(
                             Spacer(modifier = Modifier.height(10.dp))
                             Synopsis(
                                 text = item.description ?: "",
-                                maxLines = if (isTopNav) 3 else 4,
+                                maxLines = if (isTopNav || com.lumera.app.os.NeonOs.active) 3 else 4,
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, letterSpacing = 0.sp, lineHeight = 1.2.em),
                                 color = Color.White.copy(0.85f),
                                 modifier = Modifier.width(450.dp)

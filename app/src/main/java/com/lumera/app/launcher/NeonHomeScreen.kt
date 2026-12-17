@@ -745,7 +745,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             // As far as the Motion panel says: by default a gentle few dp
             val leanX = with(LocalDensity.current) { HomeMotion.lean.across.dp.toPx() }
             val leanY = with(LocalDensity.current) { HomeMotion.lean.down.dp.toPx() }
-            val tabsTop = maxHeight * 0.415f
+            // Neon Tokyo OS: the tabs a little higher, so Watch & listen has air under them
+            val tabsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.4f else 0.415f)
             val rowsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.47f else 0.485f)
             // With Watch & listen down at the foot, the tabs and the rows of Home sit low under the
             // picture, and rise to their usual place for the other tabs, which need the room
@@ -774,6 +775,11 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     ignite = { ignite.value }
                 )
                 if (com.lumera.app.os.NeonOs.active) {
+                    // Night pooling at the foot of the film, under the rows: the glass over a bright
+                    // film reads deep blue rather than milky, and the film's middle stays as made
+                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = ignite.value }.drawBehind {
+                        drawRect(Brush.verticalGradient(0.45f to Color.Transparent, 0.75f to Color(0x2E001428), 1f to Color(0x6B001428)))
+                    })
                     TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { ignite.value })
                     MusicShelf(musicShelf, tab == HomeTab.Home, tabsTop, look.accent, ignite = { ignite.value })
                 }

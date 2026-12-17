@@ -228,12 +228,20 @@ fun LumeraCard(
                 if (!badge.isNullOrBlank()) {
                     // Neon Tokyo OS: low on the left and a little see-through, off the poster's own title
                     val os = com.lumera.app.os.NeonOs.active
+                    // The poster's foot goes to night under the chip, so the poster's own small
+                    // print (dates, credits) never runs into it
+                    if (os) Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .fillMaxHeight(0.3f)
+                            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.85f))))
+                    )
                     Box(
                         modifier = Modifier
                             .align(if (os) Alignment.BottomStart else Alignment.TopStart)
                             .padding(start = 5.dp, top = 5.dp, end = 5.dp, bottom = if (os && progress > 0f) 12.dp else 5.dp)
-                            .graphicsLayer { alpha = if (os && !isFocused) 0.82f else 1f }
-                            .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(7.dp))
+                                                        .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(7.dp))
                             .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (isFocused) 0.95f else 0.6f), RoundedCornerShape(7.dp))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {

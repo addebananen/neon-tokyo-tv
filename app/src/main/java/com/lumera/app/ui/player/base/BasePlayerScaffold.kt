@@ -108,6 +108,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.wrapContentSize
+import kotlin.math.roundToInt
 import androidx.tv.material3.Icon
 import androidx.tv.material3.IconButton
 import androidx.tv.material3.IconButtonDefaults
@@ -2132,6 +2136,32 @@ private fun FocusableSeekBar(
             isFocused = isFocused,
             glow = glow
         )
+        // Neon Tokyo OS: while the line has the focus, the time rides above the playhead in a
+        // small glass pill, so a skip shows where it lands without looking down at the corner
+        if (glow != null && duration > 0L) {
+            val shown by animateFloatAsState(if (isFocused) 1f else 0f, tween(180), label = "scrubTime")
+            var barW by remember { mutableIntStateOf(0) }
+            var pillW by remember { mutableIntStateOf(0) }
+            Box(Modifier.matchParentSize().onSizeChanged { barW = it.width })
+            if (shown > 0.01f) {
+                val at = (currentPosition.toFloat() / duration).coerceIn(0f, 1f)
+                Text(
+                    formatTime(currentPosition),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
+                    color = Color.White,
+                    modifier = Modifier
+                        .wrapContentSize(unbounded = true)
+                        .onSizeChanged { pillW = it.width }
+                        .offset {
+                            val x = (barW * at - pillW / 2f).coerceIn(0f, (barW - pillW).toFloat().coerceAtLeast(0f))
+                            IntOffset(x.roundToInt(), -(27.dp.toPx() + 6.dp.toPx() * (1f - shown)).roundToInt())
+                        }
+                        .graphicsLayer { alpha = shown }
+                        .background(Color(0xD90B1524), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                )
+            }
+        }
     }
 }
 

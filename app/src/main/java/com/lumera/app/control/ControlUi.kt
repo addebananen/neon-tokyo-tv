@@ -240,6 +240,14 @@ private fun Header(model: CcModel, modifier: Modifier) {
             model.clock,
             style = TextStyle(fontFamily = if (Os) Body else Numbers, fontSize = if (Os) 15.sp else 16.sp, color = Color.White, shadow = shade(0f))
         )
+        // Neon Tokyo OS: the day beside the time, which Home's own big clock doesn't repeat
+        if (Os) {
+            val day = remember(model.clock) {
+                java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH))
+            }
+            Spacer(Modifier.width(10.dp))
+            BasicText(day, style = TextStyle(fontFamily = Body, fontSize = 14.sp, color = Color.White.copy(alpha = 0.62f), shadow = shade(0f)))
+        }
         Spacer(Modifier.weight(1f))
         model.connected?.let { d ->
             NeonGlyph(if (d.kind == com.lumera.app.launcher.BtKind.Earbuds) Glyph.Earbuds else Glyph.Headphones, Color.White, Modifier.size(15.dp), plain = true)

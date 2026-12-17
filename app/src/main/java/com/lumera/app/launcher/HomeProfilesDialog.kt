@@ -99,7 +99,7 @@ fun HomeProfilesDialog(profiles: HomeProfiles, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = { if (editing != null) editing = null else onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         if (OsPicker) PickerBlur()
         // Neon Tokyo OS: the picker takes the whole screen, Home dimmed well back behind it (tvOS)
-        Box(Modifier.fillMaxSize().then(if (OsPicker) Modifier.background(Color(0xFF050B1E).copy(alpha = if (pickerBlurs()) 0.5f else 0.8f)) else Modifier), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().then(if (OsPicker) Modifier.background(Color(0xFF050B1E).copy(alpha = if (pickerBlurs()) 0.64f else 0.84f)) else Modifier), contentAlignment = Alignment.Center) {
             AnimatedContent(
                 targetState = editing,
                 transitionSpec = { (fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.97f)).togetherWith(fadeOut(tween(140))) },
@@ -273,7 +273,7 @@ private fun ProfileCard(
         Spacer(Modifier.height(10.dp))
         BasicText(
             profile.name,
-            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (focused || active) look.text else look.dim),
+            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (OsPicker) Color.White.copy(alpha = if (focused) 1f else 0.6f) else if (focused || active) look.text else look.dim),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -288,10 +288,11 @@ private fun ProfileCard(
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun AddCard(look: HomeLook, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(if (OsPicker) 132.dp else 104.dp)) {
         Surface(
             onClick = onClick,
-            modifier = Modifier.size(if (OsPicker) 108.dp else 84.dp),
+            modifier = Modifier.size(if (OsPicker) 108.dp else 84.dp).onFocusChanged { focused = it.isFocused },
             shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
             scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsPicker) 1.14f else 1.1f),
             colors = if (OsPicker) ClickableSurfaceDefaults.colors(containerColor = Color.White.copy(alpha = 0.12f), contentColor = Color.White, focusedContainerColor = Color.White.copy(alpha = 0.92f), focusedContentColor = Color(0xFF14161C))
@@ -306,7 +307,7 @@ private fun AddCard(look: HomeLook, onClick: () -> Unit) {
             }
         }
         Spacer(Modifier.height(10.dp))
-        BasicText("New", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (OsPicker) Color.White.copy(alpha = 0.75f) else look.dim))
+        BasicText("New", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (OsPicker) Color.White.copy(alpha = if (focused) 1f else 0.6f) else look.dim))
     }
 }
 

@@ -150,7 +150,8 @@ internal object HomeHockey {
         return when {
             days == 0L -> (if (hour >= 17) "Tonight" else "Today") + " $time"
             days == 1L -> "Tomorrow $time"
-            days in 2..6 -> SimpleDateFormat("EEE", Locale.ENGLISH).format(start) + " $time"
+            // Neon Tokyo OS: the same day · time shape as the dates further off
+            days in 2..6 -> SimpleDateFormat("EEE", Locale.ENGLISH).format(start) + (if (com.lumera.app.os.NeonOs.active) " · $time" else " $time")
             else -> SimpleDateFormat("EEE d MMM", Locale.ENGLISH).format(start) + " · $time"
         }
     }

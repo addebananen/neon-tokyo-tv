@@ -161,13 +161,18 @@ internal fun OsSearch(
             // The keyboard: what you typed over a compact grid, so no letter is more than a few
             // presses away, and the results are one press to the right
             Column(Modifier.width(KEYS_WIDTH)) {
-                Text(
-                    text = state.query.ifEmpty { "Search" },
-                    fontFamily = GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
-                    color = if (state.query.isEmpty()) Color.White.copy(alpha = 0.32f) else Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                // With a cyan caret after the words, as the name step has
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = state.query.ifEmpty { "Search" },
+                        fontFamily = GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
+                        color = if (state.query.isEmpty()) Color.White.copy(alpha = 0.32f) else Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (state.query.isNotEmpty()) Box(Modifier.padding(start = 3.dp).width(2.dp).height(30.dp).background(NeonPalette.Cyan.copy(alpha = 0.9f)))
+                }
                 Spacer(Modifier.height(16.dp))
                 // The last row: the voice, a wide space and delete, the width of the rest
                 fun span(k: String) = when (k) { KEY_SPACE -> if (canSpeak) 3 else 4; KEY_DELETE -> 2; else -> 1 }
@@ -431,7 +436,10 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
         // Dark from the left, where the words are
         Box(
             Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(0f to Color(0xF2050B1E), 0.55f to Color(0x99050B1E), 1f to Color.Transparent)
+                Brush.horizontalGradient(0f to Color(0xF2050B1E), 0.55f to Color(0x99050B1E), 1f to Color(0x24050B1E))
+            ).background(
+                // and a touch of night at its foot, so a pale sky never reads milky
+                Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color(0x66050B1E))
             )
         )
         Column(Modifier.align(Alignment.CenterStart).padding(start = 28.dp, end = 28.dp).width(420.dp)) {
@@ -544,7 +552,7 @@ private fun OsDoneKey(enabled: Boolean, onClick: () -> Unit, modifier: Modifier)
             .background(
                 when {
                     focused -> Color(0xFFF4FBFF)
-                    enabled -> NeonPalette.Cyan.copy(alpha = 0.22f)
+                    enabled -> Color.White.copy(alpha = 0.12f)
                     else -> Color.White.copy(alpha = 0.05f)
                 }
             )

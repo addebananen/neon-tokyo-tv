@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
@@ -155,6 +156,26 @@ fun WelcomeView(onStart: () -> Unit) {
     LaunchedEffect(Unit) { delay(100); requester.requestFocus() }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        if (com.lumera.app.os.NeonOs.active) {
+            // Neon Tokyo OS: the first thing seen is Home's own Deep Blue, the girl in the light
+            // standing off to the right, deep night under the words on the left
+            Image(
+                painter = painterResource(com.lumera.app.R.drawable.home_style_deepblue),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = 1.4f
+                    scaleY = 1.4f
+                    translationX = size.width * 0.18f
+                }
+            )
+            Box(
+                Modifier.fillMaxSize().drawBehind {
+                    drawRect(Brush.horizontalGradient(0f to Color(0xF2040A1C), 0.38f to Color(0xB3040A1C), 0.62f to Color(0x1A040A1C), 1f to Color.Transparent))
+                    drawRect(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color(0x99040A1C)))
+                }
+            )
+        }
         Column(
             modifier = Modifier
                 .align(Alignment.CenterStart)
