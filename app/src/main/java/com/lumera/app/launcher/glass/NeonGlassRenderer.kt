@@ -150,10 +150,6 @@ internal class NeonGlassRenderer private constructor() {
         progPane = program(VS, FS_PANE) ?: return false
         progEase = program(VS, FS_EASE) ?: return false
         progLight = program(VS, FS_LIGHT) ?: return false
-        // Not having it only means Deep Blue keeps its own light all day
-        progMotes = program(VS_FILM, FS_MOTES) ?: 0
-        progTide = if (progMotes != 0) program(VS_FILM, FS_TIDE) ?: 0 else 0
-        if (progTide == 0) Log.w(TAG, "tide shaders failed, Deep Blue keeps its own light")
         quad = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         Choreographer.getInstance().postFrameCallback(frameCallback)
         return true
@@ -191,6 +187,18 @@ internal class NeonGlassRenderer private constructor() {
         if (x == leanX && y == leanY && scale == leanScale) return
         leanX = x; leanY = y; leanScale = scale
         handler.post { dirty = true }
+    }
+
+    /**
+     * Deep Blue's light, built just after the glass is up (on this thread, so the home screen
+     * never waits for its two big shaders). Not having it only means Deep Blue keeps its own light.
+     */
+    private fun prepareTide() {
+        progMotes = program(VS_FILM, FS_MOTES) ?: 0
+        progTide = if (progMotes != 0) program(VS_FILM, FS_TIDE) ?: 0 else 0
+        if (progTide == 0) Log.w(TAG, "tide shaders failed, Deep Blue keeps its own light")
+        else Log.i(TAG, "tide shaders ready")
+        dirty = true
     }
 
     /** Deep Blue's light follows the clock and the year (only for its own film, in the OS). */
@@ -676,6 +684,7 @@ internal class NeonGlassRenderer private constructor() {
                 return null
             }
             Log.i(TAG, "NeonGlass running")
+            if (com.lumera.app.os.NeonOs.active) r.handler.post { runCatching { r.prepareTide() }.onFailure { Log.w(TAG, "tide shaders failed", it) } }
             return r
         }
 
