@@ -477,23 +477,11 @@ private fun ControlDeck(
         }
 
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = Yt.Gutter, vertical = 40.dp)) {
-            val chapter by remember(now.chapters) { derivedStateOf { now.chapters.lastOrNull { it.startMs <= clock().pos } } }
-            // Neon Tokyo OS: the chapter line keeps its place (empty) so the bar never moves when it arrives
             val osDeck = com.lumera.app.ui.motion.NeonMotion.enabled
-            if (osDeck) Text(chapter?.title ?: "", style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(bottom = 8.dp))
-            else chapter?.let { chapter -> Text(chapter.title, style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.padding(bottom = 8.dp)) }
-            SeekBar(clock, now.chapters, now.segments, bar, playButton, onSeek, onPlayPause)
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                // Whole seconds: the text changes once a second, not on every clock read
-                val shownPos by remember { derivedStateOf { formatDuration(clock().pos.coerceAtLeast(1)) } }
-                val shownDur by remember { derivedStateOf { formatDuration(clock().dur) } }
-                Text(shownPos, style = Yt.body(14.sp, Yt.Text))
-                Spacer(Modifier.weight(1f))
-                Text(if (now.video?.isLive == true) "LIVE" else shownDur, style = Yt.body(14.sp, if (now.video?.isLive == true) Yt.Red else Yt.Muted))
-            }
-            // Three groups as in YouTube's TV player: the channel at the left, play in the middle,
+            // Three groups as in YouTube's TV player (Neon Tokyo OS: above the line, as in the OS player, so
+            // the line and its times sit low on the picture): the channel at the left, play in the middle,
             // what you do with the video (and its settings) at the right
-            Box(Modifier.fillMaxWidth().padding(top = 18.dp)) {
+            val deck: @Composable () -> Unit = { Box(Modifier.fillMaxWidth().padding(top = if (osDeck) 0.dp else 18.dp, bottom = if (osDeck) 22.dp else 0.dp)) {
                 // Neon Tokyo OS: the channel's chips fade in when the channel is known instead of popping
                 val chipsIn by animateFloatAsState(if (!osDeck || now.channelId != null) 1f else 0f, tween(200), label = "chipsIn")
                 Row(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = chipsIn }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -525,7 +513,22 @@ private fun ControlDeck(
                         onClick = onSettings
                     )
                 }
+            } }
+            if (osDeck) deck()
+            val chapter by remember(now.chapters) { derivedStateOf { now.chapters.lastOrNull { it.startMs <= clock().pos } } }
+            // Neon Tokyo OS: the chapter line keeps its place (empty) so the bar never moves when it arrives
+            if (osDeck) Text(chapter?.title ?: "", style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(bottom = 8.dp))
+            else chapter?.let { chapter -> Text(chapter.title, style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.padding(bottom = 8.dp)) }
+            SeekBar(clock, now.chapters, now.segments, bar, playButton, onSeek, onPlayPause)
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                // Whole seconds: the text changes once a second, not on every clock read
+                val shownPos by remember { derivedStateOf { formatDuration(clock().pos.coerceAtLeast(1)) } }
+                val shownDur by remember { derivedStateOf { formatDuration(clock().dur) } }
+                Text(shownPos, style = Yt.body(14.sp, Yt.Text))
+                Spacer(Modifier.weight(1f))
+                Text(if (now.video?.isLive == true) "LIVE" else shownDur, style = Yt.body(14.sp, if (now.video?.isLive == true) Yt.Red else Yt.Muted))
             }
+            if (!osDeck) deck()
             // Down from the buttons opens Härnäst: a quiet hint of it under them, tappable on a phone remote
             // Neon Tokyo OS: the hint's line is held from the first frame and fades in, so nothing above it jumps
             val hintIn by animateFloatAsState(if (now.upNext.isNotEmpty()) 1f else 0f, tween(200), label = "hintIn")
@@ -550,7 +553,8 @@ private fun ControlDeck(
 private fun WallClock() {
     var time by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
-        val f = SimpleDateFormat("HH:mm", Locale.getDefault())
+        // Neon Tokyo OS: the clock as Home shows it (9:24)
+        val f = SimpleDateFormat(if (com.lumera.app.os.NeonOs.active) "H:mm" else "HH:mm", Locale.getDefault())
         while (true) { time = f.format(Date()); delay(15_000) }
     }
     Text(time, style = YtType.headline(22.sp))
@@ -589,8 +593,9 @@ private fun SeekBar(
                     else -> false
                 }
             }
-            // straight down to play in the middle, not to whichever button sits closest
-            .focusProperties { down = playButton }
+            // straight to play in the middle, not to whichever button sits closest (down; in Neon
+            // Tokyo OS the buttons sit above the line, so up, and down goes on to Up next)
+            .focusProperties { if (com.lumera.app.ui.motion.NeonMotion.enabled) up = playButton else down = playButton }
             .focusable()
     ) {
         // The clock is read while drawing: the bar moves without recomposing anything
