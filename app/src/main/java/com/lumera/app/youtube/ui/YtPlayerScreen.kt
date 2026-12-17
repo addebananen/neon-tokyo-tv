@@ -357,7 +357,8 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
                 NeonSpinner(size = 72.dp)
             }
         }
-        if (!waiting && buffering) NeonSpinner(Modifier.align(Alignment.Center), size = 56.dp)
+        // Neon Tokyo OS: with the controls up, the ring goes round Play instead of over it
+        if (!waiting && buffering && !(controls && com.lumera.app.ui.motion.NeonMotion.enabled)) NeonSpinner(Modifier.align(Alignment.Center), size = 56.dp)
 
         // Seek bubble when skipping with the D-pad and no controls showing
         AnimatedVisibility(
@@ -381,6 +382,7 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
         ) {
             ControlDeck(
                 now, { clock }, playing, playButton, bar, ccButton, gearButton,
+                buffering = buffering && !waiting,
                 onPlayPause = { if (player.isPlaying) player.pause() else player.play(); poke.longValue = System.currentTimeMillis() },
                 onSeek = { seekBy(it) },
                 onListen = onListen,
@@ -442,6 +444,7 @@ private fun ControlDeck(
     bar: FocusRequester,
     ccButton: FocusRequester,
     gearButton: FocusRequester,
+    buffering: Boolean = false,
     onPlayPause: () -> Unit,
     onSeek: (Long) -> Unit,
     onListen: () -> Unit,
@@ -486,11 +489,11 @@ private fun ControlDeck(
                 val chipsIn by animateFloatAsState(if (!osDeck || now.channelId != null) 1f else 0f, tween(200), label = "chipsIn")
                 Row(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = chipsIn }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (now.channelId != null) TextChip(osEn("Kanal", "Channel")) { onChannel() }
-                    if (now.channelId != null) TextChip(if (now.subscribed) osEn("Prenumererar", "Subscribed") else osEn("Prenumerera", "Subscribe"), lit = !now.subscribed) { YtPlayback.toggleSubscribe() }
+                    if (now.channelId != null) TextChip(if (now.subscribed) osEn("Prenumererar", "Subscribed") else osEn("Prenumerera", "Subscribe"), lit = !now.subscribed && !osDeck) { YtPlayback.toggleSubscribe() }
                 }
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     DeckButton(Icons.Rounded.SkipPrevious, osEn("Föregående", "Previous")) { YtPlayback.previous(context) }
-                    DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) osEn("Pausa", "Pause") else osEn("Spela", "Play"), big = true, requester = playButton, onClick = onPlayPause)
+                    DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) osEn("Pausa", "Pause") else osEn("Spela", "Play"), big = true, requester = playButton, busy = buffering && osDeck, onClick = onPlayPause)
                     DeckButton(Icons.Rounded.SkipNext, osEn("Nästa", "Next")) { YtPlayback.next(context) }
                 }
                 Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -517,7 +520,7 @@ private fun ControlDeck(
             if (osDeck) deck()
             val chapter by remember(now.chapters) { derivedStateOf { now.chapters.lastOrNull { it.startMs <= clock().pos } } }
             // Neon Tokyo OS: the chapter line keeps its place (empty) so the bar never moves when it arrives
-            if (osDeck) Text(chapter?.title ?: "", style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(bottom = 8.dp))
+            if (osDeck && now.chapters.isNotEmpty()) Text(chapter?.title ?: "", style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(bottom = 8.dp))
             else chapter?.let { chapter -> Text(chapter.title, style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.padding(bottom = 8.dp)) }
             SeekBar(clock, now.chapters, now.segments, bar, playButton, onSeek, onPlayPause)
             Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -552,10 +555,11 @@ private fun ControlDeck(
 @Composable
 private fun WallClock() {
     var time by remember { mutableStateOf("") }
+    val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) {
-        // Neon Tokyo OS: the clock as Home shows it (9:24)
-        val f = SimpleDateFormat(if (com.lumera.app.os.NeonOs.active) "H:mm" else "HH:mm", Locale.getDefault())
-        while (true) { time = f.format(Date()); delay(15_000) }
+        // Neon Tokyo OS: the clock as Home shows it
+        val f = SimpleDateFormat("HH:mm", Locale.getDefault())
+        while (true) { time = if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.osClock(context) else f.format(Date()); delay(15_000) }
     }
     Text(time, style = YtType.headline(22.sp))
 }
@@ -634,6 +638,7 @@ fun DeckButton(
     requester: FocusRequester? = null,
     compact: Boolean = false,
     badge: String? = null,
+    busy: Boolean = false,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -661,6 +666,8 @@ fun DeckButton(
         ) {
             Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) Yt.Glow else Color.White, Color.Black, f), modifier = Modifier.size(if (big) (if (compact) 30.dp else 34.dp) else if (compact) 23.dp else 26.dp))
         }
+        // Still loading: a ring round the button rather than one over the picture
+        if (busy) NeonSpinner(Modifier.align(Alignment.Center).graphicsLayer { scaleX = 1.32f; scaleY = 1.32f }, size = size)
         if (badge != null) {
             // the badge rides on the button's top right edge, outside its clip
             Text(

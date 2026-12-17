@@ -216,7 +216,7 @@ private fun appName(context: Context, pkg: String?): String? = when (pkg) {
 private val appNames = java.util.concurrent.ConcurrentHashMap<String, String>()
 
 private fun clock(context: Context, time: Long): String =
-    java.text.SimpleDateFormat(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a", java.util.Locale.getDefault()).format(time)
+    if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.osClock(context, time) else java.text.SimpleDateFormat(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a", java.util.Locale.getDefault()).format(time)
 
 // ---- What the cards read, kept fresh while Home shows ----
 
@@ -835,8 +835,16 @@ private fun LiveDot() {
 private fun TeamBadge(team: HockeyTeam, modifier: Modifier) {
     val context = LocalContext.current
     var failed by remember(team.icon) { mutableStateOf(team.icon == null) }
+    // OS: the team's letters in a ring hold the crest's place until the crest has come, so a
+    // slow crest never leaves a hole in the list (critic 2026-12-17)
+    var shown by remember(team.icon) { mutableStateOf(false) }
     Box(modifier, contentAlignment = Alignment.Center) {
         if (!failed) {
+            if (com.lumera.app.os.NeonOs.active && !shown) {
+                Box(Modifier.fillMaxSize().border(1.dp, LocalHomeLook.current.text.copy(alpha = 0.25f), CircleShape), contentAlignment = Alignment.Center) {
+                    Words(team.code.take(3), 8.sp, alpha = 0.55f, bold = true)
+                }
+            }
             val request = remember(team.icon) {
                 ImageRequest.Builder(context).data(team.icon).decoderFactory(SvgDecoder.Factory()).crossfade(true).build()
             }
@@ -845,6 +853,7 @@ private fun TeamBadge(team: HockeyTeam, modifier: Modifier) {
                 contentDescription = team.long,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
+                onSuccess = { shown = true },
                 onError = { failed = true }
             )
         } else {
@@ -958,7 +967,7 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
                 PanelButton("Done", look, primary = true, modifier = Modifier.focusRequester(first), onClick = onDismiss)
             }
             Spacer(Modifier.weight(1f))
-            PanelNote("From shl.se · the team is set in the profile menu, Today", look)
+            PanelNote(if (com.lumera.app.os.NeonOs.active) "Source: SHL  ·  Change team in Profile › Today" else "From shl.se · the team is set in the profile menu, Today", look)
         }
     }
     LaunchedEffect(Unit) { withFrameNanos { }; runCatching { first.requestFocus() } }
@@ -1383,13 +1392,13 @@ private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, content: @Com
             // Neon Tokyo OS: a dialog is a window of its own, which NeonGlass doesn't draw under,
             // so it brings its own night: the home behind steps back and the panel is dark smoked glass
             val os = com.lumera.app.os.NeonOs.active
-            if (os) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
+            if (os) Box(Modifier.fillMaxSize().background(Color(0xFF050B1E).copy(alpha = 0.55f)))
             Column(
                 Modifier
                     .widthIn(max = width)
                     .fillMaxWidth()
                     .panelIn()
-                    .then(if (os) Modifier.background(Color(0xC20A0C12), RoundedCornerShape(18.dp)) else Modifier)
+                    .then(if (os) Modifier.background(Color(0xD90B1A33), RoundedCornerShape(18.dp)) else Modifier)
                     .homePanel(look, RoundedCornerShape(18.dp))
                     .padding(horizontal = 30.dp, vertical = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)

@@ -1,5 +1,7 @@
 package com.lumera.app.youtube.ui
 
+import com.lumera.app.ui.motion.osLeadingFade
+
 import com.lumera.app.ui.motion.neonFocus
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -430,7 +432,8 @@ fun YtRowView(
         LazyRow(
             state = state,
             // Coming back into the row lands on the card you left in it, not the nearest one
-            modifier = Modifier.focusRestorer(),
+            // In the OS, cards that have gone past the start fade out before the menu
+            modifier = Modifier.focusRestorer().osLeadingFade(clearUntil = 0.dp, opaqueAt = Yt.Gutter - 8.dp),
             contentPadding = PaddingValues(start = Yt.Gutter, end = Yt.Gutter, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(if (vertical) 12.dp else Yt.CardGap)
         ) {

@@ -138,8 +138,12 @@ internal fun Modifier.glassPane(
     // so only a breath of smoke stays on top
     val real = NeonGlass.real
     val smoke = when {
+        // Neon Tokyo OS: opened panels are deep blue night, not grey-black, one tone across the OS
+        panel && com.lumera.app.os.NeonOs.active -> if (real) Color(0x4D0B1A33) else Color(0xD90B1A33)
         panel && glass == HomeGlass.Liquid -> if (real) Color(0x33080A10) else Color(0xB3080A10)
         panel -> if (real) Color(0x590A0C12) else Color(0xCC0A0C12)
+        // OS: a breath of the deep blue in the tiles too, so they belong to the panels over bright films
+        glass == HomeGlass.Liquid && com.lumera.app.os.NeonOs.active -> Color(0x2E0B1A33)
         glass == HomeGlass.Liquid -> Color.Transparent
         else -> if (real) Color(0x1A0C0E14) else Color(0x4D0C0E14)
     }

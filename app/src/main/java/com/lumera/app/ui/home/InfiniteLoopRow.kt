@@ -1,5 +1,7 @@
 package com.lumera.app.ui.home
 
+import com.lumera.app.ui.motion.osLeadingFade
+
 import com.lumera.app.ui.theme.themed
 
 import androidx.compose.animation.core.Spring
@@ -347,7 +349,9 @@ private fun LinearContent(
         state = listState,
         modifier = Modifier
             .height(rowHeight)
-            .graphicsLayer { clip = false },
+            .graphicsLayer { clip = false }
+            // OS: posters past the row's start melt away before the side menu
+            .osLeadingFade(clearUntil = startPadding * 0.45f, opaqueAt = startPadding - 14.dp),
         contentPadding = PaddingValues(start = startPadding, end = endPadding),
         horizontalArrangement = Arrangement.spacedBy(ITEM_SPACING)
     ) {
@@ -566,7 +570,9 @@ private fun InfiniteGridContent(
         state = listState,
         modifier = Modifier
             .height(rowHeight)
-            .graphicsLayer { clip = false },
+            .graphicsLayer { clip = false }
+            // OS: posters past the row's start melt away before the side menu
+            .osLeadingFade(clearUntil = startPadding * 0.45f, opaqueAt = startPadding - 14.dp),
         contentPadding = PaddingValues(start = startPadding, end = endPadding),
         horizontalArrangement = Arrangement.spacedBy(ITEM_SPACING)
     ) {
@@ -792,7 +798,9 @@ private fun FiniteGridContent(
         state = listState,
         modifier = Modifier
             .height(rowHeight)
-            .graphicsLayer { clip = false },
+            .graphicsLayer { clip = false }
+            // OS: posters past the row's start melt away before the side menu
+            .osLeadingFade(clearUntil = startPadding * 0.45f, opaqueAt = startPadding - 14.dp),
         contentPadding = PaddingValues(start = startPadding, end = endPadding),
         horizontalArrangement = Arrangement.spacedBy(ITEM_SPACING)
     ) {

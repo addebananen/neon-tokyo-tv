@@ -429,3 +429,100 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
     }
 }
 
+
+private val NAME_KEYS = ("abcdefghijklmnopqrstuvwxyzåäö-").map { it.toString() }
+private const val KEY_DONE = "done"
+
+/**
+ * Neon Tokyo OS: the name step of a new profile types on the same grid of keys as search, never
+ * the phone keyboard that slid up over the page (critic 2026-12-17). Letters start upper case at
+ * the start of the name and after a space or a dash; the last row is space, delete and Next.
+ */
+@Composable
+internal fun OsNameKeys(
+    name: String,
+    onName: (String) -> Unit,
+    onDone: () -> Unit,
+    entryRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    fun type(ch: String) {
+        if (name.length >= 24) return
+        val upper = name.isEmpty() || name.endsWith(" ") || name.endsWith("-")
+        onName(name + if (upper) ch.uppercase() else ch)
+    }
+    fun press(key: String) {
+        when (key) {
+            KEY_SPACE -> if (name.isNotEmpty() && !name.endsWith(" ")) onName("$name ")
+            KEY_DELETE -> if (name.isNotEmpty()) onName(name.dropLast(1))
+            KEY_DONE -> if (name.isNotBlank()) onDone()
+            else -> type(key)
+        }
+    }
+    val rows = NAME_KEYS.chunked(KEY_COLUMNS) + listOf(listOf(KEY_SPACE, KEY_DELETE, KEY_DONE))
+    Column(
+        modifier
+            .width(360.dp)
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val ch = e.utf16CodePoint
+                when {
+                    e.key == Key.Backspace || e.key == Key.Delete -> { press(KEY_DELETE); true }
+                    // A keyboard's Enter is Next (the remote's OK still types the key in focus)
+                    e.key == Key.Enter || e.key == Key.NumPadEnter -> { press(KEY_DONE); true }
+                    ch in 'a'.code..'z'.code || ch in 'A'.code..'Z'.code -> { type(ch.toChar().lowercase()); true }
+                    e.key == Key.Spacebar -> { press(KEY_SPACE); true }
+                    else -> false
+                }
+            },
+        verticalArrangement = Arrangement.spacedBy(KEY_GAP),
+    ) {
+        rows.forEachIndexed { r, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(KEY_GAP)) {
+                row.forEachIndexed { c, key ->
+                    val span = when (key) { KEY_SPACE -> 2f; KEY_DELETE -> 1.5f; KEY_DONE -> 2.5f; else -> 1f }
+                    if (key == KEY_DONE) {
+                        OsDoneKey(enabled = name.isNotBlank(), onClick = { press(key) }, modifier = Modifier.weight(span))
+                    } else {
+                        OsKey(
+                            key = key,
+                            onClick = { press(key) },
+                            modifier = Modifier
+                                .weight(span)
+                                .then(if (r == 0 && c == 0) Modifier.focusRequester(entryRequester) else Modifier),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OsDoneKey(enabled: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    val lift by animateFloatAsState(if (focused) 1.06f else 1f, tween(140), label = "done")
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .zIndex(if (focused) 1f else 0f)
+            .graphicsLayer { scaleX = lift; scaleY = lift }
+            .height(42.dp)
+            .clip(RoundedCornerShape(21.dp))
+            .background(
+                when {
+                    focused -> Color(0xFFF4FBFF)
+                    enabled -> NeonPalette.Cyan.copy(alpha = 0.22f)
+                    else -> Color.White.copy(alpha = 0.05f)
+                }
+            )
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+    ) {
+        Text(
+            "Next",
+            color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = if (enabled) 0.92f else 0.35f),
+            fontFamily = GlassFamily, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+        )
+    }
+}

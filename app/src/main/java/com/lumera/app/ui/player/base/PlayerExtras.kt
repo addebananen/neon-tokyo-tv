@@ -165,7 +165,8 @@ internal object PlayerPrefs {
 
 /** The clock time [fromNowMs] from now, as the TV writes times (24 hours in Sweden). */
 fun clockIn(context: Context, fromNowMs: Long): String =
-    android.text.format.DateFormat.getTimeFormat(context).format(Date(System.currentTimeMillis() + fromNowMs.coerceAtLeast(0L)))
+    if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.osClock(context, System.currentTimeMillis() + fromNowMs.coerceAtLeast(0L))
+    else android.text.format.DateFormat.getTimeFormat(context).format(Date(System.currentTimeMillis() + fromNowMs.coerceAtLeast(0L)))
 
 /** "1 h 03 min" or "42 min" */
 fun durationWords(ms: Long): String {

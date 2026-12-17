@@ -926,7 +926,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
 
     /** The time as Home writes it in Neon Tokyo OS (4:44 or 16:44, no AM/PM), else the TV's own way. */
     private fun clockNow(): String =
-        if (NeonOs.active) java.text.SimpleDateFormat(if (android.text.format.DateFormat.is24HourFormat(service)) "HH:mm" else "h:mm", java.util.Locale.getDefault()).format(Date())
+        if (NeonOs.active) com.lumera.app.os.osClock(service)
         else DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
 
     private fun readDisplay() {

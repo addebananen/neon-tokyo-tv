@@ -126,7 +126,7 @@ key BACK; sleep 1
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1
 sleep 10
 shot film-start
-if screen_has "Create First Profile"; then
+if screen_has "Create First Profile\\|Create profile"; then
   key DPAD_CENTER
   wait_for "call you" 15
   sleep 3

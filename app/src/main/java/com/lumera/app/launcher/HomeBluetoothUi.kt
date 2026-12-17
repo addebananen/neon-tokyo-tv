@@ -141,10 +141,13 @@ internal fun Modifier.btPanel(shape: Shape, sheet: Boolean = false, tone: Float 
                 else -> Modifier.drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), Clear) }
             }
         )
+        // Neon Tokyo OS: the glass carries the deep blue of the rest of the OS instead of neutral grey
+        .then(if (com.lumera.app.os.NeonOs.active) Modifier.drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), OsDeep) } else Modifier)
         .glassPane(HomeGlass.Liquid, shape, lit = { 0f })
 }
 
 private val Frost = Color(0x1FFFFFFF)
+private val OsDeep = Color(0x660E2A55)
 
 /**
  * The sheet's window blurs the whole screen behind it where the TV can (Android 12 and later, if

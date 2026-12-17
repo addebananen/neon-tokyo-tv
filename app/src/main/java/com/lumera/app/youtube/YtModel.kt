@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -229,7 +230,8 @@ class YtModel(private val scope: CoroutineScope) {
                 loadHomeExtras()
                 load(home, maxRows = 40, fallback = {
                 // Trending first; if YouTube sends nothing signed out, what's popular in search and music
-                flow { for (f in listOf({ YtEngine.trending() }, { var n = 0; YtEngine.search(osEn("populärt idag", "popular today")).map { rs -> rs.map { it.copy(title = osEn(it.title, listOf("Popular today", "Trending now", "More to watch").getOrElse(n++) { "More to watch" })) } } }, { YtEngine.music() })) emitAll(f().catch { }) }
+                if (com.lumera.app.os.NeonOs.active) osHomeFallback()
+                else flow { for (f in listOf({ YtEngine.trending() }, { YtEngine.search("populärt idag") }, { YtEngine.music() })) emitAll(f().catch { }) }
             }) { YtEngine.home() }
             }
             YtTab.Music -> if (music.value.stale) loadMusic()
@@ -288,6 +290,24 @@ class YtModel(private val scope: CoroutineScope) {
     }
 
     private val growing = HashSet<String>()
+
+    /**
+     * Neon Tokyo OS, signed out with an empty YouTube home: rows with a subject each (music videos,
+     * trailers, gaming) instead of one search for "popular today", which brought clips of seconds
+     * and tag soup (critic 2026-12-17). Shorts stay in their own row, never among the videos.
+     */
+    private fun osHomeFallback(): Flow<List<YtRow>> = flow {
+        emitAll(YtEngine.trending().catch { })
+        for ((query, name) in listOf("official music video" to "Music videos", "official trailer" to "Trailers", "gaming highlights" to "Gaming", "live concert" to "Live performances")) {
+            emitAll(
+                YtEngine.search(query).take(1).map { rs ->
+                    rs.take(1).map { r -> r.copy(title = name, items = r.items.filter { v -> !v.isShorts && (v.durationMs == 0L || v.durationMs > 61_000L) }) }
+                        .filter { it.items.size >= 4 }
+                }.catch { }
+            )
+        }
+        emitAll(YtEngine.music().catch { })
+    }
 
     private fun load(target: MutableStateFlow<Feed>, maxRows: Int, fallback: (() -> Flow<List<YtRow>>)? = null, source: () -> Flow<List<YtRow>>) {
         jobs[target]?.cancel()

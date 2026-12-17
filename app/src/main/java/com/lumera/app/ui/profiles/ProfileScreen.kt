@@ -173,7 +173,7 @@ fun WelcomeView(onStart: () -> Unit) {
             Spacer(Modifier.height(40.dp))
 
             VoidButton(
-                text = "Create First Profile",
+                text = if (com.lumera.app.os.NeonOs.active) "Create profile" else "Create First Profile",
                 onClick = onStart,
                 isPrimary = true,
                 modifier = Modifier.width(260.dp),
@@ -469,6 +469,7 @@ fun DeleteConfirmationDialog(
 
 @Composable
 fun WizardNameStep(initialName: String, onNext: (String) -> Unit, onCancel: () -> Unit) {
+    if (com.lumera.app.os.NeonOs.active) { OsWizardNameStep(initialName, onNext, onCancel); return }
     var name by remember { mutableStateOf(initialName) }
     val focusRequester = remember { FocusRequester() }
 
@@ -497,6 +498,52 @@ fun WizardNameStep(initialName: String, onNext: (String) -> Unit, onCancel: () -
                 onDone = { if(name.isNotEmpty()) onNext(name) }
             )
         }
+    }
+}
+
+/** Neon Tokyo OS: the name over the OS's own grid of keys, the whole step on one calm page. */
+@Composable
+private fun OsWizardNameStep(initialName: String, onNext: (String) -> Unit, onCancel: () -> Unit) {
+    var name by remember { mutableStateOf(initialName) }
+    val keys = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(100); runCatching { keys.requestFocus() } }
+    BackHandler { onCancel() }
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            if (initialName.isEmpty()) "What should we call you?" else "Update your name",
+            fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
+            color = Color.White
+        )
+        Spacer(Modifier.height(22.dp))
+        // The name as it is typed, on a quiet line with a cyan caret
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .width(360.dp)
+                .height(56.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0x990B1A33))
+                .padding(horizontal = 18.dp)
+        ) {
+            Text(
+                name.ifEmpty { "Name" },
+                fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 24.sp, fontWeight = FontWeight.Medium,
+                color = if (name.isEmpty()) Color.White.copy(alpha = 0.3f) else Color.White,
+                maxLines = 1
+            )
+            Box(Modifier.padding(start = 2.dp).width(2.dp).height(26.dp).background(NeonPalette.Cyan.copy(alpha = 0.9f)))
+        }
+        Spacer(Modifier.height(18.dp))
+        com.lumera.app.ui.search.OsNameKeys(
+            name = name,
+            onName = { name = it },
+            onDone = { onNext(name.trim()) },
+            entryRequester = keys
+        )
     }
 }
 
