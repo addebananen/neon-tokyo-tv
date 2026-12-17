@@ -9,7 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -366,8 +365,14 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                 androidx.compose.runtime.key(tab) {
                     LazyRow(
                         state = row,
-                        // Up from any card goes back to its tab
-                        modifier = Modifier.focusProperties { up = tabFocus[tab.ordinal] },
+                        // Up from any card goes back to its own tab (a search up from a card far to the
+                        // right would land on whichever tab is nearest and open that one instead)
+                        modifier = Modifier.onPreviewKeyEvent { e ->
+                            if (e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP) {
+                                if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) runCatching { tabFocus[tab.ordinal].requestFocus() }
+                                true
+                            } else false
+                        },
                         contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 8.dp, bottom = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(30.dp)
                     ) {

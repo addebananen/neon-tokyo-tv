@@ -782,8 +782,12 @@ private fun BoxScope.HockeyCard(now: HockeyNow, color: Color, focused: Boolean, 
             val small = com.lumera.app.os.NeonOs.active
             TeamBadge(game.home, Modifier.size(if (small) 22.dp else 28.dp))
             Spacer(Modifier.width(6.dp))
-            Words(game.home.short, 13.sp, Modifier.weight(1f), bold = game.home.code == now.team)
-            val score = if (game.homeScore != null && game.awayScore != null) "${game.homeScore} – ${game.awayScore}" else "vs"
+            // OS: a score in the middle leaves the names less room: a size smaller and a tight dash,
+            // so "Frölunda" stays whole on the small card
+            val scored = game.homeScore != null && game.awayScore != null
+            val nameSize = if (small && scored) 12.sp else 13.sp
+            Words(game.home.short, nameSize, Modifier.weight(1f), bold = game.home.code == now.team)
+            val score = if (scored) (if (small) "${game.homeScore}\u2013${game.awayScore}" else "${game.homeScore} – ${game.awayScore}") else "vs"
             AnimatedContent(
                 targetState = score,
                 transitionSpec = { (slideInVertically { -it / 2 } + fadeIn()) togetherWith (slideOutVertically { it / 2 } + fadeOut()) },
@@ -791,7 +795,7 @@ private fun BoxScope.HockeyCard(now: HockeyNow, color: Color, focused: Boolean, 
             ) { text ->
                 Words(text, if (text == "vs") 12.sp else if (small) 17.sp else 20.sp, Modifier.padding(horizontal = 6.dp), alpha = if (text == "vs") 0.6f else 1f, glow = color.takeIf { text != "vs" }, bold = text != "vs")
             }
-            Words(game.away.short, 13.sp, Modifier.weight(1f).padding(start = 6.dp), bold = game.away.code == now.team)
+            Words(game.away.short, nameSize, Modifier.weight(1f).padding(start = if (small) 2.dp else 6.dp), bold = game.away.code == now.team)
             TeamBadge(game.away, Modifier.size(if (small) 22.dp else 28.dp))
         }
         val foot = when (now.mode) {
