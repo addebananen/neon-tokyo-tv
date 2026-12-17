@@ -164,16 +164,18 @@ shot film-after
 adb shell input keyevent DPAD_RIGHT; sleep 0.18
 adb exec-out screencap -p > "$OUT/film-tilt.png"
 
-# Search as the OS lays it out (tvOS): one line of letters, the best match wide, one grid of results,
+# Search as the OS lays it out: a compact grid of keys, the best match wide, one grid of results,
 # then the letters taken away again for what to watch
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_search dune > /dev/null 2>&1
 sleep 9
 shot search-results
 key DPAD_RIGHT; sleep 1
 shot search-keys
-key DPAD_DOWN; sleep 2
+# Right along the top row of keys and out onto the best match
+for k in 1 2 3 4 5; do adb shell input keyevent DPAD_RIGHT; sleep 0.5; done
+sleep 2
 shot search-top-hit
-key DPAD_UP; sleep 1
+key DPAD_LEFT; sleep 1
 for i in 1 2 3 4; do adb shell input keyevent DEL; sleep 0.4; done
 sleep 7
 shot search-discover

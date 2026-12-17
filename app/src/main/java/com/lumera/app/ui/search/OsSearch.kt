@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,7 +31,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
@@ -79,13 +79,16 @@ import com.lumera.app.ui.motion.neonFocus
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 private val OS_KEYS = ("abcdefghijklmnopqrstuvwxyz1234567890").map { it.toString() }
-private const val OS_COLUMNS = 7
+private const val OS_COLUMNS = 5
+private const val KEY_COLUMNS = 6
+private val KEY_GAP = 6.dp
+private val KEYS_WIDTH = 300.dp
 
 /**
- * Search in Neon Tokyo OS, laid out as tvOS does it: what you typed, large, at the top; the
- * letters on one line under it with the voice at its start; and one list of results, the best
- * match large first, instead of a keyboard grid, two short rows and filter menus. Before you type,
- * the same space shows what to watch, with the catalogs as chips you can move along.
+ * Search in Neon Tokyo OS: what you typed over a compact grid of keys on the left (the voice,
+ * space and delete on its last row), so every letter is a few presses away as in YouTube's TV app,
+ * and one list of results on the right, the best match large first, instead of two short rows and
+ * filter menus. Before you type, the same space shows what to watch, with the catalogs as chips.
  */
 @Composable
 internal fun OsSearch(
@@ -113,10 +116,9 @@ internal fun OsSearch(
     }
     val canSpeak = remember { voiceIntent.resolveActivity(context.packageManager) != null }
 
-    // The keys: the voice first (when the box has it), the letters and digits, then space and delete
-    val keys = remember(canSpeak) { (if (canSpeak) listOf(KEY_VOICE) else emptyList()) + OS_KEYS + listOf(KEY_SPACE, KEY_DELETE) }
-    var lastKey by remember { mutableIntStateOf(if (canSpeak) 1 else 0) }
-    val keyRow = rememberLazyListState()
+    // The keys: the letters and digits, then the voice (when the box has it), space and delete
+    val keys = remember(canSpeak) { OS_KEYS + (if (canSpeak) listOf(KEY_VOICE) else emptyList()) + listOf(KEY_SPACE, KEY_DELETE) }
+    var lastKey by remember { mutableIntStateOf(0) }
 
     val searching = state.query.length >= 3
     val items: List<MetaItem> = if (searching) state.results else remember(state.discoverItems, state.decade, state.minRating) {
@@ -133,7 +135,8 @@ internal fun OsSearch(
     }
 
     LumeraBackground {
-        Column(
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(40.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(start = if (isTopNav) 56.dp else 96.dp, end = 56.dp, top = if (isTopNav) 64.dp else 36.dp)
@@ -150,68 +153,79 @@ internal fun OsSearch(
                     }
                 }
         ) {
-            // What you typed, large; before that, what the page is for
-            Text(
-                text = state.query.ifEmpty { "Search films and shows" },
-                style = NeonType.headline(34.sp, glow = NeonPalette.Cyan),
-                color = if (state.query.isEmpty()) Color.White.copy(alpha = 0.32f) else Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(14.dp))
-            LazyRow(
-                state = keyRow,
-                // The whole alphabet on one line, as on tvOS: bare letters, only the one in focus lit
-                horizontalArrangement = Arrangement.spacedBy(1.dp),
-                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                itemsIndexed(keys) { i, key ->
-                    OsKey(
-                        key = key,
-                        onClick = { press(key) },
-                        modifier = Modifier
-                            .then(if (i == lastKey) Modifier.focusRequester(entryRequester) else Modifier)
-                            .onFocusChanged { if (it.isFocused) lastKey = i }
-                            .then(if (i == keys.lastIndex) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
-                            // Left of the first key: the side menu (a requester not on screen must never crash the page)
-                            .then(if (i == 0 && !isTopNav) Modifier.onPreviewKeyEvent { e ->
-                                if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) { runCatching { drawerRequester.requestFocus() }; true } else false
-                            } else Modifier)
-                    )
+            // The keyboard: what you typed over a compact grid, so no letter is more than a few
+            // presses away, and the results are one press to the right
+            Column(Modifier.width(KEYS_WIDTH)) {
+                Text(
+                    text = state.query.ifEmpty { "Search" },
+                    style = NeonType.headline(28.sp, glow = NeonPalette.Cyan),
+                    color = if (state.query.isEmpty()) Color.White.copy(alpha = 0.32f) else Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(16.dp))
+                // The last row: the voice, a wide space and delete, the width of the rest
+                fun span(k: String) = when (k) { KEY_SPACE -> if (canSpeak) 3 else 4; KEY_DELETE -> 2; else -> 1 }
+                val rows = OS_KEYS.chunked(KEY_COLUMNS) + listOf(keys.drop(OS_KEYS.size))
+                Column(verticalArrangement = Arrangement.spacedBy(KEY_GAP)) {
+                    rows.forEachIndexed { r, row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(KEY_GAP)) {
+                            row.forEachIndexed { c, key ->
+                                val i = keys.indexOf(key)
+                                OsKey(
+                                    key = key,
+                                    onClick = { press(key) },
+                                    modifier = Modifier
+                                        .weight(span(key).toFloat())
+                                        .then(if (i == lastKey) Modifier.focusRequester(entryRequester) else Modifier)
+                                        .onFocusChanged { if (it.isFocused) lastKey = i }
+                                        // Left of the first column: the side menu (a requester not on
+                                        // screen must never crash the page)
+                                        .then(if (c == 0 && !isTopNav) Modifier.onPreviewKeyEvent { e ->
+                                            if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) { runCatching { drawerRequester.requestFocus() }; true } else false
+                                        } else Modifier)
+                                )
+                            }
+                            // A short last row keeps the keys their size
+                            val used = row.sumOf { span(it) }
+                            if (used < KEY_COLUMNS) Spacer(Modifier.weight((KEY_COLUMNS - used).toFloat()))
+                        }
+                    }
                 }
             }
-            Spacer(Modifier.height(18.dp))
 
-            // Before a search: the catalogs as chips, one line, no menus to open
-            if (!searching && state.availableCatalogs.size + state.availableTypes.size > 1) {
-                OsChips(state, viewModel, keyRequester = entryRequester)
-                Spacer(Modifier.height(14.dp))
-            }
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                // Before a search: the catalogs as chips, one line, no menus to open
+                if (!searching && state.availableCatalogs.size + state.availableTypes.size > 1) {
+                    OsChips(state, viewModel)
+                    Spacer(Modifier.height(14.dp))
+                } else {
+                    Spacer(Modifier.height(6.dp))
+                }
 
-            when {
-                searching && state.isLoading && state.results.isEmpty() -> OsSearchNote("Searching…", null)
-                searching && state.results.isEmpty() -> OsSearchNote(
-                    "Nothing found for “${state.query.trim()}”",
-                    if (canSpeak) "Try fewer letters, or say it with the mic key" else "Try fewer letters"
-                )
-                !searching && state.isDiscoverLoading && items.isEmpty() -> OsSearchNote("Finding something to watch…", null)
-                items.isEmpty() -> OsSearchNote(
-                    "Type a title, an actor or a genre",
-                    if (canSpeak) "Or press the mic key and say it" else null
-                )
-                else -> OsResults(
-                    items = items,
-                    topHit = searching,
-                    title = if (searching) null else listOfNotNull(state.selectedCatalog?.catalogName, state.selectedGenre).joinToString(" · "),
-                    keyRequester = entryRequester,
-                    entryRequester = if (searching) resultsRequester else discoverRequester,
-                    lastFocusedId = lastFocusedId,
-                    onFocusedIdChange = onFocusedIdChange,
-                    onClick = { item -> onFocusedIdChange(item.id); if (searching) onMovieClick(item) else onDiscoverClick(item) },
-                    onNearEnd = { if (!searching && state.hasMoreDiscover) viewModel.loadMoreDiscover() },
-                    watchedIds = watchedIds
-                )
+                when {
+                    searching && state.isLoading && state.results.isEmpty() -> OsSearchNote("Searching…", null)
+                    searching && state.results.isEmpty() -> OsSearchNote(
+                        "Nothing found for “${state.query.trim()}”",
+                        if (canSpeak) "Try fewer letters, or say it with the mic key" else "Try fewer letters"
+                    )
+                    !searching && state.isDiscoverLoading && items.isEmpty() -> OsSearchNote("Finding something to watch…", null)
+                    items.isEmpty() -> OsSearchNote(
+                        "Type a title, an actor or a genre",
+                        if (canSpeak) "Or press the mic key and say it" else null
+                    )
+                    else -> OsResults(
+                        items = items,
+                        topHit = searching,
+                        title = if (searching) null else listOfNotNull(state.selectedCatalog?.catalogName, state.selectedGenre).joinToString(" · "),
+                        entryRequester = if (searching) resultsRequester else discoverRequester,
+                        lastFocusedId = lastFocusedId,
+                        onFocusedIdChange = onFocusedIdChange,
+                        onClick = { item -> onFocusedIdChange(item.id); if (searching) onMovieClick(item) else onDiscoverClick(item) },
+                        onNearEnd = { if (!searching && state.hasMoreDiscover) viewModel.loadMoreDiscover() },
+                        watchedIds = watchedIds
+                    )
+                }
             }
         }
     }
@@ -224,17 +238,15 @@ private const val KEY_DELETE = "delete"
 @Composable
 private fun OsKey(key: String, onClick: () -> Unit, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
-    val lift by animateFloatAsState(if (focused) 1.18f else 1f, tween(140), label = "key")
-    val width = when (key) { KEY_SPACE -> 46.dp; KEY_VOICE, KEY_DELETE -> 32.dp; else -> 19.dp }
+    val lift by animateFloatAsState(if (focused) 1.1f else 1f, tween(140), label = "key")
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .zIndex(if (focused) 1f else 0f)
             .graphicsLayer { scaleX = lift; scaleY = lift }
-            .height(40.dp)
-            .width(width)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (focused) Color(0xFFF4FBFF) else if (key.length > 1) Color.White.copy(alpha = 0.06f) else Color.Transparent)
+            .height(42.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.07f))
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) {
@@ -243,13 +255,13 @@ private fun OsKey(key: String, onClick: () -> Unit, modifier: Modifier) {
             KEY_VOICE -> Icon(Icons.Rounded.Mic, contentDescription = "Voice search", tint = if (focused) ink else NeonPalette.Cyan, modifier = Modifier.size(20.dp))
             KEY_DELETE -> Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = "Delete", tint = ink, modifier = Modifier.size(18.dp))
             KEY_SPACE -> Text("space", color = ink, fontSize = 13.sp)
-            else -> Text(key, color = ink, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            else -> Text(key, color = ink, fontSize = 20.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
 
 @Composable
-private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewModel, keyRequester: FocusRequester) {
+private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewModel) {
     data class Chip(val label: String, val on: Boolean, val pick: () -> Unit)
     val chips = buildList {
         if (state.availableTypes.size > 1) state.availableTypes.forEach { t ->
@@ -263,7 +275,6 @@ private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewMod
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-        modifier = upToKeys(keyRequester)
     ) {
         itemsIndexed(chips) { i, chip ->
             var focused by remember { mutableStateOf(false) }
@@ -308,7 +319,6 @@ private fun OsResults(
     items: List<MetaItem>,
     topHit: Boolean,
     title: String?,
-    keyRequester: FocusRequester,
     entryRequester: FocusRequester,
     lastFocusedId: String?,
     onFocusedIdChange: (String?) -> Unit,
@@ -341,7 +351,6 @@ private fun OsResults(
                     onClick = { onClick(hit) },
                     modifier = Modifier
                         .then(if (remembered == 0) Modifier.focusRequester(entryRequester) else Modifier)
-                        .then(upToKeys(keyRequester))
                         .onFocusChanged { if (it.isFocused) onFocusedIdChange(hit.id) }
                 )
             }
@@ -418,7 +427,3 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
     }
 }
 
-/** Up from the top line of results (or the chips): back to the key you left. */
-private fun upToKeys(keys: FocusRequester): Modifier = Modifier.onPreviewKeyEvent { e ->
-    if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) { runCatching { keys.requestFocus() }.isSuccess } else false
-}
