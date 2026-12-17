@@ -99,7 +99,7 @@ fun HomeProfilesDialog(profiles: HomeProfiles, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = { if (editing != null) editing = null else onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         if (OsPicker) PickerBlur()
         // Neon Tokyo OS: the picker takes the whole screen, Home dimmed well back behind it (tvOS)
-        Box(Modifier.fillMaxSize().then(if (OsPicker) Modifier.background(Color.Black.copy(alpha = if (pickerBlurs()) 0.45f else 0.76f)) else Modifier), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().then(if (OsPicker) Modifier.background(Color(0xFF050B1E).copy(alpha = if (pickerBlurs()) 0.5f else 0.8f)) else Modifier), contentAlignment = Alignment.Center) {
             AnimatedContent(
                 targetState = editing,
                 transitionSpec = { (fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.97f)).togetherWith(fadeOut(tween(140))) },

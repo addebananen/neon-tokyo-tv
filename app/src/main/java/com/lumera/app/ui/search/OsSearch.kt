@@ -73,7 +73,7 @@ import com.lumera.app.data.model.stremio.MetaItem
 import com.lumera.app.ui.components.LumeraBackground
 import com.lumera.app.ui.components.LumeraCard
 import com.lumera.app.ui.components.NeonPalette
-import com.lumera.app.ui.components.NeonType
+import com.lumera.app.ui.theme.GlassFamily
 import com.lumera.app.ui.components.filteredFor
 import com.lumera.app.ui.motion.neonFocus
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -158,7 +158,7 @@ internal fun OsSearch(
             Column(Modifier.width(KEYS_WIDTH)) {
                 Text(
                     text = state.query.ifEmpty { "Search" },
-                    style = NeonType.headline(28.sp, glow = NeonPalette.Cyan),
+                    fontFamily = GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
                     color = if (state.query.isEmpty()) Color.White.copy(alpha = 0.32f) else Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -262,14 +262,16 @@ private fun OsKey(key: String, onClick: () -> Unit, modifier: Modifier) {
 
 @Composable
 private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewModel) {
-    data class Chip(val label: String, val on: Boolean, val pick: () -> Unit)
+    data class Chip(val label: String, val on: Boolean, val gap: Boolean = false, val pick: () -> Unit)
     val chips = buildList {
         if (state.availableTypes.size > 1) state.availableTypes.forEach { t ->
             val label = when (t) { "movie" -> "Films"; "series" -> "Shows"; else -> t.replaceFirstChar { it.uppercase() } }
             add(Chip(label, t == state.selectedType) { viewModel.selectType(t) })
         }
-        state.availableCatalogs.forEach { c ->
-            add(Chip(c.catalogName, c == state.selectedCatalog) { viewModel.selectCatalog(c) })
+        // The catalogs a little apart from the kinds: two choices, one of each
+        val apart = isNotEmpty()
+        state.availableCatalogs.forEachIndexed { n, c ->
+            add(Chip(c.catalogName, c == state.selectedCatalog, gap = apart && n == 0) { viewModel.selectCatalog(c) })
         }
     }
     LazyRow(
@@ -282,17 +284,17 @@ private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewMod
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
+                    .then(if (chip.gap) Modifier.padding(start = 14.dp) else Modifier)
                     .then(if (i == chips.lastIndex) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
                     .height(32.dp)
                     .clip(shape)
                     .background(
                         when {
                             focused -> Color(0xFFF4FBFF)
-                            chip.on -> NeonPalette.Cyan.copy(alpha = 0.22f)
                             else -> Color.White.copy(alpha = 0.06f)
                         }
                     )
-                    .border(1.dp, if (chip.on && !focused) NeonPalette.Cyan.copy(alpha = 0.7f) else Color.Transparent, shape)
+                    .border(1.5.dp, if (chip.on && !focused) NeonPalette.Cyan.copy(alpha = 0.85f) else Color.Transparent, shape)
                     .onFocusChanged { focused = it.isFocused }
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = chip.pick)
                     .padding(horizontal = 16.dp)
@@ -356,7 +358,7 @@ private fun OsResults(
             }
         } else if (!title.isNullOrBlank()) {
             item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
-                Text(title, style = NeonType.rowTitle(18.sp), color = Color.White.copy(alpha = 0.9f))
+                Text(title, fontFamily = GlassFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.9f))
             }
         }
         itemsIndexed(rest, key = { i, m -> "${m.id}#$i" }) { i, m ->
@@ -405,7 +407,7 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
             )
         )
         Column(Modifier.align(Alignment.CenterStart).padding(start = 28.dp, end = 28.dp).width(420.dp)) {
-            Text("TOP RESULT", style = NeonType.eyebrow(12.sp))
+            Text("TOP RESULT", fontFamily = GlassFamily, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, color = NeonPalette.Cyan)
             Spacer(Modifier.height(10.dp))
             if (!item.logo.isNullOrBlank()) {
                 AsyncImage(
@@ -416,7 +418,7 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
                     modifier = Modifier.height(64.dp).width(300.dp)
                 )
             } else {
-                Text(item.name, style = NeonType.headline(30.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(item.name, fontFamily = GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(10.dp))
             val kind = when (item.type) { "movie" -> "Film"; "series" -> "Show"; "anime" -> "Anime"; else -> item.type.replaceFirstChar { it.uppercase() } }

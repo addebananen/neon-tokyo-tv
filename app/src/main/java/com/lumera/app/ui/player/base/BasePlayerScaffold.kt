@@ -1690,6 +1690,9 @@ private fun PlayerControlsOverlay(
     }
 }
 
+/** The deep blue night under the OS player's words. */
+private val OsShade = Color(0xFF050B1E)
+
 /**
  * Neon Tokyo OS: the player's controls as on Apple TV (tvOS 26). The title sits low on the left,
  * the buttons are drops of glass on the right above one thin line, and under the line the time
@@ -1735,16 +1738,18 @@ private fun OsPlayerControls(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(260.dp)
+                .height(300.dp)
                 .align(Alignment.BottomCenter)
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
+                            // Deep blue night under the words, so the title and the times stay
+                            // readable over any film
                             0.0f to Color.Transparent,
-                            0.35f to Color.Black.copy(alpha = 0.10f),
-                            0.6f to Color.Black.copy(alpha = 0.28f),
-                            0.82f to lerp(Color.Black, light, 0.10f).copy(alpha = 0.46f),
-                            1.0f to lerp(Color.Black, light, 0.14f).copy(alpha = 0.58f)
+                            0.3f to OsShade.copy(alpha = 0.14f),
+                            0.58f to OsShade.copy(alpha = 0.38f),
+                            0.82f to lerp(OsShade, light, 0.10f).copy(alpha = 0.6f),
+                            1.0f to lerp(OsShade, light, 0.12f).copy(alpha = 0.74f)
                         )
                     )
                 )

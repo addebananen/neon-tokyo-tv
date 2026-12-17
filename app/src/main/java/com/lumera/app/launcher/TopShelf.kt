@@ -167,7 +167,9 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                 verticalAlignment = Alignment.Bottom
             ) {
             Column(Modifier.widthIn(max = 560.dp), horizontalAlignment = Alignment.End) {
-                Box(Modifier.height(72.dp).riseIn(80, shown.id), contentAlignment = Alignment.BottomEnd) {
+                // Neon Tokyo OS: with the poster beside the words, its title is already there
+                val posterBeside = com.lumera.app.os.NeonOs.active && shown.background.isNullOrBlank() && !shown.poster.isNullOrBlank()
+                if (!posterBeside) Box(Modifier.height(72.dp).riseIn(80, shown.id), contentAlignment = Alignment.BottomEnd) {
                     if (!shown.logo.isNullOrBlank() && shown.id !in noLogo) {
                         val logoContext = androidx.compose.ui.platform.LocalContext.current
                         AsyncImage(
@@ -237,14 +239,13 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                         .riseIn(0, shown.id)
                         .size(112.dp, 168.dp)
                         .drawBehind {
-                            drawRoundRect(
-                                Brush.radialGradient(
-                                    listOf(accent.copy(alpha = 0.5f), Color.Transparent),
-                                    center = Offset(size.width / 2, size.height * 0.6f),
-                                    radius = size.height * 0.8f
-                                ),
-                                topLeft = Offset(-size.width * 0.4f, -size.height * 0.2f),
-                                size = Size(size.width * 1.8f, size.height * 1.4f)
+                            // The light fades out inside what is drawn, so it has no edge
+                            val c = Offset(size.width / 2, size.height * 0.6f)
+                            val r = size.height * 0.8f
+                            drawCircle(
+                                Brush.radialGradient(listOf(accent.copy(alpha = 0.5f), Color.Transparent), center = c, radius = r),
+                                radius = r,
+                                center = c
                             )
                         }
                         .clip(RoundedCornerShape(12.dp))
