@@ -158,7 +158,7 @@ internal fun ControlPanel(model: CcModel, shown: Boolean) {
                     android.util.Log.i("ControlCenter", "drawn ${model.page}")
                 }
                 // In the OS all of Home steps back a little, so nothing behind reads as a second focus
-                if (Os) drawRect(Color(0x59050A1A))
+                if (Os) drawRect(Color(0x8C050A1A))
                 drawRect(
                     Brush.horizontalGradient(
                         0f to Color.Transparent,
@@ -611,7 +611,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             val small = lerp(Soft, Ink.copy(alpha = 0.65f), lit)
             if (row.battery != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    BasicText("${row.battery} %", style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = small))
+                    BasicText(if (Os) "${row.battery}%" else "${row.battery} %", style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = small))
                     Spacer(Modifier.width(4.dp))
                     Battery(row.battery, small)
                     row.detail?.let { BasicText("  ·  $it", style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = small)) }

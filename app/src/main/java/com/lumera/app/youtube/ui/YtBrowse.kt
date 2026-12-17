@@ -144,9 +144,9 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                     }) {
                     when (t) {
                         YtTab.Home -> FeedScreen(model, model.home, open, hero = true, music = false, empty = osEn("Inga videor just nu", "No videos right now"))
-                        YtTab.Subscriptions -> FeedScreen(model, model.subscriptions, open, hero = true, music = false, empty = osEn("Logga in för att se dina prenumerationer", "Sign in to see your subscriptions"))
+                        YtTab.Subscriptions -> FeedScreen(model, model.subscriptions, open, hero = true, music = false, empty = osEn("Logga in för att se dina prenumerationer", "Sign in to see your subscriptions"), onSignIn = if (account == null) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
                         YtTab.Music -> FeedScreen(model, model.music, open, hero = true, music = true, empty = osEn("Ingen musik just nu", "No music right now"))
-                        YtTab.Library -> FeedScreen(model, model.library, open, hero = true, music = false, empty = osEn("Logga in för att se ditt bibliotek", "Sign in to see your library"))
+                        YtTab.Library -> FeedScreen(model, model.library, open, hero = true, music = false, empty = osEn("Logga in för att se ditt bibliotek", "Sign in to see your library"), onSignIn = if (account == null) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
                         YtTab.Search -> YtSearch(model, open)
                         YtTab.Account -> YtAccountScreen(model, account)
                     }
@@ -405,7 +405,9 @@ fun FeedScreen(
     open: OpenCard,
     hero: Boolean,
     music: Boolean,
-    empty: String
+    empty: String,
+    /** Neon Tokyo OS: a tab that needs an account, with no one signed in, offers the sign-in itself */
+    onSignIn: (() -> Unit)? = null
 ) {
     val raw by feed.collectAsState()
     // Home: where you left off first, then your recommendations, with one row of Shorts a few rows down
@@ -473,7 +475,8 @@ fun FeedScreen(
             }
             state.rows.isEmpty() -> {
                 if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) })
-                EmptyNote(state.error ?: empty)
+                if (com.lumera.app.os.NeonOs.active && onSignIn != null && state.error == null) SignInNote(empty, onSignIn)
+                else EmptyNote(state.error ?: empty)
             }
             // With the header on top, the first row's cards rest exactly where they are drawn (under
             // the header and the row's name), so landing on them never pushes the search half away;
@@ -698,4 +701,20 @@ internal fun YtRowsPivot(at: androidx.compose.ui.unit.Dp = 48.dp, content: @Comp
     val density = androidx.compose.ui.platform.LocalDensity.current
     val pivot = remember(density, at) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { at.toPx() }) }
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot, content = content)
+}
+
+/** Neon Tokyo OS: a signed-out tab, centred: its mark, what signing in brings, and the way in. */
+@Composable
+private fun SignInNote(text: String, onSignIn: () -> Unit) {
+    Box(Modifier.fillMaxSize().padding(bottom = 80.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Rounded.AccountCircle, contentDescription = null, tint = Yt.Text.copy(alpha = 0.55f), modifier = Modifier.size(56.dp))
+            Spacer(Modifier.height(16.dp))
+            Text(text, style = Yt.body(20.sp, Yt.Text, FontWeight.Medium))
+            Spacer(Modifier.height(6.dp))
+            Text("With a code at youtube.com/activate on your phone or computer", style = Yt.body(15.sp, Yt.Muted))
+            Spacer(Modifier.height(22.dp))
+            TextChip("Sign in", lit = true, onClick = onSignIn)
+        }
+    }
 }

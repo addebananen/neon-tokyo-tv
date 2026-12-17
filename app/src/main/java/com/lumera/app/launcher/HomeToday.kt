@@ -897,7 +897,7 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
                     look
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PanelButton(if (live) "● Watch on Live TV" else "Live TV", look, primary = true, modifier = Modifier.focusRequester(first)) {
+                    PanelButton(if (live) (if (com.lumera.app.os.NeonOs.active) "Watch on Live TV" else "● Watch on Live TV") else "Live TV", look, primary = true, modifier = Modifier.focusRequester(first)) {
                         watchGame(context, game)
                         onDismiss()
                     }

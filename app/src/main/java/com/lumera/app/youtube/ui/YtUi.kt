@@ -97,7 +97,7 @@ object Yt {
     private val os = com.lumera.app.os.NeonOs.active
     val Night = if (os) Color(0xFF07101D) else Color(0xFF0F0F0F)
     val Deep = if (os) Color(0xFF040A14) else Color(0xFF0A0A0A)
-    val Panel = if (os) Color(0xF20B1525) else Color(0xF2181818)
+    val Panel = if (os) Color(0xFF0B1525) else Color(0xF2181818)
     val Raised = if (os) Color(0xFF13203A) else Color(0xFF212121)
     val Line = Color(0x1FFFFFFF)
     val Text = Color(0xFFF1F1F1)

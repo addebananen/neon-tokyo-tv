@@ -3144,11 +3144,13 @@ private fun FloorLight(spot: Spot?, on: Boolean, ignite: () -> Float) {
     val target = spot ?: return
     val center by animateOffsetAsState(
         Offset(target.bounds.center.x, target.bounds.bottom),
-        spring(dampingRatio = 0.86f, stiffness = 240f),
+        // Neon Tokyo OS: the light under the focus follows it quicker, so it never lingers under
+        // the tile just left and makes it look focused too
+        spring(dampingRatio = if (com.lumera.app.os.NeonOs.active) 0.9f else 0.86f, stiffness = if (com.lumera.app.os.NeonOs.active) 520f else 240f),
         label = "LightSpot"
     )
-    val width by animateFloatAsState(target.bounds.width, spring(dampingRatio = 0.86f, stiffness = 240f), label = "LightWidth")
-    val color by animateColorAsState(target.color, tween(360), label = "LightColor")
+    val width by animateFloatAsState(target.bounds.width, spring(dampingRatio = if (com.lumera.app.os.NeonOs.active) 0.9f else 0.86f, stiffness = if (com.lumera.app.os.NeonOs.active) 520f else 240f), label = "LightWidth")
+    val color by animateColorAsState(target.color, tween(if (com.lumera.app.os.NeonOs.active) 200 else 360), label = "LightColor")
     val strength by animateFloatAsState(if (on) 1f else 0f, tween(if (on) 240 else 420), label = "LightOn")
     Spacer(
         Modifier

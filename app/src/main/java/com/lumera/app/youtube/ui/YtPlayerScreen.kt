@@ -474,7 +474,7 @@ private fun ControlDeck(
             Column(Modifier.weight(1f)) {
                 val titleIn by animateFloatAsState(if (!os || now.title.isNotBlank()) 1f else 0f, tween(200), label = "titleIn")
                 Text(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp), maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
-                val meta = listOf(now.channel, now.views, now.published).filter { it.isNotBlank() }.joinToString("  •  ")
+                val meta = listOf(now.channel, now.views, if (os) osDate(now.published) else now.published).filter { it.isNotBlank() }.joinToString("  •  ")
                 Text(meta, style = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.74f) else Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.4f + 0.6f * metaIn else 1f })
             }
             // Neon Tokyo OS: the title ends well clear of the clock
@@ -541,9 +541,11 @@ private fun ControlDeck(
             if (now.upNext.isNotEmpty() || osDeck) {
                 Text(
                     osEn("▾  Härnäst", "▾  Up next"),
-                    style = if (osDeck) Yt.body(15.sp, Color.White.copy(alpha = 0.72f), FontWeight.Medium) else Yt.body(13.sp, Yt.Muted, FontWeight.Medium),
+                    style = if (osDeck) Yt.body(16.sp, Color.White.copy(alpha = 0.86f), FontWeight.Medium) else Yt.body(13.sp, Yt.Muted, FontWeight.Medium),
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
+                        // OS: a small glass capsule, so it reads as a way on and not a caption
+                        .then(if (osDeck) Modifier.padding(top = 4.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 16.dp, vertical = 5.dp) else Modifier)
                         // clear of the focused button's name above it
                         .padding(top = 14.dp)
                         .graphicsLayer { alpha = if (osDeck) hintIn else 1f }
@@ -936,3 +938,10 @@ private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNe
 private val bracketTag = Regex("""\s*[\(\[][^\)\]]*(official|video|audio|4k|hd|hq|remaster|lyric|visuali[sz]er|music video|mv)[^\)\]]*[\)\]]""", RegexOption.IGNORE_CASE)
 
 private fun playerTitle(raw: String): String = raw.replace(bracketTag, "").trim().ifEmpty { raw }
+
+/** Neon Tokyo OS: YouTube's "Published on Oct 25, 2009" as "25 Oct 2009", the way dates read in the OS. */
+private fun osDate(published: String): String {
+    val bare = published.removePrefix("Published on ").removePrefix("Premiered ").trim()
+    val m = Regex("^([A-Z][a-z]{2}) (\\d{1,2}), (\\d{4})$").find(bare) ?: return bare
+    return "${m.groupValues[2]} ${m.groupValues[1]} ${m.groupValues[3]}"
+}

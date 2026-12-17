@@ -290,7 +290,8 @@ private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewMod
         // More chips past the edge fade out there instead of stopping at a cut
         modifier = Modifier.osTrailingFade(48.dp) { chipRow.canScrollForward },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+        // room past the last chip, so it can come fully out of the fade
+        contentPadding = PaddingValues(start = 4.dp, end = 52.dp, top = 4.dp, bottom = 4.dp),
     ) {
         itemsIndexed(chips) { i, chip ->
             var focused by remember { mutableStateOf(false) }
