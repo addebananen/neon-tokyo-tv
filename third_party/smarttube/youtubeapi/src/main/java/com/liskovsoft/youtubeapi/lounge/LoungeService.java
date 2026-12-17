@@ -89,7 +89,7 @@ public class LoungeService {
                 BindParams.APP,
                 mDeviceId,
                 BindParams.QR);
-        PairingCodeV2 pairingCode = RetrofitHelper.get(pairingCodeWrapper);
+        PairingCodeV2 pairingCode = RetrofitHelper.getWithErrors(pairingCodeWrapper);
 
         mLoungeToken = null; // apply changes (restart the service)
 
@@ -120,6 +120,8 @@ public class LoungeService {
                 BindParams.APP,
                 pairingCode,
                 mScreenId,
+                mScreenIdSecret,
+                true,
                 mScreenName,
                 mDeviceId);
         retrofit2.Response<Void> response = RetrofitHelper.getResponse(wrapper);
@@ -322,6 +324,8 @@ public class LoungeService {
     public void resetData() {
         MediaServiceData.instance().setScreenId(null);
         MediaServiceData.instance().setDeviceId(null);
+        mScreenId = null;
+        mScreenIdSecret = null;
         mLoungeToken = null;
     }
 
