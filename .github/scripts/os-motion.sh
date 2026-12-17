@@ -164,6 +164,25 @@ shot film-after
 adb shell input keyevent DPAD_RIGHT; sleep 0.18
 adb exec-out screencap -p > "$OUT/film-tilt.png"
 
+# Search as the OS lays it out (tvOS): one line of letters, the best match wide, one grid of results,
+# then the letters taken away again for what to watch
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_search dune > /dev/null 2>&1
+sleep 9
+shot search-results
+key DPAD_RIGHT; sleep 1
+shot search-keys
+key DPAD_DOWN; sleep 2
+shot search-top-hit
+key DPAD_UP; sleep 1
+for i in 1 2 3 4; do adb shell input keyevent DEL; sleep 0.4; done
+sleep 7
+shot search-discover
+for k in z q x j; do adb shell input text "$k"; sleep 0.4; done
+sleep 4
+shot search-nothing
+for i in 1 2 3 4; do adb shell input keyevent DEL; sleep 0.3; done
+key BACK; sleep 1
+
 # The film player as Neon Tokyo OS draws it (tvOS 26): a test film from the runner, the controls
 # coming up, the glass buttons, a scrub with its picture, and the subtitle and audio panels.
 # Plain screencaps: a uiautomator dump waits for an idle screen that a playing film never gives

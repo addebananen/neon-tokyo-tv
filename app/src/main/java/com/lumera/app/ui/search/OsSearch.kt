@@ -1,0 +1,421 @@
+package com.lumera.app.ui.search
+
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.lumera.app.data.model.stremio.MetaItem
+import com.lumera.app.ui.components.LumeraBackground
+import com.lumera.app.ui.components.LumeraCard
+import com.lumera.app.ui.components.NeonPalette
+import com.lumera.app.ui.components.NeonType
+import com.lumera.app.ui.components.filteredFor
+import com.lumera.app.ui.motion.neonFocus
+import kotlinx.coroutines.flow.distinctUntilChanged
+
+private val OS_KEYS = ("abcdefghijklmnopqrstuvwxyz1234567890").map { it.toString() }
+private const val OS_COLUMNS = 7
+
+/**
+ * Search in Neon Tokyo OS, laid out as tvOS does it: what you typed, large, at the top; the
+ * letters on one line under it with the voice at its start; and one list of results, the best
+ * match large first, instead of a keyboard grid, two short rows and filter menus. Before you type,
+ * the same space shows what to watch, with the catalogs as chips you can move along.
+ */
+@Composable
+internal fun OsSearch(
+    state: SearchViewModel.SearchState,
+    viewModel: SearchViewModel,
+    entryRequester: FocusRequester,
+    drawerRequester: FocusRequester,
+    isTopNav: Boolean,
+    resultsRequester: FocusRequester,
+    discoverRequester: FocusRequester,
+    lastFocusedId: String?,
+    onFocusedIdChange: (String?) -> Unit,
+    onMovieClick: (MetaItem) -> Unit,
+    onDiscoverClick: (MetaItem) -> Unit,
+    watchedIds: Set<String>
+) {
+    val context = LocalContext.current
+    val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { viewModel.onQueryChange(it) }
+    }
+    val voiceIntent = remember {
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a film or a show")
+    }
+    val canSpeak = remember { voiceIntent.resolveActivity(context.packageManager) != null }
+
+    // The keys: the voice first (when the box has it), the letters and digits, then space and delete
+    val keys = remember(canSpeak) { (if (canSpeak) listOf(KEY_VOICE) else emptyList()) + OS_KEYS + listOf(KEY_SPACE, KEY_DELETE) }
+    var lastKey by remember { mutableIntStateOf(if (canSpeak) 1 else 0) }
+    val keyRow = rememberLazyListState()
+
+    val searching = state.query.length >= 3
+    val items: List<MetaItem> = if (searching) state.results else remember(state.discoverItems, state.decade, state.minRating) {
+        state.discoverItems.filteredFor(decade = state.decade, minRating = state.minRating)
+    }
+
+    fun press(key: String) {
+        when (key) {
+            KEY_VOICE -> runCatching { voice.launch(voiceIntent) }
+            KEY_SPACE -> viewModel.appendCharacter(" ")
+            KEY_DELETE -> viewModel.removeCharacter()
+            else -> viewModel.appendCharacter(key)
+        }
+    }
+
+    LumeraBackground {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = if (isTopNav) 56.dp else 96.dp, end = 56.dp, top = if (isTopNav) 64.dp else 36.dp)
+                // A real keyboard (or `adb input text`) types straight in
+                .onPreviewKeyEvent { e ->
+                    if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    val ch = e.utf16CodePoint
+                    when {
+                        e.key == Key.Backspace || e.key == Key.Delete -> { viewModel.removeCharacter(); true }
+                        ch in 'a'.code..'z'.code || ch in 'A'.code..'Z'.code || ch in '0'.code..'9'.code ->
+                            { viewModel.appendCharacter(ch.toChar().lowercase()); true }
+                        e.key == Key.Spacebar -> { viewModel.appendCharacter(" "); true }
+                        else -> false
+                    }
+                }
+        ) {
+            // What you typed, large; before that, what the page is for
+            Text(
+                text = state.query.ifEmpty { "Search films and shows" },
+                style = NeonType.headline(34.sp, glow = NeonPalette.Cyan),
+                color = if (state.query.isEmpty()) Color.White.copy(alpha = 0.32f) else Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(14.dp))
+            LazyRow(
+                state = keyRow,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                itemsIndexed(keys) { i, key ->
+                    OsKey(
+                        key = key,
+                        onClick = { press(key) },
+                        modifier = Modifier
+                            .then(if (i == lastKey) Modifier.focusRequester(entryRequester) else Modifier)
+                            .onFocusChanged { if (it.isFocused) lastKey = i }
+                            .then(if (i == keys.lastIndex) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
+                            // Left of the first key: the side menu (a requester not on screen must never crash the page)
+                            .then(if (i == 0 && !isTopNav) Modifier.onPreviewKeyEvent { e ->
+                                if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) { runCatching { drawerRequester.requestFocus() }; true } else false
+                            } else Modifier)
+                    )
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+
+            // Before a search: the catalogs as chips, one line, no menus to open
+            if (!searching && state.availableCatalogs.size + state.availableTypes.size > 1) {
+                OsChips(state, viewModel, keyRequester = entryRequester)
+                Spacer(Modifier.height(14.dp))
+            }
+
+            when {
+                searching && state.isLoading && state.results.isEmpty() -> OsSearchNote("Searching…", null)
+                searching && state.results.isEmpty() -> OsSearchNote(
+                    "Nothing found for “${state.query.trim()}”",
+                    if (canSpeak) "Try fewer letters, or say it with the mic key" else "Try fewer letters"
+                )
+                !searching && state.isDiscoverLoading && items.isEmpty() -> OsSearchNote("Finding something to watch…", null)
+                items.isEmpty() -> OsSearchNote(
+                    "Type a title, an actor or a genre",
+                    if (canSpeak) "Or press the mic key and say it" else null
+                )
+                else -> OsResults(
+                    items = items,
+                    topHit = searching,
+                    title = if (searching) null else listOfNotNull(state.selectedCatalog?.catalogName, state.selectedGenre).joinToString(" · "),
+                    keyRequester = entryRequester,
+                    entryRequester = if (searching) resultsRequester else discoverRequester,
+                    lastFocusedId = lastFocusedId,
+                    onFocusedIdChange = onFocusedIdChange,
+                    onClick = { item -> onFocusedIdChange(item.id); if (searching) onMovieClick(item) else onDiscoverClick(item) },
+                    onNearEnd = { if (!searching && state.hasMoreDiscover) viewModel.loadMoreDiscover() },
+                    watchedIds = watchedIds
+                )
+            }
+        }
+    }
+}
+
+private const val KEY_VOICE = "voice"
+private const val KEY_SPACE = "space"
+private const val KEY_DELETE = "delete"
+
+@Composable
+private fun OsKey(key: String, onClick: () -> Unit, modifier: Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    val lift by animateFloatAsState(if (focused) 1.18f else 1f, tween(140), label = "key")
+    val wide = key == KEY_SPACE
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .graphicsLayer { scaleX = lift; scaleY = lift }
+            .height(40.dp)
+            .width(if (wide) 64.dp else 34.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.06f))
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+    ) {
+        val ink = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.82f)
+        when (key) {
+            KEY_VOICE -> Icon(Icons.Rounded.Mic, contentDescription = "Voice search", tint = if (focused) ink else NeonPalette.Cyan, modifier = Modifier.size(20.dp))
+            KEY_DELETE -> Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = "Delete", tint = ink, modifier = Modifier.size(18.dp))
+            KEY_SPACE -> Text("space", color = ink, fontSize = 13.sp)
+            else -> Text(key, color = ink, fontSize = 19.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewModel, keyRequester: FocusRequester) {
+    data class Chip(val label: String, val on: Boolean, val pick: () -> Unit)
+    val chips = buildList {
+        if (state.availableTypes.size > 1) state.availableTypes.forEach { t ->
+            val label = when (t) { "movie" -> "Films"; "series" -> "Shows"; else -> t.replaceFirstChar { it.uppercase() } }
+            add(Chip(label, t == state.selectedType) { viewModel.selectType(t) })
+        }
+        state.availableCatalogs.forEach { c ->
+            add(Chip(c.catalogName, c == state.selectedCatalog) { viewModel.selectCatalog(c) })
+        }
+    }
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+        modifier = upToKeys(keyRequester)
+    ) {
+        itemsIndexed(chips) { i, chip ->
+            var focused by remember { mutableStateOf(false) }
+            val shape = RoundedCornerShape(50)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .then(if (i == chips.lastIndex) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
+                    .height(32.dp)
+                    .clip(shape)
+                    .background(
+                        when {
+                            focused -> Color(0xFFF4FBFF)
+                            chip.on -> NeonPalette.Cyan.copy(alpha = 0.22f)
+                            else -> Color.White.copy(alpha = 0.06f)
+                        }
+                    )
+                    .border(1.dp, if (chip.on && !focused) NeonPalette.Cyan.copy(alpha = 0.7f) else Color.Transparent, shape)
+                    .onFocusChanged { focused = it.isFocused }
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = chip.pick)
+                    .padding(horizontal = 16.dp)
+            ) {
+                Text(chip.label, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = if (chip.on) 1f else 0.75f), fontSize = 14.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun OsSearchNote(title: String, detail: String?) {
+    Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, color = Color.White.copy(alpha = 0.7f), fontSize = 22.sp, fontWeight = FontWeight.Medium)
+        if (detail != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(detail, color = Color.White.copy(alpha = 0.42f), fontSize = 16.sp)
+        }
+    }
+}
+
+@Composable
+private fun OsResults(
+    items: List<MetaItem>,
+    topHit: Boolean,
+    title: String?,
+    keyRequester: FocusRequester,
+    entryRequester: FocusRequester,
+    lastFocusedId: String?,
+    onFocusedIdChange: (String?) -> Unit,
+    onClick: (MetaItem) -> Unit,
+    onNearEnd: () -> Unit,
+    watchedIds: Set<String>
+) {
+    val grid = rememberLazyGridState()
+    val hit = if (topHit) items.first() else null
+    val rest = if (topHit) items.drop(1) else items
+    // Back from a title's page, the focus lands on the card you left (or the first one)
+    val remembered = items.indexOfFirst { it.id == lastFocusedId }.takeIf { it >= 0 } ?: 0
+    LaunchedEffect(grid, rest.size) {
+        snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .distinctUntilChanged()
+            .collect { last -> if (last >= rest.size - OS_COLUMNS * 2) onNearEnd() }
+    }
+    LazyVerticalGrid(
+        state = grid,
+        columns = GridCells.Fixed(OS_COLUMNS),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+        contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 48.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        if (hit != null) {
+            item(key = "top-hit", span = { GridItemSpan(maxLineSpan) }) {
+                OsTopHit(
+                    item = hit,
+                    onClick = { onClick(hit) },
+                    modifier = Modifier
+                        .then(if (remembered == 0) Modifier.focusRequester(entryRequester) else Modifier)
+                        .then(upToKeys(keyRequester))
+                        .onFocusChanged { if (it.isFocused) onFocusedIdChange(hit.id) }
+                )
+            }
+        } else if (!title.isNullOrBlank()) {
+            item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
+                Text(title, style = NeonType.rowTitle(18.sp), color = Color.White.copy(alpha = 0.9f))
+            }
+        }
+        itemsIndexed(rest, key = { i, m -> "${m.id}#$i" }) { i, m ->
+            val index = if (hit != null) i + 1 else i
+            LumeraCard(
+                title = m.name,
+                posterUrl = m.poster,
+                onClick = { onClick(m) },
+                isWatched = m.id in watchedIds,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(2f / 3f)
+                    .then(if (index == remembered && !(hit != null && remembered == 0)) Modifier.focusRequester(entryRequester) else Modifier)
+                    .onFocusChanged { if (it.isFocused) onFocusedIdChange(m.id) }
+            )
+        }
+    }
+}
+
+/** The best match, wide: its own backdrop, its logo or name, what it is and when. */
+@Composable
+private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(190.dp)
+            .neonFocus(focused, shape, lift = 1.03f, breathe = false)
+            .clip(shape)
+            .background(Color(0xFF0A1530))
+            .border(if (focused) 2.dp else 1.dp, if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.08f), shape)
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+    ) {
+        AsyncImage(
+            model = item.background ?: item.poster,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        // Dark from the left, where the words are
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.horizontalGradient(0f to Color(0xF2050B1E), 0.55f to Color(0x99050B1E), 1f to Color.Transparent)
+            )
+        )
+        Column(Modifier.align(Alignment.CenterStart).padding(start = 28.dp, end = 28.dp).width(420.dp)) {
+            Text("TOP RESULT", style = NeonType.eyebrow(12.sp))
+            Spacer(Modifier.height(10.dp))
+            if (!item.logo.isNullOrBlank()) {
+                AsyncImage(
+                    model = item.logo,
+                    contentDescription = item.name,
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.CenterStart,
+                    modifier = Modifier.height(64.dp).width(300.dp)
+                )
+            } else {
+                Text(item.name, style = NeonType.headline(30.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(10.dp))
+            val kind = when (item.type) { "movie" -> "Film"; "series" -> "Show"; "anime" -> "Anime"; else -> item.type.replaceFirstChar { it.uppercase() } }
+            val facts = listOfNotNull(kind, item.releaseInfo?.takeIf { it.isNotBlank() }, item.imdbRating?.takeIf { it.isNotBlank() }?.let { "IMDb $it" },
+                item.genres?.take(2)?.joinToString(", ")?.takeIf { it.isNotBlank() })
+            Text(facts.joinToString("  ·  "), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Up from the top line of results (or the chips): back to the key you left. */
+private fun upToKeys(keys: FocusRequester): Modifier = Modifier.onPreviewKeyEvent { e ->
+    if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) { runCatching { keys.requestFocus() }.isSuccess } else false
+}
