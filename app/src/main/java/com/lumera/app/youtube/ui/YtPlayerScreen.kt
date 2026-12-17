@@ -456,7 +456,9 @@ private fun ControlDeck(
 ) {
     val context = LocalContext.current
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.verticalGradient(listOf(Color(0xD9000000), Color.Transparent))))
+        // OS: a deeper night under the title, so its grey line reads over a bright picture too
+        if (com.lumera.app.ui.motion.NeonMotion.enabled) Box(Modifier.fillMaxWidth().height(260.dp).background(Brush.verticalGradient(0f to Color(0xEB000000), 0.45f to Color(0xB3000000), 1f to Color.Transparent)))
+        else Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.verticalGradient(listOf(Color(0xD9000000), Color.Transparent))))
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(340.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))))
 
         // Top: who and what (in a layer of its own: the glowing title is blurred once, not on
@@ -471,9 +473,9 @@ private fun ControlDeck(
             val metaIn by animateFloatAsState(if (!os || now.views.isNotBlank() || now.published.isNotBlank()) 1f else 0f, tween(200), label = "metaIn")
             Column(Modifier.weight(1f)) {
                 val titleIn by animateFloatAsState(if (!os || now.title.isNotBlank()) 1f else 0f, tween(200), label = "titleIn")
-                Text(now.title, style = YtType.headline(26.sp), maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
+                Text(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp), maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
                 val meta = listOf(now.channel, now.views, now.published).filter { it.isNotBlank() }.joinToString("  •  ")
-                Text(meta, style = Yt.body(15.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.4f + 0.6f * metaIn else 1f })
+                Text(meta, style = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.74f) else Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.4f + 0.6f * metaIn else 1f })
             }
             // Neon Tokyo OS: the title ends well clear of the clock
             if (os) Spacer(Modifier.width(32.dp))
@@ -926,3 +928,11 @@ private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNe
         }
     }
 }
+
+/**
+ * Neon Tokyo OS: the player's title without the tags in brackets that only repeat what the
+ * picture shows ("(Official Video) (4K Remaster)"), so the name of the song or film fits one line.
+ */
+private val bracketTag = Regex("""\s*[\(\[][^\)\]]*(official|video|audio|4k|hd|hq|remaster|lyric|visuali[sz]er|music video|mv)[^\)\]]*[\)\]]""", RegexOption.IGNORE_CASE)
+
+private fun playerTitle(raw: String): String = raw.replace(bracketTag, "").trim().ifEmpty { raw }

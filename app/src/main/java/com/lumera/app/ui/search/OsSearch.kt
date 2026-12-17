@@ -12,6 +12,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -76,6 +78,7 @@ import com.lumera.app.ui.components.NeonPalette
 import com.lumera.app.ui.theme.GlassFamily
 import com.lumera.app.ui.components.filteredFor
 import com.lumera.app.ui.motion.neonFocus
+import com.lumera.app.ui.motion.osTrailingFade
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 private val OS_KEYS = ("abcdefghijklmnopqrstuvwxyz1234567890").map { it.toString() }
@@ -274,7 +277,11 @@ private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewMod
             add(Chip(c.catalogName, c == state.selectedCatalog, gap = apart && n == 0) { viewModel.selectCatalog(c) })
         }
     }
+    val chipRow = androidx.compose.foundation.lazy.rememberLazyListState()
     LazyRow(
+        state = chipRow,
+        // More chips past the edge fade out there instead of stopping at a cut
+        modifier = Modifier.osTrailingFade(48.dp) { chipRow.canScrollForward },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
     ) {
@@ -308,10 +315,10 @@ private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewMod
 @Composable
 private fun OsSearchNote(title: String, detail: String?) {
     Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, color = Color.White.copy(alpha = 0.7f), fontSize = 22.sp, fontWeight = FontWeight.Medium)
+        Text(title, color = Color.White.copy(alpha = 0.85f), fontFamily = GlassFamily, fontSize = 22.sp, fontWeight = FontWeight.Medium)
         if (detail != null) {
             Spacer(Modifier.height(8.dp))
-            Text(detail, color = Color.White.copy(alpha = 0.42f), fontSize = 16.sp)
+            Text(detail, color = Color.White.copy(alpha = 0.65f), fontFamily = GlassFamily, fontSize = 16.sp)
         }
     }
 }
@@ -363,17 +370,36 @@ private fun OsResults(
         }
         itemsIndexed(rest, key = { i, m -> "${m.id}#$i" }) { i, m ->
             val index = if (hit != null) i + 1 else i
-            LumeraCard(
-                title = m.name,
-                posterUrl = m.poster,
-                onClick = { onClick(m) },
-                isWatched = m.id in watchedIds,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(2f / 3f)
-                    .then(if (index == remembered && !(hit != null && remembered == 0)) Modifier.focusRequester(entryRequester) else Modifier)
-                    .onFocusChanged { if (it.isFocused) onFocusedIdChange(m.id) }
-            )
+            var focused by remember { mutableStateOf(false) }
+            // The poster in focus names itself under it (many posters of one name look alike)
+            Box(Modifier.zIndex(if (focused) 1f else 0f)) {
+                LumeraCard(
+                    title = m.name,
+                    posterUrl = m.poster,
+                    onClick = { onClick(m) },
+                    isWatched = m.id in watchedIds,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(2f / 3f)
+                        .then(if (index == remembered && !(hit != null && remembered == 0)) Modifier.focusRequester(entryRequester) else Modifier)
+                        .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocusedIdChange(m.id) }
+                )
+                if (focused) {
+                    val year = m.releaseInfo?.take(4)?.takeIf { y -> y.all { it.isDigit() } }
+                    Text(
+                        listOfNotNull(m.name, year).joinToString(" · "),
+                        fontFamily = GlassFamily, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.85f),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .offset(y = 19.dp)
+                            .widthIn(max = 220.dp)
+                            .background(Color(0xCC050B1E), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 1.dp)
+                    )
+                }
+            }
         }
     }
 }

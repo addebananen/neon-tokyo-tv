@@ -311,7 +311,7 @@ private fun Button(model: CcModel, item: CcItem) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 NeonGlyph(Glyph.Power, { lerp(Color.White, Ink, lit) }, Modifier.size(34.dp), plain = true)
                 Spacer(Modifier.height(6.dp))
-                BasicText("Power Off", style = TextStyle(fontFamily = Body, fontSize = 10.sp, color = lerp(Color.White, Ink.copy(alpha = 0.8f), lit), shadow = shade(lit)))
+                BasicText(com.lumera.app.os.osEn("Power Off", "Power off"), style = TextStyle(fontFamily = Body, fontSize = 10.sp, color = lerp(Color.White, Ink.copy(alpha = 0.8f), lit), shadow = shade(lit)))
             }
         }
         round(item) -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -389,14 +389,14 @@ private fun soundGlyph(model: CcModel): Glyph = model.connected?.kind?.glyph
 
 private fun labelOf(item: CcItem): String = when (item) {
     CcItem.Profile -> "Profile"
-    CcItem.Power -> "Power Off"
+    CcItem.Power -> com.lumera.app.os.osEn("Power Off", "Power off")
     CcItem.Wifi -> "Wi-Fi"
-    CcItem.Quiet -> "Do Not Disturb"
+    CcItem.Quiet -> com.lumera.app.os.osEn("Do Not Disturb", "Do not disturb")
     CcItem.Audio -> "Sound"
-    CcItem.Sleep -> "Sleep Timer"
+    CcItem.Sleep -> com.lumera.app.os.osEn("Sleep Timer", "Sleep timer")
     CcItem.Screensaver -> "Screensaver"
     CcItem.Diagnostics -> "Picture"
-    CcItem.Gaming -> "Gaming HUD"
+    CcItem.Gaming -> com.lumera.app.os.osEn("Gaming HUD", "Gaming HUD")
     CcItem.Settings -> "Settings"
     CcItem.AirPlay -> "AirPlay"
     CcItem.Inputs -> "Inputs"
@@ -459,7 +459,7 @@ private fun ListPage(model: CcModel, page: CcPage) {
                     CcPage.Audio -> "Sound"
                     CcPage.Wifi -> "Wi-Fi"
                     CcPage.Profiles -> "Who's watching?"
-                    CcPage.Sleep -> "Sleep Timer"
+                    CcPage.Sleep -> com.lumera.app.os.osEn("Sleep Timer", "Sleep timer")
                     CcPage.Eq -> "Equalizer"
                     CcPage.Picture -> "Picture"
                     CcPage.Modes -> "Resolution"

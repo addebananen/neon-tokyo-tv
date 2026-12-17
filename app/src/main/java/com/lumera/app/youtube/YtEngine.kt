@@ -249,7 +249,11 @@ data class YtVideo(
             }
             val id = item.videoId ?: item.channelId?.takeIf { kind == Kind.Channel } ?: item.playlistId?.takeIf { kind == Kind.Playlist } ?: ""
             // Neon Tokyo OS: a title reads as a title, without a tail of #tags (they stay in YouTube)
-            val title = item.title?.trim().orEmpty().let { if (com.lumera.app.os.NeonOs.active) osTitle(it) else it }
+            val title = item.title?.trim().orEmpty().let { raw ->
+                if (!com.lumera.app.os.NeonOs.active) raw
+                // A title that is only tags says less than who made it
+                else osTitle(raw).takeUnless { it.startsWith("#") } ?: item.author?.trim()?.takeIf { it.isNotEmpty() } ?: raw
+            }
             if (id.isEmpty() && item.reloadPageKey == null && item.channelId == null) return null
             if (title.isEmpty()) return null
             return YtVideo(

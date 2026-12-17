@@ -763,7 +763,7 @@ private fun BoxScope.HockeyCard(now: HockeyNow, color: Color, focused: Boolean, 
         Row(verticalAlignment = Alignment.CenterVertically) {
             NeonGlyph(Glyph.Stick, color, Modifier.size(13.dp), plain = true)
             Spacer(Modifier.width(5.dp))
-            Words(listOfNotNull("SHL", game.round?.let { "Round $it" }).joinToString(" · "), 9.5.sp, Modifier.weight(1f), alpha = 0.6f)
+            Words(listOfNotNull("SHL", game.round?.let { "Round $it" }).joinToString(" · "), 9.5.sp, Modifier.weight(1f), alpha = if (com.lumera.app.os.NeonOs.active) 0.74f else 0.6f)
             when (now.mode) {
                 HockeyNow.Mode.Live -> LiveDot()
                 HockeyNow.Mode.Result -> Words(

@@ -351,11 +351,15 @@ fun YtCard(
             else -> com.lumera.app.youtube.HomeRows.cardLine(video.channel, video.subtitle)
         }
         if (sub.isNotEmpty() && !vertical) {
+            // OS: a line too long for the card gives up its last part (how long ago) rather than
+            // being cut mid-word ("3 months a…")
+            var parts by remember(sub) { mutableStateOf(sub.split(" • ")) }
             Text(
-                sub,
+                parts.joinToString(" • "),
                 style = Yt.body(11.5.sp, Yt.Muted),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                onTextLayout = { if (com.lumera.app.os.NeonOs.active && it.hasVisualOverflow && parts.size > 1) parts = parts.dropLast(1) },
                 modifier = Modifier.padding(top = 2.dp).graphicsLayer { translationY = 4.dp.toPx() * lift }
             )
         }
@@ -366,8 +370,8 @@ fun YtCard(
 private fun androidx.compose.foundation.layout.BoxScope.CardBadges(video: YtVideo) {
     when {
         video.isLive -> Pill("LIVE", Yt.Red, Modifier.align(Alignment.BottomEnd).padding(8.dp))
-        video.isUpcoming -> Pill("SNART", Yt.Sun.copy(alpha = 0.9f), Modifier.align(Alignment.BottomEnd).padding(8.dp), dark = true)
-        video.kind == YtVideo.Kind.Playlist -> Pill(video.badge ?: "SPELLISTA", Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
+        video.isUpcoming -> Pill(com.lumera.app.os.osEn("SNART", "UPCOMING"), Yt.Sun.copy(alpha = 0.9f), Modifier.align(Alignment.BottomEnd).padding(8.dp), dark = true)
+        video.kind == YtVideo.Kind.Playlist -> Pill(video.badge ?: com.lumera.app.os.osEn("SPELLISTA", "PLAYLIST"), Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
         video.durationMs > 0 -> Pill(formatDuration(video.durationMs), Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
         video.badge != null && video.kind != YtVideo.Kind.Channel -> Pill(video.badge, Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
     }
@@ -433,7 +437,7 @@ fun YtRowView(
             state = state,
             // Coming back into the row lands on the card you left in it, not the nearest one
             // In the OS, cards that have gone past the start fade out before the menu
-            modifier = Modifier.focusRestorer().osLeadingFade(clearUntil = 0.dp, opaqueAt = Yt.Gutter - 8.dp),
+            modifier = Modifier.focusRestorer().osLeadingFade(clearUntil = Yt.Gutter - Yt.CardGap, opaqueAt = Yt.Gutter - 5.dp),
             contentPadding = PaddingValues(start = Yt.Gutter, end = Yt.Gutter, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(if (vertical) 12.dp else Yt.CardGap)
         ) {

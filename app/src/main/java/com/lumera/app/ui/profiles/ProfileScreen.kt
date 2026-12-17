@@ -168,18 +168,48 @@ fun WelcomeView(onStart: () -> Unit) {
             Text(
                 "Films, series and anime, after dark.",
                 style = MaterialTheme.typography.titleMedium,
-                color = NeonPalette.Lilac
+                color = if (com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.7f) else NeonPalette.Lilac
             )
             Spacer(Modifier.height(40.dp))
 
-            VoidButton(
-                text = if (com.lumera.app.os.NeonOs.active) "Create profile" else "Create First Profile",
-                onClick = onStart,
-                isPrimary = true,
-                modifier = Modifier.width(260.dp),
-                focusRequester = requester
-            )
+            if (com.lumera.app.os.NeonOs.active) {
+                OsPill("Create profile", onClick = onStart, modifier = Modifier.focusRequester(requester))
+            } else {
+                VoidButton(
+                    text = "Create First Profile",
+                    onClick = onStart,
+                    isPrimary = true,
+                    modifier = Modifier.width(260.dp),
+                    focusRequester = requester
+                )
+            }
         }
+    }
+}
+
+/** Neon Tokyo OS: the OS's own button, a white pill in focus and quiet glass out of it. */
+@Composable
+private fun OsPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    val lift by animateFloatAsState(if (focused) 1.06f else 1f, tween(160), label = "pill")
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .graphicsLayer { scaleX = lift; scaleY = lift }
+            .height(56.dp)
+            .widthIn(min = 220.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(if (focused) Color(0xFFF4FBFF) else Color(0x330B1A33))
+            .border(1.dp, Color.White.copy(alpha = if (focused) 0f else 0.18f), RoundedCornerShape(28.dp))
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(horizontal = 34.dp)
+    ) {
+        Text(
+            text,
+            fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+            color = if (focused) Color(0xFF0B1220) else Color.White
+        )
     }
 }
 
@@ -514,6 +544,10 @@ private fun OsWizardNameStep(initialName: String, onNext: (String) -> Unit, onCa
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        if (initialName.isEmpty()) {
+            Text("Step 1 of 3", fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.6f))
+            Spacer(Modifier.height(8.dp))
+        }
         Text(
             if (initialName.isEmpty()) "What should we call you?" else "Update your name",
             fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.SemiBold,

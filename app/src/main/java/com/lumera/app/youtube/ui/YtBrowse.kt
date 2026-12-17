@@ -1,5 +1,7 @@
 package com.lumera.app.youtube.ui
 
+import com.lumera.app.ui.motion.osTopFade
+
 import androidx.compose.foundation.focusGroup
 import com.lumera.app.os.osEn
 
@@ -479,9 +481,10 @@ fun FeedScreen(
             else -> YtRowsPivot(at = if (hero) HEADER_H + 37.dp else 48.dp) { LazyColumn(
                 state = list,
                 // Coming back down from the search, or in from the menu, lands on the card you left
-                modifier = Modifier.focusRestorer(),
+                // (OS: once scrolled, the rows melt into the top of the screen)
+                modifier = Modifier.focusRestorer().osTopFade(56.dp) { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 },
                 contentPadding = PaddingValues(top = 0.dp, bottom = 120.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 14.dp else 4.dp)
             ) {
                 // The tab's name and the search scroll away with the rows, so going down shows more of them
                 if (hero) item(key = "header") { Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }) }

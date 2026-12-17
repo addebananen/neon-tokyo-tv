@@ -205,7 +205,8 @@ internal fun Modifier.glassPane(
             }
             HomeGlass.Liquid -> {
                 if (smoke.alpha > 0f) drawPath(path, smoke)
-                drawPath(path, body, alpha = 1f - l)
+                // OS panels keep their deep blue: only a breath of the white body over it, not slate
+                drawPath(path, body, alpha = (1f - l) * (if (os && panel) 0.35f else 1f))
                 if (l > 0f) drawPath(path, bodyLit, alpha = l * (if (osReal) 0.15f else 1f))
                 clipPath(path) {
                     // The glass's thickness glowing at its edges, the same in focus as at rest
@@ -219,7 +220,8 @@ internal fun Modifier.glassPane(
                     val g = glow?.invoke()?.coerceIn(0f, 1f) ?: l
                     if (g > 0f) drawRect(shine, alpha = g * (if (osReal) 0.45f else 1f))
                     if (osReal) {
-                        drawPath(path, Color.White, style = hair, alpha = 0.16f + 0.12f * l)
+                        // The pane in focus says so with a clear white rim (critic: a lighter pane alone was too shy)
+                        drawPath(path, Color.White, style = hair, alpha = 0.16f + 0.46f * l)
                     } else if (os) {
                         drawPath(path, osRim, style = hair, alpha = 0.8f + 0.2f * l)
                         if (l > 0f) drawPath(path, rimBrush, style = rim, alpha = 0.3f * l)
@@ -228,7 +230,7 @@ internal fun Modifier.glassPane(
                         drawPath(path, rimBrush, style = rim, alpha = if (real) 0.22f + 0.12f * l else 0.55f)
                     }
                 }
-                if (!osReal) drawPath(path, gloss)
+                if (!osReal) drawPath(path, gloss, alpha = if (os && panel) 0.5f else 1f)
             }
         }
     }
