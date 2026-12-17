@@ -27,8 +27,9 @@ COLS=('S','M','X','Hh','sun','rim','far')
 # side: light leaning to the right (+) or left (-), as if the sun were low on that side
 # sil: silhouettes in the lit water darkened (0..1), so the girl and the fish stay inked against warm light
 # far + neon: a faint neon wash in the far dark water, the rim colour on the left, far on the right
-NUMS=('burn','sunAmt','rimAmt','deep','expo','gamma','keep','sat','plankton','snow','petals','mix','rays','side','sil','neon')
-BASE=dict(burn=.45,gamma=1.0,keep=.15,sat=1.0,plankton=0,snow=0,petals=0,mix=1.0,rays=1.0,side=0.0,sil=0.0,far='#000000',neon=0.0)
+# lights: the plankton turned to warm fairy lights (0 cyan plankton .. 1 gold), for the holiday look
+NUMS=('burn','sunAmt','rimAmt','deep','expo','gamma','keep','sat','plankton','snow','petals','mix','rays','side','sil','neon','lights')
+BASE=dict(burn=.45,gamma=1.0,keep=.15,sat=1.0,plankton=0,snow=0,petals=0,mix=1.0,rays=1.0,side=0.0,sil=0.0,far='#000000',neon=0.0,lights=0.0)
 LOOKS={
  # day is the film as made (mix 0); its colours are the film's own, so a look melting into day
  # passes through the film's blues rather than through grey, and the film takes over at the very end
@@ -39,6 +40,8 @@ LOOKS={
  'golden': dict(S='#081A33',M='#1F4FB8',X='#F2708E',Hh='#FFD9A8',sun='#FFC47A',rim='#FFB45A',sunAmt=.55,rimAmt=.4,deep=.5,expo=1.0,keep=.05,sat=1.05,rays=.85,side=.4,sil=.85),
  'dusk':   dict(S='#08051A',M='#33296A',X='#B0508E',Hh='#FFB8CC',sun='#FF9AB8',rim='#FF3FA4',far='#2E6BFF',neon=.22,sunAmt=.55,rimAmt=.5,deep=.5,expo=.86,gamma=1.1,keep=.08,plankton=.25,rays=1.15,side=.6,sil=.85),
  'winter': dict(S='#081F45',M='#1F5E9A',X='#6FC8F0',Hh='#EAF6FF',sun='#F4FBFF',rim='#7FEBFF',far='#5A6BFF',neon=.14,sunAmt=.45,rimAmt=.4,deep=.6,expo=.95,keep=.08,sat=1.05,snow=1,rays=1.1),
+ # Christmas nights (18-26 Dec) under the sea: midnight water, warm fairy lights drifting, snow, red and gold neon
+ 'holiday':dict(S='#020614',M='#0A1A50',X='#33449E',Hh='#F2EAFF',sun='#FFEBD0',rim='#FF3B4E',far='#FFB040',neon=.26,sil=.6,sunAmt=.35,rimAmt=.55,deep=.45,expo=.8,gamma=1.32,keep=.0,plankton=.95,lights=1.0,snow=.6,burn=.06,sat=1.1,rays=2.0),
  'sakura': dict(S='#0E0A26',M='#2E2C78',X='#D07FC8',Hh='#FFD0E8',sun='#FFD8EA',rim='#FF3FA4',far='#6A4CFF',neon=.15,sunAmt=.5,rimAmt=.4,deep=.4,expo=.97,keep=.04,petals=1,sil=.85),
 }
 def params(name):
@@ -225,6 +228,9 @@ def tide(c,p,t=0.0,center=(.53,.33),depth=None):
         pl=pl*where*(1-.85*sunMask)*p['plankton']
         # cyan cores, a blue bloom round them
         col=hexc('#1A8CFF')+(hexc('#3CFFD8')-hexc('#1A8CFF'))*smooth(.12,.5,pl)[...,None]
+        # or warm fairy lights: amber blooms with near-white gold cores
+        fairy=hexc('#FF7A1A')+(hexc('#FFE6A8')-hexc('#FF7A1A'))*smooth(.12,.5,pl)[...,None]
+        col=col+(fairy-col)*p['lights']
         out=1-(1-out)*(1-np.clip(col*pl[...,None],0,1))
     if p['snow']>0:
         sn=(motes(u,v,t,a,34,.035,.12,.5,.22,sway=.1,hz=.1,size_var=.3,tail=0.0)

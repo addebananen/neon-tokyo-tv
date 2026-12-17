@@ -22,7 +22,8 @@
   "rays": 1.0,
   "side": 0.0,
   "sil": 0.0,
-  "neon": 0.0
+  "neon": 0.0,
+  "lights": 0.0
  },
  "night": {
   "S": "#010512",
@@ -47,7 +48,8 @@
   "rays": 2.2,
   "side": 0.0,
   "sil": 0.55,
-  "neon": 0.24
+  "neon": 0.24,
+  "lights": 0.0
  },
  "predawn": {
   "S": "#0A0F33",
@@ -72,7 +74,8 @@
   "rays": 1.35,
   "side": -0.5,
   "sil": 0.3,
-  "neon": 0.2
+  "neon": 0.2,
+  "lights": 0.0
  },
  "dawn": {
   "S": "#0B1636",
@@ -97,7 +100,8 @@
   "rays": 0.9,
   "side": -0.7,
   "sil": 0.85,
-  "neon": 0.0
+  "neon": 0.0,
+  "lights": 0.0
  },
  "golden": {
   "S": "#081A33",
@@ -122,7 +126,8 @@
   "rays": 0.85,
   "side": 0.4,
   "sil": 0.85,
-  "neon": 0.0
+  "neon": 0.0,
+  "lights": 0.0
  },
  "dusk": {
   "S": "#08051A",
@@ -147,7 +152,8 @@
   "rays": 1.15,
   "side": 0.6,
   "sil": 0.85,
-  "neon": 0.22
+  "neon": 0.22,
+  "lights": 0.0
  },
  "winter": {
   "S": "#081F45",
@@ -172,7 +178,34 @@
   "rays": 1.1,
   "side": 0.0,
   "sil": 0.0,
-  "neon": 0.14
+  "neon": 0.14,
+  "lights": 0.0
+ },
+ "holiday": {
+  "S": "#020614",
+  "M": "#0A1A50",
+  "X": "#33449E",
+  "Hh": "#F2EAFF",
+  "sun": "#FFEBD0",
+  "rim": "#FF3B4E",
+  "far": "#FFB040",
+  "burn": 0.06,
+  "sunAmt": 0.35,
+  "rimAmt": 0.55,
+  "deep": 0.45,
+  "expo": 0.8,
+  "gamma": 1.32,
+  "keep": 0.0,
+  "sat": 1.1,
+  "plankton": 0.95,
+  "snow": 0.6,
+  "petals": 0,
+  "mix": 1.0,
+  "rays": 2.0,
+  "side": 0.0,
+  "sil": 0.6,
+  "neon": 0.26,
+  "lights": 1.0
  },
  "sakura": {
   "S": "#0E0A26",
@@ -197,6 +230,7 @@
   "rays": 1.0,
   "side": 0.0,
   "sil": 0.85,
-  "neon": 0.15
+  "neon": 0.15,
+  "lights": 0.0
  }
 }

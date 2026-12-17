@@ -93,6 +93,16 @@ object NeonGlass {
         if (renderer === r) bind(null, null)
     }
 
+    /** How much of the glass shows (1 all, 0 none): Home's quiet fades it with the rows. */
+    fun fade(f: Float) {
+        renderer?.setFade(f)
+    }
+
+    /** A tile took the focus at (x, y) px on the screen: Deep Blue's water rings out from there. */
+    fun ripple(x: Float, y: Float) {
+        renderer?.ripple(x, y)
+    }
+
     /** The home screen's lean (in px) and enlargement, which NeonGlass gives the film itself. */
     var lean: (() -> Pair<Offset, Float>)? = null
 

@@ -578,6 +578,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                 CcRow.Kind.Display -> Glyph.TvScreen
                 CcRow.Kind.Film -> Glyph.Clapper
                 CcRow.Kind.Pulse -> Glyph.Pulse
+                CcRow.Kind.Theme -> Glyph.Layers
                 else -> Glyph.Ring
             }
             if (row.kind == CcRow.Kind.Settings) {

@@ -805,6 +805,64 @@ private fun BoxScope.HockeyCard(now: HockeyNow, color: Color, focused: Boolean, 
         }
         Words(foot, 10.sp, alpha = 0.6f)
     }
+    if (com.lumera.app.os.NeonOs.active) GoalPulse(now, color)
+}
+
+/**
+ * Neon Tokyo OS: the team you follow scores while the game is on, and the card answers: a burst of
+ * the team's light from the score, GOAL across the glass, the light running out to the edges, all
+ * gone in under three seconds. Only a score that went up since the card last saw it, so opening
+ * Home in the middle of a game is quiet.
+ */
+@Composable
+private fun BoxScope.GoalPulse(now: HockeyNow, color: Color) {
+    val game = now.game
+    val mine = if (game.home.code == now.team) game.homeScore else game.awayScore
+    val seen = remember(game.id) { intArrayOf(mine ?: -1) }
+    val pulse = remember(game.id) { Animatable(0f) }
+    LaunchedEffect(game.id, mine) {
+        val before = seen[0]
+        seen[0] = mine ?: -1
+        if (now.mode != HockeyNow.Mode.Live || mine == null || before < 0 || mine <= before) return@LaunchedEffect
+        android.util.Log.i("HomeHockey", "goal ${game.id} $before -> $mine")
+        pulse.snapTo(0f)
+        pulse.animateTo(1f, tween(2600, easing = androidx.compose.animation.core.LinearEasing))
+        pulse.snapTo(0f)
+    }
+    val t = pulse.value
+    if (t <= 0f || t >= 1f) return
+    val light = androidx.compose.ui.graphics.lerp(color, Color.White, 0.35f)
+    Box(
+        Modifier.matchParentSize().clip(RoundedCornerShape(LocalHomeLook.current.corner)).drawBehind {
+            // The burst: a ring of the team's light from the middle out to the corners, then a fading wash
+            val r = size.width * (0.15f + 0.95f * (1f - (1f - t) * (1f - t)))
+            val fade = if (t < 0.12f) t / 0.12f else (1f - (t - 0.12f) / 0.88f)
+            drawRect(color.copy(alpha = 0.22f * fade))
+            drawCircle(
+                Brush.radialGradient(
+                    0f to Color.Transparent, 0.72f to light.copy(alpha = 0f), 0.9f to light.copy(alpha = 0.55f * fade), 1f to Color.Transparent,
+                    center = center, radius = r
+                ),
+                radius = r, center = center
+            )
+        }
+    )
+    // GOAL, landing big and settling, then leaving with the light
+    val inT = (t / 0.18f).coerceIn(0f, 1f)
+    val outT = ((t - 0.7f) / 0.3f).coerceIn(0f, 1f)
+    BasicText(
+        "GOAL",
+        style = TextStyle(
+            fontFamily = OutfitFamily, fontWeight = FontWeight.Bold, fontSize = 30.sp, letterSpacing = 4.sp, color = Color.White,
+            shadow = androidx.compose.ui.graphics.Shadow(light, blurRadius = 24f)
+        ),
+        modifier = Modifier.align(Alignment.Center).graphicsLayer {
+            val s = 1.35f - 0.35f * (1f - (1f - inT) * (1f - inT) * (1f - inT))
+            scaleX = s
+            scaleY = s
+            alpha = inT * (1f - outT)
+        }
+    )
 }
 
 /** A cold light sweeping along the ice, on the card in focus. */

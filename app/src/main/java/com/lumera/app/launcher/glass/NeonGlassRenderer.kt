@@ -186,6 +186,29 @@ internal class NeonGlassRenderer private constructor() {
     @Volatile private var leanY = 0f
     @Volatile private var leanScale = 1f
 
+    @Volatile private var paneFade = 1f
+
+    /** All the panes at [f] of their strength (Home's quiet fades the glass away with the rows). */
+    fun setFade(f: Float) {
+        val v = f.coerceIn(0f, 1f)
+        if (v == paneFade) return
+        paneFade = v
+        handler.post { dirty = true }
+    }
+
+    @Volatile private var rippleX = 0f
+    @Volatile private var rippleY = 0f
+    @Volatile private var rippleAt = 0L
+
+    /**
+     * Deep Blue answers the focus: a ring spreads through the water from (x, y) px, where a tile
+     * has just taken the focus, bending the film as it passes and catching the light on its crest.
+     */
+    fun ripple(x: Float, y: Float) {
+        rippleX = x; rippleY = y; rippleAt = SystemClock.elapsedRealtime()
+        handler.post { dirty = true }
+    }
+
     /** The film shifted by (x, y) px and enlarged round the middle, as the home screen leans. */
     fun setLean(x: Float, y: Float, scale: Float) {
         if (x == leanX && y == leanY && scale == leanScale) return
@@ -415,6 +438,7 @@ internal class NeonGlassRenderer private constructor() {
         val uSlot = GLES20.glGetUniformLocation(progPane, "uSlot")
         val uInv = GLES20.glGetUniformLocation(progPane, "uInv")
         val uLocal = GLES20.glGetUniformLocation(progPane, "uLocal")
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(progPane, "uFade"), paneFade)
         // Every shadow first, then every pane, so no shadow falls across a neighbour's glass
         for (pass in 0..1) {
             GLES20.glUniform1f(uPass, pass.toFloat())
@@ -636,6 +660,13 @@ internal class NeonGlassRenderer private constructor() {
                 val a = kotlin.math.floor(f).toInt() % DeepBlueTide.DEPTH_FRAMES
                 GLES20.glUniform4f(at, a.toFloat(), ((a + 1) % DeepBlueTide.DEPTH_FRAMES).toFloat(), f - kotlin.math.floor(f), 1f)
             } else GLES20.glUniform4f(at, 0f, 0f, 0f, 0f)
+            // The focus's ring in the water: where (0..1 of the screen, from the top), how old, how strong
+            val age = (SystemClock.elapsedRealtime() - rippleAt) / 1000f
+            val live = rippleAt != 0L && age < RIPPLE_SECONDS && outW > 0 && outH > 0
+            GLES20.glUniform4f(
+                GLES20.glGetUniformLocation(p, "uRipple"),
+                if (live) rippleX / outW else 0f, if (live) rippleY / outH else 0f, age, if (live) 1f else 0f
+            )
         }
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glUniform2f(GLES20.glGetUniformLocation(p, "uView"), w.toFloat(), h.toFloat())
@@ -770,16 +801,19 @@ void main() {
 
         private const val EASE_SECONDS = 0.45f
 
+        /** How long the focus's ring travels through Deep Blue's water before it has faded away. */
+        private const val RIPPLE_SECONDS = 2.2f
+
         // Deep Blue relit, in two passes (tools/video/tide.py is the same maths in numpy, where the
         // looks are tuned). uC = shadow, middle, bridge, highlight, sun, rim, far; uN = burn, sun amount,
         // rim amount, deep, exposure, gamma, keep, saturation, plankton, snow, petals, mix, rays, side,
-        // silhouettes, neon wash
+        // silhouettes, neon wash, fairy lights
         private const val TIDE_COMMON = """
 uniform vec2 uView;
 uniform float uAspect;
 uniform float uTime;
 uniform vec3 uC[7];
-uniform float uN[16];
+uniform float uN[17];
 varying vec2 vUv;
 float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 """
@@ -907,6 +941,7 @@ uniform sampler2D uL32;
 uniform sampler2D uMotes;
 uniform sampler2D uDepth;
 uniform vec4 uDepthAt;
+uniform vec4 uRipple;
 """ + TIDE_COMMON + """
 // Where [uv] (top down) lies in tile [i] of the depth atlas (16 x 25 tiles of 256 x 144), kept half
 // a texel inside the tile so the next tile never bleeds in
@@ -916,8 +951,20 @@ vec2 depthUv(float i, vec2 uv) {
     return (cell + inTile) / vec2(16.0, 25.0);
 }
 void main() {
-    vec3 c = texture2D(uTex, (uTexMatrix * vec4(vUv, 0.0, 1.0)).xy).rgb;
     vec2 s = gl_FragCoord.xy / uView;
+    // The focus's ring: a few ripples spreading from the tile that took the focus, bending the film
+    // as they pass (a shift of the film under them) and lit on their crests, fading as they go
+    vec2 bend = vec2(0.0);
+    float crest = 0.0;
+    if (uRipple.w > 0.0) {
+        vec2 d = (vec2(s.x, 1.0 - s.y) - uRipple.xy) * vec2(uView.x / uView.y, 1.0);
+        float dist = length(d);
+        float x = (dist - uRipple.z * 0.42) * 30.0;
+        float wave = sin(x * 2.4) * exp(-x * x * 0.08) * exp(-uRipple.z * 1.7) * smoothstep(0.0, 0.08, uRipple.z) * uRipple.w;
+        bend = d / max(dist, 0.0001) * wave * 0.006;
+        crest = max(wave, 0.0);
+    }
+    vec3 c = texture2D(uTex, (uTexMatrix * vec4(vUv + vec2(bend.x, -bend.y), 0.0, 1.0)).xy).rgb;
     vec4 mo = texture2D(uMotes, s);
     float l = lum(c);
     float ll = lum(texture2D(uL16, s).rgb);
@@ -980,8 +1027,10 @@ void main() {
     if (uN[8] > 0.0) {
         float where = max(smoothstep(0.45, 0.8, uv.y), smoothstep(0.22, 0.42, abs(uv.x - 0.53)));
         float pl = mo.r * 2.0 * where * (1.0 - 0.85 * sunMask) * uN[8];
-        // Cyan cores, a blue bloom round them
-        vec3 pc = mix(vec3(0.102, 0.549, 1.0), vec3(0.235, 1.0, 0.847), smoothstep(0.12, 0.5, pl));
+        // Cyan cores, a blue bloom round them; or at Christmas warm fairy lights, amber round a gold-white core
+        float core = smoothstep(0.12, 0.5, pl);
+        vec3 pc = mix(vec3(0.102, 0.549, 1.0), vec3(0.235, 1.0, 0.847), core);
+        pc = mix(pc, mix(vec3(1.0, 0.478, 0.102), vec3(1.0, 0.902, 0.659), core), uN[16]);
         o = 1.0 - (1.0 - o) * (1.0 - clamp(pc * pl, 0.0, 1.0));
     }
     if (uN[9] > 0.0 && uN[10] <= 0.0) {
@@ -996,7 +1045,10 @@ void main() {
         petal = mix(petal, vec3(0.416, 0.184, 0.306), sunMask * 0.7);
         o = mix(o, petal, pt * 0.8);
     }
-    gl_FragColor = vec4(mix(c, clamp(o, 0.0, 1.0), uN[11]), 1.0);
+    vec3 outC = mix(c, clamp(o, 0.0, 1.0), uN[11]);
+    // The ring's crests catch the look's light, a little more where the water is dark
+    outC += crest * 0.065 * mix(vec3(1.0), uC[5], 0.4) * (1.0 - 0.6 * smoothstep(0.3, 0.7, l));
+    gl_FragColor = vec4(clamp(outC, 0.0, 1.0), 1.0);
 }"""
 
         // One texel of a pane's light: uWhich 0 = side (xy, 0.5 + 0.5 * dir) and brightness, 1 = colour
@@ -1103,6 +1155,7 @@ uniform float uPass;
 uniform float uLift;
 uniform sampler2D uLight;
 uniform float uSlot;
+uniform float uFade;
 // Screen pixel -> the pane's own pixel, and the pane's own size + its scale on the screen
 uniform mat3 uInv;
 uniform vec3 uLocal;
@@ -1156,7 +1209,7 @@ void main() {
         float k = (kind > 1.5 ? 0.26 : 0.16) * (0.55 + 0.6 * lt.z) * (1.0 + 0.4 * uLift);
         float a = k * exp(-max(sd, 0.0) / (m * 0.42)) * clamp(d + 1.0, 0.0, 1.0);
         if (a < 0.003) discard;
-        gl_FragColor = vec4(0.0, 0.0, 0.0, a);
+        gl_FragColor = vec4(0.0, 0.0, 0.0, a * uFade);
         return;
     }
     float alpha = clamp(0.5 - d, 0.0, 1.0);
@@ -1215,7 +1268,7 @@ void main() {
         col += lightCol * (0.05 + 0.10 * bright) * glow;
         col += lightCol * (0.018 * bright * (0.5 + 0.5 * facing));
     }
-    gl_FragColor = vec4(clamp(col, 0.0, 1.0), alpha);
+    gl_FragColor = vec4(clamp(col, 0.0, 1.0), alpha * uFade);
 }"""
     }
 }

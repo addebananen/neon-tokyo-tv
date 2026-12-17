@@ -24,18 +24,19 @@ import kotlin.math.tan
  * The looks live in assets/tide/looks.json, made by tools/video/tide.py (its numpy twin of the
  * shader is where they are tuned). Which look shows follows the real sun at the home's place:
  * night, blue hour, dawn, day, golden hour, dusk, night again, each melting into the next in
- * OKLab. Winter takes the place of day from December to February, sakura from April to mid-May.
+ * OKLab. Winter takes the place of day from December to February, sakura from April to mid-May,
+ * and from 18 to 26 December the nights are the holiday's: fairy lights and snow in midnight water.
  */
 object DeepBlueTide {
     private const val TAG = "DeepBlueTide"
     /** The looks in tide/looks.json; day is the film as made. */
-    val LOOK_NAMES = setOf("day", "night", "predawn", "dawn", "golden", "dusk", "winter", "sakura")
+    val LOOK_NAMES = setOf("day", "night", "predawn", "dawn", "golden", "dusk", "winter", "sakura", "holiday")
     private val COLS = arrayOf("S", "M", "X", "Hh", "sun", "rim", "far")
-    private val NUMS = arrayOf("burn", "sunAmt", "rimAmt", "deep", "expo", "gamma", "keep", "sat", "plankton", "snow", "petals", "mix", "rays", "side", "sil", "neon")
+    private val NUMS = arrayOf("burn", "sunAmt", "rimAmt", "deep", "expo", "gamma", "keep", "sat", "plankton", "snow", "petals", "mix", "rays", "side", "sil", "neon", "lights")
 
-    /** Packed uniforms: 7 colours (21 floats) then the 16 numbers. */
+    /** Packed uniforms: 7 colours (21 floats) then the 17 numbers. */
     const val COLOURS = 7
-    const val NUMBERS = 16
+    const val NUMBERS = 17
     const val FLOATS = COLOURS * 3 + NUMBERS
     /** Where in the packed uniforms: how much of the look shows (0 = the film as made), and the snow. */
     const val MIX = COLOURS * 3 + 11
@@ -159,7 +160,8 @@ object DeepBlueTide {
                 val o = json.getJSONObject(k)
                 Look(
                     Array(COLS.size) { toOk(hex(o.getString(COLS[it]))) },
-                    DoubleArray(NUMS.size) { o.getDouble(NUMS[it]) }
+                    // A number an older looks.json doesn't have yet is 0 (the fairy lights, off)
+                    DoubleArray(NUMS.size) { o.optDouble(NUMS[it], 0.0) }
                 )
             }
         }.onFailure { Log.w(TAG, "no looks", it) }.getOrNull()
@@ -185,10 +187,12 @@ object DeepBlueTide {
             in 91..135 -> "sakura"
             else -> "day"
         }
+        // Christmas, 18 to 26 December (a day either way in a leap year): the nights take the holiday's lights
+        val night = if (day in 352..360) "holiday" else "night"
         // The day's beats, in hours, around the real sunrise and sunset
         val beats = listOf(
-            rise - 1.5 to "night", rise - 0.75 to "predawn", rise + 0.1 to "dawn", rise + 1.2 to dayLook,
-            set - 1.6 to dayLook, set - 0.6 to "golden", set + 0.35 to "dusk", set + 1.4 to "night"
+            rise - 1.5 to night, rise - 0.75 to "predawn", rise + 0.1 to "dawn", rise + 1.2 to dayLook,
+            set - 1.6 to dayLook, set - 0.6 to "golden", set + 0.35 to "dusk", set + 1.4 to night
         )
         var a = beats.last(); var b = beats.first(); var span = b.first + 24 - a.first; var at = hour - a.first
         if (at < 0) at += 24.0

@@ -145,7 +145,8 @@ class NeonHomeActivity : ComponentActivity() {
 
     // A held arrow moves at a steady pace instead of 20 cards a second (see KeyPace)
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
-        com.lumera.app.ui.motion.KeyPace.drop(event) || super.dispatchKeyEvent(event)
+        (com.lumera.app.os.NeonOs.active && HomeAmbient.key(event)) ||
+            com.lumera.app.ui.motion.KeyPace.drop(event) || super.dispatchKeyEvent(event)
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(screen) }
@@ -166,6 +167,7 @@ class NeonHomeActivity : ComponentActivity() {
         )
         intent.getStringExtra(EXTRA_PANEL)?.let { HomePanelAsk.want = it }
         tideTest(intent)
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("ambient")) HomeAmbient.soon()
         preview = !intent.hasCategory(Intent.CATEGORY_HOME) && !intent.hasExtra(EXTRA_PANEL)
         // Started by the first of two Home presses: the second one opens the app switcher
         if (!preview) lastHomeAt = SystemClock.uptimeMillis()
@@ -234,6 +236,8 @@ class NeonHomeActivity : ComponentActivity() {
         super.onNewIntent(intent)
         // The CI sets Deep Blue's light to one look (no other change)
         if (tideTest(intent)) return
+        // The CI asks Home to go quiet (no other change)
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("ambient")) { HomeAmbient.soon(); return }
         // Neon Tokyo OS: the Control Center asks for one of Home's panels (no other change)
         intent.getStringExtra(EXTRA_PANEL)?.let { HomePanelAsk.want = it; return }
         // Home pressed again while the home screen shows, or a preview that became the home screen

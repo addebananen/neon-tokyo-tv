@@ -8,6 +8,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -82,9 +86,11 @@ import kotlinx.coroutines.withContext
  * it, Back leaves everything as it was.
  */
 
-/** The theme being tried behind the picker, or null; Home reads it in place of the profile's style. */
+/** What is being tried behind the picker, or null; Home reads each in place of the profile's own. */
 internal object OsThemePreview {
     var style by mutableStateOf<HomeStyle?>(null)
+    var glass by mutableStateOf<HomeGlass?>(null)
+    var focus by mutableStateOf<GlassFocus?>(null)
 }
 
 /** One card in the picker: a style, and for Deep Blue the light it holds (empty = follow the sun). */
@@ -108,7 +114,7 @@ internal val OsThemes: List<OsTheme> by lazy {
     listOf(
         OsTheme(
             "deepblue", HomeStyle.DeepBlue, "", "Deep Blue",
-            "The girl adrift under the sea, relit through the day by the real sun: dawn, golden hour, dusk and a neon night, with snow in winter and petals in spring.",
+            "The girl adrift under the sea, relit through the day by the real sun: dawn, golden hour, dusk and a neon night, snow in winter, petals in spring, fairy lights at Christmas.",
             listOf("Living film", "Follows the sun", "Seasons"), DEEP
         ),
         deep("night", "Deep Blue Night", "The sea after dark, lit in neon from far away, all day long.", "Always night"),
@@ -117,6 +123,7 @@ internal val OsThemes: List<OsTheme> by lazy {
         deep("dusk", "Deep Blue Dusk", "The last violet light of the day, the rim of every shape glowing.", "Always dusk"),
         deep("winter", "Deep Blue Winter", "Ice-blue water and marine snow drifting through the light.", "Snow"),
         deep("sakura", "Deep Blue Sakura", "Spring light with cherry petals sinking slowly past.", "Petals"),
+        deep("holiday", "Deep Blue Holiday", "Christmas under the sea: warm fairy lights drifting through midnight water, snow falling, red and gold neon at the edges.", "Fairy lights"),
         deep("day", "Deep Blue As Filmed", "The film just as it was made, untouched by the clock.", "As filmed"),
         OsTheme(
             "icelake", HomeStyle.IceLake, null, "Ice Lake",
@@ -135,11 +142,67 @@ internal fun osThemeName(style: HomeStyle): String = OsThemes.firstOrNull {
     it.style == style && (it.light == null || it.light == DeepBlueTide.hold)
 }?.name ?: style.title
 
+/** The kinds of theme the picker offers, one tab each. */
+private enum class ThemeTab(val title: String, val verb: String) {
+    Wallpaper("Wallpaper", "theme"),
+    Glass("Glass", "glass"),
+    Motion("Motion", "motion")
+}
+
+/** One card of any tab: what it is called, what it says, and what OK puts on the profile. */
+private class ThemePick(
+    val key: String,
+    val name: String,
+    val label: String,
+    val blurb: String,
+    val tags: List<String>,
+    val group: String,
+    val theme: OsTheme? = null,
+    val glass: HomeGlass? = null,
+    val motion: GlassFocus? = null
+)
+
+private fun wallpaperPicks(): List<ThemePick> = OsThemes.map {
+    ThemePick(it.key, it.name, it.name.removePrefix("Deep Blue ").ifBlank { it.name }, it.blurb, it.tags, it.group, theme = it)
+}
+
+private fun glassPicks(on: String): List<ThemePick> {
+    val group = "On $on"
+    return listOf(
+        ThemePick("glass:liquid", "Liquid glass", "Liquid glass", "Clear glass lit at its rim, a gloss across the top and every app's own icon on it.", listOf("Clear", "Lit rim", "Own icons"), group, glass = HomeGlass.Liquid),
+        ThemePick("glass:soft", "Soft glass", "Soft glass", "Frosted glass with a little of liquid glass's rim and gloss: calmer, the picture softer behind it.", listOf("Frosted", "Soft rim"), group, glass = HomeGlass.Soft),
+        ThemePick("glass:frost", "Frost", "Frost", "Smoked glass the picture shows through, white signs on it and a white plate behind whatever has the focus.", listOf("Smoked", "White focus"), group, glass = HomeGlass.Frost),
+        ThemePick("glass:off", "Lit edges", "Lit edges", "No glass at all: the theme's own dark tiles, lit along their edges in its colour.", listOf("Solid", "Neon edges"), group, glass = HomeGlass.Off)
+    )
+}
+
+private fun motionPicks(liquid: Boolean): List<ThemePick> {
+    val group = "As the focus lands"
+    val extra = if (liquid) emptyList() else listOf("Turns on liquid glass")
+    fun pick(m: GlassFocus, blurb: String, vararg tags: String) =
+        ThemePick("motion:${m.key}", m.title, m.title, blurb, tags.toList() + extra, group, motion = m)
+    return GlassFocus.choices.sortedBy { if (it == GlassFocus.Depth) 0 else 1 }.map { m ->
+        when (m) {
+            GlassFocus.Depth -> pick(m, "The glass tips in from where the focus came and stands up, then floats with a slow sway, the icon hovering above it.", "Parallax", "Floating")
+            GlassFocus.Glow -> pick(m, "The tile grows a little and a light sweeps across it once.", "Calm")
+            GlassFocus.Breathe -> pick(m, "A light sweeps across, then the light inside breathes slowly while the tile has the focus.", "Calm", "Breathing light")
+            GlassFocus.Tilt -> pick(m, "The tile leans toward where the focus came from and straightens, a spot of light sliding across.", "Lean")
+            GlassFocus.Liquid -> pick(m, "Lands like a drop of water: squashed, stretched and settled, the icon bobbing with it.", "Playful")
+            GlassFocus.Rim -> pick(m, "A light runs once round the rim of the glass.", "Rim light")
+            GlassFocus.Drop -> pick(m, "A ring spreads from the middle inside the glass, as a drop falling into water.", "Water")
+            GlassFocus.Layers -> pick(m, "The icon lifts off the glass with a soft shadow under it.", "Lift")
+        }
+    }
+}
+
 /**
- * The picker, over Home with nothing dimmed: the card in focus is tried on Home itself (its
- * film or painting, its glass and its light) after 350 ms at rest, so a fast run along the row
- * doesn't swap films under it at every card.
+ * The picker, over Home with nothing dimmed. Three tabs: the wallpaper (Deep Blue's living light,
+ * the films, the paintings, neon and quiet), the glass the tiles and menus are made of, and the
+ * motion a tile plays as the focus lands. The card in focus is tried on Home itself after 350 ms
+ * at rest (a fast run along the row doesn't swap films under it at every card); a motion plays on
+ * its own card. OK keeps it, Back leaves everything as it was.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -148,24 +211,63 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         OsThemes.firstOrNull { it.style == profile.style && (it.light == null || it.light == DeepBlueTide.hold) }
             ?: OsThemes.first { it.style == profile.style || it.style == HomeStyle.DeepBlue }
     }
-    var focused by remember { mutableStateOf(inUse) }
-    fun leave() {
+    var tab by remember { mutableStateOf(ThemeTab.Wallpaper) }
+    val picks = remember(tab, profile) {
+        when (tab) {
+            ThemeTab.Wallpaper -> wallpaperPicks()
+            ThemeTab.Glass -> glassPicks(inUse.name)
+            ThemeTab.Motion -> motionPicks(profile.glassLook == HomeGlass.Liquid)
+        }
+    }
+    val inUsePick = remember(picks) {
+        when (tab) {
+            ThemeTab.Wallpaper -> picks.first { it.theme === inUse }
+            ThemeTab.Glass -> picks.firstOrNull { it.glass == profile.glassLook } ?: picks.first()
+            ThemeTab.Motion -> picks.firstOrNull { it.motion == profile.focusMotion } ?: picks.first()
+        }
+    }
+    var focused by remember(picks) { mutableStateOf(inUsePick) }
+    fun clear() {
         OsThemePreview.style = null
+        OsThemePreview.glass = null
+        OsThemePreview.focus = null
         DeepBlueTide.trying = null
+    }
+    fun leave() {
+        clear()
         onDismiss()
+    }
+    // Another tab leaves what the last one was trying; the card at rest is tried a moment later
+    LaunchedEffect(tab) {
+        if (tab != ThemeTab.Wallpaper) { OsThemePreview.style = null; DeepBlueTide.trying = null }
+        if (tab != ThemeTab.Glass) OsThemePreview.glass = null
+        if (tab != ThemeTab.Motion) OsThemePreview.focus = null
     }
     LaunchedEffect(focused) {
         delay(350)
-        OsThemePreview.style = focused.style
-        DeepBlueTide.trying = focused.light?.takeIf { focused.style == HomeStyle.DeepBlue }
-        android.util.Log.i("OsThemes", "trying ${focused.key}")
+        val pick = focused
+        pick.theme?.let { theme ->
+            OsThemePreview.style = theme.style
+            DeepBlueTide.trying = theme.light?.takeIf { theme.style == HomeStyle.DeepBlue }
+        }
+        pick.glass?.let { OsThemePreview.glass = it }
+        pick.motion?.let { OsThemePreview.focus = it }
+        android.util.Log.i("OsThemes", "trying ${pick.key}")
     }
     // Whatever closes the picker (Home pressed, the app left), nothing tried stays on Home
-    DisposableEffect(Unit) {
-        onDispose {
-            OsThemePreview.style = null
-            DeepBlueTide.trying = null
+    DisposableEffect(Unit) { onDispose { clear() } }
+    fun choose(pick: ThemePick) {
+        pick.theme?.let { theme ->
+            profiles.edit(profile.id) { it.wearing(theme.style) }
+            if (theme.style == HomeStyle.DeepBlue) DeepBlueTide.choose(context.applicationContext, theme.light.orEmpty())
         }
+        pick.glass?.let { glass -> profiles.edit(profile.id) { it.copy(glass = glass) } }
+        // A motion plays on liquid glass only, so choosing one puts the tiles in liquid glass
+        pick.motion?.let { motion ->
+            profiles.edit(profile.id) { p -> p.copy(focus = motion, glass = if (p.glassLook == HomeGlass.Liquid) p.glass else HomeGlass.Liquid) }
+        }
+        android.util.Log.i("OsThemes", "chose ${pick.key}")
+        leave()
     }
     Dialog(onDismissRequest = { leave() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         // Home behind stays as bright as it is: it is the preview
@@ -175,7 +277,12 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             onDispose { }
         }
         val first = remember { FocusRequester() }
+        val tabFocus = remember { ThemeTab.entries.map { FocusRequester() } }
+        val row = androidx.compose.foundation.lazy.rememberLazyListState()
+        val groups = remember(picks) { picks.groupBy { it.group }.toList() }
+        // The card in use takes the focus as the picker opens, its group scrolled into view first
         LaunchedEffect(Unit) {
+            groups.indexOfFirst { (_, list) -> inUsePick in list }.takeIf { it > 0 }?.let { row.scrollToItem(it) }
             repeat(10) {
                 withFrameNanos { }
                 if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect
@@ -209,11 +316,24 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                     .padding(bottom = 26.dp)
             ) {
                 Column(Modifier.padding(start = 56.dp)) {
-                    BasicText(
-                        "THEMES",
-                        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 2.4.sp, color = NeonPalette.Cyan.copy(alpha = 0.95f))
-                    )
-                    Spacer(Modifier.height(4.dp))
+                    // The tabs: the focus on one opens it, as tvOS tab bars do; Down goes to its card in use
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ThemeTab.entries.forEachIndexed { i, t ->
+                            SheetTab(
+                                t.title,
+                                open = t == tab,
+                                modifier = Modifier
+                                    .focusRequester(tabFocus[i])
+                                    .onPreviewKeyEvent { e ->
+                                        if (e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN && e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
+                                            runCatching { first.requestFocus() }.isSuccess
+                                        } else false
+                                    },
+                                onFocus = { if (tab != t) tab = t }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
                     BasicText(
                         focused.name,
                         style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 30.sp, color = Color.White),
@@ -242,32 +362,45 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                     }
                 }
                 Spacer(Modifier.height(14.dp))
-                val groups = remember { OsThemes.groupBy { it.group }.toList() }
-                LazyRow(
-                    contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 8.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(30.dp)
-                ) {
-                    items(groups, key = { it.first }) { (group, themes) ->
-                        Column {
-                            BasicText(
-                                group.uppercase(),
-                                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 10.sp, letterSpacing = 1.6.sp, color = Color.White.copy(alpha = 0.5f)),
-                                modifier = Modifier.padding(bottom = 10.dp)
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                themes.forEach { theme ->
-                                    ThemeCard(
-                                        theme,
-                                        inUse = theme === inUse,
-                                        modifier = if (theme === inUse) Modifier.focusRequester(first) else Modifier,
-                                        onFocus = { focused = theme },
-                                        onPick = {
-                                            profiles.edit(profile.id) { it.wearing(theme.style) }
-                                            if (theme.style == HomeStyle.DeepBlue) DeepBlueTide.choose(context.applicationContext, theme.light.orEmpty())
-                                            android.util.Log.i("OsThemes", "chose ${theme.key}")
-                                            leave()
+                androidx.compose.runtime.key(tab) {
+                    LazyRow(
+                        state = row,
+                        // Up from any card goes back to its tab
+                        modifier = Modifier.focusProperties { up = tabFocus[tab.ordinal] },
+                        contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 8.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(30.dp)
+                    ) {
+                        items(groups, key = { it.first }) { (group, list) ->
+                            Column {
+                                BasicText(
+                                    group.uppercase(),
+                                    style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 10.sp, letterSpacing = 1.6.sp, color = Color.White.copy(alpha = 0.5f)),
+                                    modifier = Modifier.padding(bottom = 10.dp)
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    list.forEach { pick ->
+                                        val here = pick === inUsePick
+                                        ThemeCard(
+                                            pick.label,
+                                            inUse = here,
+                                            modifier = if (here) Modifier.focusRequester(first) else Modifier,
+                                            onFocus = { focused = pick },
+                                            onPick = { choose(pick) }
+                                        ) { k ->
+                                            when {
+                                                pick.theme != null -> ThemePicture(pick.theme)
+                                                pick.glass != null -> {
+                                                    ThemePicture(inUse)
+                                                    GlassSample(pick.glass)
+                                                }
+                                                pick.motion != null -> {
+                                                    ThemePicture(inUse)
+                                                    MotionSample(pick.motion, playing = k > 0.5f)
+                                                }
+                                                else -> {}
+                                            }
                                         }
-                                    )
+                                    }
                                 }
                             }
                         }
@@ -275,11 +408,51 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.padding(start = 56.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SheetHint("OK", "Use this theme")
-                    SheetHint("Back", "Keep ${inUse.name}")
+                    SheetHint("OK", "Use this ${tab.verb}")
+                    SheetHint("Back", "Keep ${inUsePick.name}")
                 }
             }
         }
+    }
+}
+
+/** A tab of the picker: its name, white and underlined while open, a white capsule in focus. */
+@Composable
+private fun SheetTab(title: String, open: Boolean, modifier: Modifier, onFocus: () -> Unit) {
+    var lit by remember { mutableStateOf(false) }
+    val k by animateFloatAsState(if (lit) 1f else 0f, tween(140), label = "sheetTab")
+    val o by animateFloatAsState(if (open) 1f else 0f, tween(200), label = "sheetTabOpen")
+    Box(
+        modifier
+            .onFocusChanged {
+                lit = it.isFocused
+                if (it.isFocused) onFocus()
+            }
+            .focusable()
+            .clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.92f * k))
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        BasicText(
+            title.uppercase(),
+            style = TextStyle(
+                fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 2.sp,
+                color = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.5f + 0.45f * o), Color(0xFF0A1530), k)
+            ),
+            modifier = Modifier.drawBehind {
+                // The open tab's mark: a short cyan line under its name, while it isn't in focus
+                if (o > 0.01f && k < 0.99f) {
+                    val w = size.width * 0.36f * o
+                    drawRoundRect(
+                        NeonPalette.Cyan.copy(alpha = 0.95f * (1f - k)),
+                        topLeft = Offset((size.width - w) / 2f, size.height + 2.dp.toPx()),
+                        size = Size(w, 2.dp.toPx()),
+                        cornerRadius = CornerRadius(1.dp.toPx())
+                    )
+                }
+            }
+        )
     }
 }
 
@@ -299,10 +472,10 @@ private fun SheetHint(key: String, what: String) {
     }
 }
 
-/** A theme's card: its picture at 16:9, lifted, ringed in white and lit in focus, its name under it. */
+/** A card: its picture at 16:9, lifted, ringed in white and lit in focus, its name under it. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun ThemeCard(theme: OsTheme, inUse: Boolean, modifier: Modifier, onFocus: () -> Unit, onPick: () -> Unit) {
+private fun ThemeCard(label: String, inUse: Boolean, modifier: Modifier, onFocus: () -> Unit, onPick: () -> Unit, picture: @Composable (k: Float) -> Unit) {
     var lit by remember { mutableStateOf(false) }
     val k by animateFloatAsState(if (lit) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "themeCard")
     val shape = RoundedCornerShape(13.dp)
@@ -330,7 +503,7 @@ private fun ThemeCard(theme: OsTheme, inUse: Boolean, modifier: Modifier, onFocu
             glow = ClickableSurfaceDefaults.glow()
         ) {
             Box(Modifier.fillMaxSize()) {
-                ThemePicture(theme)
+                picture(k)
                 // Cards not in focus step back a little, so the one in focus reads at once
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0.32f * (1f - k) }.background(Color(0xFF040914)))
                 // A soft gloss from the top, and the white rim of every OS focus
@@ -375,12 +548,226 @@ private fun ThemeCard(theme: OsTheme, inUse: Boolean, modifier: Modifier, onFocu
         }
         Spacer(Modifier.height(9.dp))
         BasicText(
-            theme.name.removePrefix("Deep Blue ").ifBlank { theme.name },
+            label,
             style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.55f + 0.45f * k)),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.width(164.dp)
         )
+    }
+}
+
+/** The little app icon every sample tile carries: a rounded square of blue light with a play mark. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.sampleIcon(center: Offset, side: Float, alpha: Float = 1f, dark: Boolean = false) {
+    val half = side / 2f
+    drawRoundRect(
+        Brush.linearGradient(listOf(Color(0xFF52D8FF), Color(0xFF3346E8)), start = Offset(center.x - half, center.y - half), end = Offset(center.x + half, center.y + half)),
+        topLeft = Offset(center.x - half, center.y - half),
+        size = Size(side, side),
+        cornerRadius = CornerRadius(side * 0.26f),
+        alpha = alpha
+    )
+    val t = side * 0.2f
+    val play = androidx.compose.ui.graphics.Path().apply {
+        moveTo(center.x - t * 0.8f, center.y - t)
+        lineTo(center.x + t * 1.1f, center.y)
+        lineTo(center.x - t * 0.8f, center.y + t)
+        close()
+    }
+    drawPath(play, if (dark) Color(0xFF0A1530) else Color.White, alpha = alpha)
+}
+
+/**
+ * A glass card's sample: two tiles of that glass over the wallpaper, the left one at rest and the
+ * right one as it looks in focus, so the material shows both ways.
+ */
+@Composable
+private fun GlassSample(glass: HomeGlass) {
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width * 0.34f
+        val h = w * 0.62f
+        val r = CornerRadius(h * 0.22f)
+        val y = (size.height - h) / 2f + size.height * 0.04f
+        listOf(false, true).forEachIndexed { i, focus ->
+            val s = if (focus) 1.1f else 1f
+            val tw = w * s
+            val th = h * s
+            val x = size.width * (if (i == 0) 0.27f else 0.69f) - tw / 2f
+            val top = y - (th - h) / 2f
+            val at = Offset(x, top)
+            val box = Size(tw, th)
+            val c = Offset(x + tw / 2f, top + th / 2f)
+            when (glass) {
+                HomeGlass.Liquid -> {
+                    drawRoundRect(Color.White.copy(alpha = if (focus) 0.14f else 0.06f), at, box, r)
+                    drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = if (focus) 0.34f else 0.18f), 0.45f to Color.Transparent, startY = top, endY = top + th), at, box, r)
+                    drawRoundRect(
+                        Brush.sweepGradient(listOf(Color.White.copy(alpha = 0.9f), Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.75f), Color.White.copy(alpha = 0.1f), Color.White.copy(alpha = 0.9f)), center = c),
+                        at, box, r, style = Stroke(if (focus) 1.6f.dp.toPx() else 1.dp.toPx())
+                    )
+                    sampleIcon(c, th * 0.5f)
+                }
+                HomeGlass.Soft -> {
+                    drawRoundRect(Color(0xFF0E1A30).copy(alpha = if (focus) 0.62f else 0.48f), at, box, r)
+                    drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = if (focus) 0.2f else 0.1f), 0.5f to Color.Transparent, startY = top, endY = top + th), at, box, r)
+                    drawRoundRect(Color.White.copy(alpha = if (focus) 0.55f else 0.22f), at, box, r, style = Stroke(1.dp.toPx()))
+                    sampleIcon(c, th * 0.5f)
+                }
+                HomeGlass.Frost -> {
+                    if (focus) {
+                        drawRoundRect(Color.White.copy(alpha = 0.94f), at, box, r)
+                        sampleIcon(c, th * 0.5f, dark = true)
+                    } else {
+                        drawRoundRect(Color(0xFF070D1C).copy(alpha = 0.62f), at, box, r)
+                        drawRoundRect(Color.White.copy(alpha = 0.1f), at, box, r, style = Stroke(1.dp.toPx()))
+                        sampleIcon(c, th * 0.5f)
+                    }
+                }
+                HomeGlass.Off -> {
+                    drawRoundRect(Color(0xFF0A1222).copy(alpha = 0.95f), at, box, r)
+                    val edge = NeonPalette.Cyan.copy(alpha = if (focus) 1f else 0.45f)
+                    if (focus) drawRoundRect(NeonPalette.Cyan.copy(alpha = 0.22f), Offset(x - 3.dp.toPx(), top - 3.dp.toPx()), Size(tw + 6.dp.toPx(), th + 6.dp.toPx()), CornerRadius(r.x + 3.dp.toPx()), style = Stroke(4.dp.toPx()))
+                    drawRoundRect(edge, at, box, r, style = Stroke(if (focus) 1.5f.dp.toPx() else 1.dp.toPx()))
+                    sampleIcon(c, th * 0.5f)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A motion card's sample: one tile of liquid glass that plays the motion over and over while the
+ * card has the focus (a landing, then a moment at rest), and stands still otherwise.
+ */
+@Composable
+private fun MotionSample(motion: GlassFocus, playing: Boolean) {
+    val clock = remember { Animatable(0.999f) }
+    LaunchedEffect(playing) {
+        if (!playing) { clock.snapTo(0.999f); return@LaunchedEffect }
+        while (true) {
+            clock.snapTo(0f)
+            clock.animateTo(1f, tween(2400, easing = androidx.compose.animation.core.LinearEasing))
+        }
+    }
+    Canvas(Modifier.fillMaxSize()) {
+        val p = clock.value
+        // The landing takes the first 0.9 s of each 2.4 s, then the tile rests (or sways, or breathes)
+        val land = (p / 0.375f).coerceIn(0f, 1f)
+        val e = easeOut(land)
+        val rest = ((p - 0.375f) / 0.625f).coerceIn(0f, 1f)
+        val w0 = size.width * 0.42f
+        val h0 = w0 * 0.6f
+        val cx = size.width / 2f
+        val cy = size.height / 2f + size.height * 0.03f
+        var sx = 1f
+        var sy = 1f
+        var lean = 0f // -1..1: the tile turned toward one side
+        var iconDx = 0f
+        var iconDy = 0f
+        var sweep = -1f // 0..1 across the tile, or off
+        var glow = 0.06f
+        var ring = -1f
+        var rimAt = -1f
+        var shadow = 0f
+        val grow = when (motion) {
+            GlassFocus.Layers -> 1f + 0.06f * e
+            GlassFocus.Depth -> 1f + 0.08f * e
+            else -> 1f + 0.1f * e
+        }
+        when (motion) {
+            GlassFocus.Glow -> sweep = land
+            GlassFocus.Breathe -> {
+                sweep = land
+                glow = 0.06f + 0.1f * (0.5f - 0.5f * kotlin.math.cos(rest * 2f * Math.PI.toFloat()))
+            }
+            GlassFocus.Tilt -> {
+                lean = -(1f - e)
+                sweep = 0.15f + 0.7f * e
+            }
+            GlassFocus.Liquid -> {
+                val wob = kotlin.math.sin(land * Math.PI.toFloat() * 2.5f) * (1f - land)
+                sx = 1f + 0.14f * wob
+                sy = 1f - 0.14f * wob
+                iconDy = -4.dp.toPx() * kotlin.math.sin(land * Math.PI.toFloat() * 2f) * (1f - land)
+            }
+            GlassFocus.Rim -> rimAt = land
+            GlassFocus.Drop -> ring = land
+            GlassFocus.Layers -> {
+                iconDy = -5.dp.toPx() * e
+                shadow = 0.4f * e
+                sweep = land
+            }
+            GlassFocus.Depth -> {
+                val sway = kotlin.math.sin(rest * 2f * Math.PI.toFloat())
+                lean = -(1f - e) + 0.18f * sway * e
+                iconDx = 3.dp.toPx() * (0.18f * sway * e - (1f - e))
+                iconDy = -3.dp.toPx() * e
+                shadow = 0.3f * e
+                sweep = 0.5f - 0.35f * lean
+            }
+        }
+        val tw = w0 * grow * sx
+        val th = h0 * grow * sy
+        // A lean narrows the far side, as a pane turning on its upright
+        val near = 1f + 0.08f * kotlin.math.abs(lean)
+        val far = 1f - 0.08f * kotlin.math.abs(lean)
+        val left = cx - tw / 2f
+        val top = cy - th / 2f
+        val r = h0 * 0.22f
+        val tile = androidx.compose.ui.graphics.Path().apply {
+            val lh = th * (if (lean < 0f) far else near)
+            val rh = th * (if (lean < 0f) near else far)
+            val lx = left + tw * 0.04f * kotlin.math.abs(lean) * (if (lean < 0f) 1f else 0f)
+            val rx = left + tw - tw * 0.04f * kotlin.math.abs(lean) * (if (lean > 0f) 1f else 0f)
+            addRoundRect(androidx.compose.ui.geometry.RoundRect(lx, cy - lh / 2f, rx, cy + rh / 2f, CornerRadius(r)))
+            if (kotlin.math.abs(lean) > 0.01f) {
+                reset()
+                moveTo(lx + r, cy - lh / 2f)
+                lineTo(rx - r, cy - rh / 2f)
+                quadraticBezierTo(rx, cy - rh / 2f, rx, cy - rh / 2f + r)
+                lineTo(rx, cy + rh / 2f - r)
+                quadraticBezierTo(rx, cy + rh / 2f, rx - r, cy + rh / 2f)
+                lineTo(lx + r, cy + lh / 2f)
+                quadraticBezierTo(lx, cy + lh / 2f, lx, cy + lh / 2f - r)
+                lineTo(lx, cy - lh / 2f + r)
+                quadraticBezierTo(lx, cy - lh / 2f, lx + r, cy - lh / 2f)
+                close()
+            }
+        }
+        if (shadow > 0f) {
+            drawRoundRect(Color.Black.copy(alpha = shadow * 0.6f), Offset(left + 3.dp.toPx(), top + 6.dp.toPx()), Size(tw, th), CornerRadius(r))
+        }
+        drawPath(tile, Color.White.copy(alpha = glow + 0.06f * e))
+        drawPath(tile, Brush.verticalGradient(0f to Color.White.copy(alpha = 0.26f), 0.45f to Color.Transparent, startY = top, endY = top + th))
+        clipPath(tile) {
+            if (sweep in 0f..1f) {
+                val bx = left - tw * 0.4f + (tw * 1.8f) * sweep
+                drawRect(
+                    Brush.linearGradient(
+                        0f to Color.Transparent, 0.5f to Color.White.copy(alpha = 0.32f), 1f to Color.Transparent,
+                        start = Offset(bx - tw * 0.22f, top), end = Offset(bx + tw * 0.22f, top + th)
+                    )
+                )
+            }
+            if (ring in 0f..1f) {
+                drawCircle(Color.White.copy(alpha = 0.55f * (1f - ring)), radius = tw * 0.62f * ring, center = Offset(cx, cy), style = Stroke(1.6f.dp.toPx()))
+            }
+        }
+        drawPath(tile, Color.White.copy(alpha = 0.5f + 0.4f * e), style = Stroke(1.2f.dp.toPx()))
+        if (rimAt in 0f..1f) {
+            // A light running once round the rim, clockwise from the top left
+            val perim = 2f * (tw + th)
+            val d = perim * rimAt
+            val pt = when {
+                d < tw -> Offset(left + d, top)
+                d < tw + th -> Offset(left + tw, top + (d - tw))
+                d < 2f * tw + th -> Offset(left + tw - (d - tw - th), top + th)
+                else -> Offset(left, top + th - (d - 2f * tw - th))
+            }
+            drawCircle(Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0f)), center = pt, radius = 9.dp.toPx()), radius = 9.dp.toPx(), center = pt, alpha = 1f - rimAt * 0.3f)
+        }
+        if (shadow > 0f) drawCircle(Color.Black.copy(alpha = shadow * 0.5f), radius = th * 0.24f, center = Offset(cx + iconDx * 0.3f, cy + 3.dp.toPx()))
+        sampleIcon(Offset(cx + iconDx, cy + iconDy), th * 0.48f)
     }
 }
 

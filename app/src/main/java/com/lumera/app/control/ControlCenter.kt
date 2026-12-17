@@ -77,7 +77,7 @@ data class CcRow(
     /** Opens a page of its own: ends in an arrow. */
     val opens: Boolean = false
 ) {
-    enum class Kind { Plain, Tv, Hdmi, Headphones, Earbuds, Speaker, Wifi, Profile, Timer, Settings, Note, Eq, Display, Film, Pulse }
+    enum class Kind { Plain, Tv, Hdmi, Headphones, Earbuds, Speaker, Wifi, Profile, Timer, Settings, Note, Eq, Display, Film, Pulse, Theme }
 }
 
 /** Everything the Control Center shows, as Compose state, so the panel follows it as it changes. */
@@ -128,8 +128,9 @@ class CcModel {
             CcPage.Audio -> audioRows()
             CcPage.Wifi -> wifiRows()
             CcPage.Profiles -> profiles.map { p ->
-                CcRow("profile:${p.id}", p.name, if (p.id == profile?.id) "Now on the TV" else p.style.title, CcRow.Kind.Profile, checked = p.id == profile?.id, profile = p)
-            }
+                val look = if (com.lumera.app.os.NeonOs.active) com.lumera.app.launcher.osThemeName(p.style) else p.style.title
+                CcRow("profile:${p.id}", p.name, if (p.id == profile?.id) "Now on the TV" else look, CcRow.Kind.Profile, checked = p.id == profile?.id, profile = p)
+            } + themeRows()
             CcPage.Sleep -> SleepRules.CHOICES.map { m ->
                 CcRow("sleep:$m", SleepRules.label(m), if (m == 0) "The TV stays on" else null, CcRow.Kind.Timer, checked = m == sleepMinutes)
             }
@@ -137,6 +138,16 @@ class CcModel {
             CcPage.Picture -> pictureRows()
             CcPage.Modes -> modeRows()
         }
+
+    /** Neon Tokyo OS: the way to the theme picker, under the faces it dresses. */
+    private fun themeRows(): List<CcRow> {
+        if (!com.lumera.app.os.NeonOs.active) return emptyList()
+        val now = profile ?: return emptyList()
+        return listOf(
+            CcRow("h:theme", "THEME", header = true),
+            CcRow("themes", "Themes", com.lumera.app.launcher.osThemeName(now.style), CcRow.Kind.Theme, opens = true)
+        )
+    }
 
     /** The mode Home shows: the pick, or Auto's choice. */
     val homeMode: HdmiModeOwner.Mode? get() = HdmiModeOwner.uiMode(modes, uiPick)
@@ -749,6 +760,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             }
             row.key == "wifi-settings" || row.key == "eth" -> { closeNow(); start(Intent(Settings.ACTION_WIFI_SETTINGS)) }
             row.key == "allow-names" -> { closeNow(); ControlSetupActivity.open(service, names = true) }
+            row.key == "themes" -> { closeNow(); openHomePanel("themes") }
             row.key.startsWith("profile:") -> {
                 HomeProfiles.get(service).select(row.key.removePrefix("profile:"))
                 refresh()

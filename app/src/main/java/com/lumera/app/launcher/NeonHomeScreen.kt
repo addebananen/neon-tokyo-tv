@@ -97,6 +97,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
@@ -273,12 +274,12 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     val style = trying ?: profile.style
     // A preview of another style shows it as it comes; the profile's own choices are for its own
     val own = trying == null || trying == profile.style
-    val glass = previewGlass ?: if (own) profile.glassLook else style.glass
+    val glass = previewGlass ?: OsThemePreview.glass ?: if (own) profile.glassLook else style.glass
     val watchDown = previewLayout?.let { "down" in it } ?: if (own) profile.watchDown else style.rowsDown
     val consolesOnHome = previewLayout?.let { "consoles" in it } ?: if (own) profile.showConsoles else style.consolesOnHome
     val squareIcons = previewLayout?.let { "square" in it } ?: if (own) profile.square else style.squareIcons
     val namesAlways = previewLayout?.let { "names" in it } ?: if (own) profile.namesAlways else style.namesAlways
-    val focusMotion = previewFocus ?: if (own) profile.focusMotion else GlassFocus.DEFAULT
+    val focusMotion = previewFocus ?: OsThemePreview.focus ?: if (own) profile.focusMotion else GlassFocus.DEFAULT
     val look = remember(style, glass, focusMotion) { style.look.inGlass(glass).copy(focusMotion = focusMotion) }
     val inputs = remember { TvInputs(appContext) }
     val links = remember { ConsoleLinks(appContext) }
@@ -555,6 +556,42 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     var pinning by remember { mutableStateOf<InstalledApp?>(null) }
     var changing by remember { mutableStateOf<Int?>(null) }
 
+    // Neon Tokyo OS: Home goes quiet after a while with no key (HomeAmbient): the rows, shelves
+    // and glass fade slowly out over the film and a large clock comes in; any key wakes it
+    val quietAllowed = com.lumera.app.os.NeonOs.active && (com.lumera.app.launcher.glass.NeonGlass.real || HomeAmbient.force) &&
+        tab == HomeTab.Home && !switcher && lifted == null && linking == null && woke == null && pinning == null && changing == null &&
+        !showProfiles && !showThemes && !showInputs && !showUpdates && !showBluetooth && !showMotion && !com.lumera.app.control.CcShown.on
+    val homeView = LocalView.current
+    LaunchedEffect(quietAllowed) {
+        if (!quietAllowed) {
+            HomeAmbient.on = false
+            return@LaunchedEffect
+        }
+        // The wait starts now (a panel just closed after a long look counts as a key), unless the 4K pass asked
+        HomeAmbient.lastKey = maxOf(HomeAmbient.lastKey, android.os.SystemClock.uptimeMillis() - (if (HomeAmbient.force) HomeAmbient.AFTER_MS else 0L))
+        while (true) {
+            delay(1_000)
+            // A window over Home (a Today panel, a menu) has the keys: Home isn't left alone
+            if (!homeView.hasWindowFocus()) {
+                HomeAmbient.lastKey = android.os.SystemClock.uptimeMillis()
+                continue
+            }
+            if (!HomeAmbient.on && android.os.SystemClock.uptimeMillis() - HomeAmbient.lastKey >= HomeAmbient.AFTER_MS) {
+                HomeAmbient.on = true
+                android.util.Log.i("HomeAmbient", "quiet")
+            }
+        }
+    }
+    val hush by animateFloatAsState(
+        if (HomeAmbient.on) 1f else 0f,
+        tween(if (HomeAmbient.on) 2400 else 420, easing = FastOutSlowInEasing),
+        label = "homeHush"
+    )
+    LaunchedEffect(Unit) { snapshotFlow { hush }.collect { com.lumera.app.launcher.glass.NeonGlass.fade(1f - it) } }
+    DisposableEffect(Unit) { onDispose { com.lumera.app.launcher.glass.NeonGlass.fade(1f) } }
+    // How much of Home shows: its entrance, less the quiet
+    fun shown(): Float = ignite.value * (1f - hush)
+
     // Puts the app with [key] on the Home tile at [index]; one already on Home trades places
     fun placeOnHome(key: String, index: Int) {
         val keys = slots.map { it.key }.toMutableList()
@@ -632,6 +669,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // Home pressed while the home screen shows: back to the start, as on other TV home screens
     LaunchedEffect(homePresses) {
         if (homePresses == 0) return@LaunchedEffect
+        HomeAmbient.on = false
+        HomeAmbient.lastKey = android.os.SystemClock.uptimeMillis()
         btCorner = false
         switcher = false
         reopen = null
@@ -787,20 +826,21 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     // Deeper under Deep Blue's bright looks (golden hour, sakura, dawn), where the
                     // tiles' white glyphs lost their contrast against the lit water
                     val bright = rememberTideBrightness(style == HomeStyle.DeepBlue)
-                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = ignite.value }.drawBehind {
+                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }.drawBehind {
                         val k = bright()
                         drawRect(Brush.verticalGradient(0.48f to Color.Transparent, 0.74f to Color(0x0A1430).copy(alpha = 0.30f + 0.22f * k), 1f to Color(0x0A1430).copy(alpha = 0.60f + 0.2f * k)))
                     })
-                    TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { ignite.value })
-                    MusicShelf(musicShelf, tab == HomeTab.Home, tabsTop, look.accent, ignite = { ignite.value })
+                    TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() })
+                    MusicShelf(musicShelf, tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() })
                 }
 
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(start = Side, end = Side, top = 30.dp),
                     verticalAlignment = Alignment.Top
                 ) {
-                    Column {
-                        HomeClock({ resumes }, light = { clockLight.value }, ignite = { ignite.value })
+                    // (quiet, the small clock gives way to the large one at the foot)
+                    Column(Modifier.graphicsLayer { alpha = 1f - hush }) {
+                        HomeClock({ resumes }, light = { clockLight.value }, ignite = { shown() })
                         // The profile's own widgets, if it picked any: none of the styles has them
                         val widgetsVersion by HomeWidgets.version.collectAsState()
                         val widgets = remember(profile.id, widgetsVersion) { HomeWidgets.shown(appContext, profile.id) }
@@ -808,7 +848,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             widgets,
                             interactive = true,
                             apps = apps,
-                            modifier = Modifier.padding(top = 9.dp).graphicsLayer { alpha = ignite.value },
+                            modifier = Modifier.padding(top = 9.dp).graphicsLayer { alpha = shown() },
                             onFocus = {
                                 focusMoved()
                                 wallpaper = NeonWallpaper.TOKYO
@@ -825,7 +865,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = ignite.value * (1f - ccOver) }
+                        modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = shown() * (1f - ccOver) }
                     ) {
                         fun up(paper: NeonWallpaper) {
                             focusMoved()
@@ -892,8 +932,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         .padding(start = Side, top = tabsTop)
                         .offset { IntOffset(0, drop.value.roundToInt()) }
                         .graphicsLayer {
-                            alpha = ignite.value
-                            translationY = (1f - ignite.value) * 14.dp.toPx()
+                            alpha = shown()
+                            translationY = (1f - shown()) * 14.dp.toPx()
                         }
                         .onFocusChanged { onTabs = it.hasFocus }
                         // Up from the tiles lands on the open tab, never on the other one, which would open it
@@ -946,8 +986,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         .padding(top = rowsTop)
                         .fillMaxSize()
                         // Rising by layout rather than by layer, so the light under the focused tile rises with it
-                        .offset { IntOffset(0, ((1f - ignite.value) * 26.dp.toPx() + drop.value).roundToInt()) }
-                        .graphicsLayer { alpha = ignite.value }
+                        .offset { IntOffset(0, ((1f - shown()) * 26.dp.toPx() + drop.value).roundToInt()) }
+                        .graphicsLayer { alpha = shown() }
                 ) { shown ->
                     when (shown) {
                         HomeTab.Home -> HomeRows(
@@ -1053,6 +1093,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             }
 
             // The card of a console that was just switched on, kept on screen while it slides away
+            if (quietAllowed) AmbientClock { hush }
             val wakeShown = remember { arrayOfNulls<Console>(1) }
             woke?.let { wakeShown[0] = it }
             AnimatedVisibility(
@@ -2086,10 +2127,13 @@ internal fun NeonTile(
                     focused = it.isFocused
                     if (it.isFocused) {
                         // Which way the focus came, from where the last tile in focus sat
-                        placed[0]?.takeIf { c -> c.isAttached }?.boundsInRoot()?.center?.x?.let { x ->
+                        placed[0]?.takeIf { c -> c.isAttached }?.boundsInRoot()?.center?.let { at ->
+                            val x = at.x
                             val last = GlassFocus.lastX
                             from[0] = if (last.isNaN() || last == x) 0f else if (x > last) 1f else -1f
                             GlassFocus.lastX = x
+                            // Neon Tokyo OS: Deep Blue's water rings out from the tile (only its relit film draws it)
+                            if (com.lumera.app.os.NeonOs.active) com.lumera.app.launcher.glass.NeonGlass.ripple(at.x, at.y)
                         }
                         onFocus()
                         tellWhere(always = true)
@@ -3598,9 +3642,45 @@ private fun rememberTideBrightness(on: Boolean): () -> Float {
     return { shown }
 }
 
+/** Neon Tokyo OS: the quiet Home's clock, large at the foot of the film, as Home fades away. */
+@Composable
+private fun BoxScope.AmbientClock(hush: () -> Float) {
+    val context = LocalContext.current
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(60_000L - now % 60_000L + 50L)
+        }
+    }
+    val time = remember(now) { com.lumera.app.os.osClock(context, now) }
+    val date = remember(now) { com.lumera.app.os.osDate(now) }
+    Column(
+        Modifier
+            .align(Alignment.BottomStart)
+            .padding(start = Side, bottom = 46.dp)
+            .graphicsLayer {
+                // In after the rows have mostly gone, out at once on a key
+                val h = ((hush() - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                alpha = h
+                translationY = (1f - h) * 12.dp.toPx()
+            }
+    ) {
+        BasicText(
+            time,
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 76.sp, letterSpacing = (-1.5).sp, color = Color.White, shadow = Shadow(Color(0x73000A1E), blurRadius = 28f))
+        )
+        BasicText(
+            date,
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 17.sp, letterSpacing = 0.6.sp, color = Color.White.copy(alpha = 0.8f), shadow = Shadow(Color(0x73000A1E), blurRadius = 14f)),
+            modifier = Modifier.padding(start = 4.dp)
+        )
+    }
+}
+
 private val TideBright = mapOf(
     "night" to 0f, "predawn" to 0.15f, "dawn" to 0.55f, "day" to 0.6f, "golden" to 1f,
-    "dusk" to 0.45f, "winter" to 0.6f, "sakura" to 0.8f
+    "dusk" to 0.45f, "winter" to 0.6f, "sakura" to 0.8f, "holiday" to 0.1f
 )
 
 private fun smoothTide(a: Double, b: Double, x: Double): Float {
