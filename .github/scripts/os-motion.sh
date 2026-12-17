@@ -323,6 +323,16 @@ PY
   record_end player-controls
   adb shell input keyevent BACK; sleep 1.5
   adb shell input keyevent BACK; sleep 2
+  # The player's moments a loose file never has (OS test hook): Skip intro early, Up next after
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" --ez nt_preview true > /dev/null 2>&1
+  for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
+  sleep 5
+  pshot player-skip-intro
+  sleep 11
+  pshot player-up-next
+  adb shell input keyevent BACK; sleep 1.5
+  adb shell input keyevent BACK; sleep 2
   adb reverse --remove tcp:8090 > /dev/null 2>&1
   kill "$SRV" 2> /dev/null
 else

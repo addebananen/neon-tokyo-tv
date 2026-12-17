@@ -541,7 +541,7 @@ internal fun NextUpCard(
                 scaleX = scale
                 scaleY = scale
             }
-            .width(400.dp)
+            .width(if (com.lumera.app.os.NeonOs.active) 520.dp else 400.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(plate)
             .border(1.dp, if (focused) PlayerGlass.HairlineFocused else PlayerGlass.Hairline, RoundedCornerShape(18.dp))
@@ -550,12 +550,13 @@ internal fun NextUpCard(
             .focusable(interactionSource = interaction)
             .padding(10.dp)
     ) {
+        val os = com.lumera.app.os.NeonOs.active
         Box(
             Modifier
-                .width(150.dp)
-                .height(84.dp)
+                .width(if (os) 208.dp else 150.dp)
+                .height(if (os) 117.dp else 84.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF1C1C22))
+                .background(if (os) Brush.linearGradient(listOf(Color(0xFF0B1A33), Color(0xFF14315C))) else androidx.compose.ui.graphics.SolidColor(Color(0xFF1C1C22)))
         ) {
             if (!info.thumbnail.isNullOrBlank()) {
                 AsyncImage(
@@ -567,27 +568,34 @@ internal fun NextUpCard(
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                text = "Up next",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = Color.White.copy(alpha = 0.6f)
-            )
-            Text(
-                text = "S${info.seasonNumber} · E${info.episodeNumber}",
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.7f)
-            )
+            if (os) Text(
+                // Neon Tokyo OS: one eyebrow line, as on the details page
+                text = "UP NEXT  ·  S${info.seasonNumber} E${info.episodeNumber}",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp),
+                color = Color(0xFF39C6FF).copy(alpha = 0.92f)
+            ) else {
+                Text(
+                    text = "Up next",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White.copy(alpha = 0.6f)
+                )
+                Text(
+                    text = "S${info.seasonNumber} · E${info.episodeNumber}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.7f)
+                )
+            }
             Text(
                 text = info.title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                style = if (os) MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 19.sp) else MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = Color.White,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = if (running) "Plays in $countdownSeconds s  ·  Back to stay" else "Paused  ·  OK to play",
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.55f)
+                style = if (os) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = if (os) 0.68f else 0.55f)
             )
         }
         Box(

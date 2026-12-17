@@ -1487,6 +1487,44 @@ fun BasePlayerScaffold(
             )
         }
 
+        // Neon Tokyo OS test hook: the Skip intro pill and the Up next card over a loose test file
+        if (com.lumera.app.os.NeonOs.active && com.lumera.app.os.OsPlayerPreview.on) {
+            val previewPhase by remember(liveUiState) { derivedStateOf {
+                val p = liveUiState.value.positionMs
+                when { p in 3_000L..13_999L -> 1; p >= 14_000L -> 2; else -> 0 }
+            } }
+            val previewSkip = remember { FocusRequester() }
+            val previewNext = remember { FocusRequester() }
+            AnimatedVisibility(
+                visible = previewPhase == 1,
+                enter = fadeIn(animationSpec = tween(300)),
+                exit = fadeOut(animationSpec = tween(200)),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset { androidx.compose.ui.unit.IntOffset(0, -buttonBottomPadding.value.roundToPx()) }
+            ) {
+                SkipIntroButton(onSkip = {}, focusRequester = previewSkip, takeFocus = !showControls)
+            }
+            AnimatedVisibility(
+                visible = previewPhase == 2,
+                enter = fadeIn(animationSpec = tween(300)),
+                exit = fadeOut(animationSpec = tween(200)),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset { androidx.compose.ui.unit.IntOffset(0, -buttonBottomPadding.value.roundToPx()) }
+            ) {
+                NextUpCard(
+                    info = NextEpisodeInfo(title = "The Harbour at Night", thumbnail = null, seasonNumber = 2, episodeNumber = 5),
+                    countdownSeconds = 7,
+                    totalSeconds = 10,
+                    running = uiState.isPlaying,
+                    accent = accent,
+                    onPlayNow = {},
+                    focusRequester = previewNext,
+                    requestFocusOnShow = !showControls
+                )
+            }
+        }
         if (goodNight) GoodNightOverlay(accent)
     }
 }
