@@ -109,6 +109,14 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?, glass: Boolean = fal
     // Goes up for a whole new player, when the old one got stuck on the TV's decoder
     var generation by remember { mutableIntStateOf(0) }
     val player = remember(generation) { quietPlayer(context) }
+    // Deep Blue's depth follows the film: where it is, told to the relight twice a second
+    LaunchedEffect(player, tide) {
+        if (!tide) return@LaunchedEffect
+        while (true) {
+            DeepBlueTide.filmClock(player.currentPosition, player.duration, player.isPlaying)
+            kotlinx.coroutines.delay(500)
+        }
+    }
     var started by remember { mutableStateOf(false) }
     // Goes up to load the film again after an error or when it got stuck
     var reload by remember { mutableIntStateOf(0) }

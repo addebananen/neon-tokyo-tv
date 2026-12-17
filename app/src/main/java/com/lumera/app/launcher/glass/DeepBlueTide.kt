@@ -85,6 +85,62 @@ object DeepBlueTide {
 
     private const val PREFS = "deep_blue_tide"
 
+    // ---- the film in layers: its depth through the 50 s, from tools/video/depth_atlas.py ----
+
+    /** The depth atlas: 256x144 tiles of 1/8 s, 16 across and 25 down, two bytes a texel (nearness, rim). */
+    const val DEPTH_COLS = 16
+    const val DEPTH_ROWS = 25
+    const val DEPTH_W = DEPTH_COLS * 256
+    const val DEPTH_H = DEPTH_ROWS * 144
+    const val DEPTH_FPS = 8f
+    const val DEPTH_FRAMES = DEPTH_COLS * DEPTH_ROWS
+
+    @Volatile private var assets: android.content.res.AssetManager? = null
+
+    /**
+     * Reads the depth atlas (6 MB packed, 29.5 MB as texels) on a thread of its own and hands it
+     * to [done], or null when it can't be read (the film is then relit without its layers).
+     */
+    fun readDepth(done: (java.nio.ByteBuffer?) -> Unit) {
+        val from = assets ?: return done(null)
+        Thread({
+            val bytes = runCatching {
+                val out = java.nio.ByteBuffer.allocateDirect(DEPTH_W * DEPTH_H * 2)
+                java.util.zip.GZIPInputStream(from.open("tide/depth.bin.gz"), 1 shl 16).use { input ->
+                    val chunk = ByteArray(1 shl 16)
+                    while (out.hasRemaining()) {
+                        val n = input.read(chunk, 0, minOf(chunk.size, out.remaining()))
+                        if (n < 0) break
+                        out.put(chunk, 0, n)
+                    }
+                }
+                if (out.hasRemaining()) null else out.apply { flip() }
+            }.onFailure { Log.w(TAG, "no depth", it) }.getOrNull()
+            done(bytes)
+        }, "TideDepth").start()
+    }
+
+    @Volatile private var filmPos = 0L
+    @Volatile private var filmAt = 0L
+    @Volatile private var filmLength = 0L
+    @Volatile private var filmPlaying = false
+
+    /** Where the home film is (told by its player every half second), for the depth to keep up with it. */
+    fun filmClock(positionMs: Long, lengthMs: Long, playing: Boolean) {
+        filmPos = positionMs
+        filmLength = lengthMs
+        filmPlaying = playing
+        filmAt = android.os.SystemClock.elapsedRealtime()
+    }
+
+    /** Seconds into the film now, or -1 while its length isn't known. */
+    fun filmSeconds(): Float {
+        val length = filmLength
+        if (length <= 0L) return -1f
+        val ahead = if (filmPlaying) android.os.SystemClock.elapsedRealtime() - filmAt else 0L
+        return ((filmPos + ahead) % length) / 1000f
+    }
+
     private var told = ""
 
     private fun tell(what: String) {
@@ -94,6 +150,7 @@ object DeepBlueTide {
     }
 
     fun load(context: Context) {
+        assets = context.applicationContext.assets
         hold = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("hold", "").orEmpty().takeIf { it in LOOK_NAMES } ?: ""
         if (looks != null) return
         looks = runCatching {

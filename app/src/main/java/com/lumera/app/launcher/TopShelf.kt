@@ -1,6 +1,10 @@
 package com.lumera.app.launcher
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -159,7 +163,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
         )
         // Title, where you are, and how far: over the sky on the right, just above the tabs
         // Neon Tokyo OS: the words on the picture's own curve and time, so both change as one
-        Crossfade(entry, animationSpec = if (com.lumera.app.os.NeonOs.active) tween(700, easing = FastOutSlowInEasing) else tween(300, delayMillis = 150), label = "shelfText", modifier = Modifier.fillMaxSize().graphicsLayer { alpha = ready }) { shown ->
+        val shelfText: @Composable (ContinueEntry) -> Unit = { shown ->
             Box(Modifier.fillMaxSize()) {
             Row(
                 Modifier
@@ -291,6 +295,16 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
             }
             }
         }
+        val textModifier = Modifier.fillMaxSize().graphicsLayer { alpha = ready }
+        if (com.lumera.app.os.NeonOs.active) AnimatedContent(
+            entry,
+            // Neon Tokyo OS: the old words go first, then the new ones come, so two title logos
+            // never lie over each other mid-change (the picture keeps its slow crossfade)
+            transitionSpec = { fadeIn(tween(380, delayMillis = 200, easing = FastOutSlowInEasing)) togetherWith fadeOut(tween(160)) },
+            label = "shelfText",
+            modifier = textModifier
+        ) { shown -> shelfText(shown) }
+        else Crossfade(entry, animationSpec = tween(300, delayMillis = 150), label = "shelfText", modifier = textModifier) { shown -> shelfText(shown) }
     }
 }
 

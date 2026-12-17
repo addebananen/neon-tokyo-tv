@@ -784,8 +784,12 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 if (com.lumera.app.os.NeonOs.active) {
                     // Night pooling at the foot of the film, under the rows: the glass over a bright
                     // film reads deep blue rather than milky, and the film's middle stays as made
+                    // Deeper under Deep Blue's bright looks (golden hour, sakura, dawn), where the
+                    // tiles' white glyphs lost their contrast against the lit water
+                    val bright = rememberTideBrightness(style == HomeStyle.DeepBlue)
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = ignite.value }.drawBehind {
-                        drawRect(Brush.verticalGradient(0.48f to Color.Transparent, 0.74f to Color(0x4D0A1430), 1f to Color(0x990A1430)))
+                        val k = bright()
+                        drawRect(Brush.verticalGradient(0.48f to Color.Transparent, 0.74f to Color(0x0A1430).copy(alpha = 0.30f + 0.22f * k), 1f to Color(0x0A1430).copy(alpha = 0.60f + 0.2f * k)))
                     })
                     TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { ignite.value })
                     MusicShelf(musicShelf, tab == HomeTab.Home, tabsTop, look.accent, ignite = { ignite.value })
@@ -3575,6 +3579,29 @@ private fun TideStill(alpha: () -> Float) {
         compositingStrategy = CompositingStrategy.ModulateAlpha
     })
 }
+
+/** How bright Deep Blue's light is now, 0 (night) .. 1 (golden hour), for the night under the rows. */
+@Composable
+private fun rememberTideBrightness(on: Boolean): () -> Float {
+    val chosen = com.lumera.app.launcher.glass.DeepBlueTide.changes.intValue
+    val k by produceState(0f, on, chosen) {
+        if (!on) { value = 0f; return@produceState }
+        while (true) {
+            val t = com.lumera.app.launcher.glass.DeepBlueTide.turn()
+            val a = TideBright[t.from] ?: 0.5f
+            val b = TideBright[t.to] ?: 0.5f
+            value = a + (b - a) * t.f.toFloat()
+            delay(5_000)
+        }
+    }
+    val shown by animateFloatAsState(k, tween(1200), label = "tideBright")
+    return { shown }
+}
+
+private val TideBright = mapOf(
+    "night" to 0f, "predawn" to 0.15f, "dawn" to 0.55f, "day" to 0.6f, "golden" to 1f,
+    "dusk" to 0.45f, "winter" to 0.6f, "sakura" to 0.8f
+)
 
 private fun smoothTide(a: Double, b: Double, x: Double): Float {
     val t = ((x - a) / (b - a)).coerceIn(0.0, 1.0)

@@ -99,6 +99,10 @@ internal class NeonGlassRenderer private constructor() {
     private val rawTex = IntArray(4)
     private val rawW = IntArray(4)
     private val rawH = IntArray(4)
+    // Deep Blue in layers: its depth through the film, one texture (DeepBlueTide.readDepth)
+    private val depthTex = IntArray(1)
+    @Volatile private var depthBytes: java.nio.ByteBuffer? = null
+    private var depthAsked = false
     @Volatile private var tideWanted = false
     private val tideU = FloatArray(DeepBlueTide.FLOATS)
     private var tideOn = false
@@ -551,6 +555,37 @@ internal class NeonGlassRenderer private constructor() {
         return tideU[DeepBlueTide.MIX] > 0.001f
     }
 
+    /** The depth texture, made once its bytes have been read (on their own thread, asked for once). */
+    private fun depthReady(): Boolean {
+        if (depthTex[0] != 0) return true
+        val bytes = depthBytes
+        if (bytes == null) {
+            if (!depthAsked) {
+                depthAsked = true
+                DeepBlueTide.readDepth { read ->
+                    depthBytes = read
+                    if (read != null) handler.post { dirty = true }
+                }
+            }
+            return false
+        }
+        GLES20.glGenTextures(1, depthTex, 0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, depthTex[0])
+        GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+        GLES20.glTexImage2D(
+            GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE_ALPHA, DeepBlueTide.DEPTH_W, DeepBlueTide.DEPTH_H, 0,
+            GLES20.GL_LUMINANCE_ALPHA, GLES20.GL_UNSIGNED_BYTE, bytes
+        )
+        GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 4)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        depthBytes = null
+        Log.i(TAG, "tide depth ready")
+        return true
+    }
+
     private fun film(target: Int, w: Int, h: Int, r: FloatArray, prog: Int = if (tideOn) progTide else progOes) {
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, target)
         GLES20.glViewport(0, 0, w, h)
@@ -586,6 +621,21 @@ internal class NeonGlassRenderer private constructor() {
             GLES20.glActiveTexture(GLES20.GL_TEXTURE4)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, motesTex[0])
             GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uMotes"), 4)
+        }
+        if (p == progTide) {
+            // The film's depth at this moment (this 1/8 s and the next, blended); none yet, and
+            // the sampler still points at a 2D unit of its own, never at the film's
+            val t = DeepBlueTide.filmSeconds()
+            val ready = t >= 0f && depthReady()
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE6)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (ready) depthTex[0] else 0)
+            GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uDepth"), 6)
+            val at = GLES20.glGetUniformLocation(p, "uDepthAt")
+            if (ready) {
+                val f = t * DeepBlueTide.DEPTH_FPS
+                val a = kotlin.math.floor(f).toInt() % DeepBlueTide.DEPTH_FRAMES
+                GLES20.glUniform4f(at, a.toFloat(), ((a + 1) % DeepBlueTide.DEPTH_FRAMES).toFloat(), f - kotlin.math.floor(f), 1f)
+            } else GLES20.glUniform4f(at, 0f, 0f, 0f, 0f)
         }
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glUniform2f(GLES20.glGetUniformLocation(p, "uView"), w.toFloat(), h.toFloat())
@@ -855,7 +905,16 @@ uniform sampler2D uL8;
 uniform sampler2D uL16;
 uniform sampler2D uL32;
 uniform sampler2D uMotes;
+uniform sampler2D uDepth;
+uniform vec4 uDepthAt;
 """ + TIDE_COMMON + """
+// Where [uv] (top down) lies in tile [i] of the depth atlas (16 x 25 tiles of 256 x 144), kept half
+// a texel inside the tile so the next tile never bleeds in
+vec2 depthUv(float i, vec2 uv) {
+    vec2 cell = vec2(mod(i, 16.0), floor(i / 16.0));
+    vec2 inTile = clamp(uv, vec2(0.5 / 256.0, 0.5 / 144.0), vec2(1.0 - 0.5 / 256.0, 1.0 - 0.5 / 144.0));
+    return (cell + inTile) / vec2(16.0, 25.0);
+}
 void main() {
     vec3 c = texture2D(uTex, (uTexMatrix * vec4(vUv, 0.0, 1.0)).xy).rgb;
     vec2 s = gl_FragCoord.xy / uView;
@@ -906,6 +965,16 @@ void main() {
     o = 1.0 - (1.0 - clamp(o, 0.0, 1.0)) * (1.0 - clamp(wash, 0.0, 1.0));
     float gy = lum(o);
     o = clamp(gy + (o - gy) * uN[7], 0.0, 1.0);
+    // The film in layers by its depth (tide.py layers): the near shapes (the whale, the girl, the
+    // fish) inked and rimmed in the look's neon, the far water hazed into the look's deep colour
+    if (uDepthAt.w > 0.5) {
+        vec2 dd = mix(texture2D(uDepth, depthUv(uDepthAt.x, uv)).ra, texture2D(uDepth, depthUv(uDepthAt.y, uv)).ra, uDepthAt.z);
+        float near = smoothstep(0.45, 0.8, dd.x);
+        float farw = 1.0 - smoothstep(0.15, 0.55, dd.x);
+        o = mix(o, uC[0] * 0.55, clamp(near * smoothstep(0.25, 0.5, wide) * (0.35 + 0.65 * uN[14]) * 0.6, 0.0, 1.0));
+        o = mix(o, uC[0] * min(T, 0.6) + uC[6] * uN[15], farw * (1.0 - uN[3]) * 0.5 * (1.0 - smoothstep(0.1, 0.32, wide)));
+        rimGlow += uC[5] * dd.y * uN[2] * 1.3;
+    }
     // The rim after the deep water and the grade, so it stays neon
     o = 1.0 - (1.0 - o) * (1.0 - clamp(rimGlow, 0.0, 1.0));
     if (uN[8] > 0.0) {
