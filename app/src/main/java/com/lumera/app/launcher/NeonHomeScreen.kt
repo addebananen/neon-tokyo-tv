@@ -589,8 +589,24 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     )
     LaunchedEffect(Unit) { snapshotFlow { hush }.collect { com.lumera.app.launcher.glass.NeonGlass.fade(1f - it) } }
     DisposableEffect(Unit) { onDispose { com.lumera.app.launcher.glass.NeonGlass.fade(1f) } }
-    // How much of Home shows: its entrance, less the quiet
-    fun shown(): Float = ignite.value * (1f - hush)
+    // Neon Tokyo OS: under the theme picker the rows step away, so the theme being tried shows
+    // clean behind it; the clock and the top buttons stay (they show the glass being tried), and
+    // so does the glass of those buttons alone
+    val sheetHush by animateFloatAsState(if (showThemes) 1f else 0f, tween(if (showThemes) 260 else 420, easing = FastOutSlowInEasing), label = "sheetHush")
+    LaunchedEffect(showThemes) {
+        com.lumera.app.launcher.glass.NeonGlass.keepAbove = if (showThemes) homeView.height * 0.22f else Float.NaN
+    }
+    DisposableEffect(Unit) { onDispose { com.lumera.app.launcher.glass.NeonGlass.keepAbove = Float.NaN } }
+    // The theme picker's pictures, read ahead a while after Home first shows
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) {
+        delay(6_000)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { warmThemeThumbs(appContext) }
+        }
+    }
+    // How much of Home shows: its entrance, less the quiet (and the rows, less the picker)
+    fun topShown(): Float = ignite.value * (1f - hush)
+    fun shown(): Float = ignite.value * (1f - maxOf(hush, sheetHush))
 
     // Puts the app with [key] on the Home tile at [index]; one already on Home trades places
     fun placeOnHome(key: String, index: Int) {
@@ -840,7 +856,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 ) {
                     // (quiet, the small clock gives way to the large one at the foot)
                     Column(Modifier.graphicsLayer { alpha = 1f - hush }) {
-                        HomeClock({ resumes }, light = { clockLight.value }, ignite = { shown() })
+                        HomeClock({ resumes }, light = { clockLight.value }, ignite = { topShown() })
                         // The profile's own widgets, if it picked any: none of the styles has them
                         val widgetsVersion by HomeWidgets.version.collectAsState()
                         val widgets = remember(profile.id, widgetsVersion) { HomeWidgets.shown(appContext, profile.id) }
@@ -848,7 +864,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             widgets,
                             interactive = true,
                             apps = apps,
-                            modifier = Modifier.padding(top = 9.dp).graphicsLayer { alpha = shown() },
+                            modifier = Modifier.padding(top = 9.dp).graphicsLayer { alpha = topShown() },
                             onFocus = {
                                 focusMoved()
                                 wallpaper = NeonWallpaper.TOKYO
@@ -865,7 +881,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = shown() * (1f - ccOver) }
+                        modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = topShown() * (1f - ccOver) }
                     ) {
                         fun up(paper: NeonWallpaper) {
                             focusMoved()

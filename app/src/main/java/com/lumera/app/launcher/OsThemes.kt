@@ -821,6 +821,18 @@ private fun NeonThumb() {
     }
 }
 
+/** The picker's pictures read ahead, off the main thread, so its cards open with them (OS Home calls it once, a while after it shows). */
+internal fun warmThemeThumbs(context: Context) {
+    OsThemes.forEach { theme ->
+        val look = when {
+            theme.style != HomeStyle.DeepBlue -> null
+            theme.light.isNullOrEmpty() -> DeepBlueTide.turn().from
+            else -> theme.light
+        }
+        if (theme.style != HomeStyle.Neon) ThemeThumbs.load(context, theme.key, theme.style, look)
+    }
+}
+
 /** Small copies of the themes' pictures, read once and kept while the app runs (about 30 KB each). */
 private object ThemeThumbs {
     private val pictures = HashMap<String, ImageBitmap>()

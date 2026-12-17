@@ -93,6 +93,10 @@ object NeonGlass {
         if (renderer === r) bind(null, null)
     }
 
+    /** Only the panes whose top lies above this (px on the screen) are drawn; NaN draws all (the theme picker's rows step away). */
+    @Volatile
+    var keepAbove = Float.NaN
+
     /** How much of the glass shows (1 all, 0 none): Home's quiet fades it with the rows. */
     fun fade(f: Float) {
         renderer?.setFade(f)
@@ -171,6 +175,7 @@ object NeonGlass {
             if (w <= 1f || h <= 1f) continue
             val clip = c.boundsInWindow()
             if (clip.width <= 0f || clip.height <= 0f) continue
+            if (!keepAbove.isNaN() && tl.y + dy > keepAbove) continue
             val scale = if (cw > 0f) (p1 - p0).getDistance() / cw else 1f
             out[n++] = tl.x + dx; out[n++] = tl.y + dy; out[n++] = w; out[n++] = h
             out[n++] = node.radiusPx * scale; out[n++] = node.kind

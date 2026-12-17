@@ -293,6 +293,9 @@ fun YtCard(
                 .ytFocusRing(Color.White, if (channel) width / 2 else Yt.CardCorner) { lift }
                 .clip(cardShape)
                 .background(Yt.Raised)
+                // Neon Tokyo OS: until the picture comes, a quiet card rather than an empty box:
+                // a little light from the top and a faint play mark (a channel: a faint face)
+                .then(if (com.lumera.app.os.NeonOs.active) Modifier.drawBehind { ytWaiting(channel) } else Modifier)
         ) {
             AsyncImage(
                 model = request,
@@ -527,4 +530,37 @@ fun YtSkeletonRows(square: Boolean = false, modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+/** Neon Tokyo OS: what a YouTube card shows while its picture is on the way. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.ytWaiting(channel: Boolean) {
+    drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.05f), Color.Transparent), 0f, size.height * 0.7f))
+    val c = center
+    val mark = Color.White.copy(alpha = 0.1f)
+    if (channel) {
+        val r = size.minDimension
+        drawCircle(mark, radius = r * 0.13f, center = androidx.compose.ui.geometry.Offset(c.x, c.y - r * 0.08f))
+        drawArc(
+            mark, startAngle = 180f, sweepAngle = 180f, useCenter = true,
+            topLeft = androidx.compose.ui.geometry.Offset(c.x - r * 0.24f, c.y + r * 0.1f),
+            size = androidx.compose.ui.geometry.Size(r * 0.48f, r * 0.36f)
+        )
+        return
+    }
+    val h = size.minDimension * 0.22f
+    val w = h * 1.42f
+    drawRoundRect(
+        mark,
+        topLeft = androidx.compose.ui.geometry.Offset(c.x - w / 2f, c.y - h / 2f),
+        size = androidx.compose.ui.geometry.Size(w, h),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(h * 0.28f)
+    )
+    val t = h * 0.22f
+    val play = androidx.compose.ui.graphics.Path().apply {
+        moveTo(c.x - t * 0.8f, c.y - t)
+        lineTo(c.x + t * 1.1f, c.y)
+        lineTo(c.x - t * 0.8f, c.y + t)
+        close()
+    }
+    drawPath(play, Yt.Raised)
 }
