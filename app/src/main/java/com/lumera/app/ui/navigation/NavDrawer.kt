@@ -355,7 +355,9 @@ fun SidebarItem(
             shape = ClickableSurfaceDefaults.shape(if (glass) CircleShape else RoundedCornerShape(12.dp)),
             scale = ClickableSurfaceDefaults.scale(focusedScale = if (glass) Glass.LIFT_SMALL else 1.0f),
             colors = ClickableSurfaceDefaults.colors(
-                containerColor = Color.Transparent,
+                // Neon Tokyo OS: the page you are on keeps a faint capsule of its own, so the menu
+                // always says where you are, focus or not
+                containerColor = if (glass && isSelected && com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.10f) else Color.Transparent,
                 focusedContainerColor = if (glass) Glass.PaneFocused else Color.Transparent,
                 pressedContainerColor = if (glass) Glass.PaneFocused else Color.Transparent,
                 contentColor = contentColor,

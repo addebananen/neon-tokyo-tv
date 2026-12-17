@@ -944,6 +944,11 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
                         ) { Words(if (won == true) "W" else "L", 9.sp, color = Color.White, bold = true) }
                         Spacer(Modifier.width(8.dp))
                         Words("$mineScore – $theirs", 13.sp, Modifier.width(54.dp), bold = true)
+                        // Neon Tokyo OS: the crest beside the name, as the games coming have it
+                        if (os) {
+                            TeamBadge(game.other(team), Modifier.size(20.dp))
+                            Spacer(Modifier.width(7.dp))
+                        }
                         Words(
                             (if (game.home.code == team) "vs " else "@ ") + game.other(team).short +
                                 (if (game.shootout) "  SO" else if (game.overtime) "  OT" else ""),

@@ -494,12 +494,12 @@ private fun ControlDeck(
                     if (now.channelId != null) TextChip(osEn("Kanal", "Channel")) { onChannel() }
                     if (now.channelId != null) TextChip(if (now.subscribed) osEn("Prenumererar", "Subscribed") else osEn("Prenumerera", "Subscribe"), lit = !now.subscribed && !osDeck) { YtPlayback.toggleSubscribe() }
                 }
-                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(if (osDeck) 24.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     DeckButton(Icons.Rounded.SkipPrevious, osEn("Föregående", "Previous")) { YtPlayback.previous(context) }
                     DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) osEn("Pausa", "Pause") else osEn("Spela", "Play"), big = true, requester = playButton, busy = buffering && osDeck, onClick = onPlayPause)
                     DeckButton(Icons.Rounded.SkipNext, osEn("Nästa", "Next")) { YtPlayback.next(context) }
                 }
-                Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(if (osDeck) 10.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) osEn("Gillad", "Liked") else osEn("Gilla", "Like"), lit = now.liked) { YtPlayback.toggleLike() }
                     DeckButton(Icons.Rounded.Headphones, osEn("Lyssna", "Listen"), onClick = onListen)
                     // Neon Tokyo OS: the subtitles button's place is held from the first frame, so the
@@ -541,7 +541,7 @@ private fun ControlDeck(
             if (now.upNext.isNotEmpty() || osDeck) {
                 Text(
                     osEn("▾  Härnäst", "▾  Up next"),
-                    style = Yt.body(13.sp, Yt.Muted, FontWeight.Medium),
+                    style = if (osDeck) Yt.body(15.sp, Color.White.copy(alpha = 0.72f), FontWeight.Medium) else Yt.body(13.sp, Yt.Muted, FontWeight.Medium),
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
                         // clear of the focused button's name above it
@@ -686,7 +686,7 @@ fun DeckButton(
             )
         }
       }
-        Text(label, style = Yt.body(if (com.lumera.app.ui.motion.NeonMotion.enabled) 13.sp else 11.sp, Yt.Text), modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = f })
+        Text(label, style = Yt.body(if (com.lumera.app.ui.motion.NeonMotion.enabled) 13.sp else 11.sp, Yt.Text), modifier = Modifier.padding(top = if (com.lumera.app.ui.motion.NeonMotion.enabled) 12.dp else 6.dp).graphicsLayer { alpha = f })
     }
 }
 

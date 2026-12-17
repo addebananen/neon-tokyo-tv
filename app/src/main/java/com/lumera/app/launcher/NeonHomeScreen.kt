@@ -1491,7 +1491,7 @@ private fun HdmiLabel(console: Console, color: Color, modifier: Modifier = Modif
 /** How lit a glass tile is, from 0 at rest to 1 in focus, read where it is drawn. */
 @Composable
 private fun rememberLit(focused: Boolean): State<Float> =
-    animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 220 else 320, easing = FastOutSlowInEasing), label = "GlassLit")
+    animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 220 else if (com.lumera.app.os.NeonOs.active) 150 else 320, easing = FastOutSlowInEasing), label = "GlassLit")
 
 /**
  * Continue watching: what the Neon Tokyo profile with the same name as the home profile left part
@@ -3317,9 +3317,11 @@ private fun HomeClock(resumes: () -> Int, light: () -> Float, ignite: () -> Floa
     }
     val locale = Locale.getDefault()
     val is24 = DateFormat.is24HourFormat(context)
-    val time = remember(now, is24) { SimpleDateFormat(if (is24) "HH:mm" else "h:mm", locale).format(Date(now)) }
+    // Neon Tokyo OS: the OS's one clock and date (24 hours, day before month)
+    val time = remember(now, is24) { if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.osClock(context, now) else SimpleDateFormat(if (is24) "HH:mm" else "h:mm", locale).format(Date(now)) }
     val date = remember(now, locale) {
-        SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale).format(Date(now)).uppercase(locale)
+        (if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.osDate(now)
+        else SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale).format(Date(now))).uppercase(locale)
     }
     val look = LocalHomeLook.current
     Column {

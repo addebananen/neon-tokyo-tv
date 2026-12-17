@@ -1857,6 +1857,9 @@ private fun Modifier.osRise(enter: androidx.compose.animation.core.Animatable<Fl
         }
     }
 
+/** Neon Tokyo OS: true while the seek bar shows the time over its playhead. */
+private val OsScrubbing = mutableStateOf(false)
+
 /** Neon Tokyo OS: time played on the left; when the film ends and the time left on the right. */
 @Composable
 private fun OsTimeRow(currentPositionMs: Long, durationMs: Long) {
@@ -1865,7 +1868,9 @@ private fun OsTimeRow(currentPositionMs: Long, durationMs: Long) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         val timeStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium, fontSize = 14.sp)
-        Text(formatTime(currentPositionMs), style = timeStyle, color = Color.White.copy(alpha = 0.86f))
+        // While the playhead carries the time over the line, the same time down here steps aside
+        val away by animateFloatAsState(if (OsScrubbing.value) 0f else 1f, tween(180), label = "timeAway")
+        Text(formatTime(currentPositionMs), style = timeStyle, color = Color.White.copy(alpha = 0.86f), modifier = Modifier.graphicsLayer { alpha = away })
         Spacer(Modifier.weight(1f))
         if (durationMs > 0L) {
             val remainingMs = (durationMs - currentPositionMs).coerceAtLeast(0L)
@@ -2094,8 +2099,11 @@ private fun FocusableSeekBar(
     LaunchedEffect(skippedAt) {
         if (skippedAt == 0L) return@LaunchedEffect
         scrubbing = true
-        delay(2_500)
-        scrubbing = false
+        OsScrubbing.value = true
+        try { delay(2_500) } finally {
+            scrubbing = false
+            OsScrubbing.value = false
+        }
     }
 
     Box(

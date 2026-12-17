@@ -552,7 +552,8 @@ private fun OsDoneKey(enabled: Boolean, onClick: () -> Unit, modifier: Modifier)
             .background(
                 when {
                     focused -> Color(0xFFF4FBFF)
-                    enabled -> Color.White.copy(alpha = 0.12f)
+                    // a name is in: the way on fills with the OS's cyan, so it reads as the next step
+                    enabled -> NeonPalette.Cyan.copy(alpha = 0.34f)
                     else -> Color.White.copy(alpha = 0.05f)
                 }
             )

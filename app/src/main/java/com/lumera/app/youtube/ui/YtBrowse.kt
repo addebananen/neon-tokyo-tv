@@ -482,7 +482,7 @@ fun FeedScreen(
                 state = list,
                 // Coming back down from the search, or in from the menu, lands on the card you left
                 // (OS: once scrolled, the rows melt into the top of the screen)
-                modifier = Modifier.focusRestorer().osTopFade(80.dp) { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 },
+                modifier = Modifier.focusRestorer().osTopFade(50.dp, clear = 0.62f) { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 },
                 contentPadding = PaddingValues(top = 0.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 14.dp else 4.dp)
             ) {

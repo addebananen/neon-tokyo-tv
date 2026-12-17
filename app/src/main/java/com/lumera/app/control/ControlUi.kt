@@ -86,7 +86,7 @@ import com.lumera.app.ui.components.NeonPalette
 private val Numbers = FontFamily(Font(R.font.oswald_medium, FontWeight.Medium))
 private val Body = FontFamily(Font(R.font.outfit_medium, FontWeight.Medium))
 private val Ink = GlassInk
-private val Soft = Color.White.copy(alpha = 0.62f)
+private val Soft get() = Color.White.copy(alpha = if (Os) 0.7f else 0.62f)
 private val Calm = Color(0xFF9B8CFF)
 /** Neon Tokyo OS: the Control Center in tvOS 26's own terms (system blue, plain ticks, On/Off). */
 private val Os get() = com.lumera.app.os.NeonOs.active
@@ -157,6 +157,8 @@ internal fun ControlPanel(model: CcModel, shown: Boolean) {
                     told[0] = true
                     android.util.Log.i("ControlCenter", "drawn ${model.page}")
                 }
+                // In the OS all of Home steps back a little, so nothing behind reads as a second focus
+                if (Os) drawRect(Color(0x59050A1A))
                 drawRect(
                     Brush.horizontalGradient(
                         0f to Color.Transparent,
@@ -369,7 +371,7 @@ private fun Button(model: CcModel, item: CcItem) {
                 detail?.let {
                     BasicText(
                         it, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(fontFamily = Body, fontSize = 9.sp, color = lerp(Soft, Ink.copy(alpha = 0.65f), lit), shadow = shade(lit))
+                        style = TextStyle(fontFamily = Body, fontSize = if (Os) 9.5.sp else 9.sp, color = lerp(Soft, Ink.copy(alpha = 0.65f), lit), shadow = shade(lit))
                     )
                 }
             }
@@ -498,7 +500,7 @@ private fun ListPage(model: CcModel, page: CcPage) {
                 .drawWithContent {
                     drawContent()
                     if (list.canScrollForward) {
-                        val fade = (if (Os) 40 else 28).dp.toPx()
+                        val fade = (if (Os) 26 else 28).dp.toPx()
                         drawRect(
                             Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - fade, endY = size.height),
                             topLeft = Offset(0f, size.height - fade), size = Size(size.width, fade),
@@ -609,13 +611,13 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             val small = lerp(Soft, Ink.copy(alpha = 0.65f), lit)
             if (row.battery != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    BasicText("${row.battery} %", style = TextStyle(fontFamily = Body, fontSize = 9.sp, color = small))
+                    BasicText("${row.battery} %", style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = small))
                     Spacer(Modifier.width(4.dp))
                     Battery(row.battery, small)
-                    row.detail?.let { BasicText("  ·  $it", style = TextStyle(fontFamily = Body, fontSize = 9.sp, color = small)) }
+                    row.detail?.let { BasicText("  ·  $it", style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = small)) }
                 }
             } else {
-                row.detail?.let { BasicText(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = 9.sp, color = small)) }
+                row.detail?.let { BasicText(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = small)) }
             }
         }
         if (row.secure) {

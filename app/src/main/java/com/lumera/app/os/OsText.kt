@@ -8,10 +8,13 @@ fun osEn(sv: String, en: String): String = if (NeonOs.active) en else sv
 
 /**
  * One clock for the whole OS (critic 2026-12-17: Home said 16:44, the player 4:44 PM, YouTube 9:24):
- * 16:44 when the TV counts 24 hours, else 4:44 without AM/PM, as Home's big clock writes it.
+ * always 24 hours, 16:44, as the Today row, the forecast and the hockey times already write it
+ * (Neon Tokyo OS is set in Sweden; an English UI with a European clock).
  */
+@Suppress("UNUSED_PARAMETER")
 fun osClock(context: android.content.Context, millis: Long = System.currentTimeMillis()): String =
-    java.text.SimpleDateFormat(
-        if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm",
-        java.util.Locale.getDefault(),
-    ).format(java.util.Date(millis))
+    java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(java.util.Date(millis))
+
+/** One date for the whole OS: "Thursday 17 December", day before month, as the panels write "Thu 17 Dec". */
+fun osDate(millis: Long = System.currentTimeMillis()): String =
+    java.text.SimpleDateFormat("EEEE d MMMM", java.util.Locale.ENGLISH).format(java.util.Date(millis))

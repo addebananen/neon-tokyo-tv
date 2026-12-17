@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -271,6 +272,8 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                     onError = { failed = failed + shown.id },
                     modifier = Modifier
                         .riseIn(0, shown.id)
+                        // OS: a little lower, its foot level with the words' last line
+                        .then(if (com.lumera.app.os.NeonOs.active) Modifier.offset(y = 20.dp) else Modifier)
                         .size(112.dp, 168.dp)
                         .drawBehind {
                             // The light fades out inside what is drawn, so it has no edge

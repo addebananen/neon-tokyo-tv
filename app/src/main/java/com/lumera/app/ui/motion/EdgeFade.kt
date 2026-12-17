@@ -47,7 +47,7 @@ fun Modifier.osLeadingFade(clearUntil: Dp, opaqueAt: Dp): Modifier =
  * Neon Tokyo OS: a scrolled list melts into the top of the screen over [height] instead of
  * running its titles up to the edge; while [on] is false (at the top) it draws as before.
  */
-fun Modifier.osTopFade(height: Dp, on: () -> Boolean): Modifier =
+fun Modifier.osTopFade(height: Dp, clear: Float = 0.3f, on: () -> Boolean): Modifier =
     if (!NeonOs.active) this else drawWithContent {
         if (!on()) { drawContent(); return@drawWithContent }
         val h = height.toPx().coerceAtMost(size.height)
@@ -57,7 +57,7 @@ fun Modifier.osTopFade(height: Dp, on: () -> Boolean): Modifier =
         clipRect(-reach, 0f, size.width + reach, h) { this@drawWithContent.drawContent() }
         drawRect(
             // Nothing in the top third (the TV's overscan), then the rows come in
-            Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = h),
+            Brush.verticalGradient(0f to Color.Transparent, clear to Color.Transparent, 1f to Color.Black, startY = 0f, endY = h),
             topLeft = Offset(-reach, 0f),
             size = Size(size.width + 2 * reach, h),
             blendMode = BlendMode.DstIn,

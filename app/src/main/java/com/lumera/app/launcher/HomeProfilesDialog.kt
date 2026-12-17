@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -250,22 +251,40 @@ private fun ProfileCard(
     modifier: Modifier = Modifier
 ) {
     var focused by remember { mutableStateOf(false) }
+    val osLift by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 220 else 150), label = "FaceLift")
+    val osFace = 1f + 0.12f * osLift
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(if (OsPicker) 132.dp else 104.dp)) {
         Surface(
             onClick = onClick,
             onLongClick = onLongClick,
             // Neon Tokyo OS: the faces not in focus step back (tvOS)
             modifier = modifier.size(if (OsPicker) 108.dp else 84.dp).onFocusChanged { focused = it.isFocused }
-                .then(if (OsPicker) Modifier.graphicsLayer { alpha = if (focused) 1f else 0.6f; shape = CircleShape; clip = true } else Modifier),
+                .then(
+                    // The face itself comes forward (scaled here, so the round clip never cuts it) on a
+                    // soft round shadow drawn under it; the Surface's own glow drew an octagon
+                    if (OsPicker) Modifier
+                        .drawBehind {
+                            val r = size.minDimension / 2f * osFace
+                            if (osLift > 0.01f) drawCircle(
+                                androidx.compose.ui.graphics.Brush.radialGradient(
+                                    0f to Color.Black.copy(alpha = 0.5f * osLift), 0.62f to Color.Black.copy(alpha = 0.3f * osLift), 1f to Color.Transparent,
+                                    center = center.copy(y = center.y + r * 0.16f), radius = r * 1.28f
+                                ),
+                                radius = r * 1.28f, center = center.copy(y = center.y + r * 0.16f)
+                            )
+                        }
+                        .graphicsLayer { alpha = 0.6f + 0.4f * osLift; scaleX = osFace; scaleY = osFace; shape = CircleShape; clip = true }
+                    else Modifier
+                ),
             shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsPicker) 1.14f else 1.1f),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsPicker) 1f else 1.1f),
             colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent),
             border = if (OsPicker) ClickableSurfaceDefaults.border() else ClickableSurfaceDefaults.border(
                 border = Border(BorderStroke(if (active) 2.dp else 1.dp, if (active) profile.style.look.accent else look.text.copy(alpha = 0.2f)), shape = CircleShape),
                 focusedBorder = Border(BorderStroke(2.5.dp, look.accent), shape = CircleShape)
             ),
             // A face that comes forward with a soft shadow under it, never a coloured ring
-            glow = if (OsPicker) ClickableSurfaceDefaults.glow(focusedGlow = Glow(elevationColor = Color.Black.copy(alpha = 0.55f), elevation = 18.dp))
+            glow = if (OsPicker) ClickableSurfaceDefaults.glow()
             else ClickableSurfaceDefaults.glow(focusedGlow = Glow(elevationColor = look.accent.copy(alpha = 0.5f), elevation = look.glow))
         ) {
             ProfileFace(profile, Modifier.fillMaxSize())
@@ -295,7 +314,7 @@ private fun AddCard(look: HomeLook, onClick: () -> Unit) {
             modifier = Modifier.size(if (OsPicker) 108.dp else 84.dp).onFocusChanged { focused = it.isFocused },
             shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
             scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsPicker) 1.14f else 1.1f),
-            colors = if (OsPicker) ClickableSurfaceDefaults.colors(containerColor = Color.White.copy(alpha = 0.12f), contentColor = Color.White, focusedContainerColor = Color.White.copy(alpha = 0.92f), focusedContentColor = Color(0xFF14161C))
+            colors = if (OsPicker) ClickableSurfaceDefaults.colors(containerColor = Color.White.copy(alpha = 0.07f), contentColor = Color.White.copy(alpha = 0.7f), focusedContainerColor = Color.White.copy(alpha = 0.92f), focusedContentColor = Color(0xFF14161C))
             else ClickableSurfaceDefaults.colors(containerColor = look.text.copy(alpha = 0.06f), focusedContainerColor = look.accent.copy(alpha = 0.18f)),
             border = if (OsPicker) ClickableSurfaceDefaults.border() else ClickableSurfaceDefaults.border(
                 border = Border(BorderStroke(1.dp, look.text.copy(alpha = 0.25f)), shape = CircleShape),
