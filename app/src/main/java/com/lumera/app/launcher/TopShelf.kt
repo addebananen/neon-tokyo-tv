@@ -169,12 +169,17 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
             Column(Modifier.widthIn(max = 560.dp), horizontalAlignment = Alignment.End) {
                 Box(Modifier.height(72.dp).riseIn(80, shown.id), contentAlignment = Alignment.BottomEnd) {
                     if (!shown.logo.isNullOrBlank() && shown.id !in noLogo) {
+                        val logoContext = androidx.compose.ui.platform.LocalContext.current
                         AsyncImage(
-                            model = shown.logo,
+                            // Neon Tokyo OS: read in software so its corners can be looked at
+                            model = if (com.lumera.app.os.NeonOs.active) remember(shown.logo) { ImageRequest.Builder(logoContext).data(shown.logo).allowHardware(false).build() } else shown.logo,
                             contentDescription = shown.name,
                             contentScale = ContentScale.Fit,
                             alignment = Alignment.BottomEnd,
                             onError = { noLogo = noLogo + shown.id },
+                            // A logo cut out of a picture (its own dark box round it) looks broken
+                            // on the backdrop: the name is set in type instead
+                            onSuccess = { ok -> if (com.lumera.app.os.NeonOs.active && boxedLogo(ok.result.drawable)) noLogo = noLogo + shown.id },
                             modifier = Modifier.heightIn(max = 72.dp).widthIn(max = 340.dp)
                         )
                     } else {
@@ -284,3 +289,12 @@ private const val CYCLE_MS = 7_000L
 /** A shelf backdrop at screen size at most, one memory key for the fetch and the drawing. */
 private fun shelfArt(context: android.content.Context, url: String): ImageRequest =
     ImageRequest.Builder(context).data(url).size(1920, 1080).precision(coil.size.Precision.INEXACT).crossfade(false).build()
+
+/** True when a logo has no see-through corners: a picture with the logo in it, not a cut-out. */
+private fun boxedLogo(d: android.graphics.drawable.Drawable): Boolean = runCatching {
+    val b = (d as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return false
+    if (b.config == android.graphics.Bitmap.Config.HARDWARE) return false
+    if (!b.hasAlpha()) return true
+    val w = b.width - 1; val h = b.height - 1
+    listOf(0 to 0, w to 0, 0 to h, w to h).all { (x, y) -> android.graphics.Color.alpha(b.getPixel(x, y)) > 250 }
+}.getOrDefault(false)
