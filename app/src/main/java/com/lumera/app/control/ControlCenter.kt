@@ -570,6 +570,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             return
         }
         CcShown.on = true
+        sounds?.open()
         lastKey = SystemClock.uptimeMillis()
         handler.postDelayed(idle, IDLE_MS)
         if (page != CcPage.Main) show(page)
@@ -580,6 +581,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         stopOpening()
         val w = window ?: return
         android.util.Log.i("ControlCenter", "close ${model.page}")
+        sounds?.close()
         CcShown.on = false
         shortcutPage = null
         eqFromAudio = false
@@ -625,7 +627,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
 
     private fun move(dir: Direction) {
         if (model.page == CcPage.Main) {
-            val next = CcLayout.move(model.focus, dir) ?: return
+            val next = CcLayout.move(model.focus, dir) ?: return sounds?.edge() ?: Unit
             model.focus = next
             sounds?.move()
             return
@@ -648,11 +650,11 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         if (model.page == CcPage.Main) return close()
         if (model.page == CcPage.Eq && eqFromAudio) {
             eqFromAudio = false
-            sounds?.move()
+            sounds?.back()
             return show(CcPage.Audio)
         }
         if (model.page == CcPage.Modes) {
-            sounds?.move()
+            sounds?.back()
             show(CcPage.Picture)
             model.row = model.rows.indexOfFirst { it.key == "pic-format" }.coerceAtLeast(0)
             return
@@ -669,7 +671,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         }
         model.page = CcPage.Main
         model.focus = from
-        sounds?.move()
+        sounds?.back()
     }
 
     private fun show(page: CcPage) {
@@ -684,7 +686,8 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     }
 
     private fun select() {
-        sounds?.select()
+        // OS: a switch says so with its own click instead of the drop
+        if (!(NeonOs.active && model.page == CcPage.Main && model.focus == CcItem.Quiet)) sounds?.select()
         if (model.page == CcPage.Main) {
             model.pressed = model.focus to SystemClock.uptimeMillis()
             when (model.focus) {
@@ -695,6 +698,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                     val on = !model.quiet
                     Quiet.set(service, on)
                     model.quiet = on
+                    sounds?.toggle(on)
                 }
                 CcItem.Audio -> show(CcPage.Audio)
                 CcItem.Sleep -> show(CcPage.Sleep)

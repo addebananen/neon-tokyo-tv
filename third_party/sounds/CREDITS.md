@@ -15,3 +15,18 @@ who digitised the tapes.
 https://archive.org/details/SSE_Library_SWOOSHES
 https://archive.org/details/SSE_Library_SCIFI
 https://archive.org/details/SSE_Library_ELECTRICITY
+
+## Neon Tokyo OS interface sounds (app/src/os/assets/sounds/ui_*.wav)
+
+Cut, filtered and levelled by tools/sounds/make_ui_sounds.py from these packs on OpenGameArt,
+all dedicated to the public domain under CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/). No attribution is required; we give it
+anyway, with thanks.
+
+- Kenney, "Interface Sounds" (www.kenney.nl): drop_002, drop_003, maximize_008, minimize_008,
+  switch_006, bong_001 (select, back, open, close, on, off, edge)
+  https://opengameart.org/content/interface-sounds
+- gopherapps, "51 UI sound effects (buttons, switches and clicks)": click2 (move)
+  https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks
+- MedicineStorm, "87 Clickety Clips": click27 (key, delete)
+  https://opengameart.org/content/87-clickety-clips

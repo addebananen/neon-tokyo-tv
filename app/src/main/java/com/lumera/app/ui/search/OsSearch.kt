@@ -129,6 +129,8 @@ internal fun OsSearch(
     }
 
     fun press(key: String) {
+        // The keys click softly (delete lower); the voice key keeps the usual drop
+        if (key != KEY_VOICE) com.lumera.app.os.OsSounds.play(if (key == KEY_DELETE) com.lumera.app.os.OsSounds.Kind.Delete else com.lumera.app.os.OsSounds.Kind.Key, claim = true)
         when (key) {
             KEY_VOICE -> runCatching { voice.launch(voiceIntent) }
             KEY_SPACE -> viewModel.appendCharacter(" ")
@@ -481,6 +483,7 @@ internal fun OsNameKeys(
         onName(name + if (upper) ch.uppercase() else ch)
     }
     fun press(key: String) {
+        if (key != KEY_DONE) com.lumera.app.os.OsSounds.play(if (key == KEY_DELETE) com.lumera.app.os.OsSounds.Kind.Delete else com.lumera.app.os.OsSounds.Kind.Key, claim = true)
         when (key) {
             KEY_SPACE -> if (name.isNotEmpty() && !name.endsWith(" ")) onName("$name ")
             KEY_DELETE -> if (name.isNotEmpty()) onName(name.dropLast(1))
