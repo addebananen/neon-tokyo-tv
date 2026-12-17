@@ -114,7 +114,7 @@ internal val OsThemes: List<OsTheme> by lazy {
     listOf(
         OsTheme(
             "deepblue", HomeStyle.DeepBlue, "", "Deep Blue",
-            "The girl adrift under the sea, relit through the day by the real sun: dawn, golden hour, dusk and a neon night, snow in winter, petals in spring, fairy lights at Christmas.",
+            "The girl adrift under the sea, relit through the day by the real sun: dawn, golden hour, dusk and a neon night, snow in winter, petals in spring, fairy lights at Christmas, fireworks on New Year's Eve.",
             listOf("Living film", "Follows the sun", "Seasons"), DEEP
         ),
         deep("night", "Deep Blue Night", "The sea after dark, lit in neon from far away, all day long.", "Always night"),
@@ -124,6 +124,7 @@ internal val OsThemes: List<OsTheme> by lazy {
         deep("winter", "Deep Blue Winter", "Ice-blue water and marine snow drifting through the light.", "Snow"),
         deep("sakura", "Deep Blue Sakura", "Spring light with cherry petals sinking slowly past.", "Petals"),
         deep("holiday", "Deep Blue Holiday", "Christmas under the sea: warm fairy lights drifting through midnight water, snow falling, red and gold neon at the edges.", "Fairy lights"),
+        deep("newyear", "Deep Blue New Year", "New Year's Eve under the sea: fireworks bursting over the surface in gold, magenta and ice, seen through the water, a salvo at midnight.", "Fireworks"),
         deep("day", "Deep Blue As Filmed", "The film just as it was made, untouched by the clock.", "As filmed"),
         OsTheme(
             "icelake", HomeStyle.IceLake, null, "Ice Lake",

@@ -63,6 +63,9 @@ class NeonHomeActivity : ComponentActivity() {
     // than to the home screen for a moment first
     private var sleepCover: View? = null
     private var intro: NeonIntroView? = null
+    // Neon Tokyo OS: the film start's own neon as the TV comes on, and a key to bring its tear forward
+    private var osIntro: View? = null
+    private var osIntroSkip by mutableStateOf(false)
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -129,6 +132,10 @@ class NeonHomeActivity : ComponentActivity() {
     private fun playWakeIntro() {
         val cover = sleepCover ?: return
         sleepCover = null
+        if (com.lumera.app.os.NeonOs.active) {
+            playOsIntro { (cover.parent as? ViewGroup)?.removeView(cover) }
+            return
+        }
         if (intro == null) {
             val view = NeonIntroView(this) {
                 intro?.let { (it.parent as? ViewGroup)?.removeView(it) }
@@ -143,8 +150,53 @@ class NeonHomeActivity : ComponentActivity() {
         (cover.parent as? ViewGroup)?.removeView(cover)
     }
 
+    /**
+     * Neon Tokyo OS: the TV wakes the way a film starts. The tube sparks at the horizon, its light
+     * brings up the rainy city, "Neon Tokyo" lights in neon glass letters with a greeting for the
+     * hour under it, and the city tears open along the tube onto Home. [shown] runs once its first
+     * picture is up (the night cover can go then without Home showing for a frame).
+     */
+    private fun playOsIntro(shown: () -> Unit = {}) {
+        if (osIntro != null) { shown(); return }
+        osIntroSkip = false
+        val view = androidx.compose.ui.platform.ComposeView(this)
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val greeting = when (hour) {
+            in 5..11 -> "GOOD MORNING"
+            in 12..17 -> "GOOD AFTERNOON"
+            else -> "GOOD EVENING"
+        }
+        view.setContent {
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                androidx.compose.runtime.withFrameNanos { }
+                androidx.compose.runtime.withFrameNanos { }
+                shown()
+            }
+            com.lumera.app.ui.player.os.NeonFilmStart(
+                title = "Neon Tokyo",
+                lifted = true,
+                skip = osIntroSkip,
+                tag = greeting,
+                onDone = {
+                    if (osIntro === view) osIntro = null
+                    android.util.Log.i("NeonHome", "os intro done")
+                    // off the screen once this frame is through, not from inside its own composition
+                    view.post { (view.parent as? ViewGroup)?.removeView(view) }
+                }
+            )
+        }
+        addContentView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        osIntro = view
+        android.util.Log.i("NeonHome", "os intro: $greeting")
+    }
+
     // A held arrow moves at a steady pace instead of 20 cards a second (see KeyPace)
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
+        // A key while the TV's intro plays brings its tear forward, and goes no further
+        (osIntro != null && event.keyCode != android.view.KeyEvent.KEYCODE_HOME && run {
+            if (event.action == android.view.KeyEvent.ACTION_DOWN) osIntroSkip = true
+            true
+        }) ||
         (com.lumera.app.os.NeonOs.active && HomeAmbient.key(event)) ||
             com.lumera.app.ui.motion.KeyPace.drop(event) || super.dispatchKeyEvent(event)
 
@@ -217,6 +269,11 @@ class NeonHomeActivity : ComponentActivity() {
                 previewSwitcher = previewSwitcher
             )
         }}
+        // Neon Tokyo OS: the box has just booted to Home, which opens the way the TV wakes
+        if (com.lumera.app.os.NeonOs.active && !preview && savedInstanceState == null &&
+            SystemClock.elapsedRealtime() < BOOT_INTRO_MS && HomeMotion.let { it.load(this); it.wakeIntro } &&
+            NeonIntroView.animationsOn(this)
+        ) playOsIntro()
     }
 
     /** Deep Blue's light held at one look or hour, for the CI's pictures (Neon Tokyo OS). */
@@ -238,6 +295,8 @@ class NeonHomeActivity : ComponentActivity() {
         if (tideTest(intent)) return
         // The CI asks Home to go quiet (no other change)
         if (com.lumera.app.os.NeonOs.active && intent.hasExtra("ambient")) { HomeAmbient.soon(); return }
+        // The CI plays the TV's wake intro over Home (no other change)
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("intro")) { playOsIntro(); return }
         // Neon Tokyo OS: the Control Center asks for one of Home's panels (no other change)
         intent.getStringExtra(EXTRA_PANEL)?.let { HomePanelAsk.want = it; return }
         // Home pressed again while the home screen shows, or a preview that became the home screen
@@ -297,6 +356,9 @@ class NeonHomeActivity : ComponentActivity() {
     companion object {
         /** The intro has played and the home screen settled before the setup card comes. */
         private const val SETUP_DELAY_MS = 4_000L
+
+        /** Home started this soon after the box came up is its first start since booting. */
+        private const val BOOT_INTRO_MS = 3 * 60_000L
 
         /** Neon Tokyo OS: a panel of Home's to open, asked by the Control Center: inputs, bluetooth or motion. */
         const val EXTRA_PANEL = "panel"

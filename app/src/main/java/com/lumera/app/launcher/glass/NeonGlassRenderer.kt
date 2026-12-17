@@ -209,6 +209,40 @@ internal class NeonGlassRenderer private constructor() {
         handler.post { dirty = true }
     }
 
+    // New Year's Eve over Deep Blue: three fireworks at most in the air, a new one every few
+    // seconds (a salvo at midnight); x, y, start (elapsed ms), colour + seed, and the uniform form
+    private val bursts = DoubleArray(12)
+    private val burstU = FloatArray(12)
+    private var nextBurst = 0L
+    private val burstRandom = java.util.Random()
+
+    private fun fireworks() {
+        val strength = tideU[DeepBlueTide.COLOURS * 3 + DeepBlueTide.BURSTS]
+        val now = SystemClock.elapsedRealtime()
+        if (strength > 0.05f && now >= nextBurst) {
+            // the slot of the oldest
+            var slot = 0
+            for (i in 1 until 3) if (bursts[i * 4 + 2] < bursts[slot * 4 + 2]) slot = i
+            val r = burstRandom
+            // mostly to the sides of the sun's bright core, where a firework reads best
+            bursts[slot * 4] = if (r.nextInt(10) < 7) {
+                if (r.nextBoolean()) 0.12 + 0.26 * r.nextDouble() else 0.64 + 0.24 * r.nextDouble()
+            } else 0.14 + 0.72 * r.nextDouble()
+            bursts[slot * 4 + 1] = 0.1 + 0.3 * r.nextDouble()
+            bursts[slot * 4 + 2] = now.toDouble()
+            bursts[slot * 4 + 3] = r.nextInt(4) + r.nextDouble() * 0.99
+            nextBurst = now + if (DeepBlueTide.midnight()) 380L + r.nextInt(420) else 1300L + r.nextInt(2600)
+        }
+        for (i in 0 until 3) {
+            val start = bursts[i * 4 + 2]
+            val age = if (start > 0.0 && strength > 0.05f) ((now - start) / 1000.0).toFloat() else 0f
+            burstU[i * 4] = bursts[i * 4].toFloat()
+            burstU[i * 4 + 1] = bursts[i * 4 + 1].toFloat()
+            burstU[i * 4 + 2] = if (age < 3.2f) age else 0f
+            burstU[i * 4 + 3] = bursts[i * 4 + 3].toFloat()
+        }
+    }
+
     /** The film shifted by (x, y) px and enlarged round the middle, as the home screen leans. */
     fun setLean(x: Float, y: Float, scale: Float) {
         if (x == leanX && y == leanY && scale == leanScale) return
@@ -667,6 +701,8 @@ internal class NeonGlassRenderer private constructor() {
                 GLES20.glGetUniformLocation(p, "uRipple"),
                 if (live) rippleX / outW else 0f, if (live) rippleY / outH else 0f, age, if (live) 1f else 0f
             )
+            fireworks()
+            GLES20.glUniform4fv(GLES20.glGetUniformLocation(p, "uBurst[0]"), 3, burstU, 0)
         }
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glUniform2f(GLES20.glGetUniformLocation(p, "uView"), w.toFloat(), h.toFloat())
@@ -807,13 +843,13 @@ void main() {
         // Deep Blue relit, in two passes (tools/video/tide.py is the same maths in numpy, where the
         // looks are tuned). uC = shadow, middle, bridge, highlight, sun, rim, far; uN = burn, sun amount,
         // rim amount, deep, exposure, gamma, keep, saturation, plankton, snow, petals, mix, rays, side,
-        // silhouettes, neon wash, fairy lights
+        // silhouettes, neon wash, fairy lights, New Year's fireworks
         private const val TIDE_COMMON = """
 uniform vec2 uView;
 uniform float uAspect;
 uniform float uTime;
 uniform vec3 uC[7];
-uniform float uN[17];
+uniform float uN[18];
 varying vec2 vUv;
 float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 """
@@ -942,7 +978,45 @@ uniform sampler2D uMotes;
 uniform sampler2D uDepth;
 uniform vec4 uDepthAt;
 uniform vec4 uRipple;
+uniform vec4 uBurst[3];
 """ + TIDE_COMMON + """
+// New Year's Eve: a firework over the surface seen through the water. Each burst (x, y top-down,
+// age in s, colour + seed in w) is a ring of 22 sparks that spread fast and slow, a short streak
+// behind each head, drifting up and twinkling out as they fade; a soft flash in the water round it,
+// and the whole picture of it wavering as the surface moves. Off when every age is 0.
+vec3 fireworks(vec2 uv) {
+    vec3 acc = vec3(0.0);
+    for (int i = 0; i < 3; i++) {
+        vec4 b = uBurst[i];
+        if (b.z <= 0.0 || b.z >= 3.2) continue;
+        float age = b.z;
+        vec2 d = (uv - b.xy) * vec2(uAspect, 1.0);
+        d += 0.0035 * vec2(sin(uv.y * 64.0 + uTime * 2.3), sin(uv.x * 52.0 + uTime * 1.9));
+        d.y += 0.018 * age * age;
+        float r = length(d);
+        float ring = 0.22 * (1.0 - exp(-age * 2.8));
+        float seed = fract(b.w) * 61.0;
+        float k = 22.0;
+        float a = atan(d.y, d.x) / 6.2831853 * k;
+        float ai = floor(a + 0.5);
+        float h = fract(sin(mod(ai, k) * 12.9898 + seed) * 43758.5453);
+        float h2 = fract(h * 7.31 + 0.17);
+        float rk = ring * (0.78 + 0.34 * h);
+        float da = (a - ai + (h2 - 0.5) * 0.25) / k * 6.2831853 * max(r, 0.001);
+        float w = 0.0045 + 0.003 * age;
+        float head = exp(-((r - rk) * (r - rk) + da * da) / (w * w));
+        float tail = exp(-da * da / (w * w * 0.3)) * smoothstep(rk * (0.35 + 0.35 * min(age, 1.0)), rk, r) * step(r, rk) * 0.55;
+        float fade = exp(-age * 1.35) * smoothstep(0.0, 0.05, age);
+        // late on the sparks crackle: each blinks on its own beat
+        float blink = 1.0 - smoothstep(1.0, 1.6, age) * step(0.55, fract(sin(ai * 7.13 + seed + floor(uTime * 15.0)) * 43758.5453));
+        float ci = floor(b.w);
+        vec3 col = ci < 0.5 ? vec3(1.0, 0.78, 0.36) : ci < 1.5 ? vec3(1.0, 0.3, 0.72) : ci < 2.5 ? vec3(0.32, 0.88, 1.0) : vec3(0.86, 0.9, 1.0);
+        acc += mix(col, vec3(1.0), head * 0.45) * (head * 1.6 + tail) * fade * blink;
+        // the flash in the water round it
+        acc += col * (exp(-r * r * 22.0) * 0.5 + exp(-r * r * 2.5) * 0.08) * exp(-age * 3.2);
+    }
+    return acc;
+}
 // Where [uv] (top down) lies in tile [i] of the depth atlas (16 x 25 tiles of 256 x 144), kept half
 // a texel inside the tile so the next tile never bleeds in
 vec2 depthUv(float i, vec2 uv) {
@@ -1048,6 +1122,10 @@ void main() {
     vec3 outC = mix(c, clamp(o, 0.0, 1.0), uN[11]);
     // The ring's crests catch the look's light, a little more where the water is dark
     outC += crest * 0.065 * mix(vec3(1.0), uC[5], 0.4) * (1.0 - 0.6 * smoothstep(0.3, 0.7, l));
+    if (uN[17] > 0.0) {
+        vec3 fw = fireworks(uv) * uN[17] * (1.0 - 0.5 * smoothstep(0.5, 0.9, l));
+        outC = 1.0 - (1.0 - clamp(outC, 0.0, 1.0)) * (1.0 - clamp(fw, 0.0, 1.0));
+    }
     gl_FragColor = vec4(clamp(outC, 0.0, 1.0), 1.0);
 }"""
 

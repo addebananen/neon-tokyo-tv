@@ -70,11 +70,13 @@ fun NeonFilmStart(
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
     skip: Boolean = false,
-    mood: String? = null
+    mood: String? = null,
+    /** The Latin half of the line under the title, after ネオン東京. */
+    tag: String = "NEON TOKYO"
 ) {
     val context = LocalContext.current
     val root = LocalView.current
-    val scene = remember(title, mood) { NeonStartScene(context, title.ifBlank { " " }, mood) }
+    val scene = remember(title, mood, tag) { NeonStartScene(context, title.ifBlank { " " }, mood, tag) }
     val sound = remember { NeonStartSound(context.applicationContext) }
     DisposableEffect(sound) {
         // the tear's tail rings on after the start has gone, so the pool goes a little later
@@ -140,7 +142,7 @@ private fun grabFilm(root: View, scene: NeonStartScene, frame: Boolean) {
     }
 }
 
-internal class NeonStartScene(context: Context, private val title: String, mood: String? = null) {
+internal class NeonStartScene(context: Context, private val title: String, mood: String? = null, private val tag: String = "NEON TOKYO") {
     // ---------- the genre's look: horror burns red and flickers, anime goes pink with a gold tag ----------
     private class Look(
         val key: String, val halo: Int, val thin: Int, val glow: Int, val deep: Int, val oc: Int, val core: Int,
@@ -798,7 +800,7 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
         if (cut >= 0f) on2 = if (post >= 0f) (if (post < 2f / 30f) 1f else .55f) else if (cut < .04f) on2 else if (cut < .08f) .15f else if (cut < .12f) .8f else 0f
         if (on2 <= .01f) return
         reset(true); p.typeface = jp; p.textSize = 24f
-        val parts = listOf("ネオン東京" to .15f, "  ·  " to .15f, "NEON TOKYO" to .4f)
+        val parts = listOf("ネオン東京" to .15f, "  ·  " to .15f, tag to .4f)
         var tw = 0f
         for ((s, em) in parts) for (ch in s) tw += p.measureText(ch.toString()) + 24f * em
         var tx: Float

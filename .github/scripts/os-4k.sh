@@ -108,7 +108,7 @@ key BACK
 sleep 2
 
 # Deep Blue through the day and the year: each look set by name (DeepBlueTide takes it within a second)
-for look in night predawn dawn golden dusk winter sakura holiday; do
+for look in night predawn dawn golden dusk winter sakura holiday newyear; do
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide "$look" > /dev/null 2>&1
   # The look's still crossfades in; at 4K the emulator's software GPU draws a frame every second
   # or two, so at 3 s each shot still showed the look before it
@@ -119,6 +119,10 @@ done
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide "12@350" > /dev/null 2>&1
 sleep 7
 shot tide-clock-winter-noon
+# New Year's Eve by the clock: half past eleven on the year's last night takes the fireworks
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide "23.5@365" > /dev/null 2>&1
+sleep 7
+shot tide-clock-newyear
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide clock > /dev/null 2>&1
 
 # Themes: the picker over Home (the panel the Control Center can ask for), the card in focus
@@ -162,12 +166,23 @@ shot home-woke
 adb logcat -d -s HomeAmbient:I > "$OUT/ambient.txt" 2>&1
 grep -q "quiet" "$OUT/ambient.txt" || echo "::warning::Home never went quiet"
 grep -q "woke" "$OUT/ambient.txt" || echo "::warning::a key never woke the quiet Home"
+# The TV wakes the way a film starts: the neon tube, "Neon Tokyo" in glass letters and a greeting,
+# then the city tears open onto Home (the slow emulator plays it at about a seventh of its speed)
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es intro now > /dev/null 2>&1
+sleep 11
+shot wake-intro
+for i in $(seq 1 60); do adb logcat -d -s NeonHome:I | grep -q "os intro done" && break; sleep 1; done
+sleep 2
+shot wake-intro-home
+adb logcat -d -s NeonHome:I NeonStart:I | grep -i "intro\|done" > "$OUT/intro.txt" 2>&1
+grep -q "os intro done" "$OUT/intro.txt" || echo "::warning::the wake intro never finished"
 adb logcat -d -s DeepBlueTide:* > "$OUT/tide.txt" 2>&1
 adb logcat -d -s NeonGlass:* | grep -iE "tide|shader|link" >> "$OUT/tide.txt" 2>&1
 grep -q "tide shaders ready" "$OUT/tide.txt" || fail "the tide shaders never reported ready"
 grep -q "tide shaders failed" "$OUT/tide.txt" && fail "the tide shaders did not compile: $(grep -i shader "$OUT/tide.txt" | head -3 | tr '\n' ' ')"
 grep -q "look dusk (set)" "$OUT/tide.txt" || fail "Deep Blue's light never followed the set look"
 grep -q "look winter -> winter\|look .* -> winter\|look winter ->" "$OUT/tide.txt" || fail "no winter by the clock"
+grep -q "look newyear ->\|-> newyear" "$OUT/tide.txt" || echo "::warning::no fireworks by the clock on New Year's Eve"
 
 # The Control Center over Home at 4K: the front page, the Picture page and its modes, Sound,
 # profiles. Each opened fresh by broadcast (keys from adb never reach an accessibility filter)

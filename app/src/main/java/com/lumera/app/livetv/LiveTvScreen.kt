@@ -546,6 +546,8 @@ fun LiveTvScreen(
                         // Across from the groups lands on the top of the list, not on whichever row is level with the group
                         modifier = Modifier
                             .weight(1f)
+                            // A row half gone under the time line fades out rather than stand cut off there
+                            .then(if (osGuide) Modifier.osTopFade(30.dp, clear = 0f) { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } else Modifier)
                             .then(
                                 if (osGuide) Modifier
                                     .onFocusChanged {

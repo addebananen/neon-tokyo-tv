@@ -28,8 +28,9 @@ COLS=('S','M','X','Hh','sun','rim','far')
 # sil: silhouettes in the lit water darkened (0..1), so the girl and the fish stay inked against warm light
 # far + neon: a faint neon wash in the far dark water, the rim colour on the left, far on the right
 # lights: the plankton turned to warm fairy lights (0 cyan plankton .. 1 gold), for the holiday look
-NUMS=('burn','sunAmt','rimAmt','deep','expo','gamma','keep','sat','plankton','snow','petals','mix','rays','side','sil','neon','lights')
-BASE=dict(burn=.45,gamma=1.0,keep=.15,sat=1.0,plankton=0,snow=0,petals=0,mix=1.0,rays=1.0,side=0.0,sil=0.0,far='#000000',neon=0.0,lights=0.0)
+# bursts: New Year's Eve fireworks seen through the water (drawn by the GPU only, NeonGlassRenderer FS_TIDE)
+NUMS=('burn','sunAmt','rimAmt','deep','expo','gamma','keep','sat','plankton','snow','petals','mix','rays','side','sil','neon','lights','bursts')
+BASE=dict(burn=.45,gamma=1.0,keep=.15,sat=1.0,plankton=0,snow=0,petals=0,mix=1.0,rays=1.0,side=0.0,sil=0.0,far='#000000',neon=0.0,lights=0.0,bursts=0.0)
 LOOKS={
  # day is the film as made (mix 0); its colours are the film's own, so a look melting into day
  # passes through the film's blues rather than through grey, and the film takes over at the very end
@@ -42,6 +43,9 @@ LOOKS={
  'winter': dict(S='#081F45',M='#1F5E9A',X='#6FC8F0',Hh='#EAF6FF',sun='#F4FBFF',rim='#7FEBFF',far='#5A6BFF',neon=.14,sunAmt=.45,rimAmt=.4,deep=.6,expo=.95,keep=.08,sat=1.05,snow=1,rays=1.1),
  # Christmas nights (18-26 Dec) under the sea: midnight water, warm fairy lights drifting, snow, red and gold neon
  'holiday':dict(S='#020614',M='#0A1A50',X='#33449E',Hh='#F2EAFF',sun='#FFEBD0',rim='#FF3B4E',far='#FFB040',neon=.26,sil=.6,sunAmt=.35,rimAmt=.55,deep=.45,expo=.8,gamma=1.32,keep=.0,plankton=.95,lights=1.0,snow=.6,burn=.06,sat=1.1,rays=2.0),
+ # New Year's Eve (31 Dec evening to 03:00 on 1 Jan): midnight water lit by fireworks above the surface,
+ # champagne-gold plankton rising, magenta and gold neon at the edges
+ 'newyear':dict(S='#020512',M='#08184C',X='#25439A',Hh='#EEF2FF',sun='#FFF1D6',rim='#FFC34D',far='#B03CFF',neon=.22,sil=.62,sunAmt=.35,rimAmt=.55,deep=.45,expo=.78,gamma=1.34,keep=.0,plankton=.8,lights=.55,burn=.06,sat=1.12,rays=2.0,bursts=1.0),
  'sakura': dict(S='#0E0A26',M='#2E2C78',X='#D07FC8',Hh='#FFD0E8',sun='#FFD8EA',rim='#FF3FA4',far='#6A4CFF',neon=.15,sunAmt=.5,rimAmt=.4,deep=.4,expo=.97,keep=.04,petals=1,sil=.85),
 }
 def params(name):
@@ -253,7 +257,42 @@ def tide(c,p,t=0.0,center=(.53,.33),depth=None):
         col=petal+(hexc('#6A2F4E')-petal)*lit*.7
         out=out+(col-out)*pt*.8
     out=np.clip(out,0,1)
-    return c+(out-c)*p['mix']
+    res=c+(out-c)*p['mix']
+    if p.get('bursts',0)>0:
+        fw=fireworks(H,W,t,STILL_BURSTS)*p['bursts']*(1-.5*smooth(.5,.9,l))[...,None]
+        res=1-(1-np.clip(res,0,1))*(1-np.clip(fw,0,1))
+    return res
+
+# The fireworks frozen for the New Year still: x, y (top-down), age in s, colour + seed
+STILL_BURSTS=[(.27,.22,.6,0.31),(.8,.2,.9,1.62),(.16,.5,1.5,2.47)]
+
+def fireworks(H,W,t,bursts):
+    """The GPU's fireworks (NeonGlassRenderer FS_TIDE fireworks()) in numpy, for the stills."""
+    yy,xx=np.mgrid[0:H,0:W].astype(np.float32)
+    u=(xx+.5)/W; v=(yy+.5)/H; aspect=W/H
+    acc=np.zeros((H,W,3),np.float32)
+    cols=[(1.0,.78,.36),(1.0,.3,.72),(.32,.88,1.0),(.86,.9,1.0)]
+    for bx,by,age,bw in bursts:
+        dx=(u-bx)*aspect+.0035*np.sin(v*64+t*2.3)
+        dy=(v-by)+.0035*np.sin(u*52+t*1.9)+.018*age*age
+        r=np.hypot(dx,dy)
+        ring=.22*(1-np.exp(-age*2.8))
+        seed=fract(bw)*61; k=22.0
+        a=np.arctan2(dy,dx)/6.2831853*k
+        ai=np.floor(a+.5)
+        h=fract(np.sin(np.mod(ai,k)*12.9898+seed)*43758.5453)
+        h2=fract(h*7.31+.17)
+        rk=ring*(.78+.34*h)
+        da=(a-ai+(h2-.5)*.25)/k*6.2831853*np.maximum(r,.001)
+        w=.0045+.003*age
+        head=np.exp(-((r-rk)**2+da*da)/(w*w))
+        tail=np.exp(-da*da/(w*w*.3))*smooth(rk*(.35+.35*min(age,1)),rk,r)*(r<=rk)*.55
+        fade=np.exp(-age*1.35)*min(1,age/.05)
+        col=np.array(cols[int(np.floor(bw))],np.float32)
+        core=col+(1-col)*(head*.45)[...,None]
+        acc+=core*((head*1.6+tail)*fade)[...,None]
+        acc+=col*((np.exp(-r*r*22)*.5+np.exp(-r*r*2.5)*.08)*np.exp(-age*3.2))[...,None]
+    return acc
 
 def export(path):
     import json

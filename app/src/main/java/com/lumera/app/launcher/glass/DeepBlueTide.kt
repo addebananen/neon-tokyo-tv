@@ -26,17 +26,20 @@ import kotlin.math.tan
  * night, blue hour, dawn, day, golden hour, dusk, night again, each melting into the next in
  * OKLab. Winter takes the place of day from December to February, sakura from April to mid-May,
  * and from 18 to 26 December the nights are the holiday's: fairy lights and snow in midnight water.
+ * New Year's Eve, from dusk on 31 December to three in the morning, has fireworks over the surface.
  */
 object DeepBlueTide {
     private const val TAG = "DeepBlueTide"
     /** The looks in tide/looks.json; day is the film as made. */
-    val LOOK_NAMES = setOf("day", "night", "predawn", "dawn", "golden", "dusk", "winter", "sakura", "holiday")
+    val LOOK_NAMES = setOf("day", "night", "predawn", "dawn", "golden", "dusk", "winter", "sakura", "holiday", "newyear")
     private val COLS = arrayOf("S", "M", "X", "Hh", "sun", "rim", "far")
-    private val NUMS = arrayOf("burn", "sunAmt", "rimAmt", "deep", "expo", "gamma", "keep", "sat", "plankton", "snow", "petals", "mix", "rays", "side", "sil", "neon", "lights")
+    private val NUMS = arrayOf("burn", "sunAmt", "rimAmt", "deep", "expo", "gamma", "keep", "sat", "plankton", "snow", "petals", "mix", "rays", "side", "sil", "neon", "lights", "bursts")
 
-    /** Packed uniforms: 7 colours (21 floats) then the 17 numbers. */
+    /** Packed uniforms: 7 colours (21 floats) then the 18 numbers. */
     const val COLOURS = 7
-    const val NUMBERS = 17
+    const val NUMBERS = 18
+    /** Which number is how many fireworks there are (New Year's Eve), counted from the first number. */
+    const val BURSTS = 17
     const val FLOATS = COLOURS * 3 + NUMBERS
     /** Where in the packed uniforms: how much of the look shows (0 = the film as made), and the snow. */
     const val MIX = COLOURS * 3 + 11
@@ -187,12 +190,21 @@ object DeepBlueTide {
             in 91..135 -> "sakura"
             else -> "day"
         }
-        // Christmas, 18 to 26 December (a day either way in a leap year): the nights take the holiday's lights
-        val night = if (day in 352..360) "holiday" else "night"
+        // Christmas, 18 to 26 December (a day either way in a leap year): the nights take the holiday's lights;
+        // New Year's Eve its fireworks, from the evening of the year's last day to three in the morning
+        val lastDay = if (testDay != null) 365 else cal.getActualMaximum(Calendar.DAY_OF_YEAR)
+        val early = hour < rise - 1.5
+        val morning = if (day in 352..360) "holiday" else "night"
+        // (the hours after midnight belong to the evening before them)
+        val evening = when {
+            day in 352..360 -> "holiday"
+            (!early && day >= lastDay) || (early && day == 1 && hour < 3.0) -> "newyear"
+            else -> "night"
+        }
         // The day's beats, in hours, around the real sunrise and sunset
         val beats = listOf(
-            rise - 1.5 to night, rise - 0.75 to "predawn", rise + 0.1 to "dawn", rise + 1.2 to dayLook,
-            set - 1.6 to dayLook, set - 0.6 to "golden", set + 0.35 to "dusk", set + 1.4 to night
+            rise - 1.5 to morning, rise - 0.75 to "predawn", rise + 0.1 to "dawn", rise + 1.2 to dayLook,
+            set - 1.6 to dayLook, set - 0.6 to "golden", set + 0.35 to "dusk", set + 1.4 to evening
         )
         var a = beats.last(); var b = beats.first(); var span = b.first + 24 - a.first; var at = hour - a.first
         if (at < 0) at += 24.0
@@ -201,9 +213,19 @@ object DeepBlueTide {
                 a = beats[i]; b = beats[i + 1]; span = b.first - a.first; at = hour - a.first
             }
         }
-        // Night and the full day hold; the turns between them take the whole gap
-        val f = if (a.second == b.second) 0.0 else (at / span).coerceIn(0.0, 1.0).let { it * it * (3 - 2 * it) }
+        // Night and the full day hold (a night of fireworks until it ends); the turns between them take the whole gap
+        val f = if (a.second == b.second || (a.second in NIGHTS && b.second in NIGHTS)) 0.0 else (at / span).coerceIn(0.0, 1.0).let { it * it * (3 - 2 * it) }
         return Turn(a.second, b.second, f, dayLook, rise, set)
+    }
+
+    private val NIGHTS = setOf("night", "holiday", "newyear")
+
+    /** The first minutes of the new year (and its last ten seconds), when the fireworks come as a salvo. */
+    fun midnight(millis: Long = System.currentTimeMillis()): Boolean {
+        val cal = Calendar.getInstance().apply { timeInMillis = millis }
+        val day = cal.get(Calendar.DAY_OF_YEAR)
+        val sec = cal.get(Calendar.HOUR_OF_DAY) * 3600 + cal.get(Calendar.MINUTE) * 60 + cal.get(Calendar.SECOND)
+        return (day == 1 && sec < 150) || (day == cal.getActualMaximum(Calendar.DAY_OF_YEAR) && sec >= 86_390)
     }
 
     /** The uniforms for now, or null when the looks could not be read (the film then shows as it is). */

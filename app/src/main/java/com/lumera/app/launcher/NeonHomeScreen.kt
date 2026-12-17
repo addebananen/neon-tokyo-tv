@@ -3691,12 +3691,49 @@ private fun BoxScope.AmbientClock(hush: () -> Float) {
             style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 17.sp, letterSpacing = 0.6.sp, color = Color.White.copy(alpha = 0.8f), shadow = Shadow(Color(0x73000A1E), blurRadius = 14f)),
             modifier = Modifier.padding(start = 4.dp)
         )
+        // The day at a glance under it, as the Today row knew it: the weather, and the team's game
+        val line = remember(now) { ambientLine(context, now) }
+        if (line != null) {
+            BasicText(
+                line,
+                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, letterSpacing = 0.5.sp, color = Color.White.copy(alpha = 0.6f), shadow = Shadow(Color(0x73000A1E), blurRadius = 12f)),
+                modifier = Modifier.padding(start = 4.dp, top = 12.dp)
+            )
+        }
     }
+}
+
+/** "−4°  Snow   ·   Luleå vs Frölunda · Tonight 19:00", from what Home last fetched; null with neither. */
+private fun ambientLine(context: android.content.Context, now: Long): String? {
+    val parts = mutableListOf<String>()
+    // Weather older than three hours says nothing about now
+    HomeWeather.last(context)?.takeIf { now - it.at < 3 * 3_600_000L }?.let { w ->
+        val degrees = if (w.celsius < 0) "\u2212${-w.celsius}°" else "${w.celsius}°"
+        parts += "$degrees  ${HomeWeather.words(w.kind, w.day)}"
+    }
+    val team = HomeHockey.team(context)
+    HomeHockey.kept(context)?.first?.let { HomeHockey.pick(it, team, now) }?.let { h ->
+        val g = h.game
+        val us = g.side(team).short
+        val them = g.other(team).short
+        when (h.mode) {
+            HockeyNow.Mode.Live -> {
+                val home = g.home.code.equals(team, true)
+                val ours = if (home) g.homeScore else g.awayScore
+                val theirs = if (home) g.awayScore else g.homeScore
+                parts += if (ours != null && theirs != null) "$us $ours\u2013$theirs $them · Live" else "$us vs $them · Live now"
+            }
+            // A game within the day and a half ahead; one further off is for the Today row
+            HockeyNow.Mode.Next -> if (g.start - now in 0..36 * 3_600_000L) parts += "$us vs $them · ${HomeHockey.whenText(g.start, now)}"
+            HockeyNow.Mode.Result -> Unit
+        }
+    }
+    return parts.takeIf { it.isNotEmpty() }?.joinToString("   ·   ")
 }
 
 private val TideBright = mapOf(
     "night" to 0f, "predawn" to 0.15f, "dawn" to 0.55f, "day" to 0.6f, "golden" to 1f,
-    "dusk" to 0.45f, "winter" to 0.6f, "sakura" to 0.8f, "holiday" to 0.1f
+    "dusk" to 0.45f, "winter" to 0.6f, "sakura" to 0.8f, "holiday" to 0.1f, "newyear" to 0.1f
 )
 
 private fun smoothTide(a: Double, b: Double, x: Double): Float {

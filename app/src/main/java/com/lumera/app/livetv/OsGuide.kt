@@ -279,6 +279,22 @@ internal fun OsGuideRow(
                     fun x(time: Long) = (time - start).toFloat() / HALF_HOUR * half
                     if (shows.isEmpty()) {
                         drawRoundRect(Color.White.copy(alpha = 0.04f + 0.04f * lit), size = Size(w, h), cornerRadius = r)
+                    } else {
+                        // Where the guide has nothing, a faint empty block rather than a hole in the row
+                        var from = start
+                        fun hole(a: Long, b: Long) {
+                            val x0 = x(a).coerceAtLeast(0f)
+                            val x1 = x(b).coerceAtMost(w)
+                            if (x1 - x0 > 8.dp.toPx()) drawRoundRect(
+                                Color.White.copy(alpha = 0.025f + 0.02f * lit),
+                                topLeft = Offset(x0 + gap / 2, 0f), size = Size(x1 - x0 - gap, h), cornerRadius = r
+                            )
+                        }
+                        for (p in shows.sortedBy { it.start }) {
+                            if (p.start > from + 60_000L) hole(from, p.start)
+                            from = maxOf(from, p.stop)
+                        }
+                        if (x(from) < w) hole(from, start + GUIDE_REACH)
                     }
                     for (p in shows) {
                         val x0 = x(p.start).coerceAtLeast(0f)

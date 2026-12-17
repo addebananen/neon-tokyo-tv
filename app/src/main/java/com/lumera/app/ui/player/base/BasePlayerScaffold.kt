@@ -1489,11 +1489,15 @@ fun BasePlayerScaffold(
 
         // Neon Tokyo OS test hook: the Skip intro pill and the Up next card over a loose test file
         if (com.lumera.app.os.NeonOs.active && com.lumera.app.os.OsPlayerPreview.on) {
-            val previewPhase by remember(liveUiState) { derivedStateOf {
-                val p = liveUiState.value.positionMs
-                // Wide windows: on the CI emulator the film start alone can take 10 s of the film
-                when { p in 1_000L..29_999L -> 1; p >= 30_000L -> 2; else -> 0 }
-            } }
+            // Timed from the end of the film start, not by the film's position: on the slow CI
+            // emulator the start alone can run past half a minute of the film
+            var previewPhase by remember { mutableStateOf(0) }
+            LaunchedEffect(osCurtainDone) {
+                if (!osCurtainDone) return@LaunchedEffect
+                previewPhase = 1
+                delay(16_000)
+                previewPhase = 2
+            }
             // The CI waits for this before its Up next shot
             LaunchedEffect(previewPhase) { if (previewPhase == 2) android.util.Log.i("NeonPreview", "up next") }
             val previewSkip = remember { FocusRequester() }
