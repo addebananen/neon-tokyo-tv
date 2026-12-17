@@ -256,7 +256,7 @@ private fun ProfileCard(
             onLongClick = onLongClick,
             // Neon Tokyo OS: the faces not in focus step back (tvOS)
             modifier = modifier.size(if (OsPicker) 108.dp else 84.dp).onFocusChanged { focused = it.isFocused }
-                .then(if (OsPicker) Modifier.graphicsLayer { alpha = if (focused) 1f else 0.6f } else Modifier),
+                .then(if (OsPicker) Modifier.graphicsLayer { alpha = if (focused) 1f else 0.6f; shape = CircleShape; clip = true } else Modifier),
             shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
             scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsPicker) 1.14f else 1.1f),
             colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent),

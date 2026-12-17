@@ -149,8 +149,14 @@ internal fun ControlPanel(model: CcModel, shown: Boolean) {
     Box(Modifier.fillMaxSize().stillSource(backdrop, still)) {
         // Dim down the whole right side the panel hangs on (a long list reaches the bottom), so
         // the clear glass keeps its look but text behind it never fights the panel's own
+        // Says once per opening when the panel has really been drawn all the way in (the CI waits for it)
+        val told = remember(shown) { booleanArrayOf(false) }
         Box(
             Modifier.fillMaxSize().graphicsLayer { alpha = enter }.drawBehind {
+                if (shown && !told[0] && enter > 0.98f) {
+                    told[0] = true
+                    android.util.Log.i("ControlCenter", "drawn ${model.page}")
+                }
                 drawRect(
                     Brush.horizontalGradient(
                         0f to Color.Transparent,

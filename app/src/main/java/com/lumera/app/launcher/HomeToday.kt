@@ -905,7 +905,7 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
                         HomeApps.open(context, HomeCatalog.Tv4Play)
                         onDismiss()
                     }
-                    if (!liveTv) PanelNote("Live TV opens its setup until your TV service is added", look)
+                    if (!liveTv) PanelNote(com.lumera.app.os.osEn("Live TV opens its setup until your TV service is added", "Opens Live TV setup"), look)
                 }
             }
         }

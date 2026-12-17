@@ -259,7 +259,7 @@ PY
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent DPAD_DOWN; sleep 1.5
   for k in 1 2 3 4; do adb shell input keyevent DPAD_RIGHT; sleep 0.3; done
-  sleep 2
+  sleep 1
   pshot player-scrub
   # Playing again (OK on the line), then left alone: the controls go, and Right alone brings
   # only the bar

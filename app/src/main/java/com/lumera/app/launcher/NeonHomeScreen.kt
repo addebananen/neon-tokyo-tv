@@ -779,7 +779,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     // Night pooling at the foot of the film, under the rows: the glass over a bright
                     // film reads deep blue rather than milky, and the film's middle stays as made
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = ignite.value }.drawBehind {
-                        drawRect(Brush.verticalGradient(0.45f to Color.Transparent, 0.75f to Color(0x2E001428), 1f to Color(0x6B001428)))
+                        drawRect(Brush.verticalGradient(0.48f to Color.Transparent, 0.74f to Color(0x4D0A1430), 1f to Color(0x990A1430)))
                     })
                     TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { ignite.value })
                     MusicShelf(musicShelf, tab == HomeTab.Home, tabsTop, look.accent, ignite = { ignite.value })

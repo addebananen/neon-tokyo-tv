@@ -76,6 +76,7 @@ import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -2087,6 +2088,15 @@ private fun FocusableSeekBar(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
+    // Neon Tokyo OS: a skip just made, so the time over the playhead shows only while scrubbing
+    var skippedAt by remember { mutableLongStateOf(0L) }
+    var scrubbing by remember { mutableStateOf(false) }
+    LaunchedEffect(skippedAt) {
+        if (skippedAt == 0L) return@LaunchedEffect
+        scrubbing = true
+        delay(2_500)
+        scrubbing = false
+    }
 
     Box(
         modifier = Modifier
@@ -2110,11 +2120,13 @@ private fun FocusableSeekBar(
                 when (keyEvent.nativeKeyEvent.keyCode) {
                     KeyEvent.KEYCODE_DPAD_RIGHT -> {
                         onFocused()
+                        skippedAt = System.currentTimeMillis()
                         onSeekBy(adaptiveSeekDeltaMs(keyEvent.nativeKeyEvent.repeatCount))
                         true
                     }
                     KeyEvent.KEYCODE_DPAD_LEFT -> {
                         onFocused()
+                        skippedAt = System.currentTimeMillis()
                         onSeekBy(-adaptiveSeekDeltaMs(keyEvent.nativeKeyEvent.repeatCount))
                         true
                     }
@@ -2139,7 +2151,7 @@ private fun FocusableSeekBar(
         // Neon Tokyo OS: while the line has the focus, the time rides above the playhead in a
         // small glass pill, so a skip shows where it lands without looking down at the corner
         if (glow != null && duration > 0L) {
-            val shown by animateFloatAsState(if (isFocused) 1f else 0f, tween(180), label = "scrubTime")
+            val shown by animateFloatAsState(if (isFocused && scrubbing) 1f else 0f, tween(180), label = "scrubTime")
             var barW by remember { mutableIntStateOf(0) }
             var pillW by remember { mutableIntStateOf(0) }
             Box(Modifier.matchParentSize().onSizeChanged { barW = it.width })
@@ -2157,8 +2169,9 @@ private fun FocusableSeekBar(
                             IntOffset(x.roundToInt(), -(27.dp.toPx() + 6.dp.toPx() * (1f - shown)).roundToInt())
                         }
                         .graphicsLayer { alpha = shown }
-                        .background(Color(0xD90B1524), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                        .background(Color(0xE60A1020), RoundedCornerShape(10.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
                 )
             }
         }

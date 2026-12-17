@@ -143,7 +143,7 @@ internal fun Modifier.glassPane(
         panel && glass == HomeGlass.Liquid -> if (real) Color(0x33080A10) else Color(0xB3080A10)
         panel -> if (real) Color(0x590A0C12) else Color(0xCC0A0C12)
         // OS: a breath of the deep blue in the tiles too, so they belong to the panels over bright films
-        glass == HomeGlass.Liquid && com.lumera.app.os.NeonOs.active -> Color(0x3D0A2A44)
+        glass == HomeGlass.Liquid && com.lumera.app.os.NeonOs.active -> Color(0x4D0A1A3A)
         glass == HomeGlass.Liquid -> Color.Transparent
         else -> if (real) Color(0x1A0C0E14) else Color(0x4D0C0E14)
     }
