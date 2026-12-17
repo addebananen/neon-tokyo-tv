@@ -355,6 +355,11 @@ class YouTubeActivity : ComponentActivity() {
             YtPlayback.play(this, YtVideo.bare(id), emptyList(), music = false)
             model.push(YtScreen.Player)
         }
+        // Neon Tokyo OS test hook: a song straight to Now Playing (the CI's music pass)
+        if (com.lumera.app.os.NeonOs.active) intent?.getStringExtra("music")?.let { id ->
+            YtPlayback.play(this, YtVideo.bare(id), emptyList(), music = true)
+            model.push(YtScreen.NowPlaying)
+        }
     }
 
     // A held arrow moves at a steady pace instead of 20 cards a second (see KeyPace)

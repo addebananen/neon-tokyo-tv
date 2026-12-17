@@ -723,6 +723,20 @@ class MainActivity : ComponentActivity() {
         // A search to open the Search page on (the CI's OS pass), as the phone remote's search does
         intent?.getStringExtra("nt_search")?.takeIf { it.isNotBlank() }?.let { com.lumera.app.remote_input.phone.RemoteSearch.want(it) }
         intent?.removeExtra("nt_search")
+        // A playlist and guide to open Live TV on (the CI's OS pass serves made-up channels)
+        intent?.getStringExtra("nt_iptv")?.takeIf { it.isNotBlank() }?.let { url ->
+            val epg = intent.getStringExtra("nt_epg").orEmpty()
+            val app = applicationContext
+            lifecycleScope.launch {
+                val problem = com.lumera.app.livetv.LiveTv.connect(app, com.lumera.app.livetv.IptvSource.M3u(url, epg))
+                android.util.Log.i("NeonGuide", "connect ${problem ?: "ok"}")
+                if (problem == null) {
+                    com.lumera.app.livetv.LiveTv.load(app, force = true)
+                    com.lumera.app.livetv.LiveTv.want(com.lumera.app.livetv.LiveTv.GUIDE)
+                }
+            }
+        }
+        intent?.removeExtra("nt_iptv")
     }
     // When the app last went out of sight, by the clock that keeps counting while the TV sleeps
     private var stoppedAt = 0L

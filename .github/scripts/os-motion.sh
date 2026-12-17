@@ -113,7 +113,9 @@ record switcher 30
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es switcher "com.android.settings,com.android.deskclock,com.android.contacts,com.neontokyo.os" > /dev/null 2>&1
 sleep 3
 quick DPAD_LEFT DPAD_LEFT DPAD_RIGHT
-sleep 1
+sleep 1.5
+# A still of the cards at rest for the critic (a bare screencap: a UI dump would stall the clip)
+adb exec-out screencap -p > "$OUT/switcher-still.png"
 key DPAD_UP
 sleep 1.5
 hold_keys 19 1.4
@@ -184,6 +186,54 @@ sleep 4
 shot search-nothing
 for i in 1 2 3 4; do adb shell input keyevent DEL; sleep 0.3; done
 key BACK; sleep 1
+
+# Live TV as a guide: made-up channels and programmes around now, served from the runner
+mkdir -p /tmp/iptv
+python3 - /tmp/iptv <<'PY'
+import sys, time, random
+out = sys.argv[1]
+random.seed(7)
+chans = [("neon1", "Neon One", "Entertainment"), ("tokyo", "Tokyo Nights", "Entertainment"), ("sport", "Nordic Sport", "Sport"),
+         ("hockey", "Hockey Live", "Sport"), ("cinema", "Cinema Blue", "Film"), ("kids", "Kids Wave", "Kids"),
+         ("news", "News 24", "News"), ("docs", "Deep Docs", "Documentary"), ("music", "Music Neon", "Music"), ("retro", "Retro TV", "Entertainment")]
+shows = {"neon1": ["Night Kitchen", "City Lights Quiz", "The Late Desk", "Neon Stories"], "tokyo": ["Shibuya After Dark", "Ramen Roads", "Tokyo Drift Talk", "Midnight Trains"],
+         "sport": ["Football Tonight", "Studio: Matchday", "Ski Jumping World Cup", "Sport News"], "hockey": ["SHL: Luleå – Frölunda", "SHL Studio", "Hockey Highlights", "Overtime"],
+         "cinema": ["Blue Harbour", "The Long Winter", "Paper Moons", "Silent Coast"], "kids": ["Wave Pals", "Robot Garden", "Tiny Explorers", "Story Time"],
+         "news": ["News at Eight", "World Today", "Weather", "Night News"], "docs": ["Ocean Deep", "Northern Lights", "Machines of Tokyo", "Wild Sweden"],
+         "music": ["City Pop Hour", "Synthwave Live", "Charts", "Night Drive Mix"], "retro": ["Retro Sitcom", "Arcade Legends", "80s Video Hits", "Classic Cartoons"]}
+with open(out + "/demo.m3u", "w") as f:
+    f.write("#EXTM3U\n")
+    for n, (cid, name, group) in enumerate(chans, 1):
+        f.write('#EXTINF:-1 tvg-id="%s" tvg-name="%s" tvg-chno="%d" group-title="%s",%s\nhttp://localhost:8091/%s.ts\n' % (cid, name, n, group, name, cid))
+now = int(time.time())
+def t(s): return time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(s))
+with open(out + "/guide.xml", "w") as f:
+    f.write('<?xml version="1.0" encoding="UTF-8"?>\n<tv>\n')
+    for cid, name, _ in chans:
+        f.write('<channel id="%s"><display-name>%s</display-name></channel>\n' % (cid, name))
+    for cid, _, _ in chans:
+        at = now - random.choice([10, 25, 40, 55]) * 60
+        i = 0
+        while at < now + 5 * 3600:
+            length = random.choice([30, 45, 60, 60, 90, 120]) * 60
+            title = shows[cid][i % len(shows[cid])].replace("&", "&amp;")
+            f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + length), cid, title))
+            at += length; i += 1
+    f.write("</tv>\n")
+PY
+(cd /tmp/iptv && python3 -m http.server 8091 --bind 127.0.0.1 > /dev/null 2>&1) & IPTV=$!
+adb reverse tcp:8091 tcp:8091 > /dev/null
+sleep 1
+adb logcat -c
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_iptv "http://localhost:8091/demo.m3u" --es nt_epg "http://localhost:8091/guide.xml" > /dev/null 2>&1
+sleep 14
+adb logcat -d -s NeonGuide:* | tail -n 3 > "$OUT/guide-log.txt"
+shot live-guide
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 1.5
+shot live-guide-hockey
+key BACK; sleep 1; key BACK; sleep 1
+kill "$IPTV" 2> /dev/null
+adb reverse --remove tcp:8091 > /dev/null 2>&1
 
 # The film player as Neon Tokyo OS draws it (tvOS 26): a test film from the runner, the controls
 # coming up, the glass buttons, a scrub with its picture, and the subtitle and audio panels.
@@ -306,6 +356,20 @@ key DPAD_UP DPAD_UP DPAD_UP DPAD_UP
 sleep 3
 shot yt-grown
 record_end yt-motion
+
+# YouTube Music: the music tab, then a song in Now Playing (CI has no video servers, so the
+# song may not play; its page, cover and queue are what is looked at)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music > /dev/null 2>&1
+sleep 10
+shot ytm-home
+key DPAD_DOWN; sleep 2
+shot ytm-focus
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es music fJ9rUzIMcZQ > /dev/null 2>&1
+sleep 14
+shot ytm-now-playing
+key DPAD_DOWN; sleep 2
+shot ytm-now-playing-down
+key BACK; sleep 1; key BACK; sleep 1
 adb shell settings put global animator_duration_scale 0
 
 

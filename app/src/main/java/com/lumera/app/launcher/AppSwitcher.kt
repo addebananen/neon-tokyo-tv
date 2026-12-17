@@ -12,6 +12,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,6 +60,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -292,9 +294,10 @@ internal fun AppSwitcher(
                 .graphicsLayer { alpha = if (NeonOs.active && !leaving) (shown.value * 2.4f).coerceAtMost(1f) else shown.value }
                 .background(
                     Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = if (NeonOs.active) 0.9f else 0.78f),
-                        0.5f to Color.Black.copy(alpha = 0.62f),
-                        1f to Color.Black.copy(alpha = if (NeonOs.active) 0.92f else 0.82f)
+                        // Neon Tokyo OS: Home sinks into the deep-blue night, nothing of it reads through
+                        0f to (if (NeonOs.active) Color(0xF2040914) else Color.Black.copy(alpha = 0.78f)),
+                        0.5f to (if (NeonOs.active) Color(0xD9040914) else Color.Black.copy(alpha = 0.62f)),
+                        1f to (if (NeonOs.active) Color(0xF5040914) else Color.Black.copy(alpha = 0.82f))
                     )
                 )
                 .drawBehind {
@@ -518,8 +521,10 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
         if (NeonOs.active) androidx.compose.animation.Crossfade(face, animationSpec = tween(200), label = "cardFace") { f ->
             when (f) {
                 0 -> picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-                1 -> art?.let { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Image(it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth(0.46f).clip(RoundedCornerShape(14.dp))) } }
-                2 -> icon?.let { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Image(it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(height * 0.3f).clip(RoundedCornerShape(18.dp))) } }
+                // No picture of the app yet: its own art, blown up and melted, lights the whole card
+                // in the app's colours, with the art itself sharp in the middle on a soft shadow
+                1 -> art?.let { StandIn(it, Modifier.fillMaxWidth(0.46f), 14.dp) }
+                2 -> icon?.let { StandIn(it, Modifier.size(height * 0.3f), 18.dp) }
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { BasicText(app.label, style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 34.sp, color = Color.White)) }
             }
         } else when {
@@ -533,6 +538,31 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
             icon != null -> Image(icon, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(height * 0.3f).clip(RoundedCornerShape(18.dp)))
             else -> BasicText(app.label, style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 34.sp, color = Color.White))
         }
+    }
+}
+
+/** Neon Tokyo OS: a card with no picture of its app yet, lit by the app's own art. */
+@Composable
+private fun StandIn(art: ImageBitmap, size: Modifier, corner: Dp) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Image(
+            art, contentDescription = null, contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                alpha = 0.55f
+                scaleX = 1.3f
+                scaleY = 1.3f
+                if (android.os.Build.VERSION.SDK_INT >= 31) renderEffect = android.graphics.RenderEffect
+                    .createBlurEffect(60f * density, 60f * density, android.graphics.Shader.TileMode.CLAMP).asComposeRenderEffect()
+            }
+        )
+        // Night over the melted colours, deeper at the foot, so the card still reads as glass
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x66040914), 1f to Color(0xCC040914))))
+        Image(
+            art, contentDescription = null, contentScale = ContentScale.Fit,
+            modifier = size
+                .shadow(24.dp, RoundedCornerShape(corner), ambientColor = Color.Black, spotColor = Color.Black)
+                .clip(RoundedCornerShape(corner))
+        )
     }
 }
 
