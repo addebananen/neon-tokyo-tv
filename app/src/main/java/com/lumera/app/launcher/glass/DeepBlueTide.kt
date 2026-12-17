@@ -56,6 +56,35 @@ object DeepBlueTide {
      */
     @Volatile var test: String = ""
 
+    /**
+     * The light chosen in the theme picker: empty follows the sun and the seasons, or one look
+     * held all day (night, dawn, golden, dusk, winter, sakura, or day for the film as made).
+     */
+    @Volatile var hold: String = ""
+        private set
+
+    /** The light of the theme card in focus in the picker, not saved; null when nothing is tried. */
+    @Volatile var trying: String? = null
+        set(value) {
+            field = value
+            changes.intValue++
+        }
+
+    /** Bumped when the light is chosen or tried, so the painting's relit stills follow at once. */
+    val changes = androidx.compose.runtime.mutableIntStateOf(0)
+
+    /** The look in force: the check's, else the one tried in the picker, else the one chosen. */
+    private fun held(): String = test.ifEmpty { trying ?: hold }
+
+    /** Keeps [look] as the light (empty = follow the sun), for good. */
+    fun choose(context: Context, look: String) {
+        hold = look.takeIf { it in LOOK_NAMES } ?: ""
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("hold", hold).apply()
+        changes.intValue++
+    }
+
+    private const val PREFS = "deep_blue_tide"
+
     private var told = ""
 
     private fun tell(what: String) {
@@ -65,6 +94,7 @@ object DeepBlueTide {
     }
 
     fun load(context: Context) {
+        hold = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("hold", "").orEmpty().takeIf { it in LOOK_NAMES } ?: ""
         if (looks != null) return
         looks = runCatching {
             val json = JSONObject(context.assets.open("tide/looks.json").bufferedReader().use { it.readText() })
@@ -84,7 +114,7 @@ object DeepBlueTide {
     /** Where in the day's looks [millis] falls (or the look [test] names, held). */
     fun turn(millis: Long = System.currentTimeMillis()): Turn {
         val cal = Calendar.getInstance().apply { timeInMillis = millis }
-        val test = test
+        val test = held()
         if (test in LOOK_NAMES) return Turn(test, test, 0.0, test, 0.0, 0.0)
         val parts = test.split('@')
         val testHour = parts[0].toDoubleOrNull()
@@ -118,9 +148,10 @@ object DeepBlueTide {
     /** The uniforms for now, or null when the looks could not be read (the film then shows as it is). */
     fun now(out: FloatArray, millis: Long = System.currentTimeMillis()): Boolean {
         val all = looks ?: return false
-        all[test]?.let { one ->
+        val held = held()
+        all[held]?.let { one ->
             mix(one, one, 0.0, out)
-            tell("look $test (set)")
+            tell("look $held (set)")
             return true
         }
         val t = turn(millis)

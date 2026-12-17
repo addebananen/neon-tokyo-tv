@@ -31,7 +31,10 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -61,7 +65,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -78,6 +84,7 @@ import com.lumera.app.remote_input.ServerInfo
 import com.lumera.app.ui.components.NeonPalette
 import com.lumera.app.ui.components.NeonText
 import com.lumera.app.ui.components.NeonType
+import com.lumera.app.ui.motion.osTopFade
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -85,6 +92,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private const val FAVOURITES = "\u0000fav"
 private const val ALL = "\u0000all"
@@ -136,6 +144,17 @@ fun LiveTvScreen(
     var guideFocus by remember { mutableStateOf<IptvChannel?>(null) }
     var guideEnter by remember { mutableStateOf(false) }
     val osGuide = com.lumera.app.os.NeonOs.active
+    // OS: the groups fold away while the focus is in the guide's rows, so the time line gets
+    // their width, and unfold when it goes back to them (Left from the rows, or Back)
+    var folded by remember { mutableStateOf(false) }
+    var inGrid by remember { mutableStateOf(false) }
+    val shownGroup = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    fun toGroups() {
+        folded = false
+        // Back on the group shown; were it scrolled out of the list, the one beside the row
+        if (runCatching { shownGroup.requestFocus() }.isFailure) focusManager.moveFocus(FocusDirection.Left)
+    }
 
     LaunchedEffect(Unit) { LiveTv.load(context) }
     LaunchedEffect(Unit) {
@@ -146,7 +165,10 @@ fun LiveTvScreen(
         }
     }
 
-    BackHandler { drawerRequester.requestFocus() }
+    BackHandler {
+        // OS: Back from the guide's rows goes to the groups first, and from there to the menu
+        if (osGuide && inGrid) toGroups() else drawerRequester.requestFocus()
+    }
 
     val isTopNav = currentProfile?.navPosition == "top"
     val startPadding = if (isTopNav) 50.dp else 120.dp
@@ -170,7 +192,7 @@ fun LiveTvScreen(
                     NeonText("Tuning in the channels", style = NeonType.headline(24.sp))
                     Spacer(Modifier.height(8.dp))
                     // A big provider's list takes a while; this shows it is still coming in
-                    Text(progress?.let { "$it…" } ?: " ", color = NeonPalette.Lilac, fontSize = 15.sp)
+                    Text(progress?.let { "$it…" } ?: " ", color = if (osGuide) Color.White.copy(alpha = 0.7f) else NeonPalette.Lilac, fontSize = 15.sp)
                 }
                 // Somewhere for the focus to rest while the list loads
                 Box(Modifier.size(1.dp).focusRequester(entryRequester).focusable())
@@ -248,6 +270,12 @@ fun LiveTvScreen(
             val list = made.second
             // "No channels" only once the list for the group shown has been worked out
             val listReady = made.first == shown
+            // OS: the screen never opens on an empty page. With no favourites (or the guide asked
+            // for) coming in from the menu lands on All channels, not on Favourites
+            val entryOnAll = osGuide && (favouriteChannels.isEmpty() || guideEnter)
+            // OS: the groups fold while the focus is in the rows (read in layout and drawing only,
+            // so the screen is not composed again on every frame of it)
+            val rail = animateFloatAsState(if (osGuide && folded && list.isNotEmpty()) 0f else 1f, tween(250), label = "groups")
             val counts = index.counts
             // A channel picked on Neon Home: played at once, among the favourites when it is one
             val wanted by LiveTv.wanted.collectAsState()
@@ -302,58 +330,92 @@ fun LiveTvScreen(
                     .graphicsLayer { alpha = if (playing != null) 0f else 1f }
                     .padding(start = startPadding, top = topPadding, end = 48.dp)
             ) {
-                // Groups
-                Column(Modifier.width(250.dp).fillMaxHeight()) {
+                // Groups. OS: they fold to nothing while the focus is in the guide's rows; inside
+                // they keep their width and are cut and faded, so no name is squeezed on the way
+                Column(
+                    (if (osGuide) Modifier
+                        .graphicsLayer {
+                            alpha = rail.value
+                            clip = rail.value < 1f
+                        }
+                        .layout { measurable, constraints ->
+                            val full = 250.dp.roundToPx()
+                            val placeable = measurable.measure(constraints.copy(minWidth = full, maxWidth = full))
+                            // The gap to the channels folds with them
+                            layout(((full + 18.dp.roundToPx()) * rail.value).roundToInt(), placeable.height) {
+                                placeable.placeRelative(0, 0)
+                            }
+                        }
+                    else Modifier.width(250.dp)).fillMaxHeight()
+                ) {
                     NeonText("LIVE TV", style = NeonType.eyebrow(13.sp))
                     Spacer(Modifier.height(4.dp))
                     Text(
                         if ((state as? LiveTv.State.Ready)?.refreshing == true) "Updating the channels…" else "${channels.size} channels",
-                        color = NeonPalette.Lilac,
+                        color = if (osGuide) Color.White.copy(alpha = 0.7f) else NeonPalette.Lilac,
                         fontSize = 13.sp
                     )
                     Spacer(Modifier.height(14.dp))
+                    val groupState = rememberLazyListState()
                     LazyColumn(
+                        state = groupState,
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         contentPadding = PaddingValues(bottom = 40.dp, end = 12.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            // OS: scrolled, the groups melt under the count instead of being cut hard
+                            .osTopFade(30.dp, clear = 0.15f) { groupState.firstVisibleItemIndex > 0 || groupState.firstVisibleItemScrollOffset > 0 }
+                            .then(if (osGuide) Modifier.onFocusChanged { if (it.hasFocus) folded = false } else Modifier)
                     ) {
                         item(key = SEARCH) {
                             GroupItem(
-                                if (query.isBlank()) "⌕  Search channels" else "⌕  “$query”",
+                                // OS: a real search glyph at icon size before the words (the ⌕ sat small)
+                                if (osGuide) (if (query.isBlank()) "Search channels" else "“$query”")
+                                else if (query.isBlank()) "⌕  Search channels" else "⌕  “$query”",
                                 null, selected == SEARCH,
                                 onFocus = { group = SEARCH },
-                                onClick = { searching = true }
+                                onClick = { searching = true },
+                                glyph = osGuide,
+                                shownRequester = shownGroup
                             )
                         }
                         item(key = FAVOURITES) {
                             GroupItem(
                                 "★  Favourites", favouriteChannels.size, selected == FAVOURITES,
-                                modifier = Modifier.focusRequester(entryRequester),
-                                onFocus = { group = FAVOURITES }
+                                modifier = if (entryOnAll) Modifier else Modifier.focusRequester(entryRequester),
+                                onFocus = { group = FAVOURITES },
+                                shownRequester = shownGroup
                             )
                         }
                         items(lists.keys.toList(), key = { "l:$it" }) { name ->
                             GroupItem(
                                 "✦  $name", listCounts[name] ?: 0, selected == LIST + name,
                                 onFocus = { group = LIST + name },
-                                onHold = { listMenu = name }
+                                onHold = { listMenu = name },
+                                shownRequester = shownGroup
                             )
                         }
                         if (popular.size >= 2) item(key = POPULAR) {
-                            GroupItem("Popular in Sweden", popular.size, selected == POPULAR, onFocus = { group = POPULAR })
+                            GroupItem("Popular in Sweden", popular.size, selected == POPULAR, onFocus = { group = POPULAR }, shownRequester = shownGroup)
                         }
                         for (sport in SportChannels.all) {
                             val found = sports[sport.key].orEmpty()
                             if (found.isNotEmpty()) item(key = SPORT + sport.key) {
-                                GroupItem(sport.title, found.size, selected == SPORT + sport.key, onFocus = { group = SPORT + sport.key })
+                                GroupItem(sport.title, found.size, selected == SPORT + sport.key, onFocus = { group = SPORT + sport.key }, shownRequester = shownGroup)
                             }
                         }
                         item(key = ALL) {
-                            GroupItem("All channels", shownCount, selected == ALL, onFocus = { group = ALL })
+                            GroupItem(
+                                "All channels", shownCount, selected == ALL,
+                                modifier = if (entryOnAll) Modifier.focusRequester(entryRequester) else Modifier,
+                                onFocus = { group = ALL },
+                                shownRequester = shownGroup
+                            )
                         }
                         items(shownGroups, key = { "g:$it" }) { name ->
                             GroupItem(
                                 name, counts[name] ?: 0, selected == name,
+                                shownRequester = shownGroup,
                                 onFocus = { group = name },
                                 onHold = {
                                     LiveTv.setGroupHidden(context, profileId, name, true)
@@ -373,6 +435,7 @@ fun LiveTvScreen(
                             if (showHidden) items(hiddenGroups, key = { "h:$it" }) { name ->
                                 GroupItem(
                                     name, counts[name] ?: 0, selected == name, dim = true,
+                                    shownRequester = shownGroup,
                                     onFocus = { group = name },
                                     onHold = {
                                         LiveTv.setGroupHidden(context, profileId, name, false)
@@ -391,7 +454,8 @@ fun LiveTvScreen(
                     }
                 }
 
-                Spacer(Modifier.width(18.dp))
+                // OS: the gap folds with the groups (it is in their width above)
+                if (!osGuide) Spacer(Modifier.width(18.dp))
 
                 // Channels
                 Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -410,12 +474,16 @@ fun LiveTvScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    // OS: the empty Favourites and Search pages say how to fill them in the line
+                    // below; the hint under the heading said it again
+                    val saidBelow = osGuide && list.isEmpty() && listReady &&
+                        (selected == FAVOURITES || (selected == SEARCH && query.isBlank()))
                     if (osGuide && list.isNotEmpty()) {
                         val hero = guideFocus?.takeIf { c -> list.any { it.id == c.id } } ?: list.first()
                         Spacer(Modifier.height(10.dp))
                         OsGuideHero(hero, guide[hero.epgId], now)
                         OsGuideRuler(now, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp))
-                    } else Text(
+                    } else if (!saidBelow) Text(
                         when {
                             shown in index.groupSet -> "Hold OK on a channel to add it to a list · hold OK on a group to hide it"
                             shown.startsWith(LIST) -> "Hold OK on a channel to add or remove it · hold OK on the list to delete it"
@@ -423,7 +491,7 @@ fun LiveTvScreen(
                             shown.startsWith(SPORT) -> "Channels with a match on now come first, then the next match from the guide"
                             else -> "Hold OK on a channel to add it to Favourites or a list of your own"
                         },
-                        color = NeonPalette.Lilac.copy(alpha = 0.8f),
+                        color = if (osGuide) Color.White.copy(alpha = 0.7f) else NeonPalette.Lilac.copy(alpha = 0.8f),
                         fontSize = 13.sp,
                         modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
                     )
@@ -435,7 +503,7 @@ fun LiveTvScreen(
                                 selected == SEARCH -> "No channel is called anything like that."
                                 else -> "No channels here."
                             },
-                            color = NeonPalette.Lilac,
+                            color = if (osGuide) Color.White.copy(alpha = 0.7f) else NeonPalette.Lilac,
                             fontSize = 16.sp,
                             modifier = Modifier.padding(top = 24.dp)
                         )
@@ -445,6 +513,9 @@ fun LiveTvScreen(
                     LaunchedEffect(made.first) { if (list.isNotEmpty()) listState.scrollToItem(0) }
                     LaunchedEffect(guideEnter, made.first, list.size) {
                         if (!guideEnter || made.first != ALL || list.isEmpty()) return@LaunchedEffect
+                        // After the menu's own focus on the screen (200 ms after it opens, on All
+                        // channels then), which would take it off the rows and unfold the groups
+                        if (osGuide) delay(320)
                         repeat(20) {
                             withFrameNanos { }
                             if (runCatching { firstRow.requestFocus() }.isSuccess) {
@@ -475,6 +546,30 @@ fun LiveTvScreen(
                         // Across from the groups lands on the top of the list, not on whichever row is level with the group
                         modifier = Modifier
                             .weight(1f)
+                            .then(
+                                if (osGuide) Modifier
+                                    .onFocusChanged {
+                                        inGrid = it.hasFocus
+                                        if (it.hasFocus) folded = true
+                                    }
+                                    .onPreviewKeyEvent { e ->
+                                        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                        when (e.key) {
+                                            // The groups are folded away beside the rows: Left goes back to them
+                                            Key.DirectionLeft -> { toGroups(); true }
+                                            // ...and the top and the end of the guide are walls, not a way into
+                                            // them (with the menu on top, Up from the first row goes to it)
+                                            Key.DirectionUp -> {
+                                                val top = guideFocus?.id == list.firstOrNull()?.id
+                                                if (top && isTopNav) runCatching { drawerRequester.requestFocus() }
+                                                top
+                                            }
+                                            Key.DirectionDown -> guideFocus?.id == list.lastOrNull()?.id
+                                            else -> false
+                                        }
+                                    }
+                                else Modifier
+                            )
                             .focusProperties {
                                 enter = {
                                     when {
@@ -600,7 +695,8 @@ fun LiveTvScreen(
             choices = listOf<Pair<String, () -> Unit>>("Delete this list" to {
                 LiveTv.setLists(context, profileId, lists - name)
                 lists = LiveTv.lists(context, profileId)
-                if (group == LIST + name) group = FAVOURITES
+                // OS: back to where the screen opens (All channels when there are no favourites)
+                if (group == LIST + name) group = if (osGuide) null else FAVOURITES
             }),
             onDismiss = { listMenu = null }
         )
@@ -670,7 +766,11 @@ private fun GroupItem(
     dim: Boolean = false,
     onFocus: () -> Unit = {},
     onClick: () -> Unit = {},
-    onHold: (() -> Unit)? = null
+    onHold: (() -> Unit)? = null,
+    // OS only: a search glyph before the name, and the requester the group shown answers to
+    // (Left or Back from the guide's rows comes back to it)
+    glyph: Boolean = false,
+    shownRequester: FocusRequester? = null
 ) {
     var focused by remember { mutableStateOf(false) }
     // Neon Tokyo OS: the OS's own focus, white glass with dark writing, and a faint capsule on the group shown
@@ -687,6 +787,7 @@ private fun GroupItem(
     )
     Row(
         modifier
+            .then(if (os && selected && shownRequester != null) Modifier.focusRequester(shownRequester) else Modifier)
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(background)
@@ -700,16 +801,21 @@ private fun GroupItem(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val ink = when {
+            os && focused -> Color(0xFF0A1530)
+            os && selected -> Color.White
+            os -> Color.White.copy(alpha = if (dim) 0.45f else 0.68f)
+            focused || selected -> NeonPalette.Text
+            dim -> NeonPalette.Lilac.copy(alpha = 0.65f)
+            else -> NeonPalette.Lilac
+        }
+        if (os && glyph) {
+            Icon(Icons.Rounded.Search, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+        }
         Text(
             name,
-            color = when {
-                os && focused -> Color(0xFF0A1530)
-                os && selected -> Color.White
-                os -> Color.White.copy(alpha = if (dim) 0.45f else 0.68f)
-                focused || selected -> NeonPalette.Text
-                dim -> NeonPalette.Lilac.copy(alpha = 0.65f)
-                else -> NeonPalette.Lilac
-            },
+            color = ink,
             fontSize = 16.sp,
             fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
@@ -866,7 +972,7 @@ private fun Invite(
             Spacer(Modifier.height(8.dp))
             NeonText(headline, style = NeonType.headline(32.sp), textAlign = TextAlign.Center)
             Spacer(Modifier.height(12.dp))
-            Text(body, color = NeonPalette.Lilac, fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
+            Text(body, color = if (com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.7f) else NeonPalette.Lilac, fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(28.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 NeonButton(action, Modifier.focusRequester(entryRequester), onAction)

@@ -20,6 +20,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -48,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -527,13 +529,19 @@ internal fun NextUpCard(
         label = "nextRing"
     )
     val scale by animateFloatAsState(if (focused) 1.05f else 1f, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow), label = "nextScale")
-    val plate by androidx.compose.animation.animateColorAsState(if (focused) PlayerGlass.FillFocused else PlayerGlass.Fill, label = "nextPlate")
+    val osCard = com.lumera.app.os.NeonOs.active
+    // Neon Tokyo OS: the night-blue glass of the OS's own panels, not the player's grey
+    val plate by androidx.compose.animation.animateColorAsState(
+        if (osCard) (if (focused) Color(0xF0132743) else Color(0xE00B1525)) else if (focused) PlayerGlass.FillFocused else PlayerGlass.Fill,
+        label = "nextPlate"
+    )
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
-            .padding(32.dp)
+            // Neon Tokyo OS: inside the title-safe edge like the rest of the player, and smaller
+            .padding(if (osCard) PaddingValues(start = 32.dp, top = 32.dp, end = 56.dp, bottom = 32.dp) else PaddingValues(32.dp))
             .graphicsLayer {
                 val t = rise.value
                 alpha = t.coerceIn(0f, 1f)
@@ -541,10 +549,19 @@ internal fun NextUpCard(
                 scaleX = scale
                 scaleY = scale
             }
-            .width(if (com.lumera.app.os.NeonOs.active) 520.dp else 400.dp)
+            .width(if (com.lumera.app.os.NeonOs.active) 404.dp else 400.dp)
+            .then(
+                // A soft shadow under the card in focus, so it floats over the film like the OS's panels
+                if (osCard) Modifier.shadow(if (focused) 22.dp else 10.dp, RoundedCornerShape(18.dp), ambientColor = Color.Black, spotColor = Color.Black)
+                else Modifier
+            )
             .clip(RoundedCornerShape(18.dp))
             .background(plate)
-            .border(1.dp, if (focused) PlayerGlass.HairlineFocused else PlayerGlass.Hairline, RoundedCornerShape(18.dp))
+            .border(
+                if (osCard && focused) 1.5.dp else 1.dp,
+                if (osCard) Color.White.copy(alpha = if (focused) 0.42f else 0.12f) else if (focused) PlayerGlass.HairlineFocused else PlayerGlass.Hairline,
+                RoundedCornerShape(18.dp)
+            )
             .clickable(interactionSource = interaction, indication = null) { onPlayNow() }
             .focusRequester(focusRequester)
             .focusable(interactionSource = interaction)
@@ -553,11 +570,20 @@ internal fun NextUpCard(
         val os = com.lumera.app.os.NeonOs.active
         Box(
             Modifier
-                .width(if (os) 208.dp else 150.dp)
-                .height(if (os) 117.dp else 84.dp)
+                .width(if (os) 160.dp else 150.dp)
+                .height(if (os) 90.dp else 84.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(if (os) Brush.linearGradient(listOf(Color(0xFF0B1A33), Color(0xFF14315C))) else androidx.compose.ui.graphics.SolidColor(Color(0xFF1C1C22)))
         ) {
+            // Neon Tokyo OS: an episode with no still of its own shows its number, large, on the night
+            if (os && info.thumbnail.isNullOrBlank()) {
+                Text(
+                    text = "E${info.episodeNumber}",
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp),
+                    color = Color.White.copy(alpha = 0.78f),
+                    modifier = Modifier.align(Alignment.Center)
+                )
+            }
             if (!info.thumbnail.isNullOrBlank()) {
                 AsyncImage(
                     model = info.thumbnail,
@@ -587,13 +613,13 @@ internal fun NextUpCard(
             }
             Text(
                 text = info.title,
-                style = if (os) MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 19.sp) else MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                style = if (os) MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 17.sp) else MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = Color.White,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = if (running) "Plays in $countdownSeconds s  ·  Back to stay" else "Paused  ·  OK to play",
+                text = if (running) (if (os) "Plays in $countdownSeconds s  ·  Back to keep watching" else "Plays in $countdownSeconds s  ·  Back to stay") else "Paused  ·  OK to play",
                 style = if (os) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = if (os) 0.68f else 0.55f)
             )
@@ -607,12 +633,14 @@ internal fun NextUpCard(
                     val inset = stroke / 2f
                     val arcSize = Size(size.width - stroke, size.height - stroke)
                     onDrawBehind {
+                        // Neon Tokyo OS: the card in focus lights its button as every OS focus, a white disc
+                        if (osCard && focused) drawCircle(Color.White, radius = size.minDimension / 2f - stroke)
                         drawArc(Color.White.copy(alpha = 0.18f), 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
                         drawArc(Color.White, -90f, 360f * ring, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
                     }
                 }
         ) {
-            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = if (osCard && focused) Color(0xFF0A1530) else Color.White, modifier = Modifier.size(20.dp))
         }
     }
 }

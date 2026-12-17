@@ -98,10 +98,11 @@ grep -q "NeonDecoders: video/hevc" "$OUT/decoders-log.txt" && grep -q "NeonDecod
 
 # Home's menus: the profile sheet behind the N button (the focus is on it after home-top)
 key DPAD_CENTER
-sleep 2.5
+# The face in focus lifts over 220 ms, but the 4K emulator draws a frame only every second or two
+sleep 6
 shot home-profiles
 key DPAD_DOWN
-sleep 1
+sleep 4
 shot home-profiles-focus
 key BACK
 sleep 2
@@ -109,14 +110,33 @@ sleep 2
 # Deep Blue through the day and the year: each look set by name (DeepBlueTide takes it within a second)
 for look in night predawn dawn golden dusk winter sakura; do
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide "$look" > /dev/null 2>&1
-  sleep 3
+  # The look's still crossfades in; at 4K the emulator's software GPU draws a frame every second
+  # or two, so at 3 s each shot still showed the look before it
+  sleep 7
   shot "tide-$look"
 done
 # And by the clock: a winter's day at noon, with its snow
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide "12@350" > /dev/null 2>&1
-sleep 3
+sleep 7
 shot tide-clock-winter-noon
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide clock > /dev/null 2>&1
+
+# Themes: the picker over Home (the panel the Control Center can ask for), the card in focus
+# tried on Home behind it: Deep Blue following the sun, held at golden hour, then Aurora
+sleep 3
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel themes > /dev/null 2>&1
+sleep 7
+shot themes
+key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+sleep 8
+shot themes-golden
+quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+sleep 9
+shot themes-aurora
+key BACK
+sleep 3
+adb logcat -d -s OsThemes:I > "$OUT/themes.txt" 2>&1
+grep -q "trying deepblue:golden" "$OUT/themes.txt" || fail "the theme picker never tried Deep Blue at golden hour"
 adb logcat -d -s DeepBlueTide:* > "$OUT/tide.txt" 2>&1
 adb logcat -d -s NeonGlass:* | grep -iE "tide|shader|link" >> "$OUT/tide.txt" 2>&1
 grep -q "tide shaders ready" "$OUT/tide.txt" || fail "the tide shaders never reported ready"

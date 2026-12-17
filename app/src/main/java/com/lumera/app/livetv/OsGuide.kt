@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,28 +47,43 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.lumera.app.ui.components.NeonPalette
+import kotlin.math.abs
 
 /*
  * Neon Tokyo OS: Live TV as a real guide. Each channel is a row of its programmes laid out on
- * one time line (two and a half hours from the last half hour), a thin cyan line where now is,
- * and the programme on now on the channel in focus large above the rows.
+ * one time line (from the last half hour, as much of the coming hours as fits), a thin cyan line
+ * where now is, and the programme on now on the channel in focus large above the rows.
  */
 
-/** Width of the channel cell left of the time line. */
-internal val GUIDE_CELL: Dp = 236.dp
-/** How much of the day the time line shows. */
-private const val GUIDE_SPAN = 150 * 60_000L
+/** Width of the channel cell left of the time line: number, a small logo and the name. */
+internal val GUIDE_CELL: Dp = 200.dp
+/**
+ * How wide half an hour is, whatever the width of the screen: wide enough for a title to read
+ * whole (at 2.5 hours across the line it was 56 dp, and titles cut to "Fo…"). The line shows
+ * as much time as fits, about an hour and a half with the groups folded away.
+ */
+internal val GUIDE_HALF_HOUR: Dp = 200.dp
+/** How far past the start of the line programmes are looked at; more than ever fits on it. */
+private const val GUIDE_REACH = 4 * 60 * 60_000L
 private const val HALF_HOUR = 30 * 60_000L
 
 private val Ice = Color(0xFFF4FBFF)
 private val Ink = Color(0xFF0A1530)
 private val Night = Color(0xFF0B1A33)
+/** The now line where it crosses the lit plate: the cyan of the line is lost on ice-white. */
+private val DeepCyan = Color(0xFF0A8FB8)
 
-/** Where the time line starts for [now]: the last whole or half hour. */
+/**
+ * Where the time line starts for [now]: the whole or half hour at or before it, so now always
+ * falls inside the first half hour and the programme on now is never a sliver at the edge.
+ */
 internal fun guideStart(now: Long): Long {
     val zone = java.util.TimeZone.getDefault().getOffset(now)
     return ((now + zone) / HALF_HOUR) * HALF_HOUR - zone
 }
+
+/** Where [time] falls on the time line that starts at [start]. */
+private fun guideX(time: Long, start: Long): Dp = GUIDE_HALF_HOUR * ((time - start).toFloat() / HALF_HOUR)
 
 /** The half-hour marks over the time line. */
 @Composable
@@ -77,21 +93,24 @@ internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier) {
         Spacer(Modifier.width(GUIDE_CELL))
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
             val w = maxWidth
-            for (i in 0 until (GUIDE_SPAN / HALF_HOUR).toInt()) {
-                val at = start + i * HALF_HOUR
+            val xNow = guideX(now, start)
+            for (i in 0..(w / GUIDE_HALF_HOUR).toInt()) {
+                val x = GUIDE_HALF_HOUR * i
+                // A mark too near the end to read whole is left out, and so is one the now pill
+                // would sit on: "19:11" covered "19:00"
+                if (x + 46.dp > w || abs((x + 28.dp - xNow).value) < 48f) continue
                 Text(
-                    hhmm(at),
+                    hhmm(start + i * HALF_HOUR),
                     color = Color.White.copy(alpha = 0.62f),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
-                    modifier = Modifier.offset(x = w * (i * HALF_HOUR / GUIDE_SPAN.toFloat()) + 10.dp)
+                    modifier = Modifier.offset(x = x + 10.dp)
                 )
             }
             // Now, as a small pill on the line
-            val f = ((now - start) / GUIDE_SPAN.toFloat()).coerceIn(0f, 1f)
             Box(
                 Modifier
-                    .offset(x = w * f - 22.dp, y = 0.dp)
+                    .offset(x = xNow - 22.dp, y = 0.dp)
                     .clip(RoundedCornerShape(50))
                     .background(NeonPalette.Cyan)
                     .padding(horizontal = 7.dp, vertical = 1.dp)
@@ -173,8 +192,7 @@ internal fun OsGuideRow(
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 200 else 150), label = "guideLit")
     val start = guideStart(now)
-    val end = start + GUIDE_SPAN
-    val shows = remember(programmes, start) { programmes.orEmpty().filter { it.stop > start && it.start < end } }
+    val shows = remember(programmes, start) { programmes.orEmpty().filter { it.stop > start && it.start < start + GUIDE_REACH } }
     val cellShape = RoundedCornerShape(12.dp)
     Row(
         modifier
@@ -189,7 +207,8 @@ internal fun OsGuideRow(
             .semantics { contentDescription = channel.name },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // The channel: white glass with dark writing in focus, as every OS focus
+        // The channel: white glass with dark writing in focus, as every OS focus. Narrow (number,
+        // a small logo, the name), so the time line has the width for the titles
         Row(
             Modifier
                 .width(GUIDE_CELL - 8.dp)
@@ -201,19 +220,22 @@ internal fun OsGuideRow(
                 }
                 .clip(cellShape)
                 .background(lerp(Color.White.copy(alpha = 0.07f), Ice, lit))
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 "${channel.number}",
                 color = lerp(Color.White.copy(alpha = 0.55f), Ink.copy(alpha = 0.6f), lit),
                 fontSize = 13.sp,
-                modifier = Modifier.width(30.dp)
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.widthIn(min = 24.dp)
             )
+            Spacer(Modifier.width(6.dp))
             Box(
                 Modifier
-                    .size(width = 58.dp, height = 36.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .size(width = 44.dp, height = 30.dp)
+                    .clip(RoundedCornerShape(7.dp))
                     .background(lerp(Color.White.copy(alpha = 0.08f), Night.copy(alpha = 0.9f), lit)),
                 contentAlignment = Alignment.Center
             ) {
@@ -222,17 +244,17 @@ internal fun OsGuideRow(
                         model = channel.logo,
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize().padding(4.dp)
+                        modifier = Modifier.fillMaxSize().padding(3.dp)
                     )
                 } else {
-                    Text(channel.name.take(3).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(channel.name.take(3).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(9.dp))
             Text(
                 channel.name + (if (favourite) "  ★" else ""),
                 color = lerp(Color.White.copy(alpha = 0.92f), Ink, lit),
-                fontSize = 15.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -241,8 +263,9 @@ internal fun OsGuideRow(
             if (last) Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(NeonPalette.Cyan))
         }
         Spacer(Modifier.width(8.dp))
-        // The programmes, each a block from its start to its end; the one on now reads brighter
-        // and fills to where it has got, and the row in focus lifts all of its blocks a little
+        // The programmes, each a block from its start to its end, half an hour always as wide;
+        // the one on now reads brighter and fills to where it has got. In the row in focus it is
+        // the lit one, an ice-white plate with dark writing like the channel cell (OK plays it)
         Box(
             Modifier
                 .weight(1f)
@@ -250,67 +273,81 @@ internal fun OsGuideRow(
                 .drawBehind {
                     val w = size.width
                     val h = size.height
+                    val half = GUIDE_HALF_HOUR.toPx()
                     val gap = 3.dp.toPx()
                     val r = CornerRadius(10.dp.toPx())
+                    fun x(time: Long) = (time - start).toFloat() / HALF_HOUR * half
                     if (shows.isEmpty()) {
                         drawRoundRect(Color.White.copy(alpha = 0.04f + 0.04f * lit), size = Size(w, h), cornerRadius = r)
                     }
                     for (p in shows) {
-                        val x0 = ((p.start - start).toFloat() / GUIDE_SPAN * w).coerceAtLeast(0f)
-                        val x1 = ((p.stop - start).toFloat() / GUIDE_SPAN * w).coerceAtMost(w)
+                        val x0 = x(p.start).coerceAtLeast(0f)
+                        val x1 = x(p.stop).coerceAtMost(w)
                         if (x1 - x0 < 2f) continue
                         val onNow = p.isOn(now)
+                        val plate = if (onNow) lit else 0f
                         val base = if (onNow) 0.13f else 0.06f
                         drawRoundRect(
-                            Color.White.copy(alpha = base + 0.06f * lit),
+                            lerp(Color.White.copy(alpha = base + 0.06f * lit), Ice, plate),
                             topLeft = Offset(x0 + gap / 2, 0f), size = Size(x1 - x0 - gap, h), cornerRadius = r
                         )
                         if (onNow) {
+                            val xn = x(now).coerceIn(x0, x1)
                             // How far it has got, as a deeper cyan wash from its start to now
-                            val xn = ((now - start).toFloat() / GUIDE_SPAN * w).coerceIn(x0, x1)
-                            drawRoundRect(
-                                Brush.horizontalGradient(listOf(NeonPalette.Cyan.copy(alpha = 0.04f), NeonPalette.Cyan.copy(alpha = 0.16f + 0.08f * lit)), startX = x0, endX = xn),
+                            if (plate < 0.99f) drawRoundRect(
+                                Brush.horizontalGradient(
+                                    listOf(NeonPalette.Cyan.copy(alpha = 0.04f * (1f - plate)), NeonPalette.Cyan.copy(alpha = (0.16f + 0.08f * lit) * (1f - plate))),
+                                    startX = x0, endX = xn
+                                ),
                                 topLeft = Offset(x0 + gap / 2, 0f), size = Size((xn - x0 - gap / 2).coerceAtLeast(0f), h), cornerRadius = r
                             )
-                            if (lit > 0.01f) drawRoundRect(
-                                Color.White.copy(alpha = 0.55f * lit),
-                                topLeft = Offset(x0 + gap / 2, 0f), size = Size(x1 - x0 - gap, h), cornerRadius = r,
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())
-                            )
+                            // On the plate the wash would be lost: a thin dark line along its foot instead
+                            if (plate > 0.01f) {
+                                val left = x0 + gap / 2 + 12.dp.toPx()
+                                val right = x1 - gap / 2 - 12.dp.toPx()
+                                val bar = 3.dp.toPx()
+                                val y = h - bar - 7.dp.toPx()
+                                if (right > left) {
+                                    drawRoundRect(Ink.copy(alpha = 0.12f * plate), topLeft = Offset(left, y), size = Size(right - left, bar), cornerRadius = CornerRadius(bar / 2))
+                                    drawRoundRect(Ink.copy(alpha = 0.55f * plate), topLeft = Offset(left, y), size = Size(xn.coerceIn(left, right) - left, bar), cornerRadius = CornerRadius(bar / 2))
+                                }
+                            }
                         }
                     }
-                    // Now, across every row
-                    val xNow = ((now - start).toFloat() / GUIDE_SPAN * w)
-                    drawRect(NeonPalette.Cyan.copy(alpha = 0.85f), topLeft = Offset(xNow - 1f, -6.dp.toPx()), size = Size(2f, h + 12.dp.toPx()))
+                    // Now, across every row (deeper where it crosses the lit plate)
+                    drawRect(lerp(NeonPalette.Cyan.copy(alpha = 0.85f), DeepCyan, lit), topLeft = Offset(x(now) - 1f, -6.dp.toPx()), size = Size(2f, h + 12.dp.toPx()))
                 }
         ) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val w = maxWidth
                 for (p in shows) {
-                    val f0 = ((p.start - start).toFloat() / GUIDE_SPAN).coerceAtLeast(0f)
-                    val f1 = ((p.stop - start).toFloat() / GUIDE_SPAN).coerceAtMost(1f)
-                    val bw = w * (f1 - f0)
+                    val x0 = guideX(p.start, start).coerceAtLeast(0.dp)
+                    val x1 = guideX(p.stop, start).coerceAtMost(w)
+                    val bw = x1 - x0
                     if (bw < 44.dp) continue
                     Column(
                         Modifier
-                            .offset(x = w * f0)
+                            .offset(x = x0)
                             .width(bw)
                             .fillMaxHeight()
                             .padding(horizontal = 12.dp),
                         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
                     ) {
                         val onNow = p.isOn(now)
+                        val plate = if (onNow) lit else 0f
+                        // One line; at half an hour to 200 dp only a really long title needs the dots
                         Text(
                             p.title,
-                            color = Color.White.copy(alpha = if (onNow) 0.96f else 0.74f),
+                            color = lerp(Color.White.copy(alpha = if (onNow) 0.96f else 0.74f), Ink, plate),
                             fontSize = 14.sp,
                             fontWeight = if (onNow) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
                         if (bw >= 110.dp) Text(
                             hhmm(p.start),
-                            color = Color.White.copy(alpha = 0.5f),
+                            color = lerp(Color.White.copy(alpha = 0.5f), Ink.copy(alpha = 0.6f), plate),
                             fontSize = 12.sp,
                             maxLines = 1
                         )

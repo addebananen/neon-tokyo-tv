@@ -505,7 +505,13 @@ private fun ControlDeck(
                     // Neon Tokyo OS: the subtitles button's place is held from the first frame, so the
                     // buttons beside it never shift when the video's subtitles become known
                     val ccIn by animateFloatAsState(if (now.captions.isNotEmpty()) 1f else 0f, tween(200), label = "ccIn")
-                    if (osDeck && now.captions.isEmpty()) Spacer(Modifier.width(52.dp))
+                    // With no subtitles yet the button shows, quiet and out of reach, so the row has no hole
+                    if (osDeck && now.captions.isEmpty()) Box(
+                        Modifier.size(52.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.05f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.ClosedCaptionOff, null, tint = Color.White.copy(alpha = 0.32f), modifier = Modifier.size(26.dp))
+                    }
                     if (now.captions.isNotEmpty()) Box(Modifier.graphicsLayer { alpha = if (osDeck) ccIn else 1f }) {
                         DeckButton(
                             if (now.caption >= 0) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
@@ -769,7 +775,7 @@ private fun SettingsSheet(now: YtNowPlaying, active: Boolean, current: Menu, onO
     val rows = buildList {
         if (now.qualities.isNotEmpty()) add(PickItem(Menu.Quality.ordinal, osEn("Kvalitet", "Quality"), qualityChip(now)))
         add(PickItem(Menu.Speed.ordinal, osEn("Hastighet", "Speed"), speedLabel(now.speed)))
-        if (now.captions.isNotEmpty()) add(PickItem(Menu.Captions.ordinal, osEn("Undertexter", "Captions"), now.captions.getOrNull(now.caption)?.label ?: "Av"))
+        if (now.captions.isNotEmpty()) add(PickItem(Menu.Captions.ordinal, osEn("Undertexter", "Captions"), now.captions.getOrNull(now.caption)?.label ?: osEn("Av", "Off")))
     }
     val start = rows.firstOrNull { it.key == current.ordinal }?.key ?: rows.first().key
     PickSheet(osEn("INSTÄLLNINGAR", "SETTINGS"), rows, start, active, dots = false, more = true) { onOpen(Menu.values()[it]) }
@@ -779,7 +785,7 @@ private fun SettingsSheet(now: YtNowPlaying, active: Boolean, current: Menu, onO
 @Composable
 private fun SpeedSheet(speed: Float, active: Boolean, back: Boolean, onPick: (Float) -> Unit) {
     val items = SPEEDS.map { PickItem(it, speedLabel(it / 100f)) }
-    PickSheet("HASTIGHET", items, kotlin.math.round(speed * 100).toInt(), active, back = back) { onPick(it / 100f) }
+    PickSheet(osEn("HASTIGHET", "SPEED"), items, kotlin.math.round(speed * 100).toInt(), active, back = back) { onPick(it / 100f) }
 }
 
 /**
@@ -789,9 +795,9 @@ private fun SpeedSheet(speed: Float, active: Boolean, back: Boolean, onPick: (Fl
 private fun CaptionSheet(captions: List<YtCaption>, current: Int, active: Boolean, back: Boolean, onPick: (Int) -> Unit) {
     // made tracks before automatic ones, each group by name; the keys stay the player's indexes
     val items = remember(captions) {
-        listOf(PickItem(-1, "Av")) + captions.indices.sortedWith(compareBy({ captions[it].auto }, { captions[it].label })).map { PickItem(it, captions[it].label) }
+        listOf(PickItem(-1, osEn("Av", "Off"))) + captions.indices.sortedWith(compareBy({ captions[it].auto }, { captions[it].label })).map { PickItem(it, captions[it].label) }
     }
-    PickSheet("UNDERTEXTER", items, if (current in captions.indices) current else -1, active, back = back, onPick = onPick)
+    PickSheet(osEn("UNDERTEXTER", "CAPTIONS"), items, if (current in captions.indices) current else -1, active, back = back, onPick = onPick)
 }
 
 /**
@@ -803,7 +809,7 @@ private fun QualitySheet(now: com.lumera.app.youtube.YtNowPlaying, active: Boole
     val items = listOf(PickItem(0, "Auto", osEn("Bästa nätet klarar", "Best your network handles") + (now.playingQuality?.let { osEn(" · nu ${it.label}", " · now ${it.label}") } ?: ""))) +
         now.qualities.map { PickItem(it.height, it.label, it.note) }
     val current = if (now.qualityPick > 0) now.qualities.firstOrNull { it.height <= now.qualityPick }?.height ?: 0 else 0
-    PickSheet("VIDEOKVALITET", items, current, active, back = back, onPick = onPick)
+    PickSheet(osEn("VIDEOKVALITET", "VIDEO QUALITY"), items, current, active, back = back, onPick = onPick)
 }
 
 /**

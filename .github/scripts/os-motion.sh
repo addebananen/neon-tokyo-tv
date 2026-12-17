@@ -327,9 +327,11 @@ PY
   adb logcat -c
   adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" --ez nt_preview true > /dev/null 2>&1
   for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
-  sleep 5
+  sleep 3
   pshot player-skip-intro
-  sleep 11
+  # Up next from 30 s into the film (the hook's own clock is the film's position)
+  for i in $(seq 1 40); do adb logcat -d -s NeonPreview:I | grep -q "up next" && break; sleep 1; done
+  sleep 3
   pshot player-up-next
   adb shell input keyevent BACK; sleep 1.5
   adb shell input keyevent BACK; sleep 2

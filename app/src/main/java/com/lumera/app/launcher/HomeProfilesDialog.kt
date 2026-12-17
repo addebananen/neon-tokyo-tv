@@ -92,7 +92,7 @@ import java.io.File
  * style and background. A style chosen there shows behind the panel at once.
  */
 @Composable
-fun HomeProfilesDialog(profiles: HomeProfiles, onDismiss: () -> Unit) {
+fun HomeProfilesDialog(profiles: HomeProfiles, onDismiss: () -> Unit, onThemes: (() -> Unit)? = null) {
     val list by profiles.profiles.collectAsState()
     val activeId by profiles.activeId.collectAsState()
     var editing by remember { mutableStateOf<String?>(null) }
@@ -129,7 +129,12 @@ fun HomeProfilesDialog(profiles: HomeProfiles, onDismiss: () -> Unit) {
                         onDelete = {
                             profiles.remove(profile.id)
                             editing = null
-                        }
+                        },
+                        onThemes = onThemes?.let { open -> {
+                            // The picker dresses the profile on show, so this one is made the one on show first
+                            profiles.select(profile.id)
+                            open()
+                        } }
                     )
                 }
             }
@@ -383,7 +388,8 @@ private fun ProfileEditor(
     profiles: HomeProfiles,
     look: HomeLook,
     onDone: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onThemes: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     var name by remember(profile.id) { mutableStateOf(profile.name) }
@@ -423,7 +429,11 @@ private fun ProfileEditor(
             PanelNote(profile.style.blurb, look, modifier = Modifier.width(200.dp))
         }
         // A style brings its own glass and layout, or the ones this profile chose for it before; the rows under it then change them
-        OptionRow("Style", look) {
+        // Neon Tokyo OS: the themes have a picker of their own that tries each one on Home
+        if (onThemes != null) OptionRow("Theme", look) {
+            PanelButton(osThemeName(profile.style), look, primary = true, modifier = Modifier.focusRequester(styleList)) { saveName(); onThemes() }
+            PanelButton("Browse themes", look) { saveName(); onThemes() }
+        } else OptionRow("Style", look) {
             HomeStyle.choices.forEach { style ->
                 PanelButton(
                     style.title,

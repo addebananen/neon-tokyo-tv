@@ -1491,8 +1491,11 @@ fun BasePlayerScaffold(
         if (com.lumera.app.os.NeonOs.active && com.lumera.app.os.OsPlayerPreview.on) {
             val previewPhase by remember(liveUiState) { derivedStateOf {
                 val p = liveUiState.value.positionMs
-                when { p in 3_000L..13_999L -> 1; p >= 14_000L -> 2; else -> 0 }
+                // Wide windows: on the CI emulator the film start alone can take 10 s of the film
+                when { p in 1_000L..29_999L -> 1; p >= 30_000L -> 2; else -> 0 }
             } }
+            // The CI waits for this before its Up next shot
+            LaunchedEffect(previewPhase) { if (previewPhase == 2) android.util.Log.i("NeonPreview", "up next") }
             val previewSkip = remember { FocusRequester() }
             val previewNext = remember { FocusRequester() }
             AnimatedVisibility(

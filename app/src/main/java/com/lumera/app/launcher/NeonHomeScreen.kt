@@ -268,9 +268,11 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     val profileList by homeProfiles.profiles.collectAsState()
     val activeProfileId by homeProfiles.activeId.collectAsState()
     val profile = homeProfiles.active(profileList, activeProfileId)
-    val style = previewStyle ?: profile.style
+    // Neon Tokyo OS: the theme picker tries the theme in focus on the home screen behind it
+    val trying = previewStyle ?: OsThemePreview.style
+    val style = trying ?: profile.style
     // A preview of another style shows it as it comes; the profile's own choices are for its own
-    val own = previewStyle == null || previewStyle == profile.style
+    val own = trying == null || trying == profile.style
     val glass = previewGlass ?: if (own) profile.glassLook else style.glass
     val watchDown = previewLayout?.let { "down" in it } ?: if (own) profile.watchDown else style.rowsDown
     val consolesOnHome = previewLayout?.let { "consoles" in it } ?: if (own) profile.showConsoles else style.consolesOnHome
@@ -427,6 +429,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     var linking by remember { mutableStateOf<Console?>(null) }
     var showInputs by remember { mutableStateOf(false) }
     var showProfiles by remember { mutableStateOf(false) }
+    // Neon Tokyo OS: the theme picker over Home
+    var showThemes by remember { mutableStateOf(false) }
 
     val order = remember { HomeOrder(appContext) }
     // The Home tiles: any apps Adrian picks, by package, in his order; the four favourites until then
@@ -602,9 +606,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     val bluetoothPill = remember { FocusRequester() }
     val motionPill = remember { FocusRequester() }
     var reopen by remember { mutableStateOf<FocusRequester?>(null) }
-    LaunchedEffect(showProfiles, showInputs, showUpdates, showMotion, showBluetooth) {
+    LaunchedEffect(showProfiles, showInputs, showUpdates, showMotion, showBluetooth, showThemes) {
         val back = reopen ?: return@LaunchedEffect
-        if (showProfiles || showInputs || showUpdates || showMotion || showBluetooth) return@LaunchedEffect
+        if (showProfiles || showInputs || showUpdates || showMotion || showBluetooth || showThemes) return@LaunchedEffect
         reopen = null
         repeat(10) {
             withFrameNanos { }
@@ -619,6 +623,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         HomePanelAsk.want = null
         reopen = profilePill
         when (panel) {
+            "themes" -> if (com.lumera.app.os.NeonOs.active) showThemes = true
             "inputs" -> showInputs = true
             "bluetooth" -> showBluetooth = true
             "motion" -> showMotion = true
@@ -639,6 +644,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         showMotion = false
         showInputs = false
         showProfiles = false
+        showThemes = false
         pinning = null
         changing = null
         tab = HomeTab.Home
@@ -1046,7 +1052,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             val wakeShown = remember { arrayOfNulls<Console>(1) }
             woke?.let { wakeShown[0] = it }
             AnimatedVisibility(
-                visible = woke != null && lifted == null && linking == null && !showInputs && !showProfiles && !showUpdates && !showBluetooth && !showMotion && pinning == null && changing == null,
+                visible = woke != null && lifted == null && linking == null && !showInputs && !showProfiles && !showThemes && !showUpdates && !showBluetooth && !showMotion && pinning == null && changing == null,
                 enter = fadeIn(tween(260)) + slideInVertically(tween(420, easing = FastOutSlowInEasing)) { -it / 2 },
                 exit = fadeOut(tween(220)) + slideOutVertically(tween(260)) { -it / 3 },
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 64.dp, end = Side)
@@ -1073,7 +1079,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             val btShown = remember { arrayOfNulls<BtDevice>(1) }
             btCard?.let { btShown[0] = it }
             AnimatedVisibility(
-                visible = btCard != null && !btCorner && woke == null && lifted == null && linking == null && !showInputs && !showProfiles && !showUpdates && !showBluetooth && !showMotion && pinning == null && changing == null,
+                visible = btCard != null && !btCorner && woke == null && lifted == null && linking == null && !showInputs && !showProfiles && !showThemes && !showUpdates && !showBluetooth && !showMotion && pinning == null && changing == null,
                 // Grows out of its corner on a spring that settles without a wobble, as Apple's glass does
                 enter = fadeIn(tween(200)) + scaleIn(spring(dampingRatio = 0.86f, stiffness = 420f), initialScale = 0.86f, transformOrigin = TransformOrigin(1f, 1f)),
                 exit = fadeOut(tween(170)) + scaleOut(tween(200), targetScale = 0.94f, transformOrigin = TransformOrigin(1f, 1f)),
@@ -1103,7 +1109,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
 
             // The Bluetooth corner, after Home pressed twice
             AnimatedVisibility(
-                visible = btCorner && woke == null && lifted == null && linking == null && !showInputs && !showProfiles && !showUpdates && !showBluetooth && !showMotion && pinning == null && changing == null,
+                visible = btCorner && woke == null && lifted == null && linking == null && !showInputs && !showProfiles && !showThemes && !showUpdates && !showBluetooth && !showMotion && pinning == null && changing == null,
                 // Grows out of its corner on a spring that settles without a wobble, as Apple's glass does
                 enter = fadeIn(tween(200)) + scaleIn(spring(dampingRatio = 0.86f, stiffness = 420f), initialScale = 0.86f, transformOrigin = TransformOrigin(1f, 1f)),
                 exit = fadeOut(tween(170)) + scaleOut(tween(200), targetScale = 0.94f, transformOrigin = TransformOrigin(1f, 1f)),
@@ -1191,7 +1197,14 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             )
         }
         if (showProfiles) {
-            HomeProfilesDialog(homeProfiles, onDismiss = { showProfiles = false })
+            HomeProfilesDialog(
+                homeProfiles,
+                onDismiss = { showProfiles = false },
+                onThemes = if (com.lumera.app.os.NeonOs.active) ({ showProfiles = false; showThemes = true }) else null
+            )
+        }
+        if (showThemes) {
+            OsThemeSheet(homeProfiles, profile, onDismiss = { showThemes = false })
         }
         if (showUpdates) {
             HomeUpdatesDialog(updates, onDismiss = { showUpdates = false })
@@ -3531,7 +3544,10 @@ internal fun PaintingBackdrop(drawable: Int, alpha: () -> Float = { 1f }) {
 @Composable
 private fun TideStill(alpha: () -> Float) {
     val context = LocalContext.current
-    val turn by produceState(com.lumera.app.launcher.glass.DeepBlueTide.turn()) {
+    // A light chosen or tried in the theme picker shows at once, not at the next poll
+    val chosen = com.lumera.app.launcher.glass.DeepBlueTide.changes.intValue
+    val turn by produceState(com.lumera.app.launcher.glass.DeepBlueTide.turn(), chosen) {
+        value = com.lumera.app.launcher.glass.DeepBlueTide.turn()
         while (true) {
             delay(2_000)
             value = com.lumera.app.launcher.glass.DeepBlueTide.turn()
