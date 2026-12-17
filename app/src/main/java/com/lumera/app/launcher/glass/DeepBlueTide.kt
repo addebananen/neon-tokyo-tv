@@ -28,6 +28,8 @@ import kotlin.math.tan
  */
 object DeepBlueTide {
     private const val TAG = "DeepBlueTide"
+    /** The looks in tide/looks.json; day is the film as made. */
+    val LOOK_NAMES = setOf("day", "night", "predawn", "dawn", "golden", "dusk", "winter", "sakura")
     private val COLS = arrayOf("S", "M", "X", "Hh", "sun", "rim", "far")
     private val NUMS = arrayOf("burn", "sunAmt", "rimAmt", "deep", "expo", "gamma", "keep", "sat", "plankton", "snow", "petals", "mix", "rays", "side", "sil", "neon")
 
@@ -76,16 +78,14 @@ object DeepBlueTide {
         }.onFailure { Log.w(TAG, "no looks", it) }.getOrNull()
     }
 
-    /** The uniforms for now, or null when the looks could not be read (the film then shows as it is). */
-    fun now(out: FloatArray, millis: Long = System.currentTimeMillis()): Boolean {
-        val all = looks ?: return false
+    /** The two looks the hour lies between, how far from the first to the second, and the day's own look. */
+    class Turn(val from: String, val to: String, val f: Double, val dayLook: String, val rise: Double, val set: Double)
+
+    /** Where in the day's looks [millis] falls (or the look [test] names, held). */
+    fun turn(millis: Long = System.currentTimeMillis()): Turn {
         val cal = Calendar.getInstance().apply { timeInMillis = millis }
         val test = test
-        all[test]?.let { one ->
-            mix(one, one, 0.0, out)
-            tell("look $test (set)")
-            return true
-        }
+        if (test in LOOK_NAMES) return Turn(test, test, 0.0, test, 0.0, 0.0)
         val parts = test.split('@')
         val testHour = parts[0].toDoubleOrNull()
         val testDay = parts.getOrNull(1)?.toIntOrNull()
@@ -112,12 +112,24 @@ object DeepBlueTide {
         }
         // Night and the full day hold; the turns between them take the whole gap
         val f = if (a.second == b.second) 0.0 else (at / span).coerceIn(0.0, 1.0).let { it * it * (3 - 2 * it) }
-        val la = all[a.second] ?: return false
-        val lb = all[b.second] ?: return false
-        mix(la, lb, f, out)
-        tell(String.format(java.util.Locale.ROOT, "look %s -> %s %.1f (sun %.2f-%.2f)", a.second, b.second, f, rise, set))
+        return Turn(a.second, b.second, f, dayLook, rise, set)
+    }
+
+    /** The uniforms for now, or null when the looks could not be read (the film then shows as it is). */
+    fun now(out: FloatArray, millis: Long = System.currentTimeMillis()): Boolean {
+        val all = looks ?: return false
+        all[test]?.let { one ->
+            mix(one, one, 0.0, out)
+            tell("look $test (set)")
+            return true
+        }
+        val t = turn(millis)
+        val la = all[t.from] ?: return false
+        val lb = all[t.to] ?: return false
+        mix(la, lb, t.f, out)
+        tell(String.format(java.util.Locale.ROOT, "look %s -> %s %.1f (sun %.2f-%.2f)", t.from, t.to, t.f, t.rise, t.set))
         // The season under every hour: winter's marine snow at night too, a few petals at dusk in spring
-        val snowAll = if (dayLook == "winter") 0.45f else 0f
+        val snowAll = if (t.dayLook == "winter") 0.45f else 0f
         if (out[MIX] > 0f) out[SNOW] = maxOf(out[SNOW], snowAll)
         return true
     }

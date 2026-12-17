@@ -99,6 +99,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -3431,7 +3432,11 @@ internal fun StyleCover(plane: Plane, media: PlaneMedia?, style: HomeStyle, pict
             }
             picture != null -> PictureBackdrop(picture, showCover, coverAlpha, drift = drawn)
             // A film carries its own motion, so the painting's little lights stay off
-            style.video != null -> if (showCover && style.backdrop != null) PaintingBackdrop(style.backdrop, coverAlpha)
+            style.video != null -> if (showCover && style.backdrop != null) {
+                PaintingBackdrop(style.backdrop, coverAlpha)
+                // Neon Tokyo OS: Deep Blue's painting in the hour's own light, as the film will be
+                if (media?.tide == true) TideStill(coverAlpha)
+            }
             style.backdrop == null -> if (wallpaper != null) SkylineBackdrop(wallpaper)
             // Drawn for good, the photo drifts slowly as it did before the video chip showed it
             drawn && style.drift -> DriftingBox(style.driftX, style.driftY) {
@@ -3512,6 +3517,77 @@ internal fun PaintingBackdrop(drawable: Int, alpha: () -> Float = { 1f }) {
             compositingStrategy = CompositingStrategy.ModulateAlpha
         }
     )
+}
+
+/**
+ * Neon Tokyo OS: Deep Blue's painting relit in the looks the hour lies between (made by
+ * tools/video/tide_stills.py with the shader's own maths), laid over the painting, so the relit film
+ * takes over from it without a change in colour.
+ */
+@Composable
+private fun TideStill(alpha: () -> Float) {
+    val context = LocalContext.current
+    val turn by produceState(com.lumera.app.launcher.glass.DeepBlueTide.turn()) {
+        while (true) {
+            delay(2_000)
+            value = com.lumera.app.launcher.glass.DeepBlueTide.turn()
+        }
+    }
+    val t = turn
+    // How much of the second look shows: into and out of the day (the film as made) only at the ends, as the shader mixes
+    val w = when {
+        t.from == t.to -> 0f
+        t.to == "day" -> 1f - smoothTide(0.85, 1.0, t.f)
+        t.from == "day" -> smoothTide(0.0, 0.15, t.f)
+        else -> t.f.toFloat()
+    }
+    // The first look under, the second over it; day draws nothing (the painting below is the day)
+    val under = t.from.takeIf { it != "day" }
+    val over = t.to.takeIf { it != "day" && it != t.from }
+    val first = under?.let { tideStill(context, it) }
+    if (first != null) Image(first, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer {
+        this.alpha = alpha() * (if (t.to == "day") w else 1f)
+        compositingStrategy = CompositingStrategy.ModulateAlpha
+    })
+    val second = over?.let { tideStill(context, it) }
+    if (second != null) Image(second, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer {
+        this.alpha = alpha() * w
+        compositingStrategy = CompositingStrategy.ModulateAlpha
+    })
+}
+
+private fun smoothTide(a: Double, b: Double, x: Double): Float {
+    val t = ((x - a) / (b - a)).coerceIn(0.0, 1.0)
+    return (t * t * (3 - 2 * t)).toFloat()
+}
+
+/** One relit still, read off the main thread the first time and kept (the last two). */
+@Composable
+private fun tideStill(context: Context, look: String): ImageBitmap? {
+    var image by remember(look) { mutableStateOf(TideStills.cached(look)) }
+    LaunchedEffect(look) {
+        if (image == null) image = withContext(Dispatchers.Default) { TideStills.load(context, look) }
+    }
+    return image
+}
+
+private object TideStills {
+    private val pictures = object : LinkedHashMap<String, ImageBitmap>(3, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 2
+    }
+
+    @Synchronized
+    fun cached(look: String): ImageBitmap? = pictures[look]
+
+    fun load(context: Context, look: String): ImageBitmap? {
+        cached(look)?.let { return it }
+        val bitmap = runCatching {
+            context.assets.open("tide/still_$look.webp").use { android.graphics.BitmapFactory.decodeStream(it) }
+        }.getOrNull() ?: return null
+        val image = bitmap.asImageBitmap().also { it.prepareToDraw() }
+        synchronized(this) { pictures[look] = image }
+        return image
+    }
 }
 
 /** The paintings last shown; full screen pictures, so only two are kept. */
