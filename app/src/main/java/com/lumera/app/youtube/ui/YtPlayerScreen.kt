@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -965,7 +966,7 @@ private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNe
 private fun loadingBreath(): androidx.compose.runtime.State<Float> =
     androidx.compose.animation.core.rememberInfiniteTransition(label = "loading").animateFloat(
         0.55f, 1f,
-        androidx.compose.animation.core.infiniteRepeatable(tween(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse),
+        androidx.compose.animation.core.infiniteRepeatable(tween<Float>(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse),
         label = "breath"
     )
 

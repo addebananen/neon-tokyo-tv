@@ -371,8 +371,9 @@ record_end yt-motion
 
 # YouTube Music: the music tab, then a song in Now Playing (CI has no video servers, so the
 # song may not play; its page, cover and queue are what is looked at)
-adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music > /dev/null 2>&1
-sleep 10
+# (started afresh: the video player above stays open over a plain new intent)
+adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music > /dev/null 2>&1
+sleep 12
 shot ytm-home
 key DPAD_DOWN; sleep 2
 shot ytm-focus

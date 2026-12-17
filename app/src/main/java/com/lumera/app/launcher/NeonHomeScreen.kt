@@ -3677,8 +3677,18 @@ private fun BoxScope.AmbientClock(hush: () -> Float) {
     }
     val time = remember(now) { com.lumera.app.os.osClock(context, now) }
     val date = remember(now) { com.lumera.app.os.osDate(now) }
+    // What plays on the TV right now (music through Home, say), first in the line under the clock
+    val playing = remember { NowPlaying(context.applicationContext) }
+    DisposableEffect(playing) {
+        playing.start()
+        onDispose { playing.stop() }
+    }
+    val track by playing.track.collectAsState()
+    val music = track?.takeIf { it.playing && it.title.isNotBlank() }?.let { t ->
+        "\u266A  " + listOfNotNull(t.title, t.artist?.takeIf { it.isNotBlank() }).joinToString(" · ")
+    }
     // The day at a glance under it, as the Today row knew it: the weather, and the team's game
-    val line = remember(now) { ambientLine(context, now) }
+    val line = remember(now, music) { ambientLine(context, now, music) }
     remember { QuietClock.load(context.applicationContext) }
     // The face chosen in the theme picker's Clock tab
     QuietClockFace(QuietClock.shown, time, date, line) {
@@ -3689,16 +3699,20 @@ private fun BoxScope.AmbientClock(hush: () -> Float) {
     }
 }
 
-/** "−4°  Snow   ·   Luleå vs Frölunda · Tonight 19:00", from what Home last fetched; null with neither. */
-private fun ambientLine(context: android.content.Context, now: Long): String? {
+/**
+ * "−4°  Snow   ·   Luleå vs Frölunda · Tonight 19:00", from what Home last fetched; with [music]
+ * playing, the song first and the game left out (one line, never a crowd). Null with nothing.
+ */
+private fun ambientLine(context: android.content.Context, now: Long, music: String? = null): String? {
     val parts = mutableListOf<String>()
+    if (music != null) parts += music
     // Weather older than three hours says nothing about now
     HomeWeather.last(context)?.takeIf { now - it.at < 3 * 3_600_000L }?.let { w ->
         val degrees = if (w.celsius < 0) "\u2212${-w.celsius}°" else "${w.celsius}°"
         parts += "$degrees  ${HomeWeather.words(w.kind, w.day)}"
     }
     val team = HomeHockey.team(context)
-    HomeHockey.kept(context)?.first?.let { HomeHockey.pick(it, team, now) }?.let { h ->
+    if (music == null) HomeHockey.kept(context)?.first?.let { HomeHockey.pick(it, team, now) }?.let { h ->
         val g = h.game
         val us = g.side(team).short
         val them = g.other(team).short

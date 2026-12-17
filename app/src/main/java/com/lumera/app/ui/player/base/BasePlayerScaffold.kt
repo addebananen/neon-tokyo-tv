@@ -492,6 +492,8 @@ fun BasePlayerScaffold(
     // Neon Tokyo OS: the controls come up once the neon start has torn open, not on top of it
     // (the start says when; the delay is only a safety net)
     var osCurtainDone by remember(playbackController) { mutableStateOf(false) }
+    // the start itself has ended (no safety net: the CI's slow emulator plays it for a minute)
+    var osStartEnded by remember(playbackController) { mutableStateOf(false) }
     // a key while the neon start holds on a ready film tears it open now
     var osStartSkip by remember(playbackController) { mutableStateOf(false) }
     LaunchedEffect(curtainLifted) {
@@ -939,7 +941,7 @@ fun BasePlayerScaffold(
                 title = pauseInfo?.title ?: title,
                 accent = accent,
                 lifted = curtainLifted,
-                onDone = { osCurtainDone = true },
+                onDone = { osCurtainDone = true; osStartEnded = true },
                 skip = osStartSkip,
                 mood = pauseInfo?.factsLine
             )
@@ -1493,8 +1495,8 @@ fun BasePlayerScaffold(
             // Timed from the end of the film start, not by the film's position: on the slow CI
             // emulator the start alone can run past half a minute of the film
             var previewPhase by remember { mutableStateOf(0) }
-            LaunchedEffect(osCurtainDone) {
-                if (!osCurtainDone) return@LaunchedEffect
+            LaunchedEffect(osStartEnded) {
+                if (!osStartEnded) return@LaunchedEffect
                 previewPhase = 1
                 delay(16_000)
                 previewPhase = 2
