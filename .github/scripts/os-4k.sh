@@ -179,6 +179,14 @@ sleep 4
 key DPAD_DOWN DPAD_RIGHT
 sleep 3
 shot themes-sound
+# The Looks tab, first of all: whole looks (wallpaper, glass, icons, motion, clock, screensaver, wake
+# and sounds put on together); Left along the tabs to it, Right tries Still water on Home
+key DPAD_UP
+key DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT
+sleep 5
+key DPAD_DOWN DPAD_RIGHT
+sleep 8
+shot themes-looks
 key BACK
 sleep 3
 adb logcat -d -s OsThemes:I > "$OUT/themes.txt" 2>&1
@@ -190,6 +198,7 @@ grep -q "trying dream:" "$OUT/themes.txt" || echo "::warning::the theme picker's
 grep -q "trying icons:" "$OUT/themes.txt" || echo "::warning::the theme picker's Icons tab never tried an icon set"
 grep -q "trying sound:" "$OUT/themes.txt" || echo "::warning::the theme picker's Sound tab never tried a voice"
 grep -q "trying wake:" "$OUT/themes.txt" || echo "::warning::the theme picker's Wake tab never showed a wake"
+grep -q "trying look:" "$OUT/themes.txt" || echo "::warning::the theme picker's Looks tab never tried a look"
 # Home goes quiet: the rows, shelves and glass fade away over the film and a large clock comes in;
 # the first key only wakes it
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es ambient now > /dev/null 2>&1

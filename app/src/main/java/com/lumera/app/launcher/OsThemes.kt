@@ -150,6 +150,7 @@ internal fun osThemeName(style: HomeStyle): String = OsThemes.firstOrNull {
 
 /** The kinds of theme the picker offers, one tab each. */
 private enum class ThemeTab(val title: String, val verb: String) {
+    Looks("Looks", "look"),
     Wallpaper("Wallpaper", "theme"),
     Glass("Glass", "glass"),
     Icons("Icons", "icons"),
@@ -176,7 +177,9 @@ private class ThemePick(
     val icons: IconPack? = null,
     val tint: IconTint? = null,
     val sound: com.lumera.app.os.OsSounds.Voice? = null,
-    val wake: String? = null
+    val wake: String? = null,
+    /** A whole look: every field above at once. */
+    val look: Boolean = false
 )
 
 private fun wallpaperPicks(): List<ThemePick> = OsThemes.map {
@@ -233,6 +236,62 @@ private fun soundPicks(): List<ThemePick> {
         pick(com.lumera.app.os.OsSounds.Voice.Light, "The same sounds a little higher and quieter, quick under the fingers.", "Higher", "Quick"),
         pick(com.lumera.app.os.OsSounds.Voice.Whisper, "Half as loud: there when the room is quiet, gone under anything playing.", "Very faint"),
         pick(com.lumera.app.os.OsSounds.Voice.Off, "No interface sounds at all; the film start keeps its own.", "Silent")
+    )
+}
+
+/**
+ * Whole looks: a wallpaper with the glass, icons, motion, clock, screensaver, wake and sounds that
+ * go with it, put on together. A motion is left as it is where the look's glass can't play one.
+ */
+private fun lookPicks(): List<ThemePick> {
+    val group = "Everything together"
+    fun look(
+        key: String, name: String, blurb: String, tags: List<String>, wallpaper: String,
+        glass: HomeGlass, icons: IconPack, tint: IconTint, motion: GlassFocus?, clock: String,
+        dream: String, wake: String, sound: com.lumera.app.os.OsSounds.Voice
+    ) = ThemePick(
+        "look:$key", name, name, blurb, tags, group,
+        theme = OsThemes.first { it.key == wallpaper }, glass = glass, motion = motion, clock = clock, dream = dream,
+        icons = icons, tint = tint, sound = sound, wake = wake, look = true
+    )
+    val home = com.lumera.app.dream.NeonDreamStyle.HOME
+    return listOf(
+        look(
+            "neontokyo", "Neon Tokyo", "The OS as it was made: Deep Blue following the sun, liquid glass and every app's own icon, the neon sign as the TV wakes.",
+            listOf("Deep Blue", "Liquid glass", "Neon sign"), "deepblue", HomeGlass.Liquid, IconPack.Original, IconTint.Own, GlassFocus.Depth, "classic", home, "neon", com.lumera.app.os.OsSounds.Voice.Soft
+        ),
+        look(
+            "still", "Still water", "For late evenings: the sea held at night, soft glass, quieter icons, a bedside clock, the rising tide as it wakes and sounds at a whisper.",
+            listOf("Calm", "Night", "Whisper"), "deepblue:night", HomeGlass.Soft, IconPack.Original, IconTint.Night, null, "centre", home, "tide", com.lumera.app.os.OsSounds.Voice.Whisper
+        ),
+        look(
+            "aurora", "Northern lights", "The sea under the northern lights all night, icons in ice, a ring in the water as the focus lands and a bedside clock.",
+            listOf("Aurora", "Ice icons", "Water"), "deepblue:aurora", HomeGlass.Liquid, IconPack.Original, IconTint.Ice, GlassFocus.Drop, "centre", home, "tide", com.lumera.app.os.OsSounds.Voice.Soft
+        ),
+        look(
+            "holiday", "Holiday", "Christmas under the sea: fairy lights in the water, icons warm as candlelight, a breathing light in focus and warmer sounds.",
+            listOf("Christmas", "Warm"), "deepblue:holiday", HomeGlass.Liquid, IconPack.Original, IconTint.Sunset, GlassFocus.Breathe, "classic", home, "neon", com.lumera.app.os.OsSounds.Voice.Warm
+        ),
+        look(
+            "midnight", "Midnight neon", "The city drawn live: the neon skyline, line signs lit in each app's colour, a neon tube clock and the skyline when the TV rests.",
+            listOf("Neon", "Line signs", "Skyline"), "neon", HomeGlass.Liquid, IconPack.Neon, IconTint.Own, GlassFocus.Rim, "neon", com.lumera.app.dream.NeonDreamStyle.SKYLINE, "neon", com.lumera.app.os.OsSounds.Voice.Light
+        ),
+        look(
+            "sunset", "Sunset drive", "Golden Dusk's painted sky, icons remixed from wine red to amber, the stacked clock and a night drive when the TV rests.",
+            listOf("Warm", "Painting", "Night drive"), "dusk", HomeGlass.Liquid, IconPack.Original, IconTint.Sunset, GlassFocus.Glow, "stacked", com.lumera.app.dream.NeonDreamStyle.DRIVE, "neon", com.lumera.app.os.OsSounds.Voice.Warm
+        ),
+        look(
+            "ice", "Ice", "Ice Lake's frozen water behind smoked glass, every icon from midnight blue to ice cyan, the rising tide as it wakes.",
+            listOf("Cool", "Frost", "Rising tide"), "icelake", HomeGlass.Frost, IconPack.Original, IconTint.Ice, null, "classic", home, "tide", com.lumera.app.os.OsSounds.Voice.Light
+        ),
+        look(
+            "arcade", "Arcade", "The neon city on dark tiles lit at their edges, green phosphor icons as on an arcade screen.",
+            listOf("Retro", "Lit edges"), "neon", HomeGlass.Off, IconPack.Original, IconTint.Arcade, null, "neon", com.lumera.app.dream.NeonDreamStyle.SKYLINE, "neon", com.lumera.app.os.OsSounds.Voice.Light
+        ),
+        look(
+            "minimal", "Minimal", "Clean and still: frosted glass, black and white icons, no intro and the quietest sounds. All the colour is in what you watch.",
+            listOf("Still", "Mono", "Instant"), "clean", HomeGlass.Frost, IconPack.Original, IconTint.Mono, null, "classic", home, "off", com.lumera.app.os.OsSounds.Voice.Whisper
+        )
     )
 }
 
@@ -310,7 +369,8 @@ private fun motionPicks(liquid: Boolean): List<ThemePick> {
 }
 
 /**
- * The picker, over Home with nothing dimmed. Eight tabs: the wallpaper (Deep Blue's living light,
+ * The picker, over Home with nothing dimmed. Nine tabs: whole looks (all of the below put on
+ * together), the wallpaper (Deep Blue's living light,
  * the films, the paintings, neon and quiet), the glass the tiles and menus are made of, the apps'
  * icons on them (their own, remixed, or neon line signs), the motion a tile plays as the focus
  * lands, the face of the clock when Home goes quiet, the screensaver when the TV rests, the way
@@ -331,6 +391,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
     var tab by remember { mutableStateOf(ThemeTab.Wallpaper) }
     val picks = remember(tab, profile) {
         when (tab) {
+            ThemeTab.Looks -> lookPicks()
             ThemeTab.Wallpaper -> wallpaperPicks()
             ThemeTab.Glass -> glassPicks(inUse.name)
             ThemeTab.Icons -> iconPicks()
@@ -341,8 +402,15 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             ThemeTab.Sound -> soundPicks()
         }
     }
+    // A look is in use only when everything it puts on is what the box has now
+    fun wearing(p: ThemePick): Boolean = p.theme === inUse && p.glass == profile.glassLook && p.icons == profile.icons &&
+        (p.icons == IconPack.Neon || p.tint == profile.tint) && (p.motion == null || p.motion == profile.focusMotion) &&
+        p.clock == QuietClock.face && p.dream == com.lumera.app.dream.NeonDreamStyle.get(context) &&
+        p.wake == HomeMotion.let { it.load(context); it.wake } && p.sound == com.lumera.app.os.OsSounds.voice
+    val lookWorn = remember(picks) { tab != ThemeTab.Looks || picks.any { wearing(it) } }
     val inUsePick = remember(picks) {
         when (tab) {
+            ThemeTab.Looks -> picks.firstOrNull { wearing(it) } ?: picks.first()
             ThemeTab.Wallpaper -> picks.first { it.theme === inUse }
             ThemeTab.Glass -> picks.firstOrNull { it.glass == profile.glassLook } ?: picks.first()
             ThemeTab.Icons -> picks.firstOrNull { it.icons == profile.icons && (it.icons == IconPack.Neon || it.tint == profile.tint) } ?: picks.first()
@@ -369,11 +437,16 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
     }
     // Another tab leaves what the last one was trying; the card at rest is tried a moment later
     LaunchedEffect(tab) {
-        if (tab != ThemeTab.Wallpaper) { OsThemePreview.style = null; DeepBlueTide.trying = null }
-        if (tab != ThemeTab.Glass) OsThemePreview.glass = null
-        if (tab != ThemeTab.Motion) OsThemePreview.focus = null
-        if (tab != ThemeTab.Icons) { OsThemePreview.icons = null; OsThemePreview.tint = null }
-        if (tab != ThemeTab.Sound) com.lumera.app.os.OsSounds.trying = null
+        val all = tab == ThemeTab.Looks
+        if (tab != ThemeTab.Wallpaper && !all) { OsThemePreview.style = null; DeepBlueTide.trying = null }
+        if (tab != ThemeTab.Glass && !all) OsThemePreview.glass = null
+        if (tab != ThemeTab.Motion && !all) OsThemePreview.focus = null
+        if (tab != ThemeTab.Icons && !all) { OsThemePreview.icons = null; OsThemePreview.tint = null }
+        if (tab != ThemeTab.Sound && !all) com.lumera.app.os.OsSounds.trying = null
+        if (all) {
+            // a look leaves on Home only what it sets itself
+            OsThemePreview.focus = null
+        }
     }
     LaunchedEffect(focused) {
         delay(350)
@@ -386,7 +459,9 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         pick.motion?.let { OsThemePreview.focus = it }
         pick.icons?.let { OsThemePreview.icons = it; OsThemePreview.tint = pick.tint }
         // a sound set is heard, not seen: its drop plays once, and every press after it is in its voice
-        pick.sound?.let { com.lumera.app.os.OsSounds.taste(it); com.lumera.app.os.OsSounds.trying = it }
+        // (a whole look only changes the voice: running along the looks plays no drops)
+        pick.sound?.let { if (!pick.look) com.lumera.app.os.OsSounds.taste(it); com.lumera.app.os.OsSounds.trying = it }
+        if (pick.look && pick.motion == null) OsThemePreview.focus = null
         android.util.Log.i("OsThemes", "trying ${pick.key}")
     }
     // Whatever closes the picker (Home pressed, the app left), nothing tried stays on Home
@@ -403,7 +478,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         pick.dream?.let { com.lumera.app.dream.NeonDreamStyle.set(context.applicationContext, it) }
         pick.wake?.let { HomeMotion.setWake(context.applicationContext, it) }
         // A motion plays on liquid glass only, so choosing one puts the tiles in liquid glass
-        pick.motion?.let { motion ->
+        pick.motion?.takeIf { !pick.look || pick.glass == HomeGlass.Liquid }?.let { motion ->
             profiles.edit(profile.id) { p -> p.copy(focus = motion, glass = if (p.glassLook == HomeGlass.Liquid) p.glass else HomeGlass.Liquid) }
         }
         android.util.Log.i("OsThemes", "chose ${pick.key}")
@@ -533,12 +608,16 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                         val here = pick === inUsePick
                                         ThemeCard(
                                             pick.label,
-                                            inUse = here,
+                                            inUse = here && lookWorn,
                                             modifier = if (here) Modifier.focusRequester(first) else Modifier,
                                             onFocus = { focused = pick },
                                             onPick = { choose(pick) }
                                         ) { k ->
                                             when {
+                                                pick.look && pick.theme != null -> {
+                                                    ThemePicture(pick.theme)
+                                                    IconSample(pick.icons ?: IconPack.Original, pick.tint ?: IconTint.Own)
+                                                }
                                                 pick.theme != null -> ThemePicture(pick.theme)
                                                 pick.glass != null -> {
                                                     ThemePicture(inUse)
@@ -574,7 +653,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.padding(start = 56.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     SheetHint("OK", "Use this ${tab.verb}")
-                    SheetHint("Back", "Keep ${inUsePick.name}")
+                    SheetHint("Back", if (lookWorn) "Keep ${inUsePick.name}" else "Keep yours")
                 }
             }
         }
