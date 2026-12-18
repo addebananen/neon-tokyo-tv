@@ -766,11 +766,16 @@ private fun BoxScope.HockeyCard(now: HockeyNow, color: Color, focused: Boolean, 
             Words(listOfNotNull("SHL", game.round?.let { "Round $it" }).joinToString(" · "), 9.5.sp, Modifier.weight(1f), alpha = if (com.lumera.app.os.NeonOs.active) 0.74f else 0.6f)
             when (now.mode) {
                 HockeyNow.Mode.Live -> LiveDot()
-                HockeyNow.Mode.Result -> Words(
-                    listOfNotNull("Final", "OT".takeIf { game.overtime && !game.shootout }, "SO".takeIf { game.shootout }).joinToString(" · ") +
-                        "  " + HomeHockey.dayText(game.start, minute),
-                    9.5.sp, alpha = 0.75f
-                )
+                HockeyNow.Mode.Result -> {
+                    val final = listOfNotNull("Final", "OT".takeIf { game.overtime && !game.shootout }, "SO".takeIf { game.shootout }).joinToString(" · ")
+                    // OS: the day first ("Yesterday · Final"), so under the row's "Today" it never
+                    // reads as a game today
+                    Words(
+                        if (com.lumera.app.os.NeonOs.active) HomeHockey.dayText(game.start, minute) + " · " + final
+                        else final + "  " + HomeHockey.dayText(game.start, minute),
+                        9.5.sp, alpha = 0.75f
+                    )
+                }
                 HockeyNow.Mode.Next -> if (com.lumera.app.os.NeonOs.active) {
                     // White on the glass, which red on a bright film is not; no red dot, which
                     // reads as "live" (only a game on now gets one)
@@ -974,7 +979,8 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
                 }
             }
         }
-        val coming = games.filter { it.live(now) || (it.coming && it.start > now) }.take(5)
+        // OS: the game named in NEXT above isn't listed again as the first of COMING
+        val coming = games.filter { (it.live(now) || (it.coming && it.start > now)) && !(os && it == upNext) }.take(5)
         val played = games.filter { it.played }.takeLast(5).asReversed()
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -987,7 +993,7 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
                         val score = if (live && game.homeScore != null && game.awayScore != null) {
                             val mine = if (home) game.homeScore else game.awayScore
                             val theirs = if (home) game.awayScore else game.homeScore
-                            "LIVE  $mine – $theirs"
+                            if (os) "LIVE  $mine\u2013$theirs" else "LIVE  $mine – $theirs"
                         } else if (live) "LIVE" else HomeHockey.whenText(game.start, now)
                         Words(score, 12.sp, Modifier.width(118.dp), color = if (live) LiveRed else null, alpha = 0.85f, bold = live)
                         TeamBadge(game.other(team), Modifier.size(20.dp))
@@ -1008,7 +1014,8 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
                             contentAlignment = Alignment.Center
                         ) { Words(if (won == true) "W" else "L", 9.sp, color = Color.White, bold = true) }
                         Spacer(Modifier.width(8.dp))
-                        Words("$mineScore – $theirs", 13.sp, Modifier.width(54.dp), bold = true)
+                        // OS: one way to write a score, a tight dash ("3–2") as on the Today card
+                        Words(if (os) "$mineScore\u2013$theirs" else "$mineScore – $theirs", 13.sp, Modifier.width(54.dp), bold = true)
                         // Neon Tokyo OS: the crest beside the name, as the games coming have it
                         if (os) {
                             TeamBadge(game.other(team), Modifier.size(20.dp))

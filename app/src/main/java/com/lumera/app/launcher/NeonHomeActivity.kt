@@ -164,7 +164,8 @@ class NeonHomeActivity : ComponentActivity() {
         val greeting = when (hour) {
             in 5..11 -> "GOOD MORNING"
             in 12..17 -> "GOOD AFTERNOON"
-            else -> "GOOD EVENING"
+            in 18..23 -> "GOOD EVENING"
+            else -> "GOOD NIGHT"
         }
         view.setContent {
             androidx.compose.runtime.LaunchedEffect(Unit) {

@@ -359,7 +359,9 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                         minLines = 2,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 520.dp)
+                        // ...and a fixed height too: Japanese in a blurb (ネオン東京) has a taller
+                        // line and lifted the whole block 3 px on that card
+                        modifier = Modifier.widthIn(max = 520.dp).height(37.dp)
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -670,8 +672,8 @@ private fun MotionSample(motion: GlassFocus, playing: Boolean) {
     val still = when (motion) {
         GlassFocus.Glow, GlassFocus.Rim -> 0.19f
         GlassFocus.Breathe -> 0.62f
-        GlassFocus.Tilt -> 0.1f
-        GlassFocus.Liquid -> 0.08f
+        GlassFocus.Tilt -> 0.05f
+        GlassFocus.Liquid -> 0.07f
         GlassFocus.Drop -> 0.22f
         GlassFocus.Depth -> 0.14f
         GlassFocus.Layers -> 0.999f
@@ -743,17 +745,17 @@ private fun MotionSample(motion: GlassFocus, playing: Boolean) {
         }
         val tw = w0 * grow * sx
         val th = h0 * grow * sy
-        // A lean narrows the far side, as a pane turning on its upright
-        val near = 1f + 0.08f * kotlin.math.abs(lean)
-        val far = 1f - 0.08f * kotlin.math.abs(lean)
+        // A lean narrows the far side, as a pane turning on its upright (enough to read on a small card)
+        val near = 1f + 0.18f * kotlin.math.abs(lean)
+        val far = 1f - 0.18f * kotlin.math.abs(lean)
         val left = cx - tw / 2f
         val top = cy - th / 2f
         val r = h0 * 0.22f
         val tile = androidx.compose.ui.graphics.Path().apply {
             val lh = th * (if (lean < 0f) far else near)
             val rh = th * (if (lean < 0f) near else far)
-            val lx = left + tw * 0.04f * kotlin.math.abs(lean) * (if (lean < 0f) 1f else 0f)
-            val rx = left + tw - tw * 0.04f * kotlin.math.abs(lean) * (if (lean > 0f) 1f else 0f)
+            val lx = left + tw * 0.09f * kotlin.math.abs(lean) * (if (lean < 0f) 1f else 0f)
+            val rx = left + tw - tw * 0.09f * kotlin.math.abs(lean) * (if (lean > 0f) 1f else 0f)
             addRoundRect(androidx.compose.ui.geometry.RoundRect(lx, cy - lh / 2f, rx, cy + rh / 2f, CornerRadius(r)))
             if (kotlin.math.abs(lean) > 0.01f) {
                 reset()

@@ -43,10 +43,10 @@ LOOKS={
  'dusk':   dict(S='#08051A',M='#33296A',X='#B0508E',Hh='#FFB8CC',sun='#FF9AB8',rim='#FF3FA4',far='#2E6BFF',neon=.22,sunAmt=.55,rimAmt=.5,deep=.5,expo=.86,gamma=1.1,keep=.08,plankton=.25,rays=1.15,side=.6,sil=.85),
  'winter': dict(S='#081F45',M='#1F5E9A',X='#6FC8F0',Hh='#EAF6FF',sun='#F4FBFF',rim='#7FEBFF',far='#5A6BFF',neon=.14,sunAmt=.45,rimAmt=.4,deep=.6,expo=.95,keep=.08,sat=1.05,snow=1,rays=1.1),
  # Christmas nights (18-26 Dec) under the sea: midnight water, warm fairy lights drifting, snow, red and gold neon
- 'holiday':dict(S='#020614',M='#0A1A50',X='#2F4AA0',Hh='#F2F0FF',sun='#FFE6C0',rim='#FF2E3E',far='#FFB040',neon=.36,sil=.6,sunAmt=.4,rimAmt=.85,deep=.45,expo=.8,gamma=1.32,keep=.0,plankton=1.35,lights=1.0,snow=.95,burn=.06,sat=1.12,rays=2.0),
+ 'holiday':dict(S='#020614',M='#0A1A50',X='#2F4AA0',Hh='#EAF2FF',sun='#D6E6FF',rim='#FF5A3C',far='#FFB040',neon=.36,sil=.6,sunAmt=.4,rimAmt=.42,deep=.45,expo=.8,gamma=1.32,keep=.0,plankton=1.35,lights=1.0,snow=.95,burn=.06,sat=1.12,rays=2.0),
  # New Year's Eve (31 Dec evening to 03:00 on 1 Jan): midnight water lit by fireworks above the surface,
  # champagne-gold plankton rising, magenta and gold neon at the edges
- 'newyear':dict(S='#020512',M='#08184C',X='#25439A',Hh='#EEF2FF',sun='#FFF1D6',rim='#FFC34D',far='#B03CFF',neon=.22,sil=.62,sunAmt=.35,rimAmt=.55,deep=.45,expo=.78,gamma=1.34,keep=.0,plankton=.8,lights=.55,burn=.06,sat=1.12,rays=2.0,bursts=1.0),
+ 'newyear':dict(S='#020512',M='#08184C',X='#25439A',Hh='#E6EEFF',sun='#DCE8FF',rim='#FFC34D',far='#B03CFF',neon=.22,sil=.62,sunAmt=.35,rimAmt=.38,deep=.45,expo=.78,gamma=1.34,keep=.0,plankton=.8,lights=.55,burn=.06,sat=1.12,rays=2.0,bursts=1.0),
  # Clear winter nights (Dec-Feb, a clear sky by the weather): northern lights folding over the surface,
  # their green running down the shafts, violet in the far water, the plankton thinned so the sky leads
  'aurora': dict(S='#010814',M='#04213F',X='#1A5A72',Hh='#7FF2C8',sun='#B8FFE0',rim='#3DFFB0',far='#9A5CFF',neon=.3,sil=.6,sunAmt=.45,rimAmt=.6,deep=.45,expo=.82,gamma=1.3,keep=.0,plankton=.45,snow=.3,burn=.05,sat=1.12,rays=2.0,aurora=1.0),
@@ -271,7 +271,7 @@ def tide(c,p,t=0.0,center=(.53,.33),depth=None):
     return res
 
 # The fireworks frozen for the New Year still: x, y (top-down), age in s, colour + seed
-STILL_BURSTS=[(.27,.22,.6,0.31),(.8,.2,.9,1.62),(.16,.5,1.5,2.47)]
+STILL_BURSTS=[(.55,.2,.6,0.31),(.82,.18,.9,1.62),(.68,.44,1.5,2.47)]
 
 def fireworks(H,W,t,bursts):
     """The GPU's fireworks (NeonGlassRenderer FS_TIDE fireworks()) in numpy, for the stills."""

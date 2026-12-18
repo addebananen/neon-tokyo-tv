@@ -224,10 +224,9 @@ internal class NeonGlassRenderer private constructor() {
             var slot = 0
             for (i in 1 until 3) if (bursts[i * 4 + 2] < bursts[slot * 4 + 2]) slot = i
             val r = burstRandom
-            // mostly to the sides of the sun's bright core, where a firework reads best
-            bursts[slot * 4] = if (r.nextInt(10) < 7) {
-                if (r.nextBoolean()) 0.12 + 0.26 * r.nextDouble() else 0.64 + 0.24 * r.nextDouble()
-            } else 0.14 + 0.72 * r.nextDouble()
+            // mostly right of the sun's bright core, where a firework reads best, and never over
+            // Home's clock and date at the top left
+            bursts[slot * 4] = if (r.nextInt(10) < 6) 0.64 + 0.26 * r.nextDouble() else 0.42 + 0.2 * r.nextDouble()
             bursts[slot * 4 + 1] = 0.1 + 0.3 * r.nextDouble()
             bursts[slot * 4 + 2] = now.toDouble()
             bursts[slot * 4 + 3] = r.nextInt(4) + r.nextDouble() * 0.99

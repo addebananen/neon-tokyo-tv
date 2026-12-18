@@ -1,5 +1,6 @@
 package com.lumera.app.youtube.ui
 
+import com.lumera.app.ui.motion.osBottomFade
 import androidx.compose.foundation.border
 import com.lumera.app.os.NeonOs
 import com.lumera.app.os.osEn
@@ -875,9 +876,17 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
         return
     }
     if (now.queued == 0) {
-        Text(osEn("Tryck på Sök & köa för att lägga till låtar medan musiken spelar", "Press Search & queue to add songs while the music plays"), style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(bottom = 8.dp))
+        // OS: one short line, which the pane's width never breaks
+        if (NeonOs.active) Text("Add songs with Search & queue", style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp))
+        else Text(osEn("Tryck på Sök & köa för att lägga till låtar medan musiken spelar", "Press Search & queue to add songs while the music plays"), style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(bottom = 8.dp))
     }
-    LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
+    LazyColumn(
+        state = list,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        contentPadding = PaddingValues(bottom = 40.dp),
+        // OS: the rows past the foot of the pane melt away rather than stop at a hard line
+        modifier = Modifier.osBottomFade(56.dp) { list.canScrollForward }
+    ) {
         // Keyed by song, so a new song slides the others down with a spring instead of redrawing all
         itemsIndexed(now.upNext.take(60).distinctBy { it.id }, key = { _, v -> v.id }) { i, v ->
             Column(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = tween(160), placementSpec = spring(dampingRatio = 0.72f, stiffness = 420f, visibilityThreshold = IntOffset.VisibilityThreshold))) {

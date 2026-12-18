@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.lumera.app.livetv
 
 import android.graphics.Bitmap
@@ -541,75 +543,82 @@ fun LiveTvScreen(
                         }
                         enterFresh = false
                     }
-                    LazyColumn(
-                        state = listState,
-                        // Across from the groups lands on the top of the list, not on whichever row is level with the group
-                        modifier = Modifier
-                            .weight(1f)
-                            // A row half gone under the time line fades out rather than stand cut off there
-                            .then(if (osGuide) Modifier.osTopFade(30.dp, clear = 0f) { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } else Modifier)
-                            .then(
-                                if (osGuide) Modifier
-                                    .onFocusChanged {
-                                        inGrid = it.hasFocus
-                                        if (it.hasFocus) folded = true
-                                    }
-                                    .onPreviewKeyEvent { e ->
-                                        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                        when (e.key) {
-                                            // The groups are folded away beside the rows: Left goes back to them
-                                            Key.DirectionLeft -> { toGroups(); true }
-                                            // ...and the top and the end of the guide are walls, not a way into
-                                            // them (with the menu on top, Up from the first row goes to it)
-                                            Key.DirectionUp -> {
-                                                val top = guideFocus?.id == list.firstOrNull()?.id
-                                                if (top && isTopNav) runCatching { drawerRequester.requestFocus() }
-                                                top
+                    // OS: the row in focus stays second from the top and the guide moves under it,
+                    // as a TV guide does; rows go by whole, so none stands cut off under the time line
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val bringSpec = if (osGuide) remember(density) { with(density) { GuidePivot(76.dp.toPx()) } }
+                        else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
+                    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides bringSpec) {
+                        LazyColumn(
+                            state = listState,
+                            // Across from the groups lands on the top of the list, not on whichever row is level with the group
+                            modifier = Modifier
+                                .weight(1f)
+                                // A row half gone under the time line fades out rather than stand cut off there
+                                .then(if (osGuide) Modifier.osTopFade(8.dp, clear = 0f) { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } else Modifier)
+                                .then(
+                                    if (osGuide) Modifier
+                                        .onFocusChanged {
+                                            inGrid = it.hasFocus
+                                            if (it.hasFocus) folded = true
+                                        }
+                                        .onPreviewKeyEvent { e ->
+                                            if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                            when (e.key) {
+                                                // The groups are folded away beside the rows: Left goes back to them
+                                                Key.DirectionLeft -> { toGroups(); true }
+                                                // ...and the top and the end of the guide are walls, not a way into
+                                                // them (with the menu on top, Up from the first row goes to it)
+                                                Key.DirectionUp -> {
+                                                    val top = guideFocus?.id == list.firstOrNull()?.id
+                                                    if (top && isTopNav) runCatching { drawerRequester.requestFocus() }
+                                                    top
+                                                }
+                                                Key.DirectionDown -> guideFocus?.id == list.lastOrNull()?.id
+                                                else -> false
                                             }
-                                            Key.DirectionDown -> guideFocus?.id == list.lastOrNull()?.id
-                                            else -> false
                                         }
-                                    }
-                                else Modifier
-                            )
-                            .focusProperties {
-                                enter = {
-                                    when {
-                                        shown != selected -> {
-                                            shown = selected
-                                            enterFresh = true
-                                            FocusRequester.Cancel
+                                    else Modifier
+                                )
+                                .focusProperties {
+                                    enter = {
+                                        when {
+                                            shown != selected -> {
+                                                shown = selected
+                                                enterFresh = true
+                                                FocusRequester.Cancel
+                                            }
+                                            listState.firstVisibleItemIndex == 0 -> firstRow
+                                            else -> FocusRequester.Default
                                         }
-                                        listState.firstVisibleItemIndex == 0 -> firstRow
-                                        else -> FocusRequester.Default
                                     }
                                 }
+                                .focusGroup(),
+                            verticalArrangement = Arrangement.spacedBy(if (osGuide) 6.dp else 8.dp),
+                            contentPadding = PaddingValues(top = if (osGuide) 8.dp else 4.dp, bottom = 48.dp, start = 4.dp, end = 4.dp)
+                        ) {
+                            itemsIndexed(list, key = { _, it -> it.id }) { index, channel ->
+                                if (osGuide) OsGuideRow(
+                                    modifier = if (index == 0) Modifier.focusRequester(firstRow) else Modifier,
+                                    channel = channel,
+                                    programmes = guide[channel.epgId],
+                                    now = now,
+                                    favourite = channel.id in favouriteSet,
+                                    last = channel.id == lastPlayed,
+                                    onFocus = { guideFocus = channel },
+                                    onClick = { playing = list to list.indexOf(channel) },
+                                    onHold = { channelMenu = channel }
+                                ) else ChannelRow(
+                                    modifier = if (index == 0) Modifier.focusRequester(firstRow) else Modifier,
+                                    channel = channel,
+                                    programmes = guide[channel.epgId],
+                                    now = now,
+                                    favourite = channel.id in favouriteSet,
+                                    last = channel.id == lastPlayed,
+                                    onClick = { playing = list to list.indexOf(channel) },
+                                    onHold = { channelMenu = channel }
+                                )
                             }
-                            .focusGroup(),
-                        verticalArrangement = Arrangement.spacedBy(if (osGuide) 6.dp else 8.dp),
-                        contentPadding = PaddingValues(top = if (osGuide) 8.dp else 4.dp, bottom = 48.dp, start = 4.dp, end = 4.dp)
-                    ) {
-                        itemsIndexed(list, key = { _, it -> it.id }) { index, channel ->
-                            if (osGuide) OsGuideRow(
-                                modifier = if (index == 0) Modifier.focusRequester(firstRow) else Modifier,
-                                channel = channel,
-                                programmes = guide[channel.epgId],
-                                now = now,
-                                favourite = channel.id in favouriteSet,
-                                last = channel.id == lastPlayed,
-                                onFocus = { guideFocus = channel },
-                                onClick = { playing = list to list.indexOf(channel) },
-                                onHold = { channelMenu = channel }
-                            ) else ChannelRow(
-                                modifier = if (index == 0) Modifier.focusRequester(firstRow) else Modifier,
-                                channel = channel,
-                                programmes = guide[channel.epgId],
-                                now = now,
-                                favourite = channel.id in favouriteSet,
-                                last = channel.id == lastPlayed,
-                                onClick = { playing = list to list.indexOf(channel) },
-                                onHold = { channelMenu = channel }
-                            )
                         }
                     }
                 }

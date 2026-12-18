@@ -110,10 +110,11 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                 Row(
                     Modifier
                         .align(Alignment.TopEnd)
-                        .padding(end = Side, top = (tabsTop - 176.dp).coerceAtLeast(84.dp)),
+                        // Lower than the system buttons by a clear gap, its foot just over the row of tiles
+                        .padding(end = Side, top = (tabsTop - 106.dp).coerceAtLeast(104.dp)),
                     verticalAlignment = Alignment.Bottom
                 ) {
-                    Column(Modifier.widthIn(max = 460.dp), horizontalAlignment = Alignment.End) {
+                    Column(Modifier.widthIn(max = 400.dp), horizontalAlignment = Alignment.End) {
                         Meter(song.playing, glow, Modifier.riseIn(40, key).size(34.dp, 18.dp))
                         Spacer(Modifier.height(10.dp))
                         BasicText(
@@ -141,7 +142,7 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                         song,
                         Modifier
                             .riseIn(0, key)
-                            .size(150.dp)
+                            .size(138.dp)
                             .drawBehind {
                                 // Neon light under the cover, in the theme's colour
                                 drawRoundRect(

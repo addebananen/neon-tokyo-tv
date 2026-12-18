@@ -1562,7 +1562,14 @@ private fun SkipIntroButton(
     // While the controls are up the remote is busy there: the pill shows without taking the focus
     takeFocus: Boolean = true
 ) {
-    PlayerPillButton(label = label, onClick = onSkip, focusRequester = focusRequester, requestFocusOnShow = takeFocus)
+    // Neon Tokyo OS: the pill's right edge on the controls' right edge (60 dp in), as the Up next card's
+    if (com.lumera.app.os.NeonOs.active) {
+        PlayerPillButton(
+            label = label, onClick = onSkip, focusRequester = focusRequester, requestFocusOnShow = takeFocus,
+            modifier = Modifier.padding(end = 28.dp),
+            growFrom = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)
+        )
+    } else PlayerPillButton(label = label, onClick = onSkip, focusRequester = focusRequester, requestFocusOnShow = takeFocus)
 }
 
 @Composable

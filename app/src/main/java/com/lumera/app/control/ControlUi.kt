@@ -558,7 +558,10 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             .padding(start = 8.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val plain = Os && row.profile == null && row.kind in OsPlainKinds
+        // OS: a way into settings at the foot of a list of devices or networks carries a mark like
+        // the rows over it, so its words start where theirs do
+        val marked = Os && row.kind == CcRow.Kind.Settings && row.key in OsMarkedSettings
+        val plain = Os && row.profile == null && row.kind in OsPlainKinds && !marked
         if (plain) {
             // A list of choices (a timer, a mode, a preset) is words only, as tvOS lists are
             Spacer(Modifier.width(6.dp))
@@ -574,14 +577,19 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                 CcRow.Kind.Wifi -> Glyph.Wifi
                 CcRow.Kind.Timer -> Glyph.Timer
                 CcRow.Kind.Eq -> Glyph.Sliders
-                CcRow.Kind.Settings -> Glyph.Gear
+                CcRow.Kind.Settings -> when (row.key) {
+                    "bt-settings" -> Glyph.Bluetooth
+                    "eth" -> Glyph.Ethernet
+                    "allow-names" -> Glyph.Wifi
+                    else -> Glyph.Gear
+                }
                 CcRow.Kind.Display -> Glyph.TvScreen
                 CcRow.Kind.Film -> Glyph.Clapper
                 CcRow.Kind.Pulse -> Glyph.Pulse
                 CcRow.Kind.Theme -> Glyph.Layers
                 else -> Glyph.Ring
             }
-            if (row.kind == CcRow.Kind.Settings) {
+            if (row.kind == CcRow.Kind.Settings && !marked) {
                 // A way into the TV's own settings: just its mark, no disc
                 Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
                     NeonGlyph(glyph, { ink }, Modifier.size(17.dp), plain = true)
@@ -643,6 +651,7 @@ private fun Modifier.osRow(shape: Shape, lit: () -> Float): Modifier = drawBehin
     if (l > 0f) drawOutline(outline, Color.White.copy(alpha = 0.95f), alpha = l)
 }
 
+private val OsMarkedSettings = setOf("bt-settings", "wifi-settings", "allow-names", "eth")
 private val OsPlainKinds = setOf(CcRow.Kind.Timer, CcRow.Kind.Eq, CcRow.Kind.Display, CcRow.Kind.Film, CcRow.Kind.Pulse, CcRow.Kind.Plain, CcRow.Kind.Settings)
 
 /** A row that opens a page of its own ends in a small arrow, not a ring to tick. */

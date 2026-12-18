@@ -850,7 +850,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     val bright = rememberTideBrightness(style == HomeStyle.DeepBlue)
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }.drawBehind {
                         val k = bright()
-                        drawRect(Brush.verticalGradient(0.48f to Color.Transparent, 0.74f to Color(0x0A1430).copy(alpha = 0.30f + 0.22f * k), 1f to Color(0x0A1430).copy(alpha = 0.60f + 0.2f * k)))
+                        // and a breath of it from the tabs down, which a golden sky otherwise washes out
+                        drawRect(Brush.verticalGradient(0.34f to Color.Transparent, 0.46f to Color(0x0A1430).copy(alpha = 0.06f + 0.2f * k), 0.74f to Color(0x0A1430).copy(alpha = 0.30f + 0.22f * k), 1f to Color(0x0A1430).copy(alpha = 0.60f + 0.2f * k)))
                     })
                     TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() })
                     MusicShelf(musicShelf, tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() })
@@ -2659,11 +2660,14 @@ private fun GlassTab(text: String, selected: Boolean, focusRequester: FocusReque
     val lit = rememberLit(focused)
     val scale by animateFloatAsState(if (focused) 1.04f else 1f, spring(dampingRatio = 0.62f, stiffness = 380f), label = "TabScale")
     val turnsWhite = look.glassMode != HomeGlass.Liquid
+    // OS: the tabs not open stay readable over a bright sky (dawn, golden hour, sakura)
+    val os = com.lumera.app.os.NeonOs.active
+    val rest = Color.White.copy(alpha = if (os) 0.88f else 0.7f)
     val ink = {
         when {
-            turnsWhite -> lerp(if (selected) Color.White else Color.White.copy(alpha = 0.7f), GlassInk, lit.value)
+            turnsWhite -> lerp(if (selected) Color.White else rest, GlassInk, lit.value)
             selected || focused -> Color.White
-            else -> Color.White.copy(alpha = 0.7f)
+            else -> rest
         }
     }
     Surface(
@@ -2696,7 +2700,7 @@ private fun GlassTab(text: String, selected: Boolean, focusRequester: FocusReque
                 fontWeight = look.weight,
                 fontSize = 13.sp,
                 letterSpacing = look.letterSpacing,
-                shadow = if (selected || focused) null else Shadow(Color(0x59000000), blurRadius = 8f)
+                shadow = if (selected || focused) null else Shadow(Color(if (os) 0x99020A1C else 0x59000000), blurRadius = if (os) 12f else 8f)
             ),
             color = { ink() },
             // The pane behind the open tab is [TabGlide]'s, which glides from tab to tab

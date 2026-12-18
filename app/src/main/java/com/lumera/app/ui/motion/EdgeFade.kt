@@ -83,3 +83,22 @@ fun Modifier.osTrailingFade(width: Dp, on: () -> Boolean = { true }): Modifier =
         )
         drawContext.canvas.restore()
     }
+
+/** Neon Tokyo OS: a list that runs on past its foot fades out over [height] instead of a hard cut. */
+fun Modifier.osBottomFade(height: Dp, on: () -> Boolean = { true }): Modifier =
+    if (!NeonOs.active) this else drawWithContent {
+        if (!on()) { drawContent(); return@drawWithContent }
+        val h = height.toPx().coerceAtMost(size.height)
+        val from = size.height - h
+        val reach = 96.dp.toPx()
+        clipRect(-reach, -reach, size.width + reach, from) { this@drawWithContent.drawContent() }
+        drawContext.canvas.saveLayer(Rect(-reach, from, size.width + reach, size.height), Paint())
+        clipRect(-reach, from, size.width + reach, size.height) { this@drawWithContent.drawContent() }
+        drawRect(
+            Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = from, endY = size.height),
+            topLeft = Offset(-reach, from),
+            size = Size(size.width + 2 * reach, h),
+            blendMode = BlendMode.DstIn,
+        )
+        drawContext.canvas.restore()
+    }

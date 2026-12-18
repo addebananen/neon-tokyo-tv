@@ -542,13 +542,15 @@ internal fun NextUpCard(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
             // Neon Tokyo OS: inside the title-safe edge like the rest of the player, and smaller
-            .padding(if (osCard) PaddingValues(start = 32.dp, top = 32.dp, end = 56.dp, bottom = 32.dp) else PaddingValues(32.dp))
+            .padding(if (osCard) PaddingValues(start = 32.dp, top = 32.dp, end = 60.dp, bottom = 32.dp) else PaddingValues(32.dp))
             .graphicsLayer {
                 val t = rise.value
                 alpha = t.coerceIn(0f, 1f)
                 translationY = (1f - t) * 40.dp.toPx()
                 scaleX = scale
                 scaleY = scale
+                // Neon Tokyo OS: grows from its right edge, which stays on the controls' edge
+                if (osCard) transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)
             }
             .width(if (com.lumera.app.os.NeonOs.active) 468.dp else 400.dp)
             .then(
@@ -916,7 +918,9 @@ internal fun PlayerPillButton(
     modifier: Modifier = Modifier,
     requestFocusOnShow: Boolean = true,
     icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Default.SkipNext,
-    outerPadding: androidx.compose.ui.unit.Dp = 32.dp
+    outerPadding: androidx.compose.ui.unit.Dp = 32.dp,
+    /** Where the pill grows from in focus: the right edge keeps it on the controls' edge */
+    growFrom: androidx.compose.ui.graphics.TransformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -946,6 +950,7 @@ internal fun PlayerPillButton(
                 translationY = (1f - t) * 24.dp.toPx()
                 scaleX = scale
                 scaleY = scale
+                transformOrigin = growFrom
             }
             .height(44.dp)
             .clip(shape)

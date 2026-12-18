@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,6 +25,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -128,7 +131,7 @@ internal fun BoxScope.QuietClockFace(face: String, time: String, date: String, l
     when (face) {
         "neon" -> NeonFace(time, date, line, drifting)
         "stacked" -> StackedFace(time, date, line, drifting)
-        "centre" -> CentreFace(time, date, line, drifting)
+        "centre" -> CentreFace(time, date, line, drifting, layer)
         else -> ClassicFace(time, date, line, drifting)
     }
 }
@@ -138,9 +141,9 @@ private fun BoxScope.ClassicFace(time: String, date: String, line: String?, laye
     Column(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 46.dp).graphicsLayer(layer)) {
         BasicText(time, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 76.sp, letterSpacing = (-1.5).sp, color = Color.White, shadow = Shadow(Night, blurRadius = 28f)))
         BasicText(
-            date,
-            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 17.sp, letterSpacing = 0.6.sp, color = Color.White.copy(alpha = 0.8f), shadow = Shadow(Night, blurRadius = 14f)),
-            modifier = Modifier.padding(start = 4.dp)
+            date.uppercase(),
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, letterSpacing = 2.4.sp, color = Color.White.copy(alpha = 0.8f), shadow = Shadow(Night, blurRadius = 14f)),
+            modifier = Modifier.padding(start = 5.dp, top = 2.dp)
         )
         if (line != null) DayLine(line, Modifier.padding(start = 4.dp, top = 12.dp))
     }
@@ -177,6 +180,13 @@ private fun BoxScope.NeonFace(time: String, date: String, line: String?, layer: 
     Column(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 44.dp).graphicsLayer(layer)) {
         Box(Modifier.graphicsLayer { alpha = 0.55f + 0.45f * flicker.value }) {
             val base = TextStyle(fontFamily = tube, fontSize = 92.sp, letterSpacing = 1.sp)
+            // The light the tube throws on the air round it: a wide soft bloom (a blurred copy, which
+            // scales with the face, so the picker's small card glows as the screen does)
+            BasicText(
+                time,
+                style = base.copy(color = TubeHalo),
+                modifier = Modifier.blur(26.dp, BlurredEdgeTreatment.Unbounded).graphicsLayer { alpha = 0.7f }
+            )
             BasicText(time, style = base.copy(color = TubeHalo.copy(alpha = 0.55f), shadow = Shadow(TubeHalo, blurRadius = 34f * px)))
             BasicText(time, style = base.copy(color = Color(0xFF9BE7FF), shadow = Shadow(TubeHalo, blurRadius = 10f * px)))
             BasicText(time, style = base.copy(color = TubeCore, shadow = Shadow(Color(0xFFBFF2FF), blurRadius = 2.5f * px)))
@@ -219,13 +229,23 @@ private fun BoxScope.StackedFace(time: String, date: String, line: String?, laye
     }
 }
 
-/** Bedside: large in the middle of the screen, a soft night behind it so it reads over any light. */
+/**
+ * Bedside: large and low on the screen, under the people in the film rather than across them, with
+ * the film dimmed behind it as a bedside clock dims at night. [scrim] fades the dimming with Home's
+ * hush but doesn't drift with the clock, so its edges never show.
+ */
 @Composable
-private fun BoxScope.CentreFace(time: String, date: String, line: String?, layer: GraphicsLayerScope.() -> Unit) {
+private fun BoxScope.CentreFace(time: String, date: String, line: String?, layer: GraphicsLayerScope.() -> Unit, scrim: GraphicsLayerScope.() -> Unit) {
+    Box(
+        Modifier
+            .matchParentSize()
+            .graphicsLayer(scrim)
+            .background(Brush.verticalGradient(0f to Color(0x4D01060F), 0.55f to Color(0x6601060F), 1f to Color(0xA601060F)))
+    )
     Column(
         Modifier
-            .align(Alignment.Center)
-            .offset(y = (-8).dp)
+            .align(Alignment.BottomCenter)
+            .padding(bottom = 30.dp)
             .graphicsLayer(layer)
             .drawBehind {
                 drawCircle(
@@ -237,13 +257,13 @@ private fun BoxScope.CentreFace(time: String, date: String, line: String?, layer
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        BasicText(time, style = TextStyle(fontFamily = OutfitRegular, fontWeight = FontWeight.Normal, fontSize = 150.sp, letterSpacing = (-3).sp, color = Color.White, shadow = Shadow(Night, blurRadius = 40f)))
+        BasicText(time, style = TextStyle(fontFamily = OutfitRegular, fontWeight = FontWeight.Normal, fontSize = 132.sp, letterSpacing = (-3).sp, color = Color.White, shadow = Shadow(Night, blurRadius = 40f)))
         BasicText(
-            date,
-            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 20.sp, letterSpacing = 0.8.sp, color = Color.White.copy(alpha = 0.82f), shadow = Shadow(Night, blurRadius = 14f)),
-            modifier = Modifier.offset(y = (-10).dp)
+            date.uppercase(),
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, letterSpacing = 2.4.sp, color = Color.White.copy(alpha = 0.82f), shadow = Shadow(Night, blurRadius = 14f)),
+            modifier = Modifier.offset(y = (-8).dp)
         )
-        if (line != null) DayLine(line, Modifier.padding(top = 4.dp), align = TextAlign.Center)
+        if (line != null) DayLine(line, Modifier.padding(top = 2.dp), align = TextAlign.Center)
     }
 }
 

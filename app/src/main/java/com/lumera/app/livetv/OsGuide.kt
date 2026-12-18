@@ -69,9 +69,21 @@ private const val HALF_HOUR = 30 * 60_000L
 
 private val Ice = Color(0xFFF4FBFF)
 private val Ink = Color(0xFF0A1530)
-private val Night = Color(0xFF0B1A33)
 /** The now line where it crosses the lit plate: the cyan of the line is lost on ice-white. */
 private val DeepCyan = Color(0xFF0A8FB8)
+
+/**
+ * Where the guide scrolls the row in focus: always [pivotPx] from the top of the list (the second
+ * row), the rows moving under it a whole row at a time, so no row is ever left half under the time
+ * line. Near the top the list can't move and the focus walks down the first rows instead.
+ */
+@androidx.compose.foundation.ExperimentalFoundationApi
+internal class GuidePivot(private val pivotPx: Float) : androidx.compose.foundation.gestures.BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val d = offset - pivotPx
+        return if (abs(d) < 1f) 0f else d
+    }
+}
 
 /**
  * Where the time line starts for [now]: the whole or half hour at or before it, so now always
@@ -163,7 +175,8 @@ internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, no
                 Progress(on.progress(now), Modifier.width(140.dp))
                 Spacer(Modifier.width(12.dp))
                 val left = ((on.stop - now) / 60_000L).coerceAtLeast(1)
-                Text("$left min left", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
+                // As the Top Shelf writes it: "1 h 4 min left", "42 min left"
+                Text(if (left >= 60) "${left / 60} h ${left % 60} min left".replace(" 0 min", "") else "$left min left", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
             }
             if (next != null) {
                 Text(
@@ -203,6 +216,9 @@ internal fun OsGuideRow(
     val start = guideStart(now)
     val shows = remember(programmes, start) { programmes.orEmpty().filter { it.stop > start && it.start < start + GUIDE_REACH } }
     val cellShape = RoundedCornerShape(12.dp)
+    // With nothing on now to light, the channel cell is the ice-white plate itself
+    val solid = remember(shows, now) { shows.none { it.isOn(now) } }
+    val cellOn = if (solid) Ice else Color.White.copy(alpha = 0.17f)
     Row(
         modifier
             .fillMaxWidth()
@@ -216,8 +232,9 @@ internal fun OsGuideRow(
             .semantics { contentDescription = channel.name },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // The channel: white glass with dark writing in focus, as every OS focus. Narrow (number,
-        // a small logo, the name), so the time line has the width for the titles
+        // The channel: a lighter glass in focus with white writing; the one ice-white plate in the
+        // row is the programme on now, which OK plays. Narrow (number, a small logo, the name), so
+        // the time line has the width for the titles
         Row(
             Modifier
                 .width(GUIDE_CELL - 8.dp)
@@ -228,13 +245,13 @@ internal fun OsGuideRow(
                     scaleY = s
                 }
                 .clip(cellShape)
-                .background(lerp(Color.White.copy(alpha = 0.07f), Ice, lit))
+                .background(lerp(Color.White.copy(alpha = 0.07f), cellOn, lit))
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 "${channel.number}",
-                color = lerp(Color.White.copy(alpha = 0.55f), Ink.copy(alpha = 0.6f), lit),
+                color = lerp(Color.White.copy(alpha = 0.55f), if (solid) Ink.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.8f), lit),
                 fontSize = 13.sp,
                 maxLines = 1,
                 softWrap = false,
@@ -245,7 +262,7 @@ internal fun OsGuideRow(
                 Modifier
                     .size(width = 44.dp, height = 30.dp)
                     .clip(RoundedCornerShape(7.dp))
-                    .background(lerp(Color.White.copy(alpha = 0.08f), Night.copy(alpha = 0.9f), lit)),
+                    .background(lerp(Color.White.copy(alpha = 0.08f), if (solid) Ink.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.14f), lit)),
                 contentAlignment = Alignment.Center
             ) {
                 if (channel.logo.isNotBlank()) {
@@ -262,7 +279,7 @@ internal fun OsGuideRow(
             Spacer(Modifier.width(9.dp))
             Text(
                 channel.name + (if (favourite) "  ★" else ""),
-                color = lerp(Color.White.copy(alpha = 0.92f), Ink, lit),
+                color = lerp(Color.White.copy(alpha = 0.92f), if (solid) Ink else Color.White, lit),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
