@@ -388,7 +388,9 @@ internal fun SeekPreviewBubble(
     positionMs: Long,
     durationMs: Long,
     accent: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** False in Neon Tokyo OS: the seek line's own pill over the playhead already says the time. */
+    showTime: Boolean = true
 ) {
     val context = LocalContext.current
     // Ask for the frame once the playhead rests a moment, so holding the arrow doesn't queue dozens
@@ -452,7 +454,7 @@ internal fun SeekPreviewBubble(
                 }
                 Spacer(Modifier.height(6.dp))
             }
-            Text(
+            if (showTime) Text(
                 text = formatClock(positionMs),
                 style = MaterialTheme.typography.titleSmall.copy(
                     fontWeight = FontWeight.SemiBold,

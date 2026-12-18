@@ -880,9 +880,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         )
                     }
                     Spacer(Modifier.weight(1f))
-                    // Neon Tokyo OS: the top buttons step back while the Control Center hangs over them
+                    // Neon Tokyo OS: the top buttons step back while the Control Center or a banner hangs over them
                     val ccOver by animateFloatAsState(
-                        if (com.lumera.app.os.NeonOs.active && com.lumera.app.control.CcShown.on) 1f else 0f,
+                        if (com.lumera.app.os.NeonOs.active && (com.lumera.app.control.CcShown.on || com.lumera.app.overlay.OsBanners.over)) 1f else 0f,
                         tween(220, easing = FastOutSlowInEasing), label = "ccOver"
                     )
                     Row(
@@ -1411,9 +1411,16 @@ private fun WatchRow(
     pack: IconPack
 ) {
     val look = LocalHomeLook.current
+    val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
     val size = when {
         !look.glassy -> BigTile
         square -> GlassSquare
+        // Neon Tokyo OS: the wide tiles span Home's whole width, margin to margin, so the row ends
+        // where the buttons, Top Shelf and the music shelf above it end (four apps: about 200 dp each)
+        com.lumera.app.os.NeonOs.active && slots.isNotEmpty() -> {
+            val w = ((screenW - Side * 2 - GlassGap(false) * (slots.size - 1)) / slots.size).coerceIn(GlassWide.first, 206.dp)
+            w to GlassWide.second + (w - GlassWide.first) * 0.25f
+        }
         else -> GlassWide
     }
     Row(horizontalArrangement = Arrangement.spacedBy(if (look.glassy) GlassGap(square) else Gap)) {

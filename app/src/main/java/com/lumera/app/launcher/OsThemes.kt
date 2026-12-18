@@ -191,7 +191,7 @@ private fun dreamPicks(context: android.content.Context, wallpaper: String): Lis
     val group = "When the TV rests"
     return listOfNotNull(
         ThemePick(
-            "dream:home", "$wallpaper, resting", "Your wallpaper",
+            "dream:home", "$wallpaper, resting", wallpaper,
             "Home's own wallpaper plays on alone, the rows and the glass gone" + (if (wallpaper.startsWith("Deep Blue")) ", the sea keeping its light of the hour." else "."),
             listOf("Calm", "Follows your wallpaper"), group, dream = com.lumera.app.dream.NeonDreamStyle.HOME
         ),
@@ -388,13 +388,14 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                     BasicText(
                         focused.blurb,
                         style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.72f)),
-                        // Two lines kept whatever the blurb, so the tabs and the name above never move
-                        minLines = 2,
-                        maxLines = 2,
+                        // Three short lines kept whatever the blurb, so the tabs and the name above never
+                        // move, in a column narrow enough to stay left of the wallpaper's subject
+                        minLines = 3,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                         // ...and a fixed height too: Japanese in a blurb (ネオン東京) has a taller
                         // line and lifted the whole block 3 px on that card
-                        modifier = Modifier.widthIn(max = 520.dp).height(37.dp)
+                        modifier = Modifier.widthIn(max = 400.dp).height(55.dp)
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

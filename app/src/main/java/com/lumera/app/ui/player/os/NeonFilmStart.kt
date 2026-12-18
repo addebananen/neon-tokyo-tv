@@ -192,6 +192,8 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
     private val IGN = 0.25f
     private val DRAW = 0.30f
     private val TUBE_HALF = 720f
+    /** The title never runs past the tube under it (1440 units): 30 units in from each end. */
+    private val MAX_W = 1380f
     private val HORROR_DROPS = listOf(1.22f to .07f, 1.58f to .1f, 1.94f to .07f, 2.38f to .1f)
 
     private val tilt: Typeface = runCatching { Typeface.createFromAsset(context.assets, "fonts/tiltneon.ttf") }.getOrNull()
@@ -372,15 +374,15 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
             var size = 170f
             var ls = listOf(text)
             val w0 = meas(text, size, isMono, tr)
-            if (w0 > 1500f) {
-                val f = size * 1500f / w0
+            if (w0 > MAX_W) {
+                val f = size * MAX_W / w0
                 if (f >= 124f) size = f
                 else {
                     val spaces = text.indices.filter { it > 0 && text[it] == ' ' }
                     val midI = text.length / 2f
                     val at = spaces.minByOrNull { abs(it - midI) } ?: (text.length / 2)
                     ls = listOf(text.substring(0, at).trim(), text.substring(at).trim())
-                    size = min(140f, ls.minOf { 140f * 1500f / max(1f, meas(it, 140f, isMono, tr)) })
+                    size = min(140f, ls.minOf { 140f * MAX_W / max(1f, meas(it, 140f, isMono, tr)) })
                 }
             }
             return Fit(size, ls)

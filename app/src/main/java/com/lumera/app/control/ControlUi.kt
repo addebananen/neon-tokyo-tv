@@ -251,10 +251,11 @@ private fun Header(model: CcModel, modifier: Modifier) {
         // Neon Tokyo OS: the day beside the time, which Home's own big clock doesn't repeat
         if (Os) {
             val day = remember(model.clock) {
-                java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH))
+                // in capitals, as every date in the OS is written (Home's "FRIDAY 18 DECEMBER", short here)
+                java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH)).uppercase(java.util.Locale.ENGLISH)
             }
             Spacer(Modifier.width(10.dp))
-            BasicText(day, style = TextStyle(fontFamily = Body, fontSize = 14.sp, color = Color.White.copy(alpha = 0.62f), shadow = shade(0f)))
+            BasicText(day, style = TextStyle(fontFamily = Body, fontSize = 12.5.sp, letterSpacing = 1.2.sp, color = Color.White.copy(alpha = 0.62f), shadow = shade(0f)))
         }
         Spacer(Modifier.weight(1f))
         model.connected?.let { d ->

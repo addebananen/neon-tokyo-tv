@@ -567,7 +567,9 @@ private fun DetailsScreenBody(
                         MetaDot(textColor)
                         val hours = it / 60
                         val mins = it % 60
-                        val display = if (hours > 0) "${hours}h ${mins}m" else "${mins}m"
+                        // Neon Tokyo OS: one way of writing a length everywhere ("1 h 4 min", as the guide and Top Shelf)
+                        val display = if (com.lumera.app.os.NeonOs.active) (if (hours > 0) "$hours h $mins min" else "$mins min")
+                            else if (hours > 0) "${hours}h ${mins}m" else "${mins}m"
                         Text(
                             text = display,
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),

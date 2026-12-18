@@ -225,10 +225,15 @@ internal class NeonGlassRenderer private constructor() {
             var slot = 0
             for (i in 1 until 3) if (bursts[i * 4 + 2] < bursts[slot * 4 + 2]) slot = i
             val r = burstRandom
-            // mostly right of the sun's bright core, where a firework reads best, and never over
-            // Home's clock and date at the top left
-            bursts[slot * 4] = if (r.nextInt(10) < 6) 0.64 + 0.26 * r.nextDouble() else 0.42 + 0.2 * r.nextDouble()
-            bursts[slot * 4 + 1] = 0.1 + 0.3 * r.nextDouble()
+            // in the middle of the sky, or lower on the right, so a full ring (0.25 of the height,
+            // 0.14 of the width) never reaches Home's clock at the top left or its buttons at the top right
+            if (r.nextInt(10) < 6) {
+                bursts[slot * 4] = 0.44 + 0.18 * r.nextDouble()
+                bursts[slot * 4 + 1] = 0.12 + 0.22 * r.nextDouble()
+            } else {
+                bursts[slot * 4] = 0.64 + 0.16 * r.nextDouble()
+                bursts[slot * 4 + 1] = 0.36 + 0.1 * r.nextDouble()
+            }
             bursts[slot * 4 + 2] = now.toDouble()
             bursts[slot * 4 + 3] = r.nextInt(4) + r.nextDouble() * 0.99
             nextBurst = now + if (DeepBlueTide.midnight()) 380L + r.nextInt(420) else 1300L + r.nextInt(2600)

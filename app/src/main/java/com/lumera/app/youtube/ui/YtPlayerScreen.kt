@@ -488,8 +488,9 @@ private fun ControlDeck(
                 }
                 if (!os || titleIn > 0f) Column {
                     Text(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp), maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
-                    val meta = listOf(now.channel, now.views, if (os) osDate(now.published) else now.published).filter { it.isNotBlank() }.joinToString("  •  ")
-                    Text(meta, style = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.74f) else Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.4f + 0.6f * metaIn else 1f })
+                    val meta = listOf(now.channel, now.views, if (os) osDate(now.published) else now.published).filter { it.isNotBlank() }.joinToString(if (os) "  ·  " else "  •  ")
+                    // the channel alone is already worth reading: dimmed only a little until the views and date come
+                    Text(meta, style = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.74f) else Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.8f + 0.2f * metaIn else 1f })
                 }
             }
             // Neon Tokyo OS: the title ends well clear of the clock
@@ -558,7 +559,8 @@ private fun ControlDeck(
             Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 // Whole seconds: the text changes once a second, not on every clock read
                 val shownPos by remember { derivedStateOf { formatDuration(clock().pos.coerceAtLeast(1)) } }
-                val shownDur by remember { derivedStateOf { formatDuration(clock().dur) } }
+                // Neon Tokyo OS: the length's place is held ("--:--") until the video tells it
+                val shownDur by remember { derivedStateOf { clock().dur.let { if (it <= 0 && osDeck) "--:--" else formatDuration(it) } } }
                 Text(shownPos, style = Yt.body(14.sp, Yt.Text))
                 Spacer(Modifier.weight(1f))
                 Text(if (now.video?.isLive == true) "LIVE" else shownDur, style = Yt.body(14.sp, if (now.video?.isLive == true) Yt.Red else Yt.Muted))

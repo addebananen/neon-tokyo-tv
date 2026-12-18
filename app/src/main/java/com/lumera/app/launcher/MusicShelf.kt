@@ -114,14 +114,16 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                         .padding(end = Side, top = (tabsTop - 106.dp).coerceAtLeast(104.dp)),
                     verticalAlignment = Alignment.Bottom
                 ) {
-                    Column(Modifier.widthIn(max = 400.dp), horizontalAlignment = Alignment.End) {
+                    // A narrow column (a long title takes two lines) so the words stay right of the
+                    // wallpaper's subject in the middle of the picture
+                    Column(Modifier.widthIn(max = 290.dp), horizontalAlignment = Alignment.End) {
                         Meter(song.playing, glow, Modifier.riseIn(40, key).size(34.dp, 18.dp))
                         Spacer(Modifier.height(10.dp))
                         BasicText(
                             song.title,
                             modifier = Modifier.riseIn(110, key),
-                            style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.45f), blurRadius = 18f)),
-                            maxLines = 1,
+                            style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 28.sp, lineHeight = 32.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End, fontWeight = FontWeight.Bold, color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.45f), blurRadius = 18f)),
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(Modifier.height(4.dp))
@@ -144,15 +146,15 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                             .riseIn(0, key)
                             .size(138.dp)
                             .drawBehind {
-                                // Neon light under the cover, in the theme's colour
+                                // Neon light under the cover, in the theme's colour: close round it, not a wash over the tiles
                                 drawRoundRect(
                                     Brush.radialGradient(
-                                        listOf(glow.copy(alpha = 0.75f), Color.Transparent),
-                                        center = Offset(size.width / 2, size.height * 0.62f),
-                                        radius = size.width * 1.25f
+                                        listOf(glow.copy(alpha = 0.42f), Color.Transparent),
+                                        center = Offset(size.width / 2, size.height * 0.6f),
+                                        radius = size.width * 0.85f
                                     ),
-                                    topLeft = Offset(-size.width * 0.65f, -size.height * 0.55f),
-                                    size = Size(size.width * 2.3f, size.height * 2.3f)
+                                    topLeft = Offset(-size.width * 0.4f, -size.height * 0.3f),
+                                    size = Size(size.width * 1.8f, size.height * 1.8f)
                                 )
                             }
                             .clip(RoundedCornerShape(14.dp))

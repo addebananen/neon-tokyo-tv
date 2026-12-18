@@ -271,7 +271,7 @@ def tide(c,p,t=0.0,center=(.53,.33),depth=None):
     return res
 
 # The fireworks frozen for the New Year still: x, y (top-down), age in s, colour + seed
-STILL_BURSTS=[(.55,.2,.6,0.31),(.82,.18,.9,1.62),(.68,.44,1.5,2.47)]
+STILL_BURSTS=[(.5,.18,.6,0.31),(.74,.4,.9,1.62),(.6,.3,1.5,2.47)]
 
 def fireworks(H,W,t,bursts):
     """The GPU's fireworks (NeonGlassRenderer FS_TIDE fireworks()) in numpy, for the stills."""

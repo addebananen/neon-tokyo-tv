@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +52,9 @@ internal data class BannerNote(val glyph: Glyph, val title: String, val detail: 
 internal object OsBanners {
     /** How long a banner stays before it goes by itself. */
     const val SHOW_MS = 3_400L
+
+    /** A banner is in the top right corner: Home's buttons there step back for it (as for the Control Center). */
+    var over by mutableStateOf(false)
 
     fun glyphOf(kind: BtKind): Glyph = when (kind) {
         BtKind.Earbuds -> Glyph.Earbuds
@@ -84,7 +89,7 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
     )
     val shape = RoundedCornerShape(30.dp)
     // Room round it for its shadow (the window is only as tall as what it holds)
-    Box(Modifier.padding(top = 26.dp, end = 38.dp, bottom = 26.dp, start = 26.dp)) {
+    Box(Modifier.padding(top = 26.dp, end = 55.dp, bottom = 26.dp, start = 26.dp)) {
         Row(
             Modifier
                 .graphicsLayer {

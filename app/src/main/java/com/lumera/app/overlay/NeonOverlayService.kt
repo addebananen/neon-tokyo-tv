@@ -435,6 +435,7 @@ class NeonOverlayService : AccessibilityService() {
 
     override fun onDestroy() {
         if (instance === this) instance = null
+        OsBanners.over = false
         PhoneRemote.worker.removeCallbacks(checkField)
         runCatching { unregisterReceiver(fromAdb) }
         handler.removeCallbacksAndMessages(null)
@@ -513,6 +514,7 @@ class NeonOverlayService : AccessibilityService() {
                 return
             }
         }
+        OsBanners.over = true
         bannerJob?.cancel()
         bannerJob = scope.launch {
             delay(holdMs)
@@ -522,6 +524,7 @@ class NeonOverlayService : AccessibilityService() {
     }
 
     private fun hideBanner() {
+        OsBanners.over = false
         val window = banner ?: return
         window.hide { if (banner === window) banner = null }
     }

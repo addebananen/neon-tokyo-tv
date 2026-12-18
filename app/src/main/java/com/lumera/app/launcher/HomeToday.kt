@@ -445,11 +445,11 @@ internal fun TodayRow(
                 .padding(start = TodayRoom, end = Side),
             horizontalArrangement = Arrangement.spacedBy(if (os) 15.dp else Gap)
         ) {
-            if (holdWeather) key("weather") { TodayHold(222.dp * fill, shape) }
+            if (holdWeather) key("weather") { TodayHold((if (os) 236.dp else 222.dp) * fill, shape) }
             if (showWeather && forecast != null) key("weather") {
                 val color = weatherColor(forecast.now.kind, forecast.now.day)
                 NeonTile(
-                    width = if (os) 222.dp * fill else 236.dp, height = TodayHeight, shape = shape, color = color,
+                    width = if (os) 236.dp * fill else 236.dp, height = TodayHeight, shape = shape, color = color,
                     onClick = { open("weather", TodayPanel.Weather) },
                     focusRequester = requester("weather"),
                     onFocus = { onFocusColor(null, "Weather", color) },
@@ -1469,7 +1469,7 @@ private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, content: @Com
             // Neon Tokyo OS: a dialog is a window of its own, which NeonGlass doesn't draw under,
             // so it brings its own night: the home behind steps back and the panel is dark smoked glass
             val os = com.lumera.app.os.NeonOs.active
-            if (os) Box(Modifier.fillMaxSize().background(Color(0xFF050B1E).copy(alpha = 0.55f)))
+            if (os) Box(Modifier.fillMaxSize().background(Color(0xFF050B1E).copy(alpha = 0.78f)))
             Column(
                 Modifier
                     .widthIn(max = width)

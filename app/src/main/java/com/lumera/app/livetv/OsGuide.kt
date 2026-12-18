@@ -69,8 +69,6 @@ private const val HALF_HOUR = 30 * 60_000L
 
 private val Ice = Color(0xFFF4FBFF)
 private val Ink = Color(0xFF0A1530)
-/** The now line where it crosses the lit plate: the cyan of the line is lost on ice-white. */
-private val DeepCyan = Color(0xFF0A8FB8)
 
 /**
  * Where the guide scrolls the row in focus: always [pivotPx] from the top of the list (the second
@@ -311,9 +309,11 @@ internal fun OsGuideRow(
                         fun hole(a: Long, b: Long) {
                             val x0 = x(a).coerceAtLeast(0f)
                             val x1 = x(b).coerceAtMost(w)
+                            // only its outline: an empty cell filled like a programme read as one with no name
                             if (x1 - x0 > 8.dp.toPx()) drawRoundRect(
-                                Color.White.copy(alpha = 0.025f + 0.02f * lit),
-                                topLeft = Offset(x0 + gap / 2, 0f), size = Size(x1 - x0 - gap, h), cornerRadius = r
+                                Color.White.copy(alpha = 0.05f + 0.03f * lit),
+                                topLeft = Offset(x0 + gap / 2 + 0.5f, 0.5f), size = Size(x1 - x0 - gap - 1f, h - 1f), cornerRadius = r,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
                             )
                         }
                         for (p in shows.sortedBy { it.start }) {
@@ -363,7 +363,8 @@ internal fun OsGuideRow(
                     val line = NeonPalette.Cyan.copy(alpha = 0.85f)
                     drawRect(line, topLeft = Offset(xn, -6.dp.toPx()), size = Size(2f, 6.dp.toPx()))
                     drawRect(line, topLeft = Offset(xn, h), size = Size(2f, 6.dp.toPx()))
-                    drawRect(lerp(NeonPalette.Cyan.copy(alpha = 0.22f), DeepCyan.copy(alpha = 0.35f), lit), topLeft = Offset(xn, 0f), size = Size(2f, h))
+                    // inside the row a bare trace, and none on the lit plate: its own bar already says how far it has got
+                    drawRect(NeonPalette.Cyan.copy(alpha = 0.12f * (1f - lit)), topLeft = Offset(xn, 0f), size = Size(2f, h))
                 }
         ) {
             BoxWithConstraints(Modifier.fillMaxSize()) {

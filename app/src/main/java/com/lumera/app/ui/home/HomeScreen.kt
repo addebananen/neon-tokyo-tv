@@ -1428,7 +1428,9 @@ private fun HomeMetaStrip(item: MetaItem) {
             HomeMetaDot()
             val hours = mins / 60
             val m = mins % 60
-            val display = if (hours > 0) "${hours}h ${m}m" else "${m}m"
+            // Neon Tokyo OS: one way of writing a length everywhere ("1 h 4 min", as the guide and Top Shelf)
+            val display = if (com.lumera.app.os.NeonOs.active) (if (hours > 0) "$hours h $m min" else "$m min")
+                else if (hours > 0) "${hours}h ${m}m" else "${m}m"
             Text(text = display, style = textStyle, color = valueColor)
         }
 

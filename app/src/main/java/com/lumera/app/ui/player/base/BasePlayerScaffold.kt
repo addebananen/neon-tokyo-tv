@@ -1823,13 +1823,16 @@ private fun OsPlayerControls(
                 .padding(start = 60.dp, end = 60.dp, bottom = 40.dp)
         ) {
             Box(Modifier.fillMaxWidth().height(if (barSeekPreviewMs != null) 150.dp else 0.dp)) {
-                if (barSeekPreviewMs != null) {
+                // One time while seeking: the pill over the playhead says it, so only the frame rides
+                // above it here (and nothing when there are no frames to show)
+                if (barSeekPreviewMs != null && thumbnailer != null) {
                     SeekPreviewBubble(
                         thumbnailer = thumbnailer,
                         positionMs = barSeekPreviewMs,
                         durationMs = durationMs,
                         accent = accent,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 6.dp)
+                        modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 6.dp),
+                        showTime = false
                     )
                 }
             }
