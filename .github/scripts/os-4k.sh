@@ -481,6 +481,7 @@ key DPAD_CENTER
 for _ in $(seq 1 30); do adb logcat -d -s HomeCaptures:I | grep -q "shown" && break; sleep 0.5; done
 sleep 4
 cc_shot games-capture-view
+adb logcat -d -s HomeCaptures:I HomeCaptures:W | tail -8 || true
 key BACK; sleep 3
 key BACK; sleep 3
 adb logcat -d -s OsBanner:I | tail -n 3 >> "$OUT/cc-panes.txt"

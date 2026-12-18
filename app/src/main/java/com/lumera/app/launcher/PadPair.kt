@@ -175,9 +175,11 @@ internal fun PadPair(onClose: () -> Unit) {
         // the steps shown always agree (run 50362687991: asked for from outside the dialog, before
         // its window was up, the sheet opened with nothing in focus, and the first Right lit the
         // DualSense chip over the 8BitDo's steps)
+        // (for up to 6 s: run 181's 4K emulator took longer than a second to give the window focus)
         LaunchedEffect(Unit) {
-            repeat(12) {
-                if (runCatching { first.requestFocus() }.isSuccess && howFocused) return@LaunchedEffect
+            repeat(75) {
+                if (howFocused) return@LaunchedEffect
+                runCatching { first.requestFocus() }
                 delay(80)
             }
         }

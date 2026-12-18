@@ -140,11 +140,22 @@ internal fun CaptureViewer(captures: List<GameCapture.Capture>, start: Int, onCl
     var at by remember { mutableIntStateOf(start.coerceIn(0, captures.size - 1)) }
     val focus = remember { FocusRequester() }
     val pictures = remember { androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.graphics.ImageBitmap>() }
+    val whole = remember { mutableSetOf<Int>() }
     LaunchedEffect(at) {
+        // The one asked for first as the system's own small copy, at once, then whole (run 181: the
+        // whole 4K picture took the slow emulator longer than the CI waited, and the frame stood empty)
+        if (at in captures.indices && !pictures.containsKey(at)) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { captureThumb(context, captures[at].uri) }?.let {
+                if (!pictures.containsKey(at)) pictures[at] = it
+                android.util.Log.i("HomeCaptures", "shown ${at + 1} (small)")
+            }
+        }
         for (i in listOf(at, at + 1, at - 1)) {
-            if (i !in captures.indices || pictures.containsKey(i)) continue
-            val pic = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { decodeCapture(context, captures[i].uri) } ?: continue
+            if (i !in captures.indices || i in whole) continue
+            val pic = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { decodeCapture(context, captures[i].uri) }
+            if (pic == null) { android.util.Log.w("HomeCaptures", "couldn't read ${i + 1}"); continue }
             pictures[i] = pic
+            whole += i
             if (i == at) android.util.Log.i("HomeCaptures", "shown ${i + 1}")
         }
     }
@@ -220,6 +231,12 @@ internal fun CaptureViewer(captures: List<GameCapture.Capture>, start: Int, onCl
         }
     }
 }
+
+/** The system's own small copy of a capture (quick), or null. */
+private fun captureThumb(context: android.content.Context, uri: android.net.Uri): androidx.compose.ui.graphics.ImageBitmap? =
+    if (android.os.Build.VERSION.SDK_INT < 29) null else runCatching {
+        context.contentResolver.loadThumbnail(uri, android.util.Size(1280, 720), null).asImageBitmap()
+    }.getOrNull()
 
 /** A capture decoded at no more than the screen's width (a 4K picture on a 4K screen whole). */
 private fun decodeCapture(context: android.content.Context, uri: android.net.Uri): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
