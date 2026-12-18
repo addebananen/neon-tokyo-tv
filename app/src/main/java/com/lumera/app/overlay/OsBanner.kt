@@ -27,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -77,8 +76,8 @@ internal object OsBanners {
 }
 
 /**
- * The banner: a capsule of dark glass at the top right, the device's sign in a disc, its name and
- * what happened, the battery where it is known. It drops in on a spring and lifts away.
+ * The banner: a capsule of dark glass at the top right, the device's sign in a disc ringed by its
+ * battery (where it is known), its name and what happened. It drops in on a spring and lifts away.
  */
 @Composable
 internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
@@ -104,17 +103,38 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                 .clip(shape)
                 .background(Brush.verticalGradient(listOf(Color(0xF51C2A44), Color(0xF50D1526))))
                 .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.05f))), shape)
-                .padding(start = 9.dp, end = 24.dp, top = 9.dp, bottom = 9.dp),
+                .padding(start = 7.dp, end = 24.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.2f), Color.White.copy(alpha = 0.08f)))),
-                contentAlignment = Alignment.Center
-            ) {
-                NeonGlyph(note.glyph, Color.White, Modifier.size(21.dp), plain = true)
+            // The device's sign in a disc, its battery a ring round it that fills as the banner lands
+            val fill by animateFloatAsState(
+                if (shown) (note.battery ?: 0) / 100f else 0f,
+                tween(if (shown) 900 else 200, delayMillis = if (shown) 180 else 0),
+                label = "bannerBattery"
+            )
+            Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.2f), Color.White.copy(alpha = 0.08f)))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    NeonGlyph(note.glyph, Color.White, Modifier.size(19.dp), plain = true)
+                }
+                note.battery?.let { level ->
+                    Canvas(Modifier.size(46.dp)) {
+                        val w = 2.4.dp.toPx()
+                        val inset = w / 2f
+                        val arc = Size(size.width - w, size.height - w)
+                        drawArc(Color.White.copy(alpha = 0.13f), 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(w))
+                        drawArc(
+                            if (level <= 20) Color(0xFFFFB547) else Color(0xFF5CF29A),
+                            -90f, 360f * fill, false, Offset(inset, inset), arc,
+                            style = Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                        )
+                    }
+                }
             }
             Spacer(Modifier.width(13.dp))
             Column {
@@ -123,41 +143,12 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                     style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.5.sp, color = Color.White),
                     maxLines = 1
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    BasicText(
-                        note.detail,
-                        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.62f))
-                    )
-                    note.battery?.let { level ->
-                        Spacer(Modifier.width(10.dp))
-                        Battery(level)
-                        Spacer(Modifier.width(5.dp))
-                        BasicText(
-                            "$level%",
-                            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.62f))
-                        )
-                    }
-                }
+                BasicText(
+                    note.detail + (note.battery?.let { "  ·  $it%" } ?: ""),
+                    style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.66f)),
+                    maxLines = 1
+                )
             }
         }
-    }
-}
-
-/** A small battery: an outline, a nub, and how full it is (amber at 20% and under). */
-@Composable
-private fun Battery(level: Int) {
-    Canvas(Modifier.size(width = 20.dp, height = 10.dp)) {
-        val stroke = 1.2.dp.toPx()
-        val body = Size(size.width - 2.5.dp.toPx(), size.height)
-        drawRoundRect(Color.White.copy(alpha = 0.55f), topLeft = Offset(stroke / 2, stroke / 2), size = Size(body.width - stroke, body.height - stroke), cornerRadius = CornerRadius(2.5.dp.toPx()), style = Stroke(stroke))
-        drawRoundRect(Color.White.copy(alpha = 0.55f), topLeft = Offset(body.width + 0.6.dp.toPx(), size.height * 0.3f), size = Size(1.6.dp.toPx(), size.height * 0.4f), cornerRadius = CornerRadius(1.dp.toPx()))
-        val inset = 2.2.dp.toPx()
-        val w = (body.width - inset * 2) * (level.coerceIn(0, 100) / 100f)
-        drawRoundRect(
-            if (level <= 20) Color(0xFFFFB547) else Color(0xFF5CF29A),
-            topLeft = Offset(inset, inset),
-            size = Size(w, body.height - inset * 2),
-            cornerRadius = CornerRadius(1.5.dp.toPx())
-        )
     }
 }
