@@ -111,8 +111,9 @@ sleep 2
 for look in night predawn dawn golden dusk winter sakura holiday newyear aurora moon; do
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide "$look" > /dev/null 2>&1
   # The look's still crossfades in; at 4K the emulator's software GPU draws a frame every second
-  # or two, so at 3 s each shot still showed the look before it
-  sleep 7
+  # or two, so at 3 s each shot still showed the look before it (the first one more: Home may be
+  # starting cold if anything before ended it)
+  if [ "$look" = night ]; then sleep 12; else sleep 8; fi
   shot "tide-$look"
 done
 # And by the clock: a winter's day at noon, with its snow
