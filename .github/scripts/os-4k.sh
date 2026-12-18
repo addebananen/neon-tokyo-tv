@@ -421,6 +421,7 @@ overlay gamebar
 for _ in $(seq 1 30); do adb logcat -d -s GameBar:I | grep -q "open over" && break; sleep 0.5; done
 sleep 4
 cc_shot game-bar
+adb logcat -d -s GameBar:I | tail -n 6 >> "$OUT/cc-panes.txt"
 overlay gamebar:off
 # The game bar's Create: the screen kept as a picture (Home, here), the banner that says so, then
 # the Games tab's Captures row with it and the picture opened over the whole screen

@@ -241,7 +241,7 @@ internal fun PadTest(onClose: () -> Unit) {
         ) {
             val ps = pad?.kind == OsGames.PadKind.PlayStation
             val nintendo = pad?.kind == OsGames.PadKind.Switch
-            Column(Modifier.fillMaxSize().padding(horizontal = 80.dp, vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 80.dp, vertical = 34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 BasicText("Controller test", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
                 Spacer(Modifier.height(6.dp))
                 val p = pad
@@ -252,11 +252,12 @@ internal fun PadTest(onClose: () -> Unit) {
                 )
                 Spacer(Modifier.height(18.dp))
                 val measurer = rememberTextMeasurer()
-                Canvas(Modifier.width(720.dp).height(400.dp)) {
+                // (sized to leave room for the words under it on a 540-high screen: run 162 pushed them off)
+                Canvas(Modifier.width(540.dp).height(300.dp)) {
                     drawPad(axes, down, seen, ps, nintendo, hold.value, measurer)
                 }
                 Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(150.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(110.dp)) {
                     BasicText(driftLine("Left stick", restL, restSeen), style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.62f)))
                     BasicText(driftLine("Right stick", restR, restSeen), style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.62f)))
                 }
@@ -309,7 +310,8 @@ private fun DrawScope.drawPad(
     }
 
     // The body: the middle and two grips in one outline
-    val body = Path().apply { addRoundRect(RoundRect(r(130f, 52f, 590f, 252f), CornerRadius(70f * u))) }
+    // (deep enough that the sticks sit on it, not on its lower edge)
+    val body = Path().apply { addRoundRect(RoundRect(r(130f, 52f, 590f, 306f), CornerRadius(70f * u))) }
     val gripL = Path().apply { addRoundRect(RoundRect(r(78f, 112f, 262f, 376f), CornerRadius(92f * u, 112f * u))) }
     val gripR = Path().apply { addRoundRect(RoundRect(r(458f, 112f, 642f, 376f), CornerRadius(92f * u, 112f * u))) }
     val both = Path().apply { op(body, gripL, PathOperation.Union) }

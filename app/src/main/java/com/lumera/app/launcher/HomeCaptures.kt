@@ -26,6 +26,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -82,10 +83,21 @@ internal fun CaptureCard(
         caption = capture.game + "  \u00B7  " + captureWhen(context, capture.at),
         captionAlways = true
     ) {
-        AsyncImage(
-            model = remember(capture.uri) {
-                ImageRequest.Builder(context).data(capture.uri).size(480, 270).crossfade(200).build()
-            },
+        // The picture made small by the system's own media store (run 162: a sized image request
+        // for it drew nothing on the card, while the full picture opened fine)
+        val thumb by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, capture.uri) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    if (android.os.Build.VERSION.SDK_INT >= 29) context.contentResolver.loadThumbnail(capture.uri, android.util.Size(480, 270), null)
+                    else context.contentResolver.openInputStream(capture.uri)?.use { s ->
+                        android.graphics.BitmapFactory.decodeStream(s, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 })
+                    }
+                }.onFailure { android.util.Log.w("HomeCaptures", "no thumbnail: ${it.message}") }.getOrNull()?.asImageBitmap()
+            }
+        }
+        val t = thumb
+        if (t != null) androidx.compose.foundation.Image(
+            t,
             contentDescription = capture.game,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().clip(shape)

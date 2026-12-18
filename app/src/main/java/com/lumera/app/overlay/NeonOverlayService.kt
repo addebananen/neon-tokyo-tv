@@ -214,7 +214,7 @@ class NeonOverlayService : AccessibilityService() {
                     openGameBar(intent.getStringExtra("pkg") ?: "com.retroarch", -1, idleMs = 25_000L)
                 }
                 // The game bar's Create, for the CI: the screen kept as a picture (of whatever shows)
-                "capture" -> if (com.lumera.app.os.NeonOs.active) captureGame(intent.getStringExtra("game") ?: "RetroArch")
+                "capture" -> if (com.lumera.app.os.NeonOs.active) captureGame(intent.getStringExtra("game") ?: "RetroArch", holdMs = 15_000L)
                 "gamebar:off" -> gameBar?.close()
                 // Neon Tokyo OS: the banner a sound device shows as it connects (`--es devices "AirPods Pro"`)
                 "banner" -> {
@@ -421,7 +421,16 @@ class NeonOverlayService : AccessibilityService() {
         // Game mode follows what is in front: a game takes it, Home or any other app lets it go
         // (our own screens count only as whole screens, not the overlay's panels over a game)
         if (pkg != packageName) gameMode?.front(pkg)
-        else if (className?.endsWith("Activity") == true) { gameMode?.release(); gameBar?.close() }
+        else if (className?.endsWith("Activity") == true) {
+            gameMode?.release()
+            // (not in the moment the bar comes down: the windows moving for it echo back as the
+            // screen behind coming to the front, which ran 162's bar out over Home)
+            val bar = gameBar
+            if (bar != null && bar.isOpen && SystemClock.uptimeMillis() - bar.openedAt > 1_500L) {
+                Log.i("GameBar", "$className came to the front")
+                bar.close()
+            }
+        }
         val console = ConsoleSession.last
         if (hudWhenConsole > 0 && console?.tvApp == pkg) {
             if (SystemClock.uptimeMillis() - hudWhenConsole < CONSOLE_WAIT_MS) {
@@ -652,11 +661,12 @@ class NeonOverlayService : AccessibilityService() {
     }
 
     /** The screen kept as a picture of [game], and a banner that says where it went (or that it couldn't be). */
-    private fun captureGame(game: String) {
+    private fun captureGame(game: String, holdMs: Long = OsBanners.SHOW_MS) {
         GameCapture.take(this, game) { uri ->
             showBanner(
                 if (uri != null) BannerNote(com.lumera.app.launcher.Glyph.Picture, "Screenshot kept", "Games › Captures")
-                else BannerNote(com.lumera.app.launcher.Glyph.Picture, "No screenshot", "This app keeps its picture to itself")
+                else BannerNote(com.lumera.app.launcher.Glyph.Picture, "No screenshot", "This app keeps its picture to itself"),
+                holdMs = holdMs
             )
         }
     }

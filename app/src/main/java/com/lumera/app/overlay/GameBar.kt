@@ -87,6 +87,10 @@ internal class GameBar(private val context: Context, private val actions: Action
     @Volatile var isOpen = false
         private set
 
+    /** When it last came down (the window changes its own coming sets off are not a screen change). */
+    @Volatile var openedAt = 0L
+        private set
+
     /** [idleMs]: how long it stays untouched (longer for the CI's slow screenshots). */
     fun open(pkg: String, padKind: OsGames.PadKind?, idleMs: Long = IDLE_MS) {
         val pm = context.packageManager
@@ -108,10 +112,12 @@ internal class GameBar(private val context: Context, private val actions: Action
         window = w
         if (!w.show()) { window = null; return }
         isOpen = true
+        openedAt = SystemClock.uptimeMillis()
         android.util.Log.i("GameBar", "open over $pkg")
     }
 
     fun close() {
+        if (isOpen) android.util.Log.i("GameBar", "closed")
         isOpen = false
         val w = window ?: return
         w.hide { if (window === w) window = null }
