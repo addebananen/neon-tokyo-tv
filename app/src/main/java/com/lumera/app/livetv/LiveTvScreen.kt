@@ -58,6 +58,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -965,7 +966,9 @@ internal fun Progress(value: Float, modifier: Modifier = Modifier) {
             Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(value.coerceIn(0f, 1f))
-                .background(Brush.horizontalGradient(listOf(NeonPalette.Magenta, NeonPalette.Cyan)))
+                // Neon Tokyo OS: cyan as the guide's own bars beside it (round 22: pink to cyan here,
+                // cyan in the cells)
+                .background(if (com.lumera.app.os.NeonOs.active) SolidColor(NeonPalette.Cyan) else Brush.horizontalGradient(listOf(NeonPalette.Magenta, NeonPalette.Cyan)))
         )
     }
 }
