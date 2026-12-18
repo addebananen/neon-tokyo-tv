@@ -150,6 +150,9 @@ internal fun OsSettingsSheet(
     var tick by remember { mutableIntStateOf(0) }
     var pairing by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
+    var backingUp by remember { mutableStateOf(false) }
+    // (the list steps away while Back up & restore is laid over it)
+    val under by androidx.compose.animation.core.animateFloatAsState(if (backingUp) 0f else 1f, tween(240), label = "OsSettingsUnder")
 
     fun back() {
         val p = page
@@ -181,7 +184,7 @@ internal fun OsSettingsSheet(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        alpha = rise.value
+                        alpha = rise.value * under
                         if (!OsAccess.still) translationY = (1f - rise.value) * 18.dp.toPx()
                     }
                     .padding(start = Side, end = Side, top = 44.dp, bottom = 24.dp)
@@ -221,6 +224,7 @@ internal fun OsSettingsSheet(
                             changed = { tick++ },
                             pair = { pairing = true },
                             test = { testing = true },
+                            backup = { backingUp = true },
                             welcome = onWelcome
                         )
                         val first = remember(p) { FocusRequester() }
@@ -261,6 +265,7 @@ internal fun OsSettingsSheet(
     }
     if (pairing) PadPair(onClose = { pairing = false })
     if (testing) PadTest(onClose = { testing = false })
+    if (backingUp) OsBackupSheet(onClose = { backingUp = false })
 }
 
 /** The rows of a page ([page] null: the main list), each read as it is now. */
@@ -278,6 +283,7 @@ private fun rowsOf(
     changed: () -> Unit,
     pair: () -> Unit,
     test: () -> Unit,
+    backup: () -> Unit,
     welcome: () -> Unit
 ): List<OsSetRow> {
     // (read so that a change made here is shown at once)
@@ -413,6 +419,7 @@ private fun rowsOf(
             OsSetRow("system:model", "Model", "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}", kind = RowKind.Info, glyph = Glyph.Tv, note = "Android ${Build.VERSION.RELEASE}"),
             OsSetRow("system:storage", "Storage", storageOf(), kind = RowKind.Info, glyph = Glyph.Folder, note = "Room left for apps, films kept for later and captures"),
             OsSetRow("system:updates", "Updates", null, glyph = Glyph.Update, note = "New versions of Neon Tokyo, and what each brings") { panel("updates") },
+            OsSetRow("system:backup", "Back up & restore", null, glyph = Glyph.Download, note = "This box's settings as one file on your phone, and back again") { backup() },
             OsSetRow("system:welcome", "Show the welcome again", null, kind = RowKind.Act, glyph = Glyph.Sparkle, note = "The first-start steps: network, controllers, a look") { welcome() },
             OsSetRow("system:android", "All Android settings", null, glyph = Glyph.Gear, note = "Android's own pages, for anything not here") { openAndroid(Settings.ACTION_SETTINGS) }
         )

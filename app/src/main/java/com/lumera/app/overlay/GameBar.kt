@@ -314,8 +314,9 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                     } else BasicText(volume, style = text(12.5f, 0.95f, true), maxLines = 1)
                 }
                 Spacer(Modifier.weight(1f))
-                // How to get Home from anywhere (not while the volume shows: the row has no room)
-                if (volume == null) BasicText(if (shown.playstation) "Hold PS: Home" else "Hold Guide: Home", style = text(12f, 0.5f, false), maxLines = 1)
+                // How to get Home from anywhere, in the row's own caps (not while the volume shows:
+                // the row has no room)
+                if (volume == null) PillHint(if (shown.playstation) "Hold PS" else "Hold Guide", "Home anywhere", text)
             }
         }
     }

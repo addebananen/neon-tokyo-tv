@@ -473,6 +473,14 @@ shot settings-remotes
 key BACK; sleep 2; key BACK; sleep 3
 settings_open settings:system
 shot settings-system
+# Back up & restore (the fifth row): the phone's QR code over Settings, its list stepped away
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 3
+key DPAD_CENTER
+for _ in $(seq 1 30); do adb logcat -d -s OsBackup:I | grep -q "in focus" && break; sleep 0.5; done
+adb logcat -d -s OsBackup:I | grep -q "in focus" || echo "::warning::Back up & restore never had the focus"
+sleep 4
+shot settings-backup
+key BACK; sleep 3
 key BACK; sleep 2; key BACK; sleep 3
 
 fi
