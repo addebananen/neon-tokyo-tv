@@ -1019,7 +1019,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             onLift = { row, key -> lift(row, key) },
                             isInstalled = { slot ->
                                 val known = slot.known
-                                if (known != null && known in HomeCatalog.favourites) known in installed
+                                // OS: YouTube and YT Music open the OS's own YouTube, there whether or not Google's apps are
+                                if (com.lumera.app.os.NeonOs.active && (known == HomeCatalog.YouTube || known == HomeCatalog.YtMusic) &&
+                                    com.lumera.app.youtube.YtSettings.get(appContext).homeTilesOpenNeon) true
+                                else if (known != null && known in HomeCatalog.favourites) known in installed
                                 else apps.isEmpty() || apps.any { it.packageName == slot.key }
                             },
                             onChange = { changing = it },
