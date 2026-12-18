@@ -909,22 +909,76 @@ private fun SheetTab(title: String, open: Boolean, modifier: Modifier, onFocus: 
     }
 }
 
-/** A key's name in a small cap and what it does, the one way the OS's sheets tell their keys. */
+/**
+ * A key's name in a small cap and what it does: the one way the OS tells its keys, in every sheet,
+ * the Settings, the app switcher and the captures ([SheetHint] with a [HintMark] for a drawn key).
+ */
 @Composable
 internal fun SheetHint(key: String, what: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        BasicText(
-            key,
-            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 9.5.sp, color = Color.White.copy(alpha = 0.8f)),
-            modifier = Modifier
-                .clip(RoundedCornerShape(5.dp))
-                .background(Color.White.copy(alpha = 0.12f))
-                .padding(horizontal = 6.dp, vertical = 2.dp)
-        )
-        Spacer(Modifier.width(7.dp))
-        BasicText(what, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, color = Color.White.copy(alpha = 0.58f)))
+        Box(
+            Modifier
+                .height(HintCap)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color.White.copy(alpha = 0.14f))
+                .padding(horizontal = 6.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            BasicText(key, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 10.sp, color = Color.White.copy(alpha = 0.85f)))
+        }
+        HintWords(what)
     }
 }
+
+/** The keys an OS hint can draw rather than name: a press of Up or Down, Up held, and OK. */
+internal enum class HintMark { Up, Down, UpHeld, Ok }
+
+@Composable
+internal fun SheetHint(mark: HintMark, what: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(HintCap)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color.White.copy(alpha = 0.14f))
+                .drawBehind {
+                    val c = Color.White.copy(alpha = 0.85f)
+                    val w = size.width
+                    val line = Stroke(width = 1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+                    fun chevron(tip: Float, up: Boolean) {
+                        val base = if (up) tip + 0.14f else tip - 0.14f
+                        val path = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(w * 0.32f, w * base)
+                            lineTo(w * 0.5f, w * tip)
+                            lineTo(w * 0.68f, w * base)
+                        }
+                        drawPath(path, c, style = line)
+                    }
+                    when (mark) {
+                        HintMark.Ok -> drawCircle(c, radius = w * 0.12f)
+                        HintMark.Up -> chevron(0.42f, up = true)
+                        HintMark.Down -> chevron(0.58f, up = false)
+                        HintMark.UpHeld -> { chevron(0.3f, up = true); chevron(0.54f, up = true) }
+                    }
+                }
+        )
+        HintWords(what)
+    }
+}
+
+@Composable
+private fun HintWords(what: String) {
+    Spacer(Modifier.width(8.dp))
+    BasicText(
+        what,
+        style = TextStyle(
+            fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp,
+            color = Color.White.copy(alpha = if (com.lumera.app.os.OsAccess.contrast) 0.85f else 0.62f)
+        )
+    )
+}
+
+private val HintCap = 20.dp
 
 /** A card: its picture at 16:9, lifted, ringed in white and lit in focus, its name under it. */
 @OptIn(ExperimentalTvMaterial3Api::class)

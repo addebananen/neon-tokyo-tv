@@ -475,14 +475,22 @@ internal fun AppSwitcher(
                 horizontalArrangement = Arrangement.spacedBy(30.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (apps.isNotEmpty()) {
-                    Hint(up = true, "Close app")
-                    // Neon Tokyo OS: two chevrons for the held Up, so it doesn't read as the one above
-                    if (NeonOs.active && apps.size > 1) Hint(up = true, "Hold: close all", double = true)
-                    Hint(up = null, "Open")
+                if (NeonOs.active) {
+                    // Neon Tokyo OS: the one hint style of its sheets (two chevrons for the held Up)
+                    if (apps.isNotEmpty()) {
+                        SheetHint(HintMark.Up, "Close app")
+                        if (apps.size > 1) SheetHint(HintMark.UpHeld, "Hold: close all")
+                        SheetHint(HintMark.Ok, "Open")
+                    }
+                    // (what Down opens, the headphones and speakers, said plainly: round 19)
+                    SheetHint(HintMark.Down, "Sound devices")
+                } else {
+                    if (apps.isNotEmpty()) {
+                        Hint(up = true, "Close app")
+                        Hint(up = null, "Open")
+                    }
+                    Hint(up = false, "Bluetooth")
                 }
-                // (OS: what Down opens, the headphones and speakers, said plainly: round 19)
-                Hint(up = false, if (NeonOs.active) "Sound devices" else "Bluetooth")
             }
         }
     }

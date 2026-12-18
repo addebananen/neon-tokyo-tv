@@ -863,6 +863,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         val code = event.nativeKeyEvent.keyCode
                         if (code in ArrowKeys) lastArrow[0] = SystemClock.uptimeMillis()
                         if (code in SelectKeys && event.nativeKeyEvent.repeatCount == 0 && lifted == null) sounds.select()
+                        // Neon Tokyo OS: chosen with a controller, a faint tick in the hands
+                        if ((code in SelectKeys || code == KeyEvent.KEYCODE_BUTTON_A) && event.nativeKeyEvent.repeatCount == 0 &&
+                            com.lumera.app.os.NeonOs.active && com.lumera.app.os.OsGames.ticks(appContext)
+                        ) event.nativeKeyEvent.device?.takeIf { com.lumera.app.os.OsGames.isPad(it) }?.let { com.lumera.app.os.OsGames.tick(it) }
                     }
                     false
                 }
@@ -2545,7 +2549,11 @@ private fun MoveHint(grid: Boolean) {
             .background(look.pane)
             .padding(horizontal = 18.dp, vertical = 8.dp)
     ) {
-        BasicText(
+        // Neon Tokyo OS: in the one hint style of its sheets
+        if (com.lumera.app.os.NeonOs.active) Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
+            SheetHint(if (grid) "◀ ▶ ▲ ▼" else "◀ ▶", "Move")
+            SheetHint("OK", "Put down")
+        } else BasicText(
             text = if (grid) "Move it with the arrows  ·  OK puts it down" else "Move it with ◀ ▶  ·  OK puts it down",
             style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 12.sp, color = look.text)
         )

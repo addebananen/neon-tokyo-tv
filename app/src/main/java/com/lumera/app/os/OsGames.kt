@@ -77,6 +77,36 @@ object OsGames {
         modeNow = mode
     }
 
+    /** Neon Tokyo OS: a faint tick in the controller's hands as A (Cross) chooses on Home, as a console's does. */
+    var tickNow by mutableStateOf(true)
+        private set
+    private var tickRead = false
+
+    fun ticks(context: Context): Boolean {
+        if (!tickRead) {
+            tickRead = true
+            tickNow = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("tick", true)
+        }
+        return tickNow
+    }
+
+    fun setTicks(context: Context, on: Boolean) {
+        tickRead = true
+        tickNow = on
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("tick", on).apply()
+    }
+
+    /** The tick itself: one short, light pulse (nothing on a controller without motors). */
+    @android.annotation.SuppressLint("MissingPermission")
+    fun tick(device: InputDevice) {
+        if (Build.VERSION.SDK_INT < 31) return
+        runCatching {
+            val manager = device.vibratorManager
+            if (manager.vibratorIds.isEmpty()) return
+            manager.vibrate(android.os.CombinedVibration.createParallel(android.os.VibrationEffect.createOneShot(16L, 110)))
+        }
+    }
+
     /** The mode as last read or set, for the screens that show it. */
     var modeNow by mutableStateOf(Mode.Auto)
 

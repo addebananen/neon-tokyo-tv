@@ -81,7 +81,6 @@ import com.lumera.app.os.OsGames
 import com.lumera.app.os.OsNotices
 import com.lumera.app.os.OsSounds
 import com.lumera.app.overlay.NeonOverlayService
-import com.lumera.app.ui.theme.OutfitFamily
 import java.util.Locale
 import java.util.TimeZone
 
@@ -286,6 +285,7 @@ private fun rowsOf(
     val still = OsAccess.reduceMotion
     val contrast = OsAccess.moreContrast
     val gameMode = OsGames.modeNow
+    remember { OsGames.ticks(context) }
     val unread = OsNotices.unread
     val notices = OsNotices.list.size
     val linkName = when {
@@ -371,6 +371,10 @@ private fun rowsOf(
         } + listOf(
             OsSetRow("remotes:pair", "Pair a controller", null, glyph = Glyph.Bluetooth, note = "A DualSense, 8BitDo, Xbox or Switch Pro, step by step") { pair() },
             OsSetRow("remotes:test", "Test a controller", null, glyph = Glyph.Gamepad, note = "Every button, the sticks and triggers, rumble and the light bar") { test() },
+            OsSetRow("remotes:tick", "Tick when you choose", if (OsGames.tickNow) "On" else "Off", kind = RowKind.Toggle, on = OsGames.tickNow, glyph = Glyph.Pulse,
+                note = "A faint pulse in the controller as A or Cross chooses on Home, as a console's does") {
+                OsGames.setTicks(context, !OsGames.ticks(context)); changed()
+            },
             OsSetRow("remotes:bt", "Bluetooth devices", null, glyph = Glyph.Headphones, note = "Headphones, speakers and the rest") { panel("bluetooth") }
         )
         OsSetPage.Games -> listOf(
