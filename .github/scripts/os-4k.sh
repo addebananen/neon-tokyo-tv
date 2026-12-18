@@ -450,6 +450,10 @@ overlay gamebar
 for _ in $(seq 1 30); do adb logcat -d -s GameBar:I | grep -q "open over" && break; sleep 0.5; done
 sleep 4
 cc_shot game-bar
+# R1 in the bar: the volume a step up, said where "Hold PS: Home" was
+overlay gamebar:vol
+sleep 3
+cc_shot game-bar-volume
 adb logcat -d -s GameBar:I | tail -n 6 >> "$OUT/cc-panes.txt"
 overlay gamebar:off
 # The game bar's Create: the screen kept as a picture (Home, here), the banner that says so, then

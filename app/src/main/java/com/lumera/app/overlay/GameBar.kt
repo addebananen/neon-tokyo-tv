@@ -61,8 +61,8 @@ import kotlinx.coroutines.delay
  * game and how long it has been played, the controllers and their batteries, game mode, the time.
  * It is worked with the controller's face buttons, which every pad sends as keys (its D-pad may
  * come as a hat that only the game sees): A Home, X the app switcher, Y game mode on or off, B
- * back to the game. The remote works it too (OK Home, Back to the game). It goes by itself after
- * a few seconds untouched.
+ * back to the game, L1/R1 the volume (the TV's own, over HDMI, where the box's is fixed). The
+ * remote works it too (OK Home, Back to the game). It goes by itself after a few seconds untouched.
  */
 internal class GameBar(private val context: Context, private val actions: Actions) {
     interface Actions {
@@ -81,6 +81,8 @@ internal class GameBar(private val context: Context, private val actions: Action
     private val mode = mutableStateOf(OsGames.Mode.Auto)
     private val touched = mutableLongStateOf(0L)
     private val idle = mutableLongStateOf(IDLE_MS)
+    /** The volume just changed with the shoulder buttons, in words, or null. */
+    private val volume = mutableStateOf<String?>(null)
     private var window: OverlayWindow? = null
 
     /** Up (read from the keys' own thread, which hands the bar every press while it is). */
@@ -103,11 +105,12 @@ internal class GameBar(private val context: Context, private val actions: Action
         shown.value = Shown(pkg, name, icon, ps, OsGames.since)
         pads.value = OsGames.pads(context)
         mode.value = OsGames.mode(context)
+        volume.value = null
         touched.longValue = SystemClock.uptimeMillis()
         idle.longValue = idleMs
         if (window?.isShowing == true) return
         val w = OverlayWindow(context, OverlayWindow.TOP_RIGHT, exitMs = 240L) { on ->
-            shown.value?.let { GameBarUi(it, pads.value, mode.value, on, touched.longValue, idle.longValue) { close() } }
+            shown.value?.let { GameBarUi(it, pads.value, mode.value, volume.value, on, touched.longValue, idle.longValue) { close() } }
         }
         window = w
         if (!w.show()) { window = null; return }
@@ -125,9 +128,14 @@ internal class GameBar(private val context: Context, private val actions: Action
 
     /** A press while the bar is up (on the main thread): what it does, and true, as every press is the bar's. */
     fun key(event: KeyEvent): Boolean {
-        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return true
+        if (event.action != KeyEvent.ACTION_DOWN) return true
+        // (the shoulders keep stepping the volume while held, as a remote's volume key does)
+        val shoulder = event.keyCode == KeyEvent.KEYCODE_BUTTON_L1 || event.keyCode == KeyEvent.KEYCODE_BUTTON_R1
+        if (event.repeatCount > 0 && !shoulder) return true
         touched.longValue = SystemClock.uptimeMillis()
         when (event.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_L1 -> nudgeVolume(up = false)
+            KeyEvent.KEYCODE_BUTTON_R1 -> nudgeVolume(up = true)
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_HOME -> { close(); actions.home() }
             KeyEvent.KEYCODE_BUTTON_X -> { close(); actions.switcher() }
             KeyEvent.KEYCODE_BUTTON_Y -> {
@@ -144,6 +152,30 @@ internal class GameBar(private val context: Context, private val actions: Action
         return true
     }
 
+    /**
+     * One step of the volume, without the system's own volume panel over the game: the box's own
+     * level, or on a box whose output is fixed (HDMI) the TV's or the sound system's over HDMI-CEC,
+     * which Android sends for a fixed output's volume.
+     */
+    private fun nudgeVolume(up: Boolean) {
+        val audio = context.getSystemService(android.media.AudioManager::class.java) ?: return
+        runCatching {
+            audio.adjustStreamVolume(
+                android.media.AudioManager.STREAM_MUSIC,
+                if (up) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER,
+                0
+            )
+        }
+        volume.value = if (audio.isVolumeFixed) {
+            if (up) "TV volume up" else "TV volume down"
+        } else {
+            val now = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+            val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            "Volume ${now * 100 / max}%"
+        }
+        android.util.Log.i("GameBar", "volume ${if (up) "up" else "down"}: ${volume.value}")
+    }
+
     companion object {
         /** How long the bar stays untouched before it goes by itself. */
         const val IDLE_MS = 7_000L
@@ -152,7 +184,7 @@ internal class GameBar(private val context: Context, private val actions: Action
 
 /** The bar itself: a wide pane of night glass hanging from the top of the screen. */
 @Composable
-private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGames.Mode, on: Boolean, touched: Long, idleMs: Long, idle: () -> Unit) {
+private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGames.Mode, volume: String?, on: Boolean, touched: Long, idleMs: Long, idle: () -> Unit) {
     val enter by animateFloatAsState(
         if (on) 1f else 0f,
         if (on) spring(dampingRatio = 0.8f, stiffness = 340f) else tween(200),
@@ -240,14 +272,17 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
             Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
             Spacer(Modifier.height(10.dp))
             // What the face buttons do, in the marks the controller in hand wears
-            Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Hint(if (shown.playstation) FaceMark.Cross else FaceMark.A, "Home", text)
                 Hint(if (shown.playstation) FaceMark.Square else FaceMark.X, "App switcher", text)
                 Hint(if (shown.playstation) FaceMark.Triangle else FaceMark.Y, if (mode == OsGames.Mode.Auto) "Game mode off" else "Game mode on", text)
                 Hint(if (shown.playstation) FaceMark.Circle else FaceMark.B, "Back to the game", text)
                 PillHint(if (shown.playstation) "Create" else "Select", "Capture", text)
+                PillHint(if (shown.playstation) "L1  R1" else "LB  RB", "Volume", text)
                 Spacer(Modifier.weight(1f))
-                BasicText(if (shown.playstation) "Hold PS: Home" else "Hold Guide: Home", style = text(12f, 0.5f, false), maxLines = 1)
+                // The volume as it changes, else how to get Home from anywhere
+                if (volume != null) BasicText(volume, style = text(12.5f, 0.95f, true), maxLines = 1)
+                else BasicText(if (shown.playstation) "Hold PS: Home" else "Hold Guide: Home", style = text(12f, 0.5f, false), maxLines = 1)
             }
         }
     }

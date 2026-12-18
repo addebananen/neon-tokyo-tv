@@ -216,6 +216,8 @@ class NeonOverlayService : AccessibilityService() {
                 // The game bar's Create, for the CI: the screen kept as a picture (of whatever shows)
                 "capture" -> if (com.lumera.app.os.NeonOs.active) captureGame(intent.getStringExtra("game") ?: "RetroArch", holdMs = 15_000L)
                 "gamebar:off" -> gameBar?.close()
+                // The bar's R1, for the CI: the volume a step up, said in the bar
+                "gamebar:vol" -> gameBar?.takeIf { it.isOpen }?.key(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_R1))
                 // Neon Tokyo OS: the banner a sound device shows as it connects (`--es devices "AirPods Pro"`)
                 "banner" -> {
                     val name = intent.getStringExtra("devices")?.split(',')?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: "AirPods Pro"
