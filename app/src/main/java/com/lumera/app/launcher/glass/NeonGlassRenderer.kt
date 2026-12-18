@@ -1170,15 +1170,18 @@ void main() {
     o = clamp(gy + (o - gy) * uN[7], 0.0, 1.0);
     // The film in layers by its depth (tide.py layers): the near shapes (the whale, the girl, the
     // fish) inked and rimmed in the look's neon, the far water hazed into the look's deep colour
+    float nearAll = 0.0;
     if (uDepthAt.w > 0.5) {
         vec4 dA = texture2D(uDepth, depthUv(uDepthAt.x, uv));
         vec2 dd = mix(dA.ra, texture2D(uDepth, depthUv(uDepthAt.y, uv)).ra, uDepthAt.z);
         float near = smoothstep(0.45, 0.8, dd.x);
+        nearAll = near;
         float farw = 1.0 - smoothstep(0.15, 0.55, dd.x);
         // (the painting's own blue taken out of them first, and inked further in: round 20 saw a
         // bright blue core in the girl's dress, the edges inked but not the middle)
-        o = mix(o, vec3(lum(o)), near * 0.6);
-        o = mix(o, uC[0] * 0.55, clamp(near * smoothstep(0.25, 0.5, wide) * (0.5 + 0.5 * uN[14]) * 0.85, 0.0, 1.0));
+        // (round 21: a faint blue core still lit Golden's torso: greyer and inked deeper)
+        o = mix(o, vec3(lum(o)), near * 0.85);
+        o = mix(o, uC[0] * 0.55, clamp(near * smoothstep(0.25, 0.5, wide) * (0.6 + 0.4 * uN[14]) * 0.95, 0.0, 1.0));
         o = mix(o, uC[0] * min(T, 0.6) + uC[6] * uN[15], farw * (1.0 - uN[3]) * 0.5 * (1.0 - smoothstep(0.1, 0.32, wide)));
         // The rim only on the edges that face the light, as a lit edge would be: all the way round
         // it read as a white sticker outline on the whale (round 17), and its far side crossed
@@ -1235,7 +1238,8 @@ void main() {
     if (uN[19] > 0.0) {
         // behind the girl and the fish: kept off what is dark in the film itself (she stands
         // black in it), and only a little less where the film is brightest
-        vec3 mb = moonBeam(uv) * uN[19] * smoothstep(0.3, 0.55, l) * (1.0 - 0.25 * smoothstep(0.7, 0.98, l));
+        // (and behind the near shapes: round 21 saw it wash the girl's head into a grey smear)
+        vec3 mb = moonBeam(uv) * uN[19] * smoothstep(0.3, 0.55, l) * (1.0 - 0.25 * smoothstep(0.7, 0.98, l)) * (1.0 - 0.92 * nearAll);
         outC = 1.0 - (1.0 - clamp(outC, 0.0, 1.0)) * (1.0 - clamp(mb, 0.0, 1.0));
     }
     if (uN[17] > 0.0) {

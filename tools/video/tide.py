@@ -171,8 +171,9 @@ def layers(out,rimGlow,depth,p,S,T,wide,rim,far,u,W,H):
     # (the painting's own blue taken out of them first, and inked further in: round 20 saw a bright
     # blue core in the girl's dress, where the water round her lit the edges' ink but not the middle's)
     gy0=lum(out)[...,None]
-    out=out+(gy0-out)*(near*.6)[...,None]
-    inkn=(near*smooth(.25,.5,wide)*(.5+.5*p['sil'])*.85)[...,None]
+    # (round 21: a faint blue core still lit Golden's torso: greyer and inked deeper)
+    out=out+(gy0-out)*(near*.85)[...,None]
+    inkn=(near*smooth(.25,.5,wide)*(.6+.4*p['sil'])*.95)[...,None]
     out=out+(S*.55-out)*np.clip(inkn,0,1)
     # the far water hazes into the deep colour, more where the look wants its depth (1 - deep)
     hz=(farw*(1-p['deep'])*.5*(1-smooth(.1,.32,wide)))[...,None]
@@ -290,7 +291,9 @@ def tide(c,p,t=0.0,center=(.53,.33),depth=None):
         au=aurora(H,W,t)*p['aurora']*(1-.6*smooth(.45,.85,l))[...,None]
         res=1-(1-np.clip(res,0,1))*(1-np.clip(au,0,1))
     if p.get('beam',0)>0:
-        mb=moon_beam(H,W,t,p['sun'])*p['beam']*(smooth(.3,.55,l)*(1-.25*smooth(.7,.98,l)))[...,None]
+        # (behind the near shapes too: round 21 saw the shaft wash the girl's head into a grey smear)
+        nb=smooth(.45,.8,up(depth.astype(np.float32),W,H)) if depth is not None else 0
+        mb=moon_beam(H,W,t,p['sun'])*p['beam']*(smooth(.3,.55,l)*(1-.25*smooth(.7,.98,l))*(1-.92*nb))[...,None]
         res=1-(1-np.clip(res,0,1))*(1-np.clip(mb,0,1))
     if p.get('bursts',0)>0:
         fw=fireworks(H,W,t,STILL_BURSTS)*p['bursts']*(1-.5*smooth(.5,.9,l))[...,None]
