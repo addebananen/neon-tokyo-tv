@@ -60,7 +60,7 @@ private fun DrawScope.scene(s: Scene, i: Int, at: Offset, box: Size, corner: Flo
         when (i % 4) {
             0 -> drawCircle(s.light, box.height * 0.2f, Offset(at.x + box.width * 0.68f, at.y + box.height * 0.56f))
             1 -> drawRect(s.light.copy(alpha = 0.55f), Offset(at.x, at.y + box.height * 0.52f), Size(box.width, box.height * 0.05f))
-            2 -> for (k in 0 until 5) {
+            2 -> repeat(5) { k ->
                 val x = at.x + box.width * (0.12f + k * 0.17f)
                 val h = box.height * (0.35f + 0.1f * ((k * 7) % 3))
                 drawRect(Color(0xFF15102C), Offset(x, at.y + box.height - h), Size(box.width * 0.13f, h))
