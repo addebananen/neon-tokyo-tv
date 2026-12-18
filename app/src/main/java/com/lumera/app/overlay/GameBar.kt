@@ -209,7 +209,9 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
     Box(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 30.dp), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier
-                .width(860.dp)
+                // Home's own margins, so the bar's edges line up with the clock and the tiles under it
+                .fillMaxWidth()
+                .padding(horizontal = com.lumera.app.launcher.Side)
                 .drawBehind {
                     if (on && !told[0] && enter > 0.98f) {
                         told[0] = true
@@ -292,7 +294,20 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                 PillHint(if (shown.playstation) "L1  R1" else "LB  RB", "Volume", text)
                 Spacer(Modifier.weight(1f))
                 // The volume as it changes, else how to get Home from anywhere
-                if (volume != null) BasicText(volume, style = text(12.5f, 0.95f, true), maxLines = 1)
+                if (volume != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                    // the level as a short line too, read at a glance (round 24: words alone)
+                    volume.removePrefix("Volume ").removeSuffix("%").toIntOrNull()?.let { pct ->
+                        Box(
+                            Modifier
+                                .size(64.dp, 4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(Color.White.copy(alpha = 0.18f))
+                                .drawBehind { drawRoundRect(Color.White, size = Size(size.width * pct.coerceIn(0, 100) / 100f, size.height), cornerRadius = CornerRadius(2.dp.toPx())) }
+                        )
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    BasicText(volume, style = text(12.5f, 0.95f, true), maxLines = 1)
+                }
                 else BasicText(if (shown.playstation) "Hold PS: Home" else "Hold Guide: Home", style = text(12f, 0.5f, false), maxLines = 1)
             }
         }
