@@ -40,20 +40,20 @@ import com.lumera.app.youtube.ui.YtLook
  */
 
 /** Four made-up videos: a sunset, the sea, a city at night and a forest, each with the colour it lends the ambient look. */
-private class Scene(val top: Color, val bottom: Color, val light: Color, val ambient: Color)
+private class MockVideo(val top: Color, val bottom: Color, val light: Color, val ambient: Color)
 
-private val Scenes = listOf(
-    Scene(Color(0xFFFF9A62), Color(0xFF3B1D4E), Color(0xFFFFD58F), Color(0xFFFF8A4C)),
-    Scene(Color(0xFF86D8EC), Color(0xFF0B3858), Color(0xFFE9FBFF), Color(0xFF3FB8E0)),
-    Scene(Color(0xFF2C1A55), Color(0xFF0A0919), Color(0xFFFF5FC8), Color(0xFFB45CFF)),
-    Scene(Color(0xFFB6E39A), Color(0xFF1C4A2E), Color(0xFFF4FFD8), Color(0xFF5CD68A))
+private val MockVideos = listOf(
+    MockVideo(Color(0xFFFF9A62), Color(0xFF3B1D4E), Color(0xFFFFD58F), Color(0xFFFF8A4C)),
+    MockVideo(Color(0xFF86D8EC), Color(0xFF0B3858), Color(0xFFE9FBFF), Color(0xFF3FB8E0)),
+    MockVideo(Color(0xFF2C1A55), Color(0xFF0A0919), Color(0xFFFF5FC8), Color(0xFFB45CFF)),
+    MockVideo(Color(0xFFB6E39A), Color(0xFF1C4A2E), Color(0xFFF4FFD8), Color(0xFF5CD68A))
 )
 
 private val YtRed = Color(0xFFFF0033)
 private val YtText = Color(0xFFF1F1F1)
 
 /** A video's picture, small: its sky, its light (sun, horizon or lit windows) and its ground. */
-private fun DrawScope.scene(s: Scene, i: Int, at: Offset, box: Size, corner: Float) {
+private fun DrawScope.scene(s: MockVideo, i: Int, at: Offset, box: Size, corner: Float) {
     val r = CornerRadius(corner)
     drawRoundRect(Brush.verticalGradient(listOf(s.top, s.bottom), startY = at.y, endY = at.y + box.height), at, box, r)
     clipRect(at.x, at.y, at.x + box.width, at.y + box.height) {
@@ -93,8 +93,8 @@ internal fun YtLookSample(look: YtLook, playing: Boolean) {
         val move = ((f - 0.8f) / 0.2f).coerceIn(0f, 1f)
         val focus = at + move * move * (3f - 2f * move)
         if (look.ambient) {
-            val from = Scenes[at].ambient
-            val to = Scenes[(at + 1).coerceAtMost(3)].ambient
+            val from = MockVideos[at].ambient
+            val to = MockVideos[(at + 1).coerceAtMost(3)].ambient
             val c = lerp(from, to, move)
             drawRect(Brush.radialGradient(listOf(c.copy(alpha = 0.42f), c.copy(alpha = 0.12f), Color.Transparent), Offset(size.width * 0.74f, size.height * 0.08f), size.width * 0.7f))
             drawRect(Brush.radialGradient(listOf(c.copy(alpha = 0.18f), Color.Transparent), Offset(size.width * 0.3f, size.height * 1.05f), size.width * 0.6f))
@@ -129,7 +129,7 @@ internal fun YtLookSample(look: YtLook, playing: Boolean) {
             val w = cw * s
             val h = ch * s
             val p = Offset(x - (w - cw) / 2f, rowY - (h - ch) / 2f)
-            scene(Scenes[i], i, p, Size(w, h), 2.6f * u * s)
+            scene(MockVideos[i], i, p, Size(w, h), 2.6f * u * s)
             if (i == 1) {
                 // Watched part way: YouTube's red line along its foot
                 drawRect(Color.White.copy(alpha = 0.35f), Offset(p.x, p.y + h - 1.2f * u), Size(w, 1.2f * u))
@@ -153,7 +153,7 @@ internal fun YtLookSample(look: YtLook, playing: Boolean) {
         drawRoundRect(YtText.copy(alpha = 0.7f), Offset(22f * u, nextY), Size(24f * u, 2.8f * u), CornerRadius(1.4f * u))
         for (i in 0 until 4) {
             val x = 22f * u + i * (cw + gap)
-            scene(Scenes[(i + 2) % 4], i + 2, Offset(x, nextY + 6f * u), Size(cw, ch), 2.6f * u)
+            scene(MockVideos[(i + 2) % 4], i + 2, Offset(x, nextY + 6f * u), Size(cw, ch), 2.6f * u)
         }
     }
 }
