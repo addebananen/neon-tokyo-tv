@@ -862,7 +862,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     verticalAlignment = Alignment.Top
                 ) {
                     // (quiet, the small clock gives way to the large one at the foot)
-                    Column(Modifier.graphicsLayer { alpha = 1f - hush }) {
+                    Column(Modifier.graphicsLayer { alpha = 1f - maxOf(hush, switchHush) }) {
                         HomeClock({ resumes }, light = { clockLight.value }, ignite = { topShown() })
                         // The profile's own widgets, if it picked any: none of the styles has them
                         val widgetsVersion by HomeWidgets.version.collectAsState()
