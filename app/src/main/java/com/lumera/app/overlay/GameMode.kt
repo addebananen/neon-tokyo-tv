@@ -25,22 +25,39 @@ internal class GameMode(private val context: Context, private val banner: (Banne
     /** What is in front changed: a game takes game mode, anything else lets it go. */
     fun front(pkg: String) {
         if (pkg == context.packageName || pkg == "com.android.systemui" || pkg == "android") return
-        val isGame = OsGames.isGame(context, pkg)
-        if (isGame) OsGames.played(context, pkg)
-        if (isGame && OsGames.mode(context) == OsGames.Mode.Auto) {
+        if (OsGames.isGame(context, pkg)) {
+            OsGames.played(context, pkg)
             if (game == pkg) return
             val first = game == null
             game = pkg
-            OsGames.playing = pkg
-            hold()
-            // The controllers' light bars go neon pink for the game
-            if (first) OsGames.lightAll(context)
-            // Said once as a game starts, not again on every screen inside it
-            if (first) banner(BannerNote(Glyph.Gamepad, "Game mode", if (lowLatencyOnTv()) "Low latency on the TV" else "On"))
-            Log.i(TAG, "on for $pkg")
+            OsGames.inFront = pkg
+            if (first) OsGames.since = android.os.SystemClock.elapsedRealtime()
+            apply(announce = first)
         } else if (game != null) {
             release()
         }
+    }
+
+    /** Holds or lets go of the TV's low-latency mode for the game in front, as the mode says now. */
+    private fun apply(announce: Boolean) {
+        val on = OsGames.mode(context) == OsGames.Mode.Auto
+        if (on) {
+            OsGames.playing = game
+            hold()
+        } else {
+            OsGames.playing = null
+            unhold()
+        }
+        // The controllers' light bars go neon pink for the game
+        OsGames.lightAll(context)
+        // Said once as a game starts, not again on every screen inside it
+        if (announce && on) banner(BannerNote(Glyph.Gamepad, "Game mode", if (lowLatencyOnTv()) "Low latency on the TV" else "On"))
+        Log.i(TAG, "${if (on) "on" else "off (by choice)"} for $game")
+    }
+
+    /** Game mode was turned on or off from the game bar: the game in front follows at once. */
+    fun modeChanged() {
+        if (game != null) apply(announce = false)
     }
 
     /** True where the screen says it can switch to the TV's low-latency mode. */
@@ -70,12 +87,18 @@ internal class GameMode(private val context: Context, private val banner: (Banne
 
     fun release() {
         game = null
+        OsGames.inFront = null
+        OsGames.since = 0L
         OsGames.playing = null
         OsGames.lightAll(context)
-        val pixel = view ?: return
+        if (unhold()) Log.i(TAG, "off")
+    }
+
+    private fun unhold(): Boolean {
+        val pixel = view ?: return false
         view = null
         runCatching { windows.removeViewImmediate(pixel) }
-        Log.i(TAG, "off")
+        return true
     }
 
     companion object {

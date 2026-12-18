@@ -205,7 +205,14 @@ class NeonOverlayService : AccessibilityService() {
                 }
                 // Neon Tokyo OS: the game mode and controller banners, for the CI's screenshots
                 "banner:game" -> showBanner(BannerNote(com.lumera.app.launcher.Glyph.Gamepad, "Game mode", "Low latency on the TV"), holdMs = 15_000L)
-                "banner:pad" -> showBanner(BannerNote(com.lumera.app.launcher.Glyph.Xbox, "Xbox Wireless Controller", "Connected", 80), holdMs = 15_000L)
+                "banner:pad" -> showBanner(BannerNote(com.lumera.app.launcher.Glyph.Gamepad, "DualSense", "Connected", 80), holdMs = 15_000L)
+                // Neon Tokyo OS: the game bar over a game, for the CI's screenshots (no game there:
+                // RetroArch by name, 42 minutes in, a DualSense's marks)
+                "gamebar" -> {
+                    com.lumera.app.os.OsGames.since = SystemClock.elapsedRealtime() - 42 * 60_000L
+                    openGameBar(intent.getStringExtra("pkg") ?: "com.retroarch", -1, idleMs = 25_000L)
+                }
+                "gamebar:off" -> gameBar?.close()
                 // Neon Tokyo OS: the banner a sound device shows as it connects (`--es devices "AirPods Pro"`)
                 "banner" -> {
                     val name = intent.getStringExtra("devices")?.split(',')?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: "AirPods Pro"
@@ -271,20 +278,53 @@ class NeonOverlayService : AccessibilityService() {
         // Home: once goes Home, twice opens the app switcher, as on the remote
         // In a game the button is the game's (Steam Link's Steam button, a menu in RetroArch): there
         // holding it a moment leaves for Home instead
+        // Neon Tokyo OS: while the game bar is up every press is its own (the remote's Home goes
+        // Home as ever, and takes the bar with it)
+        val bar = gameBar
+        if (bar != null && bar.isOpen && com.lumera.app.os.NeonOs.active) {
+            if (code == KeyEvent.KEYCODE_HOME) handler.post { bar.close() }
+            else {
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    barKeyUp = code
+                    val copy = KeyEvent(event)
+                    handler.post { bar.key(copy) }
+                }
+                return true
+            }
+        }
+        if (event.action == KeyEvent.ACTION_UP && code == barKeyUp) {
+            barKeyUp = -1
+            return true
+        }
         if (code == KeyEvent.KEYCODE_BUTTON_MODE && com.lumera.app.os.NeonOs.active) {
-            val inGame = com.lumera.app.os.OsGames.playing != null
+            val game = com.lumera.app.os.OsGames.inFront
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 guideFired = false
-                if (inGame) {
+                if (game != null) {
                     keyHandler.removeCallbacks(guideHeld)
                     keyHandler.postDelayed(guideHeld, GUIDE_HOLD_MS)
-                    return false
+                    // A game streamed from elsewhere has its own guide on this button (Steam's)
+                    if (com.lumera.app.os.OsGames.streams(game)) return false
+                    // Any other game: a short press brings the game bar down as it is let go
+                    guideBar = true
+                    return true
                 }
                 guideDown = true
                 goHomeFromPad(event.eventTime)
                 return true
             }
-            if (event.action == KeyEvent.ACTION_UP) keyHandler.removeCallbacks(guideHeld)
+            if (event.action == KeyEvent.ACTION_UP) {
+                keyHandler.removeCallbacks(guideHeld)
+                if (guideBar) {
+                    guideBar = false
+                    val fired = guideFired
+                    guideFired = false
+                    val pad = event.deviceId
+                    if (!fired && game != null) handler.post { openGameBar(game, pad) }
+                    return true
+                }
+            }
+            if (guideBar) return true
             if (guideDown || guideFired) {
                 if (event.action == KeyEvent.ACTION_UP) { guideDown = false; guideFired = false }
                 return true
@@ -378,7 +418,7 @@ class NeonOverlayService : AccessibilityService() {
         // Game mode follows what is in front: a game takes it, Home or any other app lets it go
         // (our own screens count only as whole screens, not the overlay's panels over a game)
         if (pkg != packageName) gameMode?.front(pkg)
-        else if (className?.endsWith("Activity") == true) gameMode?.release()
+        else if (className?.endsWith("Activity") == true) { gameMode?.release(); gameBar?.close() }
         val console = ConsoleSession.last
         if (hudWhenConsole > 0 && console?.tvApp == pkg) {
             if (SystemClock.uptimeMillis() - hudWhenConsole < CONSOLE_WAIT_MS) {
@@ -507,6 +547,8 @@ class NeonOverlayService : AccessibilityService() {
         btReceiver = null
         gameMode?.release()
         gameMode = null
+        gameBar?.close()
+        gameBar = null
         padListener?.let { l -> runCatching { getSystemService(android.hardware.input.InputManager::class.java)?.unregisterInputDeviceListener(l) } }
         padListener = null
         control?.detach()
@@ -574,6 +616,29 @@ class NeonOverlayService : AccessibilityService() {
     private val guideHeld = Runnable {
         guideFired = true
         goHomeFromPad(SystemClock.uptimeMillis())
+    }
+    /** A short press of the Guide button in a game is under way: let go, it opens the game bar. */
+    @Volatile private var guideBar = false
+    /** Neon Tokyo OS: the game bar, over a game (see [GameBar]). */
+    private var gameBar: GameBar? = null
+    /** A press the game bar took: its release is the bar's too. */
+    @Volatile private var barKeyUp = -1
+
+    /** Brings the game bar down over [pkg], in the marks of the controller [deviceId] pressed with. */
+    private fun openGameBar(pkg: String, deviceId: Int, idleMs: Long = GameBar.IDLE_MS) {
+        val bar = gameBar ?: GameBar(this, object : GameBar.Actions {
+            override fun home() = goHomeFromPad(SystemClock.uptimeMillis())
+            // The app switcher, as two presses of the remote's Home make it
+            override fun switcher() {
+                switcherShots.leaving()
+                val at = SystemClock.uptimeMillis()
+                handler.postDelayed({ com.lumera.app.launcher.HomePress.pressed(at + 40L); performGlobalAction(GLOBAL_ACTION_HOME) }, 40L)
+                handler.postDelayed({ com.lumera.app.launcher.HomePress.pressed(at + 300L); performGlobalAction(GLOBAL_ACTION_HOME) }, 300L)
+            }
+            override fun modeChanged() { gameMode?.modeChanged() }
+        }).also { gameBar = it }
+        val kind = android.view.InputDevice.getDevice(deviceId)?.let { com.lumera.app.os.OsGames.kindOf(it.name ?: "", it.vendorId) }
+        bar.open(pkg, kind, idleMs)
     }
 
     /** Home, as the remote's Home goes: the app's picture taken first, the press counted for a double. */

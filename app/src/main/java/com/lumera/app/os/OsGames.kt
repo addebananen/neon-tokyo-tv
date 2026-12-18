@@ -83,6 +83,15 @@ object OsGames {
     /** The game in front while game mode holds the TV's low-latency mode, or null. */
     var playing by mutableStateOf<String?>(null)
 
+    /** The game in front, whether game mode is on or not (the Guide button and the game bar go by it). */
+    @Volatile var inFront: String? = null
+
+    /** When the game in front came to the front ([android.os.SystemClock.elapsedRealtime]), 0 with none. */
+    @Volatile var since = 0L
+
+    /** A game that streams from elsewhere (Steam Link, Moonlight, GeForce NOW) has its own guide. */
+    fun streams(pkg: String): Boolean = services.any { (it.kind == Kind.Stream || it.kind == Kind.Cloud) && pkg in it.packages }
+
     /** The last game played, for the Games tab's first card. */
     fun lastPlayed(context: Context): String? = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("last", null)
 
@@ -210,7 +219,7 @@ object OsGames {
     /** Every connected pad's light in the colour for now: pink in a game, the OS's blue otherwise. */
     fun lightAll(context: Context) {
         val input = context.getSystemService(InputManager::class.java) ?: return
-        val colour = if (playing != null) LIGHT_BAR_GAME else LIGHT_BAR
+        val colour = if (playing != null || inFront != null) LIGHT_BAR_GAME else LIGHT_BAR
         var player = 0
         input.inputDeviceIds.toList().mapNotNull { input.getInputDevice(it)?.takeIf { d -> isPad(d) } }
             .distinctBy { it.descriptor }

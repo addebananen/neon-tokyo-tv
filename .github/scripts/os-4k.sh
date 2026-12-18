@@ -78,6 +78,18 @@ grep -q "Override size: 3840x2160" "$OUT/display.txt" || { ! grep -q "Override s
 adb logcat -c
 # A big log, so the early lines (glass, tide) are still there at the checks after many sounds and dumps
 adb logcat -G 16M > /dev/null 2>&1 || true
+# Deep Blue's light: the shaders compiled, the set look and the clock's looks followed
+tide_checks() {
+adb logcat -d -s DeepBlueTide:* > "$OUT/tide.txt" 2>&1
+adb logcat -d -s NeonGlass:* | grep -iE "tide|shader|link" >> "$OUT/tide.txt" 2>&1
+grep -q "tide shaders ready" "$OUT/tide.txt" || fail "the tide shaders never reported ready"
+grep -q "tide shaders failed" "$OUT/tide.txt" && fail "the tide shaders did not compile: $(grep -i shader "$OUT/tide.txt" | head -3 | tr '\n' ' ')"
+grep -q "look dusk (set)" "$OUT/tide.txt" || fail "Deep Blue's light never followed the set look"
+grep -q "look winter -> winter\|look .* -> winter\|look winter ->" "$OUT/tide.txt" || fail "no winter by the clock"
+grep -q "look newyear ->\|-> newyear" "$OUT/tide.txt" || echo "::warning::no fireworks by the clock on New Year's Eve"
+return 0
+}
+
 if want a; then
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
 sleep 12
@@ -274,6 +286,8 @@ grep -q "trying wake:" "$OUT/themes.txt" || echo "::warning::the theme picker's 
 grep -q "trying look:" "$OUT/themes.txt" || echo "::warning::the theme picker's Looks tab never tried a look"
 grep -q "trying youtube:" "$OUT/themes.txt" || echo "::warning::the theme picker's YouTube tab never showed a look"
 grep -q "trying films:" "$OUT/themes.txt" || echo "::warning::the theme picker's Films tab never showed a look"
+[ "$PART" = a ] && tide_checks
+
 fi
 
 if want b; then
@@ -328,13 +342,8 @@ sleep 9
 adb logcat -d -s NeonHome:I NeonStart:I | grep -i "intro\|done\|title line" > "$OUT/intro.txt" 2>&1
 grep -q "os intro done" "$OUT/intro.txt" || echo "::warning::the wake intro never finished"
 grep -q "os intro: tide" "$OUT/intro.txt" || echo "::warning::the rising tide wake never played"
-adb logcat -d -s DeepBlueTide:* > "$OUT/tide.txt" 2>&1
-adb logcat -d -s NeonGlass:* | grep -iE "tide|shader|link" >> "$OUT/tide.txt" 2>&1
-grep -q "tide shaders ready" "$OUT/tide.txt" || fail "the tide shaders never reported ready"
-grep -q "tide shaders failed" "$OUT/tide.txt" && fail "the tide shaders did not compile: $(grep -i shader "$OUT/tide.txt" | head -3 | tr '\n' ' ')"
-grep -q "look dusk (set)" "$OUT/tide.txt" || fail "Deep Blue's light never followed the set look"
-grep -q "look winter -> winter\|look .* -> winter\|look winter ->" "$OUT/tide.txt" || fail "no winter by the clock"
-grep -q "look newyear ->\|-> newyear" "$OUT/tide.txt" || echo "::warning::no fireworks by the clock on New Year's Eve"
+# (the looks by the clock were set in part a: checked there when the parts run apart)
+if [ "$PART" = all ]; then tide_checks; fi
 
 # Games (Neon Tokyo OS): the Games tab, with the owner's own controllers standing in (a DualSense
 # and an 8BitDo: the emulator has none), game mode, and the ways to play that aren't on the box yet
@@ -392,6 +401,13 @@ overlay banner:pad
 for _ in $(seq 1 20); do [ "$(adb logcat -d -s OsBanner:I | grep -c "shown")" -gt "$shown0" ] && break; sleep 0.5; done
 sleep 5
 cc_shot banner-controller
+# The game bar a short press of the controller's PS button brings down over a game
+sleep 4
+overlay gamebar
+for _ in $(seq 1 30); do adb logcat -d -s GameBar:I | grep -q "open over" && break; sleep 0.5; done
+sleep 4
+cc_shot game-bar
+overlay gamebar:off
 adb logcat -d -s OsBanner:I | tail -n 3 >> "$OUT/cc-panes.txt"
 adb logcat -d -s OsBanner:I | grep -q "shown" || echo "::warning::the connect banner never showed"
 sleep 3

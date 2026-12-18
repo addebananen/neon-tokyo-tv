@@ -365,6 +365,13 @@ class NeonHomeActivity : ComponentActivity() {
         }
         // Neon Tokyo OS: the Control Center asks for one of Home's panels (no other change)
         intent.getStringExtra(EXTRA_PANEL)?.let { HomePanelAsk.want = it; return }
+        // The CI's Games tab over a Home already running (no other change: run 157 started Home
+        // first, so only onCreate's reading of it was never reached)
+        if (com.lumera.app.os.NeonOs.active && intent.getStringExtra("tab") == "games" && !intent.hasCategory(Intent.CATEGORY_HOME)) {
+            com.lumera.app.os.OsGames.demo = intent.getStringExtra("games") == "demo"
+            HomeGamesHook.open = true
+            return
+        }
         // Home pressed again while the home screen shows, or a preview that became the home screen
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             preview = false

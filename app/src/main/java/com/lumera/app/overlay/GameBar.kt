@@ -1,0 +1,303 @@
+package com.lumera.app.overlay
+
+import android.content.Context
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
+import com.lumera.app.launcher.NeonGlyph
+import com.lumera.app.os.OsGames
+import com.lumera.app.launcher.OutfitFamily
+import kotlinx.coroutines.delay
+
+/**
+ * Neon Tokyo OS: the game bar. A short press of the controller's own button (PS, Xbox, the
+ * 8BitDo's heart or home) in a game brings it down over the game, as a console's guide does: the
+ * game and how long it has been played, the controllers and their batteries, game mode, the time.
+ * It is worked with the controller's face buttons, which every pad sends as keys (its D-pad may
+ * come as a hat that only the game sees): A Home, X the app switcher, Y game mode on or off, B
+ * back to the game. The remote works it too (OK Home, Back to the game). It goes by itself after
+ * a few seconds untouched.
+ */
+internal class GameBar(private val context: Context, private val actions: Actions) {
+    interface Actions {
+        fun home()
+        fun switcher()
+        fun modeChanged()
+    }
+
+    /** What the bar shows: the game, its picture and name, and the face buttons' own marks. */
+    class Shown(val pkg: String, val name: String, val icon: ImageBitmap?, val playstation: Boolean, val since: Long)
+
+    private val shown = mutableStateOf<Shown?>(null)
+    private val pads = mutableStateOf<List<OsGames.Pad>>(emptyList())
+    private val mode = mutableStateOf(OsGames.Mode.Auto)
+    private val touched = mutableLongStateOf(0L)
+    private val idle = mutableLongStateOf(IDLE_MS)
+    private var window: OverlayWindow? = null
+
+    /** Up (read from the keys' own thread, which hands the bar every press while it is). */
+    @Volatile var isOpen = false
+        private set
+
+    /** [idleMs]: how long it stays untouched (longer for the CI's slow screenshots). */
+    fun open(pkg: String, padKind: OsGames.PadKind?, idleMs: Long = IDLE_MS) {
+        val pm = context.packageManager
+        val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
+        val name = info?.let { pm.getApplicationLabel(it).toString() }
+            ?: OsGames.services.firstOrNull { pkg in it.packages }?.name ?: pkg
+        val icon = info?.let { runCatching { pm.getApplicationIcon(it).toBitmap(144, 144).asImageBitmap() }.getOrNull() }
+        // (no controller known, as from the CI: the first connected, else a DualSense's marks)
+        val ps = (padKind ?: OsGames.pads(context).firstOrNull()?.kind ?: OsGames.PadKind.PlayStation) == OsGames.PadKind.PlayStation
+        shown.value = Shown(pkg, name, icon, ps, OsGames.since)
+        pads.value = OsGames.pads(context)
+        mode.value = OsGames.mode(context)
+        touched.longValue = SystemClock.uptimeMillis()
+        idle.longValue = idleMs
+        if (window?.isShowing == true) return
+        val w = OverlayWindow(context, OverlayWindow.TOP_RIGHT, exitMs = 240L) { on ->
+            shown.value?.let { GameBarUi(it, pads.value, mode.value, on, touched.longValue, idle.longValue) { close() } }
+        }
+        window = w
+        if (!w.show()) { window = null; return }
+        isOpen = true
+        android.util.Log.i("GameBar", "open over $pkg")
+    }
+
+    fun close() {
+        isOpen = false
+        val w = window ?: return
+        w.hide { if (window === w) window = null }
+    }
+
+    /** A press while the bar is up (on the main thread): what it does, and true, as every press is the bar's. */
+    fun key(event: KeyEvent): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return true
+        touched.longValue = SystemClock.uptimeMillis()
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_HOME -> { close(); actions.home() }
+            KeyEvent.KEYCODE_BUTTON_X -> { close(); actions.switcher() }
+            KeyEvent.KEYCODE_BUTTON_Y -> {
+                val next = if (OsGames.mode(context) == OsGames.Mode.Auto) OsGames.Mode.Off else OsGames.Mode.Auto
+                OsGames.setMode(context, next)
+                mode.value = next
+                actions.modeChanged()
+            }
+            KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_MODE, KeyEvent.KEYCODE_ESCAPE -> close()
+            else -> Unit
+        }
+        return true
+    }
+
+    companion object {
+        /** How long the bar stays untouched before it goes by itself. */
+        const val IDLE_MS = 7_000L
+    }
+}
+
+/** The bar itself: a wide pane of night glass hanging from the top of the screen. */
+@Composable
+private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGames.Mode, on: Boolean, touched: Long, idleMs: Long, idle: () -> Unit) {
+    val enter by animateFloatAsState(
+        if (on) 1f else 0f,
+        if (on) spring(dampingRatio = 0.8f, stiffness = 340f) else tween(200),
+        label = "gameBar"
+    )
+    LaunchedEffect(touched, idleMs) {
+        delay(idleMs)
+        idle()
+    }
+    // The clock and the time played, a minute at a time
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { delay(15_000); now = System.currentTimeMillis() } }
+    val shape = RoundedCornerShape(30.dp)
+    val text = { size: Float, alpha: Float, bold: Boolean ->
+        TextStyle(fontFamily = OutfitFamily, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Medium, fontSize = size.sp, color = Color.White.copy(alpha = alpha))
+    }
+    Box(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 30.dp), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier
+                .width(860.dp)
+                .graphicsLayer {
+                    alpha = enter.coerceIn(0f, 1f)
+                    translationY = (1f - enter) * -26.dp.toPx()
+                    val s = 0.95f + 0.05f * enter
+                    scaleX = s
+                    scaleY = s
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                }
+                .shadow(24.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(Color(0xF51A2540), Color(0xF70A1222))))
+                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.05f))), shape)
+                .padding(start = 14.dp, end = 26.dp, top = 14.dp, bottom = 14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // The game, as its own icon, with the neon pink of a game round it
+                Box(
+                    Modifier
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(1.5.dp, Color(OsGames.LIGHT_BAR_GAME).copy(alpha = 0.7f), RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (shown.icon != null) Image(shown.icon, contentDescription = null, modifier = Modifier.size(56.dp))
+                    else NeonGlyph(com.lumera.app.launcher.Glyph.Gamepad, Color.White, Modifier.size(28.dp), plain = true)
+                }
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.widthIn(max = 300.dp)) {
+                    BasicText(shown.name, style = text(19f, 1f, true), maxLines = 1)
+                    val minutes = if (shown.since <= 0L) -1L else ((android.os.SystemClock.elapsedRealtime() - shown.since) / 60_000L).coerceAtLeast(0L)
+                    val played = when {
+                        minutes < 0L -> "Playing"
+                        minutes < 1L -> "Playing · just started"
+                        minutes < 60L -> "Playing · $minutes min"
+                        else -> "Playing · ${minutes / 60} h ${minutes % 60} min"
+                    }
+                    BasicText(played, style = text(13f, 0.62f, false), maxLines = 1)
+                }
+                Spacer(Modifier.width(28.dp))
+                // Game mode, as the TV has it now
+                val modeOn = mode == OsGames.Mode.Auto
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (modeOn) Color(OsGames.LIGHT_BAR_GAME).copy(alpha = 0.18f) else Color.White.copy(alpha = 0.07f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (modeOn) Color(0xFFFF6FB5) else Color.White.copy(alpha = 0.35f)))
+                    Spacer(Modifier.width(8.dp))
+                    BasicText(if (modeOn) "Game mode · low latency" else "Game mode off", style = text(12.5f, if (modeOn) 0.95f else 0.6f, false), maxLines = 1)
+                }
+                Spacer(Modifier.weight(1f))
+                // The controllers: each with its battery as a short bar
+                pads.take(3).forEach { pad -> PadChip(pad, text) ; Spacer(Modifier.width(14.dp)) }
+                Spacer(Modifier.width(10.dp))
+                BasicText(
+                    java.text.SimpleDateFormat("HH:mm", java.util.Locale.ENGLISH).format(java.util.Date(now)),
+                    style = text(26f, 0.95f, true), maxLines = 1
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
+            Spacer(Modifier.height(10.dp))
+            // What the face buttons do, in the marks the controller in hand wears
+            Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                Hint(if (shown.playstation) FaceMark.Cross else FaceMark.A, "Home", text)
+                Hint(if (shown.playstation) FaceMark.Square else FaceMark.X, "App switcher", text)
+                Hint(if (shown.playstation) FaceMark.Triangle else FaceMark.Y, if (mode == OsGames.Mode.Auto) "Game mode off" else "Game mode on", text)
+                Hint(if (shown.playstation) FaceMark.Circle else FaceMark.B, "Back to the game", text)
+                Spacer(Modifier.weight(1f))
+                BasicText("Hold the button: Home", style = text(12f, 0.45f, false), maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PadChip(pad: OsGames.Pad, text: (Float, Float, Boolean) -> TextStyle) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        NeonGlyph(OsGames.glyphOf(pad.kind), Color.White.copy(alpha = 0.85f), Modifier.size(20.dp), plain = true)
+        Spacer(Modifier.width(7.dp))
+        Column {
+            BasicText(OsGames.shortName(pad), style = text(12f, 0.85f, false), maxLines = 1)
+            val level = pad.battery
+            if (level != null) {
+                val low = level <= 15 && !pad.charging
+                val colour = when { pad.charging -> Color(0xFF5CF29A); low -> Color(0xFFFF6B6B); else -> Color.White.copy(alpha = 0.85f) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Canvas(Modifier.size(26.dp, 9.dp)) {
+                        val r = CornerRadius(2.dp.toPx())
+                        drawRoundRect(Color.White.copy(alpha = 0.35f), style = Stroke(1.dp.toPx()), cornerRadius = r)
+                        val inset = 2.dp.toPx()
+                        drawRoundRect(colour, topLeft = Offset(inset, inset), size = Size((size.width - 2 * inset) * level / 100f, size.height - 2 * inset), cornerRadius = CornerRadius(1.dp.toPx()))
+                    }
+                    Spacer(Modifier.width(5.dp))
+                    BasicText("$level%" + if (pad.charging) " · charging" else "", style = text(11f, 0.6f, false), maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** A face button's own mark: the letters most pads wear, or PlayStation's shapes in their colours. */
+private enum class FaceMark { A, B, X, Y, Cross, Circle, Square, Triangle }
+
+@Composable
+private fun Hint(mark: FaceMark, words: String, text: (Float, Float, Boolean) -> TextStyle) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(22.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            when (mark) {
+                FaceMark.A, FaceMark.B, FaceMark.X, FaceMark.Y -> BasicText(mark.name, style = text(11.5f, 0.95f, true))
+                else -> Canvas(Modifier.size(11.dp)) {
+                    val s = 1.6.dp.toPx()
+                    val w = size.width
+                    when (mark) {
+                        FaceMark.Cross -> {
+                            drawLine(Color(0xFF8FB8FF), Offset(0f, 0f), Offset(w, w), s)
+                            drawLine(Color(0xFF8FB8FF), Offset(w, 0f), Offset(0f, w), s)
+                        }
+                        FaceMark.Circle -> drawCircle(Color(0xFFFF8A9A), radius = w / 2f - s / 2f, style = Stroke(s))
+                        FaceMark.Square -> drawRect(Color(0xFFF2A8E0), topLeft = Offset(s / 2f, s / 2f), size = Size(w - s, w - s), style = Stroke(s))
+                        else -> {
+                            val p = androidx.compose.ui.graphics.Path().apply { moveTo(w / 2f, s / 2f); lineTo(w - s / 2f, w - s / 2f); lineTo(s / 2f, w - s / 2f); close() }
+                            drawPath(p, Color(0xFF6FE3C8), style = Stroke(s))
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        BasicText(words, style = text(12.5f, 0.8f, false), maxLines = 1)
+    }
+}

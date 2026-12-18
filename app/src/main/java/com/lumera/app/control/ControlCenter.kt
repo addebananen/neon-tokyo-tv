@@ -178,7 +178,7 @@ class CcModel {
                     add(CcRow("mode:$key", if (sizes.size > 1) DisplayPrefs.hzName(m.hz) else DisplayPrefs.name(m), "${size.first} × ${size.second}", CcRow.Kind.Display, checked = uiPick == key))
                 }
             }
-        add(CcRow("mode-note", "Used by Home and Neon's players. Films still play at their own frame rate", kind = CcRow.Kind.Note, header = true))
+        add(CcRow("mode-note", if (com.lumera.app.os.NeonOs.active) "For Home and the built-in players. Films still play at their own frame rate" else "Used by Home and Neon's players. Films still play at their own frame rate", kind = CcRow.Kind.Note, header = true))
     }
 
     private fun eqRows(): List<CcRow> {
