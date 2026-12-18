@@ -462,8 +462,9 @@ private fun ControlDeck(
     val context = LocalContext.current
     Box(Modifier.fillMaxSize()) {
         // OS: a deeper night under the title, so its grey line reads over a bright picture too
-        // (round 22: still faint over a light picture; deeper for longer)
-        if (com.lumera.app.ui.motion.NeonMotion.enabled) Box(Modifier.fillMaxWidth().height(280.dp).background(Brush.verticalGradient(0f to Color(0xF2000000), 0.5f to Color(0xC2000000), 1f to Color.Transparent)))
+        // (round 22: still faint over a light picture; deeper for longer, in Neon Tokyo OS)
+        if (com.lumera.app.os.NeonOs.active) Box(Modifier.fillMaxWidth().height(280.dp).background(Brush.verticalGradient(0f to Color(0xF2000000), 0.5f to Color(0xC2000000), 1f to Color.Transparent)))
+        else if (com.lumera.app.ui.motion.NeonMotion.enabled) Box(Modifier.fillMaxWidth().height(260.dp).background(Brush.verticalGradient(0f to Color(0xEB000000), 0.45f to Color(0xB3000000), 1f to Color.Transparent)))
         else Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.verticalGradient(listOf(Color(0xD9000000), Color.Transparent))))
         // (OS: the night reaches the buttons' row, so they and the times hold over a bright picture,
         // round 18's m-37)

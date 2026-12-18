@@ -120,7 +120,7 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                         Modifier
                             // (wide enough that a usual song name stands on one line, so the
                             // block stays clear of the tile row: round 22 saw it crowd the tiles)
-                            .widthIn(max = 300.dp)
+                            .widthIn(max = if (com.lumera.app.os.NeonOs.active) 300.dp else 220.dp)
                             // a soft pool of night under the words, so a title over the brightest
                             // cloud of the picture still reads
                             .drawBehind {
