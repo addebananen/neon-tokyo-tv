@@ -317,8 +317,9 @@ internal fun OsGuideRow(
                         fun hole(a: Long, b: Long) {
                             val x0 = x(a).coerceAtLeast(0f)
                             val x1 = x(b).coerceAtMost(w)
-                            // only its outline: an empty cell filled like a programme read as one with no name
-                            if (x1 - x0 > 8.dp.toPx()) drawRoundRect(
+                            // only its outline: an empty cell filled like a programme read as one with no name;
+                            // a narrow one not at all (a small empty box at the start of a row read as missing)
+                            if (x1 - x0 > 70.dp.toPx()) drawRoundRect(
                                 Color.White.copy(alpha = 0.05f + 0.03f * lit),
                                 topLeft = Offset(x0 + gap / 2 + 0.5f, 0.5f), size = Size(x1 - x0 - gap - 1f, h - 1f), cornerRadius = r,
                                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
@@ -347,14 +348,18 @@ internal fun OsGuideRow(
                         )
                         // the tail of one that began before the line says so: a small chevron back
                         // to where it started, where its name would be
-                        if (nameless && p.start < start && plate < 0.5f) {
+                        // and the start of one running on past the guide's end, a chevron on to it
+                        val back = p.start < start
+                        val on = !back && x(p.stop) > w
+                        if (nameless && (back || on) && plate < 0.5f) {
                             val cx = (x0 + x1) / 2f
                             val cy = h / 2f
                             val k = 4.5.dp.toPx()
+                            val d = if (back) 1f else -1f
                             val chevron = androidx.compose.ui.graphics.Path().apply {
-                                moveTo(cx + k * 0.5f, cy - k)
-                                lineTo(cx - k * 0.5f, cy)
-                                lineTo(cx + k * 0.5f, cy + k)
+                                moveTo(cx + d * k * 0.5f, cy - k)
+                                lineTo(cx - d * k * 0.5f, cy)
+                                lineTo(cx + d * k * 0.5f, cy + k)
                             }
                             drawPath(
                                 chevron, Color.White.copy(alpha = 0.32f + 0.12f * lit),

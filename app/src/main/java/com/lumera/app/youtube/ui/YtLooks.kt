@@ -24,8 +24,25 @@ class YtLook(
     val glow: Color,
     val glowCore: Color,
     val glowDeep: Color,
-    val ambient: Boolean = false
+    val ambient: Boolean = false,
+    /** The focus rim's width (dp) and how much light spills round it (0 = a flat ring). */
+    val rim: Float = 2.5f,
+    val halo: Float = 1f,
+    /** How bright the cards out of focus stay (1 = as they are; less sinks them into the night). */
+    val rest: Float = 1f,
+    /** What else the night holds, the one thing each look has of its own. */
+    val scene: YtScene = YtScene.None
 )
+
+enum class YtScene {
+    None,
+    /** A cinema with the house lights down: a warm light from above, the corners in the dark. */
+    Spotlight,
+    /** An 80s night drive: a grid running to a lit horizon along the foot of the screen. */
+    Horizon,
+    /** A side street: the red of lanterns rising from below, a darker sky. */
+    Lanterns
+}
 
 object YtLooks {
     val DeepBlue = YtLook(
@@ -45,15 +62,19 @@ object YtLooks {
             top = Color(0xFF181818), night = Color(0xFF0F0F0F), deep = Color(0xFF0A0A0A),
             panel = Color(0xFF181818), raised = Color(0xFF242424),
             muted = Color(0xFFAAAAAA), faint = Color(0xFF717171),
-            glow = Color(0xFFEDEDED), glowCore = Color(0xFFFFFFFF), glowDeep = Color(0xFF8A8A8A)
+            glow = Color(0xFFEDEDED), glowCore = Color(0xFFFFFFFF), glowDeep = Color(0xFF8A8A8A),
+            // as YouTube's own TV app: a plain, thick white ring, no light round it
+            rim = 3.5f, halo = 0f
         ),
         YtLook(
-            "oled", "OLED Black", "True black behind everything: the pictures float in the dark of the screen itself.",
+            "oled", "OLED Black", "True black behind everything: only the picture in focus is lit, the rest sink into the dark of the screen itself.",
             listOf("True black", "Dark room"),
             top = Color(0xFF050505), night = Color(0xFF000000), deep = Color(0xFF000000),
             panel = Color(0xFF0B0B0D), raised = Color(0xFF17181B),
             muted = Color(0xFF9A9CA2), faint = Color(0xFF5E6066),
-            glow = Color(0xFFE6F0FF), glowCore = Color(0xFFFFFFFF), glowDeep = Color(0xFF6F86AD)
+            glow = Color(0xFFE6F0FF), glowCore = Color(0xFFFFFFFF), glowDeep = Color(0xFF6F86AD),
+            // a hairline and no light: the dark stays dark, and the cards out of focus go down into it
+            rim = 1.5f, halo = 0f, rest = 0.55f
         ),
         YtLook(
             "tokyo_red", "Tokyo Red", "Night red as the lanterns of a side street, focus lit as a red neon tube.",
@@ -61,7 +82,8 @@ object YtLooks {
             top = Color(0xFF1E0A10), night = Color(0xFF12060A), deep = Color(0xFF0A0306),
             panel = Color(0xFF1A0A10), raised = Color(0xFF2A1018),
             muted = Color(0xFFC2A2A8), faint = Color(0xFF7C5C62),
-            glow = Color(0xFFFF4D63), glowCore = Color(0xFFFFEEF0), glowDeep = Color(0xFFE0102F)
+            glow = Color(0xFFFF4D63), glowCore = Color(0xFFFFEEF0), glowDeep = Color(0xFFE0102F),
+            halo = 1.5f, scene = YtScene.Lanterns
         ),
         YtLook(
             "synthwave", "Night Drive", "Violet night and a hot pink focus, as an 80s record sleeve.",
@@ -69,18 +91,20 @@ object YtLooks {
             top = Color(0xFF1A1036), night = Color(0xFF0D0820), deep = Color(0xFF08051A),
             panel = Color(0xFF160F33), raised = Color(0xFF221A48),
             muted = Color(0xFFB4A8D4), faint = Color(0xFF6F6494),
-            glow = Color(0xFFFF8AD8), glowCore = Color(0xFFFFF0FB), glowDeep = Color(0xFFB04CFF)
+            glow = Color(0xFFFF8AD8), glowCore = Color(0xFFFFF0FB), glowDeep = Color(0xFFB04CFF),
+            halo = 1.4f, scene = YtScene.Horizon
         ),
         YtLook(
-            "theatre", "Theatre", "Warm black and a soft gold focus, as the lights of a cinema dimmed.",
+            "theatre", "Theatre", "The house lights down: a warm light from above, the rows a little dimmed and the picture in focus lit in soft gold.",
             listOf("Warm", "Gold"),
             top = Color(0xFF1C150F), night = Color(0xFF120D0A), deep = Color(0xFF0B0806),
             panel = Color(0xFF1C1511), raised = Color(0xFF2A201A),
             muted = Color(0xFFC4B4A2), faint = Color(0xFF7D6E5E),
-            glow = Color(0xFFFFD9A0), glowCore = Color(0xFFFFF7EA), glowDeep = Color(0xFFC98A3C)
+            glow = Color(0xFFFFD9A0), glowCore = Color(0xFFFFF7EA), glowDeep = Color(0xFFC98A3C),
+            halo = 1.8f, rest = 0.78f, scene = YtScene.Spotlight
         ),
         YtLook(
-            "ambient", "Ambient light", "The night behind takes on the colours of the video in focus, as a TV's ambient light falls on the wall.",
+            "ambient", "Ambient Light", "The night behind takes on the colours of the video in focus, as a TV's ambient light falls on the wall.",
             listOf("Follows the video", "Living"),
             top = Color(0xFF111318), night = Color(0xFF0A0B0F), deep = Color(0xFF060709),
             panel = Color(0xFF12141A), raised = Color(0xFF1D2028),

@@ -158,7 +158,7 @@ internal fun ControlPanel(model: CcModel, shown: Boolean) {
                     android.util.Log.i("ControlCenter", "drawn ${model.page}")
                 }
                 // In the OS all of Home steps back a little, so nothing behind reads as a second focus
-                if (Os) drawRect(Color(0xA6050A1A))
+                if (Os) drawRect(Color(0xBA050A1A))
                 drawRect(
                     Brush.horizontalGradient(
                         0f to Color.Transparent,

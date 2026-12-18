@@ -13,7 +13,9 @@
 
     <!-- The home screen starts on its skyline, so the TV never shows a blank screen at boot -->
     <style name="Theme.NeonHome" parent="Theme.Lumera">
-        <item name="android:windowBackground">@drawable/nt_wall_tokyo</item>
+        <!-- The skyline, under a cover that is see-through in the TV app and night in Neon Tokyo OS -->
+        <item name="android:windowBackground">@drawable/nt_home_window</item>
+        <item name="android:windowDisablePreview">@bool/nt_home_no_preview</item>
     </style>
 
     <!-- Voice search with the Siri Remote: drawn over whatever is on screen -->

@@ -433,7 +433,8 @@ internal fun AppSwitcher(
                         near = { (1f - abs(dState.value) * 1.6f).coerceIn(0f, 1f) },
                         // Neon Tokyo OS: only the first card of the stack shows its icon over its
                         // strip; the ones further back would pile up there
-                        back = { (-dState.value - 1f).coerceAtLeast(0f) }
+                        back = { (-dState.value - 1f).coerceAtLeast(0f) },
+                        side = { dState.value }
                     )
                     CardFace(
                         app = app,
@@ -450,7 +451,18 @@ internal fun AppSwitcher(
             }
         }
 
-        // What the remote does, quietly under the cards
+        // What the remote does, quietly under the cards (Neon Tokyo OS: on a shade of night of
+        // their own, so Home's writing down there never shows through them)
+        if (apps != null && NeonOs.active) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(150.dp)
+                    .graphicsLayer { alpha = shown.value * (1f - zoom.value) * (1f - (sweep.value * 4f).coerceAtMost(1f)) }
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xFF02060C).copy(alpha = 0.62f), Color(0xFF02060C).copy(alpha = 0.78f))))
+            )
+        }
         if (apps != null) {
             Row(
                 Modifier
@@ -477,23 +489,24 @@ internal fun AppSwitcher(
  * is to the front, leaving out its growing to the whole screen as it opens.
  */
 @Composable
-private fun CardHeader(app: SwitcherEntry, front: () -> Float, stacked: () -> Boolean, near: () -> Float = front, back: () -> Float = { 0f }) {
+private fun CardHeader(app: SwitcherEntry, front: () -> Float, stacked: () -> Boolean, near: () -> Float = front, back: () -> Float = { 0f }, side: () -> Float = { 0f }) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
     val art = remember(app.packageName) { artOf(context, app.packageName) }
     val icon by produceState<ImageBitmap?>(art?.let { AppArt.cached(it, false) }, art) {
         if (value == null && art != null) value = AppArt.load(context, art, banner = false)
     }
-    // Neon Tokyo OS: the name over the card in front starts at the card's own left edge. The
-    // cards beside it show their icon in that place instead, the one fading into the other as a
-    // card comes to the front (the card in front shows the app itself, or its icon large)
+    // Neon Tokyo OS: the card in front has its own icon and its name over its left edge; the
+    // cards to its right keep their icon there. The ones stacked to its left show none: their
+    // corner sits just by the name in front, and an icon there read as that app's
     if (NeonOs.active) {
-        Box(Modifier.height(HEADER).padding(bottom = 12.dp), contentAlignment = Alignment.CenterStart) {
+        Row(Modifier.height(HEADER).padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
                     .size(40.dp)
                     .graphicsLayer {
-                        alpha = (1f - near()) * (if (stacked()) 0.9f else 1f) * (1f - back() / 0.7f).coerceIn(0f, 1f)
+                        val beside = if (side() < 0f) 0f else 1f - near()
+                        alpha = maxOf(front(), beside)
                         shape = RoundedCornerShape(10.dp)
                         clip = true
                     }
@@ -502,6 +515,7 @@ private fun CardHeader(app: SwitcherEntry, front: () -> Float, stacked: () -> Bo
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = shownIcon }.background(Color.White.copy(alpha = 0.12f)))
                 icon?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = shownIcon }) }
             }
+            Spacer(Modifier.width(14.dp))
             BasicText(
                 app.label,
                 style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, color = Color.White),

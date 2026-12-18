@@ -32,6 +32,7 @@ import com.lumera.app.data.model.ThemeEntity
 import com.lumera.app.ui.components.lookBackdropFilter
 import com.lumera.app.ui.theme.DefaultThemes
 import com.lumera.app.youtube.ui.YtLook
+import com.lumera.app.youtube.ui.ytScene
 
 /*
  * The theme picker's cards for the OS's own apps: YouTube and the film app drawn small in a look,
@@ -100,6 +101,8 @@ internal fun YtLookSample(look: YtLook, playing: Boolean) {
             drawRect(Brush.radialGradient(listOf(c.copy(alpha = 0.18f), Color.Transparent), Offset(size.width * 0.3f, size.height * 1.05f), size.width * 0.6f))
         } else {
             drawRect(Brush.radialGradient(listOf(look.glowDeep.copy(alpha = 0.16f), Color.Transparent), Offset(0f, 0f), size.width * 0.5f))
+            // The look's own night: a cinema's light from above, a grid to the horizon, lanterns below
+            ytScene(look.scene)
         }
         // The rail: YouTube's logo up top, four quiet marks under it
         drawRect(look.panel.copy(alpha = 0.92f), Offset.Zero, Size(15f * u, size.height))
@@ -135,14 +138,21 @@ internal fun YtLookSample(look: YtLook, playing: Boolean) {
                 drawRect(Color.White.copy(alpha = 0.35f), Offset(p.x, p.y + h - 1.2f * u), Size(w, 1.2f * u))
                 drawRect(YtRed, Offset(p.x, p.y + h - 1.2f * u), Size(w * 0.6f, 1.2f * u))
             }
+            // Out of focus, sunk into the night in the looks that do (OLED, Theatre)
+            if (look.rest < 1f && lit < 0.99f) {
+                drawRoundRect(Color.Black.copy(alpha = (1f - look.rest) * (1f - lit)), p, Size(w, h), CornerRadius(2.6f * u * s))
+            }
             if (lit > 0.01f) {
                 val g = 1.6f * u
                 val ringAt = Offset(p.x - g, p.y - g)
                 val ringBox = Size(w + 2 * g, h + 2 * g)
                 val rr = CornerRadius(2.6f * u * s + g)
-                drawRoundRect(look.glow.copy(alpha = 0.16f * lit), ringAt, ringBox, rr, style = Stroke(3.6f * u))
-                drawRoundRect(look.glow.copy(alpha = 0.4f * lit), ringAt, ringBox, rr, style = Stroke(1.8f * u))
-                drawRoundRect(look.glowCore.copy(alpha = lit), ringAt, ringBox, rr, style = Stroke(0.9f * u))
+                // The look's own focus: a flat thick ring, a hairline, or a tube with its light round it
+                if (look.halo > 0f) {
+                    drawRoundRect(look.glow.copy(alpha = (0.16f * look.halo * lit).coerceAtMost(1f)), ringAt, ringBox, rr, style = Stroke(3.6f * u))
+                    drawRoundRect(look.glow.copy(alpha = (0.4f * look.halo * lit).coerceAtMost(1f)), ringAt, ringBox, rr, style = Stroke(1.8f * u))
+                }
+                drawRoundRect(look.glowCore.copy(alpha = lit), ringAt, ringBox, rr, style = Stroke(0.9f * u * look.rim / 2.5f))
             }
             // Its title and its channel under it
             val ty = rowY + ch + 4f * u + 1.2f * u * lit
@@ -154,6 +164,7 @@ internal fun YtLookSample(look: YtLook, playing: Boolean) {
         for (i in 0 until 4) {
             val x = 22f * u + i * (cw + gap)
             scene(MockVideos[(i + 2) % 4], i + 2, Offset(x, nextY + 6f * u), Size(cw, ch), 2.6f * u)
+            if (look.rest < 1f) drawRoundRect(Color.Black.copy(alpha = 1f - look.rest), Offset(x, nextY + 6f * u), Size(cw, ch), CornerRadius(2.6f * u))
         }
     }
 }

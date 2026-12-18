@@ -22,22 +22,28 @@ import com.lumera.app.os.NeonOs
  * rest of the row draws as before and a focused card's lift and glow are never clipped above or
  * below. Nothing at all changes outside the OS.
  */
-fun Modifier.osLeadingFade(clearUntil: Dp, opaqueAt: Dp): Modifier =
+fun Modifier.osLeadingFade(clearUntil: Dp, opaqueAt: Dp, tail: Dp = 0.dp): Modifier =
     if (!NeonOs.active) this else drawWithContent {
         val from = clearUntil.toPx()
         val to = opaqueAt.toPx().coerceAtLeast(from + 1f)
+        // A [tail] left of [clearUntil] keeps a trace of what is there (at most 5 %): a card's glow
+        // runs on out and dies away there instead of stopping in a straight edge, while a poster
+        // scrolled past stays all but gone
+        val start = from - tail.toPx()
         val reach = 96.dp.toPx()
         val top = -reach
         val bottom = size.height + reach
         // The row as before, right of the strip
         clipRect(to, top, size.width + reach, bottom) { this@drawWithContent.drawContent() }
         // The strip, faded from nothing at [from] to all at [to]
-        drawContext.canvas.saveLayer(Rect(from, top, to, bottom), Paint())
-        clipRect(from, top, to, bottom) { this@drawWithContent.drawContent() }
+        drawContext.canvas.saveLayer(Rect(start, top, to, bottom), Paint())
+        clipRect(start, top, to, bottom) { this@drawWithContent.drawContent() }
+        val at = if (to > start) (from - start) / (to - start) else 0f
         drawRect(
-            Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = from, endX = to),
-            topLeft = Offset(from, top),
-            size = Size(to - from, bottom - top),
+            if (at > 0f) Brush.horizontalGradient(0f to Color.Transparent, at to Color.Black.copy(alpha = 0.05f), 1f to Color.Black, startX = start, endX = to)
+            else Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = from, endX = to),
+            topLeft = Offset(start, top),
+            size = Size(to - start, bottom - top),
             blendMode = BlendMode.DstIn,
         )
         drawContext.canvas.restore()

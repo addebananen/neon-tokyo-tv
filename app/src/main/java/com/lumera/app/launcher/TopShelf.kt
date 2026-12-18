@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -175,7 +176,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                 Modifier
                     .align(Alignment.TopEnd)
                     // (Neon Tokyo OS: a little higher, so the dots under it keep clear of the tiles)
-                    .padding(end = Side, top = (tabsTop - (if (shown.background.isNullOrBlank()) 196.dp else if (com.lumera.app.os.NeonOs.active) 146.dp else 132.dp)).coerceAtLeast(84.dp)),
+                    .padding(end = Side, top = (tabsTop - (if (shown.background.isNullOrBlank()) 196.dp else if (com.lumera.app.os.NeonOs.active) 158.dp else 132.dp)).coerceAtLeast(84.dp)),
                 verticalAlignment = Alignment.Bottom
             ) {
             Column(Modifier.widthIn(max = 560.dp), horizontalAlignment = Alignment.End) {
@@ -197,6 +198,9 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                             // on the backdrop: the name is set in type instead
                             onSuccess = { ok -> if (com.lumera.app.os.NeonOs.active && boxedLogo(ok.result.drawable)) noLogo = noLogo + shown.id },
                             modifier = Modifier.heightIn(max = logoH).widthIn(max = if (com.lumera.app.os.NeonOs.active) 420.dp else 340.dp)
+                                // Neon Tokyo OS: a logo's smoke or streak running out to its picture's
+                                // edge fades there rather than stopping in a straight cut
+                                .then(if (com.lumera.app.os.NeonOs.active) Modifier.logoEdgeFade() else Modifier)
                         )
                     } else {
                         BasicText(
@@ -366,3 +370,16 @@ private fun boxedLogo(d: android.graphics.drawable.Drawable): Boolean = runCatch
     val w = b.width - 1; val h = b.height - 1
     listOf(0 to 0, w to 0, 0 to h, w to h).all { (x, y) -> android.graphics.Color.alpha(b.getPixel(x, y)) > 250 }
 }.getOrDefault(false)
+
+/** The left and right edges of a title logo faded out, so whatever runs to its picture's edge ends softly. */
+private fun Modifier.logoEdgeFade(): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        drawRect(
+            Brush.horizontalGradient(
+                0f to Color.Transparent, 0.035f to Color.Black, 0.92f to Color.Black, 1f to Color.Transparent
+            ),
+            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+        )
+    }

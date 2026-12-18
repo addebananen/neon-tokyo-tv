@@ -167,11 +167,19 @@ private enum class ThemeTab(val title: String, val use: String) {
 /** The picker's words with their apostrophes typeset (the styles' own blurbs are shared with the TV app). */
 private fun String.typeset(): String = replace('\'', '\u2019')
 
+/** Words a card's name keeps small in title case ("Follows the Day"). */
+private val SMALL_WORDS = setOf("a", "an", "the", "of", "to", "in", "on", "and", "as", "at", "for", "by", "with")
+
+/** A card's name in title case, as every look is named ("Northern Lights", "Night Drive"), whichever tab it is on. */
+private fun String.titled(): String = split(' ').mapIndexed { i, w ->
+    if (w.isEmpty() || w[0].isUpperCase() || (i > 0 && w.lowercase() in SMALL_WORDS)) w else w.replaceFirstChar { it.uppercaseChar() }
+}.joinToString(" ")
+
 /** One card of any tab: what it is called, what it says, and what OK puts on the profile. */
 private class ThemePick(
     val key: String,
-    val name: String,
-    val label: String,
+    name: String,
+    label: String,
     val blurb: String,
     val tags: List<String>,
     val group: String,
@@ -189,7 +197,10 @@ private class ThemePick(
     val film: String? = null,
     /** A whole look: every field above at once. */
     val look: Boolean = false
-)
+) {
+    val name = name.titled()
+    val label = label.titled()
+}
 
 private fun wallpaperPicks(): List<ThemePick> = OsThemes.map {
     ThemePick(it.key, it.name, it.name.removePrefix("Deep Blue ").ifBlank { it.name }, it.blurb, it.tags, it.group, theme = it)

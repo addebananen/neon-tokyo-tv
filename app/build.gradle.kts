@@ -40,6 +40,10 @@ android {
         applicationId = if (neonOs) "com.neontokyo.os" else "com.neontokyo.tv"
         buildConfigField("boolean", "NEON_OS", "$neonOs")
         if (neonOs) resValue("string", "app_name", "Neon Tokyo OS")
+        // Neon Tokyo OS: Home comes up with no starting window of the TV app's skyline (it flashed
+        // for a frame between an app and Home's zoom out of it); the TV app's stays as it was
+        resValue("bool", "nt_home_no_preview", "$neonOs")
+        resValue("color", "nt_home_cover", if (neonOs) "#FF040A14" else "#00000000")
         minSdk = 26
         targetSdk = 34
         // CI passes -PntVersionCode / -PntVersionName so every build is a new, updatable release

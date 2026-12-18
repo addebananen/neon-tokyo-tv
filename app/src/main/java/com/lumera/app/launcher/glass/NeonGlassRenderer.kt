@@ -226,10 +226,11 @@ internal class NeonGlassRenderer private constructor() {
             for (i in 1 until 3) if (bursts[i * 4 + 2] < bursts[slot * 4 + 2]) slot = i
             val r = burstRandom
             // in the middle of the sky, or lower on the right, so a full ring (0.25 of the height,
-            // 0.14 of the width) never reaches Home's clock at the top left or its buttons at the top right
+            // 0.14 of the width) never reaches Home's clock at the top left or its buttons at the top
+            // right, nor runs off the top of the screen (a ring cut by the edge looked clipped)
             if (r.nextInt(10) < 6) {
                 bursts[slot * 4] = 0.44 + 0.18 * r.nextDouble()
-                bursts[slot * 4 + 1] = 0.12 + 0.22 * r.nextDouble()
+                bursts[slot * 4 + 1] = 0.26 + 0.12 * r.nextDouble()
             } else {
                 bursts[slot * 4] = 0.64 + 0.16 * r.nextDouble()
                 bursts[slot * 4 + 1] = 0.36 + 0.1 * r.nextDouble()
@@ -1004,9 +1005,10 @@ vec3 moonBeam(vec2 uv) {
     float bands = 0.8 + 0.2 * sin(y * 46.0 - uTime * 1.3 + sin(uv.x * 37.0) * 1.5);
     vec2 d = vec2((uv.x - x0) * uAspect, y + 0.03);
     float top = exp(-dot(d, d) / 0.03) * 0.4;
-    // where it ends: a faint pool of it on the water round her feet
-    vec2 f = vec2((uv.x - (x0 + 0.0159)) * uAspect / 0.09, (y - 0.535) / 0.025);
-    float pool = exp(-dot(f, f)) * 0.16;
+    // where it ends: a faint pool of it on the water round her feet (at their top, so on Home
+    // it shows over the row of apps rather than all under its glass)
+    vec2 f = vec2((uv.x - (x0 + 0.0159)) * uAspect / 0.1, (y - 0.518) / 0.03);
+    float pool = exp(-dot(f, f)) * 0.2;
     return uC[4] * ((core + soft) * fall * bands * 0.72 + top + pool);
 }
 

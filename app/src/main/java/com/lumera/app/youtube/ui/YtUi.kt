@@ -177,20 +177,25 @@ object YtType {
  */
 fun Modifier.ytFocusRing(@Suppress("UNUSED_PARAMETER") color: Color, corner: Dp, lit: () -> Float): Modifier =
     drawWithCache {
+        // Neon Tokyo OS: each look draws focus its own way (a flat white ring, a hairline, a warm glow)
+        val look = if (com.lumera.app.os.NeonOs.active) YtLooks.current else null
         val gap = 3.dp.toPx()
-        val width = 2.5.dp.toPx()
+        val width = (look?.rim ?: 2.5f).dp.toPx()
+        val spill = look?.halo ?: 1f
         val radius = androidx.compose.ui.geometry.CornerRadius(corner.toPx() + gap)
         val stroke = Stroke(width)
-        val halo = Stroke(width * 2.6f)
-        val haloWide = Stroke(width * 5.2f)
+        val halo = Stroke(2.5.dp.toPx() * 2.6f)
+        val haloWide = Stroke(2.5.dp.toPx() * 5.2f)
         onDrawWithContent {
             drawContent()
             val a = lit().coerceIn(0f, 1f)
             if (a > 0.01f) {
                 val at = Offset(-gap, -gap)
                 val box = Size(size.width + gap * 2, size.height + gap * 2)
-                drawRoundRect(Yt.Glow, at, box, radius, style = haloWide, alpha = 0.10f * a)
-                drawRoundRect(Yt.Glow, at, box, radius, style = halo, alpha = 0.30f * a)
+                if (spill > 0f) {
+                    drawRoundRect(Yt.Glow, at, box, radius, style = haloWide, alpha = (0.10f * spill * a).coerceAtMost(1f))
+                    drawRoundRect(Yt.Glow, at, box, radius, style = halo, alpha = (0.30f * spill * a).coerceAtMost(1f))
+                }
                 drawRoundRect(Yt.GlowCore, at, box, radius, style = stroke, alpha = a)
             }
         }
@@ -229,8 +234,10 @@ fun YtBackground(modifier: Modifier = Modifier) {
                     listOf(Yt.Glow.copy(alpha = 0.03f), Color.Transparent),
                     center = Offset(size.width * 0.98f, size.height * 1.02f), radius = size.width * 0.5f
                 )
+                val scene = if (com.lumera.app.os.NeonOs.active) YtLooks.current.scene else YtScene.None
                 onDrawBehind {
                     drawRect(spill); drawRect(far)
+                    ytScene(scene)
                     // As a TV's ambient light on the wall behind it: strongest up at the right, where
                     // the picture of the video in focus sits highest, a fainter pool along the foot
                     val c = wash?.value ?: return@onDrawBehind
@@ -358,6 +365,9 @@ fun YtCard(
                     .fillMaxSize()
                     .drawBehind {
                         val l = lift.coerceIn(0f, 1f)
+                        // OS looks that sink the cards out of focus into the night (OLED, Theatre)
+                        val rest = if (com.lumera.app.os.NeonOs.active) YtLooks.current.rest else 1f
+                        if (rest < 1f && l < 0.99f) drawRect(Color.Black, alpha = (1f - rest) * (1f - l))
                         if (l < 0.01f) return@drawBehind
                         val w = size.width
                         drawRect(
@@ -410,7 +420,7 @@ fun YtCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 // (an ellipsis on the line doesn't always count as overflow: ask the line itself too)
-                onTextLayout = { if (com.lumera.app.os.NeonOs.active && (it.hasVisualOverflow || (it.lineCount > 0 && it.isLineEllipsized(0))) && parts.size > 1) parts = parts.dropLast(1) },
+                onTextLayout = { if (com.lumera.app.os.NeonOs.active && (it.hasVisualOverflow || (it.lineCount > 0 && it.isLineEllipsized(0)))) parts = ytShorter(parts) },
                 modifier = Modifier.padding(top = 2.dp).graphicsLayer { translationY = 4.dp.toPx() * lift }
             )
         }
@@ -611,4 +621,87 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.ytWaiting(channel: 
         close()
     }
     drawPath(play, Yt.Raised)
+}
+
+/**
+ * Neon Tokyo OS: a card's grey line one step shorter. A channel of two ("Warner Bros. and The Lord
+ * of the Rings") keeps the first; then the last part goes (how long ago, then the views); a channel
+ * alone loses whole words from its end, never cut mid-word.
+ */
+internal fun ytShorter(parts: List<String>): List<String> {
+    if (parts.isEmpty()) return parts
+    val first = parts.first()
+    val joint = Regex("\\s+(and|&|feat\\.?|ft\\.)\\s+", RegexOption.IGNORE_CASE).find(first)
+    if (joint != null && joint.range.first > 0 && first.length > 22) return listOf(first.substring(0, joint.range.first)) + parts.drop(1)
+    if (parts.size > 1) return parts.dropLast(1)
+    val words = first.split(' ')
+    if (words.size < 2) return parts
+    return listOf(words.dropLast(1).joinToString(" ").trimEnd(',', '&', '-', '|', ':', '\u00B7', ' '))
+}
+
+/**
+ * What a YouTube look's night holds besides its colours ([YtScene]): drawn behind everything, once,
+ * faint enough that the pictures stay the brightest thing on the screen.
+ */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtScene) {
+    val w = size.width
+    val h = size.height
+    when (scene) {
+        YtScene.None -> Unit
+        YtScene.Spotlight -> {
+            // The house lights down: one warm light from above the middle, the corners going dark
+            drawRect(
+                Brush.radialGradient(
+                    listOf(Color(0xFFFFC98A).copy(alpha = 0.10f), Color(0xFFFFB86B).copy(alpha = 0.035f), Color.Transparent),
+                    center = Offset(w * 0.55f, -h * 0.12f), radius = w * 0.62f
+                )
+            )
+            drawRect(
+                Brush.radialGradient(
+                    listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.55f)),
+                    center = Offset(w * 0.5f, h * 0.42f), radius = w * 0.78f
+                )
+            )
+        }
+        YtScene.Horizon -> {
+            // A grid running out to a lit horizon along the foot: the night drive of an 80s sleeve
+            val horizon = h * 0.80f
+            drawRect(
+                Brush.verticalGradient(
+                    listOf(Color.Transparent, Color(0xFFFF5FB8).copy(alpha = 0.10f), Color(0xFF7A2CFF).copy(alpha = 0.06f), Color.Transparent),
+                    startY = horizon - h * 0.16f, endY = horizon + h * 0.04f
+                )
+            )
+            drawLine(Color(0xFFFF8AD8).copy(alpha = 0.22f), Offset(0f, horizon), Offset(w, horizon), strokeWidth = 1.5f)
+            val line = Color(0xFFB04CFF)
+            val vanish = Offset(w * 0.55f, horizon)
+            for (i in -9..9) {
+                val x = vanish.x + i * w * 0.11f
+                drawLine(line.copy(alpha = 0.09f), vanish.copy(x = vanish.x + i * w * 0.012f), Offset(x, h), strokeWidth = 1.2f)
+            }
+            var y = 0.012f
+            while (y < 1f) {
+                val yy = horizon + (h - horizon) * y
+                drawLine(line.copy(alpha = 0.04f + 0.08f * y), Offset(0f, yy), Offset(w, yy), strokeWidth = 1.2f)
+                y = y * 1.75f + 0.02f
+            }
+        }
+        YtScene.Lanterns -> {
+            // A side street at night: red rising from the lanterns below, the sky above darker
+            drawRect(
+                Brush.verticalGradient(
+                    listOf(Color.Black.copy(alpha = 0.25f), Color.Transparent, Color(0xFFE0102F).copy(alpha = 0.07f), Color(0xFFFF4D63).copy(alpha = 0.10f)),
+                    startY = 0f, endY = h
+                )
+            )
+            for ((cx, r) in listOf(0.12f to 0.30f, 0.62f to 0.36f, 0.95f to 0.26f)) {
+                drawRect(
+                    Brush.radialGradient(
+                        listOf(Color(0xFFFF4D63).copy(alpha = 0.08f), Color.Transparent),
+                        center = Offset(w * cx, h * 1.04f), radius = w * r
+                    )
+                )
+            }
+        }
+    }
 }

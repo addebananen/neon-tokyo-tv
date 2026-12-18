@@ -147,7 +147,8 @@ internal fun BoxScope.QuietClockFace(face: String, time: String, date: String, l
     }
 }
 
-private val DIAL = 176.dp
+// (small and low enough to stay clear of the whale's lit rim at the film's left)
+private val DIAL = 156.dp
 
 /**
  * Dial: the time on a small round of glass at the foot of the film, its hands fine and white with
@@ -167,7 +168,7 @@ private fun BoxScope.DialFace(time: String, date: String, line: String?, layer: 
         if (goal >= 720f) turn.snapTo(goal - 720f)
     }
     Row(
-        Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 46.dp).graphicsLayer(layer),
+        Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 34.dp).graphicsLayer(layer),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Canvas(Modifier.size(DIAL)) {
