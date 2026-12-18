@@ -59,9 +59,13 @@ internal class SwitcherShots(private val service: AccessibilityService) {
     fun foreground(pkg: String, className: String? = null) {
         val key = keyOf(pkg, className)
         if (key == null && NeonOs.active && pkg == service.packageName && className != HOME) return
+        // Neon Tokyo OS: the system's own windows over an app (a toast, the volume, a keyboard)
+        // leave the app in front: had they cleared it, Home pressed then had nothing to zoom out of
+        if (key == null && NeonOs.active && passing(pkg)) return
         if (key == current) return
         handler.removeCallbacks(tick)
         current = null
+        if (NeonOs.active) Log.i(TAG, "In front: ${key ?: "$pkg (no card)"}")
         if (key == null) return
         if (key != service.packageName) RecentApps.seen(service, key)
         if (Build.VERSION.SDK_INT < 30) return
@@ -69,6 +73,13 @@ internal class SwitcherShots(private val service: AccessibilityService) {
         // Neon Tokyo's own windows (its films, its YouTube) only have their picture taken as Home
         // leaves them, never while a film plays
         if (key == pkg && pkg != service.packageName) handler.postDelayed(tick, FIRST_MS)
+    }
+
+    /** A window of the system's that comes and goes over the app in front rather than replacing it. */
+    private fun passing(pkg: String): Boolean {
+        if (pkg == "com.android.systemui" || pkg == "android") return true
+        val ime = android.provider.Settings.Secure.getString(service.contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)
+        return ime != null && ime.substringBefore('/') == pkg
     }
 
     /** The card [pkg]'s window belongs to, or null when it is not an app the switcher shows. */

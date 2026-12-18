@@ -9,12 +9,13 @@ import android.util.Log
  * an app the system can hand Home the second press long after the first (a slow transition), and
  * timed on arrival the two read as two single presses: the switcher never opened.
  *
- * Each press Home gets takes the oldest one seen (first in, first out); a press older than two
+ * Each press Home gets takes the oldest one seen (first in, first out); a press older than five
  * seconds never reached Home (a held Home opens the Control Center instead) and is dropped. With
  * none seen (the overlay off, keys injected by the shell), Home times the presses itself as before.
  */
 object HomePress {
-    private const val FRESH_MS = 2_000L
+    // (a slow switch can hand Home the second of two presses two seconds after it went down)
+    private const val FRESH_MS = 5_000L
 
     private class Press(val at: Long, val twice: Boolean)
 
