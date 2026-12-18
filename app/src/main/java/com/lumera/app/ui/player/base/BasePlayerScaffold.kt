@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VerticalAlignCenter
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Timer
@@ -1068,6 +1069,10 @@ fun BasePlayerScaffold(
             PlayerErrorOverlay(
                 errorMessage = uiState.errorMessage.orEmpty(),
                 onBack = onBack,
+                // Neon Tokyo OS: the same source once more first (a stall on the way is the usual cause)
+                onRetry = if (com.lumera.app.os.NeonOs.active && playbackController.canRetry) {
+                    { playbackController.retry() }
+                } else null,
                 onSwitchSource = if (sources.size > 1) {
                     {
                         markInteraction()
@@ -2513,10 +2518,12 @@ private fun PauseBrandOverlay(
 private fun PlayerErrorOverlay(
     errorMessage: String,
     onBack: () -> Unit,
+    onRetry: (() -> Unit)? = null,
     onSwitchSource: (() -> Unit)? = null
 ) {
     val firstFocus = remember { FocusRequester() }
     val secondFocus = remember { FocusRequester() }
+    val thirdFocus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
         delay(100)
@@ -2560,13 +2567,25 @@ private fun PlayerErrorOverlay(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // The way out of the problem comes first and holds the focus
+                // The way out of the problem comes first and holds the focus: the same source again,
+                // then another source, then back
+                val focusOrder = listOf(firstFocus, secondFocus, thirdFocus).iterator()
+                if (onRetry != null) {
+                    PlayerPillButton(
+                        label = "Try again",
+                        icon = Icons.Default.Refresh,
+                        onClick = onRetry,
+                        focusRequester = focusOrder.next(),
+                        requestFocusOnShow = false,
+                        outerPadding = 0.dp
+                    )
+                }
                 if (onSwitchSource != null) {
                     PlayerPillButton(
-                        label = "Try another source",
+                        label = if (onRetry != null) "Another source" else "Try another source",
                         icon = Icons.Default.SwapHoriz,
                         onClick = onSwitchSource,
-                        focusRequester = firstFocus,
+                        focusRequester = focusOrder.next(),
                         requestFocusOnShow = false,
                         outerPadding = 0.dp
                     )
@@ -2575,7 +2594,7 @@ private fun PlayerErrorOverlay(
                     label = "Back",
                     icon = Icons.AutoMirrored.Filled.ArrowBack,
                     onClick = onBack,
-                    focusRequester = if (onSwitchSource != null) secondFocus else firstFocus,
+                    focusRequester = focusOrder.next(),
                     requestFocusOnShow = false,
                     outerPadding = 0.dp
                 )

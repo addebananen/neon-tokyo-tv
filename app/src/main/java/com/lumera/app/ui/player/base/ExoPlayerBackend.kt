@@ -709,6 +709,17 @@ class ExoPlayerBackend(
         _uiState.update { it.copy(playbackSpeed = safeSpeed) }
     }
 
+    override val canRetry: Boolean
+        get() = !released && _sourceOptions.value.any { it.id == currentSourceId && !it.url.startsWith("magnet:") }
+
+    override fun retry() {
+        if (released) return
+        val id = currentSourceId ?: return
+        val source = _sourceOptions.value.firstOrNull { it.id == id && !it.url.startsWith("magnet:") } ?: return
+        _uiState.update { it.copy(errorMessage = null, isBuffering = true) }
+        switchToSource(id, source)
+    }
+
     override fun setAudioDelay(delayMs: Long) {
         if (released) return
         val safe = delayMs.coerceIn(-AUDIO_DELAY_LIMIT_MS, AUDIO_DELAY_LIMIT_MS)
