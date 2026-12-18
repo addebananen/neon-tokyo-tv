@@ -87,6 +87,56 @@ jobs:
           path: neon-tokyo-os-*.apk
           retention-days: 14
 
+  # Every unit test the app has, run beside the build (the build itself runs only the OS's own
+  # few first, so it isn't held up), with the Siri Remote engine's: a test that fails is listed by
+  # name, and does not stop the screens
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    env:
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch assrender module
+        run: git clone --depth 1 https://github.com/LumeraD3v/assrender ../assrender
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Install NDK
+        run: |
+          for i in 1 2 3 4; do
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973" > /dev/null && break
+            echo "NDK download failed, retry $i"; rm -rf "$ANDROID_HOME/ndk/27.0.12077973"; sleep $((i * 10))
+          done
+      - name: Write local.properties
+        run: echo "tmdb.api_key=${TMDB_API_KEY}" > local.properties
+      - name: Siri Remote engine (its own tests)
+        run: cd native/siri-remote && cargo test --release --quiet 2>&1 | tail -n 15
+      - name: All of the app's unit tests (the OS edition)
+        run: ./gradlew :app:testReleaseUnitTest -PntEdition=os --continue --stacktrace || echo "UNIT_FAILED=1" >> "$GITHUB_ENV"
+      - name: What passed and what failed
+        if: always()
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import glob, xml.etree.ElementTree as ET
+          total = failed = skipped = 0
+          bad = []
+          for f in glob.glob("app/build/test-results/testReleaseUnitTest/*.xml"):
+              r = ET.parse(f).getroot()
+              total += int(r.get("tests", 0)); skipped += int(r.get("skipped", 0))
+              for c in r.iter("testcase"):
+                  if c.find("failure") is not None or c.find("error") is not None:
+                      failed += 1; bad.append(f'{c.get("classname")}.{c.get("name")}')
+          print(f"UNIT TESTS: {total} run, {failed} failed, {skipped} skipped")
+          for b in sorted(bad)[:80]: print(f"- FAILED {b}")
+          PY
+          [ -z "$UNIT_FAILED" ]
+
   module:
     needs: apk
     runs-on: ubuntu-latest
