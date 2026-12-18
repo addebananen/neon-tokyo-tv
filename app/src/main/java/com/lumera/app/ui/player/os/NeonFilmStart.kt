@@ -857,12 +857,31 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
                 y += 4f
             }
         }
-        // the title's own reflection, soft and faint, under the street signs
-        c.save()
-        c.clipRect(0f, HY, W, H)
-        c.translate(0f, HY + 175f + (titleBottom - 40f)); c.scale(1f, -1f)
-        drawTitle(c, t, .55f, exposure, -1f, mirror = true, mirrorAlpha = .11f)
-        c.restore()
+        // the title's own reflection, mirrored about the water's edge as far lights are, so only the
+        // feet of the letters reach the foot of the frame, broken into the wet street's bands
+        // (critic round 17: mirrored about a line above the water, it floated as a second title)
+        val feet = 2f * HY - (tagY - 64f)
+        if (feet - 60f < H) {
+            val add = Paint().apply { if (Build.VERSION.SDK_INT >= 29) blendMode = BlendMode.PLUS else xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
+            val top = max(HY, feet - 60f)
+            val layer = c.saveLayer(0f, top, W, H, add)
+            c.save()
+            c.translate(0f, 2f * HY); c.scale(1f, -1f)
+            drawTitle(c, t, .55f, exposure, -1f, mirror = true, mirrorAlpha = .2f)
+            c.restore()
+            // the bands: thin dark gaps eaten out of the reflection, drifting a little toward us
+            reset(); p.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
+            var y = top - (t * 6f) % 9f
+            var i = 0
+            while (y < H) {
+                val gap = 2f + 3f * rnd(i + 400)
+                p.color = argb(0x000000, .75f)
+                c.drawRect(0f, y, W, y + gap, p)
+                y += gap + 4f + 4f * rnd(i + 420)
+                i++
+            }
+            c.restoreToCount(layer)
+        }
         // ripples in the wet asphalt, drifting toward us
         reset(true)
         for (i in 0 until 46) {

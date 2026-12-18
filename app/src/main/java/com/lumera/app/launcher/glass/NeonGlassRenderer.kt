@@ -962,7 +962,8 @@ void main() {
     if (uN[9] > 0.0 && uN[10] <= 0.0) {
         sn = motes(uv, t, 34.0, 0.035, 0.12, 0.5, 0.22, 0.1, 0.1, 0.3, 0.0, 0.0, 0.0, 0.0, 0.4, 0.0, 0.0, 0.0, 0.0, 0.0, tip)
            + motes(uv, t, 16.0, 0.04, 0.4, 0.7, 0.16, 0.08, 0.15, 0.4, 0.0, 0.0, 0.0, 0.0, 0.4, 0.0, 0.1, 0.0, 0.0, 0.0, tip)
-           + motes(uv, t, 5.0, 0.07, 0.25, 0.2, 0.3, 0.03, 0.1, 0.4, 0.0, 0.0, 2.0, 0.0, 0.4, 0.0, 0.25, 0.0, 0.0, 0.0, tip);
+           // (the near flakes soft and out of focus, with no bright ring at the edge: ringed, they read as bubbles, round 17)
+           + motes(uv, t, 5.0, 0.07, 0.25, 0.2, 0.3, 0.03, 0.1, 0.4, 1.2, 0.0, 0.0, 0.0, 0.4, 0.0, 0.0, 0.0, 0.0, 0.0, tip);
     }
     float pt = 0.0;
     if (uN[10] > 0.0) {
@@ -995,10 +996,11 @@ uniform vec4 uBurst[3];
 vec3 moonBeam(vec2 uv) {
     float x0 = 0.515 + 0.012 * sin(uTime * 0.11);
     float y = uv.y;
-    float w = 0.016 + 0.05 * y;
+    // (wide and soft, widening as it goes down: narrow, it read as a hard white bar, round 17)
+    float w = 0.028 + 0.06 * y;
     float dx = (uv.x - (x0 + 0.03 * y)) * uAspect;
-    float core = exp(-dx * dx / (w * w * 0.6));
-    float soft = exp(-dx * dx / (w * w * 4.0)) * 0.35;
+    float core = exp(-dx * dx / (w * w * 0.9)) * 0.72;
+    float soft = exp(-dx * dx / (w * w * 5.0)) * 0.42;
     // a narrow shaft down past the girl to her feet, gone just below them (on the deep water
     // further down it read as a stray light)
     float fall = 1.0 - smoothstep(0.5, 0.64, y);
@@ -1014,7 +1016,7 @@ vec3 moonBeam(vec2 uv) {
 
 // New Year's Eve: a firework over the surface seen through the water. Each burst (x, y top-down,
 // age in s, colour + seed in w) is a ring of 22 sparks that spread fast and slow, a short streak
-// behind each head, drifting up and twinkling out as they fade; a soft flash in the water round it,
+// behind each head, sinking and twinkling out as they fade; a soft flash in the water round it,
 // and the whole picture of it wavering as the surface moves. Off when every age is 0.
 vec3 fireworks(vec2 uv) {
     vec3 acc = vec3(0.0);
@@ -1024,9 +1026,10 @@ vec3 fireworks(vec2 uv) {
         float age = b.z;
         vec2 d = (uv - b.xy) * vec2(uAspect, 1.0);
         d += 0.0035 * vec2(sin(uv.y * 64.0 + uTime * 2.3), sin(uv.x * 52.0 + uTime * 1.9));
-        d.y += 0.018 * age * age;
+        // (the sparks fall as they burn out, and the ring stays clear of the top of the screen)
+        d.y -= 0.018 * age * age;
         float r = length(d);
-        float ring = 0.22 * (1.0 - exp(-age * 2.8));
+        float ring = 0.19 * (1.0 - exp(-age * 2.8));
         float seed = fract(b.w) * 61.0;
         float k = 22.0;
         float a = atan(d.y, d.x) / 6.2831853 * k;
@@ -1159,7 +1162,17 @@ void main() {
         float farw = 1.0 - smoothstep(0.15, 0.55, dd.x);
         o = mix(o, uC[0] * 0.55, clamp(near * smoothstep(0.25, 0.5, wide) * (0.35 + 0.65 * uN[14]) * 0.6, 0.0, 1.0));
         o = mix(o, uC[0] * min(T, 0.6) + uC[6] * uN[15], farw * (1.0 - uN[3]) * 0.5 * (1.0 - smoothstep(0.1, 0.32, wide)));
-        rimGlow += uC[5] * dd.y * uN[2] * 1.3;
+        // The rim only on the edges that face the light, as a lit edge would be: all the way round
+        // it read as a white sticker outline on the whale (round 17), and its far side crossed
+        // the tiles below like a scratch. Outward is down the depth's slope (from this frame alone)
+        float d0 = texture2D(uDepth, depthUv(uDepthAt.x, uv)).r;
+        float dX = texture2D(uDepth, depthUv(uDepthAt.x, uv + vec2(2.0 / 256.0, 0.0))).r;
+        float dY = texture2D(uDepth, depthUv(uDepthAt.x, uv + vec2(0.0, 2.0 / 144.0))).r;
+        vec2 slope = vec2(dX - d0, dY - d0);
+        vec2 toLight = vec2(0.53 - uv.x, (0.33 - uv.y) * 0.5625);
+        float facing = dot(-slope, toLight) / max(length(slope) * length(toLight), 0.0001);
+        float lit = length(slope) > 0.0001 ? 0.15 + 0.85 * smoothstep(-0.1, 0.7, facing) : 0.5;
+        rimGlow += uC[5] * dd.y * uN[2] * 0.95 * lit;
     }
     // The rim after the deep water and the grade, so it stays neon
     o = 1.0 - (1.0 - o) * (1.0 - clamp(rimGlow, 0.0, 1.0));

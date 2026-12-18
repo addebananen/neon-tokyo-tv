@@ -221,6 +221,13 @@ internal fun OsGuideRow(
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 200 else 150), label = "guideLit")
     val start = guideStart(now)
     val shows = remember(programmes, start) { programmes.orEmpty().filter { it.stop > start && it.start < start + GUIDE_REACH } }
+    // The first programme, when the guide has nothing for the few minutes before it at the line's
+    // start: its block reaches back to the start, so the row never opens on a hole too narrow to
+    // say "nothing" (critic round 17)
+    val lead = remember(shows, start) {
+        shows.minByOrNull { it.start }?.takeIf { it.start > start + 60_000L && guideX(it.start, start) < 70.dp }
+    }
+    fun opens(p: Programme) = if (p === lead) start else p.start
     val cellShape = RoundedCornerShape(12.dp)
     // With nothing on now to light, the channel cell is the ice-white plate itself
     val solid = remember(shows, now) { shows.none { it.isOn(now) } }
@@ -326,13 +333,13 @@ internal fun OsGuideRow(
                             )
                         }
                         for (p in shows.sortedBy { it.start }) {
-                            if (p.start > from + 60_000L) hole(from, p.start)
+                            if (opens(p) > from + 60_000L) hole(from, opens(p))
                             from = maxOf(from, p.stop)
                         }
                         if (x(from) < w) hole(from, start + GUIDE_REACH)
                     }
                     for (p in shows) {
-                        val x0 = x(p.start).coerceAtLeast(0f)
+                        val x0 = x(opens(p)).coerceAtLeast(0f)
                         val x1 = x(p.stop).coerceAtMost(w)
                         // A sliver too thin for a title (a programme cut by the start of the line) is left out
                         if (x1 - x0 < 14.dp.toPx()) continue
@@ -407,7 +414,7 @@ internal fun OsGuideRow(
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val w = maxWidth
                 for (p in shows) {
-                    val x0 = guideX(p.start, start).coerceAtLeast(0.dp)
+                    val x0 = guideX(opens(p), start).coerceAtLeast(0.dp)
                     val x1 = guideX(p.stop, start).coerceAtMost(w)
                     val bw = x1 - x0
                     // too narrow for more than a letter and its dots: the block alone says something is on

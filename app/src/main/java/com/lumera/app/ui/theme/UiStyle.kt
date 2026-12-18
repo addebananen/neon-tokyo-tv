@@ -142,7 +142,8 @@ fun Modifier.glassLift(
             focused, shape,
             lift = if (card) com.lumera.app.ui.motion.NeonMotion.POSTER_LIFT else lift,
             sweep = card, breathe = card,
-            glow = if (card) accent else Color.Unspecified
+            glow = if (card) accent else Color.Unspecified,
+            ring = card
         )
     }
 } else composed {

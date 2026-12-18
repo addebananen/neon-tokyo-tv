@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -320,7 +321,7 @@ fun YtCard(
                 .then(
                     if (com.lumera.app.ui.motion.NeonMotion.enabled) {
                         // (the card's own light band below stays; the lift's own sweep is off)
-                        Modifier.neonFocus(focused, cardShape, lift = 1.08f, sweep = false)
+                        Modifier.neonFocus(focused, cardShape, lift = 1.08f, sweep = false, ring = false)
                     } else Modifier.graphicsLayer {
                         val s = 1f + 0.06f * lift
                         scaleX = s; scaleY = s
@@ -664,28 +665,60 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
             )
         }
         YtScene.Horizon -> {
-            // A grid running out to a lit horizon along the foot: the night drive of an 80s sleeve
-            // (low, in the foot of the screen: higher up it ran through the rows' pictures and titles)
-            val horizon = h * 0.86f
+            // A grid running out to a lit horizon along the foot, and the striped sun of an 80s
+            // sleeve setting behind the top right corner, where the page has no words. The
+            // horizon is a soft glow, not a line, and the grid comes up out of nothing: as hard
+            // lines they ran through the rows' titles as the page scrolled (round 17)
+            val horizon = h * 0.9f
             val hair = 1.dp.toPx()
             drawRect(
                 Brush.verticalGradient(
-                    listOf(Color.Transparent, Color(0xFFFF5FB8).copy(alpha = 0.16f), Color(0xFF7A2CFF).copy(alpha = 0.10f), Color.Transparent),
-                    startY = horizon - h * 0.18f, endY = horizon + h * 0.05f
+                    listOf(Color.Transparent, Color(0xFFFF5FB8).copy(alpha = 0.13f), Color(0xFF7A2CFF).copy(alpha = 0.10f), Color.Transparent),
+                    startY = horizon - h * 0.16f, endY = horizon + h * 0.06f
                 )
             )
-            drawLine(Color(0xFFFF8AD8).copy(alpha = 0.40f), Offset(0f, horizon), Offset(w, horizon), strokeWidth = 1.5f * hair)
+            drawLine(
+                Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFFFF8AD8).copy(alpha = 0.22f), Color(0xFFFF8AD8).copy(alpha = 0.22f), Color.Transparent)),
+                Offset(0f, horizon), Offset(w, horizon), strokeWidth = 1.5f * hair
+            )
             val line = Color(0xFFC77DFF)
             val vanish = Offset(w * 0.55f, horizon)
             for (i in -9..9) {
                 val x = vanish.x + i * w * 0.11f
-                drawLine(line.copy(alpha = 0.16f), vanish.copy(x = vanish.x + i * w * 0.012f), Offset(x, h), strokeWidth = hair)
+                drawLine(
+                    Brush.verticalGradient(listOf(line.copy(alpha = 0f), line.copy(alpha = 0.12f)), startY = horizon, endY = h),
+                    vanish.copy(x = vanish.x + i * w * 0.012f), Offset(x, h), strokeWidth = hair
+                )
             }
-            var y = 0.012f
+            var y = 0.03f
             while (y < 1f) {
                 val yy = horizon + (h - horizon) * y
-                drawLine(line.copy(alpha = 0.07f + 0.14f * y), Offset(0f, yy), Offset(w, yy), strokeWidth = hair)
+                drawLine(line.copy(alpha = 0.03f + 0.11f * y), Offset(0f, yy), Offset(w, yy), strokeWidth = hair)
                 y = y * 1.75f + 0.02f
+            }
+            // The sun: warm at its foot, pink at its crown, cut by the bands of a sleeve's sunset
+            val c = Offset(w * 0.86f, h * 0.02f)
+            val r = w * 0.085f
+            val disc = androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }
+            drawCircle(
+                Brush.radialGradient(listOf(Color(0xFFFF5FB8).copy(alpha = 0.16f), Color.Transparent), center = c, radius = r * 2.2f),
+                radius = r * 2.2f, center = c
+            )
+            clipPath(disc) {
+                val sunBrush = Brush.verticalGradient(
+                    listOf(Color(0xFFFF4FA3).copy(alpha = 0.30f), Color(0xFFFFB35C).copy(alpha = 0.34f), Color(0xFFFFD36B).copy(alpha = 0.36f)),
+                    startY = c.y - r, endY = c.y + r
+                )
+                var top = c.y - r
+                var band = 0
+                while (top < c.y + r) {
+                    // the bands widen toward its foot, as on the sleeves
+                    val gap = if (top > c.y - r * 0.1f) (2f + band * 1.2f) * hair else 0f
+                    val slice = r * 0.16f
+                    drawRect(sunBrush, topLeft = Offset(c.x - r, top), size = androidx.compose.ui.geometry.Size(2 * r, slice - gap))
+                    top += slice
+                    band++
+                }
             }
         }
         YtScene.Lanterns -> {
@@ -703,6 +736,44 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
                         center = Offset(w * cx, h * 1.04f), radius = w * r
                     )
                 )
+            }
+            // A string of paper lanterns along the top, in the gap between the page's heading and
+            // the buttons on the right (round 17: the red light alone showed no lanterns at all)
+            val x0 = w * 0.22f
+            val x1 = w * 0.62f
+            val sag = h * 0.085f
+            fun along(t: Float): Offset {
+                // a quadratic hang from just above the top edge, lowest in the middle
+                val u = 1f - t
+                return Offset(u * u * x0 + 2f * u * t * (x0 + x1) / 2f + t * t * x1, -2f * u * u + 2f * u * t * sag - 2f * t * t)
+            }
+            val cord = androidx.compose.ui.graphics.Path().apply {
+                moveTo(along(0f).x, along(0f).y)
+                for (i in 1..24) along(i / 24f).let { lineTo(it.x, it.y) }
+            }
+            drawPath(cord, Color(0xFF2A0A10).copy(alpha = 0.7f), style = Stroke(1.2.dp.toPx()))
+            val lw = w * 0.022f
+            val lh = lw * 1.35f
+            for (t in listOf(0.14f, 0.34f, 0.54f, 0.74f, 0.92f)) {
+                val hang = along(t)
+                val c = Offset(hang.x, hang.y + 6.dp.toPx() + lh / 2f)
+                drawLine(Color(0xFF2A0A10).copy(alpha = 0.7f), hang, Offset(c.x, c.y - lh / 2f), strokeWidth = 1.dp.toPx())
+                // its glow on the night round it
+                drawCircle(Brush.radialGradient(listOf(Color(0xFFFF4D63).copy(alpha = 0.28f), Color.Transparent), center = c, radius = lw * 2.4f), radius = lw * 2.4f, center = c)
+                // the paper body, lit from inside: warm at its middle, deep red at its ends
+                drawOval(
+                    Brush.radialGradient(listOf(Color(0xFFFFB0A0), Color(0xFFFF3B4E), Color(0xFFB5122A)), center = c, radius = lh * 0.62f),
+                    topLeft = Offset(c.x - lw / 2f, c.y - lh / 2f), size = androidx.compose.ui.geometry.Size(lw, lh), alpha = 0.72f
+                )
+                // its ribs
+                for (k in listOf(-0.22f, 0f, 0.22f)) {
+                    drawLine(Color(0xFF7A0A1C).copy(alpha = 0.35f), Offset(c.x + lw * k, c.y - lh * 0.44f), Offset(c.x + lw * k, c.y + lh * 0.44f), strokeWidth = 0.8.dp.toPx())
+                }
+                // dark caps top and foot, and a short tassel
+                val cap = androidx.compose.ui.geometry.Size(lw * 0.56f, lh * 0.1f)
+                drawRect(Color(0xFF2A0A10), topLeft = Offset(c.x - cap.width / 2f, c.y - lh / 2f - cap.height * 0.4f), size = cap, alpha = 0.85f)
+                drawRect(Color(0xFF2A0A10), topLeft = Offset(c.x - cap.width / 2f, c.y + lh / 2f - cap.height * 0.6f), size = cap, alpha = 0.85f)
+                drawLine(Color(0xFFFFC34D).copy(alpha = 0.6f), Offset(c.x, c.y + lh / 2f), Offset(c.x, c.y + lh / 2f + lh * 0.3f), strokeWidth = 1.2.dp.toPx())
             }
         }
     }

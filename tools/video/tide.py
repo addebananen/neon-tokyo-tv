@@ -40,7 +40,8 @@ LOOKS={
  'night':  dict(S='#010512',M='#06184A',X='#1E3E8C',Hh='#3F8CF0',sun='#9FE8FF',rim='#33E6FF',far='#7A3CFF',neon=.24,sil=.55,sunAmt=.5,rimAmt=.5,deep=.45,expo=.8,gamma=1.35,keep=.0,plankton=1,burn=.05,sat=1.1,rays=2.2),
  'predawn':dict(S='#0A0F33',M='#262A6E',X='#6E62C8',Hh='#C9B8FF',sun='#D8CCFF',rim='#8C6CFF',far='#33C8FF',neon=.2,sunAmt=.45,rimAmt=.45,deep=.5,expo=.88,gamma=1.25,keep=.05,plankton=.35,sat=1.2,rays=1.35,side=-.5,sil=.3),
  'dawn':   dict(S='#0B1636',M='#3F6F9E',X='#C89AA8',Hh='#FFE1C8',sun='#FFD2B4',rim='#FFA0B8',sunAmt=.55,rimAmt=.35,deep=.62,expo=1.0,keep=.12,rays=.9,side=-.7,sil=.85),
- 'golden': dict(S='#081A33',M='#1F4FB8',X='#F2708E',Hh='#FFD9A8',sun='#FFC47A',rim='#FFB45A',sunAmt=.55,rimAmt=.4,deep=.5,expo=1.0,keep=.05,sat=1.05,rays=.85,side=.4,sil=.85),
+ # (amber, not pink: with a magenta bridge it read as Dawn's twin, round 17)
+ 'golden': dict(S='#081A33',M='#1F4FB8',X='#E8925A',Hh='#FFDDA0',sun='#FFC46A',rim='#FFB04A',sunAmt=.55,rimAmt=.4,deep=.5,expo=1.0,keep=.05,sat=1.05,rays=.85,side=.4,sil=.85),
  'dusk':   dict(S='#08051A',M='#33296A',X='#B0508E',Hh='#FFB8CC',sun='#FF9AB8',rim='#FF3FA4',far='#2E6BFF',neon=.22,sunAmt=.55,rimAmt=.5,deep=.5,expo=.86,gamma=1.1,keep=.08,plankton=.25,rays=1.15,side=.6,sil=.85),
  # Winter days (Dec-Feb): steel-blue water under a white sun, the turquoise of the film drained out so it
  # reads as cold beside day (round 16 saw them alike), narrower shafts and more snow
@@ -171,8 +172,16 @@ def layers(out,rimGlow,depth,p,S,T,wide,rim,far,u,W,H):
     # the far water hazes into the deep colour, more where the look wants its depth (1 - deep)
     hz=(farw*(1-p['deep'])*.5*(1-smooth(.1,.32,wide)))[...,None]
     out=out+(S*np.minimum(T,.6)+(far*p['neon'])-out)*hz
-    # the neon rim round the near shapes, all the way round, brightest on top
-    rimGlow=rimGlow+rim*(outer*p['rimAmt']*1.3)[...,None]
+    # the neon rim round the near shapes, only on the edges that face the light (FS_TIDE: all the
+    # way round it read as a sticker outline on the whale, round 17); outward is down the depth's slope
+    ds=cv2.GaussianBlur(d,(0,0),W/640)
+    gx=cv2.Sobel(ds,cv2.CV_32F,1,0,ksize=3); gy=cv2.Sobel(ds,cv2.CV_32F,0,1,ksize=3)
+    yy,xx=np.mgrid[0:H,0:W].astype(np.float32)
+    lx=.53-xx/W; ly=(.33-yy/H)*(H/W)
+    gl=np.sqrt(gx*gx+gy*gy); ll2=np.sqrt(lx*lx+ly*ly)
+    facing=(-gx*lx-gy*ly)/np.maximum(gl*ll2,1e-4)
+    lit=np.where(gl>1e-4,.15+.85*smooth(-.1,.7,facing),.5)
+    rimGlow=rimGlow+rim*(outer*p['rimAmt']*.95*lit)[...,None]
     return out,rimGlow
 
 def tide(c,p,t=0.0,center=(.53,.33),depth=None):
@@ -249,7 +258,7 @@ def tide(c,p,t=0.0,center=(.53,.33),depth=None):
     if p['snow']>0:
         sn=(motes(u,v,t,a,34,.035,.12,.5,.22,sway=.1,hz=.1,size_var=.3,tail=0.0)
             +motes(u,v,t,a,16,.04,.4,.7,.16,sway=.08,hz=.15,size_var=.4,tail=.1)
-            +motes(u,v,t,a,5,.07,.25,.2,.3,sway=.03,hz=.1,size_var=.4,bokeh=True))
+            +motes(u,v,t,a,5,.07,.25,.2,.3,sway=.03,hz=.1,size_var=.4,blur=1.2,tail=0.0))
         sn=sn*(1-.7*smooth(.4,.8,ll))*p['snow']
         out=out+(hexc('#DCE8F0')-out)*np.clip(sn,0,1)[...,None]*.85
     if p['petals']>0:
@@ -284,10 +293,10 @@ def moon_beam(H,W,t,sun):
     yy,xx=np.mgrid[0:H,0:W].astype(np.float32)
     u=(xx+.5)/W; v=(yy+.5)/H; aspect=W/H
     x0=.515+.012*np.sin(t*.11)
-    w=.016+.05*v
+    w=.028+.06*v
     dx=(u-(x0+.03*v))*aspect
-    core=np.exp(-dx*dx/(w*w*.6))
-    soft=np.exp(-dx*dx/(w*w*4.0))*.35
+    core=np.exp(-dx*dx/(w*w*.9))*.72
+    soft=np.exp(-dx*dx/(w*w*5.0))*.42
     fall=1-smooth(.5,.64,v)
     bands=.8+.2*np.sin(v*46-t*1.3+np.sin(u*37)*1.5)
     d2=((u-x0)*aspect)**2+(v+.03)**2
@@ -298,7 +307,7 @@ def moon_beam(H,W,t,sun):
     return np.asarray(sun,np.float32)*((core+soft)*fall*bands*.72+top+pool)[...,None]
 
 # The fireworks frozen for the New Year still: x, y (top-down), age in s, colour + seed
-STILL_BURSTS=[(.5,.18,.6,0.31),(.74,.4,.9,1.62),(.6,.3,1.5,2.47)]
+STILL_BURSTS=[(.52,.33,.6,0.31),(.74,.42,.9,1.62),(.6,.37,1.5,2.47)]
 
 def fireworks(H,W,t,bursts):
     """The GPU's fireworks (NeonGlassRenderer FS_TIDE fireworks()) in numpy, for the stills."""
@@ -308,9 +317,9 @@ def fireworks(H,W,t,bursts):
     cols=[(1.0,.78,.36),(1.0,.3,.72),(.32,.88,1.0),(.86,.9,1.0)]
     for bx,by,age,bw in bursts:
         dx=(u-bx)*aspect+.0035*np.sin(v*64+t*2.3)
-        dy=(v-by)+.0035*np.sin(u*52+t*1.9)+.018*age*age
+        dy=(v-by)+.0035*np.sin(u*52+t*1.9)-.018*age*age
         r=np.hypot(dx,dy)
-        ring=.22*(1-np.exp(-age*2.8))
+        ring=.19*(1-np.exp(-age*2.8))
         seed=fract(bw)*61; k=22.0
         a=np.arctan2(dy,dx)/6.2831853*k
         ai=np.floor(a+.5)

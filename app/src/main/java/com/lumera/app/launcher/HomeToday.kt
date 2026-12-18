@@ -23,6 +23,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
@@ -72,6 +73,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.KeyEventType
@@ -79,8 +81,11 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -94,6 +99,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.AsyncImage
 import coil.decode.SvgDecoder
 import coil.request.ImageRequest
+import com.lumera.app.launcher.glass.DeepBlueTide
 import com.lumera.app.MainActivity
 import com.lumera.app.livetv.LiveTv
 import kotlinx.coroutines.Dispatchers
@@ -265,7 +271,12 @@ private fun rememberHockey(on: Boolean): HockeyState? {
             while (true) {
                 val team = HomeHockey.team(context)
                 val games = HomeHockey.games(context)
-                if (games != null) state = HockeyState(games, team)
+                if (games != null) {
+                    state = HockeyState(games, team)
+                    // OS: every crest of the season is fetched ahead, so a card that turns to the
+                    // final score never shows the letters in its place (critic round 17)
+                    if (com.lumera.app.os.NeonOs.active) warmCrests(context, games)
+                }
                 val now = System.currentTimeMillis()
                 val hot = games?.any { it.live(now) || (it.coming && it.start - now in 0..15 * 60_000L) } == true
                 // Each minute while a game is on for a fresh score, else now and then
@@ -346,6 +357,7 @@ private sealed class TodayPanel {
     data object Listen : TodayPanel()
     data class Light(val key: String) : TodayPanel()
     data class HuePair(val ip: String) : TodayPanel()
+    data object Sky : TodayPanel()
 }
 
 // ---- The row ----
@@ -360,7 +372,8 @@ internal fun TodayRow(
     profileId: String,
     shape: RoundedCornerShape,
     onFocusColor: (String?, String, Color) -> Unit,
-    onSpot: (Spot) -> Unit
+    onSpot: (Spot) -> Unit,
+    sea: Boolean = false
 ) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
@@ -425,6 +438,15 @@ internal fun TodayRow(
     }
     val holdWeather = waiting && !showLights && !showWeather && TodayCard.Weather in cards
     val holdHockey = waiting && !showLights && !showHockey && TodayCard.Hockey in cards
+    // Neon Tokyo OS: the day's sky beside the weather (sunrise, sunset, the light the sea is in and
+    // the next one), worked out on the box itself; it takes the rest of the row up to the tiles' edge
+    val showSky = os && TodayCard.Weather in cards
+    val sky = if (showSky) remember(minute, sea, DeepBlueTide.changes.intValue) { OsSky.today(System.currentTimeMillis(), sea) } else null
+    val screenWide = LocalConfiguration.current.screenWidthDp
+    val skyWidth = if (showLights) 236.dp else {
+        val taken = (if (showWeather || holdWeather) 251 else 0) + (if (showHockey || holdHockey) 251 else 0)
+        (screenWide - 2 * Side.value.toInt() - taken).dp.coerceIn(236.dp, 420.dp)
+    }
     if (!showWeather && !showHockey && !showMusic && !showLights && !holdWeather && !holdHockey) return
 
     // Neon Tokyo OS: small cards of their own size, as tvOS keeps its glanceable bits quiet
@@ -466,6 +488,16 @@ internal fun TodayRow(
                     onFocus = { onFocusColor(null, hockeyNow.game.side(hockeyNow.team).long, color) },
                     onFocusRect = { onSpot(Spot(it, color)) }
                 ) { focused -> HockeyCard(hockeyNow, color, focused, minute) }
+            }
+            if (sky != null) key("sky") {
+                val color = OsSky.colour(sky.look)
+                NeonTile(
+                    width = skyWidth, height = TodayHeight, shape = shape, color = color,
+                    onClick = { open("sky", TodayPanel.Sky) },
+                    focusRequester = requester("sky"),
+                    onFocus = { onFocusColor(null, OsSky.name(sky.look), color) },
+                    onFocusRect = { onSpot(Spot(it, color)) }
+                ) { focused -> SkyCard(sky, color, focused) }
             }
             if (showMusic) key("music") {
                 val color = appColor(track?.packageName, look.accent)
@@ -528,6 +560,7 @@ internal fun TodayRow(
             if (light != null) LightPanel(light, demo, onChange = { next -> switched.value = switched.value + (next.key to next) }, onDismiss = { panel = null })
         }
         is TodayPanel.HuePair -> HuePairPanel(open.ip, onDone = { panel = null; lightsBump++ })
+        TodayPanel.Sky -> sky?.let { SkyPanel(it, onDismiss = { panel = null }) }
         null -> Unit
     }
 }
@@ -568,6 +601,80 @@ private fun Words(
             }
         )
     )
+}
+
+// ---- The sky (Neon Tokyo OS) ----
+
+@Composable
+private fun BoxScope.SkyCard(sky: SkyDay, color: Color, focused: Boolean) {
+    Row(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        SkyArc(sky, Modifier.width(92.dp).fillMaxHeight())
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Words(OsSky.name(sky.look), 15.sp, bold = true, glow = color)
+            val next = sky.next
+            Words("${OsSky.name(next.look)} at ${OsSky.clock(next.at)}", 11.sp, alpha = 0.8f)
+            Words(
+                if (sky.up || sky.hour > sky.set) "Sunrise ${OsSky.clock(sky.rise)}  ·  Sunset ${OsSky.clock(sky.set)}"
+                else "Moon ${(sky.moon * 100).toInt()}% lit  ·  Sunrise ${OsSky.clock(sky.rise)}",
+                10.5.sp, alpha = 0.62f
+            )
+        }
+    }
+}
+
+/** The day's lights in a line, the one now ringed, with sunrise, sunset and the daylight's length. */
+@Composable
+private fun SkyPanel(sky: SkyDay, onDismiss: () -> Unit) {
+    val look = LocalHomeLook.current
+    val first = remember { FocusRequester() }
+    TodayDialog(onDismiss) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SkyArc(sky, Modifier.size(120.dp, 64.dp))
+            Spacer(Modifier.width(18.dp))
+            Column {
+                PanelTitle(if (sky.sea) "The sea today" else "The sky today", look)
+                val hours = sky.daylightMinutes / 60
+                val minutes = sky.daylightMinutes % 60
+                PanelNote(
+                    listOfNotNull(
+                        "Sunrise ${OsSky.clock(sky.rise)}", "Sunset ${OsSky.clock(sky.set)}",
+                        "$hours h $minutes min of daylight", "Moon ${(sky.moon * 100).toInt()}% lit"
+                    ).joinToString("  ·  "),
+                    look
+                )
+            }
+        }
+        // Each light of the day with the hour it comes; the one in force now ringed in its colour
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            sky.beats.forEach { beat ->
+                val now = beat.look == sky.look
+                val c = OsSky.colour(beat.look)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(
+                        Modifier
+                            .size(22.dp)
+                            .then(if (now) Modifier.border(1.5.dp, c, CircleShape) else Modifier),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(Modifier.size(10.dp).background(Brush.verticalGradient(listOf(lerp(c, Color.White, 0.3f), c)), CircleShape))
+                    }
+                    Words(OsSky.clock(beat.at), 13.sp, bold = true, alpha = if (now) 1f else 0.85f)
+                    Words(OsSky.name(beat.look), 11.sp, alpha = if (now) 0.95f else 0.6f)
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            PanelButton("Done", look, primary = true, modifier = Modifier.focusRequester(first), onClick = onDismiss)
+            Spacer(Modifier.weight(1f))
+            PanelNote(
+                if (sky.sea) "Deep Blue follows the sun and the seasons"
+                else "Times for the sun where you are",
+                look
+            )
+        }
+    }
+    LaunchedEffect(Unit) { withFrameNanos { }; runCatching { first.requestFocus() } }
 }
 
 // ---- Weather ----
@@ -903,6 +1010,59 @@ private fun LiveDot() {
 }
 
 @Composable
+private val warmedCrests = java.util.Collections.synchronizedSet(HashSet<String>())
+
+/** Loads each team's crest into the disk cache once, so its first showing is quick. */
+private fun warmCrests(context: Context, games: List<HockeyGame>) {
+    val loader = coil.Coil.imageLoader(context.applicationContext)
+    games.asSequence().flatMap { sequenceOf(it.home.icon, it.away.icon) }.filterNotNull().distinct()
+        .filter { warmedCrests.add(it) }
+        .forEach { url -> loader.enqueue(ImageRequest.Builder(context).data(url).decoderFactory(SvgDecoder.Factory()).size(96).build()) }
+}
+
+/** The team's own colour, for its mark while no crest is there. */
+private fun teamColour(code: String): Color = when (code.uppercase()) {
+    "LHF" -> Color(0xFFD9192E)
+    "FHC" -> Color(0xFF0B7A3B)
+    "FBK" -> Color(0xFF138A44)
+    "SAIK" -> Color(0xFFE3B300)
+    "VLH" -> Color(0xFFE5671B)
+    "RBK" -> Color(0xFF13804A)
+    "HV71" -> Color(0xFF0E4C9A)
+    "LIF" -> Color(0xFF1F5AAE)
+    "MIF" -> Color(0xFFC0182E)
+    "TIK" -> Color(0xFFC8162E)
+    "OHK" -> Color(0xFFD01F35)
+    "BIF" -> Color(0xFFCF2233)
+    "LHC" -> Color(0xFF1360B5)
+    "DIF" -> Color(0xFF1C3C8C)
+    "BIK" -> Color(0xFF0E7A40)
+    "MODO" -> Color(0xFFC21E2E)
+    else -> Color(0xFF3B5B8C)
+}
+
+/** A round mark in the team's colour with the first letter of its name, lit from the top like a crest. */
+@Composable
+private fun TeamMark(team: HockeyTeam, modifier: Modifier, alpha: Float = 1f) {
+    val c = teamColour(team.code)
+    Box(
+        modifier
+            .graphicsLayer { this.alpha = alpha }
+            .background(Brush.verticalGradient(listOf(lerp(c, Color.White, 0.18f), lerp(c, Color.Black, 0.32f))), CircleShape)
+            .border(1.dp, Color.White.copy(alpha = 0.55f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val size = with(LocalDensity.current) { (maxWidth * 0.52f).toSp() }
+            BasicText(
+                team.short.take(1).uppercase(),
+                style = TextStyle(fontWeight = FontWeight.Bold, fontSize = size, color = Color.White, textAlign = TextAlign.Center)
+            )
+        }
+    }
+}
+
+@Composable
 private fun TeamBadge(team: HockeyTeam, modifier: Modifier) {
     val context = LocalContext.current
     var failed by remember(team.icon) { mutableStateOf(team.icon == null) }
@@ -911,11 +1071,7 @@ private fun TeamBadge(team: HockeyTeam, modifier: Modifier) {
     var shown by remember(team.icon) { mutableStateOf(false) }
     Box(modifier, contentAlignment = Alignment.Center) {
         if (!failed) {
-            if (com.lumera.app.os.NeonOs.active && !shown) {
-                Box(Modifier.fillMaxSize().border(1.dp, LocalHomeLook.current.text.copy(alpha = 0.25f), CircleShape), contentAlignment = Alignment.Center) {
-                    Words(team.code.take(3), 8.sp, alpha = 0.55f, bold = true)
-                }
-            }
+            if (com.lumera.app.os.NeonOs.active && !shown) TeamMark(team, Modifier.fillMaxSize(), alpha = 0.7f)
             val request = remember(team.icon) {
                 ImageRequest.Builder(context).data(team.icon).decoderFactory(SvgDecoder.Factory()).crossfade(true).build()
             }
@@ -927,6 +1083,8 @@ private fun TeamBadge(team: HockeyTeam, modifier: Modifier) {
                 onSuccess = { shown = true },
                 onError = { failed = true }
             )
+        } else if (com.lumera.app.os.NeonOs.active) {
+            TeamMark(team, Modifier.fillMaxSize())
         } else {
             Box(Modifier.fillMaxSize().border(1.dp, LocalHomeLook.current.text.copy(alpha = 0.4f), CircleShape), contentAlignment = Alignment.Center) {
                 Words(team.code.take(3), 8.sp, alpha = 0.8f, bold = true)

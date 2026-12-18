@@ -970,7 +970,8 @@ private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNe
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 12.dp)
             )
             Text(osEn("Hoppsan", "Can't play this video"), style = YtType.display(if (os) 34.sp else 44.sp))
-            Text(why, style = Yt.body(17.sp, Yt.Muted), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 26.dp))
+            // (OS: one apostrophe on the page, the curly one, as the heading has it)
+            Text(if (os) why.replace('\'', '\u2019') else why, style = Yt.body(17.sp, Yt.Muted), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 26.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Box(Modifier.focusRequester(first)) { TextChip(osEn("Försök igen", "Try again"), lit = !os, onClick = onRetry) }
                 if (video != null) TextChip(osEn("Öppna i YouTube-appen", "Open in the YouTube app")) {

@@ -473,7 +473,8 @@ fun LiveTvScreen(
                             shown.startsWith(SPORT) -> SportChannels.all.first { SPORT + it.key == shown }.title
                             else -> shown
                         },
-                        style = NeonType.headline(28.sp),
+                        // OS: the group's name a size under the programme's own, which leads the page (critic round 17)
+                        style = NeonType.headline(if (osGuide) 21.sp else 28.sp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

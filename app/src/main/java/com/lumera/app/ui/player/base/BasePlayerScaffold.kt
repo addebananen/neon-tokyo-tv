@@ -1068,6 +1068,8 @@ fun BasePlayerScaffold(
         if (!uiState.errorMessage.isNullOrBlank()) {
             PlayerErrorOverlay(
                 errorMessage = uiState.errorMessage.orEmpty(),
+                // OS: the page says which film or episode it is about (critic round 17)
+                what = (seriesTitle?.takeIf { it.isNotBlank() } ?: title).takeIf { com.lumera.app.os.NeonOs.active && it.isNotBlank() },
                 onBack = onBack,
                 // Neon Tokyo OS: the same source once more first (a stall on the way is the usual cause)
                 onRetry = if (com.lumera.app.os.NeonOs.active && playbackController.canRetry) {
@@ -2520,6 +2522,7 @@ private fun PauseBrandOverlay(
 private fun PlayerErrorOverlay(
     errorMessage: String,
     onBack: () -> Unit,
+    what: String? = null,
     onRetry: (() -> Unit)? = null,
     onSwitchSource: (() -> Unit)? = null
 ) {
@@ -2550,6 +2553,14 @@ private fun PlayerErrorOverlay(
                 .widthIn(max = 560.dp)
                 .padding(horizontal = 32.dp)
         ) {
+            if (what != null) Text(
+                text = what,
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White.copy(alpha = 0.6f),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Text(
                 text = if (com.lumera.app.os.NeonOs.active) "This source didn\u2019t play" else "This source didn't play",
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
@@ -2557,7 +2568,7 @@ private fun PlayerErrorOverlay(
                 textAlign = TextAlign.Center
             )
             Text(
-                text = errorMessage,
+                text = if (com.lumera.app.os.NeonOs.active) errorMessage.replace('\'', '\u2019') else errorMessage,
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.66f),
                 textAlign = TextAlign.Center,

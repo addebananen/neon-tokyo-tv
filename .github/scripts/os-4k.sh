@@ -88,9 +88,18 @@ shot home-today
 sleep 8
 shot home-today-settled
 adb logcat -d -s NeonGlassPanes:D | tail -n 2 > "$OUT/panes-home-today.txt"
-# The hockey card's panel, with its ways to watch (Down from the Neon Tokyo tile lands on hockey)
+# The sky card's panel: the day's lights and their hours (Down from the Neon Tokyo tile lands on
+# the sky card, which reaches to the tiles' edge)
+key DPAD_CENTER
+sleep 14
+shot home-sky-panel
+key BACK
+sleep 2
+# The hockey card's panel, with its ways to watch (Left of the sky card)
 # (a bare wait, no UI dump: on the 4K emulator a dump while the panel rises once held the app past
 # the five seconds Android allows, and the "isn't responding" dialog took the next keys)
+key DPAD_LEFT
+sleep 1.5
 key DPAD_CENTER
 # (run 146 caught only the panel's dimmed backdrop at 7 s: its first frame on the software-drawn
 # 4K emulator takes longer than that)

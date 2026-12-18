@@ -627,6 +627,12 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // How much of Home shows: its entrance, less the quiet (and the rows, less the picker), and
     // none of it while the rising tide wake's ring is still on its way past
     fun topShown(): Float = ignite.value * (1f - hush) * (1f - TideVeil.amount.floatValue)
+    // Neon Tokyo OS: under the Control Center the rows step back too, so no bright icon glows
+    // through its glass (round 17: the Tokyo tile's pink showed through and under the panel)
+    val ccHush by animateFloatAsState(
+        if (com.lumera.app.os.NeonOs.active && com.lumera.app.control.CcShown.on) 1f else 0f,
+        tween(220, easing = FastOutSlowInEasing), label = "ccHush"
+    )
     fun shown(): Float = ignite.value * (1f - maxOf(hush, sheetHush)) * (1f - TideVeil.amount.floatValue)
 
     // Puts the app with [key] on the Home tile at [index]; one already on Home trades places
@@ -971,7 +977,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         .padding(start = Side, top = tabsTop)
                         .offset { IntOffset(0, drop.value.roundToInt()) }
                         .graphicsLayer {
-                            alpha = shown()
+                            alpha = shown() * (1f - maxOf(0.72f * ccHush, 0.4f * switchBack))
                             translationY = (1f - shown()) * 14.dp.toPx()
                         }
                         .onFocusChanged { onTabs = it.hasFocus }
@@ -1026,7 +1032,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         .fillMaxSize()
                         // Rising by layout rather than by layer, so the light under the focused tile rises with it
                         .offset { IntOffset(0, ((1f - shown()) * 26.dp.toPx() + drop.value).roundToInt()) }
-                        .graphicsLayer { alpha = shown() }
+                        .graphicsLayer { alpha = shown() * (1f - maxOf(0.72f * ccHush, 0.4f * switchBack)) }
                 ) { shown ->
                     when (shown) {
                         HomeTab.Home -> HomeRows(
@@ -1082,6 +1088,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             todayRow = {
                                 TodayRow(
                                     profileId = profile.id,
+                                    sea = style == HomeStyle.DeepBlue,
                                     shape = RoundedCornerShape(look.corner),
                                     onFocusColor = { pkg, title, color -> focusMoved(); wallpaper = NeonWallpaper.forCard(pkg, title, color.toArgb()) },
                                     onSpot = {

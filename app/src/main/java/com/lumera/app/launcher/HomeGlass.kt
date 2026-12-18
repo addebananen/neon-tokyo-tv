@@ -231,6 +231,9 @@ internal fun Modifier.glassPane(
                     }
                 }
                 if (!osReal) drawPath(path, gloss, alpha = if (os && panel) 0.5f else 1f)
+                // Neon Tokyo OS: a button in focus is a white plate with dark writing, in liquid glass
+                // too (critic round 17: the hockey panel's Live TV and Done read the same grey)
+                if (os && white && l > 0f) drawPath(path, focused, alpha = l)
             }
         }
     }

@@ -195,10 +195,16 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                         // Neon Tokyo OS: where the logo's ink starts and ends in its picture, and the
                         // picture's size, so the fade lands on the ink's own ends (a streak cut
                         // flat inside a wider picture, as Interstellar's, kept its straight cut)
-                        val ink = remember(shown.logo) { floatArrayOf(0f, 1f, 0f, 0f) }
+                        var ink by remember(shown.logo) { mutableStateOf<FloatArray?>(null) }
+                        // (the fade lies on a box round the picture: laid on the picture's own
+                        // modifiers it never reached the right end, run 148)
+                        Box(if (com.lumera.app.os.NeonOs.active) Modifier.logoEdgeFade { ink } else Modifier) {
                         AsyncImage(
-                            // Neon Tokyo OS: read in software so its corners can be looked at
-                            model = if (com.lumera.app.os.NeonOs.active) remember(shown.logo) { ImageRequest.Builder(logoContext).data(shown.logo).allowHardware(false).build() } else shown.logo,
+                            // Neon Tokyo OS: read in software so its ink can be looked at (its own
+                            // cache key, or the hardware copy read ahead for the shelf comes back)
+                            model = if (com.lumera.app.os.NeonOs.active) remember(shown.logo) {
+                                ImageRequest.Builder(logoContext).data(shown.logo).allowHardware(false).memoryCacheKey("soft:${shown.logo}").build()
+                            } else shown.logo,
                             contentDescription = shown.name,
                             contentScale = ContentScale.Fit,
                             alignment = Alignment.BottomEnd,
@@ -207,13 +213,11 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                             // on the backdrop: the name is set in type instead
                             onSuccess = { ok ->
                                 if (com.lumera.app.os.NeonOs.active && boxedLogo(ok.result.drawable)) noLogo = noLogo + shown.id
-                                if (com.lumera.app.os.NeonOs.active) inkEdges(ok.result.drawable)?.copyInto(ink)
+                                if (com.lumera.app.os.NeonOs.active) ink = inkEdges(ok.result.drawable)
                             },
                             modifier = Modifier.heightIn(max = logoH).widthIn(max = if (com.lumera.app.os.NeonOs.active) 420.dp else 340.dp)
-                                // Neon Tokyo OS: a logo's smoke or streak running out to its ends
-                                // fades there rather than stopping in a straight cut
-                                .then(if (com.lumera.app.os.NeonOs.active) Modifier.logoEdgeFade(ink) else Modifier)
                         )
+                        }
                     } else {
                         BasicText(
                             shown.name,
@@ -394,31 +398,35 @@ private fun inkEdges(d: android.graphics.drawable.Drawable): FloatArray? = runCa
     val h = b.height
     val px = IntArray(w * h)
     b.getPixels(px, 0, w, 0, 0, w, h)
-    var left = w
-    var right = -1
+    // How much of each column is solid ink: a streak cut flat (Interstellar's) drops at once where
+    // it was cut, while the dust that runs on past it is too thin to count
+    val cover = IntArray(w)
     var y = 0
     while (y < h) {
         val row = y * w
-        for (x in 0 until w) {
-            if ((px[row + x] ushr 24) > 40) {
-                if (x < left) left = x
-                if (x > right) right = x
-            }
-        }
+        for (x in 0 until w) if ((px[row + x] ushr 24) > 110) cover[x]++
         y += 2
     }
-    if (right < left) null else floatArrayOf(left / w.toFloat(), (right + 1) / w.toFloat(), w.toFloat(), h.toFloat())
+    val most = cover.maxOrNull() ?: 0
+    if (most == 0) return null
+    val enough = maxOf(1, most / 5)
+    var left = 0
+    while (left < w && cover[left] < enough) left++
+    var right = w - 1
+    while (right > left && cover[right] < enough) right--
+    floatArrayOf(left / w.toFloat(), (right + 1) / w.toFloat(), w.toFloat(), h.toFloat())
 }.getOrNull()
 
 /**
  * The two ends of a title logo's ink faded out ([ink] from [inkEdges]: a little at the start, more
  * at the end), so a streak or smoke running to the edge of its picture ends softly.
  */
-private fun Modifier.logoEdgeFade(ink: FloatArray): Modifier = this
+private fun Modifier.logoEdgeFade(ink: () -> FloatArray?): Modifier = this
     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
-        // Where the picture is drawn in this box (fitted, at the bottom right)
+        // Where the picture is drawn in this box (fitted, at the bottom right); unread, the box's own ends
+        val ink = ink() ?: floatArrayOf(0f, 1f, 0f, 0f)
         val bw = ink[2]
         val bh = ink[3]
         val scale = if (bw > 0f && bh > 0f) minOf(size.width / bw, size.height / bh) else 0f
@@ -428,7 +436,7 @@ private fun Modifier.logoEdgeFade(ink: FloatArray): Modifier = this
         val r = x0 + ink[1] * dw
         val span = (r - l).coerceAtLeast(1f)
         val a = ((l + span * 0.035f) / size.width).coerceIn(0f, 1f)
-        val b = ((r - span * 0.1f) / size.width).coerceIn(a, 1f)
+        val b = ((r - span * 0.08f) / size.width).coerceIn(a, 1f)
         val e = (r / size.width).coerceIn(b, 1f)
         drawRect(
             Brush.horizontalGradient(

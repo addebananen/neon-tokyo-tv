@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.lumera.app.os.NeonOs
 import kotlinx.coroutines.launch
@@ -116,7 +117,8 @@ fun Modifier.neonFocus(
     lift: Float = NeonMotion.POSTER_LIFT,
     sweep: Boolean = true,
     breathe: Boolean = true,
-    glow: Color = Color.Unspecified
+    glow: Color = Color.Unspecified,
+    ring: Boolean = true
 ): Modifier = composed {
     val t = remember { Animatable(0f) }
     val tiltX = remember { Animatable(0f) }
@@ -226,6 +228,9 @@ fun Modifier.neonFocus(
                     )
                 }
             }
+            // Neon Tokyo OS: a white hairline round the card in focus, so a card that only grows
+            // still says it is the one (critic round 17: scale alone was too shy on bright posters)
+            if (ring && com.lumera.app.os.NeonOs.active) drawPath(path, Color.White, alpha = 0.6f * k, style = Stroke(2.dp.toPx()))
         }
     }
 }
