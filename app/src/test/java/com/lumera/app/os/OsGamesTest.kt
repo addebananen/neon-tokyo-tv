@@ -51,4 +51,14 @@ class OsGamesTest {
         assertFalse(OsGames.streams("com.retroarch"))
         assertEquals("RetroArch", OsGames.serviceOf("com.retroarch.aarch64")?.name)
     }
+
+    @Test
+    fun theLightBarTurnsSmoothlyBetweenTwoLights() {
+        val blue = 0xFF2A7BFF.toInt()
+        val amber = 0xFFFFA838.toInt()
+        assertEquals(blue, OsGames.mixLight(blue, amber, 0f))
+        assertEquals(amber, OsGames.mixLight(blue, amber, 1f))
+        val half = OsGames.mixLight(0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0.5f)
+        assertEquals(0xFF7F7F7F.toInt(), half)
+    }
 }

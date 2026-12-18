@@ -240,7 +240,7 @@ object OsGames {
         val device = InputDevice.getDevice(id) ?: return
         rumble(device, pulses = 2, ms = 140L)
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
-        val colour = if (playing != null || inFront != null) LIGHT_BAR_GAME else LIGHT_BAR
+        val colour = if (playing != null || inFront != null) LIGHT_BAR_GAME else hourLight()
         for (i in 0 until 6) handler.postDelayed({ light(device, if (i % 2 == 0) 0xFFFFFFFF.toInt() else colour) }, i * 220L)
     }
 
@@ -248,6 +248,31 @@ object OsGames {
 
     /** The OS's own colour on a controller's light bar: the deep blue of Deep Blue's night. */
     const val LIGHT_BAR = 0xFF2A7BFF.toInt()
+
+    /** The light of each of Deep Blue's looks, as a light bar shows it (the screen's colour, made bright enough for an LED). */
+    private val HOUR_LIGHTS = mapOf(
+        "predawn" to 0xFF5A5CFF.toInt(), "dawn" to 0xFFFF8FB0.toInt(), "day" to 0xFF2AC8FF.toInt(),
+        "sakura" to 0xFFFF9AD5.toInt(), "winter" to 0xFF9FD8FF.toInt(), "golden" to 0xFFFFA838.toInt(),
+        "dusk" to 0xFFA060FF.toInt(), "night" to LIGHT_BAR, "holiday" to 0xFFFF7A30.toInt(), "newyear" to 0xFFFFD27A.toInt(),
+        "aurora" to 0xFF5CFFB0.toInt(), "moon" to 0xFFC8D8FF.toInt()
+    )
+
+    /**
+     * Out of a game, a controller's light bar takes the sea's light of the hour: rose at dawn,
+     * clear blue by day, amber at the golden hour, violet at dusk and deep blue at night, turning
+     * with Home's own film (or the look it is held on).
+     */
+    fun hourLight(millis: Long = System.currentTimeMillis()): Int = runCatching {
+        val t = com.lumera.app.launcher.glass.DeepBlueTide.turn(millis)
+        mixLight(HOUR_LIGHTS[t.from] ?: LIGHT_BAR, HOUR_LIGHTS[t.to] ?: LIGHT_BAR, t.f.toFloat().coerceIn(0f, 1f))
+    }.getOrDefault(LIGHT_BAR)
+
+    /** [a] to [b] by [f], channel by channel. */
+    fun mixLight(a: Int, b: Int, f: Float): Int {
+        fun ch(c: Int, shift: Int) = (c shr shift) and 0xFF
+        fun m(shift: Int) = (ch(a, shift) + (ch(b, shift) - ch(a, shift)) * f).toInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (m(16) shl 16) or (m(8) shl 8) or m(0)
+    }
     /** In a game: the neon pink of Neon Tokyo. */
     const val LIGHT_BAR_GAME = 0xFFFF3D9A.toInt()
 
@@ -286,10 +311,10 @@ object OsGames {
         (lightSessions.remove(deviceId) as? android.hardware.lights.LightsManager.LightsSession)?.let { runCatching { it.close() } }
     }
 
-    /** Every connected pad's light in the colour for now: pink in a game, the OS's blue otherwise. */
+    /** Every connected pad's light in the colour for now: pink in a game, the sea's light of the hour otherwise. */
     fun lightAll(context: Context) {
         val input = context.getSystemService(InputManager::class.java) ?: return
-        val colour = if (playing != null || inFront != null) LIGHT_BAR_GAME else LIGHT_BAR
+        val colour = if (playing != null || inFront != null) LIGHT_BAR_GAME else hourLight()
         var player = 0
         input.inputDeviceIds.toList().mapNotNull { input.getInputDevice(it)?.takeIf { d -> isPad(d) } }
             .distinctBy { it.descriptor }

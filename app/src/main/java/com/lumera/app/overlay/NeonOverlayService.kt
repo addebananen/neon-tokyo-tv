@@ -776,6 +776,8 @@ class NeonOverlayService : AccessibilityService() {
             val warned = HashSet<String>()
             while (true) {
                 delay(4 * 60_000L)
+                // The light bars follow the hour's light as it turns
+                com.lumera.app.os.OsGames.lightAll(this@NeonOverlayService)
                 input.inputDeviceIds.toList().mapNotNull { input.getInputDevice(it)?.takeIf { d -> com.lumera.app.os.OsGames.isPad(d) } }
                     .distinctBy { it.descriptor }
                     .forEach { d ->
