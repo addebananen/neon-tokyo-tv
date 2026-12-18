@@ -825,6 +825,26 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     }
                     false
                 }
+                // Neon Tokyo OS: on a controller, L1 and R1 step through the tabs, as a console's
+                // home does, the next tab's first card taking the focus
+                .onPreviewKeyEvent { event ->
+                    if (!com.lumera.app.os.NeonOs.active || lifted != null || switcher) return@onPreviewKeyEvent false
+                    val code = event.nativeKeyEvent.keyCode
+                    if (code != KeyEvent.KEYCODE_BUTTON_L1 && code != KeyEvent.KEYCODE_BUTTON_R1) return@onPreviewKeyEvent false
+                    if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                        val order = HomeTab.entries
+                        val next = order.getOrNull(order.indexOf(tab) + if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else -1)
+                        if (next == null) sounds.edge() else {
+                            // (a move of the player's own: it ticks, once)
+                            lastArrow[0] = SystemClock.uptimeMillis()
+                            focusMoved()
+                            tab = next
+                            spotOn = false
+                            focusFirst++
+                        }
+                    }
+                    true
+                }
                 // While a tile is lifted every key goes to moving it, so the focus stays on it
                 .onPreviewKeyEvent { event ->
                     val current = lifted ?: return@onPreviewKeyEvent false
