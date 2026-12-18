@@ -94,12 +94,14 @@ key DPAD_CENTER
 sleep 14
 shot home-sky-panel
 key BACK
-sleep 2
+# (the panel's window takes seconds to go on the software-drawn 4K emulator: a key sent sooner was
+# lost in run 152, and the next Back left Home for the stock launcher)
+sleep 7
 # The hockey card's panel, with its ways to watch (Left of the sky card)
 # (a bare wait, no UI dump: on the 4K emulator a dump while the panel rises once held the app past
 # the five seconds Android allows, and the "isn't responding" dialog took the next keys)
 key DPAD_LEFT
-sleep 1.5
+sleep 3
 key DPAD_CENTER
 # (run 146 caught only the panel's dimmed backdrop at 7 s: its first frame on the software-drawn
 # 4K emulator takes longer than that)
@@ -107,6 +109,15 @@ sleep 14
 shot home-hockey-panel
 key BACK
 sleep 1.5
+# Home again if a lost key let Back leave it (the stock launcher stood in for Home's top in run 152)
+back_home() {
+  if ! adb shell dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp" | grep -q "NeonHomeActivity"; then
+    echo "$(date +%T) Home was not in front: started again" >> "$OUT/focus-walk.txt"
+    adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+    sleep 10
+  fi
+}
+back_home
 # Up until the focus is in the top bar (a key lost while the panel closes left it on the tiles once)
 for _ in 1 2 3 4 5 6; do
   timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1

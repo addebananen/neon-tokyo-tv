@@ -1157,7 +1157,8 @@ void main() {
     // The film in layers by its depth (tide.py layers): the near shapes (the whale, the girl, the
     // fish) inked and rimmed in the look's neon, the far water hazed into the look's deep colour
     if (uDepthAt.w > 0.5) {
-        vec2 dd = mix(texture2D(uDepth, depthUv(uDepthAt.x, uv)).ra, texture2D(uDepth, depthUv(uDepthAt.y, uv)).ra, uDepthAt.z);
+        vec4 dA = texture2D(uDepth, depthUv(uDepthAt.x, uv));
+        vec2 dd = mix(dA.ra, texture2D(uDepth, depthUv(uDepthAt.y, uv)).ra, uDepthAt.z);
         float near = smoothstep(0.45, 0.8, dd.x);
         float farw = 1.0 - smoothstep(0.15, 0.55, dd.x);
         o = mix(o, uC[0] * 0.55, clamp(near * smoothstep(0.25, 0.5, wide) * (0.35 + 0.65 * uN[14]) * 0.6, 0.0, 1.0));
@@ -1165,14 +1166,18 @@ void main() {
         // The rim only on the edges that face the light, as a lit edge would be: all the way round
         // it read as a white sticker outline on the whale (round 17), and its far side crossed
         // the tiles below like a scratch. Outward is down the depth's slope (from this frame alone)
-        float d0 = texture2D(uDepth, depthUv(uDepthAt.x, uv)).r;
-        float dX = texture2D(uDepth, depthUv(uDepthAt.x, uv + vec2(2.0 / 256.0, 0.0))).r;
-        float dY = texture2D(uDepth, depthUv(uDepthAt.x, uv + vec2(0.0, 2.0 / 144.0))).r;
-        vec2 slope = vec2(dX - d0, dY - d0);
-        vec2 toLight = vec2(0.53 - uv.x, (0.33 - uv.y) * 0.5625);
-        float facing = dot(-slope, toLight) / max(length(slope) * length(toLight), 0.0001);
-        float lit = length(slope) > 0.0001 ? 0.15 + 0.85 * smoothstep(-0.1, 0.7, facing) : 0.5;
-        rimGlow += uC[5] * dd.y * uN[2] * 0.95 * lit;
+        // (the slope is read only where there is a rim to light: most of the screen has none)
+        float rimAmt = dd.y * uN[2] * 0.95;
+        if (rimAmt > 0.004) {
+            float d0 = dA.r;
+            float dX = texture2D(uDepth, depthUv(uDepthAt.x, uv + vec2(2.0 / 256.0, 0.0))).r;
+            float dY = texture2D(uDepth, depthUv(uDepthAt.x, uv + vec2(0.0, 2.0 / 144.0))).r;
+            vec2 slope = vec2(dX - d0, dY - d0);
+            vec2 toLight = vec2(0.53 - uv.x, (0.33 - uv.y) * 0.5625);
+            float facing = dot(-slope, toLight) / max(length(slope) * length(toLight), 0.0001);
+            float lit = length(slope) > 0.0001 ? 0.15 + 0.85 * smoothstep(-0.1, 0.7, facing) : 0.5;
+            rimGlow += uC[5] * rimAmt * lit;
+        }
     }
     // The rim after the deep water and the grade, so it stays neon
     o = 1.0 - (1.0 - o) * (1.0 - clamp(rimGlow, 0.0, 1.0));
