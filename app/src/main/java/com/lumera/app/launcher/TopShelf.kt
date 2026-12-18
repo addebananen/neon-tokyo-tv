@@ -199,12 +199,15 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                         // fades out into the sky instead of stopping in a straight cut, and the
                         // logo is cropped to its ink so its right edge lines up with the words
                         // (round 20: an empty margin left one logo 60 px short of the others)
+                        // (a streak carried on past the picture's edge draws out beyond the box, so
+                        // the letters still end where the words do)
+                        var trail by remember(shown.id) { mutableStateOf(0f) }
                         Box {
                         AsyncImage(
                             // Neon Tokyo OS: read in software so its ink can be looked at (its own
                             // cache key, or the hardware copy read ahead for the shelf comes back)
                             model = if (com.lumera.app.os.NeonOs.active) remember(shown.logo) {
-                                ImageRequest.Builder(logoContext).data(shown.logo).allowHardware(false).memoryCacheKey("soft4:${shown.logo}")
+                                ImageRequest.Builder(logoContext).data(shown.logo).allowHardware(false).memoryCacheKey("soft5:${shown.logo}")
                                     .transformations(ShelfLogo).build()
                             } else shown.logo,
                             contentDescription = shown.name,
@@ -215,9 +218,11 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                             // on the backdrop: the name is set in type instead
                             onSuccess = { ok ->
                                 if (com.lumera.app.os.NeonOs.active && boxedLogo(ok.result.drawable)) noLogo = noLogo + shown.id
+                                if (com.lumera.app.os.NeonOs.active) trail = (ok.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { shelfTrails[it] } ?: 0f
                             },
                             modifier = Modifier
-                                .heightIn(max = logoH).widthIn(max = if (com.lumera.app.os.NeonOs.active) 420.dp else 340.dp)
+                                .heightIn(max = logoH).widthIn(max = (if (com.lumera.app.os.NeonOs.active) 420.dp else 340.dp) / (1f - trail))
+                                .graphicsLayer { translationX = size.width * trail }
                         )
                         }
                     } else {
@@ -382,6 +387,125 @@ private const val CYCLE_MS = 7_000L
 private fun shelfArt(context: android.content.Context, url: String): ImageRequest =
     ImageRequest.Builder(context).data(url).size(1920, 1080).precision(coil.size.Precision.INEXACT).crossfade(false).build()
 
+/** The share of its width that [ShelfLogo]'s trail adds to a logo picture, by picture. */
+private val shelfTrails: MutableMap<android.graphics.Bitmap, Float> =
+    java.util.Collections.synchronizedMap(java.util.WeakHashMap())
+
+/** A steady grain value in 0..1 for a pixel of a trail. */
+private fun grain(x: Int, y: Int): Float {
+    var v = x * -0x61C8864F + y * -0x7A143589
+    v = v xor (v ushr 15); v *= 0x2C1B3C6D; v = v xor (v ushr 12); v *= 0x297A2D39; v = v xor (v ushr 15)
+    return (v and 0xFFFF) / 65536f
+}
+
+/**
+ * Neon Tokyo OS: a streak cut flat at a logo picture's right edge (Interstellar's dust) carried on
+ * past the edge, narrowing and breaking up into grains as it goes, the way its other end thins
+ * out, so it ends in the sky instead of in a straight cut. The letters are left as they are. Null
+ * when the edge is no cut streak: a letter's edge there is one or a few long strokes (an E's arms),
+ * fainter than a few columns in, where a cut streak is as dense at the edge and breaks into grains.
+ */
+private fun trailed(b: android.graphics.Bitmap): android.graphics.Bitmap? {
+    val w = b.width
+    val h = b.height
+    if (h < 12) return null
+    val px = IntArray(w * h)
+    b.getPixels(px, 0, w, 0, 0, w, h)
+    var inkRows = 0
+    var edgeSum = 0L
+    var innerSum = 0L
+    for (y in 0 until h) {
+        val e = px[y * w + w - 1] ushr 24
+        if (e > 40) inkRows++
+        edgeSum += e
+        innerSum += px[y * w + w - 4] ushr 24
+    }
+    if (inkRows < h * 0.2f || edgeSum < innerSum * 0.6f) return null
+    val shortRun = maxOf(2, h / 40)
+    var grains = 0
+    for (x in w - 3 until w) {
+        var run = 0
+        for (y in 0..h) {
+            if (y < h && (px[y * w + x] ushr 24) > 110) run++
+            else { if (run in 1..shortRun) grains++; run = 0 }
+        }
+    }
+    if (grains < 3) return null
+    val trail = (w * 0.16f).toInt().coerceIn(12, 160)
+    val m = (w / 80).coerceIn(3, 4)
+    fun lum(c: Int) = ((c shr 16) and 255) * 0.299f + ((c shr 8) and 255) * 0.587f + (c and 255) * 0.114f
+    // The last few columns, a letter's dark ink in a light streak marked (Interstellar's R stands
+    // a few pixels from the edge), and their average with that ink left out to stand in for it
+    val ink = Array(m) { BooleanArray(h) }
+    val sumA = FloatArray(h)
+    val sumR = FloatArray(h)
+    val sumG = FloatArray(h)
+    val sumB = FloatArray(h)
+    val count = IntArray(h)
+    for (i in 0 until m) {
+        val x = w - 1 - i
+        var lit = 0f
+        var all = 0f
+        for (y in 0 until h) {
+            val c = px[y * w + x]
+            val a = (c ushr 24) / 255f
+            lit += lum(c) * a
+            all += a
+        }
+        val mean = if (all > 0f) lit / all else 0f
+        for (y in 0 until h) {
+            val c = px[y * w + x]
+            val a = (c ushr 24) / 255f
+            if (a > 0.25f && lum(c) < 0.55f * mean) { ink[i][y] = true; continue }
+            sumA[y] += a
+            sumR[y] += ((c shr 16) and 255) * a
+            sumG[y] += ((c shr 8) and 255) * a
+            sumB[y] += (c and 255) * a
+            count[y]++
+        }
+    }
+    var weight = 0f
+    var middle = 0f
+    for (y in 0 until h) {
+        val a = if (count[y] > 0) sumA[y] / count[y] else 0f
+        weight += a
+        middle += y * a
+    }
+    val cy = if (weight > 0f) middle / weight else h / 2f
+    val wide = w + trail
+    val out = IntArray(wide * h)
+    for (y in 0 until h) System.arraycopy(px, y * w, out, y * wide, w)
+    for (j in 0 until trail) {
+        val t = (j + 1f) / trail
+        val fall = Math.pow((1f - t).toDouble(), 1.5).toFloat()
+        val k = j % (2 * m)
+        val i = if (k < m) k else 2 * m - 1 - k
+        val jitter = Math.round((grain(j, 7) - 0.5f) * 6f * t)
+        for (y in 0 until h) {
+            val ys = Math.round(cy + (y - cy) * (1f + 0.7f * t)) + jitter
+            if (ys < 0 || ys >= h) continue
+            if (grain(j, y) < t * 0.9f) continue
+            val a: Float
+            val rgb: Int
+            if (ink[i][ys]) {
+                if (count[ys] == 0 || sumA[ys] <= 0f) continue
+                a = sumA[ys] / count[ys]
+                rgb = ((sumR[ys] / sumA[ys]).toInt().coerceIn(0, 255) shl 16) or
+                    ((sumG[ys] / sumA[ys]).toInt().coerceIn(0, 255) shl 8) or (sumB[ys] / sumA[ys]).toInt().coerceIn(0, 255)
+            } else {
+                val c = px[ys * w + w - 1 - i]
+                a = (c ushr 24) / 255f
+                rgb = c and 0xFFFFFF
+            }
+            val alpha = (a * fall * 255f).toInt().coerceIn(0, 255)
+            if (alpha > 0) out[y * wide + w + j] = (alpha shl 24) or rgb
+        }
+    }
+    val result = android.graphics.Bitmap.createBitmap(out, wide, h, android.graphics.Bitmap.Config.ARGB_8888)
+    shelfTrails[result] = trail.toFloat() / wide
+    return result
+}
+
 /** True when a logo has no see-through corners: a picture with the logo in it, not a cut-out. */
 private fun boxedLogo(d: android.graphics.drawable.Drawable): Boolean = runCatching {
     val b = (d as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return false
@@ -400,7 +524,7 @@ private fun boxedLogo(d: android.graphics.drawable.Drawable): Boolean = runCatch
  * came out dark.)
  */
 private object ShelfLogo : coil.transform.Transformation {
-    override val cacheKey = "neon-shelf-logo-4"
+    override val cacheKey = "neon-shelf-logo-5"
 
     override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
         val cropped = com.lumera.app.ui.components.LogoTransformation.transform(input, size)
@@ -409,6 +533,9 @@ private object ShelfLogo : coil.transform.Transformation {
         val w = b.width
         val h = b.height
         if (!b.hasAlpha() || w < 40) return b
+        // A dense streak cut at the edge goes on past it (round 22: Interstellar's is solid white
+        // there, so the fade below, made for half-clear dust, left it as it was)
+        trailed(b)?.let { return it }
         // The ink a few columns in from the edge: dust is part half-clear and stands a good part
         // of the height; a letter is solid
         val cols = IntArray(4 * h)
