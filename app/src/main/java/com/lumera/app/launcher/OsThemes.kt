@@ -369,13 +369,12 @@ private fun motionPicks(liquid: Boolean): List<ThemePick> {
 }
 
 /**
- * The picker, over Home with nothing dimmed. Nine tabs: whole looks (all of the below put on
- * together), the wallpaper (Deep Blue's living light,
- * the films, the paintings, neon and quiet), the glass the tiles and menus are made of, the apps'
- * icons on them (their own, remixed, or neon line signs), the motion a tile plays as the focus
- * lands, the face of the clock when Home goes quiet, the screensaver when the TV rests, the way
- * it wakes, and the voice of the box's sounds. The card in focus is tried on Home itself after 350 ms
- * at rest (a fast run along the row doesn't swap films under it at every card); a motion plays on
+ * The picker, over Home with nothing dimmed. Nine tabs: whole looks (all of the rest put on
+ * together), the wallpaper (Deep Blue's living light, the films, the paintings, neon and quiet),
+ * the glass the tiles and menus are made of, the apps' icons on them (their own, remixed, or neon
+ * line signs), the motion a tile plays as the focus lands, the face of the clock when Home goes
+ * quiet, the screensaver when the TV rests, the way it wakes, and the voice of the box's sounds.
+ * It opens on the wallpaper. The card in focus is tried on Home itself after 350 ms at rest (a fast run along the row doesn't swap films under it at every card); a motion plays on
  * its own card. OK keeps it, Back leaves everything as it was.
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
