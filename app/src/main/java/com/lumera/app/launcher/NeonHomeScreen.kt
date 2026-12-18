@@ -605,7 +605,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         tween(if (switcher) 200 else 360, easing = FastOutSlowInEasing), label = "clockHush"
     )
     // (the glass too waits under the rising tide wake until the ring has passed, see TideVeil)
-    LaunchedEffect(Unit) { snapshotFlow { maxOf(hush, TideVeil.amount.floatValue) }.collect { com.lumera.app.launcher.glass.NeonGlass.fade(1f - it) } }
+    // (and under the app switcher: the glass drawn behind Home's panes didn't follow Home as it
+    // stepped back, and each button showed twice; Home's own rims stay)
+    LaunchedEffect(Unit) { snapshotFlow { maxOf(hush, TideVeil.amount.floatValue, switchBack) }.collect { com.lumera.app.launcher.glass.NeonGlass.fade(1f - it) } }
     DisposableEffect(Unit) { onDispose { com.lumera.app.launcher.glass.NeonGlass.fade(1f) } }
     // Neon Tokyo OS: under the theme picker the rows step away, so the theme being tried shows
     // clean behind it; the clock and the top buttons stay (they show the glass being tried), and

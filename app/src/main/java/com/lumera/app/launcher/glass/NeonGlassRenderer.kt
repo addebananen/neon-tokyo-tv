@@ -230,7 +230,7 @@ internal class NeonGlassRenderer private constructor() {
             // right, nor runs off the top of the screen (a ring cut by the edge looked clipped)
             if (r.nextInt(10) < 6) {
                 bursts[slot * 4] = 0.44 + 0.18 * r.nextDouble()
-                bursts[slot * 4 + 1] = 0.26 + 0.12 * r.nextDouble()
+                bursts[slot * 4 + 1] = 0.31 + 0.09 * r.nextDouble()
             } else {
                 bursts[slot * 4] = 0.64 + 0.16 * r.nextDouble()
                 bursts[slot * 4 + 1] = 0.36 + 0.1 * r.nextDouble()

@@ -39,9 +39,24 @@ record() { adb shell screenrecord --time-limit "$2" --size 1920x1080 --bit-rate 
 record_end() { adb shell pkill -INT screenrecord > /dev/null 2>&1; sleep 1; wait "$REC" 2>/dev/null; adb pull "/sdcard/$1.mp4" "$OUT/$1.mp4" > /dev/null 2>&1 || fail "no clip $1"; }
 
 adb install -r -g "$APK" > "$OUT/install.txt" 2>&1 || { fail "install: $(cat "$OUT/install.txt")"; exit 1; }
-# The slow software-drawn emulator now and then holds the main thread past Android's limit; its
-# "isn't responding" dialog then stayed over every shot after it (run 145). Hidden here only
-adb shell settings put global hide_error_dialogs 1 > /dev/null 2>&1
+# The slow software-drawn emulator now and then holds the main thread past Android's limit, and
+# the "isn't responding" dialog then stayed over every shot after it (run 145); hiding error dialogs
+# instead has the system kill the app (run 146: Home died in the middle of the theme picker). So a
+# watcher answers the dialog with Wait, as someone at the TV would, and notes it in anr.txt
+anr_watch() {
+  while sleep 3; do
+    adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding" || continue
+    timeout 20 adb shell uiautomator dump /sdcard/anr.xml > /dev/null 2>&1
+    b=$(adb shell cat /sdcard/anr.xml 2>/dev/null | grep -o 'text="Wait"[^>]*bounds="[^"]*"' | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | head -n 1)
+    [ -n "$b" ] || continue
+    set -- $(echo "$b" | sed 's/\]\[/ /; s/[][]//g; s/,/ /g')
+    adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+    echo "$(date +%T) answered Wait" >> "$OUT/anr.txt"
+  done
+}
+anr_watch &
+ANR_WATCH=$!
+trap 'kill $ANR_WATCH 2>/dev/null' EXIT
 # The emulator runs with a 3840x2160 skin; the SK3 UI density on top (Neon Tokyo OS module sets 640)
 adb shell wm size reset
 adb shell wm size 3840x2160

@@ -665,8 +665,8 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
         }
         YtScene.Horizon -> {
             // A grid running out to a lit horizon along the foot: the night drive of an 80s sleeve
-            // (high enough to show between the rows: the Shorts shelf covers the very foot)
-            val horizon = h * 0.74f
+            // (low, in the foot of the screen: higher up it ran through the rows' pictures and titles)
+            val horizon = h * 0.86f
             val hair = 1.dp.toPx()
             drawRect(
                 Brush.verticalGradient(
@@ -692,14 +692,14 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
             // A side street at night: red rising from the lanterns below, the sky above darker
             drawRect(
                 Brush.verticalGradient(
-                    listOf(Color.Black.copy(alpha = 0.25f), Color.Transparent, Color(0xFFE0102F).copy(alpha = 0.07f), Color(0xFFFF4D63).copy(alpha = 0.10f)),
+                    listOf(Color.Black.copy(alpha = 0.25f), Color.Transparent, Color(0xFFE0102F).copy(alpha = 0.12f), Color(0xFFFF2E4D).copy(alpha = 0.26f)),
                     startY = 0f, endY = h
                 )
             )
             for ((cx, r) in listOf(0.12f to 0.30f, 0.62f to 0.36f, 0.95f to 0.26f)) {
                 drawRect(
                     Brush.radialGradient(
-                        listOf(Color(0xFFFF4D63).copy(alpha = 0.08f), Color.Transparent),
+                        listOf(Color(0xFFFF4D63).copy(alpha = 0.15f), Color.Transparent),
                         center = Offset(w * cx, h * 1.04f), radius = w * r
                     )
                 )

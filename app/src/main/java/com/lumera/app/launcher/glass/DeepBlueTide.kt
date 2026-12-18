@@ -113,7 +113,11 @@ object DeepBlueTide {
         Thread({
             val bytes = runCatching {
                 val out = java.nio.ByteBuffer.allocateDirect(DEPTH_W * DEPTH_H * 2)
-                java.util.zip.GZIPInputStream(from.open("tide/depth.bin.gz"), 1 shl 16).use { input ->
+                // The build unpacks a .gz asset and drops the extension (AGP's asset merge), so the
+                // atlas is packed as tide/depth.bin; the .gz name is kept for a build that doesn't.
+                val raw = runCatching { from.open("tide/depth.bin") }.getOrNull()
+                val stream = raw ?: java.util.zip.GZIPInputStream(from.open("tide/depth.bin.gz"), 1 shl 16)
+                java.io.BufferedInputStream(stream, 1 shl 16).use { input ->
                     val chunk = ByteArray(1 shl 16)
                     while (out.hasRemaining()) {
                         val n = input.read(chunk, 0, minOf(chunk.size, out.remaining()))
@@ -121,6 +125,7 @@ object DeepBlueTide {
                         out.put(chunk, 0, n)
                     }
                 }
+                Log.i(TAG, "depth ${if (raw != null) "unpacked" else "gz"}, ${out.position()} bytes")
                 if (out.hasRemaining()) null else out.apply { flip() }
             }.onFailure { Log.w(TAG, "no depth", it) }.getOrNull()
             done(bytes)

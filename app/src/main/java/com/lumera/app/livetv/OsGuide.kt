@@ -351,6 +351,21 @@ internal fun OsGuideRow(
                         // and the start of one running on past the guide's end, a chevron on to it
                         val back = p.start < start
                         val on = !back && x(p.stop) > w
+                        // (a named one running on: a chevron at its right end, past its words)
+                        if (!nameless && on) {
+                            val cx = x1 - gap / 2 - 15.dp.toPx()
+                            val cy = h / 2f
+                            val k = 4.5.dp.toPx()
+                            val chevron = androidx.compose.ui.graphics.Path().apply {
+                                moveTo(cx - k * 0.5f, cy - k)
+                                lineTo(cx + k * 0.5f, cy)
+                                lineTo(cx - k * 0.5f, cy + k)
+                            }
+                            drawPath(
+                                chevron, lerp(Color.White.copy(alpha = 0.36f + 0.12f * lit), Ink.copy(alpha = 0.5f), plate),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+                            )
+                        }
                         if (nameless && (back || on) && plate < 0.5f) {
                             val cx = (x0 + x1) / 2f
                             val cy = h / 2f
@@ -402,7 +417,8 @@ internal fun OsGuideRow(
                             .offset(x = x0)
                             .width(bw)
                             .fillMaxHeight()
-                            .padding(horizontal = 12.dp),
+                            // (room at the end for the chevron of one running on past the guide)
+                            .padding(start = 12.dp, end = if (guideX(p.stop, start) > w) 30.dp else 12.dp),
                         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
                     ) {
                         val onNow = p.isOn(now)
