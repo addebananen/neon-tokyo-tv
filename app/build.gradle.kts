@@ -170,9 +170,38 @@ val phoneRemoteAssets = tasks.register<PhoneRemoteAssets>("phoneRemoteAssets") {
     webDir.set(rootProject.layout.projectDirectory.dir("web"))
 }
 
+/**
+ * Neon Tokyo OS only: looking for nearby controllers to pair (the Games tab's pairing sheet) asks
+ * BLUETOOTH_SCAN, never used for a location. It is added to the OS app's merged manifest alone, so
+ * the Google TV app's manifest stays exactly as it was.
+ */
+abstract class OsManifestPermissions : DefaultTask() {
+    @get:InputFile
+    abstract val mergedManifest: RegularFileProperty
+
+    @get:OutputFile
+    abstract val updatedManifest: RegularFileProperty
+
+    @TaskAction
+    fun add() {
+        val text = mergedManifest.get().asFile.readText()
+        val scan = "<uses-permission android:name=\"android.permission.BLUETOOTH_SCAN\" android:usesPermissionFlags=\"neverForLocation\" />"
+        val out = if ("android.permission.BLUETOOTH_SCAN" in text) text else text.replaceFirst("<application", "$scan\n\n    <application")
+        check("android.permission.BLUETOOTH_SCAN" in out) { "the OS manifest has no <application> to put BLUETOOTH_SCAN before" }
+        updatedManifest.get().asFile.writeText(out)
+    }
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(phoneRemoteAssets, PhoneRemoteAssets::outputDir)
+        if ((project.findProperty("ntEdition") as String?) == "os") {
+            val name = "osPermissions" + variant.name.replaceFirstChar { it.uppercase() }
+            val task = project.tasks.register<OsManifestPermissions>(name)
+            variant.artifacts.use(task)
+                .wiredWithFiles(OsManifestPermissions::mergedManifest, OsManifestPermissions::updatedManifest)
+                .toTransform(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
+        }
     }
 }
 

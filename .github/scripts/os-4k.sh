@@ -374,6 +374,17 @@ sleep 4
 shot games-pad-test
 key BACK; sleep 3
 key BACK; sleep 3
+# Pairing a controller: the DualSense's steps drawn, and three controllers in pairing mode found
+# nearby (stand-ins: the emulator has no Bluetooth to find them with)
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es padpair 1 > /dev/null 2>&1
+for _ in $(seq 1 30); do adb logcat -d -s PadPair:I | grep -q "open" && break; sleep 0.5; done
+adb logcat -d -s PadPair:I | grep -q "open" || echo "::warning::the pairing sheet never opened"
+sleep 4
+shot games-pair
+key DPAD_RIGHT; sleep 3
+shot games-pair-8bitdo
+key BACK; sleep 3
+key BACK; sleep 3
 
 # The Control Center over Home at 4K: the front page, the Picture page and its modes, Sound,
 # profiles. Each opened fresh by broadcast (keys from adb never reach an accessibility filter)

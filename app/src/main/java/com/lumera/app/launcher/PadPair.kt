@@ -1,0 +1,701 @@
+package com.lumera.app.launcher
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothClass
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.hardware.input.InputManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Surface
+import com.lumera.app.os.OsGames
+import kotlinx.coroutines.delay
+import kotlin.math.min
+
+/** A controller the pairing sheet found nearby, and how far its pairing has got. */
+internal data class NearPad(val address: String, val name: String, val kind: OsGames.PadKind, val state: State) {
+    enum class State { Found, Pairing, Paired, Connected, Failed }
+}
+
+/** How each kind of controller is put in pairing mode, in the words on its own box. */
+private enum class PairHow(val label: String, val brand: Color, val steps: List<String>, val note: String? = null) {
+    DualSense(
+        "DualSense", Color(0xFF4D8BFF),
+        listOf("Start with its light off", "Hold Create and the PS button together", "Let go when the light bar flashes quickly")
+    ),
+    EightBitDo(
+        "8BitDo", Color(0xFFFF8A3D),
+        listOf("Set its switch to D, or to the Bluetooth mark", "Turn it on, then hold Pair for 3 seconds", "Let go when its lights run or flash quickly"),
+        note = "No switch? Turn it on with Start and B held"
+    ),
+    Xbox(
+        "Xbox", Color(0xFF86FF6A),
+        listOf("Turn it on with the Xbox button", "Hold the pair button on top for 3 seconds", "Let go when the Xbox button flashes quickly")
+    ),
+    SwitchPro(
+        "Switch Pro", Color(0xFFFF4D4D),
+        listOf("Hold the small sync button on top, by the cable", "Let go when the player lights run to and fro")
+    )
+}
+
+private fun brandOf(kind: OsGames.PadKind): Color = when (kind) {
+    OsGames.PadKind.PlayStation -> Color(0xFF4D8BFF)
+    OsGames.PadKind.EightBitDo -> Color(0xFFFF8A3D)
+    OsGames.PadKind.Xbox -> Color(0xFF86FF6A)
+    OsGames.PadKind.Switch -> Color(0xFFFF4D4D)
+    OsGames.PadKind.Other -> Color(0xFFB58CFF)
+}
+
+private val Soft = Color.White.copy(alpha = 0.66f)
+private val Faint = Color.White.copy(alpha = 0.5f)
+private val Warm = Color(0xFFFFB86B)
+private val Good = Color(0xFF86FF6A)
+
+/**
+ * Neon Tokyo OS: pairing a controller, from the Games tab. On the left, how the controller in
+ * hand goes into pairing mode (DualSense, 8BitDo, Xbox, Switch Pro), drawn with the buttons to
+ * hold pulsing and its lights doing what they will; on the right, the controllers the box finds
+ * in pairing mode as they turn up, each paired with OK and followed until it is connected. The
+ * TV's own Bluetooth page stays a press away.
+ */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+internal fun PadPair(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val demo = OsGames.demo
+    val finder = remember { PadFinder(context.applicationContext) }
+    var allowed by remember { mutableStateOf(demo || finder.allowed()) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        allowed = finder.allowed()
+    }
+    var how by remember { mutableStateOf(PairHow.DualSense) }
+    val first = remember { FocusRequester() }
+
+    // The CI's picture (the emulator has no Bluetooth): a DualSense pairing, an 8BitDo just
+    // connected and an Xbox pad found, as three controllers in pairing mode would be
+    LaunchedEffect(demo) {
+        if (!demo) return@LaunchedEffect
+        finder.near.clear()
+        finder.near += NearPad("demo:1", "DualSense Wireless Controller", OsGames.PadKind.PlayStation, NearPad.State.Pairing)
+        finder.near += NearPad("demo:2", "8BitDo Pro 2", OsGames.PadKind.EightBitDo, NearPad.State.Connected)
+        finder.near += NearPad("demo:3", "Xbox Wireless Controller", OsGames.PadKind.Xbox, NearPad.State.Found)
+        finder.looking = true
+    }
+    // Looking only while the sheet shows, and only once it may
+    DisposableEffect(allowed, demo) {
+        if (allowed && !demo) finder.start()
+        onDispose { finder.stop() }
+    }
+    LaunchedEffect(Unit) {
+        android.util.Log.i("PadPair", "open")
+        if (!allowed && Build.VERSION.SDK_INT >= 31) {
+            runCatching { ask.launch(arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)) }
+        }
+        // (the dialog's window takes a frame or two to be the one with focus)
+        repeat(3) { runCatching { first.requestFocus() }; delay(80) }
+    }
+
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = false)
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.radialGradient(listOf(Color(0xFC101A38), Color(0xFE050914)), radius = 1600f))
+        ) {
+            Column(Modifier.fillMaxSize().padding(start = 64.dp, end = 64.dp, top = 40.dp, bottom = 26.dp)) {
+                BasicText("Pair a controller", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
+                Spacer(Modifier.height(6.dp))
+                BasicText(
+                    "Put it in pairing mode, then choose it on the right",
+                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft)
+                )
+                Spacer(Modifier.height(22.dp))
+                Row(Modifier.weight(1f).fillMaxWidth()) {
+                    // How: the controller in hand, drawn, and its steps
+                    Column(Modifier.width(440.dp)) {
+                        Row(Modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PairHow.entries.forEach { h ->
+                                HowChip(h, chosen = h == how, focus = if (h == PairHow.DualSense) first else null) { how = h }
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        val measurer = rememberTextMeasurer()
+                        val clock = rememberInfiniteTransition(label = "PairClock")
+                        val t by clock.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "PairT")
+                        Canvas(Modifier.width(440.dp).height(176.dp)) { drawHow(how, t, measurer) }
+                        Spacer(Modifier.height(12.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            how.steps.forEachIndexed { i, s ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        Modifier.size(22.dp).background(how.brand.copy(alpha = 0.22f), CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        BasicText("${i + 1}", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White))
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    BasicText(s, style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.9f)))
+                                }
+                            }
+                            how.note?.let {
+                                BasicText(it, Modifier.padding(start = 34.dp), style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Faint))
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(44.dp))
+                    // Nearby: what the box finds in pairing mode
+                    Column(Modifier.weight(1f).focusGroup()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BasicText("NEARBY", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
+                            Spacer(Modifier.width(10.dp))
+                            if (finder.looking) LookingDot()
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        when {
+                            !demo && !finder.available() -> Said("This box has no Bluetooth")
+                            !allowed -> {
+                                Said("Neon Tokyo needs your yes to look for controllers nearby. It never uses it for where you are.")
+                                Spacer(Modifier.height(12.dp))
+                                SheetButton("Allow", primary = true) {
+                                    if (Build.VERSION.SDK_INT >= 31) runCatching {
+                                        ask.launch(arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT))
+                                    }
+                                }
+                            }
+                            !demo && !finder.power -> {
+                                Said("Bluetooth is off")
+                                Spacer(Modifier.height(12.dp))
+                                SheetButton("Turn on", primary = true) { finder.turnOn(context) }
+                            }
+                            finder.near.isEmpty() -> Looking()
+                            else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                finder.near.forEach { n -> androidx.compose.runtime.key(n.address) { NearRow(n) { finder.pair(n.address) } } }
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        SheetButton("Bluetooth settings") { openPairing(context) }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                BasicText(
+                    "Back: done",
+                    Modifier.align(Alignment.CenterHorizontally),
+                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Faint)
+                )
+            }
+        }
+    }
+}
+
+/** A line of the sheet's own, where a list or a button would be. */
+@Composable
+private fun Said(text: String) {
+    BasicText(text, style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft, lineHeight = 21.sp))
+}
+
+/** Nothing found yet: a slow ring going out, and what to do meanwhile. */
+@Composable
+private fun Looking() {
+    val clock = rememberInfiniteTransition(label = "PairLooking")
+    val p by clock.animateFloat(0f, 1f, infiniteRepeatable(tween(2200, easing = LinearEasing)), label = "PairRing")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(54.dp)) {
+            val c = Offset(size.width / 2f, size.height / 2f)
+            for (k in 0 until 2) {
+                val q = (p + k * 0.5f) % 1f
+                drawCircle(Color(0xFF39C6FF).copy(alpha = 0.5f * (1f - q)), radius = size.minDimension * (0.12f + 0.38f * q), center = c, style = Stroke(1.5.dp.toPx()))
+            }
+            drawCircle(Color(0xFF39C6FF), radius = 3.dp.toPx(), center = c)
+        }
+        Spacer(Modifier.width(14.dp))
+        Column {
+            BasicText("Looking for controllers in pairing mode", style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.9f)))
+            Spacer(Modifier.height(3.dp))
+            BasicText("One shows up here within a few seconds", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Faint))
+        }
+    }
+}
+
+/** The small dot by NEARBY that breathes while the box looks. */
+@Composable
+private fun LookingDot() {
+    val clock = rememberInfiniteTransition(label = "PairDot")
+    val a by clock.animateFloat(0.25f, 1f, infiniteRepeatable(tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "PairDotA")
+    Box(Modifier.size(6.dp).background(Color(0xFF39C6FF).copy(alpha = a), CircleShape))
+}
+
+/** One kind of controller to show the steps for; in focus, it is the one shown. */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun HowChip(how: PairHow, chosen: Boolean, focus: FocusRequester?, onChosen: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val lit by animateFloatAsState(if (focused) 1f else 0f, tween(140), label = "HowChipLit")
+    val shape = RoundedCornerShape(50)
+    Surface(
+        onClick = onChosen,
+        modifier = (if (focus != null) Modifier.focusRequester(focus) else Modifier)
+            .height(34.dp)
+            .onFocusChanged { focused = it.isFocused; if (it.isFocused) onChosen() },
+        shape = ClickableSurfaceDefaults.shape(shape = shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f, pressedScale = 0.97f),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Transparent, contentColor = Color.White,
+            focusedContainerColor = Color.Transparent, focusedContentColor = Color.White,
+            pressedContainerColor = Color.Transparent, pressedContentColor = Color.White
+        )
+    ) {
+        Box(
+            Modifier.fillMaxSize().btPane(shape, { lit }, rest = if (chosen) 0.14f else 0f).padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            BasicText(
+                how.label,
+                style = TextStyle(
+                    fontFamily = OutfitFamily, fontSize = 13.sp,
+                    color = lerp(if (chosen) Color.White else Soft, Color(0xFF0A1222), lit)
+                )
+            )
+        }
+    }
+}
+
+/** A plain glass button of the sheet's. */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun SheetButton(label: String, primary: Boolean = false, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val lit by animateFloatAsState(if (focused) 1f else 0f, tween(140), label = "SheetButtonLit")
+    val shape = RoundedCornerShape(50)
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.height(36.dp).onFocusChanged { focused = it.isFocused },
+        shape = ClickableSurfaceDefaults.shape(shape = shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f, pressedScale = 0.97f),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Transparent, contentColor = Color.White,
+            focusedContainerColor = Color.Transparent, focusedContentColor = Color.White,
+            pressedContainerColor = Color.Transparent, pressedContentColor = Color.White
+        )
+    ) {
+        Box(
+            Modifier.fillMaxSize().btPane(shape, { lit }, rest = if (primary) 0.12f else 0f).padding(horizontal = 18.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            BasicText(label, style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = lerp(Color.White, Color(0xFF0A1222), lit)))
+        }
+    }
+}
+
+/** A controller found nearby: its name, what kind, and where its pairing stands; OK pairs it. */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun NearRow(n: NearPad, onPair: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val lit by animateFloatAsState(if (focused) 1f else 0f, tween(160), label = "NearRowLit")
+    val shape = RoundedCornerShape(14.dp)
+    val brand = brandOf(n.kind)
+    val name = OsGames.shortName(OsGames.Pad(0, n.name, n.kind, null))
+    Surface(
+        onClick = { if (n.state == NearPad.State.Found || n.state == NearPad.State.Failed) onPair() },
+        modifier = Modifier.fillMaxWidth().height(58.dp).onFocusChanged { focused = it.isFocused },
+        shape = ClickableSurfaceDefaults.shape(shape = shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f, pressedScale = 0.98f),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Transparent, contentColor = Color.White,
+            focusedContainerColor = Color.Transparent, focusedContentColor = Color.White,
+            pressedContainerColor = Color.Transparent, pressedContentColor = Color.White
+        )
+    ) {
+        val ink = lerp(Color.White, Color(0xFF0A1222), lit)
+        Row(
+            Modifier.fillMaxSize().btPane(shape, { lit }).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            NeonGlyph(OsGames.glyphOf(n.kind), { lerp(brand, Color(0xFF0A1222), lit) }, Modifier.size(26.dp), plain = true)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                BasicText(name, style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(
+                    when (n.kind) {
+                        OsGames.PadKind.PlayStation -> "PlayStation controller"
+                        OsGames.PadKind.EightBitDo -> "8BitDo controller"
+                        OsGames.PadKind.Xbox -> "Xbox controller"
+                        OsGames.PadKind.Switch -> "Nintendo controller"
+                        OsGames.PadKind.Other -> "Controller"
+                    },
+                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, color = ink.copy(alpha = 0.6f))
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            StateMark(n.state, lit)
+        }
+    }
+}
+
+/** Where a pairing stands, at the row's end: Pair, a turning ring, Connected with a tick. */
+@Composable
+private fun StateMark(state: NearPad.State, lit: Float) {
+    val ink = lerp(Color.White, Color(0xFF0A1222), lit)
+    val style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp)
+    when (state) {
+        NearPad.State.Found -> Box(
+            Modifier.background(lerp(Color.White.copy(alpha = 0.14f), Color(0xFF0A1222), lit), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 5.dp)
+        ) { BasicText("Pair", style = style.copy(color = Color.White)) }
+        NearPad.State.Pairing -> Row(verticalAlignment = Alignment.CenterVertically) {
+            val clock = rememberInfiniteTransition(label = "PairSpin")
+            val turn by clock.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "PairTurn")
+            Canvas(Modifier.size(16.dp)) {
+                drawArc(ink.copy(alpha = 0.2f), 0f, 360f, false, style = Stroke(2.dp.toPx()))
+                drawArc(ink, turn, 100f, false, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+            }
+            Spacer(Modifier.width(8.dp))
+            BasicText("Pairing", style = style.copy(color = ink.copy(alpha = 0.85f)))
+        }
+        NearPad.State.Paired -> BasicText("Paired · press its home button", style = style.copy(color = ink.copy(alpha = 0.75f)))
+        NearPad.State.Connected -> Row(verticalAlignment = Alignment.CenterVertically) {
+            NeonGlyph(Glyph.Check, lerp(Good, Color(0xFF0A1222), lit), Modifier.size(16.dp), plain = true)
+            Spacer(Modifier.width(6.dp))
+            BasicText("Connected", style = style.copy(color = lerp(Good, Color(0xFF0A1222), lit)))
+        }
+        NearPad.State.Failed -> BasicText("Didn't pair · try again", style = style.copy(color = lerp(Warm, Color(0xFF0A1222), lit)))
+    }
+}
+
+// ── The drawing: a controller seen from the front, the buttons to hold pulsing ──
+
+private fun DrawScope.drawHow(how: PairHow, t: Float, measurer: TextMeasurer) {
+    // (the same body as the controller test's, smaller: 720 x 390 units)
+    val u = min(size.width / 720f, size.height / 390f)
+    val ox = (size.width - 720f * u) / 2f
+    fun p(x: Float, y: Float) = Offset(ox + x * u, y * u)
+    fun r(l: Float, tp: Float, rt: Float, b: Float) = Rect(ox + l * u, tp * u, ox + rt * u, b * u)
+    fun label(text: String, at: Offset, color: Color = Soft) {
+        val layout = measurer.measure(text, TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, color = color))
+        drawText(layout, topLeft = Offset(at.x - layout.size.width / 2f, at.y - layout.size.height / 2f))
+    }
+    val brand = how.brand
+
+    val body = Path().apply { addRoundRect(RoundRect(r(130f, 52f, 590f, 306f), CornerRadius(70f * u))) }
+    val gripL = Path().apply { addRoundRect(RoundRect(r(78f, 112f, 262f, 376f), CornerRadius(92f * u, 112f * u))) }
+    val gripR = Path().apply { addRoundRect(RoundRect(r(458f, 112f, 642f, 376f), CornerRadius(92f * u, 112f * u))) }
+    val shell = Path().apply { op(body, gripL, PathOperation.Union) }.let { a -> Path().apply { op(a, gripR, PathOperation.Union) } }
+    drawPath(shell, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.02f)), startY = 52f * u, endY = 376f * u))
+    drawPath(shell, Color.White.copy(alpha = 0.3f), style = Stroke(1.4f * u.coerceAtLeast(1f)))
+
+    // The parts every pad has, faint: the sticks, the D-pad, the face buttons
+    val idle = Color.White.copy(alpha = 0.16f)
+    drawCircle(idle, 34f * u, p(262f, 246f), style = Stroke(2f * u))
+    drawCircle(idle, 34f * u, p(458f, 246f), style = Stroke(2f * u))
+    for ((dx, dy) in listOf(0f to -26f, 0f to 26f, -26f to 0f, 26f to 0f)) {
+        drawRoundRect(idle, p(200f + dx - 11f, 160f + dy - 11f), Size(22f * u, 22f * u), CornerRadius(5f * u))
+    }
+    for ((dx, dy) in listOf(0f to -28f, 0f to 28f, -28f to 0f, 28f to 0f)) drawCircle(idle, 12f * u, p(520f + dx, 160f + dy))
+
+    // A pulse: the button lit in the brand's colour, a ring going out from it
+    val pulse = (t * 2f) % 1f
+    fun press(c: Offset, radius: Float) {
+        drawCircle(brand.copy(alpha = 0.55f * (1f - pulse)), radius * (1.2f + 1.1f * pulse), c, style = Stroke(2f * u))
+        drawCircle(brand, radius, c)
+        drawCircle(Color.White.copy(alpha = 0.6f), radius * 0.45f, c)
+    }
+    fun pressPill(rect: Rect) {
+        val grow = 6f * u + 14f * u * pulse
+        drawRoundRect(
+            brand.copy(alpha = 0.55f * (1f - pulse)),
+            Offset(rect.left - grow, rect.top - grow), Size(rect.width + 2 * grow, rect.height + 2 * grow),
+            CornerRadius(rect.height / 2f + grow), style = Stroke(2f * u)
+        )
+        drawRoundRect(brand, rect.topLeft, rect.size, CornerRadius(rect.height / 2f))
+    }
+
+    when (how) {
+        PairHow.DualSense -> {
+            // The touch pad, its light bars either side flashing twice and twice again
+            drawRoundRect(Color.White.copy(alpha = 0.1f), p(290f, 66f), Size(140f * u, 96f * u), CornerRadius(14f * u))
+            val flash = ((t * 8f).toInt() % 4).let { it == 0 || it == 2 }
+            val bar = if (flash) Color(0xFF4D8BFF) else Color(0xFF4D8BFF).copy(alpha = 0.18f)
+            drawLine(bar, p(280f, 74f), p(280f, 154f), strokeWidth = 5f * u, cap = StrokeCap.Round)
+            drawLine(bar, p(440f, 74f), p(440f, 154f), strokeWidth = 5f * u, cap = StrokeCap.Round)
+            pressPill(r(244f, 76f, 262f, 104f))
+            press(p(360f, 232f), 15f * u)
+            label("Create", p(214f, 66f), Color.White)
+            label("PS", p(360f, 274f), Color.White)
+            label("light bar", p(360f, 186f))
+        }
+        PairHow.EightBitDo -> {
+            // Pair on the top edge; four lights along the foot running while it looks
+            pressPill(r(222f, 44f, 270f, 58f))
+            label("Pair (on top)", p(246f, 22f), Color.White)
+            drawCircle(Color.White.copy(alpha = 0.22f), 11f * u, p(396f, 140f))
+            label("Start", p(396f, 114f))
+            val lit = (t * 8f).toInt() % 4
+            for (i in 0 until 4) {
+                val on = i == lit
+                drawCircle(if (on) brand else Color.White.copy(alpha = 0.16f), 6f * u, p(330f + i * 20f, 290f))
+            }
+            label("lights", p(360f, 318f))
+        }
+        PairHow.Xbox -> {
+            // The Xbox button flashing; the pair button on the top edge
+            val quick = ((t * 10f).toInt() % 2) == 0
+            drawCircle(if (quick) brand.copy(alpha = 0.9f) else brand.copy(alpha = 0.25f), 22f * u, p(360f, 104f))
+            drawCircle(Color.White.copy(alpha = 0.5f), 22f * u, p(360f, 104f), style = Stroke(1.5f * u))
+            pressPill(r(400f, 44f, 444f, 58f))
+            label("Pair (on top)", p(422f, 22f), Color.White)
+            label("Xbox", p(360f, 144f))
+        }
+        PairHow.SwitchPro -> {
+            // The sync button on the top edge; the four player lights along the foot running to and fro
+            pressPill(r(322f, 44f, 352f, 58f))
+            label("Sync (on top)", p(337f, 22f), Color.White)
+            val k = (t * 12f).toInt() % 6
+            val lit = if (k < 4) k else 6 - k
+            for (i in 0 until 4) {
+                drawCircle(if (i == lit) Color(0xFF86FF6A) else Color.White.copy(alpha = 0.16f), 6f * u, p(330f + i * 20f, 290f))
+            }
+            label("player lights", p(360f, 318f))
+        }
+    }
+}
+
+// ── Finding and pairing ──
+
+/**
+ * Looks for controllers in pairing mode while the sheet shows (Bluetooth discovery, started again
+ * each time it ends), pairs the one chosen, and follows it until Android has it as a controller.
+ */
+@SuppressLint("MissingPermission")
+internal class PadFinder(private val context: Context) {
+    val near = mutableStateListOf<NearPad>()
+    var looking by mutableStateOf(false)
+    var power by mutableStateOf(false)
+    private val adapter: BluetoothAdapter? = runCatching { context.getSystemService(BluetoothManager::class.java)?.adapter }.getOrNull()
+    private val main = Handler(Looper.getMainLooper())
+    private var open = false
+
+    fun available(): Boolean = adapter != null
+
+    fun allowed(): Boolean {
+        if (Build.VERSION.SDK_INT < 31) return true
+        fun has(p: String) = ContextCompat.checkSelfPermission(context, p) == PackageManager.PERMISSION_GRANTED
+        return has(Manifest.permission.BLUETOOTH_SCAN) && has(Manifest.permission.BLUETOOTH_CONNECT)
+    }
+
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            when (i.action) {
+                BluetoothDevice.ACTION_FOUND -> {
+                    val d = deviceOf(i) ?: return
+                    val name = runCatching { d.name }.getOrNull() ?: i.getStringExtra(BluetoothDevice.EXTRA_NAME) ?: return
+                    val cls = classOf(i) ?: runCatching { d.bluetoothClass }.getOrNull()
+                    if (!isController(name, cls)) return
+                    if (near.none { it.address == d.address }) android.util.Log.i("PadPair", "found $name")
+                    val was = near.firstOrNull { it.address == d.address }
+                    val state = when {
+                        was != null && was.state != NearPad.State.Found -> was.state
+                        runCatching { d.bondState }.getOrNull() == BluetoothDevice.BOND_BONDED -> NearPad.State.Paired
+                        else -> NearPad.State.Found
+                    }
+                    put(NearPad(d.address, name, OsGames.kindOf(name, 0), state))
+                }
+                BluetoothAdapter.ACTION_DISCOVERY_STARTED -> looking = true
+                BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> {
+                    looking = false
+                    // Again, unless a pairing is under way (looking slows it down)
+                    if (open) main.postDelayed({ if (open && near.none { it.state == NearPad.State.Pairing }) scan() }, 1500)
+                }
+                BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
+                    val d = deviceOf(i) ?: return
+                    val was = near.firstOrNull { it.address == d.address } ?: return
+                    val state = when (i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)) {
+                        BluetoothDevice.BOND_BONDING -> NearPad.State.Pairing
+                        BluetoothDevice.BOND_BONDED -> if (connected(was)) NearPad.State.Connected else NearPad.State.Paired
+                        else -> if (was.state == NearPad.State.Pairing) NearPad.State.Failed else was.state
+                    }
+                    android.util.Log.i("PadPair", "${was.name}: $state")
+                    put(was.copy(state = state))
+                    if (state != NearPad.State.Pairing && open) main.postDelayed({ if (open && !looking) scan() }, 1500)
+                }
+                BluetoothAdapter.ACTION_STATE_CHANGED -> {
+                    power = adapter?.isEnabled == true
+                    if (power && open) scan()
+                }
+            }
+        }
+    }
+
+    // A controller Android now has as an input: the one just paired is connected
+    private val inputs = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = check(deviceId)
+        override fun onInputDeviceChanged(deviceId: Int) = check(deviceId)
+        override fun onInputDeviceRemoved(deviceId: Int) {}
+        private fun check(deviceId: Int) {
+            val device = android.view.InputDevice.getDevice(deviceId)?.takeIf { OsGames.isPad(it) } ?: return
+            val kind = OsGames.kindOf(device.name, device.vendorId)
+            val n = near.firstOrNull { (it.state == NearPad.State.Paired || it.state == NearPad.State.Pairing) && it.kind == kind } ?: return
+            put(n.copy(state = NearPad.State.Connected))
+            android.util.Log.i("PadPair", "${n.name}: connected")
+            // It says hello in hand, and takes the OS's light
+            OsGames.rumble(device, pulses = 2, ms = 90L)
+            OsGames.lightAll(context)
+        }
+    }
+
+    fun start() {
+        if (open) return
+        open = true
+        power = adapter?.isEnabled == true
+        val filter = IntentFilter().apply {
+            addAction(BluetoothDevice.ACTION_FOUND)
+            addAction(BluetoothAdapter.ACTION_DISCOVERY_STARTED)
+            addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
+            addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+        }
+        runCatching { ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED) }
+        context.getSystemService(InputManager::class.java)?.registerInputDeviceListener(inputs, main)
+        scan()
+    }
+
+    fun stop() {
+        if (!open) return
+        open = false
+        main.removeCallbacksAndMessages(null)
+        runCatching { adapter?.cancelDiscovery() }
+        runCatching { context.unregisterReceiver(receiver) }
+        context.getSystemService(InputManager::class.java)?.unregisterInputDeviceListener(inputs)
+        looking = false
+    }
+
+    private fun scan() {
+        val a = adapter ?: return
+        if (!a.isEnabled || !allowed()) return
+        runCatching {
+            if (a.isDiscovering) a.cancelDiscovery()
+            looking = a.startDiscovery()
+        }.onFailure { android.util.Log.w("PadPair", "can't look: ${it.message}") }
+    }
+
+    fun pair(address: String) {
+        val a = adapter ?: return
+        val n = near.firstOrNull { it.address == address } ?: return
+        runCatching {
+            // (looking and pairing at once makes the pairing slow or fail)
+            a.cancelDiscovery()
+            val d = a.getRemoteDevice(address)
+            val asked = d.createBond()
+            android.util.Log.i("PadPair", "pair ${n.name}: $asked")
+            put(n.copy(state = if (asked) NearPad.State.Pairing else if (d.bondState == BluetoothDevice.BOND_BONDED) NearPad.State.Paired else NearPad.State.Failed))
+        }.onFailure {
+            android.util.Log.w("PadPair", "can't pair ${n.name}: ${it.message}")
+            put(n.copy(state = NearPad.State.Failed))
+        }
+    }
+
+    fun turnOn(context: Context) {
+        runCatching { context.startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    private fun connected(n: NearPad): Boolean = OsGames.pads(context).any { it.kind == n.kind && it.id >= 0 }
+
+    private fun put(n: NearPad) {
+        val at = near.indexOfFirst { it.address == n.address }
+        if (at >= 0) { if (near[at] != n) near[at] = n } else near += n
+    }
+
+    @Suppress("DEPRECATION")
+    private fun deviceOf(i: Intent): BluetoothDevice? =
+        if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+        else i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+
+    @Suppress("DEPRECATION")
+    private fun classOf(i: Intent): BluetoothClass? =
+        if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(BluetoothDevice.EXTRA_CLASS, BluetoothClass::class.java)
+        else i.getParcelableExtra(BluetoothDevice.EXTRA_CLASS)
+
+    companion object {
+        /** A gamepad or joystick by its Bluetooth class, or a controller by its name (8BitDo's in some modes say only their name). */
+        fun isController(name: String?, cls: BluetoothClass?): Boolean {
+            if (cls != null && cls.majorDeviceClass == BluetoothClass.Device.Major.PERIPHERAL) {
+                val minor = cls.deviceClass and 0x3C
+                if (minor == 0x04 || minor == 0x08) return true
+            }
+            val n = name?.lowercase() ?: return false
+            return listOf("controller", "gamepad", "8bitdo", "dualsense", "dualshock", "xbox", "joy-con").any { it in n }
+        }
+    }
+}

@@ -61,6 +61,8 @@ internal object HomeGamesHook {
     var open by mutableStateOf(false)
     /** The CI opens the controller test over the tab (`--es padtest 1`). */
     var padTest by mutableStateOf(false)
+    /** The CI opens the pairing sheet over the tab (`--es padpair 1`). */
+    var padPair by mutableStateOf(false)
 }
 
 /**
@@ -97,6 +99,7 @@ internal fun GamesTab(
     val pads = rememberPads()
     var mode by remember { mutableStateOf(OsGames.mode(context)) }
     var testing by remember { mutableStateOf(false) }
+    var pairing by remember { mutableStateOf(false) }
     // The screens kept from games (the game bar's Create), newest first; read as the tab opens
     val captures by androidx.compose.runtime.produceState(emptyList<com.lumera.app.overlay.GameCapture.Capture>()) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.overlay.GameCapture.list(context) }
@@ -104,6 +107,7 @@ internal fun GamesTab(
     var viewing by remember { mutableStateOf<Int?>(null) }
     viewing?.let { i -> CaptureViewer(captures, i) { viewing = null } }
     if (testing || HomeGamesHook.padTest) PadTest(onClose = { testing = false; HomeGamesHook.padTest = false })
+    if (pairing || HomeGamesHook.padPair) PadPair(onClose = { pairing = false; HomeGamesHook.padPair = false })
 
     // A row in focus comes up whole under the tabs, its name on top, rather than stopping where
     // the tabs' edge cuts the row above it in half (run 164: the controllers cut over Captures).
@@ -179,12 +183,12 @@ internal fun GamesTab(
                     InfoTile(
                         glyph = Glyph.Bluetooth,
                         title = "Pair a controller",
-                        detail = "DualSense: hold PS and Create",
+                        detail = "DualSense, 8BitDo, Xbox: step by step",
                         brand = Color(0xFF3EB8FF),
                         shape = shape,
                         onFocusColor = onFocusColor,
                         onSpot = onSpot,
-                        onClick = { openPairing(context) }
+                        onClick = { pairing = true }
                     )
                 }
             }
@@ -514,7 +518,7 @@ private fun rememberPads(): List<OsGames.Pad> {
 }
 
 /** Bluetooth's pairing page, where a controller in pairing mode shows up. */
-private fun openPairing(context: Context) {
+internal fun openPairing(context: Context) {
     val intent = Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { context.startActivity(intent) }
 }
