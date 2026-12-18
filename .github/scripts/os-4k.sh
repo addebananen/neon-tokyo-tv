@@ -186,8 +186,11 @@ grep -q "woke" "$OUT/ambient.txt" || echo "::warning::a key never woke the quiet
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es intro now > /dev/null 2>&1
 sleep 11
 shot wake-intro
-for i in $(seq 1 60); do adb logcat -d -s NeonHome:I | grep -q "os intro done" && break; sleep 1; done
-sleep 2
+sleep 30
+shot wake-intro-title
+# The tear onto Home: at the emulator's few frames a second the whole start takes over a minute
+for i in $(seq 1 150); do adb logcat -d -s NeonHome:I | grep -q "os intro done" && break; sleep 1; done
+sleep 3
 shot wake-intro-home
 adb logcat -d -s NeonHome:I NeonStart:I | grep -i "intro\|done" > "$OUT/intro.txt" 2>&1
 grep -q "os intro done" "$OUT/intro.txt" || echo "::warning::the wake intro never finished"
