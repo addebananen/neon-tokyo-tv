@@ -350,7 +350,7 @@ record yt-motion 150
 key DPAD_DOWN
 quick DPAD_RIGHT DPAD_RIGHT
 sleep 1.5
-adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video dQw4w9WgXcQ > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video dQw4w9WgXcQ --es title "'Rick Astley - Never Gonna Give You Up (Official Video)'" --es channel "'Rick Astley'" > /dev/null 2>&1
 sleep 16
 for i in 1 2 3; do
   screen_has "Hoppsan" || break

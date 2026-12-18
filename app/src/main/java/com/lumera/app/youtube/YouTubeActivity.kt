@@ -351,13 +351,21 @@ class YouTubeActivity : ComponentActivity() {
             "search" -> model.tab.value = YtTab.Search
         }
         if (intent?.getBooleanExtra(EXTRA_SIGN_IN, false) == true) model.push(YtScreen.SignIn)
+        // Neon Tokyo OS: a link may carry what a card would (`--es title`, `--es channel`), so the
+        // player names the video at once instead of waiting on YouTube for it
+        fun known(id: String): YtVideo {
+            val bare = YtVideo.bare(id)
+            if (!com.lumera.app.os.NeonOs.active) return bare
+            val title = intent?.getStringExtra("title")?.takeIf { it.isNotBlank() } ?: return bare
+            return bare.copy(title = title, channel = intent?.getStringExtra("channel").orEmpty())
+        }
         intent?.getStringExtra(EXTRA_VIDEO)?.let { id ->
-            YtPlayback.play(this, YtVideo.bare(id), emptyList(), music = false)
+            YtPlayback.play(this, known(id), emptyList(), music = false)
             model.push(YtScreen.Player)
         }
         // Neon Tokyo OS test hook: a song straight to Now Playing (the CI's music pass)
         if (com.lumera.app.os.NeonOs.active) intent?.getStringExtra("music")?.let { id ->
-            YtPlayback.play(this, YtVideo.bare(id), emptyList(), music = true)
+            YtPlayback.play(this, known(id), emptyList(), music = true)
             model.push(YtScreen.NowPlaying)
         }
     }
