@@ -636,7 +636,8 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequest
         Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
             // Whole seconds only: the text changes once a second, not on every clock read
             val shownPos by remember { derivedStateOf { formatDuration(pos().coerceAtLeast(1)) } }
-            val shownDur by remember { derivedStateOf { formatDuration(dur()) } }
+            // Neon Tokyo OS: the length shows as --:-- until it is known, as in the YouTube player
+            val shownDur by remember { derivedStateOf { if (NeonOs.active && dur() <= 0) "--:--" else formatDuration(dur()) } }
             Text(shownPos, style = Yt.body(13.sp, Yt.Muted))
             Spacer(Modifier.weight(1f))
             Text(shownDur, style = Yt.body(13.sp, Yt.Muted))
@@ -948,10 +949,11 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusReques
                 )
             } else Text(listOfNotNull(v.channel.ifBlank { null }, by?.let { "♪ $it" }).joinToString("  ·  "), style = Yt.body(12.sp, if (by != null) Yt.Sun else Yt.Muted), maxLines = 1)
         }
-        if (NeonOs.active) {
+        if (NeonOs.active && v.durationMs > 0) {
             // Neon Tokyo OS: the time in a column of its own, right-aligned, clear of the title
+            // (none while it isn't known, so the title has the whole row)
             Spacer(Modifier.width(16.dp))
             Text(formatDuration(v.durationMs), style = Yt.body(12.sp, Yt.Muted), textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(56.dp))
-        } else if (v.durationMs > 0) Text(formatDuration(v.durationMs), style = Yt.body(12.sp, Yt.Muted))
+        } else if (!NeonOs.active && v.durationMs > 0) Text(formatDuration(v.durationMs), style = Yt.body(12.sp, Yt.Muted))
     }
 }

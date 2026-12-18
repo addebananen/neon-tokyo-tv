@@ -1,6 +1,7 @@
 package com.lumera.app.ui.home
 
 import com.lumera.app.ui.motion.fadeLayer
+import com.lumera.app.ui.motion.osTopFade
 import com.lumera.app.ui.theme.themed
 
 import androidx.activity.compose.BackHandler
@@ -558,7 +559,10 @@ fun CinematicLayout(
                     LazyColumn(
                         state = verticalListState,
                         modifier = Modifier
-                            .fillMaxSize(), // Focus managed by items
+                            .fillMaxSize() // Focus managed by items
+                            // Neon Tokyo OS: the foot of a row scrolled up under the hero melts away
+                            // rather than showing as a strip of poster edges under the words
+                            .osTopFade(30.dp, clear = 0.5f) { verticalListState.firstVisibleItemIndex > 0 || verticalListState.firstVisibleItemScrollOffset > 0 },
                         contentPadding = PaddingValues(top = 5.dp, bottom = 400.dp),
                         verticalArrangement = Arrangement.spacedBy((-12).dp)
                     ) {
