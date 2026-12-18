@@ -205,7 +205,9 @@ class CcModel {
         val onHdmi = now == null && w?.inUse == WiredOutput.Hdmi
         // Neon Tokyo OS: the wired outputs get their own header, as the Bluetooth groups below do
         val list = mutableListOf<CcRow>()
-        if (com.lumera.app.os.NeonOs.active) list += CcRow("h:wired", "SPEAKERS", header = true)
+        // (named for where the sound comes out, so it never reads as the Bluetooth speakers' group
+        // again further down: round 22 saw two SPEAKERS headers and the soundbar under neither)
+        if (com.lumera.app.os.NeonOs.active) list += CcRow("h:wired", "TV & HDMI", header = true)
         list += listOf(CcRow("tv", "TV Speakers", if (now == null && !onHdmi) "Playing now" else null, CcRow.Kind.Tv, checked = now == null && !onHdmi))
         if (offerHdmi || w?.hdmiOn == true) {
             val arc = if (w?.earc == true) "HDMI eARC" else "HDMI ARC"
@@ -235,7 +237,7 @@ class CcModel {
             }
         }
         add("HEADPHONES", phones)
-        add("SPEAKERS", speakers)
+        add(if (com.lumera.app.os.NeonOs.active) "BLUETOOTH SPEAKERS" else "SPEAKERS", speakers)
         if (!btReady) list += CcRow("note", "Bluetooth is off, or Neon Home hasn't asked for it yet", kind = CcRow.Kind.Note, header = true)
         list += CcRow("bt-settings", if (com.lumera.app.os.NeonOs.active) "Pair a new device" else "Pair a new device…", kind = CcRow.Kind.Settings)
         // The sound's shape under its own name, so it never reads as one of the speakers
