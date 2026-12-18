@@ -142,6 +142,8 @@ object OsGames {
 
     /** Shown instead of the real ones for the CI's screenshots (`--es games demo`): no controller there. */
     var demo by mutableStateOf(false)
+    /** The game the CI's demo plays (not on the emulator: the Games tab shows it as played last). */
+    const val DEMO_GAME = "com.retroarch"
 
     // (the owner's own: a PS5 DualSense and an 8BitDo)
     private val demoPads = listOf(

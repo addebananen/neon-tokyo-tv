@@ -41,6 +41,9 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -75,9 +78,17 @@ internal fun GamesTab(
     val look = LocalHomeLook.current
     val pack = LocalIconPack.current
     val shape = RoundedCornerShape(look.corner)
-    val games = remember(apps) { apps.filter { OsGames.isGame(context, it.packageName) } }
-    val installed = remember(apps) { apps.map { it.packageName }.toSet() }
-    val last = remember(games) { OsGames.lastPlayed(context)?.let { p -> games.firstOrNull { it.packageName == p } } }
+    val demo = OsGames.demo
+    val games = remember(apps, demo) {
+        val real = apps.filter { OsGames.isGame(context, it.packageName) }
+        // The CI's stand-in (`--es games demo`): RetroArch, the game the game bar's test plays
+        if (real.isEmpty() && demo) listOf(InstalledApp(OsGames.DEMO_GAME, "RetroArch", null)) else real
+    }
+    val installed = remember(apps, games) { (apps + games).map { it.packageName }.toSet() }
+    val last = remember(games) {
+        OsGames.lastPlayed(context)?.let { p -> games.firstOrNull { it.packageName == p } }
+            ?: games.firstOrNull { demo && it.packageName == OsGames.DEMO_GAME }
+    }
     val others = remember(games, last) { games.filter { it != last } }
     val missing = remember(installed) { OsGames.services.filter { s -> s.packages.none { it in installed } } }
     val pads = rememberPads()
@@ -242,6 +253,39 @@ private fun GameTile(
     ) { focused ->
         val l by lit(focused)
         if (wide) {
+            // Where the game was left: its picture from the app switcher, else the last screen kept
+            // from it (the game bar's Create), filling the card behind the words, as on a console
+            val picture by androidx.compose.runtime.produceState(RecentApps.cachedShot(app.packageName), app.packageName) {
+                if (value == null) value = RecentApps.shot(context, app.packageName)
+                    ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { lastCapture(context, app.name) }
+            }
+            val pic = picture
+            val words = if (pic != null) Color.White else look.text
+            if (pic != null) {
+                androidx.compose.foundation.Image(
+                    pic, null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(shape)
+                        // Dimmed at rest, the picture comes up with the focus
+                        .graphicsLayer { alpha = 0.62f + 0.38f * l }
+                )
+                // Night under the words, clearing towards the right so the picture reads there
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .clip(shape)
+                        .background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                0f to Color.Black.copy(alpha = 0.84f),
+                                0.42f to Color.Black.copy(alpha = 0.5f),
+                                0.78f to Color.Black.copy(alpha = 0.08f),
+                                1f to Color.Transparent
+                            )
+                        )
+                )
+            }
             Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(56.dp)) {
                     GlassFace(pack, listOf(app.packageName), app.name, shape, brand, 40.dp, lit = { l }) { ink ->
@@ -250,12 +294,16 @@ private fun GameTile(
                 }
                 Spacer(Modifier.width(14.dp))
                 Column {
-                    BasicText("Continue playing", style = TextStyle(fontFamily = look.font, fontSize = 11.sp, color = look.text.copy(alpha = 0.7f)))
-                    TileName(app.name, 17.sp)
+                    BasicText("Continue playing", style = TextStyle(fontFamily = look.font, fontSize = 11.sp, color = words.copy(alpha = 0.72f)))
+                    BasicText(
+                        app.name,
+                        style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 17.sp, color = words),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     // How much it has been played this week, or when it last was
-                    val ctx = androidx.compose.ui.platform.LocalContext.current
-                    val line = remember(app.packageName) { OsGames.playLine(ctx, app.packageName) }
-                    if (line != null) BasicText(line, style = TextStyle(fontFamily = look.font, fontSize = 11.sp, color = look.text.copy(alpha = 0.6f)), maxLines = 1)
+                    val line = remember(app.packageName) { OsGames.playLine(context, app.packageName) }
+                    if (line != null) BasicText(line, style = TextStyle(fontFamily = look.font, fontSize = 11.sp, color = words.copy(alpha = 0.62f)), maxLines = 1)
                 }
             }
         } else {
@@ -264,6 +312,15 @@ private fun GameTile(
             }
         }
     }
+}
+
+/** The newest screen kept from [game] (by its name, as the captures are named), small, or null. */
+private fun lastCapture(context: Context, game: String): androidx.compose.ui.graphics.ImageBitmap? {
+    if (android.os.Build.VERSION.SDK_INT < 29) return null
+    val capture = com.lumera.app.overlay.GameCapture.list(context).firstOrNull { it.game == game } ?: return null
+    return runCatching {
+        context.contentResolver.loadThumbnail(capture.uri, android.util.Size(960, 540), null).asImageBitmap()
+    }.getOrNull()
 }
 
 @Composable

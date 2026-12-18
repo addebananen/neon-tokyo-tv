@@ -355,8 +355,12 @@ if [ "$PART" = all ]; then tide_checks; fi
 # and an 8BitDo: the emulator has none), game mode, and the ways to play that aren't on the box yet
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo > /dev/null 2>&1
 sleep 14
+# The game played last (RetroArch stands in) on its wide card, in focus
+key DPAD_DOWN; sleep 4
 shot home-games
-key DPAD_RIGHT DPAD_RIGHT; sleep 3
+key DPAD_DOWN; sleep 3
+key DPAD_RIGHT; sleep 2
+key DPAD_RIGHT; sleep 3
 shot home-games-mode
 key DPAD_DOWN; sleep 3
 shot home-games-ways
@@ -437,6 +441,10 @@ cc_shot capture-banner
 sleep 3
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo > /dev/null 2>&1
 sleep 12
+# The wide card of the game played last now shows the screen just kept from it
+key DPAD_DOWN; sleep 4
+cc_shot home-games-resume
+key DPAD_DOWN; sleep 3
 key DPAD_DOWN; sleep 4
 cc_shot home-games-captures
 key DPAD_CENTER
