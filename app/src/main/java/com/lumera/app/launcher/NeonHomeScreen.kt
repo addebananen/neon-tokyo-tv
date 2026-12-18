@@ -1012,7 +1012,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         .padding(start = Side, top = tabsTop)
                         .offset { IntOffset(0, drop.value.roundToInt()) }
                         .graphicsLayer {
-                            alpha = shown() * (1f - maxOf(0.72f * ccHush, 0.8f * switchBack))
+                            alpha = shown() * (1f - maxOf(0.72f * ccHush, 0.9f * switchBack))
                             translationY = (1f - shown()) * 14.dp.toPx()
                         }
                         .onFocusChanged { onTabs = it.hasFocus }
@@ -1074,7 +1074,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         .fillMaxSize()
                         // Rising by layout rather than by layer, so the light under the focused tile rises with it
                         .offset { IntOffset(0, ((1f - shown()) * 26.dp.toPx() + drop.value).roundToInt()) }
-                        .graphicsLayer { alpha = shown() * (1f - maxOf(0.72f * ccHush, 0.8f * switchBack)) }
+                        .graphicsLayer { alpha = shown() * (1f - maxOf(0.72f * ccHush, 0.9f * switchBack)) }
                 ) { shown ->
                     when (shown) {
                         HomeTab.Home -> HomeRows(
@@ -2012,6 +2012,8 @@ internal fun NeonTile(
     captionAlways: Boolean = false,
     behind: @Composable BoxScope.(focused: Boolean) -> Unit = {},
     front: @Composable BoxScope.(focused: Boolean) -> Unit = {},
+    // Drawn on the card itself, under what lifts off it in focus (a picture filling the card)
+    onGlass: (@Composable BoxScope.(focused: Boolean) -> Unit)? = null,
     content: @Composable BoxScope.(focused: Boolean) -> Unit
 ) {
     val look = LocalHomeLook.current
@@ -2232,7 +2234,7 @@ internal fun NeonTile(
                     )
                     .then(if (motion != null) Modifier.glassFocusFx(motion, shape, { land.value }, { tube }, { from[0] }, depth) else Modifier)
                     .glassSheen(shape) { if (motion == null || motion.sweeps) sheen.value else 0f }
-            )
+            ) { onGlass?.invoke(this, focused) }
         } else {
             behind(focused)
         }
@@ -2321,7 +2323,7 @@ internal fun NeonTile(
                         .fillMaxSize()
                         .background(look.tileFill, shape)
                         .graphicsLayer { alpha = if (dimmed) 0.5f else 1f }
-                ) { content(focused) }
+                ) { onGlass?.invoke(this, focused); content(focused) }
             }
         }
         if (glass) {

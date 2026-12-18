@@ -298,6 +298,12 @@ private fun GameTile(
     val look = LocalHomeLook.current
     val service = OsGames.serviceOf(app.packageName)
     val brand = service?.color ?: app.known?.color ?: HomeCatalog.monogramColor(app.label)
+    // Where the game was left: its picture from the app switcher, else the last screen kept
+    // from it (the game bar's Create), filling the card behind the words, as on a console
+    val picture = if (!wide) null else androidx.compose.runtime.produceState(RecentApps.cachedShot(app.packageName), app.packageName) {
+        if (value == null) value = RecentApps.shot(context, app.packageName)
+            ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { lastCapture(context, app.name) }
+    }.value
     NeonTile(
         width = if (wide) BigTile.first * 2 + Gap else BigTile.first,
         height = BigTile.second,
@@ -308,19 +314,14 @@ private fun GameTile(
         onFocusRect = { onSpot(Spot(it, brand)) },
         focusRequester = focus,
         caption = if (wide) null else app.name,
-        captionAlways = true
-    ) { focused ->
-        val l by lit(focused)
-        if (wide) {
-            // Where the game was left: its picture from the app switcher, else the last screen kept
-            // from it (the game bar's Create), filling the card behind the words, as on a console
-            val picture by androidx.compose.runtime.produceState(RecentApps.cachedShot(app.packageName), app.packageName) {
-                if (value == null) value = RecentApps.shot(context, app.packageName)
-                    ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { lastCapture(context, app.name) }
-            }
+        captionAlways = true,
+        // The picture is the card's own face, so it stays inside the glass's rounded edge while the
+        // words and icon lift off it in focus (run 50362687991: drawn with them, it grew 10 % past
+        // the card with square corners)
+        onGlass = { focused ->
             val pic = picture
-            val words = if (pic != null) Color.White else look.text
             if (pic != null) {
+                val l by lit(focused)
                 androidx.compose.foundation.Image(
                     pic, null,
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
@@ -337,14 +338,19 @@ private fun GameTile(
                         .clip(shape)
                         .background(
                             androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                0f to Color.Black.copy(alpha = 0.84f),
-                                0.42f to Color.Black.copy(alpha = 0.5f),
-                                0.78f to Color.Black.copy(alpha = 0.08f),
+                                0f to Color.Black.copy(alpha = 0.86f),
+                                0.5f to Color.Black.copy(alpha = 0.62f),
+                                0.8f to Color.Black.copy(alpha = 0.12f),
                                 1f to Color.Transparent
                             )
                         )
                 )
             }
+        }
+    ) { focused ->
+        val l by lit(focused)
+        if (wide) {
+            val words = if (picture != null) Color.White else look.text
             Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(56.dp)) {
                     GlassFace(pack, listOf(app.packageName), app.name, shape, brand, 40.dp, lit = { l }) { ink ->
