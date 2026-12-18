@@ -41,6 +41,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -865,7 +868,10 @@ private fun ThemeCard(label: String, inUse: Boolean, modifier: Modifier, onFocus
     var lit by remember { mutableStateOf(false) }
     val k by animateFloatAsState(if (lit) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "themeCard")
     val shape = RoundedCornerShape(13.dp)
-    Column(horizontalAlignment = Alignment.Start) {
+    // Where the card starts on the screen: a card the row has carried past the screen's left edge
+    // keeps no name under it, which would read as a stray half word (round 24: "kyo Red", "mber")
+    var left by remember { mutableFloatStateOf(Float.MAX_VALUE) }
+    Column(Modifier.onGloballyPositioned { left = it.positionInRoot().x }, horizontalAlignment = Alignment.Start) {
         Surface(
             onClick = onPick,
             modifier = modifier
@@ -938,7 +944,7 @@ private fun ThemeCard(label: String, inUse: Boolean, modifier: Modifier, onFocus
             style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.55f + 0.45f * k)),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(164.dp)
+            modifier = Modifier.width(164.dp).graphicsLayer { alpha = ((left - 8.dp.toPx()) / 32.dp.toPx()).coerceIn(0f, 1f) }
         )
     }
 }

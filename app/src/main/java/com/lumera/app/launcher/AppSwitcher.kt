@@ -673,7 +673,47 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
             }
         ) { f ->
             when (f) {
-                0 -> picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                0 -> picture?.let { pic ->
+                    // A card beside the one in front: its picture blurred and dimmed under its app's
+                    // icon, in the strip that is seen, as the cards with no picture show it, so no
+                    // words in the picture stop at the screen's edge or under the front card (round
+                    // 24: the Play Store's "Sign i / apps. / more" in the left card); sharp again as
+                    // it comes to the front
+                    Box(Modifier.fillMaxSize()) {
+                        Image(
+                            pic, contentDescription = null, contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().graphicsLayer {
+                                val k = ((abs(side()) - 0.25f) / 0.5f).coerceIn(0f, 1f)
+                                renderEffect = if (k > 0.02f && android.os.Build.VERSION.SDK_INT >= 31)
+                                    androidx.compose.ui.graphics.BlurEffect(28.dp.toPx() * k, 28.dp.toPx() * k, androidx.compose.ui.graphics.TileMode.Clamp)
+                                else null
+                            }
+                        )
+                        if (icon != null) Box(
+                            Modifier.fillMaxSize().graphicsLayer {
+                                alpha = ((abs(side()) - 0.25f) / 0.5f).coerceIn(0f, 1f)
+                                translationX = -abs(side()).coerceAtMost(1f) * size.width * 0.37f
+                            }.drawBehind { drawRect(Color(0xFF040914).copy(alpha = 0.45f)) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                icon, contentDescription = null, contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .size(ICON_FACE)
+                                    .graphicsLayer { scaleX = 0.72f; scaleY = 0.72f }
+                                    .drawBehind {
+                                        val c = Offset(size.width / 2, size.height * 0.6f)
+                                        drawCircle(
+                                            Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent), center = c, radius = size.width * 0.75f),
+                                            radius = size.width * 0.75f,
+                                            center = c
+                                        )
+                                    }
+                                    .clip(RoundedCornerShape(ICON_FACE * 0.22f))
+                            )
+                        }
+                    }
+                }
                 // No picture of the app yet: its own art, blown up and melted, lights the whole card
                 // in the app's colours, with the art itself sharp in the middle on a soft shadow
                 1 -> wide?.let { StandIn(it, icon, Modifier.fillMaxWidth(0.5f), 14.dp) }
