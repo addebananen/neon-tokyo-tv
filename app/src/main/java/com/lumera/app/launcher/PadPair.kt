@@ -151,7 +151,7 @@ internal fun PadPair(onClose: () -> Unit) {
         if (!demo) return@LaunchedEffect
         finder.near.clear()
         finder.near += NearPad("demo:1", "DualSense Wireless Controller", OsGames.PadKind.PlayStation, NearPad.State.Pairing)
-        finder.near += NearPad("demo:2", "8BitDo Pro 2", OsGames.PadKind.EightBitDo, NearPad.State.Connected)
+        finder.near += NearPad("demo:2", "8BitDo Ultimate 2C", OsGames.PadKind.EightBitDo, NearPad.State.Connected)
         finder.near += NearPad("demo:3", "Xbox Wireless Controller", OsGames.PadKind.Xbox, NearPad.State.Found)
         finder.looking = true
     }
@@ -253,7 +253,8 @@ internal fun PadPair(onClose: () -> Unit) {
                                 finder.near.forEach { n -> androidx.compose.runtime.key(n.address) { NearRow(n) { finder.pair(n.address) } } }
                             }
                         }
-                        Spacer(Modifier.weight(1f))
+                        // (under the list, not alone at the foot of the sheet: round 24)
+                        Spacer(Modifier.height(18.dp))
                         SheetButton("Bluetooth settings") { openPairing(context) }
                     }
                 }
@@ -500,7 +501,9 @@ private fun DrawScope.drawHow(how: PairHow, t: Float, measurer: TextMeasurer) {
             drawLine(bar, p(440f, 74f), p(440f, 154f), strokeWidth = 5f * u, cap = StrokeCap.Round)
             pressPill(r(244f, 76f, 262f, 104f))
             press(p(360f, 232f), 15f * u)
-            label("Create", p(214f, 66f), Color.White)
+            // (above the pad on a short leader, not on its outline: round 24)
+            drawLine(Color.White.copy(alpha = 0.35f), p(222f, 44f), p(246f, 72f), strokeWidth = 1.2f * u, cap = StrokeCap.Round)
+            label("Create", p(206f, 30f), Color.White)
             label("PS", p(360f, 274f), Color.White)
             label("light bar", p(360f, 186f))
         }
