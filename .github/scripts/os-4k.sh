@@ -199,7 +199,7 @@ shot wake-intro-title
 for i in $(seq 1 150); do adb logcat -d -s NeonHome:I | grep -q "os intro done" && break; sleep 1; done
 sleep 3
 shot wake-intro-home
-adb logcat -d -s NeonHome:I NeonStart:I | grep -i "intro\|done" > "$OUT/intro.txt" 2>&1
+adb logcat -d -s NeonHome:I NeonStart:I | grep -i "intro\|done\|title line" > "$OUT/intro.txt" 2>&1
 grep -q "os intro done" "$OUT/intro.txt" || echo "::warning::the wake intro never finished"
 adb logcat -d -s DeepBlueTide:* > "$OUT/tide.txt" 2>&1
 adb logcat -d -s NeonGlass:* | grep -iE "tide|shader|link" >> "$OUT/tide.txt" 2>&1

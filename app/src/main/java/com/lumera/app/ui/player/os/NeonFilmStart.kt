@@ -5,6 +5,7 @@ import android.graphics.BlendMode
 import android.view.View
 import android.view.PixelCopy
 import android.graphics.RectF
+import android.graphics.Path
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.ColorMatrix
 import android.graphics.Bitmap
@@ -336,7 +337,7 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
     // ---------- the title, laid out once ----------
     // Monoton (80s multi-tube capitals, +0.04 em, wider word spaces) while its letters stay at least
     // 125 units tall and the title is Latin; otherwise Tilt Neon (+0.06 em), tinted, on up to two lines
-    private class Glyph(val ch: String, var x: Float, val y: Float, val ring: Boolean = false) { var k = 0 }
+    private class Glyph(val ch: String, var x: Float, val y: Float, val ring: Boolean = false) { var k = 0; val path = Path() }
     private val mono: Typeface? = runCatching { Typeface.createFromAsset(context.assets, "fonts/monoton.ttf") }.getOrNull()
     private val face: Typeface
     private val monoTitle: Boolean
@@ -414,21 +415,31 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
                 if (ch != " ") glyphs.add(Glyph(ch, x, y, ring))
                 x += (if (ring) .26f * size + .30f * size else adv(ch, size, monoTitle)) + size * tr
             }
-            // Centred on its ink, not its advances: the line's first and last letters as drawn
-            // (on the CI emulator the wordmark stood ~80 units left of the tube's middle)
+            // Each letter becomes its outline here, once, and the line is centred on those outlines:
+            // what is drawn is exactly what was measured (drawn as text, the CI emulator put the
+            // wordmark ~80 units left of the tube's middle, whatever its advances and bounds said)
             var shift = 0f
             if (glyphs.size > from) {
-                tp.textSize = size
-                val r = android.graphics.Rect()
-                val a = glyphs[from]
-                val z = glyphs[glyphs.size - 1]
-                tp.getTextBounds(a.ch, 0, a.ch.length, r)
-                val inkL = a.x + (if (a.ring) 0f else r.left.toFloat())
-                tp.getTextBounds(z.ch, 0, z.ch.length, r)
-                val inkR = z.x + (if (z.ring) .3f * size * .9f else r.right.toFloat())
-                shift = CX - (inkL + inkR) / 2f
-                for (i in from until glyphs.size) glyphs[i].x += shift
-                Log.i("NeonStart", "title line '%s' size %.0f total %.0f ink %.0f..%.0f shift %.1f".format(l, size, total, inkL, inkR, shift))
+                val rp = Paint(tp).apply { textSize = size * .3f }
+                val ink = RectF(); val one = RectF(); var any = false
+                for (i in from until glyphs.size) {
+                    val g = glyphs[i]
+                    if (!g.ring) tp.getTextPath(g.ch, 0, g.ch.length, g.x, g.y, g.path)
+                    else {
+                        // Monoton has no colon of its own style: two of its ringed O's, small, stacked
+                        val o = Path()
+                        rp.getTextPath("O", 0, 1, g.x, g.y, o); g.path.addPath(o)
+                        rp.getTextPath("O", 0, 1, g.x, g.y - size * .36f, o); g.path.addPath(o)
+                    }
+                    if (g.path.isEmpty) continue
+                    @Suppress("DEPRECATION") g.path.computeBounds(one, true)
+                    if (!any) { ink.set(one); any = true } else ink.union(one)
+                }
+                if (any) {
+                    shift = CX - ink.centerX()
+                    for (i in from until glyphs.size) { glyphs[i].x += shift; glyphs[i].path.offset(shift, 0f) }
+                }
+                Log.i("NeonStart", "title line '%s' size %.0f total %.0f start %.0f ink %.0f..%.0f shift %.1f".format(l, size, total, CX - total / 2f, ink.left, ink.right, shift))
             }
             lines.add(Triple(l, CX - total / 2f + shift, y))
         }
@@ -787,13 +798,7 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
         val glass = if (cut >= .12f && post < 0f) .45f else unlit
         // all letters equal (most frames): one colour per pass; else letter by letter
         val same = ons.isNotEmpty() && ons.all { it == ons[0] }
-        fun glyph(g: Glyph, paint: Paint) {
-            if (!g.ring) { c.drawText(g.ch, g.x, g.y, paint); return }
-            // Monoton has no colon of its own style: two of its ringed O's, small, stacked
-            val ts = paint.textSize; paint.textSize = ts * .3f
-            c.drawText("O", g.x, g.y, paint); c.drawText("O", g.x, g.y - ts * .36f, paint)
-            paint.textSize = ts
-        }
+        fun glyph(g: Glyph, paint: Paint) = c.drawPath(g.path, paint)
         fun text(paint: Paint) { for (g in glyphs) glyph(g, paint) }
         fun textFor(i: Int, paint: Paint) = glyph(glyphs[i], paint)
         fun titlePaint(add: Boolean) { reset(add); p.typeface = face; p.textSize = titleSize; if (monoTitle) p.letterSpacing = 0f }

@@ -288,7 +288,7 @@ PY
   # the neon start plays in slow motion on the software GPU (scene time steps at most a 30 fps
   # frame per drawn frame) and keys during it tear it open early: wait until it says it is done
   for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
-  adb logcat -d -s NeonStart:* | tail -n 2 > "$OUT/neon-start-log.txt"
+  adb logcat -d -s NeonStart:* | grep -E "title line|done" | tail -n 4 > "$OUT/neon-start-log.txt"
   sleep 2
   adb logcat -d -s NeonSignal:* | tail -n 3 > "$OUT/player-log.txt"
   pshot player-film
