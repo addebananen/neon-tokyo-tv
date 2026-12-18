@@ -2039,9 +2039,10 @@ internal fun NeonTile(
                 glass -> 1f + (HomeMotion.pop.scale - 1f) * 0.57f
                 else -> HomeMotion.pop.scale
             }.let { s ->
-                // Neon Tokyo OS: a wide card (a Today widget) comes forward by half as much, so
-                // it never closes the gap to its neighbour
-                if (com.lumera.app.os.NeonOs.active && width > 200.dp) 1f + (s - 1f) * 0.5f else s
+                // Neon Tokyo OS: a wide card (a Today widget) comes forward by less, so it never
+                // closes the gap to its neighbour: two thirds as much, and at most 10 dp out each
+                // side (round 22: at half it read as hardly in focus)
+                if (com.lumera.app.os.NeonOs.active && width > 200.dp) 1f + minOf((s - 1f) * 0.65f, 20f / width.value) else s
             }
             else -> 1f
         },
