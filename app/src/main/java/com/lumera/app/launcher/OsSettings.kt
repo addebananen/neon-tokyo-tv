@@ -81,6 +81,8 @@ import com.lumera.app.os.OsGames
 import com.lumera.app.os.OsNotices
 import com.lumera.app.os.OsSounds
 import com.lumera.app.overlay.NeonOverlayService
+import com.lumera.app.ui.motion.osBottomFade
+import com.lumera.app.ui.motion.osTopFade
 import java.util.Locale
 import java.util.TimeZone
 
@@ -233,9 +235,16 @@ internal fun OsSettingsSheet(
                         val first = remember(p) { FocusRequester() }
                         val target = if (p == null) rows.indexOfFirst { it.key == "page:${cameFrom?.name}" }.coerceAtLeast(0) else 0
                         FocusOnceShown(first) { rows.any { it.key == focusedKey } }
+                        val list = androidx.compose.foundation.lazy.rememberLazyListState()
                         LazyColumn(
+                            state = list,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxSize()
+                            // (room for a row's growth in focus; rows past the foot melt away, not cut)
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .osBottomFade(36.dp) { list.canScrollForward }
+                                .osTopFade(28.dp, clear = 0f) { list.canScrollBackward }
                         ) {
                             itemsIndexed(rows, key = { _, r -> r.key }) { i, r ->
                                 SetRowView(
@@ -425,7 +434,7 @@ private fun SetRowView(row: OsSetRow, modifier: Modifier, onFocus: () -> Unit) {
         onClick = { if (row.kind != RowKind.Info) row.act() },
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(50.dp)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocus()
