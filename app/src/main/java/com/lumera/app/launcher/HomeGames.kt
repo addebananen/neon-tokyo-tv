@@ -113,10 +113,11 @@ internal fun GamesTab(
 
     // A row in focus comes up whole under the tabs, its name on top, rather than stopping where
     // the tabs' edge cuts the row above it in half (run 164: the controllers cut over Captures).
-    // The rows themselves still glide sideways as the box's other rows do.
-    val sideways = LocalBringIntoViewSpec.current
+    // Sideways a row moves a whole card at a time, so the first card seen always stands at the
+    // keyline (round 23: a row scrolled to its end left a stub of a card there)
     val density = androidx.compose.ui.platform.LocalDensity.current
     val rowTop = remember(density) { RowTopSpec(with(density) { RowTileTop.toPx() }) }
+    val sideways = remember(density) { with(density) { PitchSpec(Side.toPx(), (BigTile.first + Gap).toPx()) } }
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
     // (room below the last row for it to come up to the top too: a row is about 120 dp, and
     // with less room the last one stopped half way, the one over it cut under the tabs, round 22)
@@ -258,6 +259,36 @@ private class RowTopSpec(private val topPx: Float) : BringIntoViewSpec {
     }
 }
 
+/**
+ * Sideways in a row of cards one pitch apart (all of the tab's cards are a tile wide, or two and
+ * the gap): the card the focus moves to comes whole into view by whole cards, so whatever the row
+ * shows starts at the [keyline], and a card that scrolled past it is gone, not a stub in the margin.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private class PitchSpec(private val keyline: Float, private val pitch: Float) : BringIntoViewSpec {
+    @Deprecated("", level = DeprecationLevel.HIDDEN)
+    override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float>
+        get() = androidx.compose.animation.core.spring(
+            stiffness = com.lumera.app.ui.motion.Glide.stiffness(),
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy
+        )
+
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val from = offset - keyline
+        val room = containerSize - 2f * keyline
+        return when {
+            // Left of the keyline: back to it
+            from < -1f -> from
+            // Past the right keyline: as few whole cards along as bring it in
+            from + size > room + 1f -> {
+                val slots = kotlin.math.floor((room - size + 1f) / pitch).coerceAtLeast(0f)
+                from - slots * pitch
+            }
+            else -> 0f
+        }
+    }
+}
+
 /** A row's name over a row of cards that glides along under the focus. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -268,12 +299,16 @@ private fun Section(title: String, content: androidx.compose.foundation.lazy.Laz
     CompositionLocalProvider(LocalBringIntoViewSpec provides sideways) {
         Column {
             Box(Modifier.padding(start = Side)) { RowTitle(title) }
+            val along = androidx.compose.foundation.lazy.rememberLazyListState()
             LazyRow(
+                state = along,
                 horizontalArrangement = Arrangement.spacedBy(Gap),
-                contentPadding = PaddingValues(start = Side, end = Side, top = 8.dp, bottom = room),
-                // (cards that have slid past the left keyline fade out there, not cut by the
-                // screen's edge into a sliver, round 22)
-                modifier = Modifier.fillMaxWidth().fadeEdges(start = Side).focusGroup(),
+                // (a card's worth of room after the last, so the row can move by whole cards to its end)
+                contentPadding = PaddingValues(start = Side, end = Side + BigTile.first + Gap, top = 8.dp, bottom = room),
+                // (a card that has slid past the left keyline fades out there, not cut by the
+                // screen's edge into a sliver, round 22; once the row has moved, it is gone by the
+                // gap before the keyline, not a stub in the margin, round 23)
+                modifier = Modifier.fillMaxWidth().fadeEdges(start = Side, startCut = { if (along.canScrollBackward) Side - Gap + 0.5.dp else null }).focusGroup(),
                 content = content
             )
         }
@@ -576,7 +611,14 @@ internal fun BatteryMark(level: Int, charging: Boolean, modifier: Modifier = Mod
  * Fades what is drawn towards the [top] and [start] edges to nothing, so content that scrolls
  * past them goes softly instead of being cut flat.
  */
-internal fun Modifier.fadeEdges(top: androidx.compose.ui.unit.Dp = 0.dp, start: androidx.compose.ui.unit.Dp = 0.dp, topOn: () -> Boolean = { true }): Modifier =
+internal fun Modifier.fadeEdges(
+    top: androidx.compose.ui.unit.Dp = 0.dp,
+    start: androidx.compose.ui.unit.Dp = 0.dp,
+    topOn: () -> Boolean = { true },
+    // instead of the start's fade, read as it draws: nothing left of this line, in 2 dp (where a
+    // card scrolled past ends, so a focused card's growth at the keyline is left whole)
+    startCut: () -> androidx.compose.ui.unit.Dp? = { null }
+): Modifier =
     graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
@@ -588,7 +630,7 @@ internal fun Modifier.fadeEdges(top: androidx.compose.ui.unit.Dp = 0.dp, start: 
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
             )
             if (s > 0f) drawRect(
-                Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = s * 0.25f, endX = s),
+                Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = startCut()?.toPx() ?: (s * 0.25f), endX = startCut()?.let { (it + 2.dp).toPx() } ?: s),
                 size = androidx.compose.ui.geometry.Size(s, size.height),
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
             )
