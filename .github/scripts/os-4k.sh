@@ -365,6 +365,12 @@ key DPAD_RIGHT; sleep 3
 shot home-games-mode
 key DPAD_DOWN; sleep 3
 shot home-games-ways
+# A controller's shoulder buttons step through Home's tabs: L1 back to All apps, R1 to Games again
+key BUTTON_L1; sleep 4
+shot home-shoulder-apps
+key BUTTON_R1; sleep 3
+adb logcat -d -s NeonHome:I | grep "shoulder" | tail -n 2 > "$OUT/shoulder.txt"
+grep -q "shoulder: Apps" "$OUT/shoulder.txt" || echo "::warning::L1 never stepped to the All apps tab"
 # The controller test over the tab: the DualSense mid-test (Cross and R1 held, R2 most of the way
 # down, the left stick pushed), as the emulator has no controller; Back on the remote leaves it
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es padtest 1 > /dev/null 2>&1

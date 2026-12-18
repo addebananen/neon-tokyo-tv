@@ -838,6 +838,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             // (a move of the player's own: it ticks, once)
                             lastArrow[0] = SystemClock.uptimeMillis()
                             focusMoved()
+                            android.util.Log.i("NeonHome", "shoulder: $next")
                             tab = next
                             spotOn = false
                             focusFirst++
