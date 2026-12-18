@@ -237,9 +237,10 @@ private fun BoxScope.ClassicFace(time: String, date: String, line: String?, laye
         BasicText(
             date.uppercase(),
             style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, letterSpacing = 2.4.sp, color = Color.White.copy(alpha = 0.8f), shadow = Shadow(Night, blurRadius = 14f)),
-            modifier = Modifier.padding(start = 5.dp, top = 2.dp)
+            // on the digits' own left edge (the figures' side bearing is about a point at this size)
+            modifier = Modifier.padding(start = 2.dp, top = 2.dp)
         )
-        if (line != null) DayLine(line, Modifier.padding(start = 4.dp, top = 12.dp))
+        if (line != null) DayLine(line, Modifier.padding(start = 2.dp, top = 12.dp))
     }
 }
 
@@ -288,7 +289,7 @@ private fun BoxScope.NeonFace(time: String, date: String, line: String?, layer: 
         val words = remember(date) {
             buildAnnotatedString {
                 append(date.uppercase())
-                append("   ·   ")
+                append("  ·  ")
                 withStyle(SpanStyle(fontFamily = NeonJp, letterSpacing = 1.sp, color = Color(0xFFFF5FB8))) { append("ネオン東京") }
             }
         }
@@ -313,7 +314,7 @@ private fun BoxScope.StackedFace(time: String, date: String, line: String?, laye
         BasicText(
             date.uppercase(),
             style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, letterSpacing = 2.4.sp, color = Color.White.copy(alpha = 0.8f), shadow = Shadow(Night, blurRadius = 14f)),
-            modifier = Modifier.padding(end = 6.dp, bottom = 12.dp)
+            modifier = Modifier.padding(end = 1.dp, bottom = 12.dp)
         )
         val big = TextStyle(fontFamily = OutfitSemi, fontWeight = FontWeight.SemiBold, fontSize = 132.sp, letterSpacing = (-4).sp, color = Color.White, shadow = Shadow(Night, blurRadius = 36f), textAlign = TextAlign.End)
         // Each line trimmed to its digits (a line of type this size is a third taller than its
@@ -328,7 +329,7 @@ private fun BoxScope.StackedFace(time: String, date: String, line: String?, laye
         Spacer(Modifier.height(12.dp))
         // The minutes a shade softer, so the two read as one time and not two numbers
         BasicText(minutes, style = big.copy(color = Color.White.copy(alpha = 0.78f)), modifier = digits)
-        if (line != null) DayLine(line, Modifier.padding(end = 6.dp, top = 14.dp), align = TextAlign.End)
+        if (line != null) DayLine(line, Modifier.padding(end = 1.dp, top = 14.dp), align = TextAlign.End)
     }
 }
 
