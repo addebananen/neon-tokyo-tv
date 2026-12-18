@@ -216,6 +216,14 @@ adb shell input keyevent BACK
 sleep 4
 record_end app-zoom
 adb shell settings put global animator_duration_scale 1
+# Home over an app opened from a Watch & listen tile (the second): the focus lands back on that
+# tile, not the first (the switcher just closed onto the first)
+adb shell input keyevent DPAD_RIGHT; sleep 1.5
+adb shell input keyevent DPAD_CENTER; sleep 10
+adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show home > /dev/null 2>&1
+sleep 7
+adb exec-out screencap -p > "$OUT/zoom-back-tile.png"
+adb logcat -d -s NeonHome:I | grep "focus back on" > "$OUT/focus-back.txt" || echo "::warning::Home over an app opened from a tile did not put the focus back on that tile (focus-back.txt)"
 adb logcat -d -s AppLeave:* SwitcherShots:* NeonOverlay:* > "$OUT/zoom-log.txt" 2>&1 || true
 grep -q "Home zooms out of" "$OUT/zoom-log.txt" || fail "Home did not zoom out of the app it was pressed over (zoom-log.txt)"
 grep -q "Home press two" "$OUT/zoom-log.txt" || echo "::warning::Home pressed twice did not count as two (zoom-log.txt): the switcher never opened"

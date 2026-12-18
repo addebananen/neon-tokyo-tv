@@ -346,6 +346,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     } else {
                         later.postDelayed(settled, RETURN_SETTLE_MS)
                         returns++
+                        HomeBackTo.back()
                     }
                 }
                 Lifecycle.Event.ON_RESUME -> {
@@ -353,6 +354,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 }
                 Lifecycle.Event.ON_STOP -> {
                     if (com.lumera.app.os.NeonOs.active) away = true
+                    HomeBackTo.covered()
                     // (an app opened over the zoom out of the last one: nothing of it waits for the way back)
                     if (com.lumera.app.os.NeonOs.active) AppLeave.clear()
                     later.removeCallbacks(settled)
@@ -671,6 +673,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     val firstGame = remember { FocusRequester() }
     // Goes up to send the focus to the first tile of the open tab
     var focusFirst by remember { mutableIntStateOf(1) }
+    // Neon Tokyo OS: Home pressed over an app opened from a Watch & listen tile puts the focus
+    // back on that tile (as Apple TV does), not on the first one; pressed on Home, to the start
+    val backTile = remember { FocusRequester() }
+    var focusBack by remember { mutableStateOf<String?>(null) }
     // The CI opens Home on the Games tab (Neon Tokyo OS)
     LaunchedEffect(HomeGamesHook.open) {
         if (!HomeGamesHook.open || !com.lumera.app.os.NeonOs.active) return@LaunchedEffect
@@ -687,14 +693,20 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             withFrameNanos { }
             // A console's or a device's card that just came has the focus, and keeps it
             if (woke != null || btCard != null || btCorner || switcher) return@LaunchedEffect
+            val back = focusBack?.takeIf { key -> it < 6 && key != slots.firstOrNull()?.key && slots.any { s -> s.key == key } }
             val target = when (tab) {
-                HomeTab.Home -> firstFavourite
+                HomeTab.Home -> if (back != null) backTile else firstFavourite
                 HomeTab.Apps -> firstApp
                 HomeTab.Games -> firstGame
                 HomeTab.Sources -> firstConsole
             }
-            if (runCatching { target.requestFocus() }.isSuccess) return@LaunchedEffect
+            if (runCatching { target.requestFocus() }.isSuccess) {
+                if (back != null) android.util.Log.i("NeonHome", "focus back on $back")
+                focusBack = null
+                return@LaunchedEffect
+            }
         }
+        focusBack = null
     }
     // A panel that closes gives the focus back to the pill that opened it; without this the
     // focus is left nowhere once the panel's window goes and the first arrow press is lost
@@ -748,6 +760,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         pinning = null
         changing = null
         tab = HomeTab.Home
+        focusBack = if (com.lumera.app.os.NeonOs.active) HomeBackTo.take() else null
         focusFirst++
     }
     // The second of two Home presses: the app switcher comes over the home screen just reset
@@ -1115,6 +1128,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             },
                             onChange = { changing = it },
                             firstFavourite = firstFavourite,
+                            backTile = backTile,
                             onFocusColor = { pkg, title, color ->
                                 focusMoved()
                                 wallpaper = NeonWallpaper.forCard(pkg, title, color.toArgb())
@@ -1128,6 +1142,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             },
                             onOpenApp = { slot ->
                                 val known = slot.known
+                                if (com.lumera.app.os.NeonOs.active) HomeBackTo.opened(slot.key)
                                 if (known != null && known in HomeCatalog.favourites) HomeApps.open(context, known) else HomeApps.open(context, slot.key)
                             },
                             watching = watching,
@@ -1468,7 +1483,8 @@ private fun HomeRows(
     down: Boolean = false,
     onHeight: (Int) -> Unit = {},
     consoleRow: (@Composable () -> Unit)? = null,
-    todayRow: (@Composable () -> Unit)? = null
+    todayRow: (@Composable () -> Unit)? = null,
+    backTile: FocusRequester? = null
 ) {
     val look = LocalHomeLook.current
     val pack = LocalIconPack.current
@@ -1481,7 +1497,7 @@ private fun HomeRows(
     val watch: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             RowTitle("Watch & listen")
-            WatchRow(slots, lifted, onLift, isInstalled, onChange, firstFavourite, onFocusColor, onSpot, onOpenApp, tileShape, square, namesAlways, pack)
+            WatchRow(slots, lifted, onLift, isInstalled, onChange, firstFavourite, onFocusColor, onSpot, onOpenApp, tileShape, square, namesAlways, pack, backTile)
         }
     }
     val continueRow: @Composable () -> Unit = {
@@ -1520,7 +1536,8 @@ private fun WatchRow(
     tileShape: RoundedCornerShape,
     square: Boolean,
     namesAlways: Boolean,
-    pack: IconPack
+    pack: IconPack,
+    backTile: FocusRequester? = null
 ) {
     val look = LocalHomeLook.current
     val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
@@ -1550,7 +1567,11 @@ private fun WatchRow(
                     onClick = { onOpenApp(slot) },
                     onFocus = { onFocusColor(appKey, slot.name, slot.color) },
                     modifier = Modifier.animatePlacement(),
-                    focusRequester = if (index == 0) firstFavourite else null,
+                    focusRequester = when {
+                        index == 0 -> firstFavourite
+                        backTile != null && appKey == HomeBackTo.last -> backTile
+                        else -> null
+                    },
                     // A short hold changes the app on the tile; the full three seconds lifts it
                     onLongClick = { onChange(index) },
                     onHold = { onLift(HomeOrder.Row.Favourites, appKey) },
