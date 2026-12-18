@@ -142,6 +142,18 @@ internal object SwitcherRules {
             z = -a
         )
     }
+
+    /**
+     * Neon Tokyo OS: how dark a card is laid over at [d] from the front. The cards beside the
+     * one in front stay readable; those further back in the stack, which only show a strip by
+     * the next card's, go into the night, so their words never jumble with that card's (round
+     * 20: Home's "Home" and "Watch &" by the Play Store's "Sign in / apps / more").
+     */
+    fun osShade(d: Float): Float {
+        if (d >= 0f) return 0.09f * d.coerceAtMost(1f)
+        val a = -d
+        return if (a <= 1f) 0.08f * a else (0.08f + 0.55f * (a - 1f)).coerceAtMost(0.64f)
+    }
 }
 
 /**

@@ -65,6 +65,25 @@ class SwitcherRulesTest {
     }
 
     @Test
+    fun theOsStackGoesDarkBehindTheFirstCardOnly() {
+        assertEquals(0f, SwitcherRules.osShade(0f), 0.0001f)
+        // Beside the front: still readable
+        assertTrue(SwitcherRules.osShade(-1f) < 0.12f)
+        assertTrue(SwitcherRules.osShade(1f) < 0.12f)
+        // Further back: into the night, so its strip's words don't jumble with the next card's
+        assertTrue(SwitcherRules.osShade(-2f) > 0.5f)
+        // Without a jump on the way
+        var d = -3f
+        var last = SwitcherRules.osShade(d)
+        while (d < 2f) {
+            d += 0.01f
+            val now = SwitcherRules.osShade(d)
+            assertTrue("shade jumps at $d", kotlin.math.abs(now - last) < 0.01f)
+            last = now
+        }
+    }
+
+    @Test
     fun aCardGlidesWithoutJumpsBetweenPlaces() {
         var d = -3f
         var last = SwitcherRules.pose(d)
