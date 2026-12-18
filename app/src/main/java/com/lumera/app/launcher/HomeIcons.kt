@@ -587,6 +587,8 @@ internal fun AppIconSample(app: KnownApp, pack: IconPack, tint: IconTint, modifi
             colorFilter = filter,
             modifier = modifier.clip(RoundedCornerShape(22))
         )
-        art.done -> NeonGlyph(app.glyph, tint.glow(app.color), modifier, plain = true)
+        // (an app the box has no icon for: its sign white, as Home draws it at rest; round 22 saw
+        // the card's red YouTube and green Spotify beside white and grey ones on Home)
+        art.done -> NeonGlyph(app.glyph, if (com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.94f) else tint.glow(app.color), modifier, plain = true)
     }
 }
