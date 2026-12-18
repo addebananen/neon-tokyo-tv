@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Neon Tokyo OS motion pass: the OS app's new Apple-style movement recorded as clips, on the
 # Android TV image at 1080p (YouTube plays there; the plain 4K image has no working WebView for
-# YouTube's sign of life). Clips: switcher.mp4, film-focus.mp4, yt-motion.mp4, plus stills.
+# YouTube's sign of life). Clips: switcher.mp4, app-zoom.mp4, film-focus.mp4, yt-motion.mp4, plus stills.
 set -u
 APK="$1"
 OUT="$2"
@@ -139,6 +139,60 @@ sleep 2
 record_end switcher
 screen_has 'text="Close app"' && fail "holding Up did not close every app in the switcher"
 key BACK; sleep 1
+
+# Home over an app, as on the box: the app's last frame is Home's first, and zooms out of the
+# screen; once, it steps back and melts into Home, twice, it settles into its card with Home round
+# it. Neon Home answers the Home button here (the stock launcher off meanwhile, as the TV setup
+# script does it), the overlay takes the frame as Home goes down. Slowed 4x, so the emulator's
+# few frames a second still show the way the picture goes
+resolve_home() { adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tr -d '\r' | tail -n 1; }
+stock_home=$(resolve_home)
+stock_pkg=${stock_home%%/*}
+{
+  echo "stock: $stock_home"
+  adb shell am broadcast --include-stopped-packages -n "$PKG/com.lumera.app.launcher.NeonHomeSwitch" --es home neon 2>&1
+  case "$stock_pkg" in ""|android|"$PKG") ;; *) adb shell pm disable-user --user 0 "$stock_pkg" 2>&1 ;; esac
+  adb shell cmd package set-home-activity "$PKG/$PKG.NeonHome" 2>&1
+  echo "home now: $(resolve_home)"
+} > "$OUT/zoom-home.txt"
+adb logcat -c
+adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
+adb shell settings put secure accessibility_enabled 1
+sleep 3
+adb shell monkey -p com.google.android.youtube.tv -c android.intent.category.LEANBACK_LAUNCHER 1 > /dev/null 2>&1
+sleep 14
+adb shell settings put global animator_duration_scale 4
+record app-zoom 45
+adb shell input keyevent KEYCODE_HOME
+sleep 0.9
+adb exec-out screencap -p > "$OUT/zoom-once-a.png"
+sleep 0.9
+adb exec-out screencap -p > "$OUT/zoom-once-b.png"
+sleep 6
+adb exec-out screencap -p > "$OUT/zoom-once-home.png"
+adb shell monkey -p com.google.android.youtube.tv -c android.intent.category.LEANBACK_LAUNCHER 1 > /dev/null 2>&1
+sleep 10
+adb shell input keyevent KEYCODE_HOME KEYCODE_HOME
+sleep 0.9
+adb exec-out screencap -p > "$OUT/zoom-twice-a.png"
+sleep 0.9
+adb exec-out screencap -p > "$OUT/zoom-twice-b.png"
+sleep 5
+adb exec-out screencap -p > "$OUT/zoom-twice-card.png"
+sleep 2
+adb shell input keyevent BACK
+sleep 4
+record_end app-zoom
+adb shell settings put global animator_duration_scale 1
+adb logcat -d -s AppLeave:* SwitcherShots:* > "$OUT/zoom-log.txt" 2>&1 || true
+grep -q "Home zooms out of" "$OUT/zoom-log.txt" || fail "Home did not zoom out of the app it was pressed over (zoom-log.txt)"
+adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
+adb shell settings put secure accessibility_enabled 0 > /dev/null 2>&1
+{
+  case "$stock_pkg" in ""|android|"$PKG") ;; *) adb shell pm enable --user 0 "$stock_pkg" 2>&1; adb shell cmd package set-home-activity "$stock_home" 2>&1 ;; esac
+  adb shell am broadcast --include-stopped-packages -n "$PKG/com.lumera.app.launcher.NeonHomeSwitch" --es home off 2>&1
+  echo "home after: $(resolve_home)"
+} >> "$OUT/zoom-home.txt"
 
 # The film app: a profile first (first start), then posters in focus and a film opened
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1

@@ -82,12 +82,15 @@ object HomeApps {
      */
     private fun openNeonYouTube(context: Context, packageName: String): Boolean {
         val tab = when (packageName) {
+            // Neon Tokyo OS: the switcher's YouTube card, back where it was left
+            RecentApps.NEON_YOUTUBE -> null
             "com.google.android.youtube.tv" -> null
             "com.google.android.youtube.tvmusic" -> "music"
             context.packageName -> if (com.lumera.app.youtube.YtPlayback.state.value.music) "music" else return false
             else -> return false
         }
-        if (packageName != context.packageName && !com.lumera.app.youtube.YtSettings.get(context).homeTilesOpenNeon) return false
+        if (packageName != context.packageName && packageName != RecentApps.NEON_YOUTUBE &&
+            !com.lumera.app.youtube.YtSettings.get(context).homeTilesOpenNeon) return false
         return runCatching {
             val intent = Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java)
                 .apply { if (tab != null) putExtra(com.lumera.app.youtube.YouTubeActivity.EXTRA_TAB, tab) }

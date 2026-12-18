@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -97,19 +98,28 @@ private val Glide = CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f)
  *
  * Each card shows the app as it was left when the overlay service could take a picture of it,
  * and otherwise the app's own banner.
+ *
+ * Neon Tokyo OS: pressed over an app, Home comes back showing the app exactly as it was left
+ * ([from]), which zooms out of the screen at once. Until the second press ([open]) only that
+ * picture shows, stepping back and melting into Home; the second press catches it on its way and
+ * settles it into its card instead, with the other cards and Home round them.
  */
 @Composable
 internal fun AppSwitcher(
     onDone: () -> Unit,
     onBluetooth: () -> Unit,
     onMove: () -> Unit,
-    preview: List<String>? = null
+    preview: List<String>? = null,
+    open: Boolean = true,
+    from: AppLeave.Frame? = null,
+    onPeekDone: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
     val look = LocalHomeLook.current
     val scope = rememberCoroutineScope()
     val done by rememberUpdatedState(onDone)
+    val peekDone by rememberUpdatedState(onPeekDone)
 
     val recent by remember { RecentApps.list(appContext) }.collectAsState()
     // Read off the main thread: which of them are still on the TV, and their names
@@ -124,6 +134,7 @@ internal fun AppSwitcher(
         suspend fun named(pkgs: List<String>) = withContext(Dispatchers.IO) {
             val pm = appContext.packageManager
             pkgs.mapNotNull { pkg ->
+                if (pkg == RecentApps.NEON_YOUTUBE) return@mapNotNull SwitcherEntry(pkg, YOUTUBE_NAME)
                 val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
                 when {
                     info != null -> SwitcherEntry(pkg, runCatching { pm.getApplicationLabel(info).toString() }.getOrDefault(pkg))
@@ -137,7 +148,14 @@ internal fun AppSwitcher(
     }
     // Closed ones go at once, before the list read again from the TV comes back without them
     var gone by remember { mutableStateOf(emptySet<String>()) }
-    val apps = entries?.filter { it.packageName !in gone }
+    // Neon Tokyo OS: the app just left is the newest card, there from the first frame (before the
+    // list has been read) and last in the list whatever order the system gives
+    val left = from?.key
+    val leftEntry = remember(left) { left?.let { SwitcherEntry(it, labelOf(appContext, it)) } }
+    val apps = (entries ?: leftEntry?.let { listOf(it) })?.filter { it.packageName !in gone }?.let { list ->
+        if (leftEntry == null || leftEntry.packageName in gone || list.lastOrNull()?.packageName == left) list
+        else list.filter { it.packageName != left } + (list.firstOrNull { it.packageName == left } ?: leftEntry)
+    }
     var focusKey by remember { mutableStateOf<String?>(null) }
     var closing by remember { mutableStateOf<String?>(null) }
     var opening by remember { mutableStateOf<String?>(null) }
@@ -146,23 +164,42 @@ internal fun AppSwitcher(
         if (apps != null && apps.none { it.packageName == focusKey }) focusKey = apps.lastOrNull()?.packageName
     }
     // Neon Tokyo OS: the app just left shrinks from the whole screen into its card, as on Apple TV
-    val arrive = remember { Animatable(if (NeonOs.active) 1f else 0f) }
-    // Only an app that was really on the screen, with a picture of it, shrinks into its card:
-    // opened from Home (or with no picture) the cards simply come in, never a black screen first
-    val grows = remember(apps?.lastOrNull()?.packageName) {
+    val arrive = remember { Animatable(if (NeonOs.active && from != null) 1f else 0f) }
+    // ...and, Home pressed only once so far, melts into Home as it steps back ([open] brings it back)
+    val melt = remember { Animatable(1f) }
+    // (read as a yes or no, so the cards don't compose again on every frame of the zoom)
+    val arriving by remember { derivedStateOf { arrive.value > 0f } }
+    // Only the app that was on the screen a moment ago, in the very picture it was left at, shrinks
+    // into its card: opened from Home the cards simply come in, never an old picture of an app
+    // that wasn't there blown up over the screen first
+    val grows = remember(apps?.lastOrNull()?.packageName, left) {
         val last = apps?.lastOrNull()?.packageName
-        last != null && last != context.packageName && RecentApps.hasShot(appContext, last)
+        if (NeonOs.active) last != null && last == left
+        else last != null && last != context.packageName && RecentApps.hasShot(appContext, last)
     }
-    LaunchedEffect(apps != null) {
-        if (apps != null && arrive.value > 0f) {
-            if (apps.isEmpty()) arrive.snapTo(0f) else arrive.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 300f))
+    LaunchedEffect(open, apps != null) {
+        if (apps == null) return@LaunchedEffect
+        if (open) {
+            if (melt.value < 1f) launch { melt.animateTo(1f, tween(200, easing = FastOutSlowInEasing)) }
+            if (arrive.value > 0f) {
+                if (apps.isEmpty()) arrive.snapTo(0f) else arrive.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 300f))
+            }
+        } else if (from != null) {
+            // Home once: the app steps back toward the middle and melts away over Home, which
+            // settles from a touch closer at the same time (a second press catches it on the way)
+            launch { melt.animateTo(0f, tween(300, delayMillis = 90, easing = CubicBezierEasing(0.4f, 0f, 0.9f, 0.7f))) }
+            arrive.animateTo(PEEK_REST, tween(460, easing = Glide))
+            // ...and waits, unseen, until a second press could no longer come
+            val wait = from.at + BtRules.DOUBLE_HOME_MS + 80L - android.os.SystemClock.uptimeMillis()
+            if (wait > 0) delay(wait)
+            peekDone()
         }
     }
     val focus = apps?.indexOfFirst { it.packageName == focusKey }?.takeIf { it >= 0 } ?: ((apps?.size ?: 1) - 1)
 
-    // The whole switcher's way in and out
+    // The whole switcher's way in and out (once it is open: before that only the app left shows)
     val shown = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { shown.animateTo(1f, tween(420, easing = Glide)) }
+    LaunchedEffect(open) { if (open) shown.animateTo(1f, tween(420, easing = Glide)) }
     var leaving by remember { mutableStateOf(false) }
     fun leave(then: () -> Unit = {}) {
         if (leaving) return
@@ -175,13 +212,14 @@ internal fun AppSwitcher(
     }
 
     val requester = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(open) {
+        if (!open) return@LaunchedEffect
         repeat(10) {
             withFrameNanos { }
             if (runCatching { requester.requestFocus() }.isSuccess) return@LaunchedEffect
         }
     }
-    BackHandler(enabled = !leaving) { leave() }
+    BackHandler(enabled = open && !leaving) { leave() }
 
     // A card thrown off the top, and the one grown to the whole screen as its app opens
     val lift = remember { Animatable(0f) }
@@ -247,6 +285,8 @@ internal fun AppSwitcher(
             .fillMaxSize()
             .focusRequester(requester)
             .onPreviewKeyEvent { event ->
+                // Only the app being left shows yet: the remote is Home's
+                if (!open) return@onPreviewKeyEvent false
                 val native = event.nativeKeyEvent
                 val ours = native.keyCode in SwitcherKeys
                 if (!ours) return@onPreviewKeyEvent false
@@ -271,7 +311,7 @@ internal fun AppSwitcher(
                 }
                 true
             }
-            .focusable()
+            .focusable(enabled = open)
     ) {
         val density = LocalDensity.current
         val screenW = maxWidth
@@ -293,13 +333,23 @@ internal fun AppSwitcher(
                 .graphicsLayer { alpha = if (NeonOs.active && !leaving) (shown.value * 2.4f).coerceAtMost(1f) else shown.value }
                 .background(
                     Brush.verticalGradient(
-                        // Neon Tokyo OS: Home sinks into the deep-blue night, nothing of it reads through
-                        0f to (if (NeonOs.active) Color(0xF2040914) else Color.Black.copy(alpha = 0.78f)),
-                        0.5f to (if (NeonOs.active) Color(0xD9040914) else Color.Black.copy(alpha = 0.62f)),
-                        1f to (if (NeonOs.active) Color(0xF5040914) else Color.Black.copy(alpha = 0.82f))
+                        // Neon Tokyo OS: Home stays in sight round the cards, stepped back into the
+                        // deep-blue night (darkest behind the cards themselves, below)
+                        0f to (if (NeonOs.active) Color(0xA6040914) else Color.Black.copy(alpha = 0.78f)),
+                        0.5f to (if (NeonOs.active) Color(0x80040914) else Color.Black.copy(alpha = 0.62f)),
+                        1f to (if (NeonOs.active) Color(0xB8040914) else Color.Black.copy(alpha = 0.82f))
                     )
                 )
                 .drawBehind {
+                    // Neon Tokyo OS: a pool of night right behind the cards, so they stand clear of
+                    // Home while Home reads at the edges
+                    if (NeonOs.active) drawRect(
+                        Brush.radialGradient(
+                            listOf(Color(0xFF040914).copy(alpha = 0.55f), Color(0xFF040914).copy(alpha = 0.3f), Color.Transparent),
+                            center = Offset(size.width * 0.46f, size.height * 0.52f),
+                            radius = size.width * 0.5f
+                        )
+                    )
                     // A breath of the style's colour under the cards
                     drawRect(
                         Brush.radialGradient(
@@ -346,9 +396,11 @@ internal fun AppSwitcher(
                 val anyOpening = opening != null
                 val newest = index == lastIndex
                 val grown = { if (isOpening) zoom.value else if (newest && grows) arrive.value else 0f }
+                // The app being left melts into Home when Home was pressed once (only that card)
+                val melted = { if (newest && grows) melt.value else 1f }
                 Column(
                     Modifier
-                        .zIndex(if (isOpening || (newest && grows && arrive.value > 0f)) 10f else SwitcherRules.pose(target).z)
+                        .zIndex(if (isOpening || (newest && grows && arriving)) 10f else SwitcherRules.pose(target).z)
                         .offset(x = cardLeft, y = cardTop - HEADER)
                         .width(cardW)
                         .graphicsLayer {
@@ -368,13 +420,14 @@ internal fun AppSwitcher(
                             scaleY = s + (fullScale - s) * z
                             val seen = if (glide == 0f && !leaving) 1f else enter
                             alpha = (pose.alpha * seen * (1f - (if (NeonOs.active) l else 0.6f * l))).coerceIn(0f, 1f) *
-                                if (anyOpening && !isOpening) 1f - zoom.value else 1f
+                                (if (anyOpening && !isOpening) 1f - zoom.value else 1f) * melted()
                             transformOrigin = TransformOrigin(0.5f, (HEADER + cardH / 2) / (HEADER + cardH))
                         }
                 ) {
                     CardHeader(
                         app,
-                        front = { (1f - abs(dState.value) * 1.6f).coerceIn(0f, 1f) * (1f - grown()) },
+                        // (the app being left gets its name once the switcher is open)
+                        front = { (1f - abs(dState.value) * 1.6f).coerceIn(0f, 1f) * (1f - grown()) * (if (newest && grows) shown.value else 1f) },
                         stacked = { dState.value < -0.5f },
                         near = { (1f - abs(dState.value) * 1.6f).coerceIn(0f, 1f) },
                         // Neon Tokyo OS: only the first card of the stack shows its icon over its
@@ -383,6 +436,7 @@ internal fun AppSwitcher(
                     )
                     CardFace(
                         app = app,
+                        fresh = from?.takeIf { it.key == app.packageName }?.picture,
                         height = cardH,
                         front = { 1f - abs(dState.value).coerceAtMost(1f) },
                         // Neon Tokyo OS: the cards beside the one in front stay readable, a little
@@ -424,8 +478,9 @@ internal fun AppSwitcher(
 private fun CardHeader(app: SwitcherEntry, front: () -> Float, stacked: () -> Boolean, near: () -> Float = front, back: () -> Float = { 0f }) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
-    val icon by produceState<ImageBitmap?>(AppArt.cached(app.packageName, false), app.packageName) {
-        if (value == null) value = AppArt.load(context, app.packageName, banner = false)
+    val art = remember(app.packageName) { artOf(context, app.packageName) }
+    val icon by produceState<ImageBitmap?>(art?.let { AppArt.cached(it, false) }, art) {
+        if (value == null && art != null) value = AppArt.load(context, art, banner = false)
     }
     // Neon Tokyo OS: the name over the card in front starts at the card's own left edge. The
     // cards beside it show their icon in that place instead, the one fading into the other as a
@@ -491,21 +546,25 @@ private fun CardHeader(app: SwitcherEntry, front: () -> Float, stacked: () -> Bo
  * whole screen as its app opens, when its corners and edge go.
  */
 @Composable
-private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: () -> Float, flat: () -> Float) {
+private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: () -> Float, flat: () -> Float, fresh: ImageBitmap? = null) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
     val shotsVersion by RecentApps.shots.collectAsState()
-    val shot by produceState<ImageBitmap?>(null, app.packageName, shotsVersion) {
+    // Neon Tokyo OS: a picture already in memory is there from the card's first frame
+    val shot by produceState(if (NeonOs.active) RecentApps.cachedShot(app.packageName) else null, app.packageName, shotsVersion) {
         value = RecentApps.shot(context, app.packageName) ?: value
     }
-    val banner by produceState<ImageBitmap?>(AppArt.cached(app.packageName, true), app.packageName, shot == null) {
-        if (shot == null && value == null) value = AppArt.load(context, app.packageName, banner = true)
+    // The app as it was left a moment ago, whole (Neon Tokyo OS), over any older picture of it
+    val picture = fresh ?: shot
+    val art = remember(app.packageName) { artOf(context, app.packageName) }
+    val banner by produceState<ImageBitmap?>(art?.let { AppArt.cached(it, true) }, art, picture == null) {
+        if (picture == null && value == null && art != null) value = AppArt.load(context, art, banner = true)
     }
-    val cachedIcon = AppArt.cached(app.packageName, false)
+    val cachedIcon = art?.let { AppArt.cached(it, false) }
     // Neon Tokyo OS: the card reads the app's icon itself (with no picture and no banner the card
     // shows it), and knows once the TV has answered, so its initial never flashes up meanwhile
-    val osIcon by produceState(cachedIcon to (cachedIcon != null), app.packageName) {
-        if (NeonOs.active && value.first == null) value = AppArt.load(context, app.packageName, banner = false) to true
+    val osIcon by produceState(cachedIcon to (cachedIcon != null || art == null), art) {
+        if (NeonOs.active && value.first == null && art != null) value = AppArt.load(context, art, banner = false) to true
     }
     val icon = if (NeonOs.active) osIcon.first else cachedIcon
     val edge = look.accent2
@@ -556,26 +615,25 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
             },
         contentAlignment = Alignment.Center
     ) {
-        val picture = shot
-        val art = banner
+        val wide = banner
         // Neon Tokyo OS: the card's picture fades over its stand-in (name, icon or banner) as it
         // arrives, instead of popping in
-        val face = when { picture != null -> 0; art != null -> 1; icon != null -> 2; else -> 3 }
+        val face = when { picture != null -> 0; wide != null -> 1; icon != null -> 2; else -> 3 }
         if (NeonOs.active) androidx.compose.animation.Crossfade(face, animationSpec = tween(200), label = "cardFace") { f ->
             when (f) {
                 0 -> picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                 // No picture of the app yet: its own art, blown up and melted, lights the whole card
                 // in the app's colours, with the art itself sharp in the middle on a soft shadow
-                1 -> art?.let { StandIn(it, icon, Modifier.fillMaxWidth(0.5f), 14.dp) }
+                1 -> wide?.let { StandIn(it, icon, Modifier.fillMaxWidth(0.5f), 14.dp) }
                 // No banner either: the app's own icon, large, on a night lit in the icon's colour
                 // (its name is over the card already, so it isn't written in it a second time)
                 2 -> icon?.let { IconStandIn(it, null) }
-                else -> IconStandIn(null, app.label.takeIf { osIcon.second })
+                else -> IconStandIn(null, app.label.takeIf { osIcon.second }, ownYouTube = app.packageName == RecentApps.NEON_YOUTUBE)
             }
         } else when {
             picture != null -> Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            art != null -> Image(
-                art,
+            wide != null -> Image(
+                wide,
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxWidth(0.46f).clip(RoundedCornerShape(14.dp))
@@ -642,9 +700,9 @@ private fun Modifier.toneNight(tone: Color): Modifier {
  * tile in its place, once the TV has answered.
  */
 @Composable
-private fun IconStandIn(icon: ImageBitmap?, mark: String?) {
+private fun IconStandIn(icon: ImageBitmap?, mark: String?, ownYouTube: Boolean = false) {
     val look = LocalHomeLook.current
-    val tone = remember(icon) { icon?.let { iconTone(it) } } ?: look.accent
+    val tone = remember(icon) { icon?.let { iconTone(it) } } ?: if (ownYouTube) YOUTUBE_RED else look.accent
     Box(
         Modifier
             .fillMaxSize()
@@ -667,6 +725,9 @@ private fun IconStandIn(icon: ImageBitmap?, mark: String?) {
                     }
                     .clip(RoundedCornerShape(ICON_FACE * 0.22f))
             )
+        } else if (ownYouTube) {
+            // The OS's own YouTube with Google's app not on the box: YouTube's sign, as on its Home tile
+            NeonGlyph(Glyph.YouTube, YOUTUBE_RED, Modifier.size(ICON_FACE))
         } else if (mark != null) {
             Box(
                 Modifier
@@ -737,6 +798,31 @@ private fun Hint(up: Boolean?, text: String, double: Boolean = false) {
 
 /** How wide the card in front is, of the screen. */
 private const val CARD_WIDTH = 0.6f
+
+/**
+ * Neon Tokyo OS, Home pressed once over an app: how far toward its card the app steps back as it
+ * melts into Home (0 its card, 1 the whole screen): about four fifths of the screen.
+ */
+private const val PEEK_REST = 0.5f
+
+/** The OS's own YouTube's card. */
+private const val YOUTUBE_NAME = "YouTube"
+private val YOUTUBE_RED = Color(0xFFFF4D6D)
+
+/** The package whose icon and banner a card shows: the OS's own YouTube has Google's YouTube's, when it is on the box. */
+private fun artOf(context: android.content.Context, key: String): String? {
+    if (key != RecentApps.NEON_YOUTUBE) return key
+    return HomeCatalog.YouTube.packages.firstOrNull { pkg ->
+        runCatching { context.packageManager.getApplicationInfo(pkg, 0) }.isSuccess
+    }
+}
+
+/** A card's name on its very first frame, before the list is read (the TV's own name for the app). */
+private fun labelOf(context: android.content.Context, key: String): String {
+    if (key == RecentApps.NEON_YOUTUBE) return YOUTUBE_NAME
+    val pm = context.packageManager
+    return runCatching { pm.getApplicationLabel(pm.getApplicationInfo(key, 0)).toString() }.getOrDefault(key)
+}
 
 /** The rounding of a card's corners, gone once it has grown to the whole screen. */
 private val CORNER = 22.dp

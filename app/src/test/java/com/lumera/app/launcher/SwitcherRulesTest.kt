@@ -98,6 +98,25 @@ class SwitcherRulesTest {
     }
 
     @Test
+    fun theOsOwnYouTubeIsACardOfItsOwn() {
+        val recents = """
+          * Recent #0: Task{a1 #41 type=standard A=10090:com.neontokyo.tv.youtube U=0}
+            realActivity=com.neontokyo.os/com.lumera.app.youtube.YouTubeActivity
+          * Recent #1: Task{b2 #30 type=home A=10090:com.neontokyo.os U=0}
+            realActivity=com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity
+          * Recent #2: Task{c3 #22 type=standard A=10120:com.spotify.tv.android U=0}
+            realActivity={com.spotify.tv.android/com.spotify.tv.android.SpotifyTVActivity}
+        """.trimIndent()
+        val ps = "NAME\ncom.spotify.tv.android\ncom.neontokyo.os\n"
+        assertEquals(
+            listOf(SwitcherRules.NEON_YOUTUBE, "com.neontokyo.os", "com.spotify.tv.android"),
+            SwitcherRules.systemRunning(recents, ps, "com.neontokyo.os")
+        )
+        // Without the OS, all of Neon Tokyo is one card, as before
+        assertEquals(listOf("com.neontokyo.os", "com.spotify.tv.android"), SwitcherRules.systemRunning(recents, ps))
+    }
+
+    @Test
     fun neonTokyoKeepsItsPlaceAmongTheSystemsApps() {
         val before = listOf(RecentApp("yt", 3), RecentApp("own", 2), RecentApp("spotify", 1))
         assertEquals(listOf("yt", "own", "spotify"), SwitcherRules.withOwn(listOf("yt", "spotify"), before, "own"))

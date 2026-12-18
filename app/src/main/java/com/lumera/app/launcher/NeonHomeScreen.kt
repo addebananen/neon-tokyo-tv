@@ -225,6 +225,9 @@ private val LiveGreen = Color(0xFF34D27B)
 /** The light across glass: quick off the mark, gliding out. */
 private val SheenEasing = CubicBezierEasing(0.3f, 0.6f, 0.3f, 1f)
 
+/** Neon Tokyo OS: how far Home steps back under the app switcher (of its size). */
+private const val SWITCH_BACK = 0.06f
+
 /** The made-up device a preview's Bluetooth card shows. */
 private const val PREVIEW_DEVICE = "preview"
 private const val PREVIEW_CARD_MS = 20_000
@@ -346,6 +349,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 }
                 Lifecycle.Event.ON_STOP -> {
                     if (com.lumera.app.os.NeonOs.active) away = true
+                    // (an app opened over the zoom out of the last one: nothing of it waits for the way back)
+                    if (com.lumera.app.os.NeonOs.active) AppLeave.clear()
                     later.removeCallbacks(settled)
                     inputs.stop()
                     bt.stop()
@@ -587,13 +592,14 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         tween(if (HomeAmbient.on) 2400 else 420, easing = FastOutSlowInEasing),
         label = "homeHush"
     )
-    // Neon Tokyo OS: under the app switcher Home steps away too, its words and its glass, so
-    // nothing of it reads through the night between the cards
-    val switchHush by animateFloatAsState(
+    // Under the app switcher Home stays in sight round the cards (Neon Tokyo OS), stepped back a
+    // little into the dark ([switchBack]); nothing of it fades, which would cost the box a layer
+    // the size of the screen on every frame of the cards' glide
+    val switchBack by animateFloatAsState(
         if (com.lumera.app.os.NeonOs.active && switcher) 1f else 0f,
-        tween(if (switcher) 220 else 360, easing = FastOutSlowInEasing), label = "switchHush"
+        spring(dampingRatio = 1f, stiffness = if (switcher) 260f else 380f), label = "switchBack"
     )
-    LaunchedEffect(Unit) { snapshotFlow { maxOf(hush, switchHush) }.collect { com.lumera.app.launcher.glass.NeonGlass.fade(1f - it) } }
+    LaunchedEffect(Unit) { snapshotFlow { hush }.collect { com.lumera.app.launcher.glass.NeonGlass.fade(1f - it) } }
     DisposableEffect(Unit) { onDispose { com.lumera.app.launcher.glass.NeonGlass.fade(1f) } }
     // Neon Tokyo OS: under the theme picker the rows step away, so the theme being tried shows
     // clean behind it; the clock and the top buttons stay (they show the glass being tried), and
@@ -611,8 +617,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         }
     }
     // How much of Home shows: its entrance, less the quiet (and the rows, less the picker)
-    fun topShown(): Float = ignite.value * (1f - maxOf(hush, switchHush))
-    fun shown(): Float = ignite.value * (1f - maxOf(hush, sheetHush, switchHush))
+    fun topShown(): Float = ignite.value * (1f - hush)
+    fun shown(): Float = ignite.value * (1f - maxOf(hush, sheetHush))
 
     // Puts the app with [key] on the Home tile at [index]; one already on Home trades places
     fun placeOnHome(key: String, index: Int) {
@@ -777,7 +783,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 .then(
                     if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer {
                         val k = if (away) 1f else 1f - homeBack.value
-                        scaleX = 1f + 0.04f * k
+                        scaleX = (1f + 0.04f * k) * (1f - SWITCH_BACK * switchBack)
                         scaleY = scaleX
                     } else Modifier
                 )
@@ -862,7 +868,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     verticalAlignment = Alignment.Top
                 ) {
                     // (quiet, the small clock gives way to the large one at the foot)
-                    Column(Modifier.graphicsLayer { alpha = 1f - maxOf(hush, switchHush) }) {
+                    Column(Modifier.graphicsLayer { alpha = 1f - hush }) {
                         HomeClock({ resumes }, light = { clockLight.value }, ignite = { topShown() })
                         // The profile's own widgets, if it picked any: none of the styles has them
                         val widgetsVersion by HomeWidgets.version.collectAsState()
@@ -1321,10 +1327,17 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 )
             }
         }
-        if (switcher) {
+        // Neon Tokyo OS: back from an app by Home, the app as it was left, zooming out of the
+        // screen: into its card if Home comes twice, else back into Home
+        val leftApp = if (com.lumera.app.os.NeonOs.active) AppLeave.shown.value else null
+        if (switcher || leftApp != null) {
             AppSwitcher(
+                open = switcher,
+                from = leftApp,
+                onPeekDone = { AppLeave.clear() },
                 onDone = {
                     switcher = false
+                    AppLeave.clear()
                     // Neon Tokyo OS: the focus lands on Home in the same frame the switcher goes,
                     // never a frame or two with nothing in focus
                     if (com.lumera.app.os.NeonOs.active && tab == HomeTab.Home) runCatching { firstFavourite.requestFocus() }

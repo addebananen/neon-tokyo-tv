@@ -262,6 +262,8 @@ class NeonHomeActivity : ComponentActivity() {
         preview = !intent.hasCategory(Intent.CATEGORY_HOME) && !intent.hasExtra(EXTRA_PANEL)
         // Started by the first of two Home presses: the second one opens the app switcher
         if (!preview) lastHomeAt = SystemClock.uptimeMillis()
+        // Neon Tokyo OS: started by Home over an app, it shows that app first and zooms out of it
+        if (!preview && com.lumera.app.os.NeonOs.active) AppLeave.arrive()
         if (intent.hasExtra(EXTRA_SWITCHER)) {
             previewSwitcher = intent.getStringExtra(EXTRA_SWITCHER)
             switcherOpens.intValue++
@@ -365,6 +367,10 @@ class NeonHomeActivity : ComponentActivity() {
             val twice = now - lastHomeAt < BtRules.DOUBLE_HOME_MS
             // A third press starts over rather than closing what the second opened
             lastHomeAt = if (twice) 0L else now
+            // Neon Tokyo OS: back from an app, Home's first frame is that app as it was left, which
+            // then zooms out of the screen (into its card, if this press is the first of two).
+            // Set before Home draws again, so not one frame of Home shows ahead of it
+            if (com.lumera.app.os.NeonOs.active && !twice) AppLeave.arrive()
             homePresses.intValue++
             previewSwitcher = null
             if (twice) switcherOpens.intValue++

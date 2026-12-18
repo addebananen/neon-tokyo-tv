@@ -394,6 +394,12 @@ class YouTubeActivity : ComponentActivity() {
         YtPlayback.resumeFromBackground()
     }
 
+    // Neon Tokyo OS: YouTube is a card of its own in the app switcher (Home twice)
+    override fun onPause() {
+        super.onPause()
+        if (com.lumera.app.os.NeonOs.active && !isFinishing) com.lumera.app.launcher.RecentApps.seen(this, com.lumera.app.launcher.RecentApps.NEON_YOUTUBE)
+    }
+
     override fun onStop() = timed("onStop") {
         super.onStop()
         val s = YtPlayback.state.value

@@ -70,8 +70,8 @@ jobs:
         run: |
           echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-      - name: Source order and subtitle picks (unit tests)
-        run: ./gradlew :app:testReleaseUnitTest -PntEdition=os --tests '*SourceRankerTest' --tests '*SubtitlePickerTest' --stacktrace
+      - name: Source order, subtitle picks and the app switcher's rules (unit tests)
+        run: ./gradlew :app:testReleaseUnitTest -PntEdition=os --tests '*SourceRankerTest' --tests '*SubtitlePickerTest' --tests '*SwitcherRulesTest' --stacktrace
       - name: Build Neon Tokyo OS APK
         run: ./gradlew :app:assembleRelease -PntEdition=os -PntVersionCode=${{ github.run_number }}0 -PntVersionName=$VERSION_NAME --stacktrace
       - name: Check it is the OS app

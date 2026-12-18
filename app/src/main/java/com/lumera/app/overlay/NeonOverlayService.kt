@@ -234,6 +234,11 @@ class NeonOverlayService : AccessibilityService() {
             keyLagMs = (SystemClock.uptimeMillis() - event.eventTime).toInt().takeIf { it in 0..2_000 }
         }
         val code = event.keyCode
+        // Neon Tokyo OS: Home going down over an app has the app's screen taken at once, for Home
+        // to zoom out of (before the system acts on the key, while the app still shows)
+        if (code == KeyEvent.KEYCODE_HOME && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+            com.lumera.app.os.NeonOs.active
+        ) switcherShots.leaving()
         // Only a press the Control Center or diagnostics may want waits for the main thread
         // A number key is weighed on every press, so its release always follows the press
         val digit = digitIsOurs(event)
@@ -327,7 +332,7 @@ class NeonOverlayService : AccessibilityService() {
             hudWhenConsole = 0L
         }
         // The app switcher learns what was opened, and keeps a picture of it now and then
-        switcherShots.foreground(pkg)
+        switcherShots.foreground(pkg, className)
     }
 
     override fun onInterrupt() = Unit

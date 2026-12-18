@@ -14,10 +14,13 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import android.view.Display
 import androidx.annotation.RequiresApi
+import com.lumera.app.launcher.AppLeave
 import com.lumera.app.launcher.RecentApps
+import com.lumera.app.os.NeonOs
 import java.util.concurrent.Executors
 
 /**
@@ -36,20 +39,99 @@ internal class SwitcherShots(private val service: AccessibilityService) {
             r.run()
         }, "switcher-shots").apply { isDaemon = true }
     }
-    private var current: String? = null
+    // Read from the key thread too (Home pressed), written on the main thread
+    @Volatile private var current: String? = null
     private var busy = false
     private val tick = Runnable { capture() }
 
-    /** [pkg] came to the front: the app is recorded, and its pictures start a moment later. */
-    fun foreground(pkg: String) {
-        if (pkg == current) return
+    /** Neon Tokyo OS: a picture taken as Home goes down has its own thread, never behind a periodic one. */
+    private val leaveWorker by lazy {
+        Executors.newSingleThreadExecutor { r -> Thread(r, "switcher-leave").apply { isDaemon = true } }
+    }
+    private var leftAt = 0L
+
+    /**
+     * [pkg] came to the front ([className] its window): the app is recorded, and its pictures
+     * start a moment later. Neon Tokyo OS: Neon Tokyo's own film app and YouTube are apps here
+     * too (YouTube with a card of its own); a window of Neon Tokyo's that is neither one of them
+     * nor Home (a dialog, a panel) leaves what is in front as it was.
+     */
+    fun foreground(pkg: String, className: String? = null) {
+        val key = keyOf(pkg, className)
+        if (key == null && NeonOs.active && pkg == service.packageName && className != HOME) return
+        if (key == current) return
         handler.removeCallbacks(tick)
         current = null
-        if (pkg == service.packageName || !RecentApps.switchable(service, pkg)) return
-        RecentApps.seen(service, pkg)
+        if (key == null) return
+        if (key != service.packageName) RecentApps.seen(service, key)
         if (Build.VERSION.SDK_INT < 30) return
-        current = pkg
-        handler.postDelayed(tick, FIRST_MS)
+        current = key
+        // Neon Tokyo's own windows (its films, its YouTube) only have their picture taken as Home
+        // leaves them, never while a film plays
+        if (key == pkg && pkg != service.packageName) handler.postDelayed(tick, FIRST_MS)
+    }
+
+    /** The card [pkg]'s window belongs to, or null when it is not an app the switcher shows. */
+    private fun keyOf(pkg: String, className: String?): String? {
+        if (pkg != service.packageName) return pkg.takeIf { RecentApps.switchable(service, it) }
+        if (!NeonOs.active) return null
+        return when (className) {
+            YOUTUBE -> RecentApps.NEON_YOUTUBE
+            FILMS -> pkg
+            else -> null
+        }
+    }
+
+    /**
+     * Neon Tokyo OS: Home is going down over the app in front (called as the key comes, before
+     * the system acts on it). Its screen is taken at once and handed whole to Home, whose first
+     * frame on the way back is the app as it was left ([AppLeave]); it is also the card's picture.
+     */
+    fun leaving() {
+        if (!NeonOs.active || Build.VERSION.SDK_INT < 30) return
+        val key = current ?: return
+        val now = SystemClock.uptimeMillis()
+        // The second press of two finds Home, or the way there
+        if (now - leftAt < 1_000L) return
+        leftAt = now
+        Log.i(TAG, "Home over $key: its picture now")
+        AppLeave.asked(key, now)
+        runCatching { takeLeaving(key) }.onFailure {
+            Log.w(TAG, "No picture to leave $key: ${it.javaClass.simpleName}")
+            AppLeave.failed(key)
+        }
+    }
+
+    @RequiresApi(30)
+    private fun takeLeaving(key: String) {
+        service.takeScreenshot(Display.DEFAULT_DISPLAY, leaveWorker, object : AccessibilityService.TakeScreenshotCallback {
+            override fun onSuccess(shot: AccessibilityService.ScreenshotResult) {
+                val buffer = shot.hardwareBuffer
+                try {
+                    // Kept whole and on the graphics chip: the picture fills the screen at first
+                    val whole = Bitmap.wrapHardwareBuffer(buffer, shot.colorSpace)
+                    val small = whole?.let { shrink(it) }
+                    if (whole != null && small != null && !blank(small)) {
+                        AppLeave.ready(key, whole)
+                        RecentApps.keepShot(service, key, small)
+                    } else {
+                        whole?.recycle()
+                        AppLeave.failed(key)
+                    }
+                    small?.recycle()
+                } catch (e: Throwable) {
+                    Log.w(TAG, "Leaving $key: ${e.javaClass.simpleName}")
+                    AppLeave.failed(key)
+                } finally {
+                    buffer.close()
+                }
+            }
+
+            override fun onFailure(errorCode: Int) {
+                Log.i(TAG, "No picture to leave $key (error $errorCode)")
+                AppLeave.failed(key)
+            }
+        })
     }
 
     fun stop() {
@@ -107,7 +189,7 @@ internal class SwitcherShots(private val service: AccessibilityService) {
      */
     @RequiresApi(30)
     private fun shrink(hardware: Bitmap): Bitmap? {
-        val w = WIDTH
+        val w = if (NeonOs.active) OS_WIDTH else WIDTH
         val h = (WIDTH * hardware.height / hardware.width.coerceAtLeast(1)).coerceAtLeast(1)
         return runCatching { shrinkOnChip(hardware, w, h) }.getOrNull()
             ?: runCatching {
@@ -163,6 +245,13 @@ internal class SwitcherShots(private val service: AccessibilityService) {
 
         /** The width of a picture: about the size its card has on the screen. */
         private const val WIDTH = 768
+
+        /** Neon Tokyo OS: wider, for a card on a 4K screen. */
+        private const val OS_WIDTH = 1280
+
+        private const val HOME = "com.lumera.app.launcher.NeonHomeActivity"
+        private const val YOUTUBE = "com.lumera.app.youtube.YouTubeActivity"
+        private const val FILMS = "com.lumera.app.MainActivity"
 
         /** The app has a moment to draw itself after coming to the front. */
         private const val FIRST_MS = 2_500L
