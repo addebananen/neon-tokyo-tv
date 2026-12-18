@@ -499,7 +499,7 @@ class NeonOverlayService : AccessibilityService() {
     private var btReceiver: BroadcastReceiver? = null
 
     /** Shows [note] for a few seconds; a second note while one shows takes its place. */
-    fun showBanner(note: BannerNote) {
+    internal fun showBanner(note: BannerNote) {
         if (!com.lumera.app.os.NeonOs.active || diagnostics?.isShowing == true) return
         bannerNote.value = note
         if (banner?.isShowing != true) {
