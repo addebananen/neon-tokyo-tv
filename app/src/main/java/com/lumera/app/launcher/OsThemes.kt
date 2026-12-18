@@ -128,6 +128,7 @@ internal val OsThemes: List<OsTheme> by lazy {
         deep("sakura", "Deep Blue Sakura", "Spring light with cherry petals sinking slowly past.", "Petals"),
         deep("holiday", "Deep Blue Holiday", "Christmas under the sea: warm fairy lights drifting through midnight water, snow falling, red and gold neon at the edges.", "Fairy lights"),
         deep("newyear", "Deep Blue New Year", "New Year's Eve under the sea: fireworks bursting over the surface in gold, magenta and ice, seen through the water, a salvo at midnight.", "Fireworks"),
+        deep("moon", "Deep Blue Full Moon", "A full moon over the sea: its silver light coming down through the surface in one cold shaft, the water quiet and pale, the shapes rimmed in white.", "Moonlight"),
         deep("aurora", "Deep Blue Northern Lights", "A clear winter night under the sea: green curtains of the northern lights folding over the surface, violet in the far water, their glow on every shape.", "Northern lights"),
         deep("day", "Deep Blue As Filmed", "The film just as it was made, untouched by the clock.", "As filmed"),
         OsTheme(

@@ -34,7 +34,7 @@ import kotlin.math.tan
 object DeepBlueTide {
     private const val TAG = "DeepBlueTide"
     /** The looks in tide/looks.json; day is the film as made. */
-    val LOOK_NAMES = setOf("day", "night", "predawn", "dawn", "golden", "dusk", "winter", "sakura", "holiday", "newyear", "aurora")
+    val LOOK_NAMES = setOf("day", "night", "predawn", "dawn", "golden", "dusk", "winter", "sakura", "holiday", "newyear", "aurora", "moon")
     private val COLS = arrayOf("S", "M", "X", "Hh", "sun", "rim", "far")
     private val NUMS = arrayOf("burn", "sunAmt", "rimAmt", "deep", "expo", "gamma", "keep", "sat", "plankton", "snow", "petals", "mix", "rays", "side", "sil", "neon", "lights", "bursts", "aurora")
 
@@ -278,14 +278,29 @@ object DeepBlueTide {
         return Turn(a.second, b.second, f, dayLook, rise, set)
     }
 
-    private val NIGHTS = setOf("night", "holiday", "newyear", "aurora")
+    private val NIGHTS = setOf("night", "holiday", "newyear", "aurora", "moon")
 
-    /** A plain winter night under a clear sky (by the weather; a test day has none) has the northern lights. */
+    /**
+     * A plain night as the real sky has it (a test day has none): a clear winter night has the
+     * northern lights; any other night within a day and a half of the full moon, unless the sky is
+     * grey, has the moon's silver light coming down through the surface.
+     */
     private fun plain(night: String, dayLook: String, test: Boolean, millis: Long): String {
-        if (night != "night" || dayLook != "winter" || test) return night
+        if (night != "night" || test) return night
         sky(millis)
-        return if (clearNight) "aurora" else night
+        if (dayLook == "winter" && clearNight) return "aurora"
+        return if (moonLit(millis) >= 0.93 && overcast < 0.3f) "moon" else night
     }
+
+    /** How much of the moon is lit (0 new .. 1 full), by the mean synodic month from a known new moon. */
+    fun moonLit(millis: Long): Double {
+        val days = (millis - NEW_MOON_2000) / 86_400_000.0
+        val phase = ((days / SYNODIC) % 1.0 + 1.0) % 1.0
+        return (1.0 - kotlin.math.cos(2.0 * Math.PI * phase)) / 2.0
+    }
+    private const val SYNODIC = 29.530588853
+    /** The new moon of 6 January 2000, 18:14 UTC. */
+    private const val NEW_MOON_2000 = 947_182_440_000L
 
     /** The first minutes of the new year (and its last ten seconds), when the fireworks come as a salvo. */
     fun midnight(millis: Long = System.currentTimeMillis()): Boolean {

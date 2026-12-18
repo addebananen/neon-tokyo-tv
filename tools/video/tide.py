@@ -50,6 +50,9 @@ LOOKS={
  # Clear winter nights (Dec-Feb, a clear sky by the weather): northern lights folding over the surface,
  # their green running down the shafts, violet in the far water, the plankton thinned so the sky leads
  'aurora': dict(S='#010814',M='#04213F',X='#1A5A72',Hh='#7FF2C8',sun='#B8FFE0',rim='#3DFFB0',far='#9A5CFF',neon=.3,sil=.6,sunAmt=.45,rimAmt=.6,deep=.45,expo=.82,gamma=1.3,keep=.0,plankton=.45,snow=.3,burn=.05,sat=1.12,rays=2.0,aurora=1.0),
+ # Nights within a day and a half of the full moon (not grey, not a clear winter night, which has the aurora):
+ # the moon's silver shaft through the surface, the colour drained to blue-grey, white rims, fewer plankton
+ 'moon':   dict(S='#020A18',M='#0D2752',X='#4F74A6',Hh='#F2F6FF',sun='#EAF1FF',rim='#CFE2FF',far='#6F8CFF',neon=.1,sil=.7,sunAmt=.62,rimAmt=.5,deep=.5,expo=.86,gamma=1.24,keep=.02,plankton=.3,burn=.05,sat=.78,rays=1.7,side=.25),
  'sakura': dict(S='#0E0A26',M='#2E2C78',X='#D07FC8',Hh='#FFD0E8',sun='#FFD8EA',rim='#FF3FA4',far='#6A4CFF',neon=.15,sunAmt=.5,rimAmt=.4,deep=.4,expo=.97,keep=.04,petals=1,sil=.85),
 }
 def params(name):

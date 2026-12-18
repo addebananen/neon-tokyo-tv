@@ -108,7 +108,7 @@ key BACK
 sleep 2
 
 # Deep Blue through the day and the year: each look set by name (DeepBlueTide takes it within a second)
-for look in night predawn dawn golden dusk winter sakura holiday newyear aurora; do
+for look in night predawn dawn golden dusk winter sakura holiday newyear aurora moon; do
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide "$look" > /dev/null 2>&1
   # The look's still crossfades in; at 4K the emulator's software GPU draws a frame every second
   # or two, so at 3 s each shot still showed the look before it
