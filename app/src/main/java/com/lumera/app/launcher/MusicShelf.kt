@@ -116,7 +116,18 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                 ) {
                     // A narrow column (a long title takes two lines) so the words stay right of the
                     // wallpaper's subject in the middle of the picture
-                    Column(Modifier.widthIn(max = 220.dp), horizontalAlignment = Alignment.End) {
+                    Column(
+                        Modifier
+                            .widthIn(max = 220.dp)
+                            // a soft pool of night under the words, so a title over the brightest
+                            // cloud of the picture still reads
+                            .drawBehind {
+                                val c = Offset(size.width * 0.62f, size.height * 0.55f)
+                                val r = maxOf(size.width, size.height) * 0.95f
+                                drawCircle(Brush.radialGradient(listOf(Color(0x5C020814), Color(0x24020814), Color.Transparent), center = c, radius = r), r, c)
+                            },
+                        horizontalAlignment = Alignment.End
+                    ) {
                         Meter(song.playing, glow, Modifier.riseIn(40, key).size(34.dp, 18.dp))
                         Spacer(Modifier.height(10.dp))
                         BasicText(
@@ -136,7 +147,8 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                         )
                         if (song.duration > 0 && song.position >= 0) {
                             Spacer(Modifier.height(14.dp))
-                            Progress(song, glow, Modifier.riseIn(260, key).size(220.dp, 4.dp))
+                            // shorter than the column, from its right edge: clear of the picture's subject
+                            Progress(song, glow, Modifier.riseIn(260, key).size(168.dp, 4.dp))
                         }
                     }
                     Spacer(Modifier.width(26.dp))

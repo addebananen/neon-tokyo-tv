@@ -356,7 +356,15 @@ fun YtCard(
         if (sub.isNotEmpty() && !vertical) {
             // OS: a line too long for the card gives up its last part (how long ago) rather than
             // being cut mid-word ("3 months a…")
-            var parts by remember(sub) { mutableStateOf(sub.split(" • ")) }
+            var parts by remember(sub) {
+                mutableStateOf(
+                    if (!com.lumera.app.os.NeonOs.active) sub.split(" • ")
+                    // OS: some lists (Up next) give the parts apart by wide spaces or lines, not dots,
+                    // and the views as a bare number ("218K"), which reads as views only with the word
+                    else sub.split(Regex("\\s*[•·]\\s*|\\s{2,}|\\n")).map { it.trim() }.filter { it.isNotEmpty() }
+                        .mapIndexed { i, part -> if (i > 0 && Regex("[\\d.,]+\\s?[KMB]?").matches(part)) "$part views" else part }
+                )
+            }
             Text(
                 // OS: the one separator the whole OS uses, a middle dot with room round it
                 parts.joinToString(if (com.lumera.app.os.NeonOs.active) "  \u00B7  " else " • "),

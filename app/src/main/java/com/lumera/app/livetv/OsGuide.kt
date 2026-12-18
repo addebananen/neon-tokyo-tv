@@ -33,7 +33,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -338,31 +337,25 @@ internal fun OsGuideRow(
                         if (x1 - x0 < 14.dp.toPx()) continue
                         val onNow = p.isOn(now)
                         val plate = if (onNow) lit else 0f
-                        val base = if (onNow) 0.13f else 0.06f
+                        // a block too narrow for its name (the tail of one that began before the line)
+                        // recedes, so it never reads as an empty box with its title missing
+                        val nameless = x1 - x0 < 70.dp.toPx()
+                        val base = (if (onNow) 0.13f else 0.06f) * (if (nameless && !onNow) 0.5f else 1f)
                         drawRoundRect(
                             lerp(Color.White.copy(alpha = base + 0.06f * lit), Ice, plate),
                             topLeft = Offset(x0 + gap / 2, 0f), size = Size(x1 - x0 - gap, h), cornerRadius = r
                         )
                         if (onNow) {
                             val xn = x(now).coerceIn(x0, x1)
-                            // How far it has got, as a deeper cyan wash from its start to now
-                            if (plate < 0.99f) drawRoundRect(
-                                Brush.horizontalGradient(
-                                    listOf(NeonPalette.Cyan.copy(alpha = 0.04f * (1f - plate)), NeonPalette.Cyan.copy(alpha = (0.16f + 0.08f * lit) * (1f - plate))),
-                                    startX = x0, endX = xn
-                                ),
-                                topLeft = Offset(x0 + gap / 2, 0f), size = Size((xn - x0 - gap / 2).coerceAtLeast(0f), h), cornerRadius = r
-                            )
-                            // On the plate the wash would be lost: a thin dark line along its foot instead
-                            if (plate > 0.01f) {
-                                val left = x0 + gap / 2 + 12.dp.toPx()
-                                val right = x1 - gap / 2 - 12.dp.toPx()
-                                val bar = 3.dp.toPx()
-                                val y = h - bar - 7.dp.toPx()
-                                if (right > left) {
-                                    drawRoundRect(Ink.copy(alpha = 0.12f * plate), topLeft = Offset(left, y), size = Size(right - left, bar), cornerRadius = CornerRadius(bar / 2))
-                                    drawRoundRect(Ink.copy(alpha = 0.55f * plate), topLeft = Offset(left, y), size = Size(xn.coerceIn(left, right) - left, bar), cornerRadius = CornerRadius(bar / 2))
-                                }
+                            // How far it has got: a thin bar along its foot, under the words (a wash
+                            // ending at now drew an edge through the title): cyan on the glass, dark on the plate
+                            val left = x0 + gap / 2 + 12.dp.toPx()
+                            val right = x1 - gap / 2 - 12.dp.toPx()
+                            val bar = (if (plate > 0.5f) 3 else 2).dp.toPx()
+                            val y = h - bar - 7.dp.toPx()
+                            if (right > left) {
+                                drawRoundRect(lerp(Color.White.copy(alpha = 0.1f), Ink.copy(alpha = 0.12f), plate), topLeft = Offset(left, y), size = Size(right - left, bar), cornerRadius = CornerRadius(bar / 2))
+                                drawRoundRect(lerp(NeonPalette.Cyan.copy(alpha = 0.75f), Ink.copy(alpha = 0.55f), plate), topLeft = Offset(left, y), size = Size(xn.coerceIn(left, right) - left, bar), cornerRadius = CornerRadius(bar / 2))
                             }
                         }
                     }
@@ -372,8 +365,7 @@ internal fun OsGuideRow(
                     val line = NeonPalette.Cyan.copy(alpha = 0.85f)
                     drawRect(line, topLeft = Offset(xn, -6.dp.toPx()), size = Size(2f, 6.dp.toPx()))
                     drawRect(line, topLeft = Offset(xn, h), size = Size(2f, 6.dp.toPx()))
-                    // inside the row a bare trace, and none on the lit plate: its own bar already says how far it has got
-                    drawRect(NeonPalette.Cyan.copy(alpha = 0.12f * (1f - lit)), topLeft = Offset(xn, 0f), size = Size(2f, h))
+                    // (none inside the row: each programme on now has its own bar along its foot)
                 }
         ) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
