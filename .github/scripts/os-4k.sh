@@ -236,8 +236,11 @@ for page in control:main control:picture control:modes "control:audio" control:p
   sleep 2
 done
 # The banner headphones show over whatever plays as they connect (top right, gone by itself)
+shown0=$(adb logcat -d -s OsBanner:I | grep -c "shown")
 overlay banner "AirPods Pro"
-sleep 2.5
+# The hook holds it 15 s: once it says it is shown, the software GPU needs a few seconds to draw it
+for _ in $(seq 1 20); do [ "$(adb logcat -d -s OsBanner:I | grep -c "shown")" -gt "$shown0" ] && break; sleep 0.5; done
+sleep 5
 cc_shot banner-airpods
 adb logcat -d -s OsBanner:I | tail -n 3 >> "$OUT/cc-panes.txt"
 adb logcat -d -s OsBanner:I | grep -q "shown" || echo "::warning::the connect banner never showed"

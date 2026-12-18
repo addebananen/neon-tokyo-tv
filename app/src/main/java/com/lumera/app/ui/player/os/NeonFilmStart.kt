@@ -336,7 +336,7 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
     // ---------- the title, laid out once ----------
     // Monoton (80s multi-tube capitals, +0.04 em, wider word spaces) while its letters stay at least
     // 125 units tall and the title is Latin; otherwise Tilt Neon (+0.06 em), tinted, on up to two lines
-    private class Glyph(val ch: String, val x: Float, val y: Float, val ring: Boolean = false) { var k = 0 }
+    private class Glyph(val ch: String, var x: Float, val y: Float, val ring: Boolean = false) { var k = 0 }
     private val mono: Typeface? = runCatching { Typeface.createFromAsset(context.assets, "fonts/monoton.ttf") }.getOrNull()
     private val face: Typeface
     private val monoTitle: Boolean
@@ -407,13 +407,30 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
             half = max(half, total / 2f)
             var x = CX - total / 2f
             val y = y0 + li * size * 1.15f
-            lines.add(Triple(l, x, y))
+            val from = glyphs.size
             for (ch in chars) {
                 val ring = monoTitle && (ch == ":" || ch == ";")
                 if (ring) x += .12f * size
                 if (ch != " ") glyphs.add(Glyph(ch, x, y, ring))
                 x += (if (ring) .26f * size + .30f * size else adv(ch, size, monoTitle)) + size * tr
             }
+            // Centred on its ink, not its advances: the line's first and last letters as drawn
+            // (on the CI emulator the wordmark stood ~80 units left of the tube's middle)
+            var shift = 0f
+            if (glyphs.size > from) {
+                tp.textSize = size
+                val r = android.graphics.Rect()
+                val a = glyphs[from]
+                val z = glyphs[glyphs.size - 1]
+                tp.getTextBounds(a.ch, 0, a.ch.length, r)
+                val inkL = a.x + (if (a.ring) 0f else r.left.toFloat())
+                tp.getTextBounds(z.ch, 0, z.ch.length, r)
+                val inkR = z.x + (if (z.ring) .3f * size * .9f else r.right.toFloat())
+                shift = CX - (inkL + inkR) / 2f
+                for (i in from until glyphs.size) glyphs[i].x += shift
+                Log.i("NeonStart", "title line '%s' size %.0f total %.0f ink %.0f..%.0f shift %.1f".format(l, size, total, inkL, inkR, shift))
+            }
+            lines.add(Triple(l, CX - total / 2f + shift, y))
         }
         titleHalf = half
         tagY = lines.last().third + 64f

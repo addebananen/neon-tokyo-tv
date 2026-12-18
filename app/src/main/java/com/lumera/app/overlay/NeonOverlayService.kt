@@ -194,7 +194,8 @@ class NeonOverlayService : AccessibilityService() {
                 // Neon Tokyo OS: the banner a sound device shows as it connects (`--es devices "AirPods Pro"`)
                 "banner" -> {
                     val name = intent.getStringExtra("devices")?.split(',')?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: "AirPods Pro"
-                    showBanner(BannerNote(OsBanners.glyphOf(com.lumera.app.launcher.BtRules.previewKind(name)), name, "Connected", 98))
+                    // held longer for the slow test emulator, which takes seconds to draw a 4K window
+                    showBanner(BannerNote(OsBanners.glyphOf(com.lumera.app.launcher.BtRules.previewKind(name)), name, "Connected", 98), holdMs = 15_000L)
                 }
             }
         }
@@ -499,7 +500,7 @@ class NeonOverlayService : AccessibilityService() {
     private var btReceiver: BroadcastReceiver? = null
 
     /** Shows [note] for a few seconds; a second note while one shows takes its place. */
-    internal fun showBanner(note: BannerNote) {
+    internal fun showBanner(note: BannerNote, holdMs: Long = OsBanners.SHOW_MS) {
         if (!com.lumera.app.os.NeonOs.active || diagnostics?.isShowing == true) return
         bannerNote.value = note
         if (banner?.isShowing != true) {
@@ -514,7 +515,7 @@ class NeonOverlayService : AccessibilityService() {
         }
         bannerJob?.cancel()
         bannerJob = scope.launch {
-            delay(OsBanners.SHOW_MS)
+            delay(holdMs)
             hideBanner()
         }
         Log.i("OsBanner", "shown ${note.title} · ${note.detail}")
