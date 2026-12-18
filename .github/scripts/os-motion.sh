@@ -109,6 +109,8 @@ record_end home-return
 
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
 sleep 6
+# What the emulator has installed, so the switcher's stand-ins can be apps with icons of their own
+adb shell pm list packages > "$OUT/packages.txt" 2>&1
 record switcher 30
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es switcher "com.android.settings,com.android.deskclock,com.android.contacts,com.neontokyo.os" > /dev/null 2>&1
 sleep 3
