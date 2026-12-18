@@ -119,6 +119,7 @@ import androidx.tv.material3.IconButton
 import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import androidx.compose.ui.layout.layout
 import com.lumera.app.data.model.stremio.MetaVideo
 import com.lumera.app.data.model.stremio.Stream
 import com.lumera.app.data.torrent.TorrentProgress
@@ -2123,37 +2124,59 @@ private fun ControlButton(
     glass: Boolean = false,
     open: Boolean = false
 ) {
-    IconButton(
-        onClick = onClick,
-        modifier = Modifier
-            .size(buttonSize)
-            // Neon Tokyo OS: a drop of glass at rest, white in focus (tvOS 26); the button whose
-            // popover is up stays half lit under it, so you see where the list came from
-            .then(if (glass) Modifier.border(1.dp, Color.White.copy(alpha = if (open) 0.6f else 0.22f), CircleShape) else Modifier)
-            .then(
-                if (focusRequester != null) Modifier.focusRequester(focusRequester)
-                else Modifier
+    var focused by remember { mutableStateOf(false) }
+    Box(contentAlignment = Alignment.TopCenter) {
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier
+                .size(buttonSize)
+                // Neon Tokyo OS: a drop of glass at rest, white in focus (tvOS 26); the button whose
+                // popover is up stays half lit under it, so you see where the list came from
+                .then(if (glass) Modifier.border(1.dp, Color.White.copy(alpha = if (open) 0.6f else 0.22f), CircleShape) else Modifier)
+                .then(
+                    if (focusRequester != null) Modifier.focusRequester(focusRequester)
+                    else Modifier
+                )
+                .focusProperties {
+                    if (upFocusRequester != null) up = upFocusRequester
+                    if (downFocusRequester != null) down = downFocusRequester
+                }
+                .onFocusChanged {
+                    focused = it.isFocused
+                    if (it.isFocused) onFocused?.invoke()
+                },
+            colors = IconButtonDefaults.colors(
+                containerColor = if (open) Color.White.copy(alpha = 0.72f) else if (glass) Color.Black.copy(alpha = 0.26f) else Color.Transparent,
+                focusedContainerColor = Color.White,
+                contentColor = if (open) Color(0xFF0A1530) else Color.White,
+                focusedContentColor = Color.Black
+            ),
+            shape = IconButtonDefaults.shape(shape = CircleShape)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                modifier = Modifier.size(iconSize)
             )
-            .focusProperties {
-                if (upFocusRequester != null) up = upFocusRequester
-                if (downFocusRequester != null) down = downFocusRequester
-            }
-            .onFocusChanged {
-                if (it.isFocused) onFocused?.invoke()
-            },
-        colors = IconButtonDefaults.colors(
-            containerColor = if (open) Color.White.copy(alpha = 0.72f) else if (glass) Color.Black.copy(alpha = 0.26f) else Color.Transparent,
-            focusedContainerColor = Color.White,
-            contentColor = if (open) Color(0xFF0A1530) else Color.White,
-            focusedContentColor = Color.Black
-        ),
-        shape = IconButtonDefaults.shape(shape = CircleShape)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            modifier = Modifier.size(iconSize)
-        )
+        }
+        // Neon Tokyo OS: the button in focus says what it does under it, as YouTube's players do
+        // (round 21: the film player's buttons were the only ones without words). Laid out at no
+        // size of its own, so the row never moves when it comes.
+        if (glass) {
+            val shown by animateFloatAsState(if (focused && !open) 1f else 0f, tween(if (focused) 180 else 120), label = "controlLabel")
+            Text(
+                contentDescription,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+                color = Color.White.copy(alpha = 0.9f),
+                maxLines = 1,
+                modifier = Modifier
+                    .layout { m, _ ->
+                        val p = m.measure(androidx.compose.ui.unit.Constraints())
+                        layout(0, 0) { p.place(-p.width / 2, buttonSize.roundToPx() + 5.dp.roundToPx()) }
+                    }
+                    .graphicsLayer { alpha = shown }
+            )
+        }
     }
 }
 

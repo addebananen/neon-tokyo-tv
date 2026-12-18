@@ -664,7 +664,7 @@ class NeonOverlayService : AccessibilityService() {
     private fun captureGame(game: String, holdMs: Long = OsBanners.SHOW_MS) {
         GameCapture.take(this, game) { uri ->
             showBanner(
-                if (uri != null) BannerNote(com.lumera.app.launcher.Glyph.Picture, "Screenshot kept", "Games › Captures")
+                if (uri != null) BannerNote(com.lumera.app.launcher.Glyph.Picture, "Capture kept", "Games › Captures")
                 else BannerNote(com.lumera.app.launcher.Glyph.Picture, "No screenshot", "This app keeps its picture to itself"),
                 holdMs = holdMs
             )

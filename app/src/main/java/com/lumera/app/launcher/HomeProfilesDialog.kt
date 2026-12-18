@@ -717,7 +717,9 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
                 .glassPane(look.glassMode, shape, lit = { lit }, white = turnsWhite)
                 .padding(horizontal = 11.dp, vertical = 6.dp)
         ) {
-            if (primary) {
+            // (Neon Tokyo OS: a lone Done closes, it chooses nothing, so it has no dot: round 21
+            // found one panel's Done with it and the next one's without)
+            if (primary && !(com.lumera.app.os.NeonOs.active && text == "Done")) {
                 Box(Modifier.size(5.dp).background(if (turnsWhite && focused) GlassInk else look.accent, CircleShape))
                 Spacer(Modifier.width(6.dp))
             }

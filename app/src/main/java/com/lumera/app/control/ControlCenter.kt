@@ -159,7 +159,8 @@ class CcModel {
         val home = homeMode
         add(CcRow("pic-format", "Resolution", (if (uiPick.isEmpty()) "Auto · " else "") + (home?.let { DisplayPrefs.name(it) } ?: "Not reported"), CcRow.Kind.Display, opens = true))
         add(CcRow("pic-match", "Match frame rate", if (ugoosAfr) "Ugoos AFR switches the rate" else "Films play at their own 24, 25 or 50 Hz", CcRow.Kind.Film, toggle = matchRate && !ugoosAfr))
-        add(CcRow("h:picture", "PICTURE", header = true))
+        // (not "PICTURE" again under the Picture page's own name: round 21)
+        add(CcRow("h:picture", "SIGNAL AND COLOUR", header = true))
         add(CcRow("pic-diag", "Signal check", modeNow?.let { "Now ${DisplayPrefs.name(it)} · HDR and frame pacing" } ?: "HDR, frame rate and frame pacing", CcRow.Kind.Pulse, opens = true))
         add(CcRow("pic-box", "Colour and HDR output", "The box’s own picture settings", CcRow.Kind.Settings))
     }
@@ -238,7 +239,8 @@ class CcModel {
         if (!btReady) list += CcRow("note", "Bluetooth is off, or Neon Home hasn't asked for it yet", kind = CcRow.Kind.Note, header = true)
         list += CcRow("bt-settings", if (com.lumera.app.os.NeonOs.active) "Pair a new device" else "Pair a new device…", kind = CcRow.Kind.Settings)
         // The sound's shape under its own name, so it never reads as one of the speakers
-        list += CcRow("h:sound", "SOUND", header = true)
+        // (not "SOUND" again under the Sound page's own name: round 21)
+        list += CcRow("h:sound", "TONE", header = true)
         list += CcRow("eq-open", com.lumera.app.os.osEn("Equalizer", "Equaliser"), EqRules.preset(eqPreset).title, CcRow.Kind.Eq)
         return list
     }
