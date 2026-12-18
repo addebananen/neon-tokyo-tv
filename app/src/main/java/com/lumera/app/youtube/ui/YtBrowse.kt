@@ -424,15 +424,38 @@ fun FeedScreen(
     val list = rememberLazyListState()
     // Neon Tokyo OS: the row in focus never ends in the screen's bottom edge, where a TV may crop
     // (critic round 18: the Shorts titles sat at 682-700 of 720). A safety net after the glide.
-    var focusedRow by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
+    // Kept by the row's key, not its place: rows that arrive above it (Continue watching, a row
+    // that fills in) move it down, and round 19 found the focused Shorts card pushed off the
+    // screen's foot that way, and again when YouTube came back with the focus restored deep down.
+    var focusedKey by remember { mutableStateOf<Any?>(null) }
     val safeFoot = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.roundToPx() }
-    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(focusedRow) {
-        if (focusedRow < 0) return@LaunchedEffect
-        delay(650)
-        val key = rowKeys.getOrNull(focusedRow) ?: return@LaunchedEffect
-        val info = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return@LaunchedEffect
-        val over = info.offset + info.size - (list.layoutInfo.viewportEndOffset - safeFoot)
-        if (over > 1) list.animateScrollBy(over.toFloat(), androidx.compose.animation.core.spring(stiffness = 320f))
+    val restTop = with(androidx.compose.ui.platform.LocalDensity.current) { (if (hero) HEADER_H else 11.dp).roundToPx() }
+    val keysNow = androidx.compose.runtime.rememberUpdatedState(rowKeys)
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(list) {
+        // A quiet watch, not a flow on every frame: once the list has been still a moment, the
+        // row in focus is brought whole above the foot (or back from below the screen)
+        var stillFor = 0
+        while (true) {
+            delay(200)
+            if (list.isScrollInProgress) { stillFor = 0; continue }
+            if (++stillFor < 3) continue
+            val key = focusedKey ?: continue
+            val info = list.layoutInfo
+            val item = info.visibleItemsInfo.firstOrNull { it.key == key }
+            if (item != null) {
+                val over = item.offset + item.size - (info.viewportEndOffset - safeFoot)
+                // (never so far that the row's top goes under the header)
+                val by = minOf(over, item.offset - restTop)
+                if (over > 1 && by > 1) { list.animateScrollBy(by.toFloat(), androidx.compose.animation.core.spring(stiffness = 320f)); stillFor = 0 }
+            } else {
+                val index = keysNow.value.indexOf(key).takeIf { it >= 0 }?.plus(if (hero) 1 else 0)
+                if (index != null && index > (info.visibleItemsInfo.lastOrNull()?.index ?: Int.MAX_VALUE)) {
+                    list.scrollToItem(index)
+                    list.animateScrollBy(-restTop.toFloat(), androidx.compose.animation.core.spring(stiffness = 320f))
+                    stillFor = 0
+                }
+            }
+        }
     }
     val first = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
@@ -510,7 +533,7 @@ fun FeedScreen(
                     YtRowView(
                         row,
                         onOpen = { v, r -> open(v, r, music) },
-                        onFocused = { model.focused.value = it; focusedRow = i },
+                        onFocused = { model.focused.value = it; focusedKey = rowKeys[i] },
                         onNeedMore = { model.more(feed, it) },
                         square = squareRow,
                         vertical = shortsRow,

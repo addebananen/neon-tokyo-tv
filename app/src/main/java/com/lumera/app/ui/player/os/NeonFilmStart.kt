@@ -557,7 +557,10 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
             }
             val ea = .7f * max(ex, 1f - clamp((fu - 10f / 30f) / .35f))
             if (ea > 0f) for ((y, dir) in listOf(max(0f, HY - gapT) to 1f, min(H, HY + gapB) to -1f)) {
-                val cols = IntArray(5) { k -> val x = k / 4f; argb(0xE1F5FF, ea * (1f - x * x * (3f - 2f * x))) }
+                // (gone by the time the edge is off the frame: pinned there it lay as a white band over the clock)
+                val far = clamp((if (dir > 0f) HY - gapT else H - HY - gapB) / 220f)
+                if (far <= 0f) continue
+                val cols = IntArray(5) { k -> val x = k / 4f; argb(0xE1F5FF, ea * far * (1f - x * x * (3f - 2f * x))) }
                 reset(true)
                 p.shader = LinearGradient(0f, y, 0f, y + dir * 100f, cols, null, Shader.TileMode.CLAMP)
                 c.drawRect(0f, min(y, y + dir * 100f), W, max(y, y + dir * 100f), p)
@@ -613,27 +616,35 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
                 val ig = max(0f, 1f - mv / (8f / 30f))
                 for ((y, dir) in listOf(yT to 1f, yB to -1f)) {
                     if (y < -60f || y > H + 60f) continue
+                    // the edge's light dies away as it nears the frame's edge, so the last of the tear
+                    // never leaves a line and a white band over the clock (round 19, the wake intro)
+                    val far = clamp((if (dir > 0f) y else H - y) / 220f)
+                    val kk = k * far
                     // light bleeding onto the film from the edge, hot at the edge and falling off fast
                     reset(true)
                     p.shader = LinearGradient(0f, y, 0f, y + dir * 140f,
-                        intArrayOf(argb(0xCDEEFF, .5f * k), argb(0xCDEEFF, .28f * k), argb(0xCDEEFF, .12f * k), argb(0xCDEEFF, .03f * k), argb(0xCDEEFF, 0f)),
+                        intArrayOf(argb(0xCDEEFF, .38f * kk), argb(0xCDEEFF, .22f * kk), argb(0xCDEEFF, .1f * kk), argb(0xCDEEFF, .03f * kk), argb(0xCDEEFF, 0f)),
                         floatArrayOf(0f, .08f, .25f, .6f, 1f), Shader.TileMode.CLAMP)
                     c.drawRect(0f, min(y, y + dir * 140f), W, max(y, y + dir * 140f), p)
                     // the city's own torn edge glows
                     reset(true)
-                    p.shader = LinearGradient(0f, y, 0f, y - dir * 36f, argb(0x7FD4FF, .7f * ig), argb(0x7FD4FF, 0f), Shader.TileMode.CLAMP)
+                    p.shader = LinearGradient(0f, y, 0f, y - dir * 36f, argb(0x7FD4FF, .7f * ig * far), argb(0x7FD4FF, 0f), Shader.TileMode.CLAMP)
                     c.drawRect(0f, min(y, y - dir * 36f), W, max(y, y - dir * 36f), p)
-                    // magenta, 6 px behind the edge
-                    reset(true); p.color = argb(0xFF3FA4, .85f)
-                    val my = y - dir * 6f
-                    c.drawRect(0f, my - 1.5f, W, my + 1.5f, p)
-                }
-                for (y in floatArrayOf(yT, yB)) if (y > -60f && y < H + 60f) {
-                    glowLine(c, -40f, W + 40f, y, 48f, 0x7FD4FF, k, 16f)
-                    glowLine(c, -40f, W + 40f, y, 14f, 0xCDEEFF, .8f * k, 6f)
+                    // magenta, 6 px behind the edge, feathered rather than a hard hairline
                     reset(true)
-                    p.style = Paint.Style.STROKE; p.strokeWidth = core; p.strokeCap = Paint.Cap.ROUND
-                    p.shader = alongGrad(0xFFFFFF, 1f, y * .01f, t)
+                    val my = y - dir * 6f
+                    p.shader = LinearGradient(0f, my - 5f, 0f, my + 5f,
+                        intArrayOf(argb(0xFF3FA4, 0f), argb(0xFF3FA4, .8f * far), argb(0xFF3FA4, 0f)), null, Shader.TileMode.CLAMP)
+                    c.drawRect(0f, my - 5f, W, my + 5f, p)
+                }
+                for ((y, dir) in listOf(yT to 1f, yB to -1f)) if (y > -60f && y < H + 60f) {
+                    val far = clamp((if (dir > 0f) y else H - y) / 220f)
+                    if (far <= 0f) continue
+                    glowLine(c, -40f, W + 40f, y, 48f, 0x7FD4FF, k * far, 16f)
+                    glowLine(c, -40f, W + 40f, y, 14f, 0xCDEEFF, .8f * k * far, 6f)
+                    reset(true)
+                    p.style = Paint.Style.STROKE; p.strokeWidth = core * (.4f + .6f * far); p.strokeCap = Paint.Cap.ROUND
+                    p.shader = alongGrad(0xFFFFFF, far, y * .01f, t)
                     c.drawLine(-40f, y, W + 40f, y, p)
                 }
             }

@@ -499,7 +499,7 @@ internal fun TodayRow(
                     focusRequester = requester("sky"),
                     onFocus = { onFocusColor(null, OsSky.name(sky.look), color) },
                     onFocusRect = { onSpot(Spot(it, color)) }
-                ) { focused -> SkyCard(sky, color, focused, wide = skyWidth > 430.dp) }
+                ) { focused -> SkyCard(sky, color, focused, wide = skyWidth > 430.dp, roomy = skyWidth >= 320.dp) }
             }
             if (showMusic) key("music") {
                 val color = appColor(track?.packageName, look.accent)
@@ -608,28 +608,48 @@ private fun Words(
 // ---- The sky (Neon Tokyo OS) ----
 
 @Composable
-private fun BoxScope.SkyCard(sky: SkyDay, color: Color, focused: Boolean, wide: Boolean = false) {
-    Row(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        SkyArc(sky, Modifier.width(92.dp).fillMaxHeight())
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Words(OsSky.name(sky.look), 15.sp, bold = true, glow = color)
-            val next = sky.next
-            Words("${OsSky.name(next.look)} at ${OsSky.clock(next.at)}", 11.sp, alpha = 0.8f)
-            Words(
-                if (sky.up || sky.hour > sky.set) "Sunrise ${OsSky.clock(sky.rise)}  ·  Sunset ${OsSky.clock(sky.set)}"
-                else "Moon ${(sky.moon * 100).toInt()}% lit  ·  Sunrise ${OsSky.clock(sky.rise)}",
-                10.5.sp, alpha = 0.62f
-            )
-        }
-        // A card as wide as the row's end gives the day's length and the moon their own corner
-        if (wide) {
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Words("${sky.daylightMinutes / 60} h ${sky.daylightMinutes % 60} min", 15.sp, bold = true)
-                Words("of daylight", 10.5.sp, alpha = 0.62f)
-                // (before dawn the line beside it already gives the moon)
-                if (sky.up || sky.hour > sky.set) Words("Moon ${(sky.moon * 100).toInt()}% lit", 10.5.sp, alpha = 0.62f)
+private fun BoxScope.SkyCard(sky: SkyDay, color: Color, focused: Boolean, wide: Boolean = false, roomy: Boolean = false) {
+    val next = sky.next
+    val moon = "Moon ${(sky.moon * 100).toInt()}% lit"
+    // The next light, and the sun times not already said by it (round 19: "Dawn at 07:40" over
+    // "Sunrise 07:40" said the same time twice)
+    val toSunrise = next.look == "dawn" && kotlin.math.abs(next.at % 24 - sky.rise) < 0.02
+    val nextLine = if (toSunrise) "Sunrise at ${OsSky.clock(sky.rise)}" else "${OsSky.name(next.look)} at ${OsSky.clock(next.at)}"
+    val sunLine = when {
+        toSunrise -> listOfNotNull("Sunset ${OsSky.clock(sky.set)}", moon.takeIf { !wide }).joinToString("  ·  ")
+        sky.up || sky.hour > sky.set -> "Sunrise ${OsSky.clock(sky.rise)}  ·  Sunset ${OsSky.clock(sky.set)}"
+        else -> "$moon  ·  Sunrise ${OsSky.clock(sky.rise)}"
+    }
+    val daylight = "${sky.daylightMinutes / 60} h ${sky.daylightMinutes % 60} min"
+    if (!wide) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = if (roomy) 7.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            SkyArc(sky, Modifier.width(92.dp).fillMaxHeight())
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (roomy) 1.dp else 2.dp)) {
+                Words(OsSky.name(sky.look), 15.sp, bold = true, glow = color)
+                Words(nextLine, 11.sp, alpha = 0.8f)
+                Words(sunLine, 10.5.sp, alpha = 0.62f)
+                // (a card with room gives the day's length too: round 19 found 130 px of it unused)
+                if (roomy) Words("$daylight of daylight", 10.5.sp, alpha = 0.5f)
             }
+        }
+        return
+    }
+    // As wide as the row's end: the words, then the day drawn out at full width with its lights
+    // marked on the horizon, and the day's length in its own corner (round 19: a dead middle)
+    Row(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.width(184.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Words(OsSky.name(sky.look), 15.sp, bold = true, glow = color)
+            Words(nextLine, 11.sp, alpha = 0.8f)
+            Words(sunLine, 10.5.sp, alpha = 0.62f)
+        }
+        Spacer(Modifier.width(10.dp))
+        SkyArc(sky, Modifier.weight(1f).fillMaxHeight(), marks = true)
+        Spacer(Modifier.width(16.dp))
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Words(daylight, 15.sp, bold = true)
+            Words("of daylight", 10.5.sp, alpha = 0.62f)
+            Words(moon, 10.5.sp, alpha = 0.62f)
         }
     }
 }
@@ -808,7 +828,7 @@ private fun WeatherPanel(forecast: Forecast, onDismiss: () -> Unit) {
             else NeonGlyph(HomeWeather.glyph(now), color, Modifier.size(64.dp))
             Spacer(Modifier.width(16.dp))
             Column {
-                Words("${now.celsius}°  ${HomeWeather.words(now.kind, now.day)}", 30.sp, glow = color)
+                Words("${now.celsius}°${if (com.lumera.app.os.NeonOs.active) " " else "  "}${HomeWeather.words(now.kind, now.day)}", 30.sp, glow = color)
                 Words(
                     listOfNotNull(
                         now.place,
@@ -847,7 +867,8 @@ private fun WeatherPanel(forecast: Forecast, onDismiss: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 days.forEachIndexed { i, day ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Words(if (i == 0) "Today" else java.text.SimpleDateFormat("EEE", java.util.Locale.ENGLISH).format(day.at), 13.sp, Modifier.width(60.dp))
+                        // (named at the place's noon: its midnight is the day before on a clock west of it, round 19)
+                        Words(if (i == 0) "Today" else java.text.SimpleDateFormat("EEE", java.util.Locale.ENGLISH).format(day.at + if (com.lumera.app.os.NeonOs.active) 12 * 3_600_000L else 0L), 13.sp, Modifier.width(60.dp))
                         if (com.lumera.app.os.NeonOs.active) OsWeatherIcon(day.kind, true, Modifier.size(24.dp))
                         else NeonGlyph(HomeWeather.glyph(day.kind, true), weatherColor(day.kind, true), Modifier.size(20.dp), plain = true)
                         Words(if (day.wet >= 20) "${day.wet}%" else "", 10.sp, Modifier.width(44.dp).padding(start = 8.dp), color = Color(0xFF5EC8FF))

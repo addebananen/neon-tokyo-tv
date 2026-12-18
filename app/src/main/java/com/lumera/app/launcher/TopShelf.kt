@@ -182,8 +182,9 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
             Row(
                 Modifier
                     .align(Alignment.TopEnd)
-                    // (Neon Tokyo OS: a little higher, so the dots under it keep clear of the tiles)
-                    .padding(end = Side, top = (tabsTop - (if (shown.background.isNullOrBlank()) (if (com.lumera.app.os.NeonOs.active) 192.dp else 196.dp) else if (com.lumera.app.os.NeonOs.active) 170.dp else 132.dp)).coerceAtLeast(84.dp)),
+                    // (Neon Tokyo OS: a little higher, so the dots under it keep clear of the tiles;
+                    // round 19 found them 12 px over the focused tile, on the row's title line)
+                    .padding(end = Side, top = (tabsTop - (if (shown.background.isNullOrBlank()) (if (com.lumera.app.os.NeonOs.active) 208.dp else 196.dp) else if (com.lumera.app.os.NeonOs.active) 188.dp else 132.dp)).coerceAtLeast(84.dp)),
                 verticalAlignment = Alignment.Bottom
             ) {
             Column(Modifier.widthIn(max = 560.dp), horizontalAlignment = Alignment.End) {
@@ -415,8 +416,9 @@ private fun cutStreak(d: android.graphics.drawable.Drawable): ImageBitmap? = run
         if (a > 40) rows[y] = true
     }
     val tall = rows.count { it }
-    // Dust is mostly half-clear and stands a good part of the picture's height; a letter is solid
-    if (tall < h * 0.3f || partial < solid * 1.5f) return null
+    // Dust is part half-clear and stands a good part of the picture's height; a letter is solid
+    // (round 19: Interstellar's dust has a dense core, and at 1.5 its cut was never drawn out)
+    if (tall < h * 0.3f || partial < solid * 0.4f) return null
     android.graphics.Bitmap.createBitmap(b, w - 4, 0, 3, h).asImageBitmap()
 }.getOrNull()
 

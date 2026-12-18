@@ -180,8 +180,9 @@ def layers(out,rimGlow,depth,p,S,T,wide,rim,far,u,W,H):
     lx=.53-xx/W; ly=(.33-yy/H)*(H/W)
     gl=np.sqrt(gx*gx+gy*gy); ll2=np.sqrt(lx*lx+ly*ly)
     facing=(-gx*lx-gy*ly)/np.maximum(gl*ll2,1e-4)
-    lit=np.where(gl>1e-4,.05+.95*smooth(.05,.85,facing),.35)
-    rimGlow=rimGlow+rim*(outer*p['rimAmt']*.6*lit)[...,None]
+    lf=smooth(.15,.9,facing)
+    lit=np.where(gl>1e-4,.02+.98*lf*lf,.25)
+    rimGlow=rimGlow+rim*(outer*p['rimAmt']*.45*lit)[...,None]
     return out,rimGlow
 
 def tide(c,p,t=0.0,center=(.53,.33),depth=None):
@@ -325,17 +326,22 @@ def fireworks(H,W,t,bursts):
         ai=np.floor(a+.5)
         h=fract(np.sin(np.mod(ai,k)*12.9898+seed)*43758.5453)
         h2=fract(h*7.31+.17)
-        rk=ring*(.78+.34*h)
-        da=(a-ai+(h2-.5)*.25)/k*6.2831853*np.maximum(r,.001)
-        w=.0045+.003*age
-        head=np.exp(-((r-rk)**2+da*da)/(w*w))
-        tail=np.exp(-da*da/(w*w*.3))*smooth(rk*(.7+.15*min(age,1)),rk,r)*(r<=rk)*.35
+        h3=fract(h*3.97+.61)
+        rk=ring*(.55+.6*h)
+        da=(a-ai+(h2-.5)*.5)/k*6.2831853*np.maximum(r,.001)
+        w=.0036+.0025*age
+        dr=r-rk
+        head=np.exp(-(dr*dr/(w*w*3.2)+da*da/(w*w)))
+        ln=rk*(.35+.35*h3)*(.6+.4*min(age*1.6,1))
+        tail=np.exp(-da*da/(w*w*.22))*smooth(rk-ln,rk,r)*(r<=rk)*.75
+        bright=.55+.75*h2
         fade=np.exp(-age*1.35)*min(1,age/.05)
         col=np.array(cols[int(np.floor(bw))],np.float32)
         t2=smooth(.2,.9,r/max(ring,1e-3))[...,None]
         hot=np.array((1.0,.84,.5),np.float32)*(1-t2)+col*t2
         core=hot+(1-hot)*(head*.35)[...,None]
-        acc+=core*((head*1.5+tail)*fade)[...,None]
+        acc+=core*((head*1.5+tail)*bright*fade)[...,None]
+        acc+=np.array((1.0,.86,.55),np.float32)*(np.exp(-r*r*1400)*np.exp(-age*9)*1.6)[...,None]
         acc+=col*((np.exp(-r*r*22)*.5+np.exp(-r*r*2.5)*.08)*np.exp(-age*3.2))[...,None]
     return acc
 

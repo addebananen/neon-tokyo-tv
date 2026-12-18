@@ -107,14 +107,15 @@ internal object OsSky {
  * sinks back and the moon hangs over it, lit as much as it is tonight.
  */
 @Composable
-internal fun SkyArc(sky: SkyDay, modifier: Modifier) {
+internal fun SkyArc(sky: SkyDay, modifier: Modifier, marks: Boolean = false) {
+    // Drawn out wide, the day's lights sit on the horizon as dots in their colours, the one now ringed
     Canvas(modifier) {
         val w = size.width
         val h = size.height
-        val horizon = h * 0.8f
-        val x0 = w * 0.05f
-        val x1 = w * 0.95f
-        val peak = h * 0.6f
+        val horizon = h * if (marks) 0.78f else 0.8f
+        val x0 = w * if (marks) 0.14f else 0.05f
+        val x1 = w * if (marks) 0.86f else 0.95f
+        val peak = h * if (marks) 0.56f else 0.6f
         val span = (sky.set - sky.rise).coerceAtLeast(1.0)
         fun at(p: Float) = Offset(x0 + (x1 - x0) * p, horizon - sin(PI.toFloat() * p) * peak)
         val p = ((sky.hour - sky.rise) / span).toFloat().coerceIn(0f, 1f)
@@ -136,6 +137,17 @@ internal fun SkyArc(sky: SkyDay, modifier: Modifier) {
             Brush.horizontalGradient(0f to Color.Transparent, 0.2f to Color.White.copy(alpha = 0.3f), 0.8f to Color.White.copy(alpha = 0.3f), 1f to Color.Transparent),
             Offset(0f, horizon), Offset(w, horizon), strokeWidth = 1f * density
         )
+        if (marks) {
+            val span0 = (sky.set - sky.rise).coerceAtLeast(1.0)
+            fun xOf(t: Double) = (x0 + (x1 - x0) * ((t - sky.rise) / span0).toFloat()).coerceIn(w * 0.02f, w * 0.98f)
+            sky.beats.forEach { b ->
+                val c = OsSky.colour(b.look)
+                val now = b.look == sky.look
+                val o = Offset(xOf(b.at), horizon)
+                if (now) drawCircle(c, radius = 4.6f * density, center = o, style = Stroke(1.2f * density))
+                drawCircle(c.copy(alpha = if (now) 1f else 0.75f), radius = 2.2f * density, center = o)
+            }
+        }
         if (sky.up) {
             drawPath(arc(0f, p), dayBrush, alpha = 0.85f, style = Stroke(line, cap = StrokeCap.Round))
             drawPath(arc(p, 1f), dayBrush, alpha = 0.4f, style = Stroke(line, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.5f * density, 3.5f * density))))

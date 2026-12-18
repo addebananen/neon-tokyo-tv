@@ -882,9 +882,10 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
                 "Add your own with Search & queue", style = Yt.body(12.5.sp, Yt.Muted),
                 maxLines = 1, modifier = Modifier.padding(start = 32.dp, top = 4.dp, bottom = 18.dp)
             )
-            repeat(6) { i ->
+            // (three, gone by the third: six at near-even strength still read as loading, round 19)
+            repeat(3) { i ->
                 Row(
-                    Modifier.padding(vertical = 6.dp).graphicsLayer { alpha = 1f - i / 6f },
+                    Modifier.padding(vertical = 6.dp).graphicsLayer { alpha = floatArrayOf(0.7f, 0.38f, 0.14f)[i] },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(Modifier.size(48.dp).background(Color.White.copy(alpha = 0.07f), RoundedCornerShape(8.dp)))

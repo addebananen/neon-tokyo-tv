@@ -1032,24 +1032,32 @@ vec3 fireworks(vec2 uv) {
         float ring = 0.15 * (1.0 - exp(-age * 2.8));
         float seed = fract(b.w) * 61.0;
         // (more sparks with shorter trails, gold at the heart turning to the colour at the tips:
-        // a few long-tailed sparks read as tadpoles among the fish, round 18)
+        // a few long-tailed sparks read as tadpoles among the fish, round 18; round 19 found
+        // them even beads in two loops, so each spark now flies its own distance, burns at its
+        // own brightness and draws a thin streak back toward the heart)
         float k = 30.0;
         float a = atan(d.y, d.x) / 6.2831853 * k;
         float ai = floor(a + 0.5);
         float h = fract(sin(mod(ai, k) * 12.9898 + seed) * 43758.5453);
         float h2 = fract(h * 7.31 + 0.17);
-        float rk = ring * (0.78 + 0.34 * h);
-        float da = (a - ai + (h2 - 0.5) * 0.25) / k * 6.2831853 * max(r, 0.001);
-        float w = 0.0045 + 0.003 * age;
-        float head = exp(-((r - rk) * (r - rk) + da * da) / (w * w));
-        float tail = exp(-da * da / (w * w * 0.3)) * smoothstep(rk * (0.7 + 0.15 * min(age, 1.0)), rk, r) * step(r, rk) * 0.35;
+        float h3 = fract(h * 3.97 + 0.61);
+        float rk = ring * (0.55 + 0.6 * h);
+        float da = (a - ai + (h2 - 0.5) * 0.5) / k * 6.2831853 * max(r, 0.001);
+        float w = 0.0036 + 0.0025 * age;
+        float dr = r - rk;
+        float head = exp(-(dr * dr / (w * w * 3.2) + da * da / (w * w)));
+        float len = rk * (0.35 + 0.35 * h3) * (0.6 + 0.4 * min(age * 1.6, 1.0));
+        float tail = exp(-da * da / (w * w * 0.22)) * smoothstep(rk - len, rk, r) * step(r, rk) * 0.75;
+        float bright = 0.55 + 0.75 * h2;
         float fade = exp(-age * 1.35) * smoothstep(0.0, 0.05, age);
         // late on the sparks crackle: each blinks on its own beat
         float blink = 1.0 - smoothstep(1.0, 1.6, age) * step(0.55, fract(sin(ai * 7.13 + seed + floor(uTime * 15.0)) * 43758.5453));
         float ci = floor(b.w);
         vec3 col = ci < 0.5 ? vec3(1.0, 0.78, 0.36) : ci < 1.5 ? vec3(1.0, 0.3, 0.72) : ci < 2.5 ? vec3(0.32, 0.88, 1.0) : vec3(0.86, 0.9, 1.0);
         vec3 hot = mix(vec3(1.0, 0.84, 0.5), col, smoothstep(0.2, 0.9, r / max(ring, 0.001)));
-        acc += mix(hot, vec3(1.0), head * 0.35) * (head * 1.5 + tail) * fade * blink;
+        acc += mix(hot, vec3(1.0), head * 0.35) * (head * 1.5 + tail) * bright * fade * blink;
+        // the gold heart: a short hot flash where it bursts
+        acc += vec3(1.0, 0.86, 0.55) * exp(-r * r * 1400.0) * exp(-age * 9.0) * 1.6;
         // the flash in the water round it
         acc += col * (exp(-r * r * 22.0) * 0.5 + exp(-r * r * 2.5) * 0.08) * exp(-age * 3.2);
     }
@@ -1171,7 +1179,9 @@ void main() {
         // the tiles below like a scratch. Outward is down the depth's slope (from this frame alone)
         // (the slope is read only where there is a rim to light: most of the screen has none)
         // (fainter since round 18: a full-strength rim read as a cut-out stroke round the fish)
-        float rimAmt = dd.y * uN[2] * 0.6;
+        // (round 19 still saw a crisp even stroke: fainter again, and lit by the square of how
+        // squarely it faces the light, so it thins out along the contour instead of running round)
+        float rimAmt = dd.y * uN[2] * 0.45;
         if (rimAmt > 0.004) {
             float d0 = dA.r;
             float dX = texture2D(uDepth, depthUv(uDepthAt.x, uv + vec2(2.0 / 256.0, 0.0))).r;
@@ -1179,7 +1189,8 @@ void main() {
             vec2 slope = vec2(dX - d0, dY - d0);
             vec2 toLight = vec2(0.53 - uv.x, (0.33 - uv.y) * 0.5625);
             float facing = dot(-slope, toLight) / max(length(slope) * length(toLight), 0.0001);
-            float lit = length(slope) > 0.0001 ? 0.05 + 0.95 * smoothstep(0.05, 0.85, facing) : 0.35;
+            float lf = smoothstep(0.15, 0.9, facing);
+            float lit = length(slope) > 0.0001 ? 0.02 + 0.98 * lf * lf : 0.25;
             rimGlow += uC[5] * rimAmt * lit;
         }
     }

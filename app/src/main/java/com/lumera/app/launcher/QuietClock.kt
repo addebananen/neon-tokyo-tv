@@ -390,7 +390,7 @@ internal fun QuietClockSample(face: String) {
                     transformOrigin = TransformOrigin(0f, 0f)
                 }
         ) {
-            QuietClockFace(face, "21:30", "Friday 18 December", "\u22124°  Snow")
+            QuietClockFace(face, "21:30", "Friday 18 December", "\u22124° Snow")
         }
     }
 }

@@ -670,7 +670,8 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
             // sleeve setting behind the top right corner, where the page has no words. The
             // horizon is a soft glow, not a line, and the grid comes up out of nothing: as hard
             // lines they ran through the rows' titles as the page scrolled (round 17)
-            val horizon = h * 0.9f
+            // (low, in the foot the rows keep clear of: round 19 found the sun's bands crossing titles)
+            val horizon = h * 0.94f
             val hair = 1.dp.toPx()
             drawRect(
                 Brush.verticalGradient(
@@ -700,8 +701,8 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
             // The sun setting on the horizon, as on an 80s sleeve: gold at its crown, pink at its
             // foot, cut by bands that widen as it sinks, its lower part already under the line
             // (round 18: hung from the top edge it read as window blinds)
-            val r = w * 0.085f
-            val c = Offset(w * 0.8f, horizon - r * 0.25f)
+            val r = w * 0.055f
+            val c = Offset(w * 0.8f, horizon + r * 0.15f)
             val disc = androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }
             drawCircle(
                 Brush.radialGradient(listOf(Color(0xFFFF5FB8).copy(alpha = 0.18f), Color.Transparent), center = c, radius = r * 2.4f),
@@ -710,15 +711,15 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
             clipRect(bottom = horizon) {
                 clipPath(disc) {
                     val sunBrush = Brush.verticalGradient(
-                        listOf(Color(0xFFFFD36B).copy(alpha = 0.42f), Color(0xFFFF8A5C).copy(alpha = 0.38f), Color(0xFFFF3F8E).copy(alpha = 0.34f)),
+                        listOf(Color(0xFFFFD36B).copy(alpha = 0.34f), Color(0xFFFF8A5C).copy(alpha = 0.3f), Color(0xFFFF3F8E).copy(alpha = 0.26f)),
                         startY = c.y - r, endY = c.y + r * 0.3f
                     )
                     var top = c.y - r
                     var band = 0
                     while (top < horizon) {
                         // the bands widen toward its foot, as on the sleeves
-                        val gap = if (top > c.y - r * 0.45f) (2f + band * 1.4f) * hair else 0f
-                        val slice = r * 0.15f
+                        val gap = if (top > c.y - r * 0.55f) (1.5f + band * 1.1f) * hair else 0f
+                        val slice = r * 0.17f
                         if (slice - gap > 0.5f) drawRect(sunBrush, topLeft = Offset(c.x - r, top), size = androidx.compose.ui.geometry.Size(2 * r, slice - gap))
                         top += slice
                         band++

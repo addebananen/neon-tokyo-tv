@@ -446,7 +446,8 @@ internal fun AppSwitcher(
                         // Neon Tokyo OS: the cards beside the one in front stay readable, a little
                         // darker rather than nearly gone into the night
                         shade = { SwitcherRules.pose(dState.value).shade * (if (NeonOs.active) 0.25f else 1f) },
-                        flat = grown
+                        flat = grown,
+                        side = { dState.value }
                     )
                 }
             }
@@ -563,7 +564,7 @@ private fun CardHeader(app: SwitcherEntry, front: () -> Float, stacked: () -> Bo
  * whole screen as its app opens, when its corners and edge go.
  */
 @Composable
-private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: () -> Float, flat: () -> Float, fresh: ImageBitmap? = null) {
+private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: () -> Float, flat: () -> Float, fresh: ImageBitmap? = null, side: () -> Float = { 0f }) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
     val shotsVersion by RecentApps.shots.collectAsState()
@@ -615,6 +616,21 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
                 val f = flat()
                 val dark = shade()
                 if (dark > 0f) drawRect(Color.Black.copy(alpha = dark))
+                // Neon Tokyo OS: a card beside the one in front sinks into shadow along the edge
+                // that goes under it, so its own words never stop in a cut there (round 19: the
+                // Play Store's "Sign i / apps, / more" cut by the front card's edge)
+                val d = side()
+                val under = if (NeonOs.active) (abs(d) * 1.6f).coerceIn(0f, 1f) * (1f - f) else 0f
+                if (under > 0f) {
+                    val toRight = d < 0f
+                    val night = Color(0xFF040914)
+                    drawRect(
+                        Brush.horizontalGradient(
+                            if (toRight) listOf(Color.Transparent, Color.Transparent, night.copy(alpha = 0.55f * under), night.copy(alpha = 0.82f * under))
+                            else listOf(night.copy(alpha = 0.82f * under), night.copy(alpha = 0.55f * under), Color.Transparent, Color.Transparent)
+                        )
+                    )
+                }
                 // Light along the top as on glass, and the edge of the card in front in the style's colour
                 drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.10f * (1f - f)), 0.35f to Color.Transparent))
                 val lit = front() * (1f - f)

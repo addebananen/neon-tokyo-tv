@@ -52,9 +52,24 @@ object DeepBlueTide {
 
     @Volatile private var looks: Map<String, Look>? = null
 
-    /** Stockholm, until the home screen knows its own place. */
-    var latitude = 59.33
-    var longitude = 18.07
+    /** Stockholm, until the home screen knows its own place (the weather's town, see [place]). */
+    @Volatile var latitude = 59.33
+        private set
+    @Volatile var longitude = 18.07
+        private set
+
+    /**
+     * The sun follows the town the weather is for, so the sky card, the sea's light and the
+     * forecast agree on sunset (round 19: the card said 13:47 for Stockholm, the forecast 15:28
+     * for the town it was set to).
+     */
+    fun place(lat: Double, lon: Double) {
+        if (lat.isNaN() || lon.isNaN() || lat !in -90.0..90.0 || lon !in -180.0..180.0) return
+        if (kotlin.math.abs(lat - latitude) < 0.01 && kotlin.math.abs(lon - longitude) < 0.01) return
+        latitude = lat
+        longitude = lon
+        changes.intValue++
+    }
 
     /**
      * For a check: one look by name (`dusk`), or a fixed hour of the day and day of the year
@@ -221,6 +236,7 @@ object DeepBlueTide {
         assets = context.applicationContext.assets
         app = context.applicationContext
         hold = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("hold", "").orEmpty().takeIf { it in LOOK_NAMES } ?: ""
+        runCatching { com.lumera.app.launcher.HomeWeather.placeSun(context) }
         if (looks != null) return
         looks = runCatching {
             val json = JSONObject(context.assets.open("tide/looks.json").bufferedReader().use { it.readText() })

@@ -3807,7 +3807,7 @@ private fun ambientLine(context: android.content.Context, now: Long, music: Stri
     // Weather older than three hours says nothing about now
     HomeWeather.last(context)?.takeIf { now - it.at < 3 * 3_600_000L }?.let { w ->
         val degrees = if (w.celsius < 0) "\u2212${-w.celsius}°" else "${w.celsius}°"
-        parts += "$degrees  ${HomeWeather.words(w.kind, w.day)}"
+        parts += "$degrees${if (com.lumera.app.os.NeonOs.active) " " else "  "}${HomeWeather.words(w.kind, w.day)}"
     }
     val team = HomeHockey.team(context)
     if (music == null) HomeHockey.kept(context)?.first?.let { HomeHockey.pick(it, team, now) }?.let { h ->
