@@ -738,6 +738,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         intent?.removeExtra("nt_iptv")
+        // A look for the film app, box-wide (the CI's OS pass photographs each)
+        intent?.getStringExtra("nt_filmlook")?.let { com.lumera.app.os.OsAppLooks.chooseFilm(this, it) }
+        intent?.removeExtra("nt_filmlook")
     }
     // When the app last went out of sight, by the clock that keeps counting while the TV sleeps
     private var stoppedAt = 0L
@@ -776,6 +779,8 @@ class MainActivity : ComponentActivity() {
     // Back after a while away (Home pressed, the TV asleep), the app switches on with its intro
     override fun onRestart() {
         super.onRestart()
+        // A look chosen on Home's theme picker while away
+        com.lumera.app.os.OsAppLooks.load(this)
         val away = SystemClock.elapsedRealtime() - stoppedAt
         if (stoppedAt == 0L || away < INTRO_AGAIN_AFTER_MS || splashOverlay != null || poweringOff) return
         if (!NeonIntroView.animationsOn(this) || !splashOnReturn) return
@@ -866,6 +871,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         com.lumera.app.os.OsSounds.init(this)
+        com.lumera.app.os.OsAppLooks.load(this)
         // Sanitize saved state: R8 can obfuscate Parcelable class names, causing
         // BadParcelableException on process-death restore. Clear the bundle if corrupt.
         val safeState = savedInstanceState?.let { bundle ->
@@ -1014,7 +1020,9 @@ class MainActivity : ComponentActivity() {
             val uiPrefs = remember { getSharedPreferences("ui_look", MODE_PRIVATE) }
             var pickerThemeId by remember { mutableStateOf(uiPrefs.getString("picker_theme", null) ?: com.lumera.app.os.NeonOs.baseThemeId) }
             // From the profile itself, not the theme in use: that one goes back to neon on the way out
-            val profileThemeId = currentProfile?.themeId
+            // (on Neon Tokyo OS a look chosen for the whole box comes before the profile's own)
+            val boxFilm = com.lumera.app.os.OsAppLooks.filmNow()
+            val profileThemeId = boxFilm.ifEmpty { currentProfile?.themeId }
             LaunchedEffect(profileThemeId) {
                 val themeId = profileThemeId ?: return@LaunchedEffect
                 val wanted = if (com.lumera.app.ui.theme.UiStyle.of(themeId) == com.lumera.app.ui.theme.UiStyle.Glass) themeId else DefaultThemes.NEON_TOKYO.id
@@ -1029,9 +1037,9 @@ class MainActivity : ComponentActivity() {
             val hubRoundCorners = currentProfile?.hubRoundCorners ?: true
             
             // Update theme when profile changes
-            LaunchedEffect(currentProfile) {
+            LaunchedEffect(currentProfile, boxFilm) {
                 currentProfile?.let { profile ->
-                    themeManager.setCurrentProfile(profile.id, profile.themeId)
+                    themeManager.setCurrentProfile(profile.id, boxFilm.ifEmpty { profile.themeId })
                 }
             }
 

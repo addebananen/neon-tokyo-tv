@@ -159,7 +159,9 @@ private enum class ThemeTab(val title: String, val use: String) {
     Clock("Clock", "Use this clock"),
     Screensaver("Screensaver", "Use this screensaver"),
     Wake("Wake", "Wake this way"),
-    Sound("Sound", "Use these sounds")
+    Sound("Sound", "Use these sounds"),
+    YouTube("YouTube", "Use on YouTube"),
+    Films("Films", "Use in the film app")
 }
 
 /** The picker's words with their apostrophes typeset (the styles' own blurbs are shared with the TV app). */
@@ -182,6 +184,9 @@ private class ThemePick(
     val tint: IconTint? = null,
     val sound: com.lumera.app.os.OsSounds.Voice? = null,
     val wake: String? = null,
+    /** A look for the OS's YouTube ([com.lumera.app.youtube.ui.YtLooks]) or its film app (a theme id). */
+    val yt: String? = null,
+    val film: String? = null,
     /** A whole look: every field above at once. */
     val look: Boolean = false
 )
@@ -228,6 +233,40 @@ private fun iconPicks(): List<ThemePick> {
 }
 
 /**
+ * YouTube's looks: its night and the light its focus is drawn in, in other colours (YouTube's red
+ * stays in all), and one that lights the night with the video in focus. For the whole box.
+ */
+private fun youTubePicks(): List<ThemePick> = com.lumera.app.youtube.ui.YtLooks.all.map {
+    ThemePick("youtube:${it.key}", it.title, it.title, it.blurb, it.tags, if (it.ambient) "Living" else "Night colours", yt = it.key)
+} + ThemePick(
+    "youtube:${com.lumera.app.os.OsAppLooks.FOLLOW_DAY}", "Follows the day", "Follows the day",
+    "YouTube's own by day, gold at golden hour, neon violet at dusk and the sea's deep blue at night, by the real sunrise and sunset.",
+    listOf("Living", "Turns with the sun"), "Living", yt = com.lumera.app.os.OsAppLooks.FOLLOW_DAY
+)
+
+/**
+ * The film app's looks: Deep Blue's glass with the backdrop, the panels and the light in focus in
+ * another colour. For every profile on the box.
+ */
+private fun filmPicks(): List<ThemePick> = com.lumera.app.ui.theme.DefaultThemes.OS_LOOKS.map {
+    val (blurb, tags) = when (it.id) {
+        "deep_blue" -> "The sea's blue through frosted glass, white writing and an ice-blue light in focus." to listOf("Default", "Calm")
+        "glass_midnight" -> "Graphite and white, as quiet as a cinema before the lights go down." to listOf("Neutral", "Dark room")
+        "glass_ice" -> "Frost over dark water: the light in focus a cold, clear white-blue." to listOf("Cool", "Clear")
+        "glass_aurora" -> "Northern lights: green and teal over a dark sea." to listOf("Green", "Night sky")
+        "glass_ember" -> "Embers and lamplight: warm amber on brown-black, for late films." to listOf("Warm", "Evening")
+        "glass_sakura" -> "Cherry blossom at dusk: soft pink on plum." to listOf("Pink", "Spring")
+        "glass_ultraviolet" -> "Violet light, as a city after the rain." to listOf("Violet", "City")
+        else -> "Neon Tokyo's own magenta on night violet, in glass instead of tubes." to listOf("Magenta", "Neon")
+    }
+    ThemePick("films:${it.id}", it.name, it.name, blurb, tags, if (it.category == "dark") "Calm" else "Colour", film = it.id)
+} + ThemePick(
+    "films:${com.lumera.app.os.OsAppLooks.FOLLOW_DAY}", "Follows the day", "Follows the day",
+    "Pink at dawn, ice on winter days, amber at golden hour, violet at dusk and the sea's blue at night: the film app turns with the sun, as Home's sea does.",
+    listOf("Living", "Turns with the sun"), "Living", film = com.lumera.app.os.OsAppLooks.FOLLOW_DAY
+)
+
+/**
  * How the box's sounds are played: the approved set as it is, a little lower and slower, a little
  * higher, at half the level, or none. Each card plays OK's drop in its voice as it settles in focus.
  */
@@ -246,10 +285,24 @@ private fun soundPicks(): List<ThemePick> {
 
 /**
  * Whole looks: a wallpaper with the glass, icons, motion, clock, screensaver, wake and sounds that
- * go with it, put on together. A motion is left as it is where the look's glass can't play one.
+ * go with it, and the looks of YouTube and the film app to match, put on together. A motion is
+ * left as it is where the look's glass can't play one.
  */
 private fun lookPicks(): List<ThemePick> {
     val group = "Everything together"
+    // What each look dresses YouTube and the film app in (its key: YouTube's look, then the film app's)
+    val apps = mapOf(
+        "neontokyo" to ("deep_blue" to "deep_blue"),
+        "still" to ("oled" to "glass_midnight"),
+        "aurora" to ("deep_blue" to "glass_aurora"),
+        "holiday" to ("tokyo_red" to "glass_ember"),
+        "midnight" to ("synthwave" to "glass_neon_night"),
+        "sunset" to ("theatre" to "glass_ember"),
+        "sakura" to ("classic" to "glass_sakura"),
+        "ice" to ("oled" to "glass_ice"),
+        "arcade" to ("oled" to "glass_aurora"),
+        "minimal" to ("classic" to "glass_midnight")
+    )
     fun look(
         key: String, name: String, blurb: String, tags: List<String>, wallpaper: String,
         glass: HomeGlass, icons: IconPack, tint: IconTint, motion: GlassFocus?, clock: String,
@@ -257,7 +310,8 @@ private fun lookPicks(): List<ThemePick> {
     ) = ThemePick(
         "look:$key", name, name, blurb, tags, group,
         theme = OsThemes.first { it.key == wallpaper }, glass = glass, motion = motion, clock = clock, dream = dream,
-        icons = icons, tint = tint, sound = sound, wake = wake, look = true
+        icons = icons, tint = tint, sound = sound, wake = wake,
+        yt = apps[key]?.first, film = apps[key]?.second, look = true
     )
     val home = com.lumera.app.dream.NeonDreamStyle.HOME
     return listOf(
@@ -378,11 +432,12 @@ private fun motionPicks(liquid: Boolean): List<ThemePick> {
 }
 
 /**
- * The picker, over Home with nothing dimmed. Nine tabs: whole looks (all of the rest put on
+ * The picker, over Home with nothing dimmed. Eleven tabs: whole looks (all of the rest put on
  * together), the wallpaper (Deep Blue's living light, the films, the paintings, neon and quiet),
  * the glass the tiles and menus are made of, the apps' icons on them (their own, remixed, or neon
  * line signs), the motion a tile plays as the focus lands, the face of the clock when Home goes
- * quiet, the screensaver when the TV rests, the way it wakes, and the voice of the box's sounds.
+ * quiet, the screensaver when the TV rests, the way it wakes, the voice of the box's sounds, and
+ * the looks of the OS's own YouTube and film app (drawn on their cards, worn the next time they open).
  * It opens on the wallpaper. The card in focus is tried on Home itself after 350 ms at rest (a fast run along the row doesn't swap films under it at every card); a motion plays on
  * its own card. OK keeps it, Back leaves everything as it was.
  */
@@ -392,6 +447,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
     val context = LocalContext.current
     remember { DeepBlueTide.load(context.applicationContext) }
     remember { QuietClock.load(context.applicationContext) }
+    remember { com.lumera.app.os.OsAppLooks.load(context.applicationContext) }
     val inUse = remember(profile.style) {
         OsThemes.firstOrNull { it.style == profile.style && (it.light == null || it.light == DeepBlueTide.hold) }
             ?: OsThemes.first { it.style == profile.style || it.style == HomeStyle.DeepBlue }
@@ -408,13 +464,17 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             ThemeTab.Screensaver -> dreamPicks(context, inUse.name)
             ThemeTab.Wake -> wakePicks()
             ThemeTab.Sound -> soundPicks()
+            ThemeTab.YouTube -> youTubePicks()
+            ThemeTab.Films -> filmPicks()
         }
     }
     // A look is in use only when everything it puts on is what the box has now
     fun wearing(p: ThemePick): Boolean = p.theme === inUse && p.glass == profile.glassLook && p.icons == profile.icons &&
         (p.icons == IconPack.Neon || p.tint == profile.tint) && (p.motion == null || p.motion == profile.focusMotion) &&
         p.clock == QuietClock.face && p.dream == com.lumera.app.dream.NeonDreamStyle.get(context) &&
-        p.wake == HomeMotion.let { it.load(context); it.wake } && p.sound == com.lumera.app.os.OsSounds.voice
+        p.wake == HomeMotion.let { it.load(context); it.wake } && p.sound == com.lumera.app.os.OsSounds.voice &&
+        (p.yt == null || p.yt == com.lumera.app.os.OsAppLooks.youTube.value) &&
+        (p.film == null || p.film == com.lumera.app.os.OsAppLooks.film.value.ifEmpty { com.lumera.app.os.NeonOs.baseThemeId })
     val lookWorn = remember(picks) { tab != ThemeTab.Looks || picks.any { wearing(it) } }
     val inUsePick = remember(picks) {
         when (tab) {
@@ -427,6 +487,9 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             ThemeTab.Screensaver -> com.lumera.app.dream.NeonDreamStyle.get(context).let { now -> picks.firstOrNull { it.dream == now } } ?: picks.first()
             ThemeTab.Wake -> HomeMotion.let { it.load(context); picks.firstOrNull { p -> p.wake == it.wake } } ?: picks.first()
             ThemeTab.Sound -> picks.firstOrNull { it.sound == com.lumera.app.os.OsSounds.voice } ?: picks.first()
+            ThemeTab.YouTube -> picks.firstOrNull { it.yt == com.lumera.app.os.OsAppLooks.youTube.value } ?: picks.first()
+            // (no box-wide look yet: each profile wears its own, Deep Blue unless changed)
+            ThemeTab.Films -> com.lumera.app.os.OsAppLooks.film.value.ifEmpty { com.lumera.app.os.NeonOs.baseThemeId }.let { now -> picks.firstOrNull { it.film == now } } ?: picks.first()
         }
     }
     var focused by remember(picks) { mutableStateOf(inUsePick) }
@@ -485,6 +548,8 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         pick.sound?.let { com.lumera.app.os.OsSounds.choose(context.applicationContext, it) }
         pick.dream?.let { com.lumera.app.dream.NeonDreamStyle.set(context.applicationContext, it) }
         pick.wake?.let { HomeMotion.setWake(context.applicationContext, it) }
+        pick.yt?.let { com.lumera.app.os.OsAppLooks.chooseYouTube(context.applicationContext, it) }
+        pick.film?.let { com.lumera.app.os.OsAppLooks.chooseFilm(context.applicationContext, it) }
         // A motion plays on liquid glass only, so choosing one puts the tiles in liquid glass
         pick.motion?.takeIf { !pick.look || pick.glass == HomeGlass.Liquid }?.let { motion ->
             profiles.edit(profile.id) { p -> p.copy(focus = motion, glass = if (p.glassLook == HomeGlass.Liquid) p.glass else HomeGlass.Liquid) }
@@ -673,6 +738,14 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                                     SoundSample(pick.sound, playing = k > 0.5f)
                                                 }
                                                 pick.wake != null -> WakeSample(pick.wake, inUse, playing = k > 0.5f)
+                                                pick.yt == com.lumera.app.os.OsAppLooks.FOLLOW_DAY -> DayLookSample(playing = k > 0.5f) { phase ->
+                                                    YtLookSample(com.lumera.app.youtube.ui.YtLooks.of(com.lumera.app.os.OsAppLooks.youTubeFor(phase)), playing = false)
+                                                }
+                                                pick.yt != null -> YtLookSample(com.lumera.app.youtube.ui.YtLooks.of(pick.yt), playing = k > 0.5f)
+                                                pick.film == com.lumera.app.os.OsAppLooks.FOLLOW_DAY -> DayLookSample(playing = k > 0.5f) { phase ->
+                                                    FilmLookSample(com.lumera.app.ui.theme.DefaultThemes.getById(com.lumera.app.os.OsAppLooks.filmFor(phase)))
+                                                }
+                                                pick.film != null -> FilmLookSample(com.lumera.app.ui.theme.DefaultThemes.getById(pick.film))
                                                 pick.icons != null -> {
                                                     ThemePicture(inUse)
                                                     IconSample(pick.icons, pick.tint ?: IconTint.Own)

@@ -93,16 +93,22 @@ val LocalTabsShown = androidx.compose.runtime.compositionLocalOf { true }
  * never as colour splashed around.
  */
 object Yt {
-    /** Neon Tokyo OS: the OS's deep-blue night and its ice-white focus; YouTube's red stays its own. */
+    /**
+     * Neon Tokyo OS: the look chosen for YouTube ([YtLooks]; the OS's deep-blue night and its
+     * ice-white focus unless another is), read where it is drawn so a new look shows at once.
+     * YouTube's red stays its own in all of them.
+     */
     private val os = com.lumera.app.os.NeonOs.active
-    val Night = if (os) Color(0xFF07101D) else Color(0xFF0F0F0F)
-    val Deep = if (os) Color(0xFF040A14) else Color(0xFF0A0A0A)
-    val Panel = if (os) Color(0xFF0B1525) else Color(0xF2181818)
-    val Raised = if (os) Color(0xFF13203A) else Color(0xFF212121)
+    private val look: YtLook get() = YtLooks.current
+    val Top: Color get() = if (os) look.top else Color(0xFF151618)
+    val Night: Color get() = if (os) look.night else Color(0xFF0F0F0F)
+    val Deep: Color get() = if (os) look.deep else Color(0xFF0A0A0A)
+    val Panel: Color get() = if (os) look.panel else Color(0xF2181818)
+    val Raised: Color get() = if (os) look.raised else Color(0xFF212121)
     val Line = Color(0x1FFFFFFF)
     val Text = Color(0xFFF1F1F1)
-    val Muted = if (os) Color(0xFF9DA9BC) else Color(0xFFA0A0A0)
-    val Faint = if (os) Color(0xFF66718A) else Color(0xFF6E6E6E)
+    val Muted: Color get() = if (os) look.muted else Color(0xFFA0A0A0)
+    val Faint: Color get() = if (os) look.faint else Color(0xFF6E6E6E)
     /** YouTube's red: progress bars, live, the logo. */
     val Red = Color(0xFFFF0033)
     /** The accents the screens used to light in neon; both are quiet now. */
@@ -113,9 +119,9 @@ object Yt {
      * Focus and lit things: a soft red tube, its warm white-hot core and the deep red its light
      * falls off to. In the OS the same light is ice-white, as everywhere else in the OS.
      */
-    val Glow = if (os) Color(0xFFDCE8FF) else Color(0xFFFF4D63)
-    val GlowCore = if (os) Color(0xFFF7FAFF) else Color(0xFFFFEEF0)
-    val GlowDeep = if (os) Color(0xFF7C9CD6) else Color(0xFFE0102F)
+    val Glow: Color get() = if (os) look.glow else Color(0xFFFF4D63)
+    val GlowCore: Color get() = if (os) look.glowCore else Color(0xFFFFEEF0)
+    val GlowDeep: Color get() = if (os) look.glowDeep else Color(0xFFE0102F)
     /** YouTube's own red neon, kept on the logo and the progress line in the OS too. */
     val RedGlow = Color(0xFFFF4D63)
     val RedDeep = Color(0xFFE0102F)
@@ -205,10 +211,15 @@ fun formatDuration(ms: Long): String {
  */
 @Composable
 fun YtBackground(modifier: Modifier = Modifier) {
+    // OS ambient look: the night takes the colour of the video in focus, fading over to the next
+    val ambient = com.lumera.app.os.NeonOs.active && YtLooks.current.ambient
+    val wash = if (ambient) {
+        androidx.compose.animation.animateColorAsState(YtAmbient.color.value, tween(900), label = "ytAmbient")
+    } else null
     Box(
         modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(if (com.lumera.app.os.NeonOs.active) Color(0xFF0E1A2C) else Color(0xFF151618), Yt.Night, Yt.Deep)))
+            .background(Brush.verticalGradient(listOf(Yt.Top, Yt.Night, Yt.Deep)))
             .drawWithCache {
                 val spill = Brush.radialGradient(
                     listOf(Yt.GlowDeep.copy(alpha = 0.08f), Yt.GlowDeep.copy(alpha = 0.025f), Color.Transparent),
@@ -218,7 +229,25 @@ fun YtBackground(modifier: Modifier = Modifier) {
                     listOf(Yt.Glow.copy(alpha = 0.03f), Color.Transparent),
                     center = Offset(size.width * 0.98f, size.height * 1.02f), radius = size.width * 0.5f
                 )
-                onDrawBehind { drawRect(spill); drawRect(far) }
+                onDrawBehind {
+                    drawRect(spill); drawRect(far)
+                    // As a TV's ambient light on the wall behind it: strongest up at the right, where
+                    // the picture of the video in focus sits highest, a fainter pool along the foot
+                    val c = wash?.value ?: return@onDrawBehind
+                    if (c.alpha < 0.01f) return@onDrawBehind
+                    drawRect(
+                        Brush.radialGradient(
+                            listOf(c.copy(alpha = 0.30f * c.alpha), c.copy(alpha = 0.10f * c.alpha), Color.Transparent),
+                            center = Offset(size.width * 0.78f, size.height * 0.08f), radius = size.width * 0.62f
+                        )
+                    )
+                    drawRect(
+                        Brush.radialGradient(
+                            listOf(c.copy(alpha = 0.14f * c.alpha), Color.Transparent),
+                            center = Offset(size.width * 0.3f, size.height * 1.05f), radius = size.width * 0.55f
+                        )
+                    )
+                }
             }
     )
 }
@@ -305,6 +334,15 @@ fun YtCard(
                     .fillMaxSize()
                     .graphicsLayer { val z = 1f + 0.04f * lift; scaleX = z; scaleY = z }
             )
+            // OS ambient look: the card in focus lends the night behind its colour (after a short
+            // rest, so a quick run along a row doesn't relight the screen at every card)
+            if (com.lumera.app.os.NeonOs.active && YtLooks.current.ambient) {
+                LaunchedEffect(focused, cover, video.thumb) {
+                    if (!focused) return@LaunchedEffect
+                    delay(160)
+                    runCatching { ambientOf(context, cover ?: video.thumb) }.getOrNull()?.let { YtAmbient.color.value = it }
+                }
+            }
             // Light catching the card as it lifts: one band sweeps across it, as on an Apple TV
             // poster, then a faint gloss stays along the top. Drawn only on the card in focus.
             val sweep = remember { Animatable(0f) }

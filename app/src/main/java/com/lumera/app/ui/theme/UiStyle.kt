@@ -37,7 +37,8 @@ enum class UiStyle {
     Neon, Glass;
 
     companion object {
-        fun of(themeId: String): UiStyle = if (themeId in GLASS_THEMES) Glass else Neon
+        /** Every look on Neon Tokyo OS is a glass one (Deep Blue's, in other colours). */
+        fun of(themeId: String): UiStyle = if (com.lumera.app.os.NeonOs.active || themeId in GLASS_THEMES) Glass else Neon
 
         private val GLASS_THEMES = setOf("deep_blue")
     }

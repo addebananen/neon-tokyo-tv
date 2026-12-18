@@ -30,7 +30,8 @@ class ThemeManager @Inject constructor(
         .combine(MutableStateFlow(DefaultThemes.ALL)) { dbThemes, builtIn ->
             // Merge: built-in themes + any custom themes from DB
             val builtInIds = builtIn.map { it.id }.toSet()
-            builtIn + dbThemes.filter { it.id !in builtInIds }
+            // (the OS leaves out built-ins of the Google TV app an older OS build stored)
+            builtIn + dbThemes.filter { it.id !in builtInIds && !(com.lumera.app.os.NeonOs.active && it.isBuiltIn) }
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, DefaultThemes.ALL)
 
@@ -65,9 +66,18 @@ class ThemeManager @Inject constructor(
     fun setCurrentProfile(profileId: Int, themeId: String) {
         _currentProfileId.value = profileId
         viewModelScope.launch {
-            val theme = dao.getThemeById(themeId) ?: DefaultThemes.getById(themeId)
-            _currentTheme.value = theme
+            _currentTheme.value = resolve(themeId)
         }
+    }
+
+    /**
+     * A theme by its id: a built-in one, or one made in the app. On Neon Tokyo OS a built-in of
+     * the Google TV app (an older OS build stored them) is Deep Blue instead.
+     */
+    private suspend fun resolve(themeId: String): ThemeEntity {
+        val stored = dao.getThemeById(themeId)
+        if (stored == null || (com.lumera.app.os.NeonOs.active && stored.isBuiltIn)) return DefaultThemes.getById(themeId)
+        return stored
     }
 
     /**
@@ -81,9 +91,10 @@ class ThemeManager @Inject constructor(
             }
             // Update current theme if this is the active profile
             if (_currentProfileId.value == profileId) {
-                val theme = dao.getThemeById(themeId) ?: DefaultThemes.getById(themeId)
-                _currentTheme.value = theme
+                _currentTheme.value = resolve(themeId)
             }
+            // On Neon Tokyo OS, once a look is worn box-wide, a look chosen here is the box's
+            com.lumera.app.os.OsAppLooks.filmChosenInApp(themeId)
         }
     }
 

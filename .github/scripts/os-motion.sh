@@ -238,6 +238,16 @@ adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-film-motion.txt"
 shot film-after
 adb shell input keyevent DPAD_RIGHT; sleep 0.18
 adb exec-out screencap -p > "$OUT/film-tilt.png"
+# The film app's looks (box-wide, from the theme picker's Films tab): the same page in each, a poster
+# in focus glowing in the look's colour; then back to Deep Blue
+sleep 2
+for look in glass_midnight glass_ice glass_aurora glass_ember glass_sakura glass_ultraviolet glass_neon_night; do
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_filmlook "$look" > /dev/null 2>&1
+  sleep 4
+  shot "film-look-${look#glass_}"
+done
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_filmlook deep_blue > /dev/null 2>&1
+sleep 3
 
 # Search as the OS lays it out: a compact grid of keys, the best match wide, one grid of results,
 # then the letters taken away again for what to watch

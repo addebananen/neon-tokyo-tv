@@ -867,7 +867,7 @@ private fun PickSheet(
             .width(400.dp)
             .heightIn(max = 470.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background((if (com.lumera.app.os.NeonOs.active) Color(0xF00B1525) else Color(0xF0141416)))
+            .background((if (com.lumera.app.os.NeonOs.active) Yt.Panel.copy(alpha = 0.94f) else Color(0xF0141416)))
             .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
             .padding(vertical = 14.dp)
     ) {
@@ -950,7 +950,7 @@ private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNe
     val os = com.lumera.app.os.NeonOs.active
     Box(
         Modifier.fillMaxSize().background(
-            if (os) Brush.radialGradient(listOf(Color(0xE60A1528), Color(0xF5040A16))) else Brush.linearGradient(listOf(Color(0xE6000000), Color(0xE6000000)))
+            if (os) Brush.radialGradient(listOf(Yt.Night.copy(alpha = 0.9f), Yt.Deep.copy(alpha = 0.96f))) else Brush.linearGradient(listOf(Color(0xE6000000), Color(0xE6000000)))
         ),
         contentAlignment = Alignment.Center
     ) {

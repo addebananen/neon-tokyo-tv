@@ -393,7 +393,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                     .clip(RoundedCornerShape(24.dp))
                     // Neon Tokyo OS: the lighter night glass of the OS's own panels, the cover's
                     // colour coming through it, rather than a black slab
-                    .background(if (NeonOs.active) Color(0x4D0E1A2E) else Color.Black.copy(alpha = 0.42f))
+                    .background(if (NeonOs.active) Yt.Top.copy(alpha = 0.3f) else Color.Black.copy(alpha = 0.42f))
                     .border(1.dp, if (NeonOs.active) Color.White.copy(alpha = 0.12f) else Yt.Glow.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
                     .onFocusChanged { if (it.hasFocus) inPane = true }
                     .padding(horizontal = 14.dp, vertical = 14.dp)

@@ -142,15 +142,43 @@ object DefaultThemes {
         category = "dark"
     )
 
-    /**
-     * All built-in themes in display order.
-     */
-    val ALL = listOf(NEON_TOKYO, DEEP_BLUE, VOID, NEON, OCEAN, SUNSET, EMERALD, AMBER, CRIMSON, SLATE)
+    // Neon Tokyo OS: Deep Blue's glass in other lights. The same calm look (white writing, glass
+    // that lifts in focus, the frosted backdrop) with the backdrop, the panels and the light in
+    // focus turned to another colour. OS app only.
+    private fun os(id: String, name: String, primary: Long, background: Long, surface: Long, text: Long, muted: Long, category: String) =
+        ThemeEntity(
+            id = id, name = name, primaryColor = primary, backgroundColor = background, surfaceColor = surface,
+            textColor = text, textMutedColor = muted, errorColor = 0xFFFF6B6B, isBuiltIn = true, category = category
+        )
+
+    /** Graphite and white, as quiet as a cinema before the lights go down. */
+    val MIDNIGHT = os("glass_midnight", "Midnight", 0xFFE8EEF8, 0xFF08090C, 0xFF17191E, 0xFFF4F6FA, 0xFF9AA0AA, "dark")
+    /** Frost over dark water: the light a cold, clear white-blue. */
+    val ICE = os("glass_ice", "Ice", 0xFFCFF4FF, 0xFF0A1A26, 0xFF1A3446, 0xFFF4FAFF, 0xFFA9BFCC, "dark")
+    /** Northern lights: green and teal over a dark sea. */
+    val AURORA = os("glass_aurora", "Aurora", 0xFF7DF5C8, 0xFF03161A, 0xFF0C2E33, 0xFFEFFFF9, 0xFF94BDB8, "colorful")
+    /** Embers and lamplight: warm amber on brown-black, for late films. */
+    val EMBER = os("glass_ember", "Ember", 0xFFFFB86B, 0xFF160B06, 0xFF2E1A10, 0xFFFFF5EC, 0xFFC8AE98, "colorful")
+    /** Cherry blossom at dusk: soft pink on plum. */
+    val SAKURA = os("glass_sakura", "Sakura", 0xFFFFB3D1, 0xFF170A12, 0xFF2E1524, 0xFFFFF3F8, 0xFFC9A7B8, "colorful")
+    /** Violet light, as a city after the rain. */
+    val ULTRAVIOLET = os("glass_ultraviolet", "Ultraviolet", 0xFFC9A2FF, 0xFF0E0820, 0xFF21153F, 0xFFF6F0FF, 0xFFADA2C8, "colorful")
+    /** The house neon, magenta on night violet, in glass instead of tubes. */
+    val NEON_NIGHT = os("glass_neon_night", "Neon Night", 0xFFFF5FA8, 0xFF0D0721, 0xFF241040, 0xFFF6EAFF, 0xFFB9A6D6, "colorful")
+
+    /** Neon Tokyo OS's looks, Deep Blue first. */
+    val OS_LOOKS = listOf(DEEP_BLUE, MIDNIGHT, ICE, AURORA, EMBER, SAKURA, ULTRAVIOLET, NEON_NIGHT)
 
     /**
-     * Get a built-in theme by ID, returns NEON_TOKYO as fallback.
+     * All built-in themes in display order: the Google TV app's, or on Neon Tokyo OS the OS's glass looks.
+     */
+    val ALL = if (com.lumera.app.os.NeonOs.active) OS_LOOKS
+        else listOf(NEON_TOKYO, DEEP_BLUE, VOID, NEON, OCEAN, SUNSET, EMERALD, AMBER, CRIMSON, SLATE)
+
+    /**
+     * Get a built-in theme by ID, returns NEON_TOKYO as fallback (Deep Blue on Neon Tokyo OS).
      */
     fun getById(id: String): ThemeEntity {
-        return ALL.find { it.id == id } ?: NEON_TOKYO
+        return ALL.find { it.id == id } ?: if (com.lumera.app.os.NeonOs.active) DEEP_BLUE else NEON_TOKYO
     }
 }

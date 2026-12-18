@@ -183,10 +183,32 @@ sleep 4
 key DPAD_DOWN DPAD_RIGHT
 sleep 3
 shot themes-sound
+# The YouTube tab: YouTube drawn small in each look (its night, the focus's light, the ambient one
+# lit by the video in focus); Right to Classic
+key DPAD_UP DPAD_RIGHT
+sleep 4
+key DPAD_DOWN DPAD_RIGHT
+sleep 3
+shot themes-youtube
+# Right along to the ambient look, its card walking the focus along the row with the light following
+quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+sleep 5
+shot themes-youtube-ambient
+# The Films tab: the film app in each look (Deep Blue's glass in other lights); Right along to Ember
+key DPAD_UP DPAD_RIGHT
+sleep 4
+key DPAD_DOWN
+quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+sleep 3
+shot themes-films
+# On to the last, the look that follows the day: in focus it walks through dawn, day, golden hour, dusk and night
+quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+sleep 5
+shot themes-films-day
 # The Looks tab, first of all: whole looks (wallpaper, glass, icons, motion, clock, screensaver, wake
 # and sounds put on together); Left along the tabs to it, Right tries Still water on Home
 key DPAD_UP
-key DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT
+key DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT
 sleep 5
 key DPAD_DOWN DPAD_RIGHT
 sleep 8
@@ -203,6 +225,8 @@ grep -q "trying icons:" "$OUT/themes.txt" || echo "::warning::the theme picker's
 grep -q "trying sound:" "$OUT/themes.txt" || echo "::warning::the theme picker's Sound tab never tried a voice"
 grep -q "trying wake:" "$OUT/themes.txt" || echo "::warning::the theme picker's Wake tab never showed a wake"
 grep -q "trying look:" "$OUT/themes.txt" || echo "::warning::the theme picker's Looks tab never tried a look"
+grep -q "trying youtube:" "$OUT/themes.txt" || echo "::warning::the theme picker's YouTube tab never showed a look"
+grep -q "trying films:" "$OUT/themes.txt" || echo "::warning::the theme picker's Films tab never showed a look"
 # Home goes quiet: the rows, shelves and glass fade away over the film and a large clock comes in;
 # the first key only wakes it
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es ambient now > /dev/null 2>&1
@@ -309,6 +333,16 @@ shot youtube
 key DPAD_DOWN DPAD_RIGHT; sleep 3.5
 shot youtube-focus
 adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-all.txt"
+# YouTube's looks (box-wide, from the theme picker's YouTube tab): the same screen in each, the focus
+# where it was; the ambient look lights the night with the video in focus once a card has it
+for look in classic oled tokyo_red synthwave theatre ambient; do
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es ytlook "$look" > /dev/null 2>&1
+  sleep 4
+  [ "$look" = ambient ] && { key DPAD_RIGHT DPAD_LEFT; sleep 4; }
+  shot "youtube-look-$look"
+done
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es ytlook deep_blue > /dev/null 2>&1
+sleep 2
 grep -E "Total frames|Janky|percentile" "$OUT/gfx-all.txt" | head -8
 
 

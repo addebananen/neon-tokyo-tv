@@ -14,6 +14,9 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.runtime.remember
 import com.lumera.app.ui.theme.DefaultThemes
 import com.lumera.app.ui.theme.LocalThemeId
 
@@ -31,7 +34,8 @@ fun LumeraBackground(
             .background(backgroundColor)
             .then(if (isNeonTokyo) Modifier.neonTokyoBackdrop() else Modifier)
     ) {
-        if (themeId == DefaultThemes.DEEP_BLUE.id) DeepBlueBackdrop()
+        // (on Neon Tokyo OS every look is Deep Blue's glass in its own colours, backdrop and all)
+        if (themeId == DefaultThemes.DEEP_BLUE.id || com.lumera.app.os.NeonOs.active) DeepBlueBackdrop()
         content()
     }
 }
@@ -43,11 +47,41 @@ fun LumeraBackground(
  */
 @Composable
 fun DeepBlueBackdrop(modifier: Modifier = Modifier) {
+    // Neon Tokyo OS's other looks wear the same frosted picture in their own light: its dark
+    // corners in the look's night, its bright heart towards the look's colour
+    val themeId = LocalThemeId.current
+    val night = MaterialTheme.colorScheme.background
+    val light = MaterialTheme.colorScheme.primary
+    val surface = MaterialTheme.colorScheme.surface
+    val tint = if (com.lumera.app.os.NeonOs.active && themeId != DefaultThemes.DEEP_BLUE.id) {
+        remember(night, light, surface) { lookBackdropFilter(night, surface, light) }
+    } else null
     Image(
         painter = painterResource(R.drawable.theme_deepblue_backdrop),
         contentDescription = null,
         contentScale = ContentScale.Crop,
+        colorFilter = tint,
         modifier = modifier.fillMaxSize()
+    )
+}
+
+/** The Deep Blue backdrop in another look's light (Neon Tokyo OS; also drawn small on its picker card). */
+fun lookBackdropFilter(night: Color, surface: Color, primary: Color): ColorFilter =
+    ColorFilter.colorMatrix(backdropTone(night, androidx.compose.ui.graphics.lerp(surface, primary, 0.55f)))
+
+/**
+ * Every pixel's brightness put on the way from [dark] to [light]: the backdrop's darkest (about
+ * 0.07) lands on the night, its brightest (about 0.47) on the light.
+ */
+private fun backdropTone(dark: Color, light: Color): ColorMatrix {
+    val from = 0.07f
+    val span = 0.40f
+    fun row(d: Float, l: Float): List<Float> {
+        val k = (l - d) / span
+        return listOf(k * 0.299f, k * 0.587f, k * 0.114f, 0f, (d - (l - d) * from / span) * 255f)
+    }
+    return ColorMatrix(
+        (row(dark.red, light.red) + row(dark.green, light.green) + row(dark.blue, light.blue) + listOf(0f, 0f, 0f, 1f, 0f)).toFloatArray()
     )
 }
 

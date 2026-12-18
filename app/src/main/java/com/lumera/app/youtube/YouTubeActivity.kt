@@ -67,6 +67,7 @@ class YouTubeActivity : ComponentActivity() {
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         com.lumera.app.os.OsSounds.init(this)
+        com.lumera.app.os.OsAppLooks.load(this)
         val created = android.os.SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
         com.lumera.app.os.NeonOs.fullScreen(this)
@@ -346,6 +347,9 @@ class YouTubeActivity : ComponentActivity() {
     }
 
     private fun applyIntent(intent: Intent?) {
+        // Neon Tokyo OS: a look for YouTube, box-wide (the CI's OS pass photographs each)
+        intent?.getStringExtra("ytlook")?.let { com.lumera.app.os.OsAppLooks.chooseYouTube(this, it) }
+        intent?.removeExtra("ytlook")
         when (intent?.getStringExtra(EXTRA_TAB)) {
             "music" -> model.tab.value = YtTab.Music
             "search" -> model.tab.value = YtTab.Search
@@ -387,6 +391,8 @@ class YouTubeActivity : ComponentActivity() {
 
     override fun onStart() = timed("onStart") {
         super.onStart()
+        // A look chosen on Home's theme picker while away
+        com.lumera.app.os.OsAppLooks.load(this)
         // (The media session is bound by YtPlayback once something plays, which keeps music alive
         // behind other apps. Binding it here as well started the service, and made a player and a
         // session, on the main thread on every opening, before the first picture.)
