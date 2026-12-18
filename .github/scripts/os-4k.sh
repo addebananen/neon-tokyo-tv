@@ -155,6 +155,12 @@ sleep 4
 key DPAD_DOWN DPAD_RIGHT
 sleep 3
 shot themes-clock
+# The Screensaver tab: what plays when the TV rests (Home's wallpaper, the skyline, the night drive)
+key DPAD_UP DPAD_RIGHT
+sleep 4
+key DPAD_DOWN DPAD_RIGHT
+sleep 3
+shot themes-screensaver
 key BACK
 sleep 3
 adb logcat -d -s OsThemes:I > "$OUT/themes.txt" 2>&1
@@ -162,6 +168,7 @@ grep -q "trying deepblue:golden" "$OUT/themes.txt" || fail "the theme picker nev
 grep -q "trying glass:" "$OUT/themes.txt" || echo "::warning::the theme picker's Glass tab never tried a glass"
 grep -q "trying motion:" "$OUT/themes.txt" || echo "::warning::the theme picker's Motion tab never tried a motion"
 grep -q "trying clock:" "$OUT/themes.txt" || echo "::warning::the theme picker's Clock tab never showed a face"
+grep -q "trying dream:" "$OUT/themes.txt" || echo "::warning::the theme picker's Screensaver tab never showed a screensaver"
 # Home goes quiet: the rows, shelves and glass fade away over the film and a large clock comes in;
 # the first key only wakes it
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es ambient now > /dev/null 2>&1

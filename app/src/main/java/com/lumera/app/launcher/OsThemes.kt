@@ -148,7 +148,8 @@ private enum class ThemeTab(val title: String, val verb: String) {
     Wallpaper("Wallpaper", "theme"),
     Glass("Glass", "glass"),
     Motion("Motion", "motion"),
-    Clock("Clock", "clock")
+    Clock("Clock", "clock"),
+    Screensaver("Screensaver", "screensaver")
 }
 
 /** One card of any tab: what it is called, what it says, and what OK puts on the profile. */
@@ -162,7 +163,8 @@ private class ThemePick(
     val theme: OsTheme? = null,
     val glass: HomeGlass? = null,
     val motion: GlassFocus? = null,
-    val clock: String? = null
+    val clock: String? = null,
+    val dream: String? = null
 )
 
 private fun wallpaperPicks(): List<ThemePick> = OsThemes.map {
@@ -182,6 +184,33 @@ private fun glassPicks(on: String): List<ThemePick> {
 /** The faces the quiet Home's clock can wear (Home goes quiet after a minute and a half with no key). */
 private fun clockPicks(): List<ThemePick> = QuietClock.faces.map {
     ThemePick("clock:${it.key}", it.name, it.name, it.blurb, it.tags, "When Home goes quiet", clock = it.key)
+}
+
+/** What plays when the TV rests: Home's own wallpaper, the neon skyline, the night drive, or a video of yours. */
+private fun dreamPicks(context: android.content.Context, wallpaper: String): List<ThemePick> {
+    val group = "When the TV rests"
+    return listOfNotNull(
+        ThemePick(
+            "dream:home", "$wallpaper, resting", "Your wallpaper",
+            "Home's own wallpaper plays on alone, the rows and the glass gone" + (if (wallpaper.startsWith("Deep Blue")) ", the sea keeping its light of the hour." else "."),
+            listOf("Calm", "Follows your wallpaper"), group, dream = com.lumera.app.dream.NeonDreamStyle.HOME
+        ),
+        ThemePick(
+            "dream:skyline", "Neon skyline", "Neon skyline",
+            "The Neon Tokyo night: an 80s sun going down behind the towers, a neon clock and now and then a shooting star.",
+            listOf("Neon", "Clock"), group, dream = com.lumera.app.dream.NeonDreamStyle.SKYLINE
+        ),
+        ThemePick(
+            "dream:drive", "Night drive", "Night drive",
+            "A slow drive into the city at night along a neon expressway, the towers coming closer and the lights going by.",
+            listOf("Motion", "Neon"), group, dream = com.lumera.app.dream.NeonDreamStyle.DRIVE
+        ),
+        if (com.lumera.app.dream.DreamVideo.exists(context)) ThemePick(
+            "dream:video", "Your video", "Your video",
+            "The video you sent from your phone, on a loop and without sound.",
+            listOf("Your own"), group, dream = com.lumera.app.dream.NeonDreamStyle.VIDEO
+        ) else null
+    )
 }
 
 private fun motionPicks(liquid: Boolean): List<ThemePick> {
@@ -204,9 +233,10 @@ private fun motionPicks(liquid: Boolean): List<ThemePick> {
 }
 
 /**
- * The picker, over Home with nothing dimmed. Four tabs: the wallpaper (Deep Blue's living light,
+ * The picker, over Home with nothing dimmed. Five tabs: the wallpaper (Deep Blue's living light,
  * the films, the paintings, neon and quiet), the glass the tiles and menus are made of, the
- * motion a tile plays as the focus lands, and the face of the clock when Home goes quiet. The card in focus is tried on Home itself after 350 ms
+ * motion a tile plays as the focus lands, the face of the clock when Home goes quiet, and the
+ * screensaver when the TV rests. The card in focus is tried on Home itself after 350 ms
  * at rest (a fast run along the row doesn't swap films under it at every card); a motion plays on
  * its own card. OK keeps it, Back leaves everything as it was.
  */
@@ -227,6 +257,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             ThemeTab.Glass -> glassPicks(inUse.name)
             ThemeTab.Motion -> motionPicks(profile.glassLook == HomeGlass.Liquid)
             ThemeTab.Clock -> clockPicks()
+            ThemeTab.Screensaver -> dreamPicks(context, inUse.name)
         }
     }
     val inUsePick = remember(picks) {
@@ -235,6 +266,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             ThemeTab.Glass -> picks.firstOrNull { it.glass == profile.glassLook } ?: picks.first()
             ThemeTab.Motion -> picks.firstOrNull { it.motion == profile.focusMotion } ?: picks.first()
             ThemeTab.Clock -> picks.firstOrNull { it.clock == QuietClock.face } ?: picks.first()
+            ThemeTab.Screensaver -> com.lumera.app.dream.NeonDreamStyle.get(context).let { now -> picks.firstOrNull { it.dream == now } } ?: picks.first()
         }
     }
     var focused by remember(picks) { mutableStateOf(inUsePick) }
@@ -274,6 +306,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         }
         pick.glass?.let { glass -> profiles.edit(profile.id) { it.copy(glass = glass) } }
         pick.clock?.let { QuietClock.choose(context.applicationContext, it) }
+        pick.dream?.let { com.lumera.app.dream.NeonDreamStyle.set(context.applicationContext, it) }
         // A motion plays on liquid glass only, so choosing one puts the tiles in liquid glass
         pick.motion?.let { motion ->
             profiles.edit(profile.id) { p -> p.copy(focus = motion, glass = if (p.glassLook == HomeGlass.Liquid) p.glass else HomeGlass.Liquid) }
@@ -423,6 +456,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                                     ThemePicture(inUse)
                                                     QuietClockSample(pick.clock)
                                                 }
+                                                pick.dream != null -> DreamPicture(pick.dream, inUse)
                                                 else -> {}
                                             }
                                         }
@@ -805,6 +839,64 @@ private fun MotionSample(motion: GlassFocus, playing: Boolean) {
         }
         if (shadow > 0f) drawCircle(Color.Black.copy(alpha = shadow * 0.5f), radius = th * 0.24f, center = Offset(cx + iconDx * 0.3f, cy + 3.dp.toPx()))
         sampleIcon(Offset(cx + iconDx, cy + iconDy), th * 0.48f)
+    }
+}
+
+/**
+ * A screensaver's card: Home's wallpaper with the rows gone and the light lowered, the skyline's
+ * painting, the expressway running into the city, or a film frame for a video of your own.
+ */
+@Composable
+private fun DreamPicture(dream: String, wallpaper: OsTheme) {
+    when (dream) {
+        com.lumera.app.dream.NeonDreamStyle.SKYLINE -> {
+            Image(androidx.compose.ui.res.painterResource(R.drawable.nt_dream_sky), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            // its neon clock, small, as the screensaver draws it
+            BasicText(
+                "21:30",
+                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = Color(0xFFFFE3F4), shadow = androidx.compose.ui.graphics.Shadow(NeonPalette.Magenta, blurRadius = 14f)),
+                modifier = Modifier.padding(start = 12.dp, top = 10.dp)
+            )
+        }
+        com.lumera.app.dream.NeonDreamStyle.DRIVE -> Canvas(Modifier.fillMaxSize()) {
+            // The expressway seen from the car: the road running to a vanishing point under the city
+            drawRect(Brush.verticalGradient(0f to Color(0xFF0A0520), 0.5f to Color(0xFF3A0E52), 0.62f to Color(0xFF110626), 1f to Color(0xFF05020D)))
+            val vx = size.width * 0.5f
+            val vy = size.height * 0.58f
+            drawCircle(Brush.radialGradient(listOf(Color(0xFFFF4FB0).copy(alpha = 0.55f), Color.Transparent), center = Offset(vx, vy), radius = size.width * 0.45f), radius = size.width * 0.45f, center = Offset(vx, vy))
+            // towers on the horizon, a few windows lit
+            val rnd = java.util.Random(7)
+            var x = 0f
+            while (x < size.width) {
+                val w = size.width * (0.03f + 0.04f * rnd.nextFloat())
+                val h = size.height * (0.06f + 0.22f * rnd.nextFloat()) * (1f - 0.6f * kotlin.math.abs(x + w / 2 - vx) / size.width)
+                drawRect(Color(0xFF14082A), topLeft = Offset(x, vy - h), size = Size(w, h))
+                repeat(3) {
+                    drawRect(Color(0xFFFFC46B).copy(alpha = 0.7f), topLeft = Offset(x + w * rnd.nextFloat() * 0.8f, vy - h * rnd.nextFloat()), size = Size(1.2f.dp.toPx(), 1.2f.dp.toPx()))
+                }
+                x += w + size.width * 0.004f
+            }
+            // the road's edges and lane lines in neon
+            val foot = size.height
+            fun line(fromX: Float, color: Color, width: Float) = drawLine(color, Offset(vx, vy), Offset(fromX, foot), strokeWidth = width)
+            line(size.width * 0.02f, Color(0xFF39C6FF), 1.6f.dp.toPx())
+            line(size.width * 0.98f, Color(0xFF39C6FF), 1.6f.dp.toPx())
+            for (i in 0 until 6) {
+                val t0 = (i / 6f)
+                val t1 = t0 + 0.06f
+                fun at(t: Float) = Offset(vx, vy + (foot - vy) * t * t)
+                drawLine(Color(0xFFFF4FB0).copy(alpha = 0.85f), at(t0), at(t1), strokeWidth = 1.4f.dp.toPx())
+            }
+            // tail lights ahead
+            drawCircle(Color(0xFFFF3050), radius = 1.6f.dp.toPx(), center = Offset(vx - size.width * 0.05f, vy + size.height * 0.06f))
+            drawCircle(Color(0xFFFF3050), radius = 1.6f.dp.toPx(), center = Offset(vx - size.width * 0.035f, vy + size.height * 0.06f))
+        }
+        com.lumera.app.dream.NeonDreamStyle.VIDEO -> NeonThumb()
+        else -> {
+            ThemePicture(wallpaper)
+            // resting: a touch darker than Home, nothing on it
+            Box(Modifier.fillMaxSize().background(Color(0x40020814)))
+        }
     }
 }
 

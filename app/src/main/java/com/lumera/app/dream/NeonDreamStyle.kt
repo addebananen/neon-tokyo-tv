@@ -31,6 +31,9 @@ object NeonDreamStyle {
     fun view(context: Context): View {
         val style = get(context)
         if (style == HOME) return HomeDream.view(context)
+        // Neon Tokyo OS: the skyline or the drive picked in the theme picker plays whatever Home wears
+        if (com.lumera.app.os.NeonOs.active && style == SKYLINE) return NeonNightView(context)
+        if (com.lumera.app.os.NeonOs.active && style == DRIVE) return CityDriveView(context)
         if (style == VIDEO && DreamVideo.exists(context)) return VideoDreamView(context, DreamVideo.file(context))
         return HomeDream.film(context) ?: if (style == SKYLINE) NeonNightView(context) else CityDriveView(context)
     }
