@@ -220,7 +220,8 @@ shot themes-motion
 key DPAD_UP DPAD_RIGHT
 sleep 4
 key DPAD_DOWN DPAD_RIGHT
-sleep 3
+# (the software GL's focus ring glides over seconds behind the headline: round 21 caught it mid-way)
+sleep 6
 shot themes-clock
 # The Screensaver tab: what plays when the TV rests (Home's wallpaper, the skyline, the night drive)
 key DPAD_UP DPAD_RIGHT
