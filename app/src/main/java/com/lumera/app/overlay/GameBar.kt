@@ -262,16 +262,9 @@ private fun PadChip(pad: OsGames.Pad, text: (Float, Float, Boolean) -> TextStyle
             BasicText(OsGames.shortName(pad), style = text(12f, 0.85f, false), maxLines = 1)
             val level = pad.battery
             if (level != null) {
-                val low = level <= 15 && !pad.charging
-                val colour = when { pad.charging -> Color(0xFF5CF29A); low -> Color(0xFFFF6B6B); else -> Color.White.copy(alpha = 0.85f) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Canvas(Modifier.size(26.dp, 9.dp)) {
-                        val r = CornerRadius(2.dp.toPx())
-                        drawRoundRect(Color.White.copy(alpha = 0.35f), style = Stroke(1.dp.toPx()), cornerRadius = r)
-                        val inset = 2.dp.toPx()
-                        drawRoundRect(colour, topLeft = Offset(inset, inset), size = Size((size.width - 2 * inset) * level / 100f, size.height - 2 * inset), cornerRadius = CornerRadius(1.dp.toPx()))
-                    }
-                    Spacer(Modifier.width(5.dp))
+                    com.lumera.app.launcher.BatteryMark(level, pad.charging)
+                    Spacer(Modifier.width(6.dp))
                     BasicText("$level%" + if (pad.charging) " · charging" else "", style = text(11f, 0.6f, false), maxLines = 1)
                 }
             }

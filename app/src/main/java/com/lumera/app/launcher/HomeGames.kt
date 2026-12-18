@@ -416,15 +416,9 @@ private fun PadTile(
                 val battery = pad.battery
                 if (battery != null) {
                     Spacer(Modifier.height(6.dp))
-                    // The battery as a short bar, red when it runs low, with its number
+                    // The battery as the game bar draws it, red when it runs low, with its number
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val low = battery <= 15 && !pad.charging
-                        Box(Modifier.width(if (pad.charging) 26.dp else 44.dp).height(4.dp).background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(2.dp))) {
-                            Box(
-                                Modifier.fillMaxHeight().fillMaxWidth(battery / 100f)
-                                    .background(if (low) Color(0xFFFF5A5A) else if (pad.charging) Color(0xFF86FF6A) else Color.White.copy(alpha = 0.9f), RoundedCornerShape(2.dp))
-                            )
-                        }
+                        BatteryMark(battery, pad.charging)
                         Spacer(Modifier.width(6.dp))
                         BasicText(
                             "$battery%" + if (pad.charging) " · charging" else "",
@@ -528,5 +522,35 @@ private fun openStore(context: Context, pkg: String) {
     val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { context.startActivity(market) }.onFailure {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+}
+
+/**
+ * A controller's battery, drawn the one way the OS draws it (the Games tab's cards, the game bar):
+ * a small outlined cell filled to its level, green while it charges and red when it runs low.
+ */
+@Composable
+internal fun BatteryMark(level: Int, charging: Boolean, modifier: Modifier = Modifier) {
+    val low = level <= 15 && !charging
+    val colour = when { charging -> Color(0xFF5CF29A); low -> Color(0xFFFF6B6B); else -> Color.White.copy(alpha = 0.88f) }
+    androidx.compose.foundation.Canvas(modifier.size(26.dp, 10.dp)) {
+        val r = androidx.compose.ui.geometry.CornerRadius(2.5.dp.toPx())
+        val tip = 2.dp.toPx()
+        val body = androidx.compose.ui.geometry.Size(size.width - tip, size.height)
+        drawRoundRect(Color.White.copy(alpha = 0.4f), size = body, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+        // (the cap at its end, as a battery has)
+        drawRoundRect(
+            Color.White.copy(alpha = 0.4f),
+            topLeft = androidx.compose.ui.geometry.Offset(body.width + 0.5.dp.toPx(), size.height * 0.3f),
+            size = androidx.compose.ui.geometry.Size(tip - 0.5.dp.toPx(), size.height * 0.4f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.dp.toPx())
+        )
+        val inset = 2.dp.toPx()
+        drawRoundRect(
+            colour,
+            topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+            size = androidx.compose.ui.geometry.Size((body.width - 2 * inset) * level.coerceIn(0, 100) / 100f, size.height - 2 * inset),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.dp.toPx())
+        )
     }
 }
