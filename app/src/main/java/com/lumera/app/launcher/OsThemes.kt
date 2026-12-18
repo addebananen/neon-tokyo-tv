@@ -861,8 +861,8 @@ private fun NeonSignSample(p: Float) {
 @Composable
 private fun TideSample(p: Float) {
     Canvas(Modifier.fillMaxSize()) {
-        val c = Offset(size.width * 0.5f, size.height * 0.56f)
-        val far = kotlin.math.hypot(size.width * 0.5f, size.height * 0.56f)
+        val c = Offset(size.width * 0.5f, size.height * 0.45f)
+        val far = kotlin.math.hypot(size.width * 0.5f, size.height * 0.55f)
         val feather = size.height * 0.2f
         val u = ((p - 0.25f) / 0.6f).coerceIn(0f, 1f)
         val open = u * u * (3f - 2f * u)

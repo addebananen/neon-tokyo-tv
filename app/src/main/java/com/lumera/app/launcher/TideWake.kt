@@ -71,7 +71,7 @@ internal fun TideWake(
     }
     Canvas(Modifier.fillMaxSize()) {
         val t = clock.value
-        val c = Offset(size.width * 0.5f, size.height * 0.56f)
+        val c = Offset(size.width * 0.5f, size.height * 0.45f)
         at[0] = c.x; at[1] = c.y
         val far = farthest(c)
         val feather = size.height * 0.16f
@@ -99,7 +99,7 @@ internal fun TideWake(
             val fade = (1f - u) * kotlin.math.min(1f, u * 8f)
             val edge = (r - feather * 0.5f).coerceAtLeast(1f)
             drawCircle(Color(0xFF6FE3FF).copy(alpha = 0.16f * fade), edge, c, style = Stroke(size.height * 0.03f))
-            drawCircle(Color(0xFFDDF8FF).copy(alpha = 0.55f * fade), edge, c, style = Stroke(size.height * 0.0028f))
+            drawCircle(Color(0xFFDDF8FF).copy(alpha = 0.42f * fade), edge, c, style = Stroke(size.height * 0.0024f))
             drawCircle(Color(0xFFDDF8FF).copy(alpha = 0.22f * fade), edge * 0.8f, c, style = Stroke(size.height * 0.0018f))
         }
         // a point of light where it will open, gathering during the hold
