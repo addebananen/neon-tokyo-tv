@@ -398,6 +398,7 @@ class NeonHomeActivity : ComponentActivity() {
             HomeGamesHook.open = true
             HomeGamesHook.padTest = intent.hasExtra("padtest")
             HomeGamesHook.padPair = intent.hasExtra("padpair")
+            HomeGamesHook.gameOptions = intent.hasExtra("gameopts")
             return
         }
         // Home pressed again while the home screen shows, or a preview that became the home screen

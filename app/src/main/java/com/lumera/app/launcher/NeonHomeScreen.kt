@@ -622,9 +622,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // (and under the app switcher: the glass drawn behind Home's panes didn't follow Home as it
     // stepped back, and each button showed twice; Home's own rims stay)
     // Neon Tokyo OS: under a sheet that fills the screen (the first-run welcome, Settings, the
-    // Motion panel) all of Home steps away, its clock and buttons too, so only the wallpaper is
-    // left behind the sheet's words (round 25: Home's words read through the welcome's)
-    val fullSheet = com.lumera.app.os.NeonOs.active && (OsWelcome.step != null || showSettings || showMotion)
+    // Motion panel, a game's options) Home blurs into soft light ([homeVeil]): it shines through
+    // the sheet, its clock and buttons too, with no word of it left to read against the sheet's
+    // (round 25: Home's words read through the welcome's; Adrian: Home should shine through)
+    val fullSheet = com.lumera.app.os.NeonOs.active && (OsWelcome.step != null || showSettings || showMotion || HomeSheets.open > 0)
     val fullHush by animateFloatAsState(
         if (fullSheet) 1f else 0f,
         tween(if (fullSheet) 280 else 420, easing = FastOutSlowInEasing), label = "fullHush"
@@ -648,14 +649,14 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     }
     // How much of Home shows: its entrance, less the quiet (and the rows, less the picker), and
     // none of it while the rising tide wake's ring is still on its way past
-    fun topShown(): Float = ignite.value * (1f - maxOf(hush, fullHush)) * (1f - TideVeil.amount.floatValue)
+    fun topShown(): Float = ignite.value * (1f - hush) * (1f - TideVeil.amount.floatValue)
     // Neon Tokyo OS: under the Control Center the rows step back too, so no bright icon glows
     // through its glass (round 17: the Tokyo tile's pink showed through and under the panel)
     val ccHush by animateFloatAsState(
         if (com.lumera.app.os.NeonOs.active && com.lumera.app.control.CcShown.on) 1f else 0f,
         tween(220, easing = FastOutSlowInEasing), label = "ccHush"
     )
-    fun shown(): Float = ignite.value * (1f - maxOf(hush, sheetHush, fullHush)) * (1f - TideVeil.amount.floatValue)
+    fun shown(): Float = ignite.value * (1f - maxOf(hush, sheetHush)) * (1f - TideVeil.amount.floatValue)
 
     // Puts the app with [key] on the Home tile at [index]; one already on Home trades places
     fun placeOnHome(key: String, index: Int) {
@@ -959,8 +960,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 if (homeRowsHeight > 0 || !watchDown) dropSettled[0] = true
             }
             val screen = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
-            // Everything under the floating glass, which the glass blurs while it shows
-            Box(Modifier.fillMaxSize().backdropSource(backdrop)) {
+            // Everything under the floating glass, which the glass blurs while it shows (and,
+            // under a full sheet, all of it blurred into light)
+            Box(Modifier.fillMaxSize().homeVeil({ fullHush }).backdropSource(backdrop)) {
                 FocusBackdrop(
                     style = style,
                     picture = profile.background,

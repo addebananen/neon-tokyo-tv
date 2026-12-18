@@ -77,6 +77,31 @@ object OsGames {
         modeNow = mode
     }
 
+    /**
+     * A game's own game mode, where one was chosen for it (its options, held OK on its card, or
+     * the game bar's Y over it); else the box's.
+     */
+    fun modeFor(context: Context, pkg: String?): Mode {
+        if (pkg == null) return mode(context)
+        val own = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("mode:$pkg", null) ?: return mode(context)
+        return if (own == "off") Mode.Off else Mode.Auto
+    }
+
+    fun setModeFor(context: Context, pkg: String, mode: Mode) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("mode:$pkg", if (mode == Mode.Off) "off" else "auto").apply()
+    }
+
+    /**
+     * Whether the Guide (PS) button opens the game bar over [pkg], or is left to the game: a game
+     * streamed from elsewhere keeps it for its own guide unless chosen otherwise.
+     */
+    fun barFor(context: Context, pkg: String): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("bar:$pkg", !streams(pkg))
+
+    fun setBarFor(context: Context, pkg: String, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("bar:$pkg", on).apply()
+    }
+
     /** Neon Tokyo OS: a faint tick in the controller's hands as A (Cross) chooses on Home, as a console's does. */
     var tickNow by mutableStateOf(true)
         private set

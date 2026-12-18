@@ -400,6 +400,15 @@ key DPAD_RIGHT; sleep 3
 shot games-pair-8bitdo
 key BACK; sleep 3
 key BACK; sleep 3
+# A game's own options (OK held on its card): its game mode, what the PS button does in it, the
+# time played; Home blurred into light behind
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es gameopts 1 > /dev/null 2>&1
+for _ in $(seq 1 40); do adb logcat -d -s GameOptions:I | grep -q "in focus" && break; sleep 0.5; done
+adb logcat -d -s GameOptions:I | grep -q "in focus" || echo "::warning::a game's options never had the focus"
+sleep 5
+shot games-options
+key BACK; sleep 3
+key BACK; sleep 3
 # The welcome the box opens with the first time it comes up (never on its own on the emulator):
 # each step asked for in turn, shot once its first button has the focus (at most 20 s)
 welcome_step() {

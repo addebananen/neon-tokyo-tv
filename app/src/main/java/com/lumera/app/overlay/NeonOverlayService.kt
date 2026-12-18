@@ -312,8 +312,9 @@ class NeonOverlayService : AccessibilityService() {
                 if (game != null) {
                     keyHandler.removeCallbacks(guideHeld)
                     keyHandler.postDelayed(guideHeld, GUIDE_HOLD_MS)
-                    // A game streamed from elsewhere has its own guide on this button (Steam's)
-                    if (com.lumera.app.os.OsGames.streams(game)) return false
+                    // A game streamed from elsewhere has its own guide on this button (Steam's),
+                    // as has any game whose options give the button back to it
+                    if (!com.lumera.app.os.OsGames.barFor(this, game)) return false
                     // Any other game: a short press brings the game bar down as it is let go
                     guideBar = true
                     return true

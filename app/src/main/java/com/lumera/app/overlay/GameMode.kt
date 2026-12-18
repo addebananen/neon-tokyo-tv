@@ -43,7 +43,8 @@ internal class GameMode(private val context: Context, private val banner: (Banne
 
     /** Holds or lets go of the TV's low-latency mode for the game in front, as the mode says now. */
     private fun apply(announce: Boolean) {
-        val on = OsGames.mode(context) == OsGames.Mode.Auto
+        // (the game's own choice where it has one, else the box's)
+        val on = OsGames.modeFor(context, game) == OsGames.Mode.Auto
         if (on) {
             OsGames.playing = game
             hold()

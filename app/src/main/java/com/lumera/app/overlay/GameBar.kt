@@ -106,7 +106,7 @@ internal class GameBar(private val context: Context, private val actions: Action
         // (the game's own colour, as the controller's light bar wears it)
         shown.value = Shown(pkg, name, icon, ps, OsGames.since, if (info != null) OsGames.gameLight(context, pkg) else OsGames.LIGHT_BAR_GAME)
         pads.value = OsGames.pads(context)
-        mode.value = OsGames.mode(context)
+        mode.value = OsGames.modeFor(context, pkg)
         volume.value = null
         touched.longValue = SystemClock.uptimeMillis()
         idle.longValue = idleMs
@@ -141,8 +141,10 @@ internal class GameBar(private val context: Context, private val actions: Action
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_HOME -> { close(); actions.home() }
             KeyEvent.KEYCODE_BUTTON_X -> { close(); actions.switcher() }
             KeyEvent.KEYCODE_BUTTON_Y -> {
-                val next = if (OsGames.mode(context) == OsGames.Mode.Auto) OsGames.Mode.Off else OsGames.Mode.Auto
-                OsGames.setMode(context, next)
+                // For this game: kept as its own choice, the box's stays as it was
+                val pkg = shown.value?.pkg
+                val next = if (OsGames.modeFor(context, pkg) == OsGames.Mode.Auto) OsGames.Mode.Off else OsGames.Mode.Auto
+                if (pkg != null) OsGames.setModeFor(context, pkg, next) else OsGames.setMode(context, next)
                 mode.value = next
                 actions.modeChanged()
             }

@@ -113,9 +113,9 @@ internal enum class OsSetPage(val title: String, val glyph: Glyph, val blurb: St
 }
 
 /** What a row does when chosen, and how it shows that. */
-private enum class RowKind { Go, Toggle, Info, Act }
+internal enum class RowKind { Go, Toggle, Info, Act }
 
-private class OsSetRow(
+internal class OsSetRow(
     val key: String,
     val title: String,
     val value: String? = null,
@@ -128,7 +128,7 @@ private class OsSetRow(
 )
 
 private val Night = Color(0xFF050A1A)
-private val Faint = Color.White.copy(alpha = 0.6f)
+private val Faint = Color.White.copy(alpha = 0.72f)
 private val Ink = Color(0xFF0A1222)
 private val RowShape = RoundedCornerShape(14.dp)
 
@@ -175,16 +175,7 @@ internal fun OsSettingsSheet(
         Box(
             Modifier
                 .fillMaxSize()
-                .drawBehind {
-                    val a = rise.value
-                    drawRect(
-                        Brush.horizontalGradient(
-                            0f to Night.copy(alpha = a * 0.9f),
-                            0.45f to Night.copy(alpha = a * 0.94f),
-                            1f to Night.copy(alpha = a * 0.97f)
-                        )
-                    )
-                }
+                .drawBehind { sheetNight(rise.value) }
         ) {
             Row(
                 Modifier
@@ -428,10 +419,10 @@ private fun rowsOf(
     }
 }
 
-/** One row: clear glass at rest, a white plate with dark writing in focus (as Apple TV's lists). */
+/** One row: bare at rest, a white plate with dark writing in focus (as Apple TV's lists). */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun SetRowView(row: OsSetRow, modifier: Modifier, onFocus: () -> Unit) {
+internal fun SetRowView(row: OsSetRow, modifier: Modifier, onFocus: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 150 else 220), label = "OsSetRowLit")
     val ink = lerp(Color.White, Ink, lit)
@@ -459,8 +450,9 @@ private fun SetRowView(row: OsSetRow, modifier: Modifier, onFocus: () -> Unit) {
                 .fillMaxSize()
                 .drawBehind {
                     val r = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx())
-                    val rest = if (OsAccess.contrast) 0.1f else 0.05f
-                    if (lit < 1f) drawRoundRect(Color.White.copy(alpha = rest * (1f - lit)), cornerRadius = r)
+                    // Bare at rest, as Apple's are (a white wash read grey over Home's light);
+                    // Increase contrast lays a little night under the words instead
+                    if (OsAccess.contrast && lit < 1f) drawRoundRect(Night.copy(alpha = 0.42f * (1f - lit)), cornerRadius = r)
                     if (lit > 0f) drawRoundRect(Color.White.copy(alpha = 0.95f * lit), cornerRadius = r)
                 }
                 .padding(horizontal = 18.dp),
@@ -499,6 +491,24 @@ private fun SetRowView(row: OsSetRow, modifier: Modifier, onFocus: () -> Unit) {
     }
 }
 
+/**
+ * The night over Home under a full sheet (Settings, a game's options): Home, blurred into light
+ * under it ([homeVeil]), shows through most on the left and at the edges, and is deepest under the
+ * list's words. A deep blue night, never grey, and nothing white laid over it. [a] is the rise.
+ */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.sheetNight(a: Float) {
+    val more = if (OsAccess.contrast) 0.2f else 0f
+    drawRect(
+        Brush.horizontalGradient(
+            0f to Night.copy(alpha = a * (0.3f + more)),
+            0.4f to Night.copy(alpha = a * (0.4f + more)),
+            0.58f to Night.copy(alpha = a * (0.6f + more)),
+            0.94f to Night.copy(alpha = a * (0.64f + more)),
+            1f to Night.copy(alpha = a * (0.5f + more))
+        )
+    )
+}
+
 /** The ">" at the end of a row that opens something. */
 @Composable
 private fun Chevron(color: () -> Color, modifier: Modifier) {
@@ -515,14 +525,20 @@ private fun Chevron(color: () -> Color, modifier: Modifier) {
 
 /** The left half: a large glass tile with the row's picture, and what the row does under it. */
 @Composable
-private fun Showcase(what: Pair<Glyph, String>) {
+internal fun Showcase(what: Pair<Glyph, String>) {
     Crossfade(targetState = what, animationSpec = tween(if (OsAccess.still) 160 else 260), label = "OsSetShowcase") { (glyph, line) ->
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 Modifier.size(220.dp).drawBehind {
                     val r = androidx.compose.ui.geometry.CornerRadius(44.dp.toPx())
-                    drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.04f))), cornerRadius = r)
-                    drawRoundRect(Color.White.copy(alpha = 0.18f), cornerRadius = r, style = Stroke(1.dp.toPx()))
+                    // Clear glass: a little deeper than what is behind it, a sheen along its top
+                    // and a rim that catches the light above, no milky fill
+                    drawRoundRect(Brush.verticalGradient(listOf(Night.copy(alpha = 0.34f), Night.copy(alpha = 0.18f))), cornerRadius = r)
+                    drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.1f), 0.42f to Color.Transparent), cornerRadius = r)
+                    drawRoundRect(
+                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.3f), Color.White.copy(alpha = 0.06f))),
+                        cornerRadius = r, style = Stroke(1.2.dp.toPx())
+                    )
                 },
                 contentAlignment = Alignment.Center
             ) {

@@ -1,0 +1,89 @@
+package com.lumera.app.launcher
+
+import android.os.Build
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+
+/**
+ * Neon Tokyo OS: the sheets that fill the screen over Home and aren't Home's own state (a game's
+ * options); Home blurs under them as it does under Settings ([homeVeil]).
+ */
+internal object HomeSheets {
+    var open by mutableIntStateOf(0)
+}
+
+/** Marks a full-screen sheet as open over Home for as long as it is composed. */
+@Composable
+internal fun VeilsHome() {
+    DisposableEffect(Unit) {
+        HomeSheets.open += 1
+        onDispose { HomeSheets.open -= 1 }
+    }
+}
+
+/**
+ * Neon Tokyo OS: Home under a sheet that fills the screen (Settings, the welcome, the Motion
+ * panel, a game's options), drawn as soft light: blurred well past reading, its colours kept
+ * deep, so it shines through the sheet and not a word of it competes with the sheet's own.
+ * The blur is worked at a quarter of the screen's size and drawn back up, which costs the box
+ * less than Home drawn sharp. [amount] 0..1 crosses from Home as it is to the blurred light;
+ * at 0 Home is drawn untouched. Before Android 12 (no blur) Home steps back into the dark.
+ */
+@Composable
+internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifier {
+    val sharp = rememberGraphicsLayer()
+    val small = rememberGraphicsLayer()
+    val fade = rememberGraphicsLayer()
+    val blurs = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    return this.drawWithContent {
+        val v = amount().coerceIn(0f, 1f)
+        if (v <= 0f) {
+            drawContent()
+            return@drawWithContent
+        }
+        sharp.record { this@drawWithContent.drawContent() }
+        if (!blurs) {
+            fade.record { drawLayer(sharp) }
+            fade.alpha = 1f - 0.86f * v
+            drawLayer(fade)
+            return@drawWithContent
+        }
+        val w = size.width
+        val h = size.height
+        val sw = (w / 4f).toInt().coerceAtLeast(1)
+        val sh = (h / 4f).toInt().coerceAtLeast(1)
+        if (small.renderEffect == null) {
+            val r = radius.toPx() / 4f
+            small.renderEffect = BlurEffect(r, r, TileMode.Clamp)
+            // (a blur greys what it mixes: the light keeps its colour a little deeper)
+            small.colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.35f) })
+        }
+        small.record(IntSize(sw, sh)) {
+            scale(sw / w, sh / h, pivot = Offset.Zero) { drawLayer(sharp) }
+        }
+        // The light comes in first, so the cross never shows the film through a thinned Home
+        small.alpha = (v * 1.7f).coerceAtMost(1f)
+        scale(w / sw, h / sh, pivot = Offset.Zero) { drawLayer(small) }
+        if (v < 1f) {
+            fade.record { drawLayer(sharp) }
+            fade.alpha = 1f - v
+            drawLayer(fade)
+        }
+    }
+}

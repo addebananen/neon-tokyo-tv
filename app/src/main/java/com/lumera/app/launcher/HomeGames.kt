@@ -67,6 +67,8 @@ internal object HomeGamesHook {
     var padTest by mutableStateOf(false)
     /** The CI opens the pairing sheet over the tab (`--es padpair 1`). */
     var padPair by mutableStateOf(false)
+    /** The CI opens the last game's options over the tab (`--es gameopts 1`). */
+    var gameOptions by mutableStateOf(false)
 }
 
 /**
@@ -112,6 +114,11 @@ internal fun GamesTab(
     viewing?.let { i -> CaptureViewer(captures, i) { viewing = null } }
     if (testing || HomeGamesHook.padTest) PadTest(onClose = { testing = false; HomeGamesHook.padTest = false })
     if (pairing || HomeGamesHook.padPair) PadPair(onClose = { pairing = false; HomeGamesHook.padPair = false })
+    // A game's own options: OK held on its card
+    var options by remember { mutableStateOf<InstalledApp?>(null) }
+    (options ?: last?.takeIf { HomeGamesHook.gameOptions })?.let { app ->
+        GameOptions(app, onDone = { options = null; HomeGamesHook.gameOptions = false })
+    }
 
     // A row in focus comes up whole under the tabs, its name on top, rather than stopping where
     // the tabs' edge cuts the row above it in half (run 164: the controllers cut over Captures).
@@ -155,10 +162,10 @@ internal fun GamesTab(
             item(key = "games") {
                 Section(if (last != null) "Play" else "Your games") {
                     if (last != null) item(key = "last:${last.packageName}") {
-                        GameTile(last, pack, shape, wide = true, focus = lead, onFocusColor = onFocusColor, onSpot = onSpot)
+                        GameTile(last, pack, shape, wide = true, focus = lead, onFocusColor = onFocusColor, onSpot = onSpot, onHold = { options = last })
                     }
                     itemsIndexed(others, key = { _, g -> g.packageName }) { i, g ->
-                        GameTile(g, pack, shape, focus = if (last == null && i == 0) lead else null, onFocusColor = onFocusColor, onSpot = onSpot)
+                        GameTile(g, pack, shape, focus = if (last == null && i == 0) lead else null, onFocusColor = onFocusColor, onSpot = onSpot, onHold = { options = g })
                     }
                 }
             }
@@ -344,7 +351,8 @@ private fun GameTile(
     wide: Boolean = false,
     focus: FocusRequester?,
     onFocusColor: (String?, String, Color) -> Unit,
-    onSpot: (Spot) -> Unit
+    onSpot: (Spot) -> Unit,
+    onHold: () -> Unit
 ) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
@@ -365,6 +373,8 @@ private fun GameTile(
         onFocus = { onFocusColor(app.packageName, app.name, brand) },
         onFocusRect = { onSpot(Spot(it, brand)) },
         focusRequester = focus,
+        // OK held: the game's own options (its game mode, what the Guide button does)
+        onLongClick = onHold,
         caption = if (wide) null else app.name,
         captionAlways = true,
         // The picture is the card's own face, so it stays inside the glass's rounded edge while the
