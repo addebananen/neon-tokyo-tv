@@ -483,7 +483,19 @@ private fun ControlDeck(
                 // be; the channel's picture keeps its place until it comes, so the title never
                 // jumps over when it does (round 22: 85 px)
                 val breath = loadingBreath()
-                Box(Modifier.size(48.dp).graphicsLayer { alpha = if (now.title.isBlank()) breath.value else 1f }.clip(CircleShape).background(Color.White.copy(alpha = 0.08f)))
+                // Once the channel's name is there, its initial on its colour holds the place, so the
+                // disc never reads as a hole (round 23: an empty dark disc)
+                val who = now.channel.trim()
+                Box(
+                    Modifier.size(48.dp).graphicsLayer { alpha = if (now.title.isBlank()) breath.value else 1f }.clip(CircleShape)
+                        .background(
+                            if (who.isEmpty()) Color.White.copy(alpha = 0.08f)
+                            else androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(who), Color(0xFF0A1222), 0.45f)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (who.isNotEmpty()) Text(who.take(1).uppercase(), style = Yt.body(20.sp, Color.White, FontWeight.SemiBold))
+                }
                 Spacer(Modifier.width(16.dp))
             }
             // Neon Tokyo OS: one line for the title, and the words fade in as they arrive instead of popping

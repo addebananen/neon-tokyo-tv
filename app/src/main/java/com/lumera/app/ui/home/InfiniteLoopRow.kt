@@ -351,7 +351,7 @@ private fun LinearContent(
             .height(rowHeight)
             .graphicsLayer { clip = false }
             // OS: posters past the row's start melt away before the side menu
-            .osLeadingFade(clearUntil = startPadding - ITEM_SPACING - 2.dp, opaqueAt = startPadding - 6.dp, tail = 40.dp),
+            .osLeadingFade(clearUntil = startPadding - ITEM_SPACING + 2.dp, opaqueAt = startPadding - 6.dp, tail = 40.dp),
         contentPadding = PaddingValues(start = startPadding, end = endPadding),
         horizontalArrangement = Arrangement.spacedBy(ITEM_SPACING)
     ) {
@@ -572,7 +572,7 @@ private fun InfiniteGridContent(
             .height(rowHeight)
             .graphicsLayer { clip = false }
             // OS: posters past the row's start melt away before the side menu
-            .osLeadingFade(clearUntil = startPadding - ITEM_SPACING - 2.dp, opaqueAt = startPadding - 6.dp, tail = 40.dp),
+            .osLeadingFade(clearUntil = startPadding - ITEM_SPACING + 2.dp, opaqueAt = startPadding - 6.dp, tail = 40.dp),
         contentPadding = PaddingValues(start = startPadding, end = endPadding),
         horizontalArrangement = Arrangement.spacedBy(ITEM_SPACING)
     ) {
@@ -800,7 +800,7 @@ private fun FiniteGridContent(
             .height(rowHeight)
             .graphicsLayer { clip = false }
             // OS: posters past the row's start melt away before the side menu
-            .osLeadingFade(clearUntil = startPadding - ITEM_SPACING - 2.dp, opaqueAt = startPadding - 6.dp, tail = 40.dp),
+            .osLeadingFade(clearUntil = startPadding - ITEM_SPACING + 2.dp, opaqueAt = startPadding - 6.dp, tail = 40.dp),
         contentPadding = PaddingValues(start = startPadding, end = endPadding),
         horizontalArrangement = Arrangement.spacedBy(ITEM_SPACING)
     ) {

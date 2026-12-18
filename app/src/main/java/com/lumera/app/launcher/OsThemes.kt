@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
+import com.lumera.app.ui.motion.osLeadingFade
+import com.lumera.app.ui.motion.osTrailingFade
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -697,14 +699,20 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                 androidx.compose.runtime.key(tab) {
                     LazyRow(
                         state = row,
-                        // Up from any card goes back to its own tab (a search up from a card far to the
-                        // right would land on whichever tab is nearest and open that one instead)
-                        modifier = Modifier.onPreviewKeyEvent { e ->
-                            if (e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP) {
-                                if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) runCatching { tabFocus[tab.ordinal].requestFocus() }
-                                true
-                            } else false
-                        },
+                        modifier = Modifier
+                            // Cards that have scrolled past either edge melt away there, rather than
+                            // leaving a sliver and a stray letter of their names at the screen's
+                            // edges (round 23: "V", "R" and "S" at the right edge)
+                            .osLeadingFade(clearUntil = 14.dp, opaqueAt = 46.dp)
+                            .osTrailingFade(52.dp) { row.canScrollForward }
+                            // Up from any card goes back to its own tab (a search up from a card far to the
+                            // right would land on whichever tab is nearest and open that one instead)
+                            .onPreviewKeyEvent { e ->
+                                if (e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP) {
+                                    if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) runCatching { tabFocus[tab.ordinal].requestFocus() }
+                                    true
+                                } else false
+                            },
                         contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 8.dp, bottom = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(30.dp)
                     ) {
