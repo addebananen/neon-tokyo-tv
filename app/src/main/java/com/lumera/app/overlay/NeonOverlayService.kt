@@ -641,6 +641,9 @@ class NeonOverlayService : AccessibilityService() {
         // (a controller's own marks; not the virtual keyboard's, whose id is -1 like "none")
         val kind = android.view.InputDevice.getDevice(deviceId)?.takeIf { com.lumera.app.os.OsGames.isPad(it) }
             ?.let { com.lumera.app.os.OsGames.kindOf(it.name ?: "", it.vendorId) }
+        // (a banner up there would show through it: it goes as the bar comes, round 20)
+        bannerJob?.cancel()
+        hideBanner()
         bar.open(pkg, kind, idleMs)
     }
 

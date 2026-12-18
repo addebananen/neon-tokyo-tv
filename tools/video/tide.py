@@ -327,7 +327,7 @@ def fireworks(H,W,t,bursts):
         h=fract(np.sin(np.mod(ai,k)*12.9898+seed)*43758.5453)
         h2=fract(h*7.31+.17)
         h3=fract(h*3.97+.61)
-        rk=ring*(.55+.6*h)
+        rk=ring*(.3+.85*h)
         da=(a-ai+(h2-.5)*.5)/k*6.2831853*np.maximum(r,.001)
         w=.0036+.0025*age
         dr=r-rk
@@ -341,7 +341,7 @@ def fireworks(H,W,t,bursts):
         hot=np.array((1.0,.84,.5),np.float32)*(1-t2)+col*t2
         core=hot+(1-hot)*(head*.35)[...,None]
         acc+=core*((head*1.5+tail)*bright*fade)[...,None]
-        acc+=np.array((1.0,.86,.55),np.float32)*(np.exp(-r*r*1400)*np.exp(-age*9)*1.6)[...,None]
+        acc+=np.array((1.0,.86,.55),np.float32)*(np.exp(-r*r*1400)*np.exp(-age*5)*1.5+np.exp(-r*r*260)*np.exp(-age*2.4)*.3)[...,None]
         acc+=col*((np.exp(-r*r*22)*.5+np.exp(-r*r*2.5)*.08)*np.exp(-age*3.2))[...,None]
     return acc
 

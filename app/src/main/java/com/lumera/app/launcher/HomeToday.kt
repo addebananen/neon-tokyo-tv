@@ -440,7 +440,9 @@ internal fun TodayRow(
     val holdHockey = waiting && !showLights && !showHockey && TodayCard.Hockey in cards
     // Neon Tokyo OS: the day's sky beside the weather (sunrise, sunset, the light the sea is in and
     // the next one), worked out on the box itself; it takes the rest of the row up to the tiles' edge
-    val showSky = os && TodayCard.Weather in cards
+    // (only once the sun's place is the weather's town: before, it gave another town's sunset,
+    // then jumped, round 20)
+    val showSky = os && TodayCard.Weather in cards && DeepBlueTide.changes.intValue >= 0 && DeepBlueTide.placeKnown
     val sky = if (showSky) remember(minute, sea, DeepBlueTide.changes.intValue) { OsSky.today(System.currentTimeMillis(), sea) } else null
     val screenWide = LocalConfiguration.current.screenWidthDp
     val skyWidth = if (showLights) 236.dp else {

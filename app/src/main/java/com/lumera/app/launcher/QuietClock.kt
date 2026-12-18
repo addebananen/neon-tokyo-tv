@@ -111,11 +111,11 @@ private val Night = Color(0x73000A1E)
 private val TubeCore = Color(0xFFF4FBFF)
 private val TubeHalo = Color(0xFF39C6FF)
 
-/** The neon tube's face, read once from the OS's own fonts (Outfit where the OS has none). */
-@Composable
 /** Where every face's last line (the weather, the game) stands over the screen's foot: one height for all (round 19 found three). */
 private val LINE_FOOT = 44.dp
 
+/** The neon tube's face, read once from the OS's own fonts (Outfit where the OS has none). */
+@Composable
 private fun tiltNeon(): FontFamily {
     val context = LocalContext.current
     return remember {

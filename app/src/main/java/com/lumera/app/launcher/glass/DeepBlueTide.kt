@@ -65,11 +65,20 @@ object DeepBlueTide {
      */
     fun place(lat: Double, lon: Double) {
         if (lat.isNaN() || lon.isNaN() || lat !in -90.0..90.0 || lon !in -180.0..180.0) return
-        if (kotlin.math.abs(lat - latitude) < 0.01 && kotlin.math.abs(lon - longitude) < 0.01) return
+        val first = !placeKnown
+        placeKnown = true
+        if (kotlin.math.abs(lat - latitude) < 0.01 && kotlin.math.abs(lon - longitude) < 0.01) {
+            if (first) changes.intValue++
+            return
+        }
         latitude = lat
         longitude = lon
         changes.intValue++
     }
+
+    /** The sun's place came from the weather's town (until then the sky card keeps its times to itself). */
+    @Volatile var placeKnown = false
+        private set
 
     /**
      * For a check: one look by name (`dusk`), or a fixed hour of the day and day of the year

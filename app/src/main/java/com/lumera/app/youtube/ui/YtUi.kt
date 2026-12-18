@@ -429,12 +429,28 @@ fun YtCard(
     }
 }
 
+/**
+ * What a list is called on its card: in the OS an album, single or EP says so, as its own line
+ * under it already does (round 20: albums wore a PLAYLIST badge); else "PLAYLIST".
+ */
+private fun playlistWord(video: YtVideo): String {
+    if (com.lumera.app.os.NeonOs.active) {
+        val first = video.subtitle.split('·', '•').firstOrNull()?.trim()?.lowercase().orEmpty()
+        when (first) {
+            "album" -> return "ALBUM"
+            "single" -> return "SINGLE"
+            "ep" -> return "EP"
+        }
+    }
+    return com.lumera.app.os.osEn("SPELLISTA", "PLAYLIST")
+}
+
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.CardBadges(video: YtVideo) {
     when {
         video.isLive -> Pill("LIVE", Yt.Red, Modifier.align(Alignment.BottomEnd).padding(8.dp))
         video.isUpcoming -> Pill(com.lumera.app.os.osEn("SNART", "UPCOMING"), Yt.Sun.copy(alpha = 0.9f), Modifier.align(Alignment.BottomEnd).padding(8.dp), dark = true)
-        video.kind == YtVideo.Kind.Playlist -> Pill(video.badge ?: com.lumera.app.os.osEn("SPELLISTA", "PLAYLIST"), Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
+        video.kind == YtVideo.Kind.Playlist -> Pill(video.badge ?: playlistWord(video), Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
         video.durationMs > 0 -> Pill(formatDuration(video.durationMs), Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
         video.badge != null && video.kind != YtVideo.Kind.Channel -> Pill(video.badge, Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
     }
@@ -671,7 +687,7 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
             // horizon is a soft glow, not a line, and the grid comes up out of nothing: as hard
             // lines they ran through the rows' titles as the page scrolled (round 17)
             // (low, in the foot the rows keep clear of: round 19 found the sun's bands crossing titles)
-            val horizon = h * 0.94f
+            val horizon = h * 0.955f
             val hair = 1.dp.toPx()
             drawRect(
                 Brush.verticalGradient(
@@ -701,8 +717,9 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
             // The sun setting on the horizon, as on an 80s sleeve: gold at its crown, pink at its
             // foot, cut by bands that widen as it sinks, its lower part already under the line
             // (round 18: hung from the top edge it read as window blinds)
-            val r = w * 0.055f
-            val c = Offset(w * 0.8f, horizon + r * 0.15f)
+            // (round 20: its top still touched the last row's meta line: 20 % smaller, lower)
+            val r = w * 0.044f
+            val c = Offset(w * 0.8f, horizon + r * 0.2f)
             val disc = androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }
             drawCircle(
                 Brush.radialGradient(listOf(Color(0xFFFF5FB8).copy(alpha = 0.18f), Color.Transparent), center = c, radius = r * 2.4f),

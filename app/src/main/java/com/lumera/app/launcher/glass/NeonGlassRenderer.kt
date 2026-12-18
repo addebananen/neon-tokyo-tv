@@ -1041,7 +1041,7 @@ vec3 fireworks(vec2 uv) {
         float h = fract(sin(mod(ai, k) * 12.9898 + seed) * 43758.5453);
         float h2 = fract(h * 7.31 + 0.17);
         float h3 = fract(h * 3.97 + 0.61);
-        float rk = ring * (0.55 + 0.6 * h);
+        float rk = ring * (0.3 + 0.85 * h);
         float da = (a - ai + (h2 - 0.5) * 0.5) / k * 6.2831853 * max(r, 0.001);
         float w = 0.0036 + 0.0025 * age;
         float dr = r - rk;
@@ -1057,7 +1057,8 @@ vec3 fireworks(vec2 uv) {
         vec3 hot = mix(vec3(1.0, 0.84, 0.5), col, smoothstep(0.2, 0.9, r / max(ring, 0.001)));
         acc += mix(hot, vec3(1.0), head * 0.35) * (head * 1.5 + tail) * bright * fade * blink;
         // the gold heart: a short hot flash where it bursts
-        acc += vec3(1.0, 0.86, 0.55) * exp(-r * r * 1400.0) * exp(-age * 9.0) * 1.6;
+        // (round 20: the 80 ms flash fell between frames; a warm heart lingers a little longer)
+        acc += vec3(1.0, 0.86, 0.55) * (exp(-r * r * 1400.0) * exp(-age * 5.0) * 1.5 + exp(-r * r * 260.0) * exp(-age * 2.4) * 0.3);
         // the flash in the water round it
         acc += col * (exp(-r * r * 22.0) * 0.5 + exp(-r * r * 2.5) * 0.08) * exp(-age * 3.2);
     }

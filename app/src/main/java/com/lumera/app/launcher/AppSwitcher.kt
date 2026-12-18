@@ -627,8 +627,9 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
                     val night = Color(0xFF040914)
                     drawRect(
                         Brush.horizontalGradient(
-                            if (toRight) listOf(Color.Transparent, Color.Transparent, night.copy(alpha = 0.55f * under), night.copy(alpha = 0.82f * under))
-                            else listOf(night.copy(alpha = 0.82f * under), night.copy(alpha = 0.55f * under), Color.Transparent, Color.Transparent)
+                            // (round 20: the words still read up to the cut; deeper, and from further in)
+                            if (toRight) listOf(Color.Transparent, night.copy(alpha = 0.3f * under), night.copy(alpha = 0.78f * under), night.copy(alpha = 0.92f * under))
+                            else listOf(night.copy(alpha = 0.92f * under), night.copy(alpha = 0.78f * under), night.copy(alpha = 0.3f * under), Color.Transparent)
                         )
                     )
                 }

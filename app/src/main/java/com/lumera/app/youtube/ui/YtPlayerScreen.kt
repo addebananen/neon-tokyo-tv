@@ -730,13 +730,13 @@ fun DeckButton(
 }
 
 @Composable
-fun TextChip(text: String, lit: Boolean = false, onClick: () -> Unit) {
+fun TextChip(text: String, lit: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "chip")
     Text(
         text,
         style = Yt.body(15.sp, if (focused) Yt.Night else Yt.Text, FontWeight.Medium),
-        modifier = Modifier
+        modifier = modifier
             .padding(bottom = 18.dp)
             .graphicsLayer { val s = 1f + 0.06f * f; scaleX = s; scaleY = s }
             .clip(RoundedCornerShape(26.dp))
@@ -949,7 +949,14 @@ private fun UpNextShelf(items: List<YtVideo>, onPick: (YtVideo) -> Unit) {
 private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNext: () -> Unit) {
     val context = LocalContext.current
     val first = remember { FocusRequester() }
-    LaunchedEffect(why) { runCatching { delay(60); first.requestFocus() } }
+    // (on the chip itself, and asked again until it holds: round 20 found the page with no
+    // button in focus, the player's own controls still holding it as the page came)
+    LaunchedEffect(why) {
+        for (wait in longArrayOf(60L, 200L, 450L)) {
+            delay(wait)
+            runCatching { first.requestFocus() }
+        }
+    }
     // Neon Tokyo OS: the OS's own night under it (not black), a plain heading, and every button one
     // glass until the focus lights it white (Try again first)
     val os = com.lumera.app.os.NeonOs.active
@@ -977,7 +984,7 @@ private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNe
             // (OS: one apostrophe on the page, the curly one, as the heading has it)
             Text(if (os) why.replace('\'', '\u2019') else why, style = Yt.body(17.sp, Yt.Muted), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 26.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.focusRequester(first)) { TextChip(osEn("Försök igen", "Try again"), lit = !os, onClick = onRetry) }
+                TextChip(osEn("Försök igen", "Try again"), lit = !os, modifier = Modifier.focusRequester(first), onClick = onRetry)
                 if (video != null) TextChip(osEn("Öppna i YouTube-appen", "Open in the YouTube app")) {
                     // The safety net: Google's own app plays anything ours can't
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=${video.id}"))
