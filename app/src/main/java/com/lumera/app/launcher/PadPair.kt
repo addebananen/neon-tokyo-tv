@@ -252,11 +252,8 @@ internal fun PadPair(onClose: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                BasicText(
-                    "Back: done",
-                    Modifier.align(Alignment.CenterHorizontally),
-                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Faint)
-                )
+                // (keys told in caps as on every other sheet, round 22)
+                Box(Modifier.align(Alignment.CenterHorizontally)) { SheetHint("Back", "Done") }
             }
         }
     }

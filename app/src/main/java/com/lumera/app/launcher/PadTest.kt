@@ -278,11 +278,12 @@ internal fun PadTest(onClose: () -> Unit) {
                     style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = if (done == TESTED.size) Color(0xFF86FF6A) else Color.White.copy(alpha = 0.8f))
                 )
                 Spacer(Modifier.height(8.dp))
-                BasicText(
-                    if (ps) "Options: rumble   ·   Create: light bar colour   ·   Hold \u25CB: leave"
-                    else "Start: rumble   ·   Select: light colour   ·   Hold B: leave",
-                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
-                )
+                // (keys told in caps as on every other sheet, round 22)
+                androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(22.dp)) {
+                    SheetHint(if (ps) "Options" else "Start", "Rumble")
+                    SheetHint(if (ps) "Create" else "Select", if (ps) "Light bar colour" else "Light colour")
+                    SheetHint(if (ps) "Hold \u25CB" else "Hold B", "Leave")
+                }
             }
         }
     }

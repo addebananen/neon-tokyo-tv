@@ -811,8 +811,9 @@ private fun SheetTab(title: String, open: Boolean, modifier: Modifier, onFocus: 
     }
 }
 
+/** A key's name in a small cap and what it does, the one way the OS's sheets tell their keys. */
 @Composable
-private fun SheetHint(key: String, what: String) {
+internal fun SheetHint(key: String, what: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         BasicText(
             key,
