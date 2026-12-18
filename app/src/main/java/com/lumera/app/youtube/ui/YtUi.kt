@@ -652,7 +652,7 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
             // The house lights down: one warm light from above the middle, the corners going dark
             drawRect(
                 Brush.radialGradient(
-                    listOf(Color(0xFFFFC98A).copy(alpha = 0.10f), Color(0xFFFFB86B).copy(alpha = 0.035f), Color.Transparent),
+                    listOf(Color(0xFFFFC98A).copy(alpha = 0.17f), Color(0xFFFFB86B).copy(alpha = 0.06f), Color.Transparent),
                     center = Offset(w * 0.55f, -h * 0.12f), radius = w * 0.62f
                 )
             )
@@ -665,24 +665,26 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
         }
         YtScene.Horizon -> {
             // A grid running out to a lit horizon along the foot: the night drive of an 80s sleeve
-            val horizon = h * 0.80f
+            // (high enough to show between the rows: the Shorts shelf covers the very foot)
+            val horizon = h * 0.74f
+            val hair = 1.dp.toPx()
             drawRect(
                 Brush.verticalGradient(
-                    listOf(Color.Transparent, Color(0xFFFF5FB8).copy(alpha = 0.10f), Color(0xFF7A2CFF).copy(alpha = 0.06f), Color.Transparent),
-                    startY = horizon - h * 0.16f, endY = horizon + h * 0.04f
+                    listOf(Color.Transparent, Color(0xFFFF5FB8).copy(alpha = 0.16f), Color(0xFF7A2CFF).copy(alpha = 0.10f), Color.Transparent),
+                    startY = horizon - h * 0.18f, endY = horizon + h * 0.05f
                 )
             )
-            drawLine(Color(0xFFFF8AD8).copy(alpha = 0.22f), Offset(0f, horizon), Offset(w, horizon), strokeWidth = 1.5f)
-            val line = Color(0xFFB04CFF)
+            drawLine(Color(0xFFFF8AD8).copy(alpha = 0.40f), Offset(0f, horizon), Offset(w, horizon), strokeWidth = 1.5f * hair)
+            val line = Color(0xFFC77DFF)
             val vanish = Offset(w * 0.55f, horizon)
             for (i in -9..9) {
                 val x = vanish.x + i * w * 0.11f
-                drawLine(line.copy(alpha = 0.09f), vanish.copy(x = vanish.x + i * w * 0.012f), Offset(x, h), strokeWidth = 1.2f)
+                drawLine(line.copy(alpha = 0.16f), vanish.copy(x = vanish.x + i * w * 0.012f), Offset(x, h), strokeWidth = hair)
             }
             var y = 0.012f
             while (y < 1f) {
                 val yy = horizon + (h - horizon) * y
-                drawLine(line.copy(alpha = 0.04f + 0.08f * y), Offset(0f, yy), Offset(w, yy), strokeWidth = 1.2f)
+                drawLine(line.copy(alpha = 0.07f + 0.14f * y), Offset(0f, yy), Offset(w, yy), strokeWidth = hair)
                 y = y * 1.75f + 0.02f
             }
         }
