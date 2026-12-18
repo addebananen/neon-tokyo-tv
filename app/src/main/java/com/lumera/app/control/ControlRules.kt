@@ -68,7 +68,7 @@ class HomeHold(private val holdMs: Long = HOLD_MS) {
 }
 
 /** The buttons of the Control Center's front page. */
-enum class CcItem { Profile, Power, Wifi, Quiet, Audio, Sleep, Screensaver, Diagnostics, Gaming, Settings, AirPlay, Inputs, Bluetooth, Motion }
+enum class CcItem { Profile, Power, Wifi, Quiet, Audio, Sleep, Screensaver, Diagnostics, Gaming, Settings, AirPlay, Inputs, Bluetooth, Motion, Notices }
 
 /** Where a button sits on the page's grid, in cells: four across, the header a row above. */
 data class CcCell(val item: CcItem, val x: Float, val y: Float, val w: Float, val h: Float) {
@@ -93,7 +93,10 @@ object CcLayout {
         CcCell(CcItem.AirPlay, 0f, 4f, 1f, 1f),
         CcCell(CcItem.Inputs, 1f, 4f, 1f, 1f),
         CcCell(CcItem.Bluetooth, 2f, 4f, 1f, 1f),
-        CcCell(CcItem.Motion, 3f, 4f, 1f, 1f)
+        CcCell(CcItem.Motion, 3f, 4f, 1f, 1f),
+        // what happened that may have been missed, across the foot of the panel (a little lower, so
+        // the name under a round button in focus above it has its room)
+        CcCell(CcItem.Notices, 0f, 5.3f, 4f, 1f)
     )
 
     private val BASE = listOf(

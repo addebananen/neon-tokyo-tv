@@ -145,6 +145,8 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     // The Control Center
     Power("M31.6 27.4 A32 32 0 1 0 68.4 27.4 M50 12 V50"),
     Timer(circle(50, 56, 32) + "M50 56 L66 38 M40 12 H60 M50 12 V24"),
+    Cross("M30 30 L70 70 M70 30 L30 70"),
+    Bell("M20 70 H80 Q70 62 70 48 V42 A20 20 0 0 0 30 42 V48 Q30 62 20 70 Z M42 77 A8 8 0 0 0 58 77 M50 14 V22"),
     Check("M26 52 L43 69 L76 32"),
     Pulse("M8 54 H28 L38 30 L52 76 L62 42 L68 54 H92"),
     Dream("M40 22 A30 30 0 1 0 78 62 A24 24 0 0 1 40 22 Z M70 18 L72 24 L78 26 L72 28 L70 34 L68 28 L62 26 L68 24 Z M84 40 L85 43 L88 44 L85 45 L84 48 L83 45 L80 44 L83 43 Z");

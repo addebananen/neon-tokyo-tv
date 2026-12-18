@@ -215,8 +215,9 @@ private fun MainPage(model: CcModel) {
     Column(Modifier.width(PANEL_W.dp)) {
         Header(model, Modifier)
         Spacer(Modifier.height(10.dp))
-        val rows = if (Os) 5 else 4
-        Box(Modifier.fillMaxWidth().height((rows * UNIT_H + (rows - 1) * GAP).dp)) {
+        // (as tall as the lowest button's foot: Neon Tokyo OS's notices lie a little below the rest)
+        val tall = CcLayout.CELLS.filter { it.y >= 0f }.maxOf { it.y * (UNIT_H + GAP) + it.h * UNIT_H + (it.h - 1f) * GAP }
+        Box(Modifier.fillMaxWidth().height(tall.dp)) {
             CcLayout.CELLS.filter { it.y >= 0f }.forEach { cell ->
                 // Neon Tokyo OS: a row of round buttons spans the panel, the first and last flush with
                 // the tiles' edges above them (critic round 17: they sat inset from the tiles)
@@ -239,7 +240,8 @@ private fun MainPage(model: CcModel) {
         // Room for the name under a round button in focus (Neon Tokyo OS: only while one has it,
         // so the panel ends close under the buttons at rest)
         if (Os) {
-            val roundFocused = model.page == CcPage.Main && round(model.focus)
+            val lowest = CcLayout.CELLS.maxOf { it.y }
+            val roundFocused = model.page == CcPage.Main && round(model.focus) && CcLayout.cell(model.focus).y >= lowest
             val room by animateFloatAsState(if (roundFocused) 18f else 4f, spring(dampingRatio = 1f, stiffness = 520f), label = "CcRoom")
             Spacer(Modifier.height(room.dp))
         } else Spacer(Modifier.height(18.dp))
@@ -406,6 +408,7 @@ private fun glyphOf(item: CcItem): Glyph = when (item) {
     CcItem.Inputs -> Glyph.Hdmi
     CcItem.Bluetooth -> Glyph.Bluetooth
     CcItem.Motion -> Glyph.Sparkle
+    CcItem.Notices -> Glyph.Bell
 }
 
 /** The Sound button's mark: what plays the sound now (the device, the soundbar or the TV). */
@@ -427,6 +430,7 @@ private fun labelOf(item: CcItem): String = when (item) {
     CcItem.Inputs -> "Inputs"
     CcItem.Bluetooth -> "Bluetooth"
     CcItem.Motion -> "Motion"
+    CcItem.Notices -> "Notifications"
 }
 
 private fun accentOf(item: CcItem): Color = when (item) {
@@ -440,6 +444,7 @@ private fun activeOf(model: CcModel, item: CcItem): Boolean = when (item) {
     CcItem.Quiet -> model.quiet
     CcItem.Audio -> model.connected != null
     CcItem.Sleep -> model.sleepLeft > 0
+    CcItem.Notices -> com.lumera.app.os.OsNotices.unread > 0
     else -> false
 }
 
@@ -453,6 +458,11 @@ private fun detailOf(model: CcModel, item: CcItem): String? = when (item) {
     CcItem.Audio -> model.connected?.name
         ?: if (model.wired?.inUse == WiredOutput.Hdmi) model.wired?.hdmiName ?: "Sound system" else "TV Speakers"
     CcItem.Sleep -> if (model.sleepLeft > 0) SleepRules.left(model.sleepLeft) else "Off"
+    // The newest, and how many came since the list was last opened
+    CcItem.Notices -> com.lumera.app.os.OsNotices.list.firstOrNull()?.let { n ->
+        val new = com.lumera.app.os.OsNotices.unread
+        (if (new > 0) "$new new \u00b7 " else "") + n.title + " \u00b7 " + com.lumera.app.os.OsNotices.ago(n.at)
+    } ?: "Nothing new"
     else -> null
 }
 
@@ -488,6 +498,7 @@ private fun ListPage(model: CcModel, page: CcPage) {
                     CcPage.Eq -> com.lumera.app.os.osEn("Equalizer", "Equaliser")
                     CcPage.Picture -> "Picture"
                     CcPage.Modes -> "Resolution"
+                    CcPage.Notices -> "Notifications"
                     CcPage.Main -> ""
                 },
                 style = TextStyle(fontFamily = Body, fontSize = 14.sp, color = Color.White, shadow = shade(0f))
@@ -581,7 +592,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
         } else if (row.profile != null) {
             ProfileFace(row.profile, Modifier.size(28.dp), letterSize = 13.sp)
         } else {
-            val glyph = when (row.kind) {
+            val glyph = row.glyph ?: when (row.kind) {
                 CcRow.Kind.Tv -> Glyph.TvScreen
                 CcRow.Kind.Hdmi -> Glyph.Soundbar
                 CcRow.Kind.Headphones -> Glyph.Headphones

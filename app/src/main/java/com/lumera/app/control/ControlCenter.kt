@@ -58,7 +58,7 @@ object CcShown {
 }
 
 /** The pages of the Control Center: the buttons, and the lists some of them open. */
-enum class CcPage { Main, Audio, Wifi, Profiles, Sleep, Eq, Picture, Modes }
+enum class CcPage { Main, Audio, Wifi, Profiles, Sleep, Eq, Picture, Modes, Notices }
 
 /** A row of a list page. A [header] row only names the rows under it and never takes the focus. */
 data class CcRow(
@@ -75,7 +75,9 @@ data class CcRow(
     /** A switch rather than a pick: on or off, shown as a little glass switch (null = not one). */
     val toggle: Boolean? = null,
     /** Opens a page of its own: ends in an arrow. */
-    val opens: Boolean = false
+    val opens: Boolean = false,
+    /** Its own mark, where its kind has none (a notice: the mark of what it tells). */
+    val glyph: com.lumera.app.launcher.Glyph? = null
 ) {
     enum class Kind { Plain, Tv, Hdmi, Headphones, Earbuds, Speaker, Wifi, Profile, Timer, Settings, Note, Eq, Display, Film, Pulse, Theme }
 }
@@ -139,7 +141,33 @@ class CcModel {
             CcPage.Eq -> eqRows()
             CcPage.Picture -> pictureRows()
             CcPage.Modes -> modeRows()
+            CcPage.Notices -> noticeRows()
         }
+
+    /** Neon Tokyo OS: how many of the notices were new as their page opened. */
+    var noticesNew by mutableStateOf(0)
+
+    /** Neon Tokyo OS: what happened, newest first, the new ones under their own heading; then a way to clear them. */
+    private fun noticeRows(): List<CcRow> = buildList {
+        val all = com.lumera.app.os.OsNotices.list
+        if (all.isEmpty()) {
+            add(CcRow("notices-none", "Nothing new", "Connections, batteries and captures show up here", CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Bell))
+            return@buildList
+        }
+        val now = System.currentTimeMillis()
+        all.forEachIndexed { i, n ->
+            if (i == 0 && noticesNew > 0) add(CcRow("h:new", "NEW", header = true))
+            if (i == noticesNew && noticesNew > 0) add(CcRow("h:earlier", "EARLIER", header = true))
+            add(
+                CcRow(
+                    "notice:${n.at}:$i", n.title,
+                    listOfNotNull(n.detail, com.lumera.app.os.OsNotices.ago(n.at, now)).joinToString(" \u00b7 "),
+                    CcRow.Kind.Note, glyph = n.glyph
+                )
+            )
+        }
+        add(CcRow("notices-clear", "Clear all", null, CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Cross))
+    }
 
     /** Neon Tokyo OS: the way to the theme picker, under the faces it dresses. */
     private fun themeRows(): List<CcRow> {
@@ -522,6 +550,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
 
     /** Opens on [page], from ADB or the Siri Remote. [devices] fills the sound list for a preview. */
     fun open(page: CcPage = CcPage.Main, devices: List<String>? = null) {
+        if (NeonOs.active) com.lumera.app.os.OsNotices.load(service)
         val preview = devices?.mapIndexed { i, name ->
             BtDevice("00:00:00:00:00:0$i", name, BtRules.previewKind(name), connected = i == 0)
         }
@@ -687,6 +716,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             CcPage.Sleep -> CcItem.Sleep
             CcPage.Eq -> CcItem.Audio
             CcPage.Picture, CcPage.Modes -> CcItem.Diagnostics
+            CcPage.Notices -> CcItem.Notices
             CcPage.Main -> model.focus
         }
         model.page = CcPage.Main
@@ -695,6 +725,11 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     }
 
     private fun show(page: CcPage) {
+        // Neon Tokyo OS: the notices new as the page opens keep their heading while it shows
+        if (page == CcPage.Notices) {
+            model.noticesNew = com.lumera.app.os.OsNotices.unread
+            com.lumera.app.os.OsNotices.seen(service)
+        }
         model.page = page
         if (page == CcPage.Wifi) net.scan()
         if (page == CcPage.Audio) readWired()
@@ -732,6 +767,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 CcItem.Inputs -> { closeNow(); openHomePanel("inputs") }
                 CcItem.Bluetooth -> { closeNow(); openHomePanel("bluetooth") }
                 CcItem.Motion -> { closeNow(); openHomePanel("motion") }
+                CcItem.Notices -> show(CcPage.Notices)
             }
             return
         }
@@ -784,6 +820,12 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             }
             row.key == "eq-tv" -> { closeNow(); start(Intent(Settings.ACTION_SOUND_SETTINGS)) }
             row.key == "pic-format" -> show(CcPage.Modes)
+            row.key == "notices-clear" -> {
+                com.lumera.app.os.OsNotices.clear(service)
+                model.noticesNew = 0
+                model.row = 0
+            }
+            row.key == "notices-none" -> back()
             row.key == "pic-best" -> {
                 model.rowPressed = row.key to SystemClock.uptimeMillis()
                 // It may ask for root (Magisk asks Adrian once) and reads the system: off the main thread

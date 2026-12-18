@@ -176,7 +176,7 @@ class NeonOverlayService : AccessibilityService() {
                 "off" -> { hideDiagnostics(); hideHud(); control?.close() }
                 "control" -> control?.toggle()
                 // What diagnostics read now, printed by am broadcast
-                "control:audio", "control:wifi", "control:profiles", "control:sleep", "control:eq", "control:picture", "control:modes", "control:main" -> {
+                "control:audio", "control:wifi", "control:profiles", "control:sleep", "control:eq", "control:picture", "control:modes", "control:notices", "control:main" -> {
                     val page = when (intent.getStringExtra("show")) {
                         "control:audio" -> CcPage.Audio
                         "control:wifi" -> CcPage.Wifi
@@ -185,6 +185,7 @@ class NeonOverlayService : AccessibilityService() {
                         "control:eq" -> CcPage.Eq
                         "control:picture" -> CcPage.Picture
                         "control:modes" -> CcPage.Modes
+                        "control:notices" -> CcPage.Notices
                         else -> CcPage.Main
                     }
                     val devices = intent.getStringExtra("devices")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
@@ -685,7 +686,10 @@ class NeonOverlayService : AccessibilityService() {
 
     /** Shows [note] for a few seconds; a second note while one shows takes its place. */
     internal fun showBanner(note: BannerNote, holdMs: Long = OsBanners.SHOW_MS) {
-        if (!com.lumera.app.os.NeonOs.active || diagnostics?.isShowing == true) return
+        if (!com.lumera.app.os.NeonOs.active) return
+        // Every banner leaves a notice in the Control Center, in case it was missed
+        com.lumera.app.os.OsNotices.add(this, note.glyph, note.title, note.detail.takeIf { it.isNotEmpty() })
+        if (diagnostics?.isShowing == true) return
         bannerNote.value = note
         if (banner?.isShowing != true) {
             val window = OverlayWindow(this, OverlayWindow.TOP_RIGHT, exitMs = 240L) { shown ->

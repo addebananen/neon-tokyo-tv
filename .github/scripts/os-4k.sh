@@ -519,6 +519,18 @@ key BACK; sleep 3
 adb logcat -d -s OsBanner:I | tail -n 3 >> "$OUT/cc-panes.txt"
 adb logcat -d -s OsBanner:I | grep -q "shown" || echo "::warning::the connect banner never showed"
 sleep 3
+# The Control Center's notifications: every banner above left one (the headphones, game mode, the
+# controller, the capture). The front page says the newest and how many are new; its page lists
+# them, the new ones under their own heading
+for page in control:main control:notices; do
+  drawn0=$(adb logcat -d -s ControlCenter:I | grep -c "drawn")
+  overlay "$page" "AirPods Pro,Erika AirPods,JBL Flip 6"
+  for _ in $(seq 1 40); do [ "$(adb logcat -d -s ControlCenter:I | grep -c "drawn")" -gt "$drawn0" ] && break; sleep 0.5; done
+  sleep 5
+  cc_shot "cc-notices-${page#control:}"
+  overlay off
+  sleep 2
+done
 adb logcat -d | grep -E "ControlCenter|NeonOverlay|AndroidRuntime" | tail -n 30 > "$OUT/control-log.txt"
 echo "--- Control Center log ---"; cat "$OUT/cc-panes.txt" "$OUT/control-log.txt" 2>/dev/null | tail -n 80
 adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
