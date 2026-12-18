@@ -2437,14 +2437,18 @@ private fun RoundButton(
     val look = LocalHomeLook.current
     val shape = RoundedCornerShape(50)
     var focused by remember { mutableStateOf(false) }
-    val lit = rememberLit(focused)
+    // Neon Tokyo OS: while a panel over Home has the keys (the theme picker, a dialog), the button
+    // Home's focus was left on doesn't stay lit: one focus on the screen, the panel's
+    val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    val shown = focused && (!com.lumera.app.os.NeonOs.active || windowFocused)
+    val lit = rememberLit(shown)
     // Neon Tokyo OS on liquid glass: the button comes clearly forward, its word under it
     val big = com.lumera.app.os.NeonOs.active && look.glassMode == HomeGlass.Liquid
-    val scale by animateFloatAsState(if (focused) (if (big) 1.12f else 1.04f) else 1f, spring(dampingRatio = if (big) 0.72f else 0.62f, stiffness = 380f), label = "ButtonScale")
+    val scale by animateFloatAsState(if (shown) (if (big) 1.12f else 1.04f) else 1f, spring(dampingRatio = if (big) 0.72f else 0.62f, stiffness = 380f), label = "ButtonScale")
     val sheen = remember { Animatable(0f) }
-    LaunchedEffect(focused) {
+    LaunchedEffect(shown) {
         sheen.snapTo(0f)
-        if (focused) sheen.animateTo(1f, tween(900, delayMillis = 50, easing = SheenEasing))
+        if (shown) sheen.animateTo(1f, tween(900, delayMillis = 50, easing = SheenEasing))
     }
     // Dark writing on the white button in focus; liquid glass keeps it white, except in Neon Tokyo
     // OS, where a focused button turns to a white plate as the Control Center's do (tvOS 26)

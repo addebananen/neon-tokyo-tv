@@ -945,12 +945,20 @@ private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNe
     val context = LocalContext.current
     val first = remember { FocusRequester() }
     LaunchedEffect(why) { runCatching { delay(60); first.requestFocus() } }
-    Box(Modifier.fillMaxSize().background(Color(0xE6000000)), contentAlignment = Alignment.Center) {
+    // Neon Tokyo OS: the OS's own night under it (not black), a plain heading, and every button one
+    // glass until the focus lights it white (Try again first)
+    val os = com.lumera.app.os.NeonOs.active
+    Box(
+        Modifier.fillMaxSize().background(
+            if (os) Brush.radialGradient(listOf(Color(0xE60A1528), Color(0xF5040A16))) else Brush.linearGradient(listOf(Color(0xE6000000), Color(0xE6000000)))
+        ),
+        contentAlignment = Alignment.Center
+    ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(620.dp)) {
-            Text(osEn("Hoppsan", "Oops"), style = YtType.display(44.sp))
-            Text(why, style = Yt.body(17.sp, Yt.Muted), modifier = Modifier.padding(top = 10.dp, bottom = 26.dp))
+            Text(osEn("Hoppsan", "Can't play this video"), style = YtType.display(if (os) 34.sp else 44.sp))
+            Text(why, style = Yt.body(17.sp, Yt.Muted), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 26.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.focusRequester(first)) { TextChip(osEn("Försök igen", "Try again"), lit = true, onClick = onRetry) }
+                Box(Modifier.focusRequester(first)) { TextChip(osEn("Försök igen", "Try again"), lit = !os, onClick = onRetry) }
                 if (video != null) TextChip(osEn("Öppna i YouTube-appen", "Open in the YouTube app")) {
                     // The safety net: Google's own app plays anything ours can't
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=${video.id}"))

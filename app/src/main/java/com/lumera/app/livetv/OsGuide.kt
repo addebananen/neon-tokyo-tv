@@ -84,13 +84,18 @@ internal class GuidePivot(private val pivotPx: Float) : androidx.compose.foundat
 }
 
 /**
- * Where the time line starts for [now]: the whole or half hour at or before it, so now always
- * falls inside the first half hour and the programme on now is never a sliver at the edge.
+ * Where the time line starts for [now]: a quarter of an hour before it, on five minutes, so now
+ * always stands 100-133 dp into the line and the programme on now has room for its name and how
+ * long it has left, however soon it ends (on the half hour, a show ending at 21:05 seen at 21:01
+ * was a blank sliver at the edge). The half hours keep their marks on the ruler wherever they fall.
  */
 internal fun guideStart(now: Long): Long {
-    val zone = java.util.TimeZone.getDefault().getOffset(now)
-    return ((now + zone) / HALF_HOUR) * HALF_HOUR - zone
+    val back = now - GUIDE_LEAD
+    return back - Math.floorMod(back, GUIDE_STEP)
 }
+
+private const val GUIDE_LEAD = 15 * 60_000L
+private const val GUIDE_STEP = 5 * 60_000L
 
 /** Where [time] falls on the time line that starts at [start]. */
 private fun guideX(time: Long, start: Long): Dp = GUIDE_HALF_HOUR * ((time - start).toFloat() / HALF_HOUR)
@@ -104,14 +109,18 @@ internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
             val w = maxWidth
             val xNow = guideX(now, start)
-            for (i in 0..(w / GUIDE_HALF_HOUR).toInt()) {
-                val x = GUIDE_HALF_HOUR * i
-                // A mark too near the end to read whole is left out, and so is one the now pill
+            // The first whole or half hour on the line, in the TV's own time
+            val zone = java.util.TimeZone.getDefault().getOffset(start)
+            val first = Math.floorDiv(start + zone + HALF_HOUR - 1, HALF_HOUR) * HALF_HOUR - zone
+            for (i in 0..(w / GUIDE_HALF_HOUR).toInt() + 1) {
+                val mark = first + i * HALF_HOUR
+                val x = guideX(mark, start)
+                // A mark too near either end to read whole is left out, and so is one the now pill
                 // would sit on: "19:11" covered "19:00"
-                if (x + 30.dp > w || abs((x - xNow).value) < 52f) continue
+                if (x + 30.dp > w || x < 24.dp || abs((x - xNow).value) < 52f) continue
                 // Centred on its half hour, a short tick under it, so "20:30" reads at 20:30
                 Text(
-                    hhmm(start + i * HALF_HOUR),
+                    hhmm(mark),
                     color = Color.White.copy(alpha = 0.62f),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
@@ -373,7 +382,8 @@ internal fun OsGuideRow(
                     val x0 = guideX(p.start, start).coerceAtLeast(0.dp)
                     val x1 = guideX(p.stop, start).coerceAtMost(w)
                     val bw = x1 - x0
-                    if (bw < 44.dp) continue
+                    // too narrow for more than a letter and its dots: the block alone says something is on
+                    if (bw < 70.dp) continue
                     Column(
                         Modifier
                             .offset(x = x0)
@@ -394,8 +404,11 @@ internal fun OsGuideRow(
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (bw >= 110.dp) Text(
-                            hhmm(p.start),
+                        // the one on now says how long it has left; the rest when they start
+                        if (bw >= 110.dp || (onNow && bw >= 84.dp)) Text(
+                            if (onNow) ((p.stop - now) / 60_000L).coerceAtLeast(1).let { left ->
+                                if (left >= 60) "${left / 60} h ${left % 60} min left".replace(" 0 min", "") else "$left min left"
+                            } else hhmm(p.start),
                             color = lerp(Color.White.copy(alpha = 0.5f), Ink.copy(alpha = 0.6f), plate),
                             fontSize = 12.sp,
                             maxLines = 1

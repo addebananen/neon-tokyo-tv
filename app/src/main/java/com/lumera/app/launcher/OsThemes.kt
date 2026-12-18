@@ -149,17 +149,20 @@ internal fun osThemeName(style: HomeStyle): String = OsThemes.firstOrNull {
 }?.name ?: style.title
 
 /** The kinds of theme the picker offers, one tab each. */
-private enum class ThemeTab(val title: String, val verb: String) {
-    Looks("Looks", "look"),
-    Wallpaper("Wallpaper", "theme"),
-    Glass("Glass", "glass"),
-    Icons("Icons", "icons"),
-    Motion("Motion", "motion"),
-    Clock("Clock", "clock"),
-    Screensaver("Screensaver", "screensaver"),
-    Wake("Wake", "wake"),
-    Sound("Sound", "sound")
+private enum class ThemeTab(val title: String, val use: String) {
+    Looks("Looks", "Use this look"),
+    Wallpaper("Wallpaper", "Use this theme"),
+    Glass("Glass", "Use this glass"),
+    Icons("Icons", "Use these icons"),
+    Motion("Motion", "Use this motion"),
+    Clock("Clock", "Use this clock"),
+    Screensaver("Screensaver", "Use this screensaver"),
+    Wake("Wake", "Wake this way"),
+    Sound("Sound", "Use these sounds")
 }
+
+/** The picker's words with their apostrophes typeset (the styles' own blurbs are shared with the TV app). */
+private fun String.typeset(): String = replace('\'', '\u2019')
 
 /** One card of any tab: what it is called, what it says, and what OK puts on the profile. */
 private class ThemePick(
@@ -549,34 +552,34 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                     }
                     Spacer(Modifier.height(10.dp))
                     BasicText(
-                        focused.name,
+                        focused.name.typeset(),
                         style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 30.sp, color = Color.White),
                         maxLines = 1
                     )
                     Spacer(Modifier.height(4.dp))
-                    BasicText(
-                        focused.blurb,
-                        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.72f)),
-                        // Three short lines kept whatever the blurb, so the tabs and the name above never
-                        // move, in a column narrow enough to stay left of the wallpaper's subject
-                        minLines = 3,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        // ...and a fixed height too: Japanese in a blurb (ネオン東京) has a taller
-                        // line and lifted the whole block 3 px on that card
-                        modifier = Modifier.widthIn(max = 400.dp).height(55.dp)
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        focused.tags.forEach { tag ->
-                            BasicText(
-                                tag,
-                                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 10.5.sp, color = Color.White.copy(alpha = 0.86f)),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(Color.White.copy(alpha = 0.11f))
-                                    .padding(horizontal = 9.dp, vertical = 3.dp)
-                            )
+                    // The blurb (up to three short lines, in a column narrow enough to stay left of the
+                    // wallpaper's subject) with its chips right under its last line, in a block of one
+                    // fixed height, so the tabs and the name above and the cards below never move
+                    Column(Modifier.height(83.dp)) {
+                        BasicText(
+                            focused.blurb.typeset(),
+                            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.72f)),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 400.dp)
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            focused.tags.forEach { tag ->
+                                BasicText(
+                                    tag.typeset(),
+                                    style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 10.5.sp, color = Color.White.copy(alpha = 0.86f)),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(Color.White.copy(alpha = 0.11f))
+                                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -651,8 +654,8 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.padding(start = 56.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SheetHint("OK", "Use this ${tab.verb}")
-                    SheetHint("Back", if (lookWorn) "Keep ${inUsePick.name}" else "Keep yours")
+                    SheetHint("OK", tab.use)
+                    SheetHint("Back", if (lookWorn) "Keep \u2018${inUsePick.label}\u2019" else "Keep yours")
                 }
             }
         }

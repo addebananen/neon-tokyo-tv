@@ -2,9 +2,10 @@ package com.lumera.app.os
 
 /**
  * The OS speaks English everywhere (Adrian, 2026-12-16); the Google TV app keeps its Swedish.
- * NeonOs.active is a build constant, so each call folds to one string.
+ * NeonOs.active is a build constant, so each call folds to one string; the English with its
+ * apostrophes typeset (didn’t, apps’).
  */
-fun osEn(sv: String, en: String): String = if (NeonOs.active) en else sv
+fun osEn(sv: String, en: String): String = if (NeonOs.active) en.replace('\'', '\u2019') else sv
 
 /**
  * One clock for the whole OS (critic 2026-12-17: Home said 16:44, the player 4:44 PM, YouTube 9:24):

@@ -116,7 +116,7 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                 ) {
                     // A narrow column (a long title takes two lines) so the words stay right of the
                     // wallpaper's subject in the middle of the picture
-                    Column(Modifier.widthIn(max = 290.dp), horizontalAlignment = Alignment.End) {
+                    Column(Modifier.widthIn(max = 220.dp), horizontalAlignment = Alignment.End) {
                         Meter(song.playing, glow, Modifier.riseIn(40, key).size(34.dp, 18.dp))
                         Spacer(Modifier.height(10.dp))
                         BasicText(
