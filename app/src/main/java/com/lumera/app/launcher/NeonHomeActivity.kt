@@ -261,7 +261,11 @@ class NeonHomeActivity : ComponentActivity() {
         if (com.lumera.app.os.NeonOs.active && intent.hasExtra("ambient")) HomeAmbient.soon()
         preview = !intent.hasCategory(Intent.CATEGORY_HOME) && !intent.hasExtra(EXTRA_PANEL)
         // Started by the first of two Home presses: the second one opens the app switcher
-        if (!preview) lastHomeAt = SystemClock.uptimeMillis()
+        if (!preview) {
+            lastHomeAt = SystemClock.uptimeMillis()
+            // (the press that brought it, as the overlay saw it go down, is this one)
+            if (com.lumera.app.os.NeonOs.active) HomePress.take(lastHomeAt)
+        }
         // Neon Tokyo OS: started by Home over an app, it shows that app first and zooms out of it
         if (!preview && com.lumera.app.os.NeonOs.active) AppLeave.arrive()
         if (intent.hasExtra(EXTRA_SWITCHER)) {
@@ -364,7 +368,10 @@ class NeonHomeActivity : ComponentActivity() {
             // Timed as each press comes, not when the screen gets to it: back from an app the
             // TV is busy, and two presses could otherwise reach the screen as one
             val now = SystemClock.uptimeMillis()
-            val twice = now - lastHomeAt < BtRules.DOUBLE_HOME_MS
+            // Neon Tokyo OS: by the presses as the remote made them, when the overlay saw them
+            val pressed = if (com.lumera.app.os.NeonOs.active) HomePress.take(now) else null
+            val twice = pressed ?: (now - lastHomeAt < BtRules.DOUBLE_HOME_MS)
+            if (com.lumera.app.os.NeonOs.active) android.util.Log.i("AppLeave", "Home press ${if (twice) "two" else "one"} (${if (pressed != null) "as pressed" else "${now - lastHomeAt} ms after the last"})")
             // A third press starts over rather than closing what the second opened
             lastHomeAt = if (twice) 0L else now
             // Neon Tokyo OS: back from an app, Home's first frame is that app as it was left, which

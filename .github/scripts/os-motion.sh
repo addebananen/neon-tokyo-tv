@@ -160,6 +160,8 @@ adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.ap
 adb shell settings put secure accessibility_enabled 1
 for i in $(seq 1 30); do adb logcat -d -s NeonOverlay:I | grep -q Connected && break; sleep 1; done
 sleep 2
+# (no screensaver coming up over the app while it waits: the once shot caught the skyline dream)
+adb shell settings put secure screensaver_enabled 0 > /dev/null 2>&1
 adb shell monkey -p com.google.android.youtube.tv -c android.intent.category.LEANBACK_LAUNCHER 1 > /dev/null 2>&1
 sleep 14
 adb shell settings put global animator_duration_scale 4
@@ -189,6 +191,7 @@ record_end app-zoom
 adb shell settings put global animator_duration_scale 1
 adb logcat -d -s AppLeave:* SwitcherShots:* NeonOverlay:* > "$OUT/zoom-log.txt" 2>&1 || true
 grep -q "Home zooms out of" "$OUT/zoom-log.txt" || fail "Home did not zoom out of the app it was pressed over (zoom-log.txt)"
+grep -q "Home press two" "$OUT/zoom-log.txt" || echo "::warning::Home pressed twice did not count as two (zoom-log.txt): the switcher never opened"
 adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
 adb shell settings put secure accessibility_enabled 0 > /dev/null 2>&1
 {

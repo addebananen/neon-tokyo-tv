@@ -196,8 +196,8 @@ class NeonOverlayService : AccessibilityService() {
                 // "home:twice" presses it again a moment later, as a double press does
                 "home", "home:twice" -> if (com.lumera.app.os.NeonOs.active) {
                     switcherShots.leaving()
-                    handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 40L)
-                    if (intent.getStringExtra("show") == "home:twice") handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 300L)
+                    handler.postDelayed({ com.lumera.app.launcher.HomePress.pressed(); performGlobalAction(GLOBAL_ACTION_HOME) }, 40L)
+                    if (intent.getStringExtra("show") == "home:twice") handler.postDelayed({ com.lumera.app.launcher.HomePress.pressed(); performGlobalAction(GLOBAL_ACTION_HOME) }, 300L)
                 }
                 // Neon Tokyo OS: the banner a sound device shows as it connects (`--es devices "AirPods Pro"`)
                 "banner" -> {
@@ -246,7 +246,14 @@ class NeonOverlayService : AccessibilityService() {
         // to zoom out of (before the system acts on the key, while the app still shows)
         if (code == KeyEvent.KEYCODE_HOME && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
             com.lumera.app.os.NeonOs.active
-        ) switcherShots.leaving()
+        ) {
+            switcherShots.leaving()
+            // One press or two, counted as the remote's own presses go down: a remote of its own, or
+            // the TV's remote over HDMI-CEC; not the Home presses this service makes for the TV,
+            // which come back through here as a keyboard of no device
+            val cec = (event.source and android.view.InputDevice.SOURCE_HDMI) == android.view.InputDevice.SOURCE_HDMI
+            if (event.deviceId != android.view.KeyCharacterMap.VIRTUAL_KEYBOARD || cec) com.lumera.app.launcher.HomePress.pressed(event.eventTime)
+        }
         // Only a press the Control Center or diagnostics may want waits for the main thread
         // A number key is weighed on every press, so its release always follows the press
         val digit = digitIsOurs(event)
