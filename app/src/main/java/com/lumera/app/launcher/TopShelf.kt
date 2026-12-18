@@ -207,7 +207,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                             // Neon Tokyo OS: read in software so its ink can be looked at (its own
                             // cache key, or the hardware copy read ahead for the shelf comes back)
                             model = if (com.lumera.app.os.NeonOs.active) remember(shown.logo) {
-                                ImageRequest.Builder(logoContext).data(shown.logo).allowHardware(false).memoryCacheKey("soft6:${shown.logo}")
+                                ImageRequest.Builder(logoContext).data(shown.logo).allowHardware(false).memoryCacheKey("soft7:${shown.logo}")
                                     .transformations(ShelfLogo).build()
                             } else shown.logo,
                             contentDescription = shown.name,
@@ -398,6 +398,9 @@ private fun grain(x: Int, y: Int): Float {
     return (v and 0xFFFF) / 65536f
 }
 
+/** What the Top Shelf made of a logo's edge, for the CI's log (the logos can't be fetched outside it). */
+private fun shelfLog(what: String, w: Int, h: Int) = android.util.Log.i("ShelfLogo", "${w}x$h: $what")
+
 /**
  * Neon Tokyo OS: a streak cut flat at a logo picture's right edge (Interstellar's dust) carried on
  * past the edge, narrowing and breaking up into grains as it goes, the way its other end thins
@@ -412,16 +415,17 @@ private fun trailed(b: android.graphics.Bitmap): android.graphics.Bitmap? {
     if (h < 12) return null
     val px = IntArray(w * h)
     b.getPixels(px, 0, w, 0, 0, w, h)
-    var inkRows = 0
+    // The edge: the first column from the right with ink in a fifth of its rows (the crop to the ink
+    // may leave a column or two of stray grains, or one softened by the scaling, outside the cut)
+    fun inkRowsAt(x: Int): Int { var n = 0; for (y in 0 until h) if ((px[y * w + x] ushr 24) > 40) n++; return n }
+    val edge = (w - 1 downTo maxOf(0, w - 4)).firstOrNull { inkRowsAt(it) >= h * 0.2f } ?: return null.also { shelfLog("no edge ink", w, h) }
     var edgeSum = 0L
     var innerSum = 0L
     for (y in 0 until h) {
-        val e = px[y * w + w - 1] ushr 24
-        if (e > 40) inkRows++
-        edgeSum += e
-        innerSum += px[y * w + w - 4] ushr 24
+        edgeSum += px[y * w + edge] ushr 24
+        innerSum += px[y * w + maxOf(0, edge - 3)] ushr 24
     }
-    if (inkRows < h * 0.2f || edgeSum < innerSum * 0.6f) return null
+    if (edgeSum < innerSum * 0.6f) return null.also { shelfLog("edge fainter ($edgeSum < $innerSum)", w, h) }
     fun lum(c: Int) = ((c shr 16) and 255) * 0.299f + ((c shr 8) and 255) * 0.587f + (c and 255) * 0.114f
     // In each of the last three columns, the longest run of ink: a cut streak's stands a good part
     // of the height but not all of it (a letter's stem does), and it is rough inside, dust, where
@@ -430,7 +434,7 @@ private fun trailed(b: android.graphics.Bitmap): android.graphics.Bitmap? {
     var share = 0f
     var rough = 0f
     for (i in 0 until 3) {
-        val x = w - 1 - i
+        val x = maxOf(0, edge - i)
         var bestFrom = 0
         var bestTo = 0
         var from = -1
@@ -458,7 +462,10 @@ private fun trailed(b: android.graphics.Bitmap): android.graphics.Bitmap? {
     }
     share /= 3f
     rough /= 3f
+    shelfLog("edge ${w - 1 - edge} in, share ${"%.2f".format(share)}, rough ${"%.1f".format(rough)}", w, h)
     if (share < 0.25f || share > 0.9f || rough < 3f) return null
+    // (any stray grains right of the cut are left off: the trail starts at the cut itself)
+    val keep = edge + 1
     val trail = (w * 0.16f).toInt().coerceIn(12, 160)
     val m = (w / 80).coerceIn(3, 4)
     // The last few columns, a letter's dark ink in a light streak marked (Interstellar's R stands
@@ -470,7 +477,7 @@ private fun trailed(b: android.graphics.Bitmap): android.graphics.Bitmap? {
     val sumB = FloatArray(h)
     val count = IntArray(h)
     for (i in 0 until m) {
-        val x = w - 1 - i
+        val x = maxOf(0, keep - 1 - i)
         var lit = 0f
         var all = 0f
         for (y in 0 until h) {
@@ -499,9 +506,9 @@ private fun trailed(b: android.graphics.Bitmap): android.graphics.Bitmap? {
         middle += y * a
     }
     val cy = if (weight > 0f) middle / weight else h / 2f
-    val wide = w + trail
+    val wide = keep + trail
     val out = IntArray(wide * h)
-    for (y in 0 until h) System.arraycopy(px, y * w, out, y * wide, w)
+    for (y in 0 until h) System.arraycopy(px, y * w, out, y * wide, keep)
     for (j in 0 until trail) {
         val t = (j + 1f) / trail
         val fall = Math.pow((1f - t).toDouble(), 1.5).toFloat()
@@ -520,16 +527,17 @@ private fun trailed(b: android.graphics.Bitmap): android.graphics.Bitmap? {
                 rgb = ((sumR[ys] / sumA[ys]).toInt().coerceIn(0, 255) shl 16) or
                     ((sumG[ys] / sumA[ys]).toInt().coerceIn(0, 255) shl 8) or (sumB[ys] / sumA[ys]).toInt().coerceIn(0, 255)
             } else {
-                val c = px[ys * w + w - 1 - i]
+                val c = px[ys * w + maxOf(0, keep - 1 - i)]
                 a = (c ushr 24) / 255f
                 rgb = c and 0xFFFFFF
             }
             val alpha = (a * fall * 255f).toInt().coerceIn(0, 255)
-            if (alpha > 0) out[y * wide + w + j] = (alpha shl 24) or rgb
+            if (alpha > 0) out[y * wide + keep + j] = (alpha shl 24) or rgb
         }
     }
     val result = android.graphics.Bitmap.createBitmap(out, wide, h, android.graphics.Bitmap.Config.ARGB_8888)
     shelfTrails[result] = trail.toFloat() / wide
+    shelfLog("trailed by $trail", w, h)
     return result
 }
 
@@ -551,7 +559,7 @@ private fun boxedLogo(d: android.graphics.drawable.Drawable): Boolean = runCatch
  * came out dark.)
  */
 private object ShelfLogo : coil.transform.Transformation {
-    override val cacheKey = "neon-shelf-logo-6"
+    override val cacheKey = "neon-shelf-logo-7"
 
     override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
         val cropped = com.lumera.app.ui.components.LogoTransformation.transform(input, size)

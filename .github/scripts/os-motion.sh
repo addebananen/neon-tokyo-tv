@@ -89,6 +89,8 @@ shot top-shelf
 # The second title has only a poster: it stands beside the words over the home picture
 sleep 7
 shot top-shelf-poster
+# What the Top Shelf made of each logo's right edge (the logos can't be fetched outside the CI)
+adb logcat -d -s ShelfLogo:I | tail -12 || true
 sleep 15
 adb shell input keyevent DPAD_LEFT
 sleep 3
