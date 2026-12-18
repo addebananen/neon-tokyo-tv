@@ -117,7 +117,7 @@ internal val OsThemes: List<OsTheme> by lazy {
     listOf(
         OsTheme(
             "deepblue", HomeStyle.DeepBlue, "", "Deep Blue",
-            "The girl adrift under the sea, relit by the real sun and sky: dawn, golden hour, neon nights, snow when it snows, northern lights on clear winter nights, Christmas and New Year.",
+            "The girl adrift under the sea, relit by the real sun and sky: dawn, golden hour, neon nights, rain, storms and snow as they come, the full moon, northern lights, Christmas and New Year.",
             listOf("Living film", "Follows the sun", "Seasons"), DEEP
         ),
         deep("night", "Deep Blue Night", "The sea after dark, lit in neon from far away, all day long.", "Always night"),
