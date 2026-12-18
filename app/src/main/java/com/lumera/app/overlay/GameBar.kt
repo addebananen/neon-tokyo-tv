@@ -74,7 +74,7 @@ internal class GameBar(private val context: Context, private val actions: Action
     }
 
     /** What the bar shows: the game, its picture and name, and the face buttons' own marks. */
-    class Shown(val pkg: String, val name: String, val icon: ImageBitmap?, val playstation: Boolean, val since: Long)
+    class Shown(val pkg: String, val name: String, val icon: ImageBitmap?, val playstation: Boolean, val since: Long, val colour: Int = OsGames.LIGHT_BAR_GAME)
 
     private val shown = mutableStateOf<Shown?>(null)
     private val pads = mutableStateOf<List<OsGames.Pad>>(emptyList())
@@ -102,7 +102,8 @@ internal class GameBar(private val context: Context, private val actions: Action
         val icon = info?.let { runCatching { pm.getApplicationIcon(it).toBitmap(144, 144).asImageBitmap() }.getOrNull() }
         // (no controller known, as from the CI: the first connected, else a DualSense's marks)
         val ps = (padKind ?: OsGames.pads(context).firstOrNull()?.kind ?: OsGames.PadKind.PlayStation) == OsGames.PadKind.PlayStation
-        shown.value = Shown(pkg, name, icon, ps, OsGames.since)
+        // (the game's own colour, as the controller's light bar wears it)
+        shown.value = Shown(pkg, name, icon, ps, OsGames.since, if (info != null) OsGames.gameLight(context, pkg) else OsGames.LIGHT_BAR_GAME)
         pads.value = OsGames.pads(context)
         mode.value = OsGames.mode(context)
         volume.value = null
@@ -221,13 +222,13 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                 .padding(start = 14.dp, end = 26.dp, top = 14.dp, bottom = 14.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // The game, as its own icon, with the neon pink of a game round it
+                // The game, as its own icon, ringed in its own colour (the light bar's), pink for a grey icon
                 Box(
                     Modifier
                         .size(56.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(Color.White.copy(alpha = 0.08f))
-                        .border(1.5.dp, Color(OsGames.LIGHT_BAR_GAME).copy(alpha = 0.7f), RoundedCornerShape(14.dp)),
+                        .border(1.5.dp, Color(shown.colour).copy(alpha = 0.7f), RoundedCornerShape(14.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     if (shown.icon != null) Image(shown.icon, contentDescription = null, modifier = Modifier.size(56.dp))
@@ -251,11 +252,11 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (modeOn) Color(OsGames.LIGHT_BAR_GAME).copy(alpha = 0.18f) else Color.White.copy(alpha = 0.07f))
+                        .background(if (modeOn) Color(shown.colour).copy(alpha = 0.18f) else Color.White.copy(alpha = 0.07f))
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (modeOn) Color(0xFFFF6FB5) else Color.White.copy(alpha = 0.35f)))
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (modeOn) Color(shown.colour) else Color.White.copy(alpha = 0.35f)))
                     Spacer(Modifier.width(8.dp))
                     BasicText(if (modeOn) "Game mode · low latency" else "Game mode off", style = text(12.5f, if (modeOn) 0.95f else 0.6f, false), maxLines = 1)
                 }

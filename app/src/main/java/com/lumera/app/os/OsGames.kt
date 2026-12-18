@@ -240,7 +240,7 @@ object OsGames {
         val device = InputDevice.getDevice(id) ?: return
         rumble(device, pulses = 2, ms = 140L)
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
-        val colour = if (playing != null || inFront != null) LIGHT_BAR_GAME else hourLight()
+        val colour = (inFront ?: playing)?.let { gameLight(context, it) } ?: hourLight()
         for (i in 0 until 6) handler.postDelayed({ light(device, if (i % 2 == 0) 0xFFFFFFFF.toInt() else colour) }, i * 220L)
     }
 
@@ -273,8 +273,67 @@ object OsGames {
         fun m(shift: Int) = (ch(a, shift) + (ch(b, shift) - ch(a, shift)) * f).toInt().coerceIn(0, 255)
         return (0xFF shl 24) or (m(16) shl 16) or (m(8) shl 8) or m(0)
     }
-    /** In a game: the neon pink of Neon Tokyo. */
+    /** In a game whose icon has no colour of its own: the neon pink of Neon Tokyo. */
     const val LIGHT_BAR_GAME = 0xFFFF3D9A.toInt()
+
+    private val gameLights = ConcurrentHashMap<String, Int>()
+
+    /**
+     * In a game, the light bar takes the game's own colour, read off its icon (RetroArch's
+     * purple-blue, a racing game's red): the brightest strong colour the icon has most of, made
+     * vivid enough for an LED. An icon with no such colour (grey, black and white) gives Neon
+     * Tokyo's pink. Read once per game.
+     */
+    fun gameLight(context: Context, pkg: String): Int = gameLights.getOrPut(pkg) {
+        runCatching {
+            val icon = context.packageManager.getApplicationIcon(pkg)
+            val bitmap = android.graphics.Bitmap.createBitmap(48, 48, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bitmap)
+            icon.setBounds(0, 0, 48, 48)
+            icon.draw(canvas)
+            val px = IntArray(48 * 48)
+            bitmap.getPixels(px, 0, 48, 0, 0, 48, 48)
+            vividOf(px)
+        }.getOrNull() ?: LIGHT_BAR_GAME
+    }
+
+    /**
+     * The strong colour [pixels] have most of, as an LED would show it, or null when they have
+     * none: hues in twelve bins, each pixel counted by how strong and bright it is.
+     */
+    fun vividOf(pixels: IntArray): Int? {
+        val weight = FloatArray(12)
+        val sumR = FloatArray(12)
+        val sumG = FloatArray(12)
+        val sumB = FloatArray(12)
+        val hsv = FloatArray(3)
+        var strong = 0
+        for (c in pixels) {
+            if ((c ushr 24) < 128) continue
+            android.graphics.Color.colorToHSV(c, hsv)
+            if (hsv[1] < 0.35f || hsv[2] < 0.35f) continue
+            strong++
+            val bin = ((hsv[0] / 30f).toInt()).coerceIn(0, 11)
+            val w = hsv[1] * hsv[2]
+            weight[bin] += w
+            sumR[bin] += ((c shr 16) and 0xFF) * w
+            sumG[bin] += ((c shr 8) and 0xFF) * w
+            sumB[bin] += (c and 0xFF) * w
+        }
+        // (a few coloured pixels in a grey icon are no colour of its own)
+        if (strong < pixels.size / 25) return null
+        val best = weight.indices.maxByOrNull { weight[it] } ?: return null
+        if (weight[best] <= 0f) return null
+        val mean = android.graphics.Color.rgb(
+            (sumR[best] / weight[best]).toInt().coerceIn(0, 255),
+            (sumG[best] / weight[best]).toInt().coerceIn(0, 255),
+            (sumB[best] / weight[best]).toInt().coerceIn(0, 255)
+        )
+        android.graphics.Color.colorToHSV(mean, hsv)
+        hsv[1] = hsv[1].coerceAtLeast(0.75f)
+        hsv[2] = 1f
+        return android.graphics.Color.HSVToColor(hsv)
+    }
 
     private val lightSessions = ConcurrentHashMap<Int, Any>()
 
@@ -314,7 +373,8 @@ object OsGames {
     /** Every connected pad's light in the colour for now: pink in a game, the sea's light of the hour otherwise. */
     fun lightAll(context: Context) {
         val input = context.getSystemService(InputManager::class.java) ?: return
-        val colour = if (playing != null || inFront != null) LIGHT_BAR_GAME else hourLight()
+        // (in a game, the game's own colour; out of one, the sea's light of the hour)
+        val colour = (inFront ?: playing)?.let { gameLight(context, it) } ?: hourLight()
         var player = 0
         input.inputDeviceIds.toList().mapNotNull { input.getInputDevice(it)?.takeIf { d -> isPad(d) } }
             .distinctBy { it.descriptor }
