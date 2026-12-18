@@ -345,6 +345,22 @@ internal fun OsGuideRow(
                             lerp(Color.White.copy(alpha = base + 0.06f * lit), Ice, plate),
                             topLeft = Offset(x0 + gap / 2, 0f), size = Size(x1 - x0 - gap, h), cornerRadius = r
                         )
+                        // the tail of one that began before the line says so: a small chevron back
+                        // to where it started, where its name would be
+                        if (nameless && p.start < start && plate < 0.5f) {
+                            val cx = (x0 + x1) / 2f
+                            val cy = h / 2f
+                            val k = 4.5.dp.toPx()
+                            val chevron = androidx.compose.ui.graphics.Path().apply {
+                                moveTo(cx + k * 0.5f, cy - k)
+                                lineTo(cx - k * 0.5f, cy)
+                                lineTo(cx + k * 0.5f, cy + k)
+                            }
+                            drawPath(
+                                chevron, Color.White.copy(alpha = 0.32f + 0.12f * lit),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+                            )
+                        }
                         if (onNow) {
                             val xn = x(now).coerceIn(x0, x1)
                             // How far it has got: a thin bar along its foot, under the words (a wash

@@ -277,6 +277,12 @@ private fun ProfileCard(
                                 ),
                                 radius = r * 1.28f, center = center.copy(y = center.y + r * 0.16f)
                             )
+                            // and a fine white line just off its edge, as round buttons in focus have across the OS
+                            if (osLift > 0.01f) drawCircle(
+                                Color.White.copy(alpha = 0.9f * osLift),
+                                radius = r + 4.dp.toPx(),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())
+                            )
                         }
                         .graphicsLayer { alpha = 0.6f + 0.4f * osLift; scaleX = osFace; scaleY = osFace; shape = CircleShape; clip = true }
                     else Modifier

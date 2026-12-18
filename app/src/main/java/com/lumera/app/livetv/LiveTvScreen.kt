@@ -87,6 +87,7 @@ import com.lumera.app.ui.components.NeonPalette
 import com.lumera.app.ui.components.NeonText
 import com.lumera.app.ui.components.NeonType
 import com.lumera.app.ui.motion.osTopFade
+import com.lumera.app.ui.motion.osBottomFade
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -556,6 +557,8 @@ fun LiveTvScreen(
                                 .weight(1f)
                                 // A row half gone under the time line fades out rather than stand cut off there
                                 .then(if (osGuide) Modifier.osTopFade(8.dp, clear = 0f) { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } else Modifier)
+                                // ...and the rows going on below the screen's foot melt into it
+                                .then(if (osGuide) Modifier.osBottomFade(56.dp) { listState.canScrollForward } else Modifier)
                                 .then(
                                     if (osGuide) Modifier
                                         .onFocusChanged {

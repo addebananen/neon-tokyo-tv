@@ -67,7 +67,13 @@ enum class IconTint(
     }
 
     /** The colour an icon in this remix glows in, close to its lights so the two go together. */
-    fun glow(app: Color): Color = if (light != null && this != Mono) lerp(light, app, 0.25f) else app
+    fun glow(app: Color): Color = when {
+        light != null && this != Mono -> lerp(light, app, 0.25f)
+        // Neon Tokyo OS: Night's glow (and the mark drawn where an app has no icon) dimmed and
+        // cooled as its icons are, so a quiet look reads quiet on its card too
+        this == Night && com.lumera.app.os.NeonOs.active -> lerp(app, Color(0xFF52617F), 0.55f)
+        else -> app
+    }
 
     companion object {
         fun of(key: String?): IconTint = values().firstOrNull { it.key == key } ?: Own
