@@ -479,6 +479,8 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
 /** A tab of the picker: its name, white and underlined while open, a white capsule in focus. */
 @Composable
 private fun SheetTab(title: String, open: Boolean, modifier: Modifier, onFocus: () -> Unit) {
+    // As Home's own tabs: words in mixed case, the open tab on a breath of glass, the one in focus
+    // a white capsule with dark writing (one tab style across the OS)
     var lit by remember { mutableStateOf(false) }
     val k by animateFloatAsState(if (lit) 1f else 0f, tween(140), label = "sheetTab")
     val o by animateFloatAsState(if (open) 1f else 0f, tween(200), label = "sheetTabOpen")
@@ -490,28 +492,17 @@ private fun SheetTab(title: String, open: Boolean, modifier: Modifier, onFocus: 
             }
             .focusable()
             .clip(RoundedCornerShape(50))
-            .background(Color.White.copy(alpha = 0.92f * k))
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .background(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.16f * o), Color.White.copy(alpha = 0.92f), k))
+            .padding(horizontal = 13.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center
     ) {
         BasicText(
-            title.uppercase(),
+            title,
             style = TextStyle(
-                fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 2.sp,
-                color = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.5f + 0.45f * o), Color(0xFF0A1530), k)
-            ),
-            modifier = Modifier.drawBehind {
-                // The open tab's mark: a short cyan line under its name, while it isn't in focus
-                if (o > 0.01f && k < 0.99f) {
-                    val w = size.width * 0.36f * o
-                    drawRoundRect(
-                        NeonPalette.Cyan.copy(alpha = 0.95f * (1f - k)),
-                        topLeft = Offset((size.width - w) / 2f, size.height + 2.dp.toPx()),
-                        size = Size(w, 2.dp.toPx()),
-                        cornerRadius = CornerRadius(1.dp.toPx())
-                    )
-                }
-            }
+                fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp,
+                color = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.72f + 0.28f * o), Color(0xFF0A1530), k),
+                shadow = if (k < 0.5f) androidx.compose.ui.graphics.Shadow(Color(0x66000000), blurRadius = 8f) else null
+            )
         )
     }
 }
