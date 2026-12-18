@@ -761,7 +761,8 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 // Neon Tokyo OS: the Picture page (modes, frame rate matching, the signal check)
                 CcItem.Diagnostics -> if (NeonOs.active) show(CcPage.Picture) else { closeNow(); actions.diagnostics() }
                 CcItem.Gaming -> { closeNow(); actions.hud() }
-                CcItem.Settings -> { closeNow(); start(Intent(Settings.ACTION_SETTINGS)) }
+                // Neon Tokyo OS: its own Settings over Home (Android's own are its last row)
+                CcItem.Settings -> { closeNow(); if (com.lumera.app.os.NeonOs.active) openHomePanel("settings") else start(Intent(Settings.ACTION_SETTINGS)) }
                 // Neon Tokyo OS: what left Home's top bar for Apple's layout
                 CcItem.AirPlay -> { closeNow(); com.lumera.app.launcher.HomeApps.open(service, com.lumera.app.launcher.HomeCatalog.AirPlay) }
                 CcItem.Inputs -> { closeNow(); openHomePanel("inputs") }

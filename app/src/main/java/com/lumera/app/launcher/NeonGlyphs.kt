@@ -149,7 +149,9 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     Bell("M20 70 H80 Q70 62 70 48 V42 A20 20 0 0 0 30 42 V48 Q30 62 20 70 Z M42 77 A8 8 0 0 0 58 77 M50 14 V22"),
     Check("M26 52 L43 69 L76 32"),
     Pulse("M8 54 H28 L38 30 L52 76 L62 42 L68 54 H92"),
-    Dream("M40 22 A30 30 0 1 0 78 62 A24 24 0 0 1 40 22 Z M70 18 L72 24 L78 26 L72 28 L70 34 L68 28 L62 26 L68 24 Z M84 40 L85 43 L88 44 L85 45 L84 48 L83 45 L80 44 L83 43 Z");
+    Dream("M40 22 A30 30 0 1 0 78 62 A24 24 0 0 1 40 22 Z M70 18 L72 24 L78 26 L72 28 L70 34 L68 28 L62 26 L68 24 Z M84 40 L85 43 L88 44 L85 45 L84 48 L83 45 L80 44 L83 43 Z"),
+    // Neon Tokyo OS's Settings: a figure with open arms, as accessibility is drawn
+    Access(circle(50, 19, 8) + "M22 38 Q50 45 78 38 M50 43 V62 M50 62 L38 87 M50 62 L62 87");
 
     /** The icon's outline on the 100 by 100 grid, made once. */
     val path: Path by lazy { PathParser().parsePathString(pathData).toPath() }

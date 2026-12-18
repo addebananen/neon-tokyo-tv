@@ -938,6 +938,13 @@ class NeonOverlayService : AccessibilityService() {
             return true
         }
 
+        /** Neon Tokyo OS's Settings: the Control Center open at one of its pages; false when the service is off. */
+        fun openControlPage(page: CcPage): Boolean {
+            val service = instance ?: return false
+            service.handler.post { service.control?.open(page) }
+            return true
+        }
+
         /** For Settings' buttons: shows it now, false when the service is off. */
         fun show(action: ChordAction): Boolean {
             val service = instance ?: return false

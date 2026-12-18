@@ -442,6 +442,30 @@ key BACK; sleep 4
 shot home-contrast
 access off; sleep 3
 
+# The OS's own Settings (the Control Center's Settings button): the main list, the row in focus
+# drawn large on the left; a page opened from it, and pages opened straight away
+settings_open() {
+  local n0; n0=$(adb logcat -d -s OsSettings:I | grep -c "in focus")
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel "$1" > /dev/null 2>&1
+  for _ in $(seq 1 20); do [ "$(adb logcat -d -s OsSettings:I | grep -c "in focus")" -gt "$n0" ] && break; sleep 1; done
+  [ "$(adb logcat -d -s OsSettings:I | grep -c "in focus")" -gt "$n0" ] || echo "::warning::Settings ($1) opened with nothing in focus"
+  sleep 4
+}
+settings_open settings
+shot settings-main
+key DPAD_DOWN DPAD_DOWN; sleep 3
+key DPAD_CENTER; sleep 5
+shot settings-video
+key BACK; sleep 3
+shot settings-back-on-video
+key BACK; sleep 3
+settings_open settings:remotes
+shot settings-remotes
+key BACK; sleep 2; key BACK; sleep 3
+settings_open settings:system
+shot settings-system
+key BACK; sleep 2; key BACK; sleep 3
+
 fi
 
 if want c; then

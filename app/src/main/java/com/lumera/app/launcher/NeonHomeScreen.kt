@@ -299,6 +299,12 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     val updateState by updates.state.collectAsState()
     var showUpdates by remember { mutableStateOf(false) }
     var showMotion by remember { mutableStateOf(false) }
+    // Neon Tokyo OS: its own Settings, open at a page (null: the main list); a panel opened from
+    // it brings Settings back at that page once it closes
+    var showSettings by remember { mutableStateOf(false) }
+    var settingsAt by remember { mutableStateOf<OsSetPage?>(null) }
+    var settingsReturn by remember { mutableStateOf<OsSetPage?>(null) }
+    var settingsReturning by remember { mutableStateOf(false) }
     remember { HomeMotion.load(appContext) }
     // A quiet look for a newer version once the home screen is up; the pill at the top says so
     LaunchedEffect(Unit) {
@@ -716,9 +722,16 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     val bluetoothPill = remember { FocusRequester() }
     val motionPill = remember { FocusRequester() }
     var reopen by remember { mutableStateOf<FocusRequester?>(null) }
-    LaunchedEffect(showProfiles, showInputs, showUpdates, showMotion, showBluetooth, showThemes) {
+    LaunchedEffect(showProfiles, showInputs, showUpdates, showMotion, showBluetooth, showThemes, showSettings) {
+        // Neon Tokyo OS: a panel Settings opened has closed: back to Settings, at its page
+        if (settingsReturning && !showUpdates && !showMotion && !showBluetooth && !showThemes) {
+            settingsReturning = false
+            settingsAt = settingsReturn
+            showSettings = true
+            return@LaunchedEffect
+        }
         val back = reopen ?: return@LaunchedEffect
-        if (showProfiles || showInputs || showUpdates || showMotion || showBluetooth || showThemes) return@LaunchedEffect
+        if (showProfiles || showInputs || showUpdates || showMotion || showBluetooth || showThemes || showSettings) return@LaunchedEffect
         reopen = null
         repeat(10) {
             withFrameNanos { }
@@ -737,6 +750,13 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             "inputs" -> showInputs = true
             "bluetooth" -> showBluetooth = true
             "motion" -> showMotion = true
+            "updates" -> showUpdates = true
+            // "settings", or "settings:video" for a page of it
+            else -> if (com.lumera.app.os.NeonOs.active && panel.startsWith("settings")) {
+                settingsReturning = false
+                settingsAt = OsSetPage.of(panel.substringAfter(':', ""))
+                showSettings = true
+            }
         }
     }
     // Home pressed while the home screen shows: back to the start, as on other TV home screens
@@ -754,6 +774,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         showBluetooth = false
         showUpdates = false
         showMotion = false
+        showSettings = false
+        settingsReturning = false
         showInputs = false
         showProfiles = false
         showThemes = false
@@ -1405,6 +1427,27 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         }
         if (showMotion) {
             HomeMotionDialog(appContext, onDismiss = { showMotion = false })
+        }
+        if (showSettings && com.lumera.app.os.NeonOs.active) {
+            val lookName = remember { wornLookName(appContext, profile) }
+            OsSettingsSheet(
+                start = settingsAt,
+                lookName = lookName,
+                onPanel = { which, at ->
+                    settingsReturn = at
+                    settingsReturning = true
+                    showSettings = false
+                    when (which) {
+                        "themes" -> showThemes = true
+                        "motion" -> showMotion = true
+                        "bluetooth" -> showBluetooth = true
+                        "updates" -> showUpdates = true
+                        else -> settingsReturning = false
+                    }
+                },
+                onWelcome = { showSettings = false; OsWelcome.step = 0 },
+                onDone = { showSettings = false }
+            )
         }
         pinning?.let { app ->
             PinToHomeDialog(app, slots, onPick = { index ->

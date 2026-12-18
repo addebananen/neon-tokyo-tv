@@ -1,0 +1,537 @@
+package com.lumera.app.launcher
+
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.LinkAddress
+import android.os.Build
+import android.os.Environment
+import android.os.StatFs
+import android.provider.Settings
+import android.util.Log
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Surface
+import com.lumera.app.BuildConfig
+import com.lumera.app.control.CcPage
+import com.lumera.app.os.DisplayPrefs
+import com.lumera.app.os.HdmiModeOwner
+import com.lumera.app.os.OsAccess
+import com.lumera.app.os.OsGames
+import com.lumera.app.os.OsNotices
+import com.lumera.app.os.OsSounds
+import com.lumera.app.overlay.NeonOverlayService
+import com.lumera.app.ui.theme.OutfitFamily
+import java.util.Locale
+import java.util.TimeZone
+
+/**
+ * Neon Tokyo OS's own Settings, as Apple TV's are laid out: the list on the right, and on the
+ * left a large picture of what the row in focus is about, with a line saying what it does. The
+ * box's whole set of settings in one place, in its own look, instead of Android's grey pages:
+ * each row either changes a setting where it stands (Reduce motion, Match frame rate, Game mode,
+ * the system sounds), opens the OS's own sheet for it (the looks, the Motion panel, pairing a
+ * controller, the Control Center's pages), or, last of all, Android's own page for what only
+ * Android can change (language, date and time, the box's name). Back steps out a page at a time,
+ * landing on the row the page was opened from.
+ */
+internal enum class OsSetPage(val title: String, val glyph: Glyph, val blurb: String) {
+    General("General", Glyph.Sliders, "The box's name, its language, the date and time"),
+    Look("Look & feel", Glyph.Sparkle, "Whole looks, wallpapers, glass, icons, clock faces and how Home moves"),
+    Video("Video & audio", Glyph.TvScreen, "The picture the TV is sent, its frame rate, where the sound goes"),
+    Network("Network", Glyph.Wifi, "How the box is connected, and to which network"),
+    Remotes("Remotes & controllers", Glyph.Gamepad, "Pair, test and look after your controllers"),
+    Games("Games", Glyph.Arcade, "Game mode and what the Guide button does"),
+    Access("Accessibility", Glyph.Access, "Less motion and more contrast, box-wide"),
+    Notices("Notifications", Glyph.Bell, "What the box has told you this week"),
+    System("System", Glyph.Gear, "About this box, updates, and Android's own settings");
+
+    companion object {
+        fun of(name: String?): OsSetPage? = entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+    }
+}
+
+/** What a row does when chosen, and how it shows that. */
+private enum class RowKind { Go, Toggle, Info, Act }
+
+private class OsSetRow(
+    val key: String,
+    val title: String,
+    val value: String? = null,
+    val kind: RowKind = RowKind.Go,
+    val on: Boolean = false,
+    val glyph: Glyph? = null,
+    /** Said on the left while the row is in focus. */
+    val note: String? = null,
+    val act: () -> Unit = {}
+)
+
+private val Night = Color(0xFF050A1A)
+private val Faint = Color.White.copy(alpha = 0.6f)
+private val Ink = Color(0xFF0A1222)
+private val RowShape = RoundedCornerShape(14.dp)
+
+@Composable
+internal fun OsSettingsSheet(
+    start: OsSetPage?,
+    lookName: String?,
+    onPanel: (String, OsSetPage?) -> Unit,
+    onWelcome: () -> Unit,
+    onDone: () -> Unit
+) {
+    val context = LocalContext.current
+    var page by remember { mutableStateOf(start) }
+    // Back on the main list, the focus lands on the page just left
+    var cameFrom by remember { mutableStateOf<OsSetPage?>(null) }
+    var focusedKey by remember { mutableStateOf<String?>(null) }
+    var focusedNote by remember { mutableStateOf<Pair<Glyph, String>?>(null) }
+    // Settings that are not Compose state: read again after each change
+    var tick by remember { mutableIntStateOf(0) }
+    var pairing by remember { mutableStateOf(false) }
+    var testing by remember { mutableStateOf(false) }
+
+    fun back() {
+        val p = page
+        if (p == null) onDone() else { cameFrom = p; page = null }
+    }
+
+    LaunchedEffect(page) { Log.i("OsSettings", "page ${page?.name?.lowercase() ?: "main"}") }
+
+    Dialog(
+        onDismissRequest = { back() },
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = false)
+    ) {
+        // Home behind keeps its own light: the night over it is drawn here
+        val view = LocalView.current
+        DisposableEffect(view) {
+            (view.parent as? DialogWindowProvider)?.window?.setDimAmount(0f)
+            onDispose { }
+        }
+        val rise = remember { Animatable(0f) }
+        LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 260 else 520, easing = FastOutSlowInEasing)) }
+        val links = rememberLink()
+        val pads = rememberPads()
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    val a = rise.value
+                    drawRect(
+                        Brush.horizontalGradient(
+                            0f to Night.copy(alpha = a * 0.9f),
+                            0.45f to Night.copy(alpha = a * 0.94f),
+                            1f to Night.copy(alpha = a * 0.97f)
+                        )
+                    )
+                }
+        ) {
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = rise.value
+                        if (!OsAccess.still) translationY = (1f - rise.value) * 18.dp.toPx()
+                    }
+                    .padding(start = Side, end = Side, top = 44.dp, bottom = 24.dp)
+            ) {
+                // The picture of what is in focus
+                Box(Modifier.weight(0.4f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    Showcase(focusedNote ?: ((page?.glyph ?: Glyph.Gear) to (page?.blurb ?: "Settings")))
+                }
+                Spacer(Modifier.width(40.dp))
+                Column(Modifier.weight(0.6f).fillMaxHeight()) {
+                    BasicText(
+                        page?.title ?: "Settings",
+                        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 30.sp, color = Color.White)
+                    )
+                    Spacer(Modifier.height(18.dp))
+                    AnimatedContent(
+                        targetState = page,
+                        transitionSpec = {
+                            // Into a page from the right, back out to the left; Reduce motion only fades
+                            val d = if (targetState != null) 1 else -1
+                            if (OsAccess.still) fadeIn(tween(220, delayMillis = 60)) togetherWith fadeOut(tween(120))
+                            else (fadeIn(tween(260, delayMillis = 60)) + slideInHorizontally(tween(340, easing = FastOutSlowInEasing)) { d * it / 12 }) togetherWith
+                                (fadeOut(tween(140)) + slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -d * it / 18 })
+                        },
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        label = "OsSettingsPage"
+                    ) { p ->
+                        val rows = rowsOf(
+                            context, p, tick, lookName, links, pads,
+                            open = { page = it },
+                            panel = { onPanel(it, p) },
+                            control = { cc ->
+                                if (!NeonOverlayService.openControlPage(cc)) {
+                                    android.widget.Toast.makeText(context, "Turn on Neon Tokyo's overlay to open the Control Center", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            changed = { tick++ },
+                            pair = { pairing = true },
+                            test = { testing = true },
+                            welcome = onWelcome
+                        )
+                        val first = remember(p) { FocusRequester() }
+                        val target = if (p == null) rows.indexOfFirst { it.key == "page:${cameFrom?.name}" }.coerceAtLeast(0) else 0
+                        FocusOnceShown(first) { rows.any { it.key == focusedKey } }
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            itemsIndexed(rows, key = { _, r -> r.key }) { i, r ->
+                                SetRowView(
+                                    r,
+                                    modifier = if (i == target) Modifier.focusRequester(first) else Modifier,
+                                    onFocus = {
+                                        focusedKey = r.key
+                                        focusedNote = (r.glyph ?: p?.glyph ?: Glyph.Gear) to (r.note ?: p?.blurb ?: "")
+                                        Log.i("OsSettings", "in focus ${r.key}")
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+                        SheetHint("OK", "Choose")
+                        SheetHint("Back", if (page == null) "Close" else "Settings")
+                    }
+                }
+            }
+        }
+    }
+    if (pairing) PadPair(onClose = { pairing = false })
+    if (testing) PadTest(onClose = { testing = false })
+}
+
+/** The rows of a page ([page] null: the main list), each read as it is now. */
+@Composable
+private fun rowsOf(
+    context: Context,
+    page: OsSetPage?,
+    tick: Int,
+    lookName: String?,
+    link: LinkNow,
+    pads: List<OsGames.Pad>,
+    open: (OsSetPage) -> Unit,
+    panel: (String) -> Unit,
+    control: (CcPage) -> Unit,
+    changed: () -> Unit,
+    pair: () -> Unit,
+    test: () -> Unit,
+    welcome: () -> Unit
+): List<OsSetRow> {
+    // (read so that a change made here is shown at once)
+    @Suppress("UNUSED_VARIABLE") val t = tick
+    val still = OsAccess.reduceMotion
+    val contrast = OsAccess.moreContrast
+    val gameMode = OsGames.modeNow
+    val unread = OsNotices.unread
+    val notices = OsNotices.list.size
+    val linkName = when {
+        link.link == BoxLink.None -> "Not connected"
+        link.link == BoxLink.Cable -> "Cable"
+        link.link == BoxLink.Wifi -> "Wi-Fi"
+        else -> "Connected"
+    }
+    val picture = remember(tick) { pictureName(context) }
+    fun openAndroid(action: String, fallback: String = Settings.ACTION_SETTINGS) {
+        val ok = runCatching { context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+        if (!ok) runCatching { context.startActivity(Intent(fallback).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+    return when (page) {
+        null -> OsSetPage.entries.map { p ->
+            val value = when (p) {
+                OsSetPage.General -> Locale.getDefault().getDisplayLanguage(Locale.ENGLISH)
+                OsSetPage.Look -> lookName
+                OsSetPage.Video -> picture
+                OsSetPage.Network -> if (link.link != BoxLink.None && !link.online) "$linkName · no internet" else linkName
+                OsSetPage.Remotes -> when (pads.size) { 0 -> "None connected"; 1 -> "1 controller"; else -> "${pads.size} controllers" }
+                OsSetPage.Games -> if (gameMode == OsGames.Mode.Auto) "Game mode on" else "Game mode off"
+                OsSetPage.Access -> when {
+                    still && contrast -> "Less motion, more contrast"
+                    still -> "Reduce motion on"
+                    contrast -> "Increase contrast on"
+                    else -> "Off"
+                }
+                OsSetPage.Notices -> if (unread > 0) "$unread new" else "Nothing new"
+                OsSetPage.System -> "Neon Tokyo OS ${BuildConfig.VERSION_NAME}"
+            }
+            OsSetRow("page:${p.name}", p.title, value, glyph = p.glyph, note = p.blurb, act = { open(p) })
+        }
+        OsSetPage.General -> listOf(
+            OsSetRow("general:name", "Name", deviceName(context), note = "What phones and speakers call this box. Changed in Android's About page") {
+                openAndroid(Settings.ACTION_DEVICE_INFO_SETTINGS)
+            },
+            OsSetRow("general:language", "Language", Locale.getDefault().getDisplayLanguage(Locale.ENGLISH), note = "The box's own words are English; this sets Android's and the apps'") {
+                openAndroid(Settings.ACTION_LOCALE_SETTINGS)
+            },
+            OsSetRow("general:time", "Date & time", TimeZone.getDefault().id.substringAfterLast('/').replace('_', ' '), note = "The time zone the clock, the sky card and Deep Blue's light follow") {
+                openAndroid(Settings.ACTION_DATE_SETTINGS)
+            },
+            OsSetRow("general:saver", "Screen saver", "In Looks", glyph = Glyph.Dream, note = "The screen saver is chosen with the looks, on its own tab") { panel("themes") }
+        )
+        OsSetPage.Look -> listOf(
+            OsSetRow("look:themes", "Looks & themes", lookName, glyph = Glyph.Sparkle, note = "Whole looks, or any part of one: wallpaper, glass, icons, clock face, wake, sounds") { panel("themes") },
+            OsSetRow("look:motion", "Motion", null, glyph = Glyph.Pulse, note = "How far Home's picture leans, how tiles grow, the apps' own icons, the intro") { panel("motion") }
+        )
+        OsSetPage.Video -> listOf(
+            OsSetRow("video:picture", "Resolution", picture, glyph = Glyph.TvScreen, note = "The picture the TV is sent for Home and the menus. Films switch to their own") { control(CcPage.Picture) },
+            OsSetRow("video:rate", "Match frame rate", if (DisplayPrefs.matchRate(context)) "On" else "Off", kind = RowKind.Toggle, on = DisplayPrefs.matchRate(context), glyph = Glyph.Play,
+                note = "Films play at the rate they were shot (24, 25 or 30 a second), no judder") {
+                DisplayPrefs.setMatchRate(context, !DisplayPrefs.matchRate(context)); changed()
+            },
+            OsSetRow("video:modes", "Picture modes", null, glyph = Glyph.Sliders, note = "The TV's own picture settings for films, games and the rest") { control(CcPage.Modes) },
+            OsSetRow("video:sound", "Sound output", null, glyph = Glyph.Speaker, note = "The TV, a soundbar, or headphones over Bluetooth") { control(CcPage.Audio) },
+            OsSetRow("video:eq", "Equaliser", null, glyph = Glyph.Pulse, note = "A sound for every output: the TV, a soundbar, your headphones") { control(CcPage.Eq) },
+            OsSetRow("video:sounds", "System sounds", OsSounds.voice.title, glyph = Glyph.Note, note = "The faint sounds as you move and choose. OK tries the next") {
+                val all = OsSounds.Voice.entries
+                val next = all[(all.indexOf(OsSounds.voice) + 1) % all.size]
+                OsSounds.choose(context, next)
+                OsSounds.taste(next)
+                changed()
+            }
+        )
+        OsSetPage.Network -> listOf(
+            OsSetRow("network:link", "Connection", if (link.link != BoxLink.None && !link.online) "$linkName · no internet" else linkName, kind = RowKind.Info,
+                glyph = when (link.link) { BoxLink.Cable -> Glyph.Ethernet; BoxLink.Wifi -> Glyph.Wifi; BoxLink.None -> Glyph.Offline; else -> Glyph.Globe },
+                note = if (link.link == BoxLink.None) "Not connected: choose a Wi-Fi network below, or plug in a cable" else "Connected"),
+            OsSetRow("network:ip", "IP address", ipOf(context) ?: "None", kind = RowKind.Info, glyph = Glyph.Server, note = "The box's address on your home network"),
+            OsSetRow("network:wifi", "Wi-Fi", null, glyph = Glyph.Wifi, note = "The networks the box can see") { control(CcPage.Wifi) },
+            OsSetRow("network:android", "Network settings", null, glyph = Glyph.Gear, note = "Android's own page: proxies, static addresses, private DNS") {
+                openAndroid(Settings.ACTION_WIFI_SETTINGS)
+            }
+        )
+        OsSetPage.Remotes -> pads.map { pad ->
+            OsSetRow(
+                "pad:${pad.id}", OsGames.shortName(pad),
+                pad.battery?.let { if (pad.charging) "$it % · charging" else "$it %" } ?: "Connected",
+                kind = RowKind.Info, glyph = OsGames.glyphOf(pad.kind), note = pad.name
+            )
+        } + listOf(
+            OsSetRow("remotes:pair", "Pair a controller", null, glyph = Glyph.Bluetooth, note = "A DualSense, 8BitDo, Xbox or Switch Pro, step by step") { pair() },
+            OsSetRow("remotes:test", "Test a controller", null, glyph = Glyph.Gamepad, note = "Every button, the sticks and triggers, rumble and the light bar") { test() },
+            OsSetRow("remotes:bt", "Bluetooth devices", null, glyph = Glyph.Headphones, note = "Headphones, speakers and the rest") { panel("bluetooth") }
+        )
+        OsSetPage.Games -> listOf(
+            OsSetRow("games:mode", "Game mode", if (gameMode == OsGames.Mode.Auto) "On" else "Off", kind = RowKind.Toggle, on = gameMode == OsGames.Mode.Auto, glyph = Glyph.Arcade,
+                note = "While a game plays, the TV is asked for its game mode (least delay)") {
+                OsGames.setMode(context, if (gameMode == OsGames.Mode.Auto) OsGames.Mode.Off else OsGames.Mode.Auto); changed()
+            },
+            OsSetRow("games:guide", "Guide button", "Game bar", kind = RowKind.Info, glyph = Glyph.Gamepad,
+                note = "PS, Xbox or Home on a controller: in a game the game bar, held Home. Streaming apps keep it for their own")
+        )
+        OsSetPage.Access -> listOf(
+            OsSetRow("access:still", "Reduce motion", if (still) "On" else "Off", kind = RowKind.Toggle, on = still, glyph = Glyph.Access,
+                note = "Fades instead of zooms and slides, Home held still, and no flicker as a film starts") {
+                OsAccess.set(context, reduceMotion = !still)
+            },
+            OsSetRow("access:contrast", "Increase contrast", if (contrast) "On" else "Off", kind = RowKind.Toggle, on = contrast, glyph = Glyph.Bulb,
+                note = "Menus of solid night instead of glass, and the small writing brighter") {
+                OsAccess.set(context, moreContrast = !contrast)
+            }
+        )
+        OsSetPage.Notices -> listOf(
+            OsSetRow("notices:list", "Notifications", if (unread > 0) "$unread new" else if (notices > 0) "$notices this week" else "Nothing new", glyph = Glyph.Bell,
+                note = "Headphones, controllers, low batteries, captures: everything the box has said") { control(CcPage.Notices) },
+            OsSetRow("notices:clear", "Clear all", null, kind = RowKind.Act, glyph = Glyph.Cross, note = if (notices > 0) "Clears the $notices notifications kept" else "There are none to clear") {
+                OsNotices.clear(context); changed()
+            }
+        )
+        OsSetPage.System -> listOf(
+            OsSetRow("system:os", "Neon Tokyo OS", BuildConfig.VERSION_NAME, kind = RowKind.Info, glyph = Glyph.NeonTokyo, note = "The version running on this box"),
+            OsSetRow("system:model", "Model", "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}", kind = RowKind.Info, glyph = Glyph.Tv, note = "Android ${Build.VERSION.RELEASE}"),
+            OsSetRow("system:storage", "Storage", storageOf(), kind = RowKind.Info, glyph = Glyph.Folder, note = "Room left for apps, films kept for later and captures"),
+            OsSetRow("system:updates", "Updates", null, glyph = Glyph.Update, note = "New versions of Neon Tokyo, and what each brings") { panel("updates") },
+            OsSetRow("system:welcome", "Show the welcome again", null, kind = RowKind.Act, glyph = Glyph.Sparkle, note = "The first-start steps: network, controllers, a look") { welcome() },
+            OsSetRow("system:android", "All Android settings", null, glyph = Glyph.Gear, note = "Android's own pages, for anything not here") { openAndroid(Settings.ACTION_SETTINGS) }
+        )
+    }
+}
+
+/** One row: clear glass at rest, a white plate with dark writing in focus (as Apple TV's lists). */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun SetRowView(row: OsSetRow, modifier: Modifier, onFocus: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 150 else 220), label = "OsSetRowLit")
+    val ink = lerp(Color.White, Ink, lit)
+    val dim = lerp(Color.White.copy(alpha = if (OsAccess.contrast) 0.85f else 0.6f), Ink.copy(alpha = 0.66f), lit)
+    Surface(
+        onClick = { if (row.kind != RowKind.Info) row.act() },
+        modifier = modifier
+            .fillMaxWidth()
+            .height(54.dp)
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocus()
+            },
+        shape = ClickableSurfaceDefaults.shape(shape = RowShape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsAccess.still) 1f else 1.025f, pressedScale = 0.98f),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Transparent, contentColor = Color.White,
+            focusedContainerColor = Color.Transparent, focusedContentColor = Color.White,
+            pressedContainerColor = Color.Transparent, pressedContentColor = Color.White
+        )
+    ) {
+        Row(
+            Modifier.fillMaxSize().btPane(RowShape, { lit }).padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (row.glyph != null) {
+                NeonGlyph(row.glyph, { ink }, Modifier.size(22.dp), plain = true)
+                Spacer(Modifier.width(14.dp))
+            }
+            BasicText(
+                row.title,
+                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 17.sp, color = ink),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            row.value?.let {
+                Spacer(Modifier.width(14.dp))
+                BasicText(
+                    it,
+                    style = TextStyle(
+                        fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp,
+                        color = if (row.kind == RowKind.Toggle && row.on) lerp(Color(0xFF7FE3FF), Ink, lit) else dim
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (row.kind == RowKind.Go) {
+                Spacer(Modifier.width(12.dp))
+                Chevron({ dim }, Modifier.size(width = 8.dp, height = 14.dp))
+            }
+        }
+    }
+}
+
+/** The ">" at the end of a row that opens something. */
+@Composable
+private fun Chevron(color: () -> Color, modifier: Modifier) {
+    Canvas(modifier) {
+        val w = 2.dp.toPx()
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w, w)
+            lineTo(size.width - w, size.height / 2f)
+            lineTo(w, size.height - w)
+        }
+        drawPath(path, color(), style = Stroke(w, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    }
+}
+
+/** The left half: a large glass tile with the row's picture, and what the row does under it. */
+@Composable
+private fun Showcase(what: Pair<Glyph, String>) {
+    Crossfade(targetState = what, animationSpec = tween(if (OsAccess.still) 160 else 260), label = "OsSetShowcase") { (glyph, line) ->
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier.size(220.dp).btPane(RoundedCornerShape(44.dp), { 0f }, rest = 0.06f),
+                contentAlignment = Alignment.Center
+            ) {
+                NeonGlyph(glyph, Color.White.copy(alpha = 0.92f), Modifier.size(110.dp), plain = true)
+            }
+            Spacer(Modifier.height(26.dp))
+            BasicText(
+                line,
+                style = TextStyle(
+                    fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp,
+                    color = if (OsAccess.contrast) Color.White.copy(alpha = 0.9f) else Faint,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                ),
+                modifier = Modifier.width(320.dp)
+            )
+        }
+    }
+}
+
+/** The picture Home and the menus are sent at, as the Control Center's Picture page names it. */
+private fun pictureName(context: Context): String = runCatching {
+    val (modes, _) = HdmiModeOwner.read(context)
+    val pick = DisplayPrefs.uiPick(context)
+    val mode = HdmiModeOwner.uiMode(modes, pick.takeIf { it.isNotEmpty() })
+    when {
+        mode == null -> "Automatic"
+        pick.isEmpty() -> "Automatic · ${DisplayPrefs.name(mode)}"
+        else -> DisplayPrefs.name(mode)
+    }
+}.getOrDefault("Automatic")
+
+private fun deviceName(context: Context): String =
+    runCatching { Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) }.getOrNull()?.takeIf { it.isNotBlank() } ?: Build.MODEL
+
+private fun ipOf(context: Context): String? = runCatching {
+    val cm = context.getSystemService(ConnectivityManager::class.java) ?: return@runCatching null
+    val props = cm.getLinkProperties(cm.activeNetwork) ?: return@runCatching null
+    props.linkAddresses.map(LinkAddress::getAddress).firstOrNull { it is java.net.Inet4Address }?.hostAddress
+}.getOrNull()
+
+private fun storageOf(): String = runCatching {
+    val stat = StatFs(Environment.getDataDirectory().path)
+    val free = stat.availableBytes / 1_000_000_000.0
+    val all = stat.totalBytes / 1_000_000_000.0
+    String.format(Locale.US, "%.1f GB free of %.0f GB", free, all)
+}.getOrDefault("Unknown")
