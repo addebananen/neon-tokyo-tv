@@ -101,7 +101,7 @@ private val Glide = CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f)
  *
  * Neon Tokyo OS: pressed over an app, Home comes back showing the app exactly as it was left
  * ([from]), which zooms out of the screen at once. Until the second press ([open]) only that
- * picture shows, shrinking away into Home in one quick swoosh; the second press catches it and
+ * picture shows, stepping back a little and fading into Home; the second press catches it and
  * settles it into its card instead, with the other cards and Home round them.
  */
 @Composable
@@ -165,10 +165,8 @@ internal fun AppSwitcher(
     }
     // Neon Tokyo OS: the app just left shrinks from the whole screen into its card, as on Apple TV
     val arrive = remember { Animatable(if (NeonOs.active && from != null) 1f else 0f) }
-    // ...and, Home pressed only once so far, melts into Home as it steps back ([open] brings it back),
-    // shrinking on past its card ([swoosh] 1: SWOOSH_DEPTH smaller) as it goes
+    // ...and, Home pressed only once so far, fades into Home as it steps back a little ([open] brings it back)
     val melt = remember { Animatable(1f) }
-    val swoosh = remember { Animatable(0f) }
     // (read as a yes or no, so the cards don't compose again on every frame of the zoom)
     val arriving by remember { derivedStateOf { arrive.value > 0f } }
     // Only the app that was on the screen a moment ago, in the very picture it was left at, shrinks
@@ -183,18 +181,15 @@ internal fun AppSwitcher(
         if (apps == null) return@LaunchedEffect
         if (open) {
             if (melt.value < 1f) launch { melt.animateTo(1f, tween(200, easing = FastOutSlowInEasing)) }
-            if (swoosh.value > 0f) launch { swoosh.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 300f)) }
             if (arrive.value > 0f) {
                 if (apps.isEmpty()) arrive.snapTo(0f) else arrive.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 300f))
             }
         } else if (from != null) {
-            // Home once: one quick swoosh. The app shrinks away from the whole screen, on past the
-            // size of its card toward the middle, and is gone into Home in about a third of a
-            // second, Home settling from a touch closer at the same time (a second press within
-            // the double-press time catches it and brings it into its card)
-            launch { melt.animateTo(0f, tween(200, delayMillis = 120, easing = CubicBezierEasing(0.4f, 0f, 1f, 1f))) }
-            launch { swoosh.animateTo(1f, tween(SWOOSH_MS, easing = Swoosh)) }
-            arrive.animateTo(0f, tween(SWOOSH_MS, easing = Swoosh))
+            // Home once: a quiet fade. The app steps back only a little from the whole screen and
+            // fades out into Home as it goes, Home settling from a touch closer at the same time
+            // (a second press within the double-press time catches it and brings it into its card)
+            launch { melt.animateTo(0f, tween(FADE_MS, delayMillis = 30, easing = Fade)) }
+            arrive.animateTo(PEEK_REST, tween(FADE_MS + 120, easing = FastOutSlowInEasing))
             // ...and waits, unseen, until a second press could no longer come
             val wait = from.at + BtRules.DOUBLE_HOME_MS + 80L - android.os.SystemClock.uptimeMillis()
             if (wait > 0) delay(wait)
@@ -404,7 +399,6 @@ internal fun AppSwitcher(
                 val grown = { if (isOpening) zoom.value else if (newest && grows) arrive.value else 0f }
                 // The app being left melts into Home when Home was pressed once (only that card)
                 val melted = { if (newest && grows) melt.value else 1f }
-                val swooshed = { if (newest && grows) swoosh.value else 0f }
                 Column(
                     Modifier
                         .zIndex(if (isOpening || (newest && grows && arriving)) 10f else SwitcherRules.pose(target).z)
@@ -423,9 +417,8 @@ internal fun AppSwitcher(
                             translationX = (pose.x + glide * (1f - enter) * (0.5f + 0.25f * abs(d))) * cardWPx
                             translationY = -l * (size.height + aboveTop) + z * toCentre
                             val s = pose.scale * (0.94f + 0.06f * enter)
-                            val k = 1f - SWOOSH_DEPTH * swooshed()
-                            scaleX = (s + (fullScale - s) * z) * k
-                            scaleY = (s + (fullScale - s) * z) * k
+                            scaleX = s + (fullScale - s) * z
+                            scaleY = s + (fullScale - s) * z
                             val seen = if (glide == 0f && !leaving) 1f else enter
                             alpha = (pose.alpha * seen * (1f - (if (NeonOs.active) l else 0.6f * l))).coerceIn(0f, 1f) *
                                 (if (anyOpening && !isOpening) 1f - zoom.value else 1f) * melted()
@@ -446,7 +439,7 @@ internal fun AppSwitcher(
                         app = app,
                         fresh = from?.takeIf { it.key == app.packageName }?.picture,
                         height = cardH,
-                        // (the app swooshing away into Home is no card in focus: no lit edge till the switcher opens)
+                        // (the app fading into Home is no card in focus: no lit edge till the switcher opens)
                         front = { (1f - abs(dState.value).coerceAtMost(1f)) * (if (NeonOs.active && newest && grows) shown.value else 1f) },
                         // Neon Tokyo OS: the cards beside the one in front stay readable, a little
                         // darker rather than nearly gone into the night
@@ -809,13 +802,13 @@ private fun Hint(up: Boolean?, text: String, double: Boolean = false) {
 private const val CARD_WIDTH = 0.6f
 
 /**
- * Neon Tokyo OS, Home pressed once over an app: how much smaller than its card the app has shrunk
- * by the time it is gone into Home, and how long that takes, on a curve that leaves quickly and
- * lands clean (a swoosh rather than a glide).
+ * Neon Tokyo OS, Home pressed once over an app: how far toward its card the app steps back as it
+ * fades into Home (0 its card, 1 the whole screen): to about seven eighths of the screen, so it
+ * reads as a fade with a breath of depth rather than a card flying off, and how long the fade takes.
  */
-private const val SWOOSH_DEPTH = 0.45f
-private const val SWOOSH_MS = 330
-private val Swoosh = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)
+private const val PEEK_REST = 0.72f
+private const val FADE_MS = 420
+private val Fade = CubicBezierEasing(0.33f, 0f, 0.4f, 1f)
 
 /** The OS's own YouTube's card. */
 private const val YOUTUBE_NAME = "YouTube"
