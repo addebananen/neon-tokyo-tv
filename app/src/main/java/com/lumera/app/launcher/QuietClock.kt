@@ -254,7 +254,8 @@ private fun BoxScope.ClassicFace(time: String, date: String, line: String?, laye
 private fun DayLine(line: String, modifier: Modifier, align: TextAlign = TextAlign.Start) {
     BasicText(
         line,
-        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, letterSpacing = 0.5.sp, color = Color.White.copy(alpha = 0.6f), shadow = Shadow(Night, blurRadius = 12f), textAlign = align),
+        // (brighter, on a closer shadow: round 23 found it weak over the bright looks)
+        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, letterSpacing = 0.5.sp, color = Color.White.copy(alpha = 0.74f), shadow = Shadow(Night.copy(alpha = 0.9f), blurRadius = 8f), textAlign = align),
         modifier = modifier
     )
 }
