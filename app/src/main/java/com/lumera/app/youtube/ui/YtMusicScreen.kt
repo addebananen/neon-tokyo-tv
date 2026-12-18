@@ -418,7 +418,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                         AnimatedVisibility(party != null, enter = fadeIn(tween(240)) + scaleIn(spring(dampingRatio = 0.7f), initialScale = 0.9f), exit = fadeOut(tween(200))) {
                             party?.let { PartyCard(it) }
                         }
-                        QueueList(now, firstRowRequester, queueList) { v -> YtPlayback.play(context, v, now.upNext.drop(now.upNext.indexOf(v) + 1).take((now.queued - now.upNext.indexOf(v) - 1).coerceAtLeast(0)), true) }
+                        QueueList(now, firstRowRequester, queueList, onSearch) { v -> YtPlayback.play(context, v, now.upNext.drop(now.upNext.indexOf(v) + 1).take((now.queued - now.upNext.indexOf(v) - 1).coerceAtLeast(0)), true) }
                     }
                 }
             }
@@ -864,7 +864,7 @@ private fun LyricLine(text: String, synced: Boolean, light: () -> Float) {
 }
 
 @Composable
-private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.compose.foundation.lazy.LazyListState, onPick: (YtVideo) -> Unit) {
+private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.compose.foundation.lazy.LazyListState, onSearch: () -> Unit, onPick: (YtVideo) -> Unit) {
     // Neon Tokyo OS: no heading here, the tab over the list already says what it is
     if (!NeonOs.active) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
         Text(if (now.queued > 0) osEn("I kön", "In queue") else osEn("Härnäst", "Up next"), style = Yt.body(13.sp, Yt.Muted, FontWeight.Medium))
@@ -872,9 +872,10 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
         QueueBadge(now.queued)
     }
     if (now.upNext.isEmpty()) {
-        // Neon Tokyo OS: the note at the top where the songs will stand, and under it the shape of
-        // the list to come, fading out (round 18: a note in the middle of an empty pane read as
-        // mostly empty glass)
+        // Neon Tokyo OS: the note at the top where the songs will stand, and under it the way to put
+        // your own there, a button the focus can reach (round 24: the note and a loading list's
+        // ghost rows together read as both empty and loading; round 18: a note alone in the middle
+        // read as mostly empty glass)
         if (NeonOs.active) Column(Modifier.fillMaxSize().padding(start = 6.dp, top = 6.dp, end = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.size(22.dp))
@@ -882,22 +883,30 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
                 Text("YouTube picks the next song for you", style = Yt.body(15.sp, Color.White.copy(alpha = 0.86f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(
-                "Add your own with Search & queue", style = Yt.body(12.5.sp, Yt.Muted),
-                maxLines = 1, modifier = Modifier.padding(start = 32.dp, top = 4.dp, bottom = 18.dp)
+                "Or choose them yourself while this one plays", style = Yt.body(12.5.sp, Yt.Muted),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 32.dp, top = 4.dp, bottom = 16.dp)
             )
-            // (three, gone by the third: six at near-even strength still read as loading, round 19)
-            repeat(3) { i ->
-                Row(
-                    Modifier.padding(vertical = 6.dp).graphicsLayer { alpha = floatArrayOf(0.7f, 0.38f, 0.14f)[i] },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.size(48.dp).background(Color.White.copy(alpha = 0.07f), RoundedCornerShape(8.dp)))
-                    Spacer(Modifier.width(14.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Box(Modifier.width((150 + (i * 37) % 70).dp).height(11.dp).background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(6.dp)))
-                        Box(Modifier.width((84 + (i * 23) % 40).dp).height(9.dp).background(Color.White.copy(alpha = 0.05f), RoundedCornerShape(5.dp)))
+            var focused by remember { mutableStateOf(false) }
+            val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "queueSearch")
+            Row(
+                Modifier
+                    .padding(start = 26.dp)
+                    .graphicsLayer { val k = 1f + 0.05f * f; scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }
+                    .drawBehind {
+                        val r = CornerRadius(size.height / 2f)
+                        if (f > 0.01f) drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.22f * f, style = Stroke(5.dp.toPx()))
+                        drawRoundRect(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.1f), Yt.GlowCore, f), cornerRadius = r)
                     }
-                }
+                    .focusRequester(first)
+                    .onFocusChanged { focused = it.isFocused }
+                    .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onSearch)
+                    .padding(start = 14.dp, end = 18.dp, top = 9.dp, bottom = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val ink = androidx.compose.ui.graphics.lerp(Color.White, Color.Black, f)
+                Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Search & queue", style = Yt.body(14.sp, ink, FontWeight.SemiBold))
             }
         } else Text(osEn("YouTube väljer nästa låt åt dig", "YouTube picks the next song for you"), style = Yt.body(14.sp, Yt.Muted))
         return
