@@ -182,8 +182,10 @@ internal fun PadTest(onClose: () -> Unit) {
                 // A stick let go: where it settles is its rest (a few readings, smoothed)
                 fun settle(rest: Offset, x: Float, y: Float): Offset =
                     if (hypot(x, y) < 0.3f) Offset(rest.x + (x - rest.x) * 0.25f, rest.y + (y - rest.y) * 0.25f) else rest
-                restL = settle(restL, now.lx, now.ly)
-                restR = settle(restR, now.rx, now.ry)
+                // (only when it moves enough to change the words: the sticks report hundreds of
+                // times a second, and the words are read where the screen is laid out)
+                settle(restL, now.lx, now.ly).let { if ((it - restL).getDistance() > 0.004f) restL = it }
+                settle(restR, now.rx, now.ry).let { if ((it - restR).getDistance() > 0.004f) restR = it }
                 if (hypot(now.lx, now.ly) < 0.3f && hypot(now.rx, now.ry) < 0.3f) restSeen = true
                 axes = now
                 true
