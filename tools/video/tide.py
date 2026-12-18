@@ -196,8 +196,9 @@ def layers(out,rimGlow,depth,p,S,T,wide,rim,far,u,W,H):
     rimGlow=rimGlow+rim*(outer*p['rimAmt']*.45*lit)[...,None]
     return out,rimGlow
 
-def tide(c,p,t=0.0,center=(.53,.33),depth=None):
-    """depth: optional HxW nearness 0 (far water) .. 1 (the girl, the rock), from tools/video/depth_atlas.py."""
+def tide(c,p,t=0.0,center=(.53,.33),depth=None,quiet=None):
+    """depth: optional HxW nearness 0 (far water) .. 1 (the girl, the rock), from tools/video/depth_atlas.py.
+    quiet: optional HxW 0..1 that keeps the plankton out where it is 0 (a still's place for Home's words)."""
     p=resolve(p); H,W=c.shape[:2]
     if p['mix']<=0: return c
     q=down(c,2)                       # stands for the box's 1/4 of 4K (960 wide)
@@ -261,6 +262,7 @@ def tide(c,p,t=0.0,center=(.53,.33),depth=None):
             +motes(u,v,t,a,26,.035,-.06,.45,.12,sway=.1,hz=.2,pulse=5.0,vary=1.0,clus=1.0))
         where=np.maximum(smooth(.45,.8,v),smooth(.22,.42,np.abs(u-.53)))
         pl=pl*where*(1-.85*sunMask)*p['plankton']
+        if quiet is not None: pl=pl*quiet
         # cyan cores, a blue bloom round them
         col=hexc('#1A8CFF')+(hexc('#3CFFD8')-hexc('#1A8CFF'))*smooth(.12,.5,pl)[...,None]
         # or warm fairy lights: amber blooms with near-white gold cores
