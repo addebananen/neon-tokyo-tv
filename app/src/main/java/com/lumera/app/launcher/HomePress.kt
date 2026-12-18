@@ -1,6 +1,7 @@
 package com.lumera.app.launcher
 
 import android.os.SystemClock
+import android.util.Log
 
 /**
  * Neon Tokyo OS: the remote's Home presses as the overlay saw them go down, so Home tells one
@@ -23,6 +24,7 @@ object HomePress {
     /** Home went down on the remote at [at] (uptime). */
     fun pressed(at: Long = SystemClock.uptimeMillis()) = synchronized(this) {
         val twice = lastAt > 0L && at - lastAt < BtRules.DOUBLE_HOME_MS
+        Log.i("AppLeave", "Home down, ${if (twice) "the second" else "a first"}${if (lastAt > 0L) " (${at - lastAt} ms after the last)" else ""}")
         // A third press starts over rather than closing what the second opened
         lastAt = if (twice) 0L else at
         presses.addLast(Press(at, twice))
