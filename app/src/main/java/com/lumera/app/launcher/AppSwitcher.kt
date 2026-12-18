@@ -61,7 +61,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -378,13 +377,18 @@ internal fun AppSwitcher(
                         app,
                         front = { (1f - abs(dState.value) * 1.6f).coerceIn(0f, 1f) * (1f - grown()) },
                         stacked = { dState.value < -0.5f },
-                        near = { (1f - abs(dState.value) * 1.6f).coerceIn(0f, 1f) }
+                        near = { (1f - abs(dState.value) * 1.6f).coerceIn(0f, 1f) },
+                        // Neon Tokyo OS: only the first card of the stack shows its icon over its
+                        // strip; the ones further back would pile up there
+                        back = { (-dState.value - 1f).coerceAtLeast(0f) }
                     )
                     CardFace(
                         app = app,
                         height = cardH,
                         front = { 1f - abs(dState.value).coerceAtMost(1f) },
-                        shade = { SwitcherRules.pose(dState.value).shade },
+                        // Neon Tokyo OS: the cards beside the one in front stay readable, a little
+                        // darker rather than nearly gone into the night
+                        shade = { SwitcherRules.pose(dState.value).shade * (if (NeonOs.active) 0.55f else 1f) },
                         flat = grown
                     )
                 }
@@ -418,7 +422,7 @@ internal fun AppSwitcher(
  * is to the front, leaving out its growing to the whole screen as it opens.
  */
 @Composable
-private fun CardHeader(app: SwitcherEntry, front: () -> Float, stacked: () -> Boolean, near: () -> Float = front) {
+private fun CardHeader(app: SwitcherEntry, front: () -> Float, stacked: () -> Boolean, near: () -> Float = front, back: () -> Float = { 0f }) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
     val icon by produceState<ImageBitmap?>(AppArt.cached(app.packageName, false), app.packageName) {
@@ -433,7 +437,7 @@ private fun CardHeader(app: SwitcherEntry, front: () -> Float, stacked: () -> Bo
                 Modifier
                     .size(40.dp)
                     .graphicsLayer {
-                        alpha = (1f - near()) * (if (stacked()) 0.9f else 1f)
+                        alpha = (1f - near()) * (if (stacked()) 0.9f else 1f) * (1f - back() / 0.7f).coerceIn(0f, 1f)
                         shape = RoundedCornerShape(10.dp)
                         clip = true
                     }
@@ -563,7 +567,7 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
                 0 -> picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                 // No picture of the app yet: its own art, blown up and melted, lights the whole card
                 // in the app's colours, with the art itself sharp in the middle on a soft shadow
-                1 -> art?.let { StandIn(it, Modifier.fillMaxWidth(0.46f), 14.dp) }
+                1 -> art?.let { StandIn(it, icon, Modifier.fillMaxWidth(0.5f), 14.dp) }
                 // No banner either: the app's own icon, large, on a night lit in the icon's colour
                 // (its name is over the card already, so it isn't written in it a second time)
                 2 -> icon?.let { IconStandIn(it, null) }
@@ -583,22 +587,17 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
     }
 }
 
-/** Neon Tokyo OS: a card with no picture of its app yet, lit by the app's own art. */
+/**
+ * Neon Tokyo OS: a card with no picture of its app yet. The app's own banner, sharp on a soft
+ * shadow, on the same night lit in the app's colour as a card with only its icon (read off the
+ * icon, whose colour is surer than a banner's white or black ground), so no blurred copy of the
+ * banner sits behind the banner itself.
+ */
 @Composable
-private fun StandIn(art: ImageBitmap, size: Modifier, corner: Dp) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Image(
-            art, contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().graphicsLayer {
-                alpha = 0.55f
-                scaleX = 1.3f
-                scaleY = 1.3f
-                if (android.os.Build.VERSION.SDK_INT >= 31) renderEffect = android.graphics.RenderEffect
-                    .createBlurEffect(60f * density, 60f * density, android.graphics.Shader.TileMode.CLAMP).asComposeRenderEffect()
-            }
-        )
-        // Night over the melted colours, deeper at the foot, so the card still reads as glass
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x66040914), 1f to Color(0xCC040914))))
+private fun StandIn(art: ImageBitmap, icon: ImageBitmap?, size: Modifier, corner: Dp) {
+    val look = LocalHomeLook.current
+    val tone = remember(art, icon) { icon?.let { iconTone(it) } ?: iconTone(art) } ?: look.accent
+    Box(Modifier.fillMaxSize().toneNight(tone), contentAlignment = Alignment.Center) {
         Image(
             art, contentDescription = null, contentScale = ContentScale.Fit,
             modifier = size
@@ -606,6 +605,22 @@ private fun StandIn(art: ImageBitmap, size: Modifier, corner: Dp) {
                 .clip(RoundedCornerShape(corner))
         )
     }
+}
+
+/** The night a stand-in card is lit by: [tone] darkened toward the deep blue, pooled brightest in the middle. */
+private fun Modifier.toneNight(tone: Color): Modifier {
+    val night = Color(0xFF040914)
+    return background(Brush.linearGradient(listOf(lerp(tone, night, 0.5f), lerp(tone, night, 0.78f), lerp(tone, night, 0.92f))))
+        .drawBehind {
+            // The colour pooled behind the art, as if it lit the glass from within
+            drawRect(
+                Brush.radialGradient(
+                    listOf(tone.copy(alpha = 0.28f), Color.Transparent),
+                    center = Offset(size.width / 2, size.height / 2),
+                    radius = size.height * 0.75f
+                )
+            )
+        }
 }
 
 /**
@@ -618,21 +633,10 @@ private fun StandIn(art: ImageBitmap, size: Modifier, corner: Dp) {
 private fun IconStandIn(icon: ImageBitmap?, mark: String?) {
     val look = LocalHomeLook.current
     val tone = remember(icon) { icon?.let { iconTone(it) } } ?: look.accent
-    val night = Color(0xFF040914)
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.linearGradient(listOf(lerp(tone, night, 0.5f), lerp(tone, night, 0.78f), lerp(tone, night, 0.92f))))
-            .drawBehind {
-                // The colour pooled behind the icon, as if it lit the glass from within
-                drawRect(
-                    Brush.radialGradient(
-                        listOf(tone.copy(alpha = 0.28f), Color.Transparent),
-                        center = Offset(size.width / 2, size.height / 2),
-                        radius = size.height * 0.75f
-                    )
-                )
-            },
+            .toneNight(tone),
         contentAlignment = Alignment.Center
     ) {
         if (icon != null) {
