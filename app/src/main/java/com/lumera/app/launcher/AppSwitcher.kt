@@ -337,9 +337,9 @@ internal fun AppSwitcher(
                         // Neon Tokyo OS: Home stays in sight round the cards, stepped back into the
                         // deep-blue night (darkest behind the cards themselves, below)
                         // (a little deeper since round 17: Home's words still read beside the cards)
-                        0f to (if (NeonOs.active) Color(0xB3040914) else Color.Black.copy(alpha = 0.78f)),
-                        0.5f to (if (NeonOs.active) Color(0x99040914) else Color.Black.copy(alpha = 0.62f)),
-                        1f to (if (NeonOs.active) Color(0xC7040914) else Color.Black.copy(alpha = 0.82f))
+                        0f to (if (NeonOs.active) Color(0xC2040914) else Color.Black.copy(alpha = 0.78f)),
+                        0.5f to (if (NeonOs.active) Color(0xA8040914) else Color.Black.copy(alpha = 0.62f)),
+                        1f to (if (NeonOs.active) Color(0xD4040914) else Color.Black.copy(alpha = 0.82f))
                     )
                 )
                 .drawBehind {

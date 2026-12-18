@@ -445,7 +445,9 @@ internal fun TodayRow(
     val screenWide = LocalConfiguration.current.screenWidthDp
     val skyWidth = if (showLights) 236.dp else {
         val taken = (if (showWeather || holdWeather) 251 else 0) + (if (showHockey || holdHockey) 251 else 0)
-        (screenWide - 2 * Side.value.toInt() - taken).dp.coerceIn(236.dp, 420.dp)
+        // (to the tiles' edge however many cards stand before it: capped, it left the row's end
+        // empty when the weather was missing, round 18)
+        (screenWide - 2 * Side.value.toInt() - taken).dp.coerceAtLeast(236.dp)
     }
     if (!showWeather && !showHockey && !showMusic && !showLights && !holdWeather && !holdHockey) return
 
@@ -497,7 +499,7 @@ internal fun TodayRow(
                     focusRequester = requester("sky"),
                     onFocus = { onFocusColor(null, OsSky.name(sky.look), color) },
                     onFocusRect = { onSpot(Spot(it, color)) }
-                ) { focused -> SkyCard(sky, color, focused) }
+                ) { focused -> SkyCard(sky, color, focused, wide = skyWidth > 430.dp) }
             }
             if (showMusic) key("music") {
                 val color = appColor(track?.packageName, look.accent)
@@ -606,7 +608,7 @@ private fun Words(
 // ---- The sky (Neon Tokyo OS) ----
 
 @Composable
-private fun BoxScope.SkyCard(sky: SkyDay, color: Color, focused: Boolean) {
+private fun BoxScope.SkyCard(sky: SkyDay, color: Color, focused: Boolean, wide: Boolean = false) {
     Row(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         SkyArc(sky, Modifier.width(92.dp).fillMaxHeight())
         Spacer(Modifier.width(12.dp))
@@ -619,6 +621,15 @@ private fun BoxScope.SkyCard(sky: SkyDay, color: Color, focused: Boolean) {
                 else "Moon ${(sky.moon * 100).toInt()}% lit  ·  Sunrise ${OsSky.clock(sky.rise)}",
                 10.5.sp, alpha = 0.62f
             )
+        }
+        // A card as wide as the row's end gives the day's length and the moon their own corner
+        if (wide) {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Words("${sky.daylightMinutes / 60} h ${sky.daylightMinutes % 60} min", 15.sp, bold = true)
+                Words("of daylight", 10.5.sp, alpha = 0.62f)
+                // (before dawn the line beside it already gives the moon)
+                if (sky.up || sky.hour > sky.set) Words("Moon ${(sky.moon * 100).toInt()}% lit", 10.5.sp, alpha = 0.62f)
+            }
         }
     }
 }
@@ -646,11 +657,19 @@ private fun SkyPanel(sky: SkyDay, onDismiss: () -> Unit) {
             }
         }
         // Each light of the day with the hour it comes; the one in force now ringed in its colour
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        // (each light in a column of one width, their dots on one thin track: round 18 found the gaps uneven)
+        val n = sky.beats.size
+        Row(
+            Modifier.fillMaxWidth().drawBehind {
+                val y = 11.dp.toPx()
+                val inset = size.width / n / 2f
+                drawLine(Color.White.copy(alpha = 0.16f), Offset(inset, y), Offset(size.width - inset, y), strokeWidth = 1.dp.toPx())
+            }
+        ) {
             sky.beats.forEach { beat ->
                 val now = beat.look == sky.look
                 val c = OsSky.colour(beat.look)
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Box(
                         Modifier
                             .size(22.dp)

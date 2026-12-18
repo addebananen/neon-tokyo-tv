@@ -95,6 +95,7 @@ import com.lumera.app.youtube.YtScreen
 import com.lumera.app.youtube.YtTab
 import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.gestures.animateScrollBy
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -421,6 +422,18 @@ fun FeedScreen(
     LaunchedEffect(isHome, raw.rows.isNotEmpty()) { if (raw.rows.isNotEmpty()) { delay(1_500); waited = true } }
     val holding = isHome && !extras.ready && !waited
     val list = rememberLazyListState()
+    // Neon Tokyo OS: the row in focus never ends in the screen's bottom edge, where a TV may crop
+    // (critic round 18: the Shorts titles sat at 682-700 of 720). A safety net after the glide.
+    var focusedRow by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
+    val safeFoot = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.roundToPx() }
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(focusedRow) {
+        if (focusedRow < 0) return@LaunchedEffect
+        delay(650)
+        val key = rowKeys.getOrNull(focusedRow) ?: return@LaunchedEffect
+        val info = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return@LaunchedEffect
+        val over = info.offset + info.size - (list.layoutInfo.viewportEndOffset - safeFoot)
+        if (over > 1) list.animateScrollBy(over.toFloat(), androidx.compose.animation.core.spring(stiffness = 320f))
+    }
     val first = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     // Back from deep in the feed glides up to the first row first, as on YouTube's TV app. On the
@@ -497,7 +510,7 @@ fun FeedScreen(
                     YtRowView(
                         row,
                         onOpen = { v, r -> open(v, r, music) },
-                        onFocused = { model.focused.value = it },
+                        onFocused = { model.focused.value = it; focusedRow = i },
                         onNeedMore = { model.more(feed, it) },
                         square = squareRow,
                         vertical = shortsRow,

@@ -977,7 +977,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         .padding(start = Side, top = tabsTop)
                         .offset { IntOffset(0, drop.value.roundToInt()) }
                         .graphicsLayer {
-                            alpha = shown() * (1f - maxOf(0.72f * ccHush, 0.4f * switchBack))
+                            alpha = shown() * (1f - maxOf(0.72f * ccHush, 0.8f * switchBack))
                             translationY = (1f - shown()) * 14.dp.toPx()
                         }
                         .onFocusChanged { onTabs = it.hasFocus }
@@ -1032,7 +1032,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         .fillMaxSize()
                         // Rising by layout rather than by layer, so the light under the focused tile rises with it
                         .offset { IntOffset(0, ((1f - shown()) * 26.dp.toPx() + drop.value).roundToInt()) }
-                        .graphicsLayer { alpha = shown() * (1f - maxOf(0.72f * ccHush, 0.4f * switchBack)) }
+                        .graphicsLayer { alpha = shown() * (1f - maxOf(0.72f * ccHush, 0.8f * switchBack)) }
                 ) { shown ->
                     when (shown) {
                         HomeTab.Home -> HomeRows(

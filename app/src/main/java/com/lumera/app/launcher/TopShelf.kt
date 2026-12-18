@@ -183,7 +183,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                 Modifier
                     .align(Alignment.TopEnd)
                     // (Neon Tokyo OS: a little higher, so the dots under it keep clear of the tiles)
-                    .padding(end = Side, top = (tabsTop - (if (shown.background.isNullOrBlank()) 196.dp else if (com.lumera.app.os.NeonOs.active) 158.dp else 132.dp)).coerceAtLeast(84.dp)),
+                    .padding(end = Side, top = (tabsTop - (if (shown.background.isNullOrBlank()) (if (com.lumera.app.os.NeonOs.active) 192.dp else 196.dp) else if (com.lumera.app.os.NeonOs.active) 170.dp else 132.dp)).coerceAtLeast(84.dp)),
                 verticalAlignment = Alignment.Bottom
             ) {
             Column(Modifier.widthIn(max = 560.dp), horizontalAlignment = Alignment.End) {
@@ -310,8 +310,8 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                     onError = { failed = failed + shown.id },
                     modifier = Modifier
                         .riseIn(0, shown.id)
-                        // OS: a little lower, its foot level with the words' last line
-                        .then(if (com.lumera.app.os.NeonOs.active) Modifier.offset(y = 20.dp) else Modifier)
+                        // OS: its foot level with the dots, where every title's words end, and so
+                        // as clear of the tiles as the wide pictures' words (round 18: 4 px above them)
                         .size(112.dp, 168.dp)
                         .drawBehind {
                             // The light fades out inside what is drawn, so it has no edge

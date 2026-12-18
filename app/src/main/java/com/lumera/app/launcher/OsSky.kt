@@ -52,7 +52,8 @@ internal object OsSky {
         // The night the sea will have after this evening (holiday lights, northern lights, the full moon)
         val evening = if (following) DeepBlueTide.turn(millis + ((set + 2.5 - hour) * 3_600_000).toLong()).let { if (it.f < 0.5) it.from else it.to } else "night"
         val beats = listOf(
-            SkyBeat(rise - 0.75, "predawn"), SkyBeat(rise + 0.1, "dawn"), SkyBeat(rise + 1.2, dayLook),
+            // (dawn named at sunrise itself: "Dawn 07:46" after "Sunrise 07:40" read wrong, round 18)
+            SkyBeat(rise - 0.75, "predawn"), SkyBeat(rise, "dawn"), SkyBeat(rise + 1.2, dayLook),
             SkyBeat(set - 0.6, "golden"), SkyBeat(set + 0.35, "dusk"), SkyBeat(set + 1.4, evening)
         )
         val look = if (following) {
@@ -143,10 +144,11 @@ internal fun SkyArc(sky: SkyDay, modifier: Modifier) {
             drawCircle(Brush.radialGradient(listOf(tint.copy(alpha = 0.55f), Color.Transparent), center = sun, radius = 16f * density), radius = 16f * density, center = sun)
             drawCircle(tint, radius = 4.2f * density, center = sun)
             drawCircle(Color.White, radius = 2.4f * density, center = sun)
-            // The light on the water under the sun
+            // Where it stands over the horizon: a faint dotted drop to the line (round 18: a stem
+            // under the line hung there like a stake)
             drawLine(
-                Brush.verticalGradient(listOf(tint.copy(alpha = 0.5f), Color.Transparent), startY = horizon, endY = h),
-                Offset(sun.x, horizon + 2f * density), Offset(sun.x, h), strokeWidth = 2f * density
+                tint.copy(alpha = 0.45f), Offset(sun.x, sun.y + 6f * density), Offset(sun.x, horizon),
+                strokeWidth = 1f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f * density, 3f * density))
             )
         } else {
             // Night: the day's arc as a faint dotted memory, a few stars, and the moon
@@ -166,11 +168,6 @@ internal fun SkyArc(sky: SkyDay, modifier: Modifier) {
                 val shade = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(c.x - 2f * r * lit, c.y - r * 0.04f), r * 1.02f)) }
                 drawPath(Path.combine(PathOperation.Difference, disc, shade), Color(0xFFEFF4FF))
             }
-            // The moon's light on the water
-            drawLine(
-                Brush.verticalGradient(listOf(Color(0xFFDDE8FF).copy(alpha = 0.35f * (0.3f + 0.7f * lit)), Color.Transparent), startY = horizon, endY = h),
-                Offset(c.x, horizon + 2f * density), Offset(c.x, h), strokeWidth = 2f * density
-            )
         }
     }
 }

@@ -180,8 +180,8 @@ def layers(out,rimGlow,depth,p,S,T,wide,rim,far,u,W,H):
     lx=.53-xx/W; ly=(.33-yy/H)*(H/W)
     gl=np.sqrt(gx*gx+gy*gy); ll2=np.sqrt(lx*lx+ly*ly)
     facing=(-gx*lx-gy*ly)/np.maximum(gl*ll2,1e-4)
-    lit=np.where(gl>1e-4,.15+.85*smooth(-.1,.7,facing),.5)
-    rimGlow=rimGlow+rim*(outer*p['rimAmt']*.95*lit)[...,None]
+    lit=np.where(gl>1e-4,.05+.95*smooth(.05,.85,facing),.35)
+    rimGlow=rimGlow+rim*(outer*p['rimAmt']*.6*lit)[...,None]
     return out,rimGlow
 
 def tide(c,p,t=0.0,center=(.53,.33),depth=None):
@@ -307,7 +307,7 @@ def moon_beam(H,W,t,sun):
     return np.asarray(sun,np.float32)*((core+soft)*fall*bands*.72+top+pool)[...,None]
 
 # The fireworks frozen for the New Year still: x, y (top-down), age in s, colour + seed
-STILL_BURSTS=[(.52,.33,.6,0.31),(.74,.42,.9,1.62),(.6,.37,1.5,2.47)]
+STILL_BURSTS=[(.5,.24,.6,0.31),(.68,.29,.9,1.62),(.43,.27,1.5,2.47)]
 
 def fireworks(H,W,t,bursts):
     """The GPU's fireworks (NeonGlassRenderer FS_TIDE fireworks()) in numpy, for the stills."""
@@ -319,8 +319,8 @@ def fireworks(H,W,t,bursts):
         dx=(u-bx)*aspect+.0035*np.sin(v*64+t*2.3)
         dy=(v-by)+.0035*np.sin(u*52+t*1.9)-.018*age*age
         r=np.hypot(dx,dy)
-        ring=.19*(1-np.exp(-age*2.8))
-        seed=fract(bw)*61; k=22.0
+        ring=.15*(1-np.exp(-age*2.8))
+        seed=fract(bw)*61; k=30.0
         a=np.arctan2(dy,dx)/6.2831853*k
         ai=np.floor(a+.5)
         h=fract(np.sin(np.mod(ai,k)*12.9898+seed)*43758.5453)
@@ -329,11 +329,13 @@ def fireworks(H,W,t,bursts):
         da=(a-ai+(h2-.5)*.25)/k*6.2831853*np.maximum(r,.001)
         w=.0045+.003*age
         head=np.exp(-((r-rk)**2+da*da)/(w*w))
-        tail=np.exp(-da*da/(w*w*.3))*smooth(rk*(.35+.35*min(age,1)),rk,r)*(r<=rk)*.55
+        tail=np.exp(-da*da/(w*w*.3))*smooth(rk*(.7+.15*min(age,1)),rk,r)*(r<=rk)*.35
         fade=np.exp(-age*1.35)*min(1,age/.05)
         col=np.array(cols[int(np.floor(bw))],np.float32)
-        core=col+(1-col)*(head*.45)[...,None]
-        acc+=core*((head*1.6+tail)*fade)[...,None]
+        t2=smooth(.2,.9,r/max(ring,1e-3))[...,None]
+        hot=np.array((1.0,.84,.5),np.float32)*(1-t2)+col*t2
+        core=hot+(1-hot)*(head*.35)[...,None]
+        acc+=core*((head*1.5+tail)*fade)[...,None]
         acc+=col*((np.exp(-r*r*22)*.5+np.exp(-r*r*2.5)*.08)*np.exp(-age*3.2))[...,None]
     return acc
 

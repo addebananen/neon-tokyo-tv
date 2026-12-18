@@ -363,7 +363,9 @@ sleep 3
 adb logcat -d | grep -E "ControlCenter|NeonOverlay|AndroidRuntime" | tail -n 30 > "$OUT/control-log.txt"
 echo "--- Control Center log ---"; cat "$OUT/cc-panes.txt" "$OUT/control-log.txt" 2>/dev/null | tail -n 80
 adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
-key BACK; sleep 2
+# (the overlay's windows take a while to leave the slow emulator: run 152 caught one as a grey
+# slab over YouTube's first frame)
+key BACK; sleep 6
 
 
 # YouTube

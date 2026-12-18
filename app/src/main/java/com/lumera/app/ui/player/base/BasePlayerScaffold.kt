@@ -2647,6 +2647,15 @@ private fun LoadingOverlay(torrentProgress: TorrentProgress? = null) {
                     style = MaterialTheme.typography.labelSmall
                 )
             }
+        } else if (com.lumera.app.os.NeonOs.active) {
+            // the OS: a ring you can find from the sofa, on its own faint track (critic round 18: tiny)
+            CircularProgressIndicator(
+                color = Color.White.copy(alpha = 0.92f),
+                trackColor = Color.White.copy(alpha = 0.2f),
+                strokeWidth = 3.dp,
+                strokeCap = StrokeCap.Round,
+                modifier = Modifier.size(48.dp)
+            )
         } else {
             CircularProgressIndicator(
                 color = Color.White.copy(alpha = 0.92f),

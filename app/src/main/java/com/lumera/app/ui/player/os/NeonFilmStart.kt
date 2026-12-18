@@ -805,7 +805,8 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
         fun textFor(i: Int, paint: Paint) = glyph(glyphs[i], paint)
         fun titlePaint(add: Boolean) { reset(add); p.typeface = face; p.textSize = titleSize; if (monoTitle) p.letterSpacing = 0f }
         val mA = if (mirror) mirrorAlpha else 1f
-        val core = if (monoTitle) 0xF4FBFF else look.thin
+        // (the reflection takes the tube's colour, not its white core: white it read as a second title, round 18)
+        val core = if (mirror) look.halo else if (monoTitle) 0xF4FBFF else look.thin
         if (!mirror && glass > .01f) { titlePaint(false); p.color = argb(0x141A2A, glass); text(p) }
         if (!mirror && cut >= .12f && post < 0f) { titlePaint(true); p.color = argb(look.halo, .07f); p.maskFilter = blur(6f); text(p) }
         val passes = if (mirror) listOf(24f to .6f) else listOf(90f to .22f, 24f to .6f, 6f to .9f)
@@ -815,7 +816,7 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
             else for (i in glyphs.indices) if (ons[i] > .01f) { p.color = argb(look.halo, min(1f, a * ons[i] * halo) * mA); textFor(i, p) }
         }
         titlePaint(true)
-        if (mirror) p.maskFilter = blur(10f)
+        if (mirror) p.maskFilter = blur(18f)
         if (same) { if (ons[0] > .01f) { p.color = argb(core, ons[0] * mA); text(p) } }
         else for (i in glyphs.indices) if (ons[i] > .01f) { p.color = argb(core, ons[i] * mA); textFor(i, p) }
         if (mirror) return
@@ -867,7 +868,7 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
             val layer = c.saveLayer(0f, top, W, H, add)
             c.save()
             c.translate(0f, 2f * HY); c.scale(1f, -1f)
-            drawTitle(c, t, .55f, exposure, -1f, mirror = true, mirrorAlpha = .2f)
+            drawTitle(c, t, .55f, exposure, -1f, mirror = true, mirrorAlpha = .22f)
             c.restore()
             // the bands: thin dark gaps eaten out of the reflection, drifting a little toward us
             reset(); p.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
@@ -880,6 +881,10 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
                 y += gap + 4f + 4f * rnd(i + 420)
                 i++
             }
+            // and gone before the foot of the frame
+            reset(); p.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
+            p.shader = LinearGradient(0f, feet, 0f, H - 30f, 0x00000000, 0xFF000000.toInt(), Shader.TileMode.CLAMP)
+            c.drawRect(0f, top, W, H, p)
             c.restoreToCount(layer)
         }
         // ripples in the wet asphalt, drifting toward us
