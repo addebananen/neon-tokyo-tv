@@ -1,0 +1,372 @@
+package com.lumera.app.launcher
+
+import android.content.Context
+import android.content.Intent
+import android.hardware.input.InputManager
+import android.net.Uri
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.lumera.app.os.OsGames
+import kotlinx.coroutines.delay
+
+/** The CI's way onto the Games tab (`--es tab games`): Home opens on it once. */
+internal object HomeGamesHook {
+    var open by mutableStateOf(false)
+}
+
+/**
+ * Neon Tokyo OS: the Games tab. The game played last, first and large; the games on the box (its
+ * own games, Steam Link and Moonlight from the PC, the cloud, the classic consoles); the
+ * controllers that are connected with their batteries, game mode, and pairing another; and the
+ * well-known ways to play that aren't on the box yet, each a press from its page in the store.
+ */
+@Composable
+internal fun GamesTab(
+    apps: List<InstalledApp>,
+    firstGame: FocusRequester,
+    onFocusColor: (String?, String, Color) -> Unit,
+    onSpot: (Spot) -> Unit
+) {
+    val context = LocalContext.current
+    val look = LocalHomeLook.current
+    val pack = LocalIconPack.current
+    val shape = RoundedCornerShape(look.corner)
+    val games = remember(apps) { apps.filter { OsGames.isGame(context, it.packageName) } }
+    val installed = remember(apps) { apps.map { it.packageName }.toSet() }
+    val last = remember(games) { OsGames.lastPlayed(context)?.let { p -> games.firstOrNull { it.packageName == p } } }
+    val others = remember(games, last) { games.filter { it != last } }
+    val missing = remember(installed) { OsGames.services.filter { s -> s.packages.none { it in installed } } }
+    val pads = rememberPads()
+    var mode by remember { mutableStateOf(OsGames.mode(context)) }
+
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(bottom = 60.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            // Down from the tabs lands on the first card, not on whichever is under the tab
+            .focusProperties { enter = { firstGame } }
+            .focusGroup()
+    ) {
+        var first = true
+        fun takeFirst(): FocusRequester? = if (first) { first = false; firstGame } else null
+
+        if (last != null || others.isNotEmpty()) {
+            val lead = takeFirst()
+            item(key = "games") {
+                Section(if (last != null) "Play" else "Your games") {
+                    if (last != null) item(key = "last:${last.packageName}") {
+                        GameTile(last, pack, shape, wide = true, focus = lead, onFocusColor = onFocusColor, onSpot = onSpot)
+                    }
+                    itemsIndexed(others, key = { _, g -> g.packageName }) { i, g ->
+                        GameTile(g, pack, shape, focus = if (last == null && i == 0) lead else null, onFocusColor = onFocusColor, onSpot = onSpot)
+                    }
+                }
+            }
+        }
+
+        val padsFirst = takeFirst()
+        item(key = "pads") {
+            Section("Controllers") {
+                itemsIndexed(pads, key = { _, p -> "pad:${p.id}" }) { i, p ->
+                    PadTile(p, shape, focus = if (i == 0) padsFirst else null, onFocusColor = onFocusColor, onSpot = onSpot)
+                }
+                item(key = "mode") {
+                    InfoTile(
+                        glyph = Glyph.Pulse,
+                        title = "Game mode",
+                        detail = if (mode == OsGames.Mode.Auto) "Auto · low latency in games" else "Off",
+                        brand = Color(0xFFFF3D9A),
+                        shape = shape,
+                        focus = if (pads.isEmpty()) padsFirst else null,
+                        onFocusColor = onFocusColor,
+                        onSpot = onSpot,
+                        onClick = {
+                            mode = if (mode == OsGames.Mode.Auto) OsGames.Mode.Off else OsGames.Mode.Auto
+                            OsGames.setMode(context, mode)
+                        }
+                    )
+                }
+                item(key = "pair") {
+                    InfoTile(
+                        glyph = Glyph.Bluetooth,
+                        title = "Pair a controller",
+                        detail = "DualSense: hold PS and Create",
+                        brand = Color(0xFF3EB8FF),
+                        shape = shape,
+                        onFocusColor = onFocusColor,
+                        onSpot = onSpot,
+                        onClick = { openPairing(context) }
+                    )
+                }
+            }
+        }
+
+        if (missing.isNotEmpty()) item(key = "ways") {
+            Section("Ways to play") {
+                items(missing, key = { "way:${it.name}" }) { s ->
+                    InfoTile(
+                        glyph = s.glyph,
+                        title = s.name,
+                        detail = s.blurb,
+                        brand = s.color,
+                        shape = shape,
+                        dim = true,
+                        onFocusColor = onFocusColor,
+                        onSpot = onSpot,
+                        onClick = { openStore(context, s.packages.first()) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A row's name over a row of cards that glides along under the focus. */
+@Composable
+private fun Section(title: String, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+    // Room round the tiles for a focused tile's glow, as on the other tabs
+    val room = 12.dp
+    Column {
+        Box(Modifier.padding(start = Side)) { RowTitle(title) }
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(Gap),
+            contentPadding = PaddingValues(start = Side, end = Side, top = 8.dp, bottom = room),
+            modifier = Modifier.fillMaxWidth().focusGroup(),
+            content = content
+        )
+    }
+}
+
+/** How lit a tile is, from 0 at rest to 1 in focus. */
+@Composable
+private fun lit(focused: Boolean) = animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 220 else 120, easing = FastOutSlowInEasing), label = "GameLit")
+
+@Composable
+private fun GameTile(
+    app: InstalledApp,
+    pack: IconPack,
+    shape: RoundedCornerShape,
+    wide: Boolean = false,
+    focus: FocusRequester?,
+    onFocusColor: (String?, String, Color) -> Unit,
+    onSpot: (Spot) -> Unit
+) {
+    val context = LocalContext.current
+    val look = LocalHomeLook.current
+    val service = OsGames.serviceOf(app.packageName)
+    val brand = service?.color ?: app.known?.color ?: HomeCatalog.monogramColor(app.label)
+    NeonTile(
+        width = if (wide) BigTile.first * 2 + Gap else BigTile.first,
+        height = BigTile.second,
+        shape = shape,
+        color = look.tint(brand),
+        onClick = { HomeApps.open(context, app.packageName) },
+        onFocus = { onFocusColor(app.packageName, app.name, brand) },
+        onFocusRect = { onSpot(Spot(it, brand)) },
+        focusRequester = focus,
+        caption = if (wide) null else app.name,
+        captionAlways = true
+    ) { focused ->
+        val l by lit(focused)
+        if (wide) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(56.dp)) {
+                    GlassFace(pack, listOf(app.packageName), app.name, shape, brand, 40.dp, lit = { l }) { ink ->
+                        NeonGlyph(service?.glyph ?: Glyph.Gamepad, ink, Modifier.align(Alignment.Center).size(34.dp), plain = true)
+                    }
+                }
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    BasicText("Continue playing", style = TextStyle(fontFamily = look.font, fontSize = 11.sp, color = look.text.copy(alpha = 0.7f)))
+                    TileName(app.name, 17.sp)
+                }
+            }
+        } else {
+            GlassFace(pack, listOf(app.packageName), app.name, shape, brand, 34.dp, lit = { l }) { ink ->
+                NeonGlyph(service?.glyph ?: Glyph.Gamepad, ink, Modifier.align(Alignment.Center).size(30.dp), plain = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PadTile(
+    pad: OsGames.Pad,
+    shape: RoundedCornerShape,
+    focus: FocusRequester?,
+    onFocusColor: (String?, String, Color) -> Unit,
+    onSpot: (Spot) -> Unit
+) {
+    val look = LocalHomeLook.current
+    val brand = when (pad.kind) {
+        OsGames.PadKind.PlayStation -> Color(0xFF4D8BFF)
+        OsGames.PadKind.EightBitDo -> Color(0xFFFF8A3D)
+        OsGames.PadKind.Xbox -> Color(0xFF86FF6A)
+        OsGames.PadKind.Switch -> Color(0xFFFF4D4D)
+        OsGames.PadKind.Other -> Color(0xFFB58CFF)
+    }
+    val name = OsGames.shortName(pad)
+    NeonTile(
+        width = BigTile.first,
+        height = BigTile.second,
+        shape = shape,
+        color = look.tint(brand),
+        onClick = {},
+        onFocus = { onFocusColor(null, name, brand) },
+        onFocusRect = { onSpot(Spot(it, brand)) },
+        focusRequester = focus
+    ) { focused ->
+        val l by lit(focused)
+        Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            NeonGlyph(OsGames.glyphOf(pad.kind), { lerp(Color.White.copy(alpha = 0.94f), brand, l) }, Modifier.size(32.dp), plain = look.glassy)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                TileName(name, 14.sp)
+                val battery = pad.battery
+                if (battery != null) {
+                    Spacer(Modifier.height(6.dp))
+                    // The battery as a short bar, red when it runs low, with its number
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val low = battery <= 15 && !pad.charging
+                        Box(Modifier.width(44.dp).height(4.dp).background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(2.dp))) {
+                            Box(
+                                Modifier.fillMaxHeight().fillMaxWidth(battery / 100f)
+                                    .background(if (low) Color(0xFFFF5A5A) else if (pad.charging) Color(0xFF86FF6A) else Color.White.copy(alpha = 0.9f), RoundedCornerShape(2.dp))
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        BasicText(
+                            "$battery%" + if (pad.charging) " · charging" else "",
+                            style = TextStyle(fontFamily = look.font, fontSize = 11.sp, color = look.text.copy(alpha = 0.75f)),
+                            maxLines = 1
+                        )
+                    }
+                } else {
+                    BasicText("Connected", style = TextStyle(fontFamily = look.font, fontSize = 11.sp, color = look.text.copy(alpha = 0.7f)))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfoTile(
+    glyph: Glyph,
+    title: String,
+    detail: String,
+    brand: Color,
+    shape: RoundedCornerShape,
+    focus: FocusRequester? = null,
+    dim: Boolean = false,
+    onFocusColor: (String?, String, Color) -> Unit,
+    onSpot: (Spot) -> Unit,
+    onClick: () -> Unit
+) {
+    val look = LocalHomeLook.current
+    NeonTile(
+        width = BigTile.first,
+        height = BigTile.second,
+        shape = shape,
+        color = look.tint(brand),
+        onClick = onClick,
+        onFocus = { onFocusColor(null, title, brand) },
+        onFocusRect = { onSpot(Spot(it, brand)) },
+        focusRequester = focus,
+        dimmed = dim
+    ) { focused ->
+        val l by lit(focused)
+        Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            NeonGlyph(glyph, { lerp(Color.White.copy(alpha = 0.9f), brand, l) }, Modifier.size(30.dp), plain = look.glassy)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                TileName(title, 14.sp)
+                Spacer(Modifier.height(3.dp))
+                BasicText(
+                    detail,
+                    style = TextStyle(fontFamily = look.font, fontSize = 10.5.sp, color = look.text.copy(alpha = 0.68f)),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/** The controllers connected now, kept up to date as they come and go (and their batteries every minute). */
+@Composable
+private fun rememberPads(): List<OsGames.Pad> {
+    val context = LocalContext.current
+    var pads by remember { mutableStateOf(OsGames.pads(context)) }
+    DisposableEffect(Unit) {
+        val input = context.getSystemService(InputManager::class.java)
+        val listener = object : InputManager.InputDeviceListener {
+            override fun onInputDeviceAdded(deviceId: Int) { pads = OsGames.pads(context) }
+            override fun onInputDeviceRemoved(deviceId: Int) { pads = OsGames.pads(context) }
+            override fun onInputDeviceChanged(deviceId: Int) { pads = OsGames.pads(context) }
+        }
+        input?.registerInputDeviceListener(listener, null)
+        onDispose { input?.unregisterInputDeviceListener(listener) }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L)
+            pads = OsGames.pads(context)
+        }
+    }
+    return pads
+}
+
+/** Bluetooth's pairing page, where a controller in pairing mode shows up. */
+private fun openPairing(context: Context) {
+    val intent = Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
+}
+
+/** [pkg]'s page in the store, to get it. */
+private fun openStore(context: Context, pkg: String) {
+    val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(market) }.onFailure {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+}

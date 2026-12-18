@@ -203,6 +203,9 @@ class NeonOverlayService : AccessibilityService() {
                     handler.postDelayed({ com.lumera.app.launcher.HomePress.pressed(at + 40L); performGlobalAction(GLOBAL_ACTION_HOME) }, 40L)
                     if (intent.getStringExtra("show") == "home:twice") handler.postDelayed({ com.lumera.app.launcher.HomePress.pressed(at + 300L); performGlobalAction(GLOBAL_ACTION_HOME) }, 300L)
                 }
+                // Neon Tokyo OS: the game mode and controller banners, for the CI's screenshots
+                "banner:game" -> showBanner(BannerNote(com.lumera.app.launcher.Glyph.Gamepad, "Game mode", "Low latency on the TV"), holdMs = 15_000L)
+                "banner:pad" -> showBanner(BannerNote(com.lumera.app.launcher.Glyph.Xbox, "Xbox Wireless Controller", "Connected", 80), holdMs = 15_000L)
                 // Neon Tokyo OS: the banner a sound device shows as it connects (`--es devices "AirPods Pro"`)
                 "banner" -> {
                     val name = intent.getStringExtra("devices")?.split(',')?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: "AirPods Pro"
@@ -235,6 +238,12 @@ class NeonOverlayService : AccessibilityService() {
         runCatching { unregisterReceiver(fromAdb) }
         ContextCompat.registerReceiver(this, fromAdb, IntentFilter(ACTION_ADB), "android.permission.DUMP", handler, ContextCompat.RECEIVER_EXPORTED)
         listenBluetooth()
+        if (com.lumera.app.os.NeonOs.active) {
+            gameMode?.release()
+            gameMode = GameMode(this) { showBanner(it) }
+            com.lumera.app.os.OsGames.modeNow = com.lumera.app.os.OsGames.mode(this)
+            listenControllers()
+        }
         // The phone remote's page runs as long as this does, and steers the TV through it
         PhoneRemote.ensureRunning()
         if (PhoneRemote.phones.value > 0) watchFieldsNow(true)
@@ -257,6 +266,30 @@ class NeonOverlayService : AccessibilityService() {
             // which come back through here as a keyboard of no device
             val cec = (event.source and android.view.InputDevice.SOURCE_HDMI) == android.view.InputDevice.SOURCE_HDMI
             if (event.deviceId != android.view.KeyCharacterMap.VIRTUAL_KEYBOARD || cec) com.lumera.app.launcher.HomePress.pressed(event.eventTime)
+        }
+        // Neon Tokyo OS: a controller's Guide button (the Xbox button, the PS button) is the remote's
+        // Home: once goes Home, twice opens the app switcher, as on the remote
+        // In a game the button is the game's (Steam Link's Steam button, a menu in RetroArch): there
+        // holding it a moment leaves for Home instead
+        if (code == KeyEvent.KEYCODE_BUTTON_MODE && com.lumera.app.os.NeonOs.active) {
+            val inGame = com.lumera.app.os.OsGames.playing != null
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                guideFired = false
+                if (inGame) {
+                    keyHandler.removeCallbacks(guideHeld)
+                    keyHandler.postDelayed(guideHeld, GUIDE_HOLD_MS)
+                    return false
+                }
+                guideDown = true
+                goHomeFromPad(event.eventTime)
+                return true
+            }
+            if (event.action == KeyEvent.ACTION_UP) keyHandler.removeCallbacks(guideHeld)
+            if (guideDown || guideFired) {
+                if (event.action == KeyEvent.ACTION_UP) { guideDown = false; guideFired = false }
+                return true
+            }
+            return false
         }
         // Only a press the Control Center or diagnostics may want waits for the main thread
         // A number key is weighed on every press, so its release always follows the press
@@ -342,6 +375,10 @@ class NeonOverlayService : AccessibilityService() {
         if (pkg == packageName && (diagnostics != null || hud != null || className?.contains("Toast") == true)) return
         foreground = pkg
         PhoneRemote.appChanged(pkg)
+        // Game mode follows what is in front: a game takes it, Home or any other app lets it go
+        // (our own screens count only as whole screens, not the overlay's panels over a game)
+        if (pkg != packageName) gameMode?.front(pkg)
+        else if (className?.endsWith("Activity") == true) gameMode?.release()
         val console = ConsoleSession.last
         if (hudWhenConsole > 0 && console?.tvApp == pkg) {
             if (SystemClock.uptimeMillis() - hudWhenConsole < CONSOLE_WAIT_MS) {
@@ -468,6 +505,10 @@ class NeonOverlayService : AccessibilityService() {
         banner?.close()
         btReceiver?.let { runCatching { unregisterReceiver(it) } }
         btReceiver = null
+        gameMode?.release()
+        gameMode = null
+        padListener?.let { l -> runCatching { getSystemService(android.hardware.input.InputManager::class.java)?.unregisterInputDeviceListener(l) } }
+        padListener = null
         control?.detach()
         control = null
         if (BluetoothHelper.lent === hand) BluetoothHelper.lent = null
@@ -523,6 +564,24 @@ class NeonOverlayService : AccessibilityService() {
     private val bannerNote = mutableStateOf<BannerNote?>(null)
     private var bannerJob: Job? = null
     private var btReceiver: BroadcastReceiver? = null
+    /** Neon Tokyo OS: the TV's low-latency mode while a game is in front. */
+    private var gameMode: GameMode? = null
+    private var padListener: android.hardware.input.InputManager.InputDeviceListener? = null
+    /** The Guide button (Xbox, PS, Home on a pad) went down here: its release is ours too. */
+    @Volatile private var guideDown = false
+    /** Held in a game long enough to leave it: the rest of the press is ours. */
+    @Volatile private var guideFired = false
+    private val guideHeld = Runnable {
+        guideFired = true
+        goHomeFromPad(SystemClock.uptimeMillis())
+    }
+
+    /** Home, as the remote's Home goes: the app's picture taken first, the press counted for a double. */
+    private fun goHomeFromPad(at: Long) {
+        switcherShots.leaving()
+        com.lumera.app.launcher.HomePress.pressed(at)
+        handler.post { performGlobalAction(GLOBAL_ACTION_HOME) }
+    }
 
     /** Shows [note] for a few seconds; a second note while one shows takes its place. */
     internal fun showBanner(note: BannerNote, holdMs: Long = OsBanners.SHOW_MS) {
@@ -580,6 +639,58 @@ class NeonOverlayService : AccessibilityService() {
         runCatching {
             ContextCompat.registerReceiver(this, receiver, IntentFilter(android.bluetooth.BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED), ContextCompat.RECEIVER_EXPORTED)
         }.onFailure { btReceiver = null }
+    }
+
+    /** Neon Tokyo OS: a controller connecting says so in a banner, with its battery where it tells it. */
+    private fun listenControllers() {
+        if (padListener != null) return
+        val input = getSystemService(android.hardware.input.InputManager::class.java) ?: return
+        val known = HashSet<String>()
+        input.inputDeviceIds.forEach { id -> input.getInputDevice(id)?.takeIf { com.lumera.app.os.OsGames.isPad(it) }?.let { known += it.descriptor } }
+        val listener = object : android.hardware.input.InputManager.InputDeviceListener {
+            override fun onInputDeviceAdded(deviceId: Int) {
+                val device = input.getInputDevice(deviceId) ?: return
+                if (!com.lumera.app.os.OsGames.isPad(device) || !known.add(device.descriptor)) return
+                // Its light bar in the OS's colour (a DualSense), whatever the banner does
+                com.lumera.app.os.OsGames.lightAll(this@NeonOverlayService)
+                if (com.lumera.app.control.Quiet.on(this@NeonOverlayService)) return
+                // A moment for the pad to tell its battery before the banner says it
+                scope.launch {
+                    delay(700L)
+                    val pad = com.lumera.app.os.OsGames.pad(device)
+                    showBanner(BannerNote(com.lumera.app.os.OsGames.glyphOf(pad.kind), com.lumera.app.os.OsGames.shortName(pad), if (pad.charging) "Connected · charging" else "Connected", pad.battery))
+                }
+            }
+
+            override fun onInputDeviceRemoved(deviceId: Int) {
+                com.lumera.app.os.OsGames.unlight(deviceId)
+                // (the descriptor is gone with the device: the set is rebuilt from what is left)
+                known.clear()
+                input.inputDeviceIds.forEach { id -> input.getInputDevice(id)?.takeIf { com.lumera.app.os.OsGames.isPad(it) }?.let { known += it.descriptor } }
+            }
+
+            override fun onInputDeviceChanged(deviceId: Int) = Unit
+        }
+        padListener = listener
+        input.registerInputDeviceListener(listener, handler)
+        com.lumera.app.os.OsGames.lightAll(this)
+        // A pad running low says so once, as AirPods do (looked at every few minutes)
+        scope.launch {
+            val warned = HashSet<String>()
+            while (true) {
+                delay(4 * 60_000L)
+                input.inputDeviceIds.toList().mapNotNull { input.getInputDevice(it)?.takeIf { d -> com.lumera.app.os.OsGames.isPad(d) } }
+                    .distinctBy { it.descriptor }
+                    .forEach { d ->
+                        val pad = com.lumera.app.os.OsGames.pad(d)
+                        val low = pad.battery != null && pad.battery <= 15 && !pad.charging
+                        if (low && warned.add(d.descriptor) && !com.lumera.app.control.Quiet.on(this@NeonOverlayService)) {
+                            showBanner(BannerNote(com.lumera.app.os.OsGames.glyphOf(pad.kind), com.lumera.app.os.OsGames.shortName(pad), "Battery low", pad.battery))
+                        }
+                        if (!low) warned.remove(d.descriptor)
+                    }
+            }
+        }
     }
 
     fun showHud() {
@@ -692,6 +803,8 @@ class NeonOverlayService : AccessibilityService() {
         private const val ACTION_ADB = "com.neontokyo.tv.OVERLAY"
         private const val CONSOLE_WAIT_MS = 8_000L
         private const val DIAGNOSTICS_MAX_MS = 5 * 60_000L
+        /** How long a controller's Guide button is held in a game to leave it for Home. */
+        private const val GUIDE_HOLD_MS = 700L
 
         /** How long a press waits for a busy main thread; Android itself waits half a second. */
         private const val MAIN_WAIT_MS = 300L

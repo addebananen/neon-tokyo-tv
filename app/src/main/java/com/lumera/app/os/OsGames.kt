@@ -1,0 +1,219 @@
+package com.lumera.app.os
+
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.hardware.input.InputManager
+import android.os.Build
+import android.view.InputDevice
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import com.lumera.app.launcher.Glyph
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Neon Tokyo OS: games on the box. Which apps are games (Android's own game category, or one of the
+ * well-known ways to play on a TV: a PC streamed over the home network, games in the cloud, the
+ * classic consoles), the controllers that are connected with their batteries, and game mode: the
+ * TV's own low-latency mode asked for while a game is in front (HDMI ALLM), off again after.
+ */
+object OsGames {
+    enum class Kind(val label: String) { Stream("From your PC"), Cloud("In the cloud"), Retro("Classic consoles"), Store("Games") }
+
+    /** A way to play that the Games tab knows by name, installed or not. */
+    data class Service(
+        val name: String,
+        val packages: List<String>,
+        val glyph: Glyph,
+        val color: Color,
+        val kind: Kind,
+        /** One line on what it is, for the card that suggests it when it isn't installed. */
+        val blurb: String
+    )
+
+    val services = listOf(
+        Service("Steam Link", listOf("com.valvesoftware.steamlink"), Glyph.Pc, Color(0xFF66C0F4), Kind.Stream, "Your Steam PC on the TV"),
+        Service("Moonlight", listOf("com.limelight", "com.limelight.root", "com.limelight.debug"), Glyph.Moon, Color(0xFF8AB4FF), Kind.Stream, "Stream your PC with the least lag"),
+        Service("GeForce NOW", listOf("com.nvidia.geforcenow"), Glyph.Cloud, Color(0xFF86FF6A), Kind.Cloud, "Your PC games, run in the cloud"),
+        Service("RetroArch", listOf("com.retroarch", "com.retroarch.aarch64", "com.retroarch.ra32"), Glyph.Arcade, Color(0xFFB58CFF), Kind.Retro, "Every classic console in one place"),
+        Service("Dolphin", listOf("org.dolphinemu.dolphinemu"), Glyph.Fish, Color(0xFF3EB8FF), Kind.Retro, "GameCube and Wii"),
+        Service("PPSSPP", listOf("org.ppsspp.ppsspp", "org.ppsspp.ppssppgold"), Glyph.Gamepad, Color(0xFFFFB84D), Kind.Retro, "PSP games in 4K"),
+        Service("Lemuroid", listOf("com.swordfish.lemuroid"), Glyph.Star, Color(0xFFFF8AD8), Kind.Retro, "Retro games, ready to play"),
+        Service("Play Games", listOf("com.google.android.play.games"), Glyph.Gamepad, Color(0xFF86FF6A), Kind.Store, "Games from Google Play")
+    )
+
+    fun serviceOf(pkg: String): Service? = services.firstOrNull { pkg in it.packages }
+
+    private val gameCache = ConcurrentHashMap<String, Boolean>()
+
+    /** True for a game: Android's game category or flag, or one of the known ways to play. */
+    fun isGame(context: Context, pkg: String): Boolean = gameCache.getOrPut(pkg) {
+        if (serviceOf(pkg) != null) return@getOrPut true
+        val info = try {
+            context.packageManager.getApplicationInfo(pkg, 0)
+        } catch (_: PackageManager.NameNotFoundException) {
+            return@getOrPut false
+        }
+        @Suppress("DEPRECATION")
+        info.category == ApplicationInfo.CATEGORY_GAME || (info.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+    }
+
+    /** Forgets what it knew of [pkg] (installed again, or removed). */
+    fun forget(pkg: String) { gameCache.remove(pkg) }
+
+    // ── Game mode ──
+
+    enum class Mode { Auto, Off }
+
+    private const val PREFS = "neon_os_games"
+
+    fun mode(context: Context): Mode =
+        if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("mode", "auto") == "off") Mode.Off else Mode.Auto
+
+    fun setMode(context: Context, mode: Mode) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("mode", if (mode == Mode.Off) "off" else "auto").apply()
+        modeNow = mode
+    }
+
+    /** The mode as last read or set, for the screens that show it. */
+    var modeNow by mutableStateOf(Mode.Auto)
+
+    /** The game in front while game mode holds the TV's low-latency mode, or null. */
+    var playing by mutableStateOf<String?>(null)
+
+    /** The last game played, for the Games tab's first card. */
+    fun lastPlayed(context: Context): String? = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("last", null)
+
+    fun played(context: Context, pkg: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("last", pkg).putLong("lastAt", System.currentTimeMillis()).apply()
+    }
+
+    // ── Controllers ──
+
+    enum class PadKind { PlayStation, EightBitDo, Xbox, Switch, Other }
+
+    /** A controller that is connected: its name, kind and battery (0..100, null where it doesn't say). */
+    data class Pad(val id: Int, val name: String, val kind: PadKind, val battery: Int?, val charging: Boolean = false)
+
+    /** Shown instead of the real ones for the CI's screenshots (`--es games demo`): no controller there. */
+    var demo by mutableStateOf(false)
+
+    // (the owner's own: a PS5 DualSense and an 8BitDo)
+    private val demoPads = listOf(
+        Pad(-1, "DualSense Wireless Controller", PadKind.PlayStation, 80),
+        Pad(-2, "8BitDo Ultimate 2C", PadKind.EightBitDo, 18, charging = true)
+    )
+
+    fun kindOf(name: String, vendor: Int): PadKind {
+        val n = name.lowercase()
+        // (an 8BitDo says its own name in most of its modes; in its Switch or X-input mode it
+        // passes for those pads, and is treated as one)
+        return when {
+            vendor == 0x2dc8 || "8bitdo" in n -> PadKind.EightBitDo
+            vendor == 0x054c || "dualsense" in n || "dualshock" in n || n.trim() == "wireless controller" -> PadKind.PlayStation
+            vendor == 0x045e || "xbox" in n -> PadKind.Xbox
+            vendor == 0x057e || "pro controller" in n || "joy-con" in n -> PadKind.Switch
+            else -> PadKind.Other
+        }
+    }
+
+    fun isPad(device: InputDevice?): Boolean {
+        device ?: return false
+        if (device.isVirtual) return false
+        val s = device.sources
+        return (s and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+            (s and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+    }
+
+    /** The battery a controller reports, where Android 12 and later can read it. */
+    fun batteryOf(device: InputDevice): Pair<Int?, Boolean> {
+        if (Build.VERSION.SDK_INT < 31) return null to false
+        return runCatching {
+            val state = device.batteryState
+            if (!state.isPresent) return@runCatching null to false
+            val level = state.capacity
+            val charging = state.status == android.hardware.BatteryState.STATUS_CHARGING
+            (if (level.isNaN()) null else (level * 100f).toInt().coerceIn(0, 100)) to charging
+        }.getOrDefault(null to false)
+    }
+
+    fun pad(device: InputDevice): Pad {
+        val (battery, charging) = batteryOf(device)
+        return Pad(device.id, device.name ?: "Controller", kindOf(device.name ?: "", device.vendorId), battery, charging)
+    }
+
+    /** The controllers connected now (one entry for each, though Android may list a pad twice). */
+    fun pads(context: Context): List<Pad> {
+        if (demo) return demoPads
+        val input = context.getSystemService(InputManager::class.java) ?: return emptyList()
+        return input.inputDeviceIds.toList()
+            .mapNotNull { id -> input.getInputDevice(id)?.takeIf { isPad(it) } }
+            .distinctBy { it.descriptor }
+            .map { pad(it) }
+    }
+
+    fun glyphOf(kind: PadKind): Glyph = when (kind) {
+        PadKind.Xbox -> Glyph.Xbox
+        else -> Glyph.Gamepad
+    }
+
+    /** What the name says plainly: "DualSense" rather than Sony's "Wireless Controller". */
+    fun shortName(pad: Pad): String = when {
+        pad.kind == PadKind.PlayStation && ("dualsense" in pad.name.lowercase() || pad.name.trim().equals("Wireless Controller", true)) -> "DualSense"
+        else -> pad.name.removeSuffix(" Wireless Controller").ifBlank { pad.name }
+    }
+
+    // ── The light bar (DualSense) and the player light ──
+
+    /** The OS's own colour on a controller's light bar: the deep blue of Deep Blue's night. */
+    const val LIGHT_BAR = 0xFF2A7BFF.toInt()
+    /** In a game: the neon pink of Neon Tokyo. */
+    const val LIGHT_BAR_GAME = 0xFFFF3D9A.toInt()
+
+    private val lightSessions = ConcurrentHashMap<Int, Any>()
+
+    /**
+     * Lights [device]'s light bar in [colour] (and its player light as player [player]) where it has
+     * lights Android 12 can set: the DualSense's bar. The session stays open, so the colour holds
+     * until the next call or the pad goes.
+     */
+    fun light(device: InputDevice, colour: Int, player: Int = 1) {
+        if (Build.VERSION.SDK_INT < 31) return
+        runCatching {
+            val manager = device.lightsManager
+            val lights = manager.lights
+            if (lights.isEmpty()) return
+            val request = android.hardware.lights.LightsRequest.Builder()
+            var any = false
+            for (l in lights) {
+                if (l.hasRgbControl()) {
+                    request.addLight(l, android.hardware.lights.LightState.Builder().setColor(colour).build()); any = true
+                } else if (l.type == android.hardware.lights.Light.LIGHT_TYPE_PLAYER_ID) {
+                    request.addLight(l, android.hardware.lights.LightState.Builder().setPlayerId(player).build()); any = true
+                }
+            }
+            if (!any) return
+            val session = (lightSessions[device.id] as? android.hardware.lights.LightsManager.LightsSession)
+                ?: manager.openSession().also { lightSessions[device.id] = it }
+            session.requestLights(request.build())
+        }.onFailure { android.util.Log.w("OsGames", "no light for ${device.name}: ${it.message}") }
+    }
+
+    /** The pad went: its light session with it. */
+    fun unlight(deviceId: Int) {
+        if (Build.VERSION.SDK_INT < 31) return
+        (lightSessions.remove(deviceId) as? android.hardware.lights.LightsManager.LightsSession)?.let { runCatching { it.close() } }
+    }
+
+    /** Every connected pad's light in the colour for now: pink in a game, the OS's blue otherwise. */
+    fun lightAll(context: Context) {
+        val input = context.getSystemService(InputManager::class.java) ?: return
+        val colour = if (playing != null) LIGHT_BAR_GAME else LIGHT_BAR
+        var player = 0
+        input.inputDeviceIds.toList().mapNotNull { input.getInputDevice(it)?.takeIf { d -> isPad(d) } }
+            .distinctBy { it.descriptor }
+            .forEach { light(it, colour, ++player) }
+    }
+}

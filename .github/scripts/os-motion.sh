@@ -6,9 +6,15 @@ set -u
 APK="$1"
 OUT="$2"
 PKG=com.neontokyo.os
+# Which part of the pass this runner takes (the workflow runs the parts side by side on runners of
+# their own, so the whole pass takes as long as its longest part): all, or a, b, c
+PART="${3:-all}"
+want() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
 mkdir -p "$OUT"
 : > "$OUT/FAILURES.txt"
 step=0
+# (each part numbers its shots from its own place, so the parts' shots sort together)
+case "$PART" in b) step=20 ;; c) step=70 ;; esac
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
 shot() {
   step=$((step + 1))
@@ -69,6 +75,7 @@ adb shell settings put global window_animation_scale 1
 adb shell am force-stop "$PKG"
 sleep 2
 
+if want a; then
 # The app switcher: the newest card shrinks out of the whole screen, cards glide, Up throws one
 # away, holding Up throws them all away (made-up apps: the preview never closes real ones)
 # The Top Shelf: the Neon Tokyo tile in focus turns the picture behind Home into what you were
@@ -218,6 +225,9 @@ adb shell settings put secure accessibility_enabled 0 > /dev/null 2>&1
   echo "home after: $(resolve_home)"
 } >> "$OUT/zoom-home.txt"
 
+fi
+
+if want b; then
 # The film app: a profile first (first start), then posters in focus and a film opened
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1
 sleep 10
@@ -445,7 +455,9 @@ else
   echo "no test film" > "$OUT/player-log.txt"
 fi
 key HOME; sleep 2
+fi
 
+if want c; then
 # YouTube: cards in focus, a tab change out of depth, and a video shrinking into the corner
 # while you browse (Back), then growing back (Up from the top of the page)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1
@@ -489,6 +501,7 @@ key DPAD_DOWN; sleep 2
 shot ytm-now-playing-down
 key BACK; sleep 1; key BACK; sleep 1
 adb shell settings put global animator_duration_scale 0
+fi
 
 
 # Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then)

@@ -203,7 +203,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
-private enum class HomeTab { Home, Apps, Sources }
+private enum class HomeTab { Home, Apps, Games, Sources }
 
 
 internal val BigTile = 190.dp to 82.dp
@@ -662,8 +662,19 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     val homeTab = remember { FocusRequester() }
     val appsTab = remember { FocusRequester() }
     val sourcesTab = remember { FocusRequester() }
+    // Neon Tokyo OS: the Games tab
+    val gamesTab = remember { FocusRequester() }
+    val firstGame = remember { FocusRequester() }
     // Goes up to send the focus to the first tile of the open tab
     var focusFirst by remember { mutableIntStateOf(1) }
+    // The CI opens Home on the Games tab (Neon Tokyo OS)
+    LaunchedEffect(HomeGamesHook.open) {
+        if (!HomeGamesHook.open || !com.lumera.app.os.NeonOs.active) return@LaunchedEffect
+        HomeGamesHook.open = false
+        delay(1_500L)
+        tab = HomeTab.Games
+        focusFirst++
+    }
     LaunchedEffect(focusFirst) {
         // A tab that just opened is only there after a frame or two
         repeat(10) {
@@ -673,6 +684,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             val target = when (tab) {
                 HomeTab.Home -> firstFavourite
                 HomeTab.Apps -> firstApp
+                HomeTab.Games -> firstGame
                 HomeTab.Sources -> firstConsole
             }
             if (runCatching { target.requestFocus() }.isSuccess) return@LaunchedEffect
@@ -987,6 +999,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                                 when (tab) {
                                     HomeTab.Home -> homeTab
                                     HomeTab.Apps -> appsTab
+                                    HomeTab.Games -> gamesTab
                                     HomeTab.Sources -> sourcesTab
                                 }
                             }
@@ -1007,6 +1020,12 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         TabPill("All apps", tab == HomeTab.Apps, appsTab, placed(HomeTab.Apps), onFocus = {
                             focusMoved()
                             tab = HomeTab.Apps
+                            spotOn = false
+                        }, onClick = { focusFirst++ })
+                        // Neon Tokyo OS: games on the box, its controllers and game mode
+                        if (com.lumera.app.os.NeonOs.active) TabPill("Games", tab == HomeTab.Games, gamesTab, placed(HomeTab.Games), onFocus = {
+                            focusMoved()
+                            tab = HomeTab.Games
                             spotOn = false
                         }, onClick = { focusFirst++ })
                         TabPill(osEn("Källor", "Inputs"), tab == HomeTab.Sources, sourcesTab, placed(HomeTab.Sources), onFocus = {
@@ -1096,6 +1115,18 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                                         spotOn = true
                                     }
                                 )
+                            }
+                        )
+                        HomeTab.Games -> GamesTab(
+                            apps = orderedApps,
+                            firstGame = firstGame,
+                            onFocusColor = { pkg, title, color ->
+                                focusMoved()
+                                wallpaper = NeonWallpaper.forCard(pkg, title, color.toArgb())
+                            },
+                            onSpot = {
+                                spot = it
+                                spotOn = true
                             }
                         )
                         HomeTab.Sources -> Sources(

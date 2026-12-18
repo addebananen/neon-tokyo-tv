@@ -119,11 +119,17 @@ jobs:
           path: out/neon-tokyo-os-magisk.zip
           retention-days: 14
 
-  # The OS app in the SK3's 4K UI on an emulator: screenshots to the os-4k-screens branch
+  # The OS app in the SK3's 4K UI on an emulator: screenshots to the os-4k-screens branch.
+  # In two parts side by side (Home, Today, the sea and the themes; then the quiet Home, waking,
+  # the Control Center and YouTube), each on an emulator of its own
   four-k:
     needs: apk
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [a, b]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -160,25 +166,33 @@ jobs:
           force-avd-creation: true
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: bash .github/scripts/os-4k.sh neon-os-test.apk os-shots
-      - name: Publish screenshots to the os-4k-screens branch
+          script: bash .github/scripts/os-4k.sh neon-os-test.apk os-shots ${{ matrix.part }}
+      - name: Keep this part's screenshots
         if: always()
         continue-on-error: true
         run: |
-          [ -d os-shots ] || exit 0
-          cd os-shots
-          echo "run ${{ github.run_number }} · ${{ github.sha }}" > RUN.txt
-          git init -q -b os-4k-screens
-          git config user.name "neon-tokyo-ci"
-          git config user.email "ci@users.noreply.github.com"
-          git add -A
-          git commit -q -m "Neon Tokyo OS 4K screenshots, run ${{ github.run_number }}"
-          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" os-4k-screens
+          mkdir -p os-shots
+          # each part's own logs under its own name, so the parts never overwrite each other's
+          for f in os-shots/*.txt; do [ -e "$f" ] && mv "$f" "${f%.txt}-${{ matrix.part }}.txt"; done
+          true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: os-4k-${{ matrix.part }}
+          path: os-shots
+          if-no-files-found: ignore
+          retention-days: 3
 
+  # The motion pass in three parts side by side: Home's shelves, the switcher and the zoom; the
+  # film app, search, the guide and the player; YouTube and YouTube Music
   motion:
     needs: apk
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [a, b, c]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -204,6 +218,7 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Neon Tokyo OS Test"
           "$BT/apksigner" sign --ks test.jks --ks-pass pass:android --key-pass pass:android --out neon-os-test.apk aligned.apk
       - name: Test film for the player
+        if: matrix.part == 'b'
         continue-on-error: true
         run: |
           # Six minutes of slow dusk colours with a soft tone, so the player has a picture to sit on
@@ -229,9 +244,9 @@ jobs:
           force-avd-creation: true
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: bash .github/scripts/os-motion.sh neon-os-test.apk os-shots
+          script: bash .github/scripts/os-motion.sh neon-os-test.apk os-shots ${{ matrix.part }}
       - name: OpenSubtitles answers (what the player gets)
-        if: always()
+        if: always() && matrix.part == 'b'
         continue-on-error: true
         run: |
           mkdir -p os-shots
@@ -256,16 +271,53 @@ jobs:
                   print("   ", s.get("lang"), s.get("id"), s.get("url", "")[:90])
           PY
           cat os-shots/opensubtitles.txt
-      - name: Publish clips to the os-motion-screens branch
+      - name: Keep this part's clips
         if: always()
         continue-on-error: true
         run: |
-          [ -d os-shots ] || exit 0
-          cd os-shots
-          echo "run ${{ github.run_number }} · ${{ github.sha }}" > RUN.txt
-          git init -q -b os-motion-screens
-          git config user.name "neon-tokyo-ci"
-          git config user.email "ci@users.noreply.github.com"
-          git add -A
-          git commit -q -m "Neon Tokyo OS motion clips, run ${{ github.run_number }}"
-          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" os-motion-screens
+          mkdir -p os-shots
+          for f in os-shots/*.txt; do [ -e "$f" ] && [ "$(basename "$f")" != opensubtitles.txt ] && mv "$f" "${f%.txt}-${{ matrix.part }}.txt"; done
+          true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: os-motion-${{ matrix.part }}
+          path: os-shots
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # All the parts' screenshots and clips together on their branches, as one pass gave them before
+  screens:
+    needs: [four-k, motion]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: os-4k-*
+          path: four-k
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: os-motion-*
+          path: motion
+          merge-multiple: true
+      - name: Publish to the os-4k-screens and os-motion-screens branches
+        run: |
+          publish() {
+            [ -d "$1" ] || return 0
+            ( cd "$1"
+              echo "run ${{ github.run_number }} · ${{ github.sha }}" > RUN.txt
+              cat FAILURES-*.txt > FAILURES.txt 2>/dev/null || true
+              git init -q -b "$2"
+              git config user.name "neon-tokyo-ci"
+              git config user.email "ci@users.noreply.github.com"
+              git add -A
+              git commit -q -m "$3, run ${{ github.run_number }}"
+              git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "$2" )
+          }
+          publish four-k os-4k-screens "Neon Tokyo OS 4K screenshots"
+          publish motion os-motion-screens "Neon Tokyo OS motion clips"

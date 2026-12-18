@@ -6,9 +6,15 @@ set -u
 APK="$1"
 OUT="$2"
 PKG=com.neontokyo.os
+# Which part of the pass this runner takes (the workflow runs the parts side by side on runners of
+# their own, so the whole pass takes as long as its longest part): all, or a, b, c
+PART="${3:-all}"
+want() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
 mkdir -p "$OUT"
 : > "$OUT/FAILURES.txt"
 step=0
+# (each part numbers its shots from its own place, so the parts' shots sort together)
+case "$PART" in b) step=50 ;; esac
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
 shot() {
   step=$((step + 1))
@@ -72,6 +78,7 @@ grep -q "Override size: 3840x2160" "$OUT/display.txt" || { ! grep -q "Override s
 adb logcat -c
 # A big log, so the early lines (glass, tide) are still there at the checks after many sounds and dumps
 adb logcat -G 16M > /dev/null 2>&1 || true
+if want a; then
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
 sleep 12
 shot home
@@ -267,6 +274,11 @@ grep -q "trying wake:" "$OUT/themes.txt" || echo "::warning::the theme picker's 
 grep -q "trying look:" "$OUT/themes.txt" || echo "::warning::the theme picker's Looks tab never tried a look"
 grep -q "trying youtube:" "$OUT/themes.txt" || echo "::warning::the theme picker's YouTube tab never showed a look"
 grep -q "trying films:" "$OUT/themes.txt" || echo "::warning::the theme picker's Films tab never showed a look"
+fi
+
+if want b; then
+# (on a runner of its own, this part opens Home once first, as the box does at its start)
+want a || { adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 14; }
 # Home goes quiet: the rows, shelves and glass fade away over the film and a large clock comes in;
 # the first key only wakes it
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es ambient now > /dev/null 2>&1
@@ -324,6 +336,17 @@ grep -q "look dusk (set)" "$OUT/tide.txt" || fail "Deep Blue's light never follo
 grep -q "look winter -> winter\|look .* -> winter\|look winter ->" "$OUT/tide.txt" || fail "no winter by the clock"
 grep -q "look newyear ->\|-> newyear" "$OUT/tide.txt" || echo "::warning::no fireworks by the clock on New Year's Eve"
 
+# Games (Neon Tokyo OS): the Games tab, with the owner's own controllers standing in (a DualSense
+# and an 8BitDo: the emulator has none), game mode, and the ways to play that aren't on the box yet
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo > /dev/null 2>&1
+sleep 14
+shot home-games
+key DPAD_RIGHT DPAD_RIGHT; sleep 3
+shot home-games-mode
+key DPAD_DOWN; sleep 3
+shot home-games-ways
+key BACK; sleep 3
+
 # The Control Center over Home at 4K: the front page, the Picture page and its modes, Sound,
 # profiles. Each opened fresh by broadcast (keys from adb never reach an accessibility filter)
 adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
@@ -357,6 +380,18 @@ overlay banner "AirPods Pro"
 for _ in $(seq 1 20); do [ "$(adb logcat -d -s OsBanner:I | grep -c "shown")" -gt "$shown0" ] && break; sleep 0.5; done
 sleep 5
 cc_shot banner-airpods
+# The game mode banner (a game coming to the front) and a controller connecting, as the box shows them
+sleep 4
+shown0=$(adb logcat -d -s OsBanner:I | grep -c "shown")
+overlay banner:game
+for _ in $(seq 1 20); do [ "$(adb logcat -d -s OsBanner:I | grep -c "shown")" -gt "$shown0" ] && break; sleep 0.5; done
+sleep 5
+cc_shot banner-game-mode
+shown0=$(adb logcat -d -s OsBanner:I | grep -c "shown")
+overlay banner:pad
+for _ in $(seq 1 20); do [ "$(adb logcat -d -s OsBanner:I | grep -c "shown")" -gt "$shown0" ] && break; sleep 0.5; done
+sleep 5
+cc_shot banner-controller
 adb logcat -d -s OsBanner:I | tail -n 3 >> "$OUT/cc-panes.txt"
 adb logcat -d -s OsBanner:I | grep -q "shown" || echo "::warning::the connect banner never showed"
 sleep 3
@@ -386,6 +421,7 @@ done
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es ytlook deep_blue > /dev/null 2>&1
 sleep 2
 grep -E "Total frames|Janky|percentile" "$OUT/gfx-all.txt" | head -8
+fi
 
 
 # Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then)
