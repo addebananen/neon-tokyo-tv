@@ -48,8 +48,9 @@ LOOKS={
  'winter': dict(S='#071530',M='#2C5A8F',X='#9CC8EE',Hh='#F4FAFF',sun='#FFFFFF',rim='#D6F0FF',far='#8C8CFF',neon=.14,sunAmt=.5,rimAmt=.4,deep=.58,expo=.94,gamma=1.05,keep=.05,sat=.88,snow=1.4,rays=1.35),
  # Christmas nights (18-26 Dec) under the sea: midnight water, warm fairy lights drifting, snow, red and gold neon
  # (round 21: too like Night: candle-warm light in the middle now, the corners redder, more lights;
- #  round 22: the middle still read khaki, so the highlight and sun went to candle amber, about 2700 K)
- 'holiday':dict(S='#04060F',M='#141A4A',X='#5A4688',Hh='#FFC98A',sun='#FFB868',rim='#FF3A28',far='#FF9A30',neon=.42,sil=.62,sunAmt=.42,rimAmt=.42,deep=.45,expo=.8,gamma=1.3,keep=.0,plankton=1.55,lights=1.0,snow=.95,burn=.06,sat=1.14,rays=1.8),
+ #  round 22: the middle still read khaki, so the highlight and sun went to candle amber, about 2700 K;
+ #  round 23: still mustard-grey where the amber met the violet bridge: a wine-red bridge, red and gold)
+ 'holiday':dict(S='#04060F',M='#141A4A',X='#9A3A4E',Hh='#FFC98A',sun='#FFB868',rim='#FF3A28',far='#FF9A30',neon=.42,sil=.62,sunAmt=.42,rimAmt=.42,deep=.45,expo=.8,gamma=1.3,keep=.0,plankton=1.55,lights=1.0,snow=.95,burn=.06,sat=1.14,rays=1.8),
  # New Year's Eve (31 Dec evening to 03:00 on 1 Jan): midnight water lit by fireworks above the surface,
  # champagne-gold plankton rising, magenta and gold neon at the edges
  'newyear':dict(S='#020512',M='#08184C',X='#25439A',Hh='#E6EEFF',sun='#DCE8FF',rim='#FFC34D',far='#B03CFF',neon=.22,sil=.62,sunAmt=.35,rimAmt=.38,deep=.45,expo=.78,gamma=1.34,keep=.0,plankton=.8,lights=.55,burn=.06,sat=1.12,rays=2.0,bursts=1.0),
