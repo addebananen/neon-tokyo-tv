@@ -773,7 +773,10 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.padding(start = 56.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     SheetHint("OK", tab.use)
-                    SheetHint("Back", if (lookWorn) "Keep \u2018${inUsePick.label}\u2019" else "Keep yours")
+                    // (on the app tabs it says whose look it is: "Deep Blue" is also the wallpaper's
+                    // name, round 22)
+                    val whose = when (tab) { ThemeTab.YouTube -> " on YouTube"; ThemeTab.Films -> " in the film app"; else -> "" }
+                    SheetHint("Back", if (lookWorn) "Keep \u2018${inUsePick.label}\u2019$whose" else "Keep yours")
                 }
             }
         }
