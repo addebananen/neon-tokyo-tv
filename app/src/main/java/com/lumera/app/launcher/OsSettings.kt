@@ -167,8 +167,12 @@ internal fun OsSettingsSheet(
     ) {
         // Home behind keeps its own light: the night over it is drawn here
         val view = LocalView.current
+        val blur = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx() }
         DisposableEffect(view) {
-            (view.parent as? DialogWindowProvider)?.window?.setDimAmount(0f)
+            val window = (view.parent as? DialogWindowProvider)?.window
+            window?.setDimAmount(0f)
+            // (the film under Home blurred too, where the box can)
+            blurBehind(window, blur)
             onDispose { }
         }
         val rise = remember { Animatable(0f) }

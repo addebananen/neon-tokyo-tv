@@ -625,6 +625,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // Motion panel, a game's options) Home blurs into soft light ([homeVeil]): it shines through
     // the sheet, its clock and buttons too, with no word of it left to read against the sheet's
     // (round 25: Home's words read through the welcome's; Adrian: Home should shine through)
+    // Home's tiles and words keep a little of themselves in that light: blurred at full strength
+    // their white glass read as grey haze over the film, which the owner didn't want
     val fullSheet = com.lumera.app.os.NeonOs.active && (OsWelcome.step != null || showSettings || showMotion || HomeSheets.open > 0)
     val fullHush by animateFloatAsState(
         if (fullSheet) 1f else 0f,
@@ -649,14 +651,14 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     }
     // How much of Home shows: its entrance, less the quiet (and the rows, less the picker), and
     // none of it while the rising tide wake's ring is still on its way past
-    fun topShown(): Float = ignite.value * (1f - hush) * (1f - TideVeil.amount.floatValue)
+    fun topShown(): Float = ignite.value * (1f - maxOf(hush, UiUnderSheet * fullHush)) * (1f - TideVeil.amount.floatValue)
     // Neon Tokyo OS: under the Control Center the rows step back too, so no bright icon glows
     // through its glass (round 17: the Tokyo tile's pink showed through and under the panel)
     val ccHush by animateFloatAsState(
         if (com.lumera.app.os.NeonOs.active && com.lumera.app.control.CcShown.on) 1f else 0f,
         tween(220, easing = FastOutSlowInEasing), label = "ccHush"
     )
-    fun shown(): Float = ignite.value * (1f - maxOf(hush, sheetHush)) * (1f - TideVeil.amount.floatValue)
+    fun shown(): Float = ignite.value * (1f - maxOf(hush, sheetHush, UiUnderSheet * fullHush)) * (1f - TideVeil.amount.floatValue)
 
     // Puts the app with [key] on the Home tile at [index]; one already on Home trades places
     fun placeOnHome(key: String, index: Int) {

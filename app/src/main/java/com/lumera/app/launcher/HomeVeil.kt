@@ -28,6 +28,9 @@ internal object HomeSheets {
     var open by mutableIntStateOf(0)
 }
 
+/** How far Home's own tiles and words step back under a full sheet (what is left is blurred into light). */
+internal const val UiUnderSheet = 0.6f
+
 /** Marks a full-screen sheet as open over Home for as long as it is composed. */
 @Composable
 internal fun VeilsHome() {
@@ -87,3 +90,19 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
         }
     }
 }
+
+/**
+ * Asks the system to blur all that lies behind a sheet's own window, the playing film under Home
+ * too (which [homeVeil] can't reach: it is on a surface of its own), where the box can: Android 12
+ * with cross-window blur on. Elsewhere nothing changes and [homeVeil] alone is seen.
+ */
+internal fun blurBehind(window: android.view.Window?, radius: Float) {
+    if (window == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    runCatching {
+        val wm = window.context.getSystemService(android.view.WindowManager::class.java) ?: return
+        if (!wm.isCrossWindowBlurEnabled) return
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        window.attributes = window.attributes.apply { blurBehindRadius = radius.toInt().coerceAtLeast(1) }
+    }
+}
+
