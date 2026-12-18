@@ -40,6 +40,9 @@ record() { adb shell screenrecord --time-limit "$2" --size 1920x1080 --bit-rate 
 record_end() { adb shell pkill -INT screenrecord > /dev/null 2>&1; sleep 1; wait "$REC" 2>/dev/null; adb pull "/sdcard/$1.mp4" "$OUT/$1.mp4" > /dev/null 2>&1 || fail "no clip $1"; }
 
 adb install -r -g "$APK" > "$OUT/install.txt" 2>&1 || { fail "install: $(cat "$OUT/install.txt")"; exit 1; }
+# The slow software-drawn emulator now and then holds the main thread past Android's limit; its
+# "isn't responding" dialog then stayed over every shot after it (run 145). Hidden here only
+adb shell settings put global hide_error_dialogs 1 > /dev/null 2>&1
 
 # --- Motion (the new Apple-style movement of the OS app), recorded at 1080p -----------------
 # The same 960x540 dp layout as the SK3's 4K at a quarter of the pixels, so the emulator's
