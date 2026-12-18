@@ -184,7 +184,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                     .align(Alignment.TopEnd)
                     // (Neon Tokyo OS: a little higher, so the dots under it keep clear of the tiles;
                     // round 19 found them 12 px over the focused tile, on the row's title line)
-                    .padding(end = Side, top = (tabsTop - (if (shown.background.isNullOrBlank()) (if (com.lumera.app.os.NeonOs.active) 208.dp else 196.dp) else if (com.lumera.app.os.NeonOs.active) 188.dp else 132.dp)).coerceAtLeast(84.dp)),
+                    .padding(end = Side, top = (tabsTop - (if (shown.background.isNullOrBlank()) (if (com.lumera.app.os.NeonOs.active) 200.dp else 196.dp) else if (com.lumera.app.os.NeonOs.active) 198.dp else 132.dp)).coerceAtLeast(84.dp)),
                 verticalAlignment = Alignment.Bottom
             ) {
             Column(Modifier.widthIn(max = 560.dp), horizontalAlignment = Alignment.End) {
@@ -314,8 +314,10 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                     modifier = Modifier
                         .riseIn(0, shown.id)
                         // OS: its foot level with the dots, where every title's words end, and so
-                        // as clear of the tiles as the wide pictures' words (round 18: 4 px above them)
-                        .size(112.dp, 168.dp)
+                        // as clear of the tiles as the wide pictures' words (round 18: 4 px above them);
+                        // a little smaller, so it stands clear of the top buttons too (round 24: 22 px
+                        // under the settings button), the whole block 10 dp higher off the tiles
+                        .size(if (com.lumera.app.os.NeonOs.active) 100.dp else 112.dp, if (com.lumera.app.os.NeonOs.active) 150.dp else 168.dp)
                         .drawBehind {
                             // The light fades out inside what is drawn, so it has no edge
                             val c = Offset(size.width / 2, size.height * 0.6f)
