@@ -462,7 +462,8 @@ private fun ControlDeck(
     val context = LocalContext.current
     Box(Modifier.fillMaxSize()) {
         // OS: a deeper night under the title, so its grey line reads over a bright picture too
-        if (com.lumera.app.ui.motion.NeonMotion.enabled) Box(Modifier.fillMaxWidth().height(260.dp).background(Brush.verticalGradient(0f to Color(0xEB000000), 0.45f to Color(0xB3000000), 1f to Color.Transparent)))
+        // (round 22: still faint over a light picture; deeper for longer)
+        if (com.lumera.app.ui.motion.NeonMotion.enabled) Box(Modifier.fillMaxWidth().height(280.dp).background(Brush.verticalGradient(0f to Color(0xF2000000), 0.5f to Color(0xC2000000), 1f to Color.Transparent)))
         else Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.verticalGradient(listOf(Color(0xD9000000), Color.Transparent))))
         // (OS: the night reaches the buttons' row, so they and the times hold over a bright picture,
         // round 18's m-37)
@@ -476,10 +477,12 @@ private fun ControlDeck(
             if (now.channelAvatar != null) {
                 AsyncImage(now.channelAvatar, null, Modifier.size(48.dp).clip(CircleShape))
                 Spacer(Modifier.width(16.dp))
-            } else if (os && now.title.isBlank()) {
-                // Neon Tokyo OS: while the video's page loads, quiet shapes stand where its words will be
+            } else if (os) {
+                // Neon Tokyo OS: while the video's page loads, quiet shapes stand where its words will
+                // be; the channel's picture keeps its place until it comes, so the title never
+                // jumps over when it does (round 22: 85 px)
                 val breath = loadingBreath()
-                Box(Modifier.size(48.dp).graphicsLayer { alpha = breath.value }.clip(CircleShape).background(Color.White.copy(alpha = 0.08f)))
+                Box(Modifier.size(48.dp).graphicsLayer { alpha = if (now.title.isBlank()) breath.value else 1f }.clip(CircleShape).background(Color.White.copy(alpha = 0.08f)))
                 Spacer(Modifier.width(16.dp))
             }
             // Neon Tokyo OS: one line for the title, and the words fade in as they arrive instead of popping
@@ -497,7 +500,7 @@ private fun ControlDeck(
                     Text(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp), maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
                     val meta = listOf(now.channel, now.views, if (os) osDate(now.published) else now.published).filter { it.isNotBlank() }.joinToString(if (os) "  ·  " else "  •  ")
                     // the channel alone is already worth reading: dimmed only a little until the views and date come
-                    Text(meta, style = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.74f) else Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.8f + 0.2f * metaIn else 1f })
+                    Text(meta, style = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.86f) else Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.8f + 0.2f * metaIn else 1f })
                 }
             }
             // Neon Tokyo OS: the title ends well clear of the clock

@@ -656,7 +656,18 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
         // Neon Tokyo OS: the card's picture fades over its stand-in (name, icon or banner) as it
         // arrives, instead of popping in
         val face = when { picture != null -> 0; wide != null -> 1; icon != null -> 2; else -> 3 }
-        if (NeonOs.active) androidx.compose.animation.Crossfade(face, animationSpec = tween(200), label = "cardFace") { f ->
+        if (NeonOs.active) androidx.compose.animation.Crossfade(
+            face,
+            animationSpec = tween(200),
+            label = "cardFace",
+            // A card beside the one in front shows only its near edge: its stand-in (the app's icon
+            // or banner) slides toward that edge so it is seen there, coming back to the middle as
+            // the card comes to the front (round 22: the next card read as an empty slab, its icon
+            // in a middle that was off the screen)
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                translationX = if (face == 0) 0f else -abs(side()).coerceAtMost(1f) * size.width * 0.33f
+            }
+        ) { f ->
             when (f) {
                 0 -> picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                 // No picture of the app yet: its own art, blown up and melted, lights the whole card

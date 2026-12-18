@@ -710,10 +710,8 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
                     startY = horizon - h * 0.16f, endY = horizon + h * 0.06f
                 )
             )
-            drawLine(
-                Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFFFF8AD8).copy(alpha = 0.22f), Color(0xFFFF8AD8).copy(alpha = 0.22f), Color.Transparent)),
-                Offset(0f, horizon), Offset(w, horizon), strokeWidth = 1.5f * hair
-            )
+            // (no drawn line along the horizon: round 22 saw it run between the Shorts row's name
+            // and its cards; the glow band alone says where the sky meets the grid)
             val line = Color(0xFFC77DFF)
             val vanish = Offset(w * 0.55f, horizon)
             for (i in -9..9) {
@@ -740,13 +738,6 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
                     center = c, radius = w * 0.2f
                 ),
                 radius = w * 0.2f, center = c
-            )
-            drawLine(
-                Brush.horizontalGradient(
-                    listOf(Color.Transparent, Color(0xFFFFD36B).copy(alpha = 0.32f), Color.Transparent),
-                    startX = c.x - w * 0.14f, endX = c.x + w * 0.14f
-                ),
-                Offset(c.x - w * 0.14f, horizon), Offset(c.x + w * 0.14f, horizon), strokeWidth = 2f * hair
             )
         }
         YtScene.Lanterns -> {
