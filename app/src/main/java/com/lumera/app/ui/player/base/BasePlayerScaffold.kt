@@ -2086,7 +2086,14 @@ private fun OsPopoverRow(
             }
         }
         if (checked) Icon(Icons.Default.Check, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
-        if (chevron) Text("›", style = MaterialTheme.typography.bodyLarge.copy(fontSize = 20.sp), color = ink.copy(alpha = 0.7f))
+        if (chevron) {
+            // Neon Tokyo OS: the same drawn chevron as Control Center's rows, not a "›" in type
+            if (com.lumera.app.os.NeonOs.active) androidx.compose.foundation.Canvas(Modifier.size(18.dp)) {
+                val k = size.minDimension / 100f
+                val path = androidx.compose.ui.graphics.Path().apply { moveTo(40f * k, 26f * k); lineTo(64f * k, 50f * k); lineTo(40f * k, 74f * k) }
+                drawPath(path, ink.copy(alpha = 0.8f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 9f * k, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            } else Text("›", style = MaterialTheme.typography.bodyLarge.copy(fontSize = 20.sp), color = ink.copy(alpha = 0.7f))
+        }
     }
 }
 
