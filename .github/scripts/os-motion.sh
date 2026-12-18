@@ -216,10 +216,14 @@ adb shell input keyevent BACK
 sleep 4
 record_end app-zoom
 adb shell settings put global animator_duration_scale 1
-# Home over an app opened from a Watch & listen tile (the second): the focus lands back on that
-# tile, not the first (the switcher just closed onto the first)
+# Home over an app opened from a Watch & listen tile (the fourth, Neon Tokyo: the second and
+# third apps aren't installed on the emulator, so their tiles open nothing and Home was never
+# covered, round 25): the focus lands back on that tile, not the first (the switcher just closed
+# onto the first)
 adb shell input keyevent DPAD_RIGHT; sleep 1.5
-adb shell input keyevent DPAD_CENTER; sleep 10
+adb shell input keyevent DPAD_RIGHT; sleep 1.5
+adb shell input keyevent DPAD_RIGHT; sleep 1.5
+adb shell input keyevent DPAD_CENTER; sleep 12
 adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show home > /dev/null 2>&1
 sleep 7
 adb exec-out screencap -p > "$OUT/zoom-back-tile.png"

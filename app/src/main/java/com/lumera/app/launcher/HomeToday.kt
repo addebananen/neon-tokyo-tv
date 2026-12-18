@@ -588,6 +588,8 @@ private fun Words(
     glow: Color? = null
 ) {
     val look = LocalHomeLook.current
+    // Neon Tokyo OS, Increase contrast: the quieter lines come most of the way up to full
+    val shown = if (com.lumera.app.os.OsAccess.contrast && alpha < 1f) alpha + (1f - alpha) * 0.7f else alpha
     BasicText(
         text = osDots(text),
         modifier = modifier,
@@ -597,7 +599,7 @@ private fun Words(
             fontFamily = look.font,
             fontWeight = if (bold) FontWeight.SemiBold else look.weight,
             fontSize = size,
-            color = (color ?: look.text).copy(alpha = alpha),
+            color = (color ?: look.text).copy(alpha = shown),
             shadow = when {
                 glow != null && look.glowingText -> Shadow(glow.copy(alpha = 0.7f), blurRadius = 14f)
                 look.shade != null -> Shadow(look.shade, blurRadius = 8f)

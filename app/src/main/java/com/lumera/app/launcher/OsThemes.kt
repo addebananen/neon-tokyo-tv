@@ -791,7 +791,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                             // leaving a sliver and a stray letter of their names at the screen's
                             // edges (round 23: "V", "R" and "S" at the right edge)
                             .osLeadingFade(clearUntil = 14.dp, opaqueAt = 46.dp)
-                            .osTrailingFade(52.dp) { row.canScrollForward }
+                            .osTrailingFade(76.dp, clear = 12.dp) { row.canScrollForward }
                             // Up from any card goes back to its own tab (a search up from a card far to the
                             // right would land on whichever tab is nearest and open that one instead)
                             .onPreviewKeyEvent { e ->

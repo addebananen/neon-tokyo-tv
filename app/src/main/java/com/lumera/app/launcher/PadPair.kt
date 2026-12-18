@@ -51,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -325,8 +326,15 @@ private fun HowChip(how: PairHow, chosen: Boolean, focus: FocusRequester?, onCho
     ) {
         // (as wide as its name: filling the size, the first chip took the whole row, run 172)
         Box(
-            // Chosen: a filled pill (the steps below are its); in focus: the white plate
-            Modifier.fillMaxHeight().btPane(shape, { lit }, rest = if (chosen) 0.3f else 0f).padding(horizontal = 16.dp),
+            // Chosen: a filled pill (the steps below are its); in focus: the white plate. Drawn
+            // plainly with the chip, not as glass, so the plate and the steps never disagree for
+            // a frame (round 25: the glass behind lagged the focus on the 4K emulator)
+            Modifier.fillMaxHeight().drawBehind {
+                val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+                val rest = if (chosen) 0.2f else 0.06f
+                if (lit < 1f) drawRoundRect(Color.White.copy(alpha = rest * (1f - lit)), cornerRadius = r)
+                if (lit > 0f) drawRoundRect(Color.White.copy(alpha = 0.95f * lit), cornerRadius = r)
+            }.padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center
         ) {
             BasicText(

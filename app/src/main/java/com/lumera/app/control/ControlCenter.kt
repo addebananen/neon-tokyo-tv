@@ -1040,10 +1040,17 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                         }
                 }
             }
+            // The clock on its own beat, turned on the minute, never held up by the network's
+            // reading below (round 25: the header said 22:16 while Home behind said 22:17)
+            launch {
+                while (isActive) {
+                    model.clock = clockNow()
+                    val end = sleepEndsAt[0]
+                    model.sleepLeft = if (end > 0) (end - SystemClock.elapsedRealtime()).coerceAtLeast(0L) else -1L
+                    delay(1_000L - System.currentTimeMillis() % 1_000L + 5L)
+                }
+            }
             while (isActive) {
-                model.clock = clockNow()
-                val end = sleepEndsAt[0]
-                model.sleepLeft = if (end > 0) (end - SystemClock.elapsedRealtime()).coerceAtLeast(0L) else -1L
                 delay(1_000L)
                 // four calls across processes: off the main thread, so the panel's focus never waits on them
                 if (model.page != CcPage.Wifi) {

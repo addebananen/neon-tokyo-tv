@@ -291,24 +291,29 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                 Hint(if (shown.playstation) FaceMark.Triangle else FaceMark.Y, if (mode == OsGames.Mode.Auto) "Game mode off" else "Game mode on", text)
                 Hint(if (shown.playstation) FaceMark.Circle else FaceMark.B, "Back to the game", text)
                 PillHint(if (shown.playstation) "Create" else "Select", "Capture", text)
-                PillHint(if (shown.playstation) "L1  R1" else "LB  RB", "Volume", text)
-                Spacer(Modifier.weight(1f))
-                // The volume as it changes, else how to get Home from anywhere
-                if (volume != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                    // the level as a short line too, read at a glance (round 24: words alone)
-                    volume.removePrefix("Volume ").removeSuffix("%").toIntOrNull()?.let { pct ->
+                // L1/R1 step the volume; while it changes, its level shows in that hint's own place
+                // (round 25: the level at the row's end had no room left: "Volu")
+                val volumeKeys = if (shown.playstation) "L1  R1" else "LB  RB"
+                if (volume == null) PillHint(volumeKeys, "Volume", text)
+                else Row(verticalAlignment = Alignment.CenterVertically) {
+                    PillCap(volumeKeys, text)
+                    Spacer(Modifier.width(8.dp))
+                    val pct = volume.removePrefix("Volume ").removeSuffix("%").toIntOrNull()
+                    if (pct != null) {
                         Box(
                             Modifier
-                                .size(64.dp, 4.dp)
+                                .size(56.dp, 4.dp)
                                 .clip(RoundedCornerShape(2.dp))
                                 .background(Color.White.copy(alpha = 0.18f))
                                 .drawBehind { drawRoundRect(Color.White, size = Size(size.width * pct.coerceIn(0, 100) / 100f, size.height), cornerRadius = CornerRadius(2.dp.toPx())) }
                         )
-                        Spacer(Modifier.width(10.dp))
-                    }
-                    BasicText(volume, style = text(12.5f, 0.95f, true), maxLines = 1)
+                        Spacer(Modifier.width(8.dp))
+                        BasicText("$pct%", style = text(12.5f, 0.95f, true), maxLines = 1)
+                    } else BasicText(volume, style = text(12.5f, 0.95f, true), maxLines = 1)
                 }
-                else BasicText(if (shown.playstation) "Hold PS: Home" else "Hold Guide: Home", style = text(12f, 0.5f, false), maxLines = 1)
+                Spacer(Modifier.weight(1f))
+                // How to get Home from anywhere (not while the volume shows: the row has no room)
+                if (volume == null) BasicText(if (shown.playstation) "Hold PS: Home" else "Hold Guide: Home", style = text(12f, 0.5f, false), maxLines = 1)
             }
         }
     }
@@ -337,14 +342,20 @@ private fun PadChip(pad: OsGames.Pad, text: (Float, Float, Boolean) -> TextStyle
 @Composable
 private fun PillHint(button: String, words: String, text: (Float, Float, Boolean) -> TextStyle) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.height(22.dp).clip(RoundedCornerShape(11.dp)).background(Color.White.copy(alpha = 0.12f))
-                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(11.dp)).padding(horizontal = 8.dp),
-            contentAlignment = Alignment.Center
-        ) { BasicText(button, style = text(10.5f, 0.9f, true), maxLines = 1) }
+        PillCap(button, text)
         Spacer(Modifier.width(8.dp))
         BasicText(words, style = text(12.5f, 0.8f, false), maxLines = 1)
     }
+}
+
+/** A wide button's name in its pill (Create, L1 R1). */
+@Composable
+private fun PillCap(button: String, text: (Float, Float, Boolean) -> TextStyle) {
+    Box(
+        Modifier.height(22.dp).clip(RoundedCornerShape(11.dp)).background(Color.White.copy(alpha = 0.12f))
+            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(11.dp)).padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center
+    ) { BasicText(button, style = text(10.5f, 0.9f, true), maxLines = 1) }
 }
 
 /** A face button's own mark: the letters most pads wear, or PlayStation's shapes in their colours. */

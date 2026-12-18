@@ -71,20 +71,32 @@ fun Modifier.osTopFade(height: Dp, clear: Float = 0.3f, on: () -> Boolean): Modi
         drawContext.canvas.restore()
     }
 
-/** Neon Tokyo OS: a row that runs on past its right edge fades out over [width] instead of a hard cut. */
-fun Modifier.osTrailingFade(width: Dp, on: () -> Boolean = { true }): Modifier =
+/**
+ * Neon Tokyo OS: a row that runs on past its right edge fades out over [width] instead of a hard
+ * cut. The fade eases (most of a card's words have gone before the last stretch) and is over
+ * [clear] before the edge, so nothing reaches the screen's edge to be cut by it (round 25: a
+ * straight fade to the very edge still read as a card cut off, words legible up to it).
+ */
+fun Modifier.osTrailingFade(width: Dp, clear: Dp = 0.dp, on: () -> Boolean = { true }): Modifier =
     if (!NeonOs.active) this else drawWithContent {
         if (!on()) { drawContent(); return@drawWithContent }
         val w = width.toPx().coerceAtMost(size.width)
         val from = size.width - w
+        val end = (size.width - clear.toPx()).coerceAtLeast(from + 1f)
         val reach = 96.dp.toPx()
         clipRect(-reach, -reach, from, size.height + reach) { this@drawWithContent.drawContent() }
-        drawContext.canvas.saveLayer(Rect(from, -reach, size.width, size.height + reach), Paint())
-        clipRect(from, -reach, size.width, size.height + reach) { this@drawWithContent.drawContent() }
+        drawContext.canvas.saveLayer(Rect(from, -reach, end, size.height + reach), Paint())
+        clipRect(from, -reach, end, size.height + reach) { this@drawWithContent.drawContent() }
         drawRect(
-            Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent, startX = from, endX = size.width),
+            Brush.horizontalGradient(
+                0f to Color.Black,
+                0.3f to Color.Black.copy(alpha = 0.78f),
+                0.65f to Color.Black.copy(alpha = 0.3f),
+                1f to Color.Transparent,
+                startX = from, endX = end
+            ),
             topLeft = Offset(from, -reach),
-            size = Size(w, size.height + 2 * reach),
+            size = Size(end - from, size.height + 2 * reach),
             blendMode = BlendMode.DstIn,
         )
         drawContext.canvas.restore()

@@ -24,7 +24,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -173,28 +175,34 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
     }
 }
 
-/** The rows for how Home moves; with [still] (Reduce motion) only the TV's intro is left to choose. */
+/**
+ * The rows for how Home moves. With [still] (Reduce motion) Home holds still whatever they say,
+ * so they stay where they are but paused, faint and out of the focus' way, and only the TV's
+ * intro is left to choose (round 25: rows that vanished made the panel jump and lost the focus).
+ */
 @Composable
 private fun MotionRows(context: Context, first: FocusRequester, still: Boolean) {
     val look = LocalHomeLook.current
-    if (!still) MotionRow("BACKGROUND", "How far the picture moves as you go from app to app") {
+    // (a paused row's buttons can't take the focus)
+    val held = Modifier.focusProperties { canFocus = !still }
+    MotionRow("BACKGROUND", "How far the picture moves as you go from app to app", paused = still) {
         HomeMotion.Lean.values().forEachIndexed { i, lean ->
             PanelButton(
                 lean.title,
                 look,
                 primary = lean == HomeMotion.lean,
-                modifier = if (i == 0) Modifier.focusRequester(first) else Modifier
+                modifier = if (i == 0 && !still) held.focusRequester(first) else held
             ) { HomeMotion.set(context, lean = lean) }
         }
     }
-    if (!still) MotionRow("TILES", "How a tile grows when you land on it") {
+    MotionRow("TILES", "How a tile grows when you land on it", paused = still) {
         HomeMotion.Pop.values().forEach { pop ->
-            PanelButton(pop.title, look, primary = pop == HomeMotion.pop) { HomeMotion.set(context, pop = pop) }
+            PanelButton(pop.title, look, primary = pop == HomeMotion.pop, modifier = held) { HomeMotion.set(context, pop = pop) }
         }
     }
-    if (!still) MotionRow("APP ICONS", "The little animation each app's own icon does") {
+    MotionRow("APP ICONS", "The little animation each app's own icon does", paused = still) {
         HomeMotion.Icons.values().forEach { icons ->
-            PanelButton(icons.title, look, primary = icons == HomeMotion.icons) { HomeMotion.set(context, icons = icons) }
+            PanelButton(icons.title, look, primary = icons == HomeMotion.icons, modifier = held) { HomeMotion.set(context, icons = icons) }
         }
     }
     MotionRow("TV SWITCHED ON", "The neon intro as the TV comes on") {
@@ -204,20 +212,16 @@ private fun MotionRows(context: Context, first: FocusRequester, still: Boolean) 
         ) { HomeMotion.set(context, wakeIntro = true) }
         PanelButton("Off", look, primary = !HomeMotion.wakeIntro) { HomeMotion.set(context, wakeIntro = false) }
     }
-    if (still) BasicText(
-        "Reduce motion holds Home still, so how it moves has nothing to choose until it is off.",
-        style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 11.sp, color = look.dim)
-    )
 }
 
 @Composable
-private fun MotionRow(title: String, note: String, buttons: @Composable () -> Unit) {
+private fun MotionRow(title: String, note: String, paused: Boolean = false, buttons: @Composable () -> Unit) {
     val look = LocalHomeLook.current
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.graphicsLayer { alpha = if (paused) 0.38f else 1f }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // (Neon Tokyo OS: the note under the name, as the panel's two columns are narrower)
         if (com.lumera.app.os.NeonOs.active) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             PanelNote(title, look)
-            BasicText(note, style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 11.sp, color = look.dim))
+            BasicText(if (paused) "Paused while Reduce motion is on" else note, style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 11.sp, color = look.dim))
         } else Row(verticalAlignment = Alignment.CenterVertically) {
             PanelNote(title, look)
             BasicText(

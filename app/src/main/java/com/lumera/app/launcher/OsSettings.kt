@@ -105,7 +105,7 @@ internal enum class OsSetPage(val title: String, val glyph: Glyph, val blurb: St
     Games("Games", Glyph.Arcade, "Game mode and what the Guide button does"),
     Access("Accessibility", Glyph.Access, "Less motion and more contrast, box-wide"),
     Notices("Notifications", Glyph.Bell, "What the box has told you this week"),
-    System("System", Glyph.Gear, "About this box, updates, and Android's own settings");
+    System("System", Glyph.Chip, "About this box, updates, and Android's own settings");
 
     companion object {
         fun of(name: String?): OsSetPage? = entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
@@ -338,6 +338,8 @@ private fun rowsOf(
             OsSetRow("general:time", "Date & time", TimeZone.getDefault().id.substringAfterLast('/').replace('_', ' '), note = "The time zone the clock, the sky card and Deep Blue's light follow") {
                 openAndroid(Settings.ACTION_DATE_SETTINGS)
             },
+            OsSetRow("general:weather", "Weather & Today", HomeWeather.place(context)?.name ?: "The time zone's", glyph = Glyph.Sun,
+                note = "The town the weather and Deep Blue's sunlight follow, the hockey team, Today's cards") { panel("today") },
             OsSetRow("general:saver", "Screen saver", "In Looks", glyph = Glyph.Dream, note = "The screen saver is chosen with the looks, on its own tab") { panel("themes") }
         )
         OsSetPage.Look -> listOf(
@@ -380,8 +382,8 @@ private fun rowsOf(
         } + listOf(
             OsSetRow("remotes:pair", "Pair a controller", null, glyph = Glyph.Bluetooth, note = "A DualSense, 8BitDo, Xbox or Switch Pro, step by step") { pair() },
             OsSetRow("remotes:test", "Test a controller", null, glyph = Glyph.Gamepad, note = "Every button, the sticks and triggers, rumble and the light bar") { test() },
-            OsSetRow("remotes:tick", "Tick when you choose", if (OsGames.tickNow) "On" else "Off", kind = RowKind.Toggle, on = OsGames.tickNow, glyph = Glyph.Pulse,
-                note = "A faint pulse in the controller as A or Cross chooses on Home, as a console's does") {
+            OsSetRow("remotes:tick", "Rumble as you choose", if (OsGames.tickNow) "On" else "Off", kind = RowKind.Toggle, on = OsGames.tickNow, glyph = Glyph.Rumble,
+                note = "A short, faint rumble in the controller as A or Cross chooses on Home, as a console's does") {
                 OsGames.setTicks(context, !OsGames.ticks(context)); changed()
             },
             OsSetRow("remotes:bt", "Bluetooth devices", null, glyph = Glyph.Headphones, note = "Headphones, speakers and the rest") { panel("bluetooth") }

@@ -325,7 +325,7 @@ private fun Section(title: String, content: androidx.compose.foundation.lazy.Laz
                 // gap before the keyline, not a stub in the margin, round 23)
                 // (and the cards still to come melt into the right margin, not cut by the screen, round 24)
                 modifier = Modifier.fillMaxWidth().fadeEdges(start = Side, startCut = { if (along.canScrollBackward) Side - Gap + 0.5.dp else null })
-                    .osTrailingFade(Side + 24.dp) { along.canScrollForward }.focusGroup(),
+                    .osTrailingFade(Side + 24.dp, clear = 10.dp) { along.canScrollForward }.focusGroup(),
                 content = content
             )
         }
@@ -384,15 +384,17 @@ private fun GameTile(
                         .graphicsLayer { alpha = 0.62f + 0.38f * l }
                 )
                 // Night under the words, clearing towards the right so the picture reads there
+                // (round 25: a busy capture's own small writing read through behind the words)
                 Box(
                     Modifier
                         .fillMaxSize()
                         .clip(shape)
                         .background(
                             androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                0f to Color.Black.copy(alpha = 0.86f),
-                                0.5f to Color.Black.copy(alpha = 0.62f),
-                                0.8f to Color.Black.copy(alpha = 0.12f),
+                                0f to Color.Black.copy(alpha = 0.9f),
+                                0.45f to Color.Black.copy(alpha = 0.84f),
+                                0.62f to Color.Black.copy(alpha = 0.5f),
+                                0.85f to Color.Black.copy(alpha = 0.1f),
                                 1f to Color.Transparent
                             )
                         )

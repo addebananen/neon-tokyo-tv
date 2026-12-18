@@ -305,6 +305,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     var settingsAt by remember { mutableStateOf<OsSetPage?>(null) }
     var settingsReturn by remember { mutableStateOf<OsSetPage?>(null) }
     var settingsReturning by remember { mutableStateOf(false) }
+    // (and the Today panel, where the weather's town is chosen, opened from Settings › General)
+    var showToday by remember { mutableStateOf(false) }
     remember { HomeMotion.load(appContext) }
     // A quiet look for a newer version once the home screen is up; the pill at the top says so
     LaunchedEffect(Unit) {
@@ -619,7 +621,15 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // (the glass too waits under the rising tide wake until the ring has passed, see TideVeil)
     // (and under the app switcher: the glass drawn behind Home's panes didn't follow Home as it
     // stepped back, and each button showed twice; Home's own rims stay)
-    LaunchedEffect(Unit) { snapshotFlow { maxOf(hush, TideVeil.amount.floatValue, switchBack) }.collect { com.lumera.app.launcher.glass.NeonGlass.fade(1f - it) } }
+    // Neon Tokyo OS: under a sheet that fills the screen (the first-run welcome, Settings, the
+    // Motion panel) all of Home steps away, its clock and buttons too, so only the wallpaper is
+    // left behind the sheet's words (round 25: Home's words read through the welcome's)
+    val fullSheet = com.lumera.app.os.NeonOs.active && (OsWelcome.step != null || showSettings || showMotion)
+    val fullHush by animateFloatAsState(
+        if (fullSheet) 1f else 0f,
+        tween(if (fullSheet) 280 else 420, easing = FastOutSlowInEasing), label = "fullHush"
+    )
+    LaunchedEffect(Unit) { snapshotFlow { maxOf(hush, TideVeil.amount.floatValue, switchBack, fullHush) }.collect { com.lumera.app.launcher.glass.NeonGlass.fade(1f - it) } }
     DisposableEffect(Unit) { onDispose { com.lumera.app.launcher.glass.NeonGlass.fade(1f) } }
     // Neon Tokyo OS: under the theme picker the rows step away, so the theme being tried shows
     // clean behind it; the clock and the top buttons stay (they show the glass being tried), and
@@ -638,14 +648,14 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     }
     // How much of Home shows: its entrance, less the quiet (and the rows, less the picker), and
     // none of it while the rising tide wake's ring is still on its way past
-    fun topShown(): Float = ignite.value * (1f - hush) * (1f - TideVeil.amount.floatValue)
+    fun topShown(): Float = ignite.value * (1f - maxOf(hush, fullHush)) * (1f - TideVeil.amount.floatValue)
     // Neon Tokyo OS: under the Control Center the rows step back too, so no bright icon glows
     // through its glass (round 17: the Tokyo tile's pink showed through and under the panel)
     val ccHush by animateFloatAsState(
         if (com.lumera.app.os.NeonOs.active && com.lumera.app.control.CcShown.on) 1f else 0f,
         tween(220, easing = FastOutSlowInEasing), label = "ccHush"
     )
-    fun shown(): Float = ignite.value * (1f - maxOf(hush, sheetHush)) * (1f - TideVeil.amount.floatValue)
+    fun shown(): Float = ignite.value * (1f - maxOf(hush, sheetHush, fullHush)) * (1f - TideVeil.amount.floatValue)
 
     // Puts the app with [key] on the Home tile at [index]; one already on Home trades places
     fun placeOnHome(key: String, index: Int) {
@@ -722,9 +732,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     val bluetoothPill = remember { FocusRequester() }
     val motionPill = remember { FocusRequester() }
     var reopen by remember { mutableStateOf<FocusRequester?>(null) }
-    LaunchedEffect(showProfiles, showInputs, showUpdates, showMotion, showBluetooth, showThemes, showSettings) {
+    LaunchedEffect(showProfiles, showInputs, showUpdates, showMotion, showBluetooth, showThemes, showSettings, showToday) {
         // Neon Tokyo OS: a panel Settings opened has closed: back to Settings, at its page
-        if (settingsReturning && !showUpdates && !showMotion && !showBluetooth && !showThemes) {
+        if (settingsReturning && !showUpdates && !showMotion && !showBluetooth && !showThemes && !showToday) {
             settingsReturning = false
             settingsAt = settingsReturn
             showSettings = true
@@ -776,6 +786,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         showMotion = false
         showSettings = false
         settingsReturning = false
+        showToday = false
         showInputs = false
         showProfiles = false
         showThemes = false
@@ -1432,6 +1443,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         if (showMotion) {
             HomeMotionDialog(appContext, onDismiss = { showMotion = false })
         }
+        if (showToday) {
+            HomeTodayDialog(profile, onDismiss = { showToday = false })
+        }
         if (showSettings && com.lumera.app.os.NeonOs.active) {
             val lookName = remember { wornLookName(appContext, profile) }
             OsSettingsSheet(
@@ -1446,6 +1460,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         "motion" -> showMotion = true
                         "bluetooth" -> showBluetooth = true
                         "updates" -> showUpdates = true
+                        "today" -> showToday = true
                         else -> settingsReturning = false
                     }
                 },

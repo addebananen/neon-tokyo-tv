@@ -151,7 +151,11 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     Pulse("M8 54 H28 L38 30 L52 76 L62 42 L68 54 H92"),
     Dream("M40 22 A30 30 0 1 0 78 62 A24 24 0 0 1 40 22 Z M70 18 L72 24 L78 26 L72 28 L70 34 L68 28 L62 26 L68 24 Z M84 40 L85 43 L88 44 L85 45 L84 48 L83 45 L80 44 L83 43 Z"),
     // Neon Tokyo OS's Settings: a figure with open arms, as accessibility is drawn
-    Access(circle(50, 19, 8) + "M22 38 Q50 45 78 38 M50 43 V62 M50 62 L38 87 M50 62 L62 87");
+    Access(circle(50, 19, 8) + "M22 38 Q50 45 78 38 M50 43 V62 M50 62 L38 87 M50 62 L62 87"),
+    // A chip with its pins (Settings › System: the box itself)
+    Chip(rect(26, 26, 48, 48, 7) + rect(40, 40, 20, 20, 3) + "M38 26 V14 M50 26 V14 M62 26 V14 M38 74 V86 M50 74 V86 M62 74 V86 M26 38 H14 M26 50 H14 M26 62 H14 M74 38 H86 M74 50 H86 M74 62 H86"),
+    // A controller's rumble: a pad between two pairs of short arcs
+    Rumble("M36 42 H64 Q74 42 76 54 L78 64 Q79 71 72 71 Q68 71 65 64 L62 59 H38 L35 64 Q32 71 28 71 Q21 71 22 64 L24 54 Q26 42 36 42 Z M14 34 Q10 44 14 54 M6 28 Q0 44 6 60 M86 34 Q90 44 86 54 M94 28 Q100 44 94 60");
 
     /** The icon's outline on the 100 by 100 grid, made once. */
     val path: Path by lazy { PathParser().parsePathString(pathData).toPath() }

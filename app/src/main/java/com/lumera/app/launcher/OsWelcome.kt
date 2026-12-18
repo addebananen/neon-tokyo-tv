@@ -299,7 +299,13 @@ private fun NetworkStep(onNext: () -> Unit) {
     var has by remember { mutableStateOf(false) }
     TakeFocus(next, "network") { has }
     val link = rememberLink()
-    val place = remember { HomeWeather.place(context)?.name ?: HomeWeather.zoneCity() }
+    // The town chosen, else the one the weather last came from, else the time zone's own city
+    // ("Etc/UTC" names no place: round 25 read "follow UTC")
+    val place = remember {
+        HomeWeather.place(context)?.name
+            ?: HomeWeather.last(context)?.place?.takeIf { it.isNotBlank() }
+            ?: HomeWeather.zoneCity()?.takeUnless { java.util.TimeZone.getDefault().id.startsWith("Etc/") }
+    }
     Column {
         BasicText("Get connected", style = TitleStyle)
         Spacer(Modifier.height(8.dp))
@@ -343,7 +349,7 @@ private fun NetworkStep(onNext: () -> Unit) {
                 NeonGlyph(Glyph.Sun, Faint, Modifier.size(16.dp), plain = true)
                 Spacer(Modifier.width(8.dp))
                 BasicText(
-                    "The weather and Deep Blue\u2019s sunlight follow $it. Another place can be picked in Settings.",
+                    "The weather and Deep Blue\u2019s sunlight follow $it. Another town: Settings \u203a General.",
                     style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Faint),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -439,7 +445,8 @@ private fun PadLine(glyph: Glyph, brand: Color, name: String, what: String, pad:
         if (level != null) {
             BatteryMark(level, pad?.charging == true)
             Spacer(Modifier.width(8.dp))
-            BasicText("$level%", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Soft))
+            // (said as the Games tab and the game bar say it)
+            BasicText("$level%" + if (pad?.charging == true) " \u00b7 charging" else "", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Soft))
         }
     }
 }
