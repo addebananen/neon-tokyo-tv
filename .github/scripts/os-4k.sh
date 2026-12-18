@@ -360,6 +360,14 @@ key DPAD_RIGHT DPAD_RIGHT; sleep 3
 shot home-games-mode
 key DPAD_DOWN; sleep 3
 shot home-games-ways
+# The controller test over the tab: the DualSense mid-test (Cross and R1 held, R2 most of the way
+# down, the left stick pushed), as the emulator has no controller; Back on the remote leaves it
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es padtest 1 > /dev/null 2>&1
+for _ in $(seq 1 30); do adb logcat -d -s PadTest:I | grep -q "open" && break; sleep 0.5; done
+adb logcat -d -s PadTest:I | grep -q "open" || echo "::warning::the controller test never opened"
+sleep 4
+shot games-pad-test
+key BACK; sleep 3
 key BACK; sleep 3
 
 # The Control Center over Home at 4K: the front page, the Picture page and its modes, Sound,
@@ -414,6 +422,28 @@ for _ in $(seq 1 30); do adb logcat -d -s GameBar:I | grep -q "open over" && bre
 sleep 4
 cc_shot game-bar
 overlay gamebar:off
+# The game bar's Create: the screen kept as a picture (Home, here), the banner that says so, then
+# the Games tab's Captures row with it and the picture opened over the whole screen
+sleep 3
+shown0=$(adb logcat -d -s OsBanner:I | grep -c "shown")
+overlay capture
+for _ in $(seq 1 30); do adb logcat -d -s GameCapture:I | grep -q "kept" && break; sleep 0.5; done
+adb logcat -d -s GameCapture:I | tail -n 2 >> "$OUT/cc-panes.txt"
+adb logcat -d -s GameCapture:I | grep -q "kept RetroArch" || echo "::warning::the game bar's capture kept nothing"
+for _ in $(seq 1 20); do [ "$(adb logcat -d -s OsBanner:I | grep -c "shown")" -gt "$shown0" ] && break; sleep 0.5; done
+sleep 4
+cc_shot capture-banner
+sleep 3
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo > /dev/null 2>&1
+sleep 12
+key DPAD_DOWN; sleep 4
+cc_shot home-games-captures
+key DPAD_CENTER
+for _ in $(seq 1 30); do adb logcat -d -s HomeCaptures:I | grep -q "viewing" && break; sleep 0.5; done
+sleep 4
+cc_shot games-capture-view
+key BACK; sleep 3
+key BACK; sleep 3
 adb logcat -d -s OsBanner:I | tail -n 3 >> "$OUT/cc-panes.txt"
 adb logcat -d -s OsBanner:I | grep -q "shown" || echo "::warning::the connect banner never showed"
 sleep 3

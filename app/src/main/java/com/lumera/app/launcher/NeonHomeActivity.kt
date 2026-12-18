@@ -370,6 +370,7 @@ class NeonHomeActivity : ComponentActivity() {
         if (com.lumera.app.os.NeonOs.active && intent.getStringExtra("tab") == "games" && !intent.hasCategory(Intent.CATEGORY_HOME)) {
             com.lumera.app.os.OsGames.demo = intent.getStringExtra("games") == "demo"
             HomeGamesHook.open = true
+            HomeGamesHook.padTest = intent.hasExtra("padtest")
             return
         }
         // Home pressed again while the home screen shows, or a preview that became the home screen

@@ -69,6 +69,8 @@ internal class GameBar(private val context: Context, private val actions: Action
         fun home()
         fun switcher()
         fun modeChanged()
+        /** Keeps the screen as a picture once the bar has gone ([game]: its name, for the file). */
+        fun capture(game: String)
     }
 
     /** What the bar shows: the game, its picture and name, and the face buttons' own marks. */
@@ -128,6 +130,8 @@ internal class GameBar(private val context: Context, private val actions: Action
                 mode.value = next
                 actions.modeChanged()
             }
+            // Create (Select): the game's screen kept as a picture, the bar out of it first
+            KeyEvent.KEYCODE_BUTTON_SELECT -> { val game = shown.value?.name ?: "Screen"; close(); actions.capture(game) }
             KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_MODE, KeyEvent.KEYCODE_ESCAPE -> close()
             else -> Unit
         }
@@ -234,6 +238,7 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                 Hint(if (shown.playstation) FaceMark.Square else FaceMark.X, "App switcher", text)
                 Hint(if (shown.playstation) FaceMark.Triangle else FaceMark.Y, if (mode == OsGames.Mode.Auto) "Game mode off" else "Game mode on", text)
                 Hint(if (shown.playstation) FaceMark.Circle else FaceMark.B, "Back to the game", text)
+                PillHint(if (shown.playstation) "Create" else "Select", "Capture", text)
                 Spacer(Modifier.weight(1f))
                 BasicText("Hold the button: Home", style = text(12f, 0.45f, false), maxLines = 1)
             }
@@ -264,6 +269,20 @@ private fun PadChip(pad: OsGames.Pad, text: (Float, Float, Boolean) -> TextStyle
                 }
             }
         }
+    }
+}
+
+/** One of the small middle buttons (Create, Select), named in a pill, and what it does. */
+@Composable
+private fun PillHint(button: String, words: String, text: (Float, Float, Boolean) -> TextStyle) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.height(22.dp).clip(RoundedCornerShape(11.dp)).background(Color.White.copy(alpha = 0.12f))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(11.dp)).padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center
+        ) { BasicText(button, style = text(10.5f, 0.9f, true), maxLines = 1) }
+        Spacer(Modifier.width(8.dp))
+        BasicText(words, style = text(12.5f, 0.8f, false), maxLines = 1)
     }
 }
 

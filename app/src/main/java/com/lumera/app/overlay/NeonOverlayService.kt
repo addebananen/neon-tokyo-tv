@@ -213,6 +213,8 @@ class NeonOverlayService : AccessibilityService() {
                     com.lumera.app.os.OsGames.since = (SystemClock.elapsedRealtime() - 42 * 60_000L).coerceAtLeast(1L)
                     openGameBar(intent.getStringExtra("pkg") ?: "com.retroarch", -1, idleMs = 25_000L)
                 }
+                // The game bar's Create, for the CI: the screen kept as a picture (of whatever shows)
+                "capture" -> if (com.lumera.app.os.NeonOs.active) captureGame(intent.getStringExtra("game") ?: "RetroArch")
                 "gamebar:off" -> gameBar?.close()
                 // Neon Tokyo OS: the banner a sound device shows as it connects (`--es devices "AirPods Pro"`)
                 "banner" -> {
@@ -637,6 +639,8 @@ class NeonOverlayService : AccessibilityService() {
                 handler.postDelayed({ com.lumera.app.launcher.HomePress.pressed(at + 300L); performGlobalAction(GLOBAL_ACTION_HOME) }, 300L)
             }
             override fun modeChanged() { gameMode?.modeChanged() }
+            // (once the bar is out of the way: it leaves in 240 ms)
+            override fun capture(game: String) { handler.postDelayed({ captureGame(game) }, 420L) }
         }).also { gameBar = it }
         // (a controller's own marks; not the virtual keyboard's, whose id is -1 like "none")
         val kind = android.view.InputDevice.getDevice(deviceId)?.takeIf { com.lumera.app.os.OsGames.isPad(it) }
@@ -645,6 +649,16 @@ class NeonOverlayService : AccessibilityService() {
         bannerJob?.cancel()
         hideBanner()
         bar.open(pkg, kind, idleMs)
+    }
+
+    /** The screen kept as a picture of [game], and a banner that says where it went (or that it couldn't be). */
+    private fun captureGame(game: String) {
+        GameCapture.take(this, game) { uri ->
+            showBanner(
+                if (uri != null) BannerNote(com.lumera.app.launcher.Glyph.Picture, "Screenshot kept", "Games › Captures")
+                else BannerNote(com.lumera.app.launcher.Glyph.Picture, "No screenshot", "This app keeps its picture to itself")
+            )
+        }
     }
 
     /** Home, as the remote's Home goes: the app's picture taken first, the press counted for a double. */

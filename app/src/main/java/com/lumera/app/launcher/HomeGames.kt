@@ -53,6 +53,8 @@ import kotlinx.coroutines.delay
 /** The CI's way onto the Games tab (`--es tab games`): Home opens on it once. */
 internal object HomeGamesHook {
     var open by mutableStateOf(false)
+    /** The CI opens the controller test over the tab (`--es padtest 1`). */
+    var padTest by mutableStateOf(false)
 }
 
 /**
@@ -80,6 +82,14 @@ internal fun GamesTab(
     val missing = remember(installed) { OsGames.services.filter { s -> s.packages.none { it in installed } } }
     val pads = rememberPads()
     var mode by remember { mutableStateOf(OsGames.mode(context)) }
+    var testing by remember { mutableStateOf(false) }
+    // The screens kept from games (the game bar's Create), newest first; read as the tab opens
+    val captures by androidx.compose.runtime.produceState(emptyList<com.lumera.app.overlay.GameCapture.Capture>()) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.overlay.GameCapture.list(context) }
+    }
+    var viewing by remember { mutableStateOf<Int?>(null) }
+    viewing?.let { i -> CaptureViewer(captures, i) { viewing = null } }
+    if (testing || HomeGamesHook.padTest) PadTest(onClose = { testing = false; HomeGamesHook.padTest = false })
 
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -129,6 +139,18 @@ internal fun GamesTab(
                         }
                     )
                 }
+                item(key = "test") {
+                    InfoTile(
+                        glyph = Glyph.Gamepad,
+                        title = "Test a controller",
+                        detail = "Every button and stick, live, and a check for drift",
+                        brand = Color(0xFF39C6FF),
+                        shape = shape,
+                        onFocusColor = onFocusColor,
+                        onSpot = onSpot,
+                        onClick = { testing = true }
+                    )
+                }
                 item(key = "pair") {
                     InfoTile(
                         glyph = Glyph.Bluetooth,
@@ -140,6 +162,14 @@ internal fun GamesTab(
                         onSpot = onSpot,
                         onClick = { openPairing(context) }
                     )
+                }
+            }
+        }
+
+        if (captures.isNotEmpty()) item(key = "captures") {
+            Section("Captures") {
+                itemsIndexed(captures, key = { _, c -> "cap:${c.uri}" }) { i, c ->
+                    CaptureCard(c, shape, onFocusColor, onSpot) { viewing = i }
                 }
             }
         }
