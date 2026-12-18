@@ -146,6 +146,30 @@ internal val OsThemes: List<OsTheme> by lazy {
     )
 }
 
+/**
+ * The whole look (the picker's Looks tab) [profile] wears now, by its name, or null when what it
+ * wears is no one look whole: so the Control Center calls it what the picker does (round 23: the
+ * picker ticked "Neon Tokyo" while the Control Center said "Deep Blue").
+ */
+internal fun wornLookName(context: android.content.Context, profile: HomeProfile): String? = runCatching {
+    val app = context.applicationContext
+    DeepBlueTide.load(app)
+    QuietClock.load(app)
+    com.lumera.app.os.OsAppLooks.load(app)
+    val inUse = OsThemes.firstOrNull { it.style == profile.style && (it.light == null || it.light == DeepBlueTide.hold) }
+        ?: OsThemes.first { it.style == profile.style || it.style == HomeStyle.DeepBlue }
+    lookPicks().firstOrNull { wears(app, profile, inUse, it) }?.label
+}.getOrNull()
+
+/** A look is in use only when everything it puts on is what the box has now. */
+private fun wears(context: android.content.Context, profile: HomeProfile, inUse: OsTheme, p: ThemePick): Boolean =
+    p.theme === inUse && p.glass == profile.glassLook && p.icons == profile.icons &&
+        (p.icons == IconPack.Neon || p.tint == profile.tint) && (p.motion == null || p.motion == profile.focusMotion) &&
+        p.clock == QuietClock.face && p.dream == com.lumera.app.dream.NeonDreamStyle.get(context) &&
+        p.wake == HomeMotion.let { it.load(context); it.wake } && p.sound == com.lumera.app.os.OsSounds.voice &&
+        (p.yt == null || p.yt == com.lumera.app.os.OsAppLooks.youTube.value) &&
+        (p.film == null || p.film == com.lumera.app.os.OsAppLooks.film.value.ifEmpty { com.lumera.app.os.NeonOs.baseThemeId })
+
 /** The name a profile's theme goes by in the OS, with Deep Blue's held light. */
 internal fun osThemeName(style: HomeStyle): String = OsThemes.firstOrNull {
     it.style == style && (it.light == null || it.light == DeepBlueTide.hold)
@@ -482,12 +506,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         }
     }
     // A look is in use only when everything it puts on is what the box has now
-    fun wearing(p: ThemePick): Boolean = p.theme === inUse && p.glass == profile.glassLook && p.icons == profile.icons &&
-        (p.icons == IconPack.Neon || p.tint == profile.tint) && (p.motion == null || p.motion == profile.focusMotion) &&
-        p.clock == QuietClock.face && p.dream == com.lumera.app.dream.NeonDreamStyle.get(context) &&
-        p.wake == HomeMotion.let { it.load(context); it.wake } && p.sound == com.lumera.app.os.OsSounds.voice &&
-        (p.yt == null || p.yt == com.lumera.app.os.OsAppLooks.youTube.value) &&
-        (p.film == null || p.film == com.lumera.app.os.OsAppLooks.film.value.ifEmpty { com.lumera.app.os.NeonOs.baseThemeId })
+    fun wearing(p: ThemePick): Boolean = wears(context, profile, inUse, p)
     val lookWorn = remember(picks) { tab != ThemeTab.Looks || picks.any { wearing(it) } }
     val inUsePick = remember(picks) {
         when (tab) {

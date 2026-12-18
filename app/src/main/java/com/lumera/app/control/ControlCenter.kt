@@ -99,6 +99,8 @@ class CcModel {
     var offerHdmi by mutableStateOf(false)
     var profiles by mutableStateOf<List<HomeProfile>>(emptyList())
     var profile by mutableStateOf<HomeProfile?>(null)
+    /** Neon Tokyo OS: the whole look the profile wears, by the picker's name for it, or null. */
+    var lookName by mutableStateOf<String?>(null)
     var quiet by mutableStateOf(false)
     var sleepLeft by mutableLongStateOf(-1L)
     var sleepMinutes by mutableStateOf(0)
@@ -145,7 +147,7 @@ class CcModel {
         val now = profile ?: return emptyList()
         return listOf(
             CcRow("h:theme", "LOOK", header = true),
-            CcRow("themes", "Themes", com.lumera.app.launcher.osThemeName(now.style), CcRow.Kind.Theme, opens = true)
+            CcRow("themes", "Themes", lookName ?: com.lumera.app.launcher.osThemeName(now.style), CcRow.Kind.Theme, opens = true)
         )
     }
 
@@ -937,6 +939,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         val profiles = HomeProfiles.get(service)
         model.profiles = profiles.profiles.value
         model.profile = profiles.active()
+        model.lookName = if (NeonOs.active) model.profile?.let { com.lumera.app.launcher.wornLookName(service, it) } else null
         model.quiet = Quiet.on(service)
         readEq()
         if (NeonOs.active) readDisplay()
