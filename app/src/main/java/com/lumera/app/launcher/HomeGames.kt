@@ -8,6 +8,9 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,7 +69,7 @@ internal object HomeGamesHook {
  * controllers that are connected with their batteries, game mode, and pairing another; and the
  * well-known ways to play that aren't on the box yet, each a press from its page in the store.
  */
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun GamesTab(
     apps: List<InstalledApp>,
@@ -102,9 +105,19 @@ internal fun GamesTab(
     viewing?.let { i -> CaptureViewer(captures, i) { viewing = null } }
     if (testing || HomeGamesHook.padTest) PadTest(onClose = { testing = false; HomeGamesHook.padTest = false })
 
+    // A row in focus comes up whole under the tabs, its name on top, rather than stopping where
+    // the tabs' edge cuts the row above it in half (run 164: the controllers cut over Captures).
+    // The rows themselves still glide sideways as the box's other rows do.
+    val sideways = LocalBringIntoViewSpec.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val rowTop = remember(density) { RowTopSpec(with(density) { RowTileTop.toPx() }) }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    // (room below the last row for it to come up to the top too)
+    val tail = (maxHeight - RowHeight).coerceAtLeast(60.dp)
+    CompositionLocalProvider(LocalBringIntoViewSpec provides rowTop, LocalRowSideways provides sideways) {
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = 60.dp),
+        contentPadding = PaddingValues(bottom = tail),
         modifier = Modifier
             .fillMaxSize()
             // Down from the tabs lands on the first card, not on whichever is under the tab
@@ -203,21 +216,52 @@ internal fun GamesTab(
             }
         }
     }
+    }
+    }
+}
+
+/** Where a row's cards stop under the tabs: the row's name above them, whole. */
+private val RowTileTop = 26.dp
+/** A row's name, its cards and the room round them, as laid out by [Section]. */
+private val RowHeight = 170.dp
+
+/** The tab's own way of bringing a row into view (sideways, the rows keep the box's own). */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private val LocalRowSideways = androidx.compose.runtime.staticCompositionLocalOf<BringIntoViewSpec?> { null }
+
+/** Brings what takes the focus to [topPx] from the top of the list: its row up whole, its name over it. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private class RowTopSpec(private val topPx: Float) : BringIntoViewSpec {
+    @Deprecated("", level = DeprecationLevel.HIDDEN)
+    override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float>
+        get() = androidx.compose.animation.core.spring(
+            stiffness = com.lumera.app.ui.motion.Glide.stiffness(),
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy
+        )
+
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val by = offset - topPx
+        return if (kotlin.math.abs(by) < 1f) 0f else by
+    }
 }
 
 /** A row's name over a row of cards that glides along under the focus. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun Section(title: String, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     // Room round the tiles for a focused tile's glow, as on the other tabs
     val room = 12.dp
-    Column {
-        Box(Modifier.padding(start = Side)) { RowTitle(title) }
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(Gap),
-            contentPadding = PaddingValues(start = Side, end = Side, top = 8.dp, bottom = room),
-            modifier = Modifier.fillMaxWidth().focusGroup(),
-            content = content
-        )
+    val sideways = LocalRowSideways.current ?: LocalBringIntoViewSpec.current
+    CompositionLocalProvider(LocalBringIntoViewSpec provides sideways) {
+        Column {
+            Box(Modifier.padding(start = Side)) { RowTitle(title) }
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(Gap),
+                contentPadding = PaddingValues(start = Side, end = Side, top = 8.dp, bottom = room),
+                modifier = Modifier.fillMaxWidth().focusGroup(),
+                content = content
+            )
+        }
     }
 }
 
