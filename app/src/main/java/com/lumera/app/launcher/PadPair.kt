@@ -452,8 +452,10 @@ private fun DrawScope.drawHow(how: PairHow, t: Float, measurer: TextMeasurer) {
     val gripL = Path().apply { addRoundRect(RoundRect(r(78f, 112f, 262f, 376f), CornerRadius(92f * u, 112f * u))) }
     val gripR = Path().apply { addRoundRect(RoundRect(r(458f, 112f, 642f, 376f), CornerRadius(92f * u, 112f * u))) }
     val shell = Path().apply { op(body, gripL, PathOperation.Union) }.let { a -> Path().apply { op(a, gripR, PathOperation.Union) } }
-    drawPath(shell, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.02f)), startY = 52f * u, endY = 376f * u))
-    drawPath(shell, Color.White.copy(alpha = 0.3f), style = Stroke(1.4f * u.coerceAtLeast(1f)))
+    // (filled as the controller test draws it, so the two read as one pad: round 22 saw a
+    // filled pad there and a grey outline here)
+    drawPath(shell, Brush.verticalGradient(listOf(Color(0xFF1A2648), Color(0xFF0B1228)), startY = 52f * u, endY = 376f * u))
+    drawPath(shell, Color.White.copy(alpha = 0.2f), style = Stroke(1.5f * u.coerceAtLeast(1f)))
 
     // The parts every pad has, faint: the sticks, the D-pad, the face buttons
     val idle = Color.White.copy(alpha = 0.16f)
