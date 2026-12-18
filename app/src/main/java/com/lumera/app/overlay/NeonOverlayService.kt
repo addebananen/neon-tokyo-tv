@@ -191,6 +191,11 @@ class NeonOverlayService : AccessibilityService() {
                     control?.open(page, devices)
                 }
                 "report" -> resultData = Dumps.readings(build(layer = null, audioMs = AudioLatency.recent()))
+                // Neon Tokyo OS: the banner a sound device shows as it connects (`--es devices "AirPods Pro"`)
+                "banner" -> {
+                    val name = intent.getStringExtra("devices")?.split(',')?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: "AirPods Pro"
+                    showBanner(BannerNote(OsBanners.glyphOf(com.lumera.app.launcher.BtRules.previewKind(name)), name, "Connected", 98))
+                }
             }
         }
     }
@@ -216,6 +221,7 @@ class NeonOverlayService : AccessibilityService() {
         // Only the shell and the system hold DUMP, so no app can open the overlays this way
         runCatching { unregisterReceiver(fromAdb) }
         ContextCompat.registerReceiver(this, fromAdb, IntentFilter(ACTION_ADB), "android.permission.DUMP", handler, ContextCompat.RECEIVER_EXPORTED)
+        listenBluetooth()
         // The phone remote's page runs as long as this does, and steers the TV through it
         PhoneRemote.ensureRunning()
         if (PhoneRemote.phones.value > 0) watchFieldsNow(true)
@@ -433,6 +439,9 @@ class NeonOverlayService : AccessibilityService() {
         handler.removeCallbacksAndMessages(null)
         diagnostics?.close()
         hud?.close()
+        banner?.close()
+        btReceiver?.let { runCatching { unregisterReceiver(it) } }
+        btReceiver = null
         control?.detach()
         control = null
         if (BluetoothHelper.lent === hand) BluetoothHelper.lent = null
@@ -480,6 +489,69 @@ class NeonOverlayService : AccessibilityService() {
             publishBack()
             stopLiveIfIdle()
         }
+    }
+
+    // ---- Neon Tokyo OS: banners at the top right over whatever plays ----
+
+    private var banner: OverlayWindow? = null
+    private val bannerNote = mutableStateOf<BannerNote?>(null)
+    private var bannerJob: Job? = null
+    private var btReceiver: BroadcastReceiver? = null
+
+    /** Shows [note] for a few seconds; a second note while one shows takes its place. */
+    fun showBanner(note: BannerNote) {
+        if (!com.lumera.app.os.NeonOs.active || diagnostics?.isShowing == true) return
+        bannerNote.value = note
+        if (banner?.isShowing != true) {
+            val window = OverlayWindow(this, OverlayWindow.TOP_RIGHT, exitMs = 240L) { shown ->
+                bannerNote.value?.let { OsBannerUi(it, shown) }
+            }
+            banner = window
+            if (!window.show()) {
+                banner = null
+                return
+            }
+        }
+        bannerJob?.cancel()
+        bannerJob = scope.launch {
+            delay(OsBanners.SHOW_MS)
+            hideBanner()
+        }
+        Log.i("OsBanner", "shown ${note.title} · ${note.detail}")
+    }
+
+    private fun hideBanner() {
+        val window = banner ?: return
+        window.hide { if (banner === window) banner = null }
+    }
+
+    /** Headphones and speakers coming and going, told as banners (not while Do Not Disturb is on). */
+    private fun listenBluetooth() {
+        if (!com.lumera.app.os.NeonOs.active || btReceiver != null) return
+        com.lumera.app.control.BtBattery.listen(this)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                intent ?: return
+                val device: android.bluetooth.BluetoothDevice =
+                    (if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(android.bluetooth.BluetoothDevice.EXTRA_DEVICE, android.bluetooth.BluetoothDevice::class.java)
+                    else @Suppress("DEPRECATION") intent.getParcelableExtra(android.bluetooth.BluetoothDevice.EXTRA_DEVICE)) ?: return
+                val connected = when (intent.getIntExtra(android.bluetooth.BluetoothProfile.EXTRA_STATE, -1)) {
+                    android.bluetooth.BluetoothProfile.STATE_CONNECTED -> true
+                    android.bluetooth.BluetoothProfile.STATE_DISCONNECTED -> false
+                    else -> return
+                }
+                if (com.lumera.app.control.Quiet.on(this@NeonOverlayService)) return
+                // A moment for the headphones to tell their battery before the banner says it
+                scope.launch {
+                    if (connected) delay(900L)
+                    showBanner(OsBanners.bluetooth(this@NeonOverlayService, device, connected))
+                }
+            }
+        }
+        btReceiver = receiver
+        runCatching {
+            ContextCompat.registerReceiver(this, receiver, IntentFilter(android.bluetooth.BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED), ContextCompat.RECEIVER_EXPORTED)
+        }.onFailure { btReceiver = null }
     }
 
     fun showHud() {

@@ -225,6 +225,13 @@ for page in control:main control:picture control:modes "control:audio" control:p
   overlay off
   sleep 2
 done
+# The banner headphones show over whatever plays as they connect (top right, gone by itself)
+overlay banner "AirPods Pro"
+sleep 2.5
+cc_shot banner-airpods
+adb logcat -d -s OsBanner:I | tail -n 3 >> "$OUT/cc-panes.txt"
+adb logcat -d -s OsBanner:I | grep -q "shown" || echo "::warning::the connect banner never showed"
+sleep 3
 adb logcat -d | grep -E "ControlCenter|NeonOverlay|AndroidRuntime" | tail -n 30 > "$OUT/control-log.txt"
 echo "--- Control Center log ---"; cat "$OUT/cc-panes.txt" "$OUT/control-log.txt" 2>/dev/null | tail -n 80
 adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1

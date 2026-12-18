@@ -2,6 +2,8 @@ package com.lumera.app.launcher
 
 import android.content.Context
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +45,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lumera.app.R
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Neon Tokyo OS: the faces the quiet Home's clock can wear, a kind of theme of its own (the
@@ -111,11 +115,21 @@ private fun tiltNeon(): FontFamily {
  */
 @Composable
 internal fun BoxScope.QuietClockFace(face: String, time: String, date: String, line: String?, layer: GraphicsLayerScope.() -> Unit = {}) {
+    // The clock moves a few points each minute, slowly, so nothing stands still on the panel for
+    // hours (the TV may sit on the quiet Home all evening)
+    val minute = time.substringAfter(':').toIntOrNull() ?: 0
+    val driftX by animateFloatAsState(sin(minute * 0.71f) * 7f, tween(1600), label = "driftX")
+    val driftY by animateFloatAsState(cos(minute * 1.37f) * 4f, tween(1600), label = "driftY")
+    val drifting: GraphicsLayerScope.() -> Unit = {
+        layer()
+        translationX += driftX.dp.toPx()
+        translationY += driftY.dp.toPx()
+    }
     when (face) {
-        "neon" -> NeonFace(time, date, line, layer)
-        "stacked" -> StackedFace(time, date, line, layer)
-        "centre" -> CentreFace(time, date, line, layer)
-        else -> ClassicFace(time, date, line, layer)
+        "neon" -> NeonFace(time, date, line, drifting)
+        "stacked" -> StackedFace(time, date, line, drifting)
+        "centre" -> CentreFace(time, date, line, drifting)
+        else -> ClassicFace(time, date, line, drifting)
     }
 }
 
