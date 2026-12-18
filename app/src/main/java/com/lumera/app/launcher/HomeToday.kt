@@ -585,7 +585,7 @@ private fun Words(
 ) {
     val look = LocalHomeLook.current
     BasicText(
-        text = text,
+        text = osDots(text),
         modifier = modifier,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

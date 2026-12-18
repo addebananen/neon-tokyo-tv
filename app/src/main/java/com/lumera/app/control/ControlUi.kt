@@ -632,7 +632,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             if (row.battery != null && Os) {
                 // As the connect banner says it: what it is doing, then the battery ("Connected · 98%")
                 BasicText(
-                    listOfNotNull(row.detail, "${row.battery}%").joinToString("  ·  "),
+                    listOfNotNull(row.detail, "${row.battery}%").joinToString(if (Os) " · " else "  ·  "),
                     maxLines = 1,
                     style = TextStyle(fontFamily = Body, fontSize = 10.5.sp, color = small)
                 )
@@ -641,7 +641,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                     BasicText(if (Os) "${row.battery}%" else "${row.battery} %", style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = small))
                     Spacer(Modifier.width(4.dp))
                     Battery(row.battery, small)
-                    row.detail?.let { BasicText("  ·  $it", style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = small)) }
+                    row.detail?.let { BasicText((if (Os) " · " else "  ·  ") + it, style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = small)) }
                 }
             } else {
                 row.detail?.let { BasicText(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = small)) }

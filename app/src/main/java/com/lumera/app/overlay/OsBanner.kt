@@ -144,7 +144,7 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                     maxLines = 1
                 )
                 BasicText(
-                    note.detail + (note.battery?.let { "  ·  $it%" } ?: ""),
+                    note.detail + (note.battery?.let { " · $it%" } ?: ""),
                     style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.66f)),
                     maxLines = 1
                 )

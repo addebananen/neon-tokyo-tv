@@ -44,6 +44,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
@@ -192,13 +194,13 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                 if (!posterBeside) Box(Modifier.height(logoH).riseIn(80, shown.id), contentAlignment = Alignment.BottomEnd) {
                     if (!shown.logo.isNullOrBlank() && shown.id !in noLogo) {
                         val logoContext = androidx.compose.ui.platform.LocalContext.current
-                        // Neon Tokyo OS: where the logo's ink starts and ends in its picture, and the
-                        // picture's size, so the fade lands on the ink's own ends (a streak cut
-                        // flat inside a wider picture, as Interstellar's, kept its straight cut)
-                        var ink by remember(shown.logo) { mutableStateOf<FloatArray?>(null) }
+                        // Neon Tokyo OS: a streak cut flat at the logo picture's edge (Interstellar's)
+                        // runs on past it and fades, rather than stopping in a straight cut; the
+                        // letters themselves are never faded (round 17 faded an I and an R)
+                        var strip by remember(shown.logo) { mutableStateOf<ImageBitmap?>(null) }
                         // (the fade lies on a box round the picture: laid on the picture's own
                         // modifiers it never reached the right end, run 148)
-                        Box(if (com.lumera.app.os.NeonOs.active) Modifier.logoEdgeFade { ink } else Modifier) {
+                        Box(if (com.lumera.app.os.NeonOs.active) Modifier.logoEdgeFade { strip } else Modifier) {
                         AsyncImage(
                             // Neon Tokyo OS: read in software so its ink can be looked at (its own
                             // cache key, or the hardware copy read ahead for the shelf comes back)
@@ -213,9 +215,11 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                             // on the backdrop: the name is set in type instead
                             onSuccess = { ok ->
                                 if (com.lumera.app.os.NeonOs.active && boxedLogo(ok.result.drawable)) noLogo = noLogo + shown.id
-                                if (com.lumera.app.os.NeonOs.active) ink = inkEdges(ok.result.drawable)
+                                if (com.lumera.app.os.NeonOs.active) strip = cutStreak(ok.result.drawable)
                             },
-                            modifier = Modifier.heightIn(max = logoH).widthIn(max = if (com.lumera.app.os.NeonOs.active) 420.dp else 340.dp)
+                            modifier = Modifier
+                                .padding(end = if (strip != null) Feather else 0.dp)
+                                .heightIn(max = logoH).widthIn(max = if (com.lumera.app.os.NeonOs.active) 420.dp else 340.dp)
                         )
                         }
                     } else {
@@ -232,7 +236,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                     // Neon Tokyo OS: what it is on one line, how far and how long left on the next
                     val where = episodeLabel(shown)
                     BasicText(
-                        (if (shown.hasNewEpisode) "New episode" else "Continue watching") + (where?.let { "  ·  $it" } ?: ""),
+                        (if (shown.hasNewEpisode) "New episode" else "Continue watching") + (where?.let { " · $it" } ?: ""),
                         modifier = Modifier.riseIn(200, shown.id),
                         // A soft dark halo under the words, so they hold on a bright patch of the picture
                         style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.96f), shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1f), 14f))
@@ -390,60 +394,63 @@ private fun boxedLogo(d: android.graphics.drawable.Drawable): Boolean = runCatch
 }.getOrDefault(false)
 
 /**
- * Where a logo's ink starts and ends across its picture (fractions of its width), with the picture's
- * own width and height: {left, right, width, height}. Null for a picture that can't be read.
+ * A title logo's streak cut flat at its picture's right edge (Interstellar's dust): the last
+ * columns of the picture just inside that edge, to be drawn out past it, or null when the edge is
+ * clear or the ink there is letters (solid strokes, which must never smear).
  */
-private fun inkEdges(d: android.graphics.drawable.Drawable): FloatArray? = runCatching {
+private fun cutStreak(d: android.graphics.drawable.Drawable): ImageBitmap? = runCatching {
     val b = (d as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return null
-    if (b.config == android.graphics.Bitmap.Config.HARDWARE || !b.hasAlpha()) return null
+    if (b.config == android.graphics.Bitmap.Config.HARDWARE || !b.hasAlpha() || b.width < 40) return null
     val w = b.width
     val h = b.height
-    val px = IntArray(w * h)
-    b.getPixels(px, 0, w, 0, 0, w, h)
-    // How much of each column is solid ink: a streak cut flat (Interstellar's) drops at once where
-    // it was cut, while the dust that runs on past it is too thin to count
-    val cover = IntArray(w)
-    var y = 0
-    while (y < h) {
-        val row = y * w
-        for (x in 0 until w) if ((px[row + x] ushr 24) > 110) cover[x]++
-        y += 2
+    // Columns a few in from the edge (the very last is often a letter's soft edge)
+    val cols = IntArray(4 * h)
+    b.getPixels(cols, 0, 4, w - 5, 0, 4, h)
+    var solid = 0
+    var partial = 0
+    val rows = BooleanArray(h)
+    for (y in 0 until h) for (x in 0 until 4) {
+        val a = cols[y * 4 + x] ushr 24
+        if (a > 235) solid++ else if (a > 40) partial++
+        if (a > 40) rows[y] = true
     }
-    val most = cover.maxOrNull() ?: 0
-    if (most == 0) return null
-    val enough = maxOf(1, most / 5)
-    var left = 0
-    while (left < w && cover[left] < enough) left++
-    var right = w - 1
-    while (right > left && cover[right] < enough) right--
-    floatArrayOf(left / w.toFloat(), (right + 1) / w.toFloat(), w.toFloat(), h.toFloat())
+    val tall = rows.count { it }
+    // Dust is mostly half-clear and stands a good part of the picture's height; a letter is solid
+    if (tall < h * 0.3f || partial < solid * 1.5f) return null
+    android.graphics.Bitmap.createBitmap(b, w - 4, 0, 3, h).asImageBitmap()
 }.getOrNull()
 
+/** The room after a cut streak that its drawn-out end fades across. */
+private val Feather = 48.dp
+
 /**
- * The two ends of a title logo's ink faded out ([ink] from [inkEdges]: a little at the start, more
- * at the end), so a streak or smoke running to the edge of its picture ends softly.
+ * A title logo whose streak was cut flat at its picture's edge ([strip] from [cutStreak]) runs on
+ * past that edge: its last columns drawn out across [Feather] of room and faded to nothing, so the
+ * streak ends in a soft trail. The letters are never faded. Without a cut streak it draws as it is.
  */
-private fun Modifier.logoEdgeFade(ink: () -> FloatArray?): Modifier = this
+private fun Modifier.logoEdgeFade(strip: () -> ImageBitmap?): Modifier = this
     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
-        // Where the picture is drawn in this box (fitted, at the bottom right); unread, the box's own ends
-        val ink = ink() ?: floatArrayOf(0f, 1f, 0f, 0f)
-        val bw = ink[2]
-        val bh = ink[3]
-        val scale = if (bw > 0f && bh > 0f) minOf(size.width / bw, size.height / bh) else 0f
-        val dw = if (scale > 0f) bw * scale else size.width
-        val x0 = size.width - dw
-        val l = x0 + ink[0] * dw
-        val r = x0 + ink[1] * dw
-        val span = (r - l).coerceAtLeast(1f)
-        val a = ((l + span * 0.035f) / size.width).coerceIn(0f, 1f)
-        val b = ((r - span * 0.08f) / size.width).coerceIn(a, 1f)
-        val e = (r / size.width).coerceIn(b, 1f)
+        val s = strip() ?: return@drawWithContent
+        val ext = Feather.toPx()
+        val room = size.width - ext
+        if (room <= 0f) return@drawWithContent
+        // The picture fills the box but for the room (its height sets the box's)
+        val dh = size.height
+        drawImage(
+            s,
+            srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
+            srcSize = androidx.compose.ui.unit.IntSize(s.width, s.height),
+            dstOffset = androidx.compose.ui.unit.IntOffset(room.toInt() - 1, 0),
+            dstSize = androidx.compose.ui.unit.IntSize(ext.toInt() + 2, dh.toInt())
+        )
+        // Faded out over the room, quickly at first, then a long thin tail
+        val at = room / size.width
         drawRect(
             Brush.horizontalGradient(
-                0f to Color.Transparent, (l / size.width).coerceIn(0f, a) to Color.Transparent, a to Color.Black,
-                b to Color.Black, e to Color.Transparent, 1f to Color.Transparent
+                0f to Color.Black, at to Color.Black, (at + (1f - at) * 0.3f) to Color.Black.copy(alpha = 0.45f),
+                (at + (1f - at) * 0.7f) to Color.Black.copy(alpha = 0.1f), 1f to Color.Transparent
             ),
             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
         )

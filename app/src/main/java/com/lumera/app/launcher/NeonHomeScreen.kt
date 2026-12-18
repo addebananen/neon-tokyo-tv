@@ -3795,7 +3795,7 @@ private fun ambientLine(context: android.content.Context, now: Long, music: Stri
             HockeyNow.Mode.Result -> Unit
         }
     }
-    return parts.takeIf { it.isNotEmpty() }?.joinToString("   ·   ")
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(if (com.lumera.app.os.NeonOs.active) " · " else "   ·   ")
 }
 
 private val TideBright = mapOf(

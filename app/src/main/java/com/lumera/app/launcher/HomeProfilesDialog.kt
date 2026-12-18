@@ -639,7 +639,7 @@ internal fun PanelTitle(text: String, look: HomeLook) {
 @Composable
 internal fun PanelNote(text: String, look: HomeLook, modifier: Modifier = Modifier) {
     BasicText(
-        text,
+        osDots(text),
         // Neon Tokyo OS: secondary words are white at 60 %, no colour from the chrome (tvOS)
         style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 11.sp, letterSpacing = if (look.glassy) 0.2.sp else 0.8.sp, color = if (com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.6f) else look.dim),
         maxLines = 1,
@@ -647,6 +647,10 @@ internal fun PanelNote(text: String, look: HomeLook, modifier: Modifier = Modifi
         modifier = modifier
     )
 }
+
+/** Neon Tokyo OS: one way to set a dot between words, a single space either side (critic round 17). */
+internal fun osDots(text: String): String = if (com.lumera.app.os.NeonOs.active) text.replace(OsDotRun, " \u00B7 ") else text
+private val OsDotRun = Regex(" {2,}\u00B7 {2,}")
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
