@@ -571,7 +571,9 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
     ) {
         // OS: a way into settings at the foot of a list of devices or networks carries a mark like
         // the rows over it, so its words start where theirs do
-        val marked = Os && row.kind == CcRow.Kind.Settings && row.key in OsMarkedSettings
+        // (and so does the Sound page's way into the equaliser, under the devices: round 21 saw
+        // its words start left of theirs)
+        val marked = Os && ((row.kind == CcRow.Kind.Settings && row.key in OsMarkedSettings) || row.key == "eq-open")
         val plain = Os && row.profile == null && row.kind in OsPlainKinds && !marked
         if (plain) {
             // A list of choices (a timer, a mode, a preset) is words only, as tvOS lists are

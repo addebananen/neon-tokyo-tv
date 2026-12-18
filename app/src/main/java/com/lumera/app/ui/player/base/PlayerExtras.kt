@@ -564,10 +564,19 @@ internal fun NextUpCard(
             )
             .clip(RoundedCornerShape(18.dp))
             .background(plate)
-            .border(
-                if (osCard && focused) 1.5.dp else 1.dp,
-                if (osCard) Color.White.copy(alpha = if (focused) 0.42f else 0.12f) else if (focused) PlayerGlass.HairlineFocused else PlayerGlass.Hairline,
-                RoundedCornerShape(18.dp)
+            .then(
+                // Neon Tokyo OS: the glass's own rim, lit from above and fading down the sides, as
+                // the OS's other panels have it (round 21: a flat grey outline here stood apart)
+                if (osCard) Modifier.border(
+                    1.dp,
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (focused) 0.4f else 0.16f),
+                            Color.White.copy(alpha = if (focused) 0.12f else 0.04f)
+                        )
+                    ),
+                    RoundedCornerShape(18.dp)
+                ) else Modifier.border(1.dp, if (focused) PlayerGlass.HairlineFocused else PlayerGlass.Hairline, RoundedCornerShape(18.dp))
             )
             .clickable(interactionSource = interaction, indication = null) { onPlayNow() }
             .focusRequester(focusRequester)
