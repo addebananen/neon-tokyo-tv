@@ -121,14 +121,18 @@ internal fun GamesTab(
     // (room below the last row for it to come up to the top too: a row is about 120 dp, and
     // with less room the last one stopped half way, the one over it cut under the tabs, round 22)
     val tail = (maxHeight - RowHeight).coerceAtLeast(60.dp)
+    val rows = androidx.compose.foundation.lazy.rememberLazyListState()
     CompositionLocalProvider(LocalBringIntoViewSpec provides rowTop, LocalRowSideways provides sideways) {
     LazyColumn(
+        state = rows,
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(bottom = tail),
         modifier = Modifier
             .fillMaxSize()
             // A row passing up under the tabs fades out rather than being cut flat at their foot
-            .fadeEdges(top = 18.dp)
+            // (only once the rows have moved up: at rest the first row's name stands there, and
+            // run 177 faded "Play")
+            .fadeEdges(top = 18.dp, topOn = { rows.canScrollBackward })
             // Down from the tabs lands on the first card, not on whichever is under the tab
             .focusProperties { enter = { firstGame } }
             .focusGroup()
@@ -566,13 +570,13 @@ internal fun BatteryMark(level: Int, charging: Boolean, modifier: Modifier = Mod
  * Fades what is drawn towards the [top] and [start] edges to nothing, so content that scrolls
  * past them goes softly instead of being cut flat.
  */
-internal fun Modifier.fadeEdges(top: androidx.compose.ui.unit.Dp = 0.dp, start: androidx.compose.ui.unit.Dp = 0.dp): Modifier =
+internal fun Modifier.fadeEdges(top: androidx.compose.ui.unit.Dp = 0.dp, start: androidx.compose.ui.unit.Dp = 0.dp, topOn: () -> Boolean = { true }): Modifier =
     graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
             val t = top.toPx()
             val s = start.toPx()
-            if (t > 0f) drawRect(
+            if (t > 0f && topOn()) drawRect(
                 Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = t),
                 size = androidx.compose.ui.geometry.Size(size.width, t),
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
