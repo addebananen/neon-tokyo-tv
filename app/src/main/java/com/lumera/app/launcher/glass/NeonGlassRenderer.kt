@@ -804,7 +804,9 @@ internal class NeonGlassRenderer private constructor() {
                 ok[0] = runCatching { r.setup() }.onFailure { Log.w(TAG, "setup failed", it) }.getOrDefault(false)
                 done.countDown()
             }
-            if (!done.await(1500, TimeUnit.MILLISECONDS) || !ok[0]) {
+            // (a box has it up in a few milliseconds; a slow chip, the CI's software one under load,
+            // can take seconds to build the shaders, and runs 161-162 lost the glass at 1.5 s)
+            if (!done.await(3500, TimeUnit.MILLISECONDS) || !ok[0]) {
                 Log.w(TAG, "NeonGlass unavailable, using the plain video surface")
                 r.release()
                 return null
