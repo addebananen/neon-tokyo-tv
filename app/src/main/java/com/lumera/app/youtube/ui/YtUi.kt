@@ -729,35 +729,25 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
                 drawLine(line.copy(alpha = 0.03f + 0.11f * y), Offset(0f, yy), Offset(w, yy), strokeWidth = hair)
                 y = y * 1.75f + 0.02f
             }
-            // The sun setting on the horizon, as on an 80s sleeve: gold at its crown, pink at its
-            // foot, cut by bands that widen as it sinks, its lower part already under the line
-            // (round 18: hung from the top edge it read as window blinds)
-            // (round 20: its top still touched the last row's meta line: 20 % smaller, lower)
-            val r = w * 0.044f
-            val c = Offset(w * 0.8f, horizon + r * 0.2f)
-            val disc = androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }
+            // The sun just set: its light left on the horizon, gold where it went down and pink
+            // round that, rather than the striped disc itself (rounds 18 to 21: wherever the disc
+            // sat, a row's title or cards came across it as the page scrolled; round 21 saw it
+            // peeking out between the Gaming and Shorts rows)
+            val c = Offset(w * 0.8f, horizon + h * 0.02f)
             drawCircle(
-                Brush.radialGradient(listOf(Color(0xFFFF5FB8).copy(alpha = 0.18f), Color.Transparent), center = c, radius = r * 2.4f),
-                radius = r * 2.4f, center = c
+                Brush.radialGradient(
+                    listOf(Color(0xFFFFC46B).copy(alpha = 0.22f), Color(0xFFFF6FA8).copy(alpha = 0.12f), Color(0xFF7A2CFF).copy(alpha = 0.04f), Color.Transparent),
+                    center = c, radius = w * 0.2f
+                ),
+                radius = w * 0.2f, center = c
             )
-            clipRect(bottom = horizon) {
-                clipPath(disc) {
-                    val sunBrush = Brush.verticalGradient(
-                        listOf(Color(0xFFFFD36B).copy(alpha = 0.34f), Color(0xFFFF8A5C).copy(alpha = 0.3f), Color(0xFFFF3F8E).copy(alpha = 0.26f)),
-                        startY = c.y - r, endY = c.y + r * 0.3f
-                    )
-                    var top = c.y - r
-                    var band = 0
-                    while (top < horizon) {
-                        // the bands widen toward its foot, as on the sleeves
-                        val gap = if (top > c.y - r * 0.55f) (1.5f + band * 1.1f) * hair else 0f
-                        val slice = r * 0.17f
-                        if (slice - gap > 0.5f) drawRect(sunBrush, topLeft = Offset(c.x - r, top), size = androidx.compose.ui.geometry.Size(2 * r, slice - gap))
-                        top += slice
-                        band++
-                    }
-                }
-            }
+            drawLine(
+                Brush.horizontalGradient(
+                    listOf(Color.Transparent, Color(0xFFFFD36B).copy(alpha = 0.32f), Color.Transparent),
+                    startX = c.x - w * 0.14f, endX = c.x + w * 0.14f
+                ),
+                Offset(c.x - w * 0.14f, horizon), Offset(c.x + w * 0.14f, horizon), strokeWidth = 2f * hair
+            )
         }
         YtScene.Lanterns -> {
             // A side street at night: red rising from the lanterns below, the sky above darker
