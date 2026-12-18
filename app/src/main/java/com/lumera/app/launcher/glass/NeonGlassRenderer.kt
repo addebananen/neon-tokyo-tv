@@ -1173,7 +1173,10 @@ void main() {
         vec2 dd = mix(dA.ra, texture2D(uDepth, depthUv(uDepthAt.y, uv)).ra, uDepthAt.z);
         float near = smoothstep(0.45, 0.8, dd.x);
         float farw = 1.0 - smoothstep(0.15, 0.55, dd.x);
-        o = mix(o, uC[0] * 0.55, clamp(near * smoothstep(0.25, 0.5, wide) * (0.35 + 0.65 * uN[14]) * 0.6, 0.0, 1.0));
+        // (the painting's own blue taken out of them first, and inked further in: round 20 saw a
+        // bright blue core in the girl's dress, the edges inked but not the middle)
+        o = mix(o, vec3(lum(o)), near * 0.6);
+        o = mix(o, uC[0] * 0.55, clamp(near * smoothstep(0.25, 0.5, wide) * (0.5 + 0.5 * uN[14]) * 0.85, 0.0, 1.0));
         o = mix(o, uC[0] * min(T, 0.6) + uC[6] * uN[15], farw * (1.0 - uN[3]) * 0.5 * (1.0 - smoothstep(0.1, 0.32, wide)));
         // The rim only on the edges that face the light, as a lit edge would be: all the way round
         // it read as a white sticker outline on the whale (round 17), and its far side crossed

@@ -113,7 +113,24 @@ internal fun TideWake(
         if (u > 0f && u < 1f) {
             val fade = (1f - u) * kotlin.math.min(1f, u * 8f)
             val edge = (r - feather * 0.5f).coerceAtLeast(1f)
-            drawCircle(Color(0xFF6FE3FF).copy(alpha = 0.16f * fade), edge, c, style = Stroke(size.height * 0.03f))
+            // (a soft band that fades both ways from the line: round 20 read a flat-edged wide
+            // stroke as a grey watch bezel)
+            val w = size.height * 0.035f
+            val R = edge + w
+            drawCircle(
+                Brush.radialGradient(
+                    0f to Color.Transparent,
+                    ((edge - w) / R).coerceAtLeast(0f) to Color.Transparent,
+                    ((edge - w * 0.35f) / R).coerceAtLeast(0f) to Color(0xFF6FE3FF).copy(alpha = 0.05f * fade),
+                    (edge / R) to Color(0xFF8FEBFF).copy(alpha = 0.2f * fade),
+                    ((edge + w * 0.35f) / R) to Color(0xFF6FE3FF).copy(alpha = 0.05f * fade),
+                    1f to Color.Transparent,
+                    center = c,
+                    radius = R
+                ),
+                R,
+                c
+            )
             drawCircle(Color(0xFFDDF8FF).copy(alpha = 0.42f * fade), edge, c, style = Stroke(size.height * 0.0024f))
         }
         // a point of light where it will open, gathering during the hold

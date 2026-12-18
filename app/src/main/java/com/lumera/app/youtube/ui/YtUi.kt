@@ -194,7 +194,22 @@ fun Modifier.ytFocusRing(@Suppress("UNUSED_PARAMETER") color: Color, corner: Dp,
             if (a > 0.01f) {
                 val at = Offset(-gap, -gap)
                 val box = Size(size.width + gap * 2, size.height + gap * 2)
-                if (spill > 0f) {
+                // Ambient light: the picture's own colour spills round it onto the night, as a
+                // TV's light falls on the wall behind it (round 20: the look read as Classic)
+                val bleed = if (look?.ambient == true) YtAmbient.color.value.takeIf { it.alpha > 0.01f } else null
+                if (bleed != null) {
+                    var spread = 4f
+                    for (k in 0 until 5) {
+                        val w = (6f + spread).dp.toPx()
+                        val o = w / 2f
+                        drawRoundRect(
+                            bleed, Offset(-gap - o, -gap - o), Size(box.width + o * 2, box.height + o * 2),
+                            androidx.compose.ui.geometry.CornerRadius(radius.x + o), style = Stroke(w),
+                            alpha = (0.2f * a / (1f + k * 1.1f))
+                        )
+                        spread *= 1.8f
+                    }
+                } else if (spill > 0f) {
                     drawRoundRect(Yt.Glow, at, box, radius, style = haloWide, alpha = (0.10f * spill * a).coerceAtMost(1f))
                     drawRoundRect(Yt.Glow, at, box, radius, style = halo, alpha = (0.30f * spill * a).coerceAtMost(1f))
                 }
@@ -246,13 +261,13 @@ fun YtBackground(modifier: Modifier = Modifier) {
                     if (c.alpha < 0.01f) return@onDrawBehind
                     drawRect(
                         Brush.radialGradient(
-                            listOf(c.copy(alpha = 0.30f * c.alpha), c.copy(alpha = 0.10f * c.alpha), Color.Transparent),
-                            center = Offset(size.width * 0.78f, size.height * 0.08f), radius = size.width * 0.62f
+                            listOf(c.copy(alpha = 0.5f * c.alpha), c.copy(alpha = 0.2f * c.alpha), Color.Transparent),
+                            center = Offset(size.width * 0.78f, size.height * 0.08f), radius = size.width * 0.7f
                         )
                     )
                     drawRect(
                         Brush.radialGradient(
-                            listOf(c.copy(alpha = 0.14f * c.alpha), Color.Transparent),
+                            listOf(c.copy(alpha = 0.24f * c.alpha), Color.Transparent),
                             center = Offset(size.width * 0.3f, size.height * 1.05f), radius = size.width * 0.55f
                         )
                     )

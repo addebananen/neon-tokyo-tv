@@ -141,6 +141,8 @@ internal fun BoxScope.QuietClockFace(face: String, time: String, date: String, l
         translationX += driftX.dp.toPx()
         translationY += driftY.dp.toPx()
     }
+    // (said once it is up, so the CI shoots each face only once it shows)
+    LaunchedEffect(face) { android.util.Log.i("QuietClock", "face $face") }
     when (face) {
         "neon" -> NeonFace(time, date, line, drifting)
         "stacked" -> StackedFace(time, date, line, drifting)

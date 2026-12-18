@@ -178,7 +178,7 @@ class CcModel {
                     add(CcRow("mode:$key", if (sizes.size > 1) DisplayPrefs.hzName(m.hz) else DisplayPrefs.name(m), "${size.first} × ${size.second}", CcRow.Kind.Display, checked = uiPick == key))
                 }
             }
-        add(CcRow("mode-note", if (com.lumera.app.os.NeonOs.active) "For Home and the built-in players. Films still play at their own frame rate" else "Used by Home and Neon's players. Films still play at their own frame rate", kind = CcRow.Kind.Note, header = true))
+        add(CcRow("mode-note", if (com.lumera.app.os.NeonOs.active) "For Home and the built-in players. Films still play at their own frame rate." else "Used by Home and Neon's players. Films still play at their own frame rate", kind = CcRow.Kind.Note, header = true))
     }
 
     private fun eqRows(): List<CcRow> {
@@ -187,7 +187,9 @@ class CcModel {
         EqRules.PRESETS.forEach { p ->
             if (p.group != group) {
                 group = p.group
-                if (p.group.title.isNotEmpty()) list += CcRow("h:${p.group.name}", p.group.title, header = true)
+                // Neon Tokyo OS: the first group (Off) gets a header too, so every group reads alike
+                val title = if (p.group == EqGroup.Off && com.lumera.app.os.NeonOs.active) "AS RECORDED" else p.group.title
+                if (title.isNotEmpty()) list += CcRow("h:${p.group.name}", title, header = true)
             }
             list += CcRow("eq:${p.id}", p.title, p.detail, CcRow.Kind.Eq, checked = p.id == eqPreset)
         }

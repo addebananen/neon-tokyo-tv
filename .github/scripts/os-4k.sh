@@ -299,9 +299,15 @@ adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es ambie
 sleep 10
 shot home-quiet
 # The clock's other faces on the quiet Home (tried, not kept), then back to the one chosen
+# (each waits for Home to say it shows that face: run 158's 4K Home was still busy after going
+# quiet, and its neon shot caught the classic face)
 for face in neon stacked centre dial; do
+  # (counted, as the picker's cards in part a say each face too)
+  seen=$(adb logcat -d -s QuietClock:I | grep -c "face $face")
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es ambient now --es clock "$face" > /dev/null 2>&1
-  sleep 5
+  for _ in $(seq 1 40); do [ "$(adb logcat -d -s QuietClock:I | grep -c "face $face")" -gt "$seen" ] && break; sleep 0.5; done
+  [ "$(adb logcat -d -s QuietClock:I | grep -c "face $face")" -gt "$seen" ] || echo "::warning::the quiet Home never showed the $face face"
+  sleep 4
   shot "home-quiet-$face"
 done
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es ambient now --es clock chosen > /dev/null 2>&1

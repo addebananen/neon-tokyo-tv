@@ -152,7 +152,8 @@ def nearness(d):
     a shape in front of the water round it counts as near even when it is far from the camera
     (the girl, the fish), and the whale close by stays near."""
     d=d.astype(np.float32); h,w=d.shape
-    loc=np.clip((d-cv2.GaussianBlur(d,(0,0),w/40))*5,0,1)
+    # (8: at 5 the girl's lit dress stood at half near, and her torso kept the water's blue, round 20)
+    loc=np.clip((d-cv2.GaussianBlur(d,(0,0),w/40))*8,0,1)
     return cv2.GaussianBlur(np.maximum(np.power(d,.6),loc),(0,0),.8)
 
 def layers(out,rimGlow,depth,p,S,T,wide,rim,far,u,W,H):
@@ -167,7 +168,11 @@ def layers(out,rimGlow,depth,p,S,T,wide,rim,far,u,W,H):
     o2=np.clip((cv2.GaussianBlur(d,(0,0),W/140)-d)*5,0,1)
     outer=np.maximum(o1,o2*.55)*(1-near)
     # near shapes inked against lit water, harder in warm looks (sil)
-    inkn=(near*smooth(.25,.5,wide)*(.35+.65*p['sil'])*.6)[...,None]
+    # (the painting's own blue taken out of them first, and inked further in: round 20 saw a bright
+    # blue core in the girl's dress, where the water round her lit the edges' ink but not the middle's)
+    gy0=lum(out)[...,None]
+    out=out+(gy0-out)*(near*.6)[...,None]
+    inkn=(near*smooth(.25,.5,wide)*(.5+.5*p['sil'])*.85)[...,None]
     out=out+(S*.55-out)*np.clip(inkn,0,1)
     # the far water hazes into the deep colour, more where the look wants its depth (1 - deep)
     hz=(farw*(1-p['deep'])*.5*(1-smooth(.1,.32,wide)))[...,None]
@@ -182,6 +187,9 @@ def layers(out,rimGlow,depth,p,S,T,wide,rim,far,u,W,H):
     facing=(-gx*lx-gy*ly)/np.maximum(gl*ll2,1e-4)
     lf=smooth(.15,.9,facing)
     lit=np.where(gl>1e-4,.02+.98*lf*lf,.25)
+    # the water's edge glow never inside a near shape (round 20: it lit a blue core down the
+    # girl's dress, where the painting's own light falls through it)
+    rimGlow=rimGlow*(1-.9*near)[...,None]
     rimGlow=rimGlow+rim*(outer*p['rimAmt']*.45*lit)[...,None]
     return out,rimGlow
 
