@@ -515,7 +515,9 @@ internal fun NextUpCard(
     onPlayNow: () -> Unit,
     focusRequester: FocusRequester,
     /** False while the controls are up (someone is scrubbing to the end): it shows, and waits */
-    requestFocusOnShow: Boolean = true
+    requestFocusOnShow: Boolean = true,
+    /** The series' logo, for an episode with no still of its own (Neon Tokyo OS) */
+    fallbackArt: String? = null
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -581,20 +583,31 @@ internal fun NextUpCard(
                 .clip(RoundedCornerShape(10.dp))
                 .background(if (os) Brush.linearGradient(listOf(Color(0xFF0B1A33), accent.copy(alpha = 0.55f).compositeOver(Color(0xFF14315C)))) else androidx.compose.ui.graphics.SolidColor(Color(0xFF1C1C22)))
         ) {
-            // Neon Tokyo OS: an episode with no still of its own shows its season and number, quietly,
-            // on the night lit in the film's colour
+            // Neon Tokyo OS: an episode with no still of its own shows the series' logo on the night lit
+            // in the film's colour (its number is already in the line beside it), or a quiet play sign
             if (os && info.thumbnail.isNullOrBlank()) {
-                Column(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 8.dp)) {
-                    Text(
-                        text = "SEASON ${info.seasonNumber}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp),
-                        color = Color.White.copy(alpha = 0.6f)
+                if (!fallbackArt.isNullOrBlank()) {
+                    AsyncImage(
+                        model = fallbackArt,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp)
                     )
-                    Text(
-                        text = "Episode ${info.episodeNumber}",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color.White.copy(alpha = 0.9f)
-                    )
+                } else {
+                    androidx.compose.foundation.Canvas(Modifier.size(30.dp).align(Alignment.Center)) {
+                        drawCircle(Color.White.copy(alpha = 0.16f))
+                        val t = size.minDimension * 0.2f
+                        val c = center
+                        drawPath(
+                            androidx.compose.ui.graphics.Path().apply {
+                                moveTo(c.x - t * 0.7f, c.y - t)
+                                lineTo(c.x + t * 1.05f, c.y)
+                                lineTo(c.x - t * 0.7f, c.y + t)
+                                close()
+                            },
+                            Color.White.copy(alpha = 0.85f)
+                        )
+                    }
                 }
             }
             if (!info.thumbnail.isNullOrBlank()) {

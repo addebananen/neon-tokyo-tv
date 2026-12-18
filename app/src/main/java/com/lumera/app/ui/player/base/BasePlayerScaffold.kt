@@ -1474,7 +1474,8 @@ fun BasePlayerScaffold(
                         }
                     },
                     focusRequester = nextEpisodeFocusRequester,
-                    requestFocusOnShow = !showControls
+                    requestFocusOnShow = !showControls,
+                    fallbackArt = logoUrl ?: pauseInfo?.logoUrl
                 )
             }
         }
@@ -1536,7 +1537,8 @@ fun BasePlayerScaffold(
                     accent = accent,
                     onPlayNow = {},
                     focusRequester = previewNext,
-                    requestFocusOnShow = !showControls
+                    requestFocusOnShow = !showControls,
+                    fallbackArt = logoUrl ?: pauseInfo?.logoUrl
                 )
             }
         }
