@@ -53,7 +53,7 @@ LOOKS={
  'aurora': dict(S='#010814',M='#04213F',X='#1A5A72',Hh='#7FF2C8',sun='#B8FFE0',rim='#3DFFB0',far='#9A5CFF',neon=.3,sil=.6,sunAmt=.45,rimAmt=.6,deep=.45,expo=.82,gamma=1.3,keep=.0,plankton=.45,snow=.3,burn=.05,sat=1.12,rays=2.0,aurora=1.0),
  # Nights within a day and a half of the full moon (not grey, not a clear winter night, which has the aurora):
  # the moon's silver shaft through the surface, the colour drained to blue-grey, white rims, fewer plankton
- 'moon':   dict(S='#020A18',M='#0D2752',X='#46699E',Hh='#F2F6FF',sun='#EAF1FF',rim='#CFE2FF',far='#6F8CFF',neon=.1,sil=.7,sunAmt=.5,rimAmt=.5,deep=.5,expo=.76,gamma=1.34,keep=.02,plankton=.3,burn=.05,sat=.9,rays=1.7,side=.25,beam=1.0),
+ 'moon':   dict(S='#020A18',M='#0D2752',X='#46699E',Hh='#F2F6FF',sun='#EAF1FF',rim='#CFE2FF',far='#6F8CFF',neon=.1,sil=.7,sunAmt=.5,rimAmt=.5,deep=.5,expo=.64,gamma=1.45,keep=.02,plankton=.3,burn=.05,sat=.9,rays=1.7,side=.25,beam=1.0),
  'sakura': dict(S='#0E0A26',M='#2E2C78',X='#D07FC8',Hh='#FFD0E8',sun='#FFD8EA',rim='#FF3FA4',far='#6A4CFF',neon=.15,sunAmt=.5,rimAmt=.4,deep=.4,expo=.97,keep=.04,petals=1,sil=.85),
 }
 def params(name):
@@ -286,11 +286,11 @@ def moon_beam(H,W,t,sun):
     dx=(u-(x0+.03*v))*aspect
     core=np.exp(-dx*dx/(w*w*.6))
     soft=np.exp(-dx*dx/(w*w*4.0))*.35
-    fall=smooth(.78,.3,v)
+    fall=1-smooth(.36,.58,v)
     bands=.8+.2*np.sin(v*46-t*1.3+np.sin(u*37)*1.5)
     d2=((u-x0)*aspect)**2+(v+.03)**2
-    top=np.exp(-d2/.03)*.45
-    return np.asarray(sun,np.float32)*((core+soft)*fall*bands*.5+top)[...,None]
+    top=np.exp(-d2/.03)*.4
+    return np.asarray(sun,np.float32)*((core+soft)*fall*bands*.65+top)[...,None]
 
 # The fireworks frozen for the New Year still: x, y (top-down), age in s, colour + seed
 STILL_BURSTS=[(.5,.18,.6,0.31),(.74,.4,.9,1.62),(.6,.3,1.5,2.47)]

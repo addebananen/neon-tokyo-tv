@@ -998,11 +998,12 @@ vec3 moonBeam(vec2 uv) {
     float dx = (uv.x - (x0 + 0.03 * y)) * uAspect;
     float core = exp(-dx * dx / (w * w * 0.6));
     float soft = exp(-dx * dx / (w * w * 4.0)) * 0.35;
-    float fall = 1.0 - smoothstep(0.3, 0.78, y);
+    // strong down to the girl, gone by her feet (a patch of it on the deep water below read as a stray light)
+    float fall = 1.0 - smoothstep(0.36, 0.58, y);
     float bands = 0.8 + 0.2 * sin(y * 46.0 - uTime * 1.3 + sin(uv.x * 37.0) * 1.5);
     vec2 d = vec2((uv.x - x0) * uAspect, y + 0.03);
-    float top = exp(-dot(d, d) / 0.03) * 0.45;
-    return uC[4] * ((core + soft) * fall * bands * 0.5 + top);
+    float top = exp(-dot(d, d) / 0.03) * 0.4;
+    return uC[4] * ((core + soft) * fall * bands * 0.65 + top);
 }
 
 // New Year's Eve: a firework over the surface seen through the water. Each burst (x, y top-down,
