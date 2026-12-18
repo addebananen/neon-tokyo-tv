@@ -1021,6 +1021,8 @@ vec3 fireworks(vec2 uv) {
 // with violet tops folding slowly along the top of the water, fine rays drifting along inside them,
 // the whole picture of them broken by the waves; their light reaches a little way down into the water
 vec3 aurora(vec2 uv) {
+    // Nothing of it reaches below the upper half: those pixels skip the work (the SK3's GPU at 4K)
+    if (uv.y > 0.58) return vec3(0.0);
     float t = uTime;
     vec2 p = uv + 0.005 * vec2(sin(uv.y * 47.0 + t * 1.6), sin(uv.x * 36.0 + t * 1.2));
     float x = p.x * uAspect;
