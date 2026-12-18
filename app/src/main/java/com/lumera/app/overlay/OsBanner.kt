@@ -122,15 +122,14 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                     style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.5.sp, color = Color.White),
                     maxLines = 1
                 )
+                // (the cell before its number, as on the Games cards and in the game bar: round 23)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    BasicText(
-                        note.detail + (note.battery?.let { " · $it%" } ?: ""),
-                        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.66f)),
-                        maxLines = 1
-                    )
+                    val detail = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.66f))
+                    BasicText(note.detail + (if (note.battery != null) "  ·  " else ""), style = detail, maxLines = 1)
                     note.battery?.let { level ->
-                        Spacer(Modifier.width(8.dp))
                         com.lumera.app.launcher.BatteryMark(level, charging = false)
+                        Spacer(Modifier.width(6.dp))
+                        BasicText("$level%", style = detail, maxLines = 1)
                     }
                 }
             }

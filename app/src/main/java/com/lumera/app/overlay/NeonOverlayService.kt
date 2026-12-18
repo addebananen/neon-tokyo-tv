@@ -211,6 +211,9 @@ class NeonOverlayService : AccessibilityService() {
                 "gamebar" -> {
                     // (the emulator may have been up less than that: then as long as it has)
                     com.lumera.app.os.OsGames.since = (SystemClock.elapsedRealtime() - 42 * 60_000L).coerceAtLeast(1L)
+                    // (and the stand-in pads, so the bar shows its controllers and their batteries,
+                    // as the Games tab does: round 23 saw a bar with none)
+                    com.lumera.app.os.OsGames.demo = true
                     openGameBar(intent.getStringExtra("pkg") ?: "com.retroarch", -1, idleMs = 25_000L)
                 }
                 // The game bar's Create, for the CI: the screen kept as a picture (of whatever shows)

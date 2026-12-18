@@ -247,15 +247,18 @@ internal fun PadTest(onClose: () -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 val p = pad
                 // (its battery drawn as on the Games cards and the game bar, round 22: here it was words only)
+                // (the cell before its number, as there: round 23)
                 androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                    val said = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.66f))
                     BasicText(
                         if (p == null) "Press a button on a controller"
-                        else OsGames.shortName(p) + (p.battery?.let { "  ·  $it%" + if (p.charging) " charging" else "" } ?: ""),
-                        style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.66f))
+                        else OsGames.shortName(p) + (if (p.battery != null) "  ·  " else ""),
+                        style = said
                     )
                     p?.battery?.let { level ->
-                        Spacer(Modifier.width(10.dp))
                         BatteryMark(level, p.charging)
+                        Spacer(Modifier.width(7.dp))
+                        BasicText("$level%" + if (p.charging) " · charging" else "", style = said)
                     }
                 }
                 Spacer(Modifier.height(18.dp))
