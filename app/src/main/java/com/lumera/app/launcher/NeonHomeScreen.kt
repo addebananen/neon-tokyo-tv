@@ -895,7 +895,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         )
                     }
                     Spacer(Modifier.weight(1f))
-                    // Neon Tokyo OS: the top buttons step back while the Control Center or a banner hangs over them
+                    // Neon Tokyo OS: the top buttons step back while the Control Center or a banner hangs over them,
+                    // and under the app switcher with the clock (a card's icon to the right sat on the download button)
                     val ccOver by animateFloatAsState(
                         if (com.lumera.app.os.NeonOs.active && (com.lumera.app.control.CcShown.on || com.lumera.app.overlay.OsBanners.over)) 1f else 0f,
                         tween(220, easing = FastOutSlowInEasing), label = "ccOver"
@@ -903,7 +904,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = topShown() * (1f - ccOver) }
+                        modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = topShown() * (1f - maxOf(ccOver, clockHush)) }
                     ) {
                         fun up(paper: NeonWallpaper) {
                             focusMoved()
@@ -2031,7 +2032,10 @@ internal fun NeonTile(
     val breath = if (motion == GlassFocus.Breathe && focused) {
         rememberBeatLoop(1f, 0.45f, 1600, FastOutSlowInEasing, reverse = true)
     } else null
-    val tube by animateFloatAsState(if (focused || isLifted) 1f else 0f, tween(if (focused) 150 else 240), label = "TileTube")
+    // Neon Tokyo OS: under the Control Center the tile in focus goes dark with the rest, as on
+    // Apple TV, and lights again as the panel goes (round 16: it shone through beside the panel)
+    val underPanel = com.lumera.app.os.NeonOs.active && com.lumera.app.control.CcShown.on
+    val tube by animateFloatAsState(if ((focused || isLifted) && !underPanel) 1f else 0f, tween(if (focused && !underPanel) 150 else 240), label = "TileTube")
     val faded by animateFloatAsState(if (lift == Lift.Other) 0.45f else 1f, tween(220), label = "TileFade")
 
     // Where the tile was laid out and last said it was, kept out of state so that moving it
@@ -3624,6 +3628,22 @@ private fun rememberBeatDrift(on: Boolean, to: Float, halfMs: Int): State<Float>
         }
     }
     return zoom
+}
+
+/**
+ * Neon Tokyo OS: Deep Blue's painting and the hour's stills, decoded as Home's process starts, so a
+ * Home made fresh (the first press over an app after the system let it go) melts out of the app
+ * into the sea and not into the window's plain night while the pictures are still being read.
+ */
+internal fun warmHomeBackdrop(context: Context) {
+    val app = context.applicationContext
+    Thread({
+        runCatching {
+            HomeStyle.DeepBlue.backdrop?.let { PaintingCache.load(app, it) }
+            val t = com.lumera.app.launcher.glass.DeepBlueTide.turn()
+            listOf(t.from, t.to).distinct().filter { it != "day" }.forEach { TideStills.load(app, it) }
+        }
+    }, "HomeBackdropWarm").apply { priority = Thread.MAX_PRIORITY }.start()
 }
 
 /** A style's painting, decoded once off the main thread, at [alpha] as the video chip takes over. */

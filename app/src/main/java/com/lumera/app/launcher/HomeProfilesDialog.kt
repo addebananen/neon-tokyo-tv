@@ -181,7 +181,7 @@ private fun ProfileList(
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             // The look and layout of the profile that is home: style, glass, rows and icons
             list.firstOrNull { it.id == activeId }?.let { active ->
-                if (OsPicker) OsPlateButton("Customize", look) { onEdit(active) } else PanelButton("Customize", look) { onEdit(active) }
+                if (OsPicker) OsPlateButton("Customise", look) { onEdit(active) } else PanelButton("Customize", look) { onEdit(active) }
             }
             if (!OsPicker) PanelNote("OK switches  ·  hold OK to change a profile", look)
         }

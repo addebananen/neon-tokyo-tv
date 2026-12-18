@@ -481,7 +481,8 @@ sleep 12
 shot ytm-home
 key DPAD_DOWN; sleep 2
 shot ytm-focus
-adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es music fJ9rUzIMcZQ > /dev/null 2>&1
+# (with the name a song card hands over, so the page shows it rather than the loading bars)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es music fJ9rUzIMcZQ --es title "'Bohemian Rhapsody'" --es channel "'Queen'" > /dev/null 2>&1
 sleep 14
 shot ytm-now-playing
 key DPAD_DOWN; sleep 2

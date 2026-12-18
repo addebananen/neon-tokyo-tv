@@ -42,7 +42,9 @@ LOOKS={
  'dawn':   dict(S='#0B1636',M='#3F6F9E',X='#C89AA8',Hh='#FFE1C8',sun='#FFD2B4',rim='#FFA0B8',sunAmt=.55,rimAmt=.35,deep=.62,expo=1.0,keep=.12,rays=.9,side=-.7,sil=.85),
  'golden': dict(S='#081A33',M='#1F4FB8',X='#F2708E',Hh='#FFD9A8',sun='#FFC47A',rim='#FFB45A',sunAmt=.55,rimAmt=.4,deep=.5,expo=1.0,keep=.05,sat=1.05,rays=.85,side=.4,sil=.85),
  'dusk':   dict(S='#08051A',M='#33296A',X='#B0508E',Hh='#FFB8CC',sun='#FF9AB8',rim='#FF3FA4',far='#2E6BFF',neon=.22,sunAmt=.55,rimAmt=.5,deep=.5,expo=.86,gamma=1.1,keep=.08,plankton=.25,rays=1.15,side=.6,sil=.85),
- 'winter': dict(S='#081F45',M='#1F5E9A',X='#6FC8F0',Hh='#EAF6FF',sun='#F4FBFF',rim='#7FEBFF',far='#5A6BFF',neon=.14,sunAmt=.45,rimAmt=.4,deep=.6,expo=.95,keep=.08,sat=1.05,snow=1,rays=1.1),
+ # Winter days (Dec-Feb): steel-blue water under a white sun, the turquoise of the film drained out so it
+ # reads as cold beside day (round 16 saw them alike), narrower shafts and more snow
+ 'winter': dict(S='#071530',M='#2C5A8F',X='#9CC8EE',Hh='#F4FAFF',sun='#FFFFFF',rim='#D6F0FF',far='#8C8CFF',neon=.14,sunAmt=.5,rimAmt=.4,deep=.58,expo=.94,gamma=1.05,keep=.05,sat=.88,snow=1.4,rays=1.35),
  # Christmas nights (18-26 Dec) under the sea: midnight water, warm fairy lights drifting, snow, red and gold neon
  'holiday':dict(S='#020614',M='#0A1A50',X='#2F4AA0',Hh='#EAF2FF',sun='#D6E6FF',rim='#FF5A3C',far='#FFB040',neon=.36,sil=.6,sunAmt=.4,rimAmt=.42,deep=.45,expo=.8,gamma=1.32,keep=.0,plankton=1.35,lights=1.0,snow=.95,burn=.06,sat=1.12,rays=2.0),
  # New Year's Eve (31 Dec evening to 03:00 on 1 Jan): midnight water lit by fireworks above the surface,

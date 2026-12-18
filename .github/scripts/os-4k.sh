@@ -92,7 +92,9 @@ adb logcat -d -s NeonGlassPanes:D | tail -n 2 > "$OUT/panes-home-today.txt"
 # (a bare wait, no UI dump: on the 4K emulator a dump while the panel rises once held the app past
 # the five seconds Android allows, and the "isn't responding" dialog took the next keys)
 key DPAD_CENTER
-sleep 7
+# (run 146 caught only the panel's dimmed backdrop at 7 s: its first frame on the software-drawn
+# 4K emulator takes longer than that)
+sleep 14
 shot home-hockey-panel
 key BACK
 sleep 1.5

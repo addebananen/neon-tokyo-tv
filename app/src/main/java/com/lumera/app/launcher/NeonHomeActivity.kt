@@ -246,6 +246,7 @@ class NeonHomeActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (com.lumera.app.os.NeonOs.active) warmHomeBackdrop(this)
         if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.DecoderManager.report(this)
         ContextCompat.registerReceiver(
             this,

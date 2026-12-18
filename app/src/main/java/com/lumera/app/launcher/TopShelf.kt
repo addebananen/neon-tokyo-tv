@@ -147,9 +147,14 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                     )
                 )
                 // Neon Tokyo OS: a little more night on the left, where the tabs and row titles sit
-                if (com.lumera.app.os.NeonOs.active) drawRect(
-                    Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.35f), 0.4f to Color.Transparent, endX = size.width)
-                )
+                if (com.lumera.app.os.NeonOs.active) {
+                    drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.35f), 0.4f to Color.Transparent, endX = size.width))
+                    // and a soft pool under the clock and the tabs, where a lit suit or a bright sky
+                    // sat right behind the words (round 16: the astronaut under "All apps")
+                    val c = Offset(size.width * 0.13f, size.height * 0.3f)
+                    val r = size.width * 0.34f
+                    drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.34f), 0.55f to Color.Black.copy(alpha = 0.16f), 1f to Color.Transparent, center = c, radius = r), radius = r, center = c)
+                }
             }
         )
         // Shade under the title on the right (the clock keeps the left), fading out on every side

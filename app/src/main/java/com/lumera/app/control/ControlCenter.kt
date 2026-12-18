@@ -237,7 +237,7 @@ class CcModel {
         list += CcRow("bt-settings", "Pair a new device…", kind = CcRow.Kind.Settings)
         // The sound's shape under its own name, so it never reads as one of the speakers
         list += CcRow("h:sound", "SOUND", header = true)
-        list += CcRow("eq-open", "Equalizer", EqRules.preset(eqPreset).title, CcRow.Kind.Eq)
+        list += CcRow("eq-open", com.lumera.app.os.osEn("Equalizer", "Equaliser"), EqRules.preset(eqPreset).title, CcRow.Kind.Eq)
         return list
     }
 

@@ -393,7 +393,8 @@ private fun glyphOf(item: CcItem): Glyph = when (item) {
     CcItem.Quiet -> Glyph.Moon
     CcItem.Audio -> Glyph.Earbuds
     CcItem.Sleep -> Glyph.Timer
-    CcItem.Screensaver -> Glyph.Dream
+    // Neon Tokyo OS: a framed picture, since Do Not Disturb already wears the moon
+    CcItem.Screensaver -> if (com.lumera.app.os.NeonOs.active) Glyph.Picture else Glyph.Dream
     CcItem.Diagnostics -> if (com.lumera.app.os.NeonOs.active) Glyph.TvScreen else Glyph.Pulse
     CcItem.Gaming -> Glyph.Gamepad
     CcItem.Settings -> Glyph.Gear
@@ -480,7 +481,7 @@ private fun ListPage(model: CcModel, page: CcPage) {
                     CcPage.Wifi -> "Wi-Fi"
                     CcPage.Profiles -> if (Os) "Who\u2019s watching?" else "Who's watching?"
                     CcPage.Sleep -> com.lumera.app.os.osEn("Sleep Timer", "Sleep timer")
-                    CcPage.Eq -> "Equalizer"
+                    CcPage.Eq -> com.lumera.app.os.osEn("Equalizer", "Equaliser")
                     CcPage.Picture -> "Picture"
                     CcPage.Modes -> "Resolution"
                     CcPage.Main -> ""
