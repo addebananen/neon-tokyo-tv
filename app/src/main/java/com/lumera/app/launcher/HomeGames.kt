@@ -297,23 +297,24 @@ private fun PadTile(
     ) { focused ->
         val l by lit(focused)
         Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            NeonGlyph(OsGames.glyphOf(pad.kind), { lerp(Color.White.copy(alpha = 0.94f), brand, l) }, Modifier.size(32.dp), plain = look.glassy)
-            Spacer(Modifier.width(12.dp))
+            NeonGlyph(OsGames.glyphOf(pad.kind), { lerp(Color.White.copy(alpha = 0.94f), brand, l) }, Modifier.size(28.dp), plain = look.glassy)
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                TileName(name, 14.sp)
+                // (a long name, "8BitDo Ultimate 2C", a size down so it fits whole: run 161 cut it)
+                TileName(name, if (name.length > 13) 12.sp else 14.sp)
                 val battery = pad.battery
                 if (battery != null) {
                     Spacer(Modifier.height(6.dp))
                     // The battery as a short bar, red when it runs low, with its number
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val low = battery <= 15 && !pad.charging
-                        Box(Modifier.width(44.dp).height(4.dp).background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(2.dp))) {
+                        Box(Modifier.width(if (pad.charging) 26.dp else 44.dp).height(4.dp).background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(2.dp))) {
                             Box(
                                 Modifier.fillMaxHeight().fillMaxWidth(battery / 100f)
                                     .background(if (low) Color(0xFFFF5A5A) else if (pad.charging) Color(0xFF86FF6A) else Color.White.copy(alpha = 0.9f), RoundedCornerShape(2.dp))
                             )
                         }
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(6.dp))
                         BasicText(
                             "$battery%" + if (pad.charging) " · charging" else "",
                             style = TextStyle(fontFamily = look.font, fontSize = 11.sp, color = look.text.copy(alpha = 0.75f)),

@@ -204,7 +204,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                             // Neon Tokyo OS: read in software so its ink can be looked at (its own
                             // cache key, or the hardware copy read ahead for the shelf comes back)
                             model = if (com.lumera.app.os.NeonOs.active) remember(shown.logo) {
-                                ImageRequest.Builder(logoContext).data(shown.logo).allowHardware(false).memoryCacheKey("soft2:${shown.logo}")
+                                ImageRequest.Builder(logoContext).data(shown.logo).allowHardware(false).memoryCacheKey("soft3:${shown.logo}")
                                     .transformations(ShelfLogo).build()
                             } else shown.logo,
                             contentDescription = shown.name,
@@ -400,7 +400,7 @@ private fun boxedLogo(d: android.graphics.drawable.Drawable): Boolean = runCatch
  * came out dark.)
  */
 private object ShelfLogo : coil.transform.Transformation {
-    override val cacheKey = "neon-shelf-logo-2"
+    override val cacheKey = "neon-shelf-logo-3"
 
     override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
         val cropped = com.lumera.app.ui.components.LogoTransformation.transform(input, size)
@@ -423,6 +423,18 @@ private object ShelfLogo : coil.transform.Transformation {
         }
         if (rows.count { it } < h * 0.3f || partial < solid * 0.4f) return b
         val fade = (w * 0.06f).toInt().coerceIn(8, 72)
+        // and across the whole width the fade would take: dust stays half-clear all the way in,
+        // where a letter's edge is a pixel or two of soft ink before its solid stroke (run 161
+        // faded Inception's N)
+        val band = IntArray(fade * h)
+        b.getPixels(band, 0, fade, w - fade, 0, fade, h)
+        var inkIn = 0
+        var softIn = 0
+        for (c in band) {
+            val a = c ushr 24
+            if (a > 40) { inkIn++; if (a <= 235) softIn++ }
+        }
+        if (inkIn == 0 || softIn < inkIn * 0.55f) return b
         val line = IntArray(fade)
         for (y in 0 until h) {
             b.getPixels(line, 0, fade, w - fade, y, fade, 1)
