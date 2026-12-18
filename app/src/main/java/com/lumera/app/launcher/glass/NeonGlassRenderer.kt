@@ -107,6 +107,7 @@ internal class NeonGlassRenderer private constructor() {
     private val tideU = FloatArray(DeepBlueTide.FLOATS)
     private var tideOn = false
     private var tideAt = 0L
+    private var expoBase = 0f
     private val tideStart = SystemClock.elapsedRealtime()
 
     private val frameCallback = object : Choreographer.FrameCallback {
@@ -607,7 +608,10 @@ internal class NeonGlassRenderer private constructor() {
         if (tideAt == 0L || now - tideAt > 1000L) {
             tideAt = now
             if (!DeepBlueTide.now(tideU)) tideU[DeepBlueTide.MIX] = 0f
+            expoBase = tideU[DeepBlueTide.COLOURS * 3 + 4]
         }
+        // Lightning in a storm outside: the whole sea lit from above for a moment (exposure)
+        tideU[DeepBlueTide.COLOURS * 3 + 4] = expoBase * (1f + DeepBlueTide.lightning(System.currentTimeMillis()))
         // Full day is the film exactly as it was made
         return tideU[DeepBlueTide.MIX] > 0.001f
     }

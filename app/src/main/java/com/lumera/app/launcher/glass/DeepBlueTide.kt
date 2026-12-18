@@ -160,6 +160,10 @@ object DeepBlueTide {
     @Volatile private var skyAt = 0L
     @Volatile private var clearNight = false
     @Volatile private var snowing = false
+    /** How grey the sky is, 0 (clear) .. 1 (a storm): the sun's light and its shafts in the sea fade with it. */
+    @Volatile private var overcast = 0f
+    @Volatile private var foggy = false
+    @Volatile private var storming = false
     @Volatile private var app: Context? = null
 
     private fun sky(now: Long) {
@@ -169,6 +173,43 @@ object DeepBlueTide {
             ?.takeIf { now - it.at in 0..3 * 3_600_000L }
         clearNight = w != null && w.kind == com.lumera.app.launcher.WeatherKind.Clear && !w.day
         snowing = w?.kind == com.lumera.app.launcher.WeatherKind.Snow
+        overcast = when (w?.kind) {
+            com.lumera.app.launcher.WeatherKind.Clouds -> 0.25f
+            com.lumera.app.launcher.WeatherKind.Drizzle, com.lumera.app.launcher.WeatherKind.Snow -> 0.45f
+            com.lumera.app.launcher.WeatherKind.Fog -> 0.5f
+            com.lumera.app.launcher.WeatherKind.Rain -> 0.65f
+            com.lumera.app.launcher.WeatherKind.Storm -> 0.85f
+            else -> 0f
+        }
+        foggy = w?.kind == com.lumera.app.launcher.WeatherKind.Fog
+        storming = w?.kind == com.lumera.app.launcher.WeatherKind.Storm
+    }
+
+    // A storm overhead: now and then lightning lights the sea from above, a flash, a flicker, a
+    // second flash, and the light dying away (elapsed ms of this strike, and when the next comes)
+    private var strikeAt = 0L
+    private var nextStrike = 0L
+    private val strikes = java.util.Random()
+
+    /**
+     * How much brighter the sea is this frame for lightning, 0 most of the time; asked every frame
+     * by the renderer while the relight is on (a storm outside, not on a look held or tried).
+     */
+    fun lightning(now: Long): Float {
+        if (!storming || hold.isNotEmpty() || trying != null) return 0f
+        if (nextStrike == 0L) nextStrike = now + 4_000L + strikes.nextInt(8_000)
+        if (now >= nextStrike) {
+            strikeAt = now
+            nextStrike = now + 7_000L + strikes.nextInt(16_000)
+        }
+        val t = now - strikeAt
+        return when {
+            strikeAt == 0L || t > 1_200L -> 0f
+            t < 60L -> 0.85f
+            t < 140L -> 0.12f
+            t < 200L -> 0.55f
+            else -> 0.55f * kotlin.math.exp(-(t - 200L) / 260f)
+        }
     }
 
     fun load(context: Context) {
@@ -273,6 +314,13 @@ object DeepBlueTide {
         sky(millis)
         val snowAll = if (snowing) 0.9f else if (t.dayLook == "winter") 0.45f else 0f
         if (out[MIX] > 0f && out[COLOURS * 3 + 10] <= 0f) out[SNOW] = maxOf(out[SNOW], snowAll)
+        // A grey sky dims the sun in the sea and its shafts; fog thickens the far water
+        if (out[MIX] > 0f && overcast > 0f) {
+            out[COLOURS * 3 + 1] *= 1f - 0.55f * overcast
+            out[COLOURS * 3 + 12] *= 1f - 0.6f * overcast
+            out[COLOURS * 3 + 7] *= 1f - 0.18f * overcast
+            if (foggy) out[COLOURS * 3 + 3] = minOf(1f, out[COLOURS * 3 + 3] + 0.25f)
+        }
         return true
     }
 
