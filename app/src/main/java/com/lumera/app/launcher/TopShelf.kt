@@ -207,7 +207,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                             // Neon Tokyo OS: read in software so its ink can be looked at (its own
                             // cache key, or the hardware copy read ahead for the shelf comes back)
                             model = if (com.lumera.app.os.NeonOs.active) remember(shown.logo) {
-                                ImageRequest.Builder(logoContext).data(shown.logo).allowHardware(false).memoryCacheKey("soft5:${shown.logo}")
+                                ImageRequest.Builder(logoContext).data(shown.logo).allowHardware(false).memoryCacheKey("soft6:${shown.logo}")
                                     .transformations(ShelfLogo).build()
                             } else shown.logo,
                             contentDescription = shown.name,
@@ -402,8 +402,9 @@ private fun grain(x: Int, y: Int): Float {
  * Neon Tokyo OS: a streak cut flat at a logo picture's right edge (Interstellar's dust) carried on
  * past the edge, narrowing and breaking up into grains as it goes, the way its other end thins
  * out, so it ends in the sky instead of in a straight cut. The letters are left as they are. Null
- * when the edge is no cut streak: a letter's edge there is one or a few long strokes (an E's arms),
- * fainter than a few columns in, where a cut streak is as dense at the edge and breaks into grains.
+ * when the edge is no cut streak: a letter's edge there is fainter than a few columns in (a curve),
+ * or its longest stroke is short (an E's arms) or the whole height (a stem) and one even colour,
+ * where a cut streak is as dense at the edge as further in, a band of it, and rough inside.
  */
 private fun trailed(b: android.graphics.Bitmap): android.graphics.Bitmap? {
     val w = b.width
@@ -421,19 +422,45 @@ private fun trailed(b: android.graphics.Bitmap): android.graphics.Bitmap? {
         innerSum += px[y * w + w - 4] ushr 24
     }
     if (inkRows < h * 0.2f || edgeSum < innerSum * 0.6f) return null
-    val shortRun = maxOf(2, h / 40)
-    var grains = 0
-    for (x in w - 3 until w) {
-        var run = 0
+    fun lum(c: Int) = ((c shr 16) and 255) * 0.299f + ((c shr 8) and 255) * 0.587f + (c and 255) * 0.114f
+    // In each of the last three columns, the longest run of ink: a cut streak's stands a good part
+    // of the height but not all of it (a letter's stem does), and it is rough inside, dust, where
+    // a letter's stroke is one even colour or a smooth gradient (round 22: Interstellar's streak is
+    // dense at the cut, so counting the grains alone missed it)
+    var share = 0f
+    var rough = 0f
+    for (i in 0 until 3) {
+        val x = w - 1 - i
+        var bestFrom = 0
+        var bestTo = 0
+        var from = -1
         for (y in 0..h) {
-            if (y < h && (px[y * w + x] ushr 24) > 110) run++
-            else { if (run in 1..shortRun) grains++; run = 0 }
+            val on = y < h && (px[y * w + x] ushr 24) > 40
+            if (on && from < 0) from = y
+            if (!on && from >= 0) {
+                if (y - from > bestTo - bestFrom) { bestFrom = from; bestTo = y }
+                from = -1
+            }
+        }
+        share += (bestTo - bestFrom).toFloat() / h
+        if (bestTo - bestFrom >= 8) {
+            var sum = 0f
+            var n = 0
+            var prev = -1f
+            for (y in bestFrom + 2 until bestTo - 2) {
+                val c = px[y * w + x]
+                val v = (c ushr 24) * lum(c) / 255f
+                if (prev >= 0f) { sum += kotlin.math.abs(v - prev); n++ }
+                prev = v
+            }
+            if (n > 0) rough += sum / n
         }
     }
-    if (grains < 3) return null
+    share /= 3f
+    rough /= 3f
+    if (share < 0.25f || share > 0.9f || rough < 3f) return null
     val trail = (w * 0.16f).toInt().coerceIn(12, 160)
     val m = (w / 80).coerceIn(3, 4)
-    fun lum(c: Int) = ((c shr 16) and 255) * 0.299f + ((c shr 8) and 255) * 0.587f + (c and 255) * 0.114f
     // The last few columns, a letter's dark ink in a light streak marked (Interstellar's R stands
     // a few pixels from the edge), and their average with that ink left out to stand in for it
     val ink = Array(m) { BooleanArray(h) }
@@ -524,7 +551,7 @@ private fun boxedLogo(d: android.graphics.drawable.Drawable): Boolean = runCatch
  * came out dark.)
  */
 private object ShelfLogo : coil.transform.Transformation {
-    override val cacheKey = "neon-shelf-logo-5"
+    override val cacheKey = "neon-shelf-logo-6"
 
     override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
         val cropped = com.lumera.app.ui.components.LogoTransformation.transform(input, size)
