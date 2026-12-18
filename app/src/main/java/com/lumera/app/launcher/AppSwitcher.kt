@@ -480,7 +480,8 @@ internal fun AppSwitcher(
                     if (NeonOs.active && apps.size > 1) Hint(up = true, "Hold: close all", double = true)
                     Hint(up = null, "Open")
                 }
-                Hint(up = false, "Bluetooth")
+                // (OS: what Down opens, the headphones and speakers, said plainly: round 19)
+                Hint(up = false, if (NeonOs.active) "Sound devices" else "Bluetooth")
             }
         }
     }

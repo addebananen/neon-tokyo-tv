@@ -502,7 +502,8 @@ private fun ControlDeck(
             WallClock()
         }
 
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = Yt.Gutter, vertical = 40.dp)) {
+        // (Neon Tokyo OS: the same 60 dp margins as the film player's controls, round 19 measured 40 here)
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = if (com.lumera.app.os.NeonOs.active) 60.dp else Yt.Gutter, vertical = 40.dp)) {
             val osDeck = com.lumera.app.ui.motion.NeonMotion.enabled
             // Three groups as in YouTube's TV player (Neon Tokyo OS: above the line, as in the OS player, so
             // the line and its times sit low on the picture): the channel at the left, play in the middle,

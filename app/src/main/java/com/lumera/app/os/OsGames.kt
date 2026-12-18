@@ -174,6 +174,40 @@ object OsGames {
         else -> pad.name.removeSuffix(" Wireless Controller").ifBlank { pad.name }
     }
 
+    // ── Rumble ──
+
+    /**
+     * A short rumble in [device]'s hands, where Android 12 can reach its motors: [pulses] beats of
+     * [ms] each, as a console says hello to a controller or helps you find one.
+     */
+    // (a controller's motors are reached through the input system, which asks no VIBRATE of the
+    // app; should a TV's build ask it, the rumble is simply left out)
+    @android.annotation.SuppressLint("MissingPermission")
+    fun rumble(device: InputDevice, pulses: Int = 1, ms: Long = 90L) {
+        if (Build.VERSION.SDK_INT < 31) return
+        runCatching {
+            val manager = device.vibratorManager
+            val ids = manager.vibratorIds
+            if (ids.isEmpty()) return
+            val timings = LongArray(pulses * 2) { i -> if (i % 2 == 0) (if (i == 0) 0L else 110L) else ms }
+            val amps = IntArray(pulses * 2) { i -> if (i % 2 == 0) 0 else 180 }
+            val effect = android.os.VibrationEffect.createWaveform(timings, amps, -1)
+            manager.vibrate(android.os.CombinedVibration.createParallel(effect))
+        }.onFailure { android.util.Log.w("OsGames", "no rumble for ${device.name}: ${it.message}") }
+    }
+
+    /**
+     * Helps find the controller [id] (the Games tab's card): it rumbles twice, and its light bar
+     * flashes white a few times before going back to its colour.
+     */
+    fun find(context: Context, id: Int) {
+        val device = InputDevice.getDevice(id) ?: return
+        rumble(device, pulses = 2, ms = 140L)
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        val colour = if (playing != null || inFront != null) LIGHT_BAR_GAME else LIGHT_BAR
+        for (i in 0 until 6) handler.postDelayed({ light(device, if (i % 2 == 0) 0xFFFFFFFF.toInt() else colour) }, i * 220L)
+    }
+
     // ── The light bar (DualSense) and the player light ──
 
     /** The OS's own colour on a controller's light bar: the deep blue of Deep Blue's night. */

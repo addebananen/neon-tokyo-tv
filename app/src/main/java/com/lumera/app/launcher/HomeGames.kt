@@ -241,6 +241,7 @@ private fun PadTile(
     onSpot: (Spot) -> Unit
 ) {
     val look = LocalHomeLook.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val brand = when (pad.kind) {
         OsGames.PadKind.PlayStation -> Color(0xFF4D8BFF)
         OsGames.PadKind.EightBitDo -> Color(0xFFFF8A3D)
@@ -254,7 +255,8 @@ private fun PadTile(
         height = BigTile.second,
         shape = shape,
         color = look.tint(brand),
-        onClick = {},
+        // OK on a controller's card helps find it: it rumbles and its light flashes
+        onClick = { OsGames.find(context, pad.id) },
         onFocus = { onFocusColor(null, name, brand) },
         onFocusRect = { onSpot(Spot(it, brand)) },
         focusRequester = focus

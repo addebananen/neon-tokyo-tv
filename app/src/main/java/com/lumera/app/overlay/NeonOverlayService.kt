@@ -716,9 +716,11 @@ class NeonOverlayService : AccessibilityService() {
             override fun onInputDeviceAdded(deviceId: Int) {
                 val device = input.getInputDevice(deviceId) ?: return
                 if (!com.lumera.app.os.OsGames.isPad(device) || !known.add(device.descriptor)) return
-                // Its light bar in the OS's colour (a DualSense), whatever the banner does
+                // Its light bar in the OS's colour (a DualSense), whatever the banner does, and a
+                // short rumble in the hands, as a console says hello to a controller
                 com.lumera.app.os.OsGames.lightAll(this@NeonOverlayService)
                 if (com.lumera.app.control.Quiet.on(this@NeonOverlayService)) return
+                com.lumera.app.os.OsGames.rumble(device)
                 // A moment for the pad to tell its battery before the banner says it
                 scope.launch {
                     delay(700L)
