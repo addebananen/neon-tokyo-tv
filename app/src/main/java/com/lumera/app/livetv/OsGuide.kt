@@ -374,7 +374,9 @@ internal fun OsGuideRow(
                             )
                         }
                         if (nameless && (back || on) && plate < 0.5f) {
-                            val cx = (x0 + x1) / 2f
+                            // one running on puts its chevron where the named ones put theirs, so
+                            // every row ends on one column of chevrons (centred only in a sliver)
+                            val cx = if (on) maxOf((x0 + x1) / 2f, x1 - gap / 2 - 15.dp.toPx()) else (x0 + x1) / 2f
                             val cy = h / 2f
                             val k = 4.5.dp.toPx()
                             val d = if (back) 1f else -1f
@@ -384,7 +386,7 @@ internal fun OsGuideRow(
                                 lineTo(cx + d * k * 0.5f, cy + k)
                             }
                             drawPath(
-                                chevron, Color.White.copy(alpha = 0.32f + 0.12f * lit),
+                                chevron, Color.White.copy(alpha = 0.36f + 0.12f * lit),
                                 style = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
                             )
                         }
