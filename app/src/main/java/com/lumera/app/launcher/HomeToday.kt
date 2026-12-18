@@ -577,7 +577,8 @@ private fun BoxScope.WeatherCard(forecast: Forecast, color: Color, focused: Bool
     val now = forecast.now
     if (focused) Sky(now.kind, now.day, color)
     Row(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        NeonGlyph(HomeWeather.glyph(now), color, Modifier.size(40.dp))
+        if (com.lumera.app.os.NeonOs.active) OsWeatherIcon(now.kind, now.day, Modifier.size(44.dp))
+        else NeonGlyph(HomeWeather.glyph(now), color, Modifier.size(40.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
@@ -677,7 +678,8 @@ private fun WeatherPanel(forecast: Forecast, onDismiss: () -> Unit) {
     val first = remember { FocusRequester() }
     TodayDialog(onDismiss) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            NeonGlyph(HomeWeather.glyph(now), color, Modifier.size(64.dp))
+            if (com.lumera.app.os.NeonOs.active) OsWeatherIcon(now.kind, now.day, Modifier.size(70.dp))
+            else NeonGlyph(HomeWeather.glyph(now), color, Modifier.size(64.dp))
             Spacer(Modifier.width(16.dp))
             Column {
                 Words("${now.celsius}°  ${HomeWeather.words(now.kind, now.day)}", 30.sp, glow = color)
@@ -703,7 +705,8 @@ private fun WeatherPanel(forecast: Forecast, onDismiss: () -> Unit) {
                 hours.forEachIndexed { i, hour ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Words(if (i == 0) "Now" else java.text.SimpleDateFormat("HH", java.util.Locale.getDefault()).format(hour.at), 11.sp, alpha = 0.65f)
-                        NeonGlyph(HomeWeather.glyph(hour.kind, hour.day), weatherColor(hour.kind, hour.day), Modifier.size(22.dp))
+                        if (com.lumera.app.os.NeonOs.active) OsWeatherIcon(hour.kind, hour.day, Modifier.size(26.dp))
+                        else NeonGlyph(HomeWeather.glyph(hour.kind, hour.day), weatherColor(hour.kind, hour.day), Modifier.size(22.dp))
                         Words("${hour.celsius}°", 13.sp)
                         Words(if (hour.wet >= 20) "${hour.wet}%" else " ", 9.5.sp, color = Color(0xFF5EC8FF))
                     }
@@ -719,7 +722,8 @@ private fun WeatherPanel(forecast: Forecast, onDismiss: () -> Unit) {
                 days.forEachIndexed { i, day ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Words(if (i == 0) "Today" else java.text.SimpleDateFormat("EEE", java.util.Locale.ENGLISH).format(day.at), 13.sp, Modifier.width(60.dp))
-                        NeonGlyph(HomeWeather.glyph(day.kind, true), weatherColor(day.kind, true), Modifier.size(20.dp), plain = true)
+                        if (com.lumera.app.os.NeonOs.active) OsWeatherIcon(day.kind, true, Modifier.size(24.dp))
+                        else NeonGlyph(HomeWeather.glyph(day.kind, true), weatherColor(day.kind, true), Modifier.size(20.dp), plain = true)
                         Words(if (day.wet >= 20) "${day.wet}%" else "", 10.sp, Modifier.width(44.dp).padding(start = 8.dp), color = Color(0xFF5EC8FF))
                         Words("${day.low}°", 13.sp, Modifier.width(36.dp), alpha = 0.6f)
                         Box(Modifier.weight(1f).height(5.dp).background(look.text.copy(alpha = 0.1f), RoundedCornerShape(3.dp))) {

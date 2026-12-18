@@ -3643,7 +3643,7 @@ internal fun warmHomeBackdrop(context: Context) {
             val t = com.lumera.app.launcher.glass.DeepBlueTide.turn()
             listOf(t.from, t.to).distinct().filter { it != "day" }.forEach { TideStills.load(app, it) }
         }
-    }, "HomeBackdropWarm").apply { priority = Thread.MAX_PRIORITY }.start()
+    }, "HomeBackdropWarm").start()
 }
 
 /** A style's painting, decoded once off the main thread, at [alpha] as the video chip takes over. */
@@ -3836,8 +3836,14 @@ private object PaintingCache {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, ImageBitmap>?): Boolean = size > 2
     }
 
+    // Neon Tokyo OS: the default style's painting is kept apart, never pushed out by the theme
+    // picker's pictures, so Home always has it under the first frames back from an app
+    private var home: ImageBitmap? = null
+
+    private fun isHome(drawable: Int) = com.lumera.app.os.NeonOs.active && drawable == HomeStyle.BASE.backdrop
+
     @Synchronized
-    fun cached(drawable: Int): ImageBitmap? = pictures[drawable]
+    fun cached(drawable: Int): ImageBitmap? = if (isHome(drawable)) home else pictures[drawable]
 
     fun load(context: Context, drawable: Int): ImageBitmap? {
         cached(drawable)?.let { return it }
@@ -3845,7 +3851,7 @@ private object PaintingCache {
         // uploaded on the first frame that draws it, it held up the fade it comes in with
         val image = runCatching { android.graphics.BitmapFactory.decodeResource(context.resources, drawable) }
             .getOrNull()?.also { it.prepareToDraw() }?.asImageBitmap() ?: return null
-        synchronized(this) { pictures[drawable] = image }
+        synchronized(this) { if (isHome(drawable)) home = image else pictures[drawable] = image }
         return image
     }
 }

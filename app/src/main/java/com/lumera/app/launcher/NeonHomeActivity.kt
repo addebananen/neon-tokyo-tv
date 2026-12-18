@@ -335,6 +335,13 @@ class NeonHomeActivity : ComponentActivity() {
         return true
     }
 
+    override fun onRestart() {
+        super.onRestart()
+        // Back from an app: the painting may have left the small picture cache meanwhile (the
+        // theme picker's pictures take its places), and Home's first frames would melt into black
+        if (com.lumera.app.os.NeonOs.active) warmHomeBackdrop(this)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // The CI sets Deep Blue's light to one look (no other change)
