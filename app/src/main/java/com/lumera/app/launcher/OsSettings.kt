@@ -402,6 +402,10 @@ private fun rowsOf(
             OsSetRow("access:contrast", "Increase contrast", if (contrast) "On" else "Off", kind = RowKind.Toggle, on = contrast, glyph = Glyph.Bulb,
                 note = "Menus of solid night instead of glass, and the small writing brighter") {
                 OsAccess.set(context, moreContrast = !contrast)
+            },
+            OsSetRow("access:text", "Text size", textSize(context), glyph = Glyph.Book,
+                note = "Android's own text size, which every word of the box follows too") {
+                openAndroid(Settings.ACTION_ACCESSIBILITY_SETTINGS, Settings.ACTION_DISPLAY_SETTINGS)
             }
         )
         OsSetPage.Notices -> listOf(
@@ -548,3 +552,14 @@ private fun storageOf(): String = runCatching {
     val all = stat.totalBytes / 1_000_000_000.0
     String.format(Locale.US, "%.1f GB free of %.0f GB", free, all)
 }.getOrDefault("Unknown")
+
+/** The text size Android is set to, as its own page names it. */
+private fun textSize(context: Context): String {
+    val scale = context.resources.configuration.fontScale
+    return when {
+        scale < 0.95f -> "Small"
+        scale <= 1.05f -> "Default"
+        scale <= 1.2f -> "Large"
+        else -> "Largest"
+    }
+}
