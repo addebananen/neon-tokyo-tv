@@ -118,7 +118,9 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                     // wallpaper's subject in the middle of the picture
                     Column(
                         Modifier
-                            .widthIn(max = 220.dp)
+                            // (wide enough that a usual song name stands on one line, so the
+                            // block stays clear of the tile row: round 22 saw it crowd the tiles)
+                            .widthIn(max = 300.dp)
                             // a soft pool of night under the words, so a title over the brightest
                             // cloud of the picture still reads
                             .drawBehind {
