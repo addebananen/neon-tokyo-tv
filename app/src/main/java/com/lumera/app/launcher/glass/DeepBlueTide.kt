@@ -205,10 +205,10 @@ object DeepBlueTide {
         val t = now - strikeAt
         return when {
             strikeAt == 0L || t > 1_200L -> 0f
-            t < 60L -> 0.85f
-            t < 140L -> 0.12f
-            t < 200L -> 0.55f
-            else -> 0.55f * kotlin.math.exp(-(t - 200L) / 260f)
+            t < 60L -> 0.45f
+            t < 140L -> 0.08f
+            t < 200L -> 0.3f
+            else -> 0.3f * kotlin.math.exp(-(t - 200L) / 260f)
         }
     }
 
