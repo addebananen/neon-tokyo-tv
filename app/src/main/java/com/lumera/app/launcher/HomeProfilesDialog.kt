@@ -720,8 +720,22 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
             // (Neon Tokyo OS: a lone Done closes, it chooses nothing, so it has no dot: round 21
             // found one panel's Done with it and the next one's without)
             if (primary && !(com.lumera.app.os.NeonOs.active && text == "Done")) {
-                Box(Modifier.size(5.dp).background(if (turnsWhite && focused) GlassInk else look.accent, CircleShape))
-                Spacer(Modifier.width(6.dp))
+                if (com.lumera.app.os.NeonOs.active) {
+                    // Neon Tokyo OS: the choice in use carries the same plain tick as the Control
+                    // Center's lists (round 25: a cyan dot here, a tick there, cyan "On" in Settings)
+                    androidx.compose.foundation.Canvas(Modifier.size(10.dp)) {
+                        val k = size.minDimension / 100f
+                        val p = androidx.compose.ui.graphics.Path().apply { moveTo(16f * k, 54f * k); lineTo(40f * k, 76f * k); lineTo(86f * k, 26f * k) }
+                        drawPath(
+                            p, lerp(look.text, GlassInk, lit),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 13f * k, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                } else {
+                    Box(Modifier.size(5.dp).background(if (turnsWhite && focused) GlassInk else look.accent, CircleShape))
+                    Spacer(Modifier.width(6.dp))
+                }
             }
             BasicText(
                 text,

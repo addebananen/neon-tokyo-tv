@@ -280,7 +280,10 @@ private fun BoxScope.NeonFace(time: String, date: String, line: String?, layer: 
         })
     }
     Column(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = LINE_FOOT).graphicsLayer(layer)) {
-        Box(Modifier.graphicsLayer { alpha = 0.55f + 0.45f * flicker.value }) {
+        // (the tube face's digits carry a wide side bearing at this size: drawn 10 dp to the left
+        // so their light starts on Home's margin, as every other face's does; round 25 read x=88
+        // against the 74 of the rest, at 1280)
+        Box(Modifier.offset(x = (-10).dp).graphicsLayer { alpha = 0.55f + 0.45f * flicker.value }) {
             val base = TextStyle(fontFamily = tube, fontSize = 92.sp, letterSpacing = 1.sp)
             // The light the tube throws on the air round it: a wide soft bloom, drawn as the glyphs'
             // own shadow (a blurred copy of the whole face took the 4K screen's renderer seconds a
@@ -301,9 +304,9 @@ private fun BoxScope.NeonFace(time: String, date: String, line: String?, layer: 
         BasicText(
             words,
             style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, letterSpacing = 2.6.sp, color = Color(0xFFB8EEFF), shadow = Shadow(TubeHalo.copy(alpha = 0.6f), blurRadius = 6f * px)),
-            modifier = Modifier.padding(start = 6.dp, top = 2.dp)
+            modifier = Modifier.padding(start = 1.dp, top = 2.dp)
         )
-        if (line != null) DayLine(line, Modifier.padding(start = 6.dp, top = 12.dp))
+        if (line != null) DayLine(line, Modifier.padding(start = 1.dp, top = 12.dp))
     }
 }
 

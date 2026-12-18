@@ -5,6 +5,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -288,7 +289,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                         )
                     }
                 }
-                if (list.size > 1) {
+                if (list.size > 1 && !com.lumera.app.os.NeonOs.active) {
                     Spacer(Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         list.indices.forEach { i ->
@@ -344,6 +345,26 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
             modifier = textModifier
         ) { shown -> shelfText(shown) }
         else Crossfade(entry, animationSpec = tween(300, delayMillis = 150), label = "shelfText", modifier = textModifier) { shown -> shelfText(shown) }
+        // Neon Tokyo OS: the dots keep one place whatever the title, at the keyline on the row's
+        // name line (round 25: beside a poster they stood with its words, 46 px higher and 170 px
+        // further left than under a wide picture, so they jumped each time the shelf turned)
+        if (com.lumera.app.os.NeonOs.active && list.size > 1) Row(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(end = Side, top = tabsTop + 46.dp)
+                .graphicsLayer { alpha = ready },
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            list.indices.forEach { i ->
+                val lit = i == index
+                val w by animateDpAsState(if (lit) 18.dp else 6.dp, tween(320, easing = FastOutSlowInEasing), label = "shelfDot")
+                Box(
+                    Modifier
+                        .size(w, 6.dp)
+                        .background(if (lit) Color.White else Color.White.copy(alpha = 0.35f), RoundedCornerShape(3.dp))
+                )
+            }
+        }
     }
 }
 

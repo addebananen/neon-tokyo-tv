@@ -184,7 +184,7 @@ internal fun PadPair(onClose: () -> Unit) {
                 .fillMaxSize()
                 .background(Brush.radialGradient(listOf(Color(0xFC101A38), Color(0xFE050914)), radius = 1600f))
         ) {
-            Column(Modifier.fillMaxSize().padding(start = 64.dp, end = 64.dp, top = 40.dp, bottom = 26.dp)) {
+            Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 40.dp, bottom = 26.dp)) {
                 BasicText("Pair a controller", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
                 Spacer(Modifier.height(6.dp))
                 BasicText(

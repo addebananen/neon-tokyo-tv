@@ -483,7 +483,9 @@ private fun SetRowView(row: OsSetRow, modifier: Modifier, onFocus: () -> Unit) {
                     it,
                     style = TextStyle(
                         fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp,
-                        color = if (row.kind == RowKind.Toggle && row.on) lerp(Color(0xFF7FE3FF), Ink, lit) else dim
+                        // (On and Off alike, as the Control Center says them: what is chosen is
+                        // the word, not a colour; round 25 found cyan On here and grey On there)
+                        color = dim
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
