@@ -953,11 +953,15 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusReques
         AsyncImage(com.lumera.app.youtube.CoverArt.known(v) ?: v.thumb ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg", null, contentScale = ContentScale.Crop,
             modifier = Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)))
         Spacer(Modifier.width(12.dp))
+        // Neon Tokyo OS: the song and who sings it, as a music app names them, not the upload's
+        // title and channel ("Queen – Bohemian Rhapsody (Official Video)" by "Queen Official":
+        // Bohemian Rhapsody, Queen; round 22 saw the raw titles in the queue)
+        val song = if (NeonOs.active) remember(v.id, v.title, v.channel) { com.lumera.app.youtube.CoverRules.query(v.title, v.channel) } else null
         Column(Modifier.weight(1f)) {
-            Text(v.title, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song?.second ?: v.title, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (NeonOs.active) {
                 // Neon Tokyo OS: who sings it, quieter, on a line of its own only when it is known
-                val second = listOfNotNull(v.channel.ifBlank { null }, by?.let { "♪ $it" }).joinToString("  ·  ")
+                val second = listOfNotNull(song?.first ?: v.channel.ifBlank { null }, by?.let { "♪ $it" }).joinToString("  ·  ")
                 if (second.isNotEmpty()) Text(
                     second, style = Yt.body(12.sp, if (by != null) Yt.Sun else Color.White.copy(alpha = 0.6f)),
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)
