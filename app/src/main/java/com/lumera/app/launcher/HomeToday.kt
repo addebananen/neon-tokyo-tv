@@ -1655,5 +1655,41 @@ private fun TodayPhoneDialog(onDismiss: () -> Unit) {
 /** Neon Tokyo OS: the place of a Today card still on its way, a faint pane of the card's size. */
 @Composable
 private fun TodayHold(width: androidx.compose.ui.unit.Dp, shape: androidx.compose.ui.graphics.Shape) {
-    Box(Modifier.size(width, TodayHeight).graphicsLayer { alpha = 0.3f }.background(Color.White.copy(alpha = 0.16f), shape))
+    if (!com.lumera.app.os.NeonOs.active) {
+        Box(Modifier.size(width, TodayHeight).graphicsLayer { alpha = 0.3f }.background(Color.White.copy(alpha = 0.16f), shape))
+        return
+    }
+    // Neon Tokyo OS: a card on its way shows where its mark and lines will be, a slow sheen
+    // crossing it, so it reads as coming rather than as an empty pane
+    val sheen = androidx.compose.animation.core.rememberInfiniteTransition(label = "todayHold")
+    val p by sheen.animateFloat(
+        0f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1700, easing = androidx.compose.animation.core.LinearEasing)),
+        label = "todayHoldSheen"
+    )
+    Box(
+        Modifier
+            .size(width, TodayHeight)
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.05f))
+            .drawBehind {
+                val bar = Color.White.copy(alpha = 0.075f)
+                val pad = 18.dp.toPx()
+                val mark = 15.dp.toPx()
+                drawCircle(bar, radius = mark, center = Offset(pad + mark, size.height / 2f))
+                val x = pad + mark * 2f + 14.dp.toPx()
+                drawRoundRect(bar, Offset(x, size.height * 0.3f), Size(size.width * 0.34f, 13.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(6.5.dp.toPx()))
+                drawRoundRect(bar, Offset(x, size.height * 0.3f + 21.dp.toPx()), Size(size.width * 0.46f, 8.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
+                drawRoundRect(bar, Offset(x, size.height * 0.3f + 35.dp.toPx()), Size(size.width * 0.3f, 8.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
+                val sx = -size.width * 0.4f + p * size.width * 1.8f
+                drawRect(
+                    Brush.linearGradient(
+                        listOf(Color.Transparent, Color.White.copy(alpha = 0.06f), Color.Transparent),
+                        start = Offset(sx - size.width * 0.25f, 0f),
+                        end = Offset(sx + size.width * 0.25f, size.height)
+                    )
+                )
+            }
+            .border(1.dp, Color.White.copy(alpha = 0.07f), shape)
+    )
 }
