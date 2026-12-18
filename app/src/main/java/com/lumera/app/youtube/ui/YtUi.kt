@@ -358,7 +358,8 @@ fun YtCard(
             // being cut mid-word ("3 months a…")
             var parts by remember(sub) { mutableStateOf(sub.split(" • ")) }
             Text(
-                parts.joinToString(" • "),
+                // OS: the one separator the whole OS uses, a middle dot with room round it
+                parts.joinToString(if (com.lumera.app.os.NeonOs.active) "  \u00B7  " else " • "),
                 style = Yt.body(11.5.sp, Yt.Muted),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

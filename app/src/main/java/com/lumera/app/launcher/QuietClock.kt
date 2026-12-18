@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -25,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
@@ -219,13 +222,22 @@ private fun BoxScope.StackedFace(time: String, date: String, line: String?, laye
         BasicText(
             date.uppercase(),
             style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, letterSpacing = 2.4.sp, color = Color.White.copy(alpha = 0.8f), shadow = Shadow(Night, blurRadius = 14f)),
-            modifier = Modifier.padding(end = 6.dp, bottom = 2.dp)
+            modifier = Modifier.padding(end = 6.dp, bottom = 12.dp)
         )
-        val big = TextStyle(fontFamily = OutfitSemi, fontWeight = FontWeight.SemiBold, fontSize = 132.sp, lineHeight = 116.sp, letterSpacing = (-4).sp, color = Color.White, shadow = Shadow(Night, blurRadius = 36f), textAlign = TextAlign.End)
-        BasicText(hour, style = big)
+        val big = TextStyle(fontFamily = OutfitSemi, fontWeight = FontWeight.SemiBold, fontSize = 132.sp, letterSpacing = (-4).sp, color = Color.White, shadow = Shadow(Night, blurRadius = 36f), textAlign = TextAlign.End)
+        // Each line trimmed to its digits (a line of type this size is a third taller than its
+        // figures), so the hour and the minutes stand about 12 dp apart and read as one time
+        val digits = Modifier.layout { m, c ->
+            val p = m.measure(c)
+            val top = (p.height * 0.18f).toInt()
+            val bottom = (p.height * 0.19f).toInt()
+            layout(p.width, p.height - top - bottom) { p.place(0, -top) }
+        }
+        BasicText(hour, style = big, modifier = digits)
+        Spacer(Modifier.height(12.dp))
         // The minutes a shade softer, so the two read as one time and not two numbers
-        BasicText(minutes, style = big.copy(color = Color.White.copy(alpha = 0.78f)), modifier = Modifier.offset(y = (-14).dp))
-        if (line != null) DayLine(line, Modifier.padding(end = 6.dp), align = TextAlign.End)
+        BasicText(minutes, style = big.copy(color = Color.White.copy(alpha = 0.78f)), modifier = digits)
+        if (line != null) DayLine(line, Modifier.padding(end = 6.dp, top = 14.dp), align = TextAlign.End)
     }
 }
 

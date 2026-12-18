@@ -172,7 +172,8 @@ internal fun ControlPanel(model: CcModel, shown: Boolean) {
         Column(
             Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 24.dp, end = 32.dp)
+                // Neon Tokyo OS: on Home's own right margin and the banner's top, one edge for all
+                .padding(top = if (Os) 26.dp else 24.dp, end = if (Os) 55.dp else 32.dp)
                 .graphicsLayer {
                     alpha = enter.coerceIn(0f, 1f)
                     val s = 0.9f + 0.1f * enter
@@ -619,7 +620,14 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
         Column(Modifier.weight(1f)) {
             BasicText(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = 13.sp, color = ink, shadow = shade(lit)))
             val small = lerp(Soft, Ink.copy(alpha = 0.65f), lit)
-            if (row.battery != null) {
+            if (row.battery != null && Os) {
+                // As the connect banner says it: what it is doing, then the battery ("Connected · 98%")
+                BasicText(
+                    listOfNotNull(row.detail, "${row.battery}%").joinToString("  ·  "),
+                    maxLines = 1,
+                    style = TextStyle(fontFamily = Body, fontSize = 10.5.sp, color = small)
+                )
+            } else if (row.battery != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     BasicText(if (Os) "${row.battery}%" else "${row.battery} %", style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = small))
                     Spacer(Modifier.width(4.dp))
