@@ -869,21 +869,32 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
         QueueBadge(now.queued)
     }
     if (now.upNext.isEmpty()) {
-        // Neon Tokyo OS: a calm note in the middle of the pane rather than a line in its corner
-        if (NeonOs.active) Column(
-            Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, bottom = 40.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(44.dp))
+        // Neon Tokyo OS: the note at the top where the songs will stand, and under it the shape of
+        // the list to come, fading out (round 18: a note in the middle of an empty pane read as
+        // mostly empty glass)
+        if (NeonOs.active) Column(Modifier.fillMaxSize().padding(start = 6.dp, top = 6.dp, end = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("YouTube picks the next song for you", style = Yt.body(15.sp, Color.White.copy(alpha = 0.86f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Text(
-                "YouTube picks the next song for you", style = Yt.body(16.sp, Color.White.copy(alpha = 0.82f), FontWeight.Medium),
-                textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp)
+                "Add your own with Search & queue", style = Yt.body(12.5.sp, Yt.Muted),
+                maxLines = 1, modifier = Modifier.padding(start = 32.dp, top = 4.dp, bottom = 18.dp)
             )
-            Text(
-                "Add your own with Search & queue", style = Yt.body(13.sp, Yt.Muted),
-                textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp)
-            )
+            repeat(6) { i ->
+                Row(
+                    Modifier.padding(vertical = 6.dp).graphicsLayer { alpha = 1f - i / 6f },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(48.dp).background(Color.White.copy(alpha = 0.07f), RoundedCornerShape(8.dp)))
+                    Spacer(Modifier.width(14.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Box(Modifier.width((150 + (i * 37) % 70).dp).height(11.dp).background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(6.dp)))
+                        Box(Modifier.width((84 + (i * 23) % 40).dp).height(9.dp).background(Color.White.copy(alpha = 0.05f), RoundedCornerShape(5.dp)))
+                    }
+                }
+            }
         } else Text(osEn("YouTube väljer nästa låt åt dig", "YouTube picks the next song for you"), style = Yt.body(14.sp, Yt.Muted))
         return
     }
