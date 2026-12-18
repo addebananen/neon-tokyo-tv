@@ -47,7 +47,8 @@ LOOKS={
  # reads as cold beside day (round 16 saw them alike), narrower shafts and more snow
  'winter': dict(S='#071530',M='#2C5A8F',X='#9CC8EE',Hh='#F4FAFF',sun='#FFFFFF',rim='#D6F0FF',far='#8C8CFF',neon=.14,sunAmt=.5,rimAmt=.4,deep=.58,expo=.94,gamma=1.05,keep=.05,sat=.88,snow=1.4,rays=1.35),
  # Christmas nights (18-26 Dec) under the sea: midnight water, warm fairy lights drifting, snow, red and gold neon
- 'holiday':dict(S='#020614',M='#0A1A50',X='#2F4AA0',Hh='#EAF2FF',sun='#D6E6FF',rim='#FF5A3C',far='#FFB040',neon=.36,sil=.6,sunAmt=.4,rimAmt=.42,deep=.45,expo=.8,gamma=1.32,keep=.0,plankton=1.35,lights=1.0,snow=.95,burn=.06,sat=1.12,rays=2.0),
+ # (round 21: too like Night: candle-warm light in the middle now, the corners redder, more lights)
+ 'holiday':dict(S='#04060F',M='#141A4A',X='#5A4688',Hh='#FFEFD8',sun='#FFE0B0',rim='#FF4A30',far='#FF9A30',neon=.42,sil=.62,sunAmt=.42,rimAmt=.42,deep=.45,expo=.8,gamma=1.3,keep=.0,plankton=1.55,lights=1.0,snow=.95,burn=.06,sat=1.14,rays=1.8),
  # New Year's Eve (31 Dec evening to 03:00 on 1 Jan): midnight water lit by fireworks above the surface,
  # champagne-gold plankton rising, magenta and gold neon at the edges
  'newyear':dict(S='#020512',M='#08184C',X='#25439A',Hh='#E6EEFF',sun='#DCE8FF',rim='#FFC34D',far='#B03CFF',neon=.22,sil=.62,sunAmt=.35,rimAmt=.38,deep=.45,expo=.78,gamma=1.34,keep=.0,plankton=.8,lights=.55,burn=.06,sat=1.12,rays=2.0,bursts=1.0),
