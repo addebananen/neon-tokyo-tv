@@ -67,6 +67,9 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.SmartDisplay
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.material3.Text
@@ -326,12 +329,12 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                         Spacer(Modifier.width(between))
                         DeckSlot(46.dp) { DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) osEn("Gillad", "Liked") else osEn("Gilla", "Like"), lit = now.liked, compact = true) { YtPlayback.toggleLike() } }
                         Spacer(Modifier.width(inner))
-                        DeckSlot(46.dp) { DeckButton(Icons.Rounded.Search, osEn("Sök & köa", "Search & queue"), compact = true, onClick = onSearch) }
+                        DeckSlot(46.dp) { DeckButton(if (com.lumera.app.os.NeonOs.active) Icons.AutoMirrored.Rounded.PlaylistAdd else Icons.Rounded.Search, osEn("Sök & köa", "Search & queue"), compact = true, onClick = onSearch) }
                         Spacer(Modifier.width(inner))
-                        DeckSlot(46.dp) { DeckButton(Icons.Rounded.Tv, osEn("Visa video", "Show video"), compact = true) { onShowVideo() } }
+                        DeckSlot(46.dp) { DeckButton(if (com.lumera.app.os.NeonOs.active) Icons.Rounded.SmartDisplay else Icons.Rounded.Tv, osEn("Visa video", "Show video"), compact = true) { onShowVideo() } }
                         Spacer(Modifier.width(inner))
                         DeckSlot(46.dp) {
-                            DeckButton(Icons.Rounded.Celebration, if (party != null) osEn("Party på", "Party on") else "Party", lit = party != null, compact = true) {
+                            DeckButton(if (com.lumera.app.os.NeonOs.active) Icons.Rounded.Groups else Icons.Rounded.Celebration, if (party != null) osEn("Party på", "Party on") else "Party", lit = party != null, compact = true) {
                                 if (party == null) YtParty.start(context) else YtParty.stop()
                             }
                         }
@@ -376,9 +379,9 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                     }
                     DeckButton(Icons.Rounded.SkipNext, osEn("Nästa", "Next"), compact = true) { YtPlayback.next(context) }
                     DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) osEn("Gillad", "Liked") else osEn("Gilla", "Like"), lit = now.liked, compact = true) { YtPlayback.toggleLike() }
-                    DeckButton(Icons.Rounded.Search, osEn("Sök & köa", "Search & queue"), compact = true, onClick = onSearch)
-                    DeckButton(Icons.Rounded.Tv, osEn("Visa video", "Show video"), compact = true) { onShowVideo() }
-                    DeckButton(Icons.Rounded.Celebration, if (party != null) osEn("Party på", "Party on") else "Party", lit = party != null, compact = true) {
+                    DeckButton(if (com.lumera.app.os.NeonOs.active) Icons.AutoMirrored.Rounded.PlaylistAdd else Icons.Rounded.Search, osEn("Sök & köa", "Search & queue"), compact = true, onClick = onSearch)
+                    DeckButton(if (com.lumera.app.os.NeonOs.active) Icons.Rounded.SmartDisplay else Icons.Rounded.Tv, osEn("Visa video", "Show video"), compact = true) { onShowVideo() }
+                    DeckButton(if (com.lumera.app.os.NeonOs.active) Icons.Rounded.Groups else Icons.Rounded.Celebration, if (party != null) osEn("Party på", "Party on") else "Party", lit = party != null, compact = true) {
                         if (party == null) YtParty.start(context) else YtParty.stop()
                     }
                 }
