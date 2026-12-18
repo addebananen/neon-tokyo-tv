@@ -81,7 +81,11 @@ import com.lumera.app.ui.motion.neonFocus
 import com.lumera.app.ui.motion.osTrailingFade
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-private val OS_KEYS = ("abcdefghijklmnopqrstuvwxyz1234567890").map { it.toString() }
+// The letters as the name step has them (å, ä and ö too: round 22 found them missing here), and
+// behind the &123 key the digits and the marks titles use
+private val OS_KEYS = ("abcdefghijklmnopqrstuvwxyzåäö-").map { it.toString() }
+private val OS_MARKS = ("1234567890&'.:!?,()+#/").map { it.toString() }
+private const val KEY_ROWS = 5
 private const val OS_COLUMNS = 5
 private const val KEY_COLUMNS = 6
 private val KEY_GAP = 6.dp
@@ -119,8 +123,11 @@ internal fun OsSearch(
     }
     val canSpeak = remember { voiceIntent.resolveActivity(context.packageManager) != null }
 
-    // The keys: the letters and digits, then the voice (when the box has it), space and delete
-    val keys = remember(canSpeak) { OS_KEYS + (if (canSpeak) listOf(KEY_VOICE) else emptyList()) + listOf(KEY_SPACE, KEY_DELETE) }
+    // The keys: the letters (or the digits and marks), then the voice (when the box has it), the
+    // key that turns the page, space and delete
+    var marks by remember { mutableStateOf(false) }
+    val page = if (marks) OS_MARKS else OS_KEYS
+    val keys = remember(canSpeak, marks) { page + (if (canSpeak) listOf(KEY_VOICE) else emptyList()) + listOf(KEY_PAGE, KEY_SPACE, KEY_DELETE) }
     var lastKey by remember { mutableIntStateOf(0) }
 
     val searching = state.query.length >= 3
@@ -134,6 +141,11 @@ internal fun OsSearch(
         if (key != KEY_VOICE) com.lumera.app.os.OsSounds.play(if (key == KEY_DELETE) com.lumera.app.os.OsSounds.Kind.Delete else com.lumera.app.os.OsSounds.Kind.Key, claim = true)
         when (key) {
             KEY_VOICE -> runCatching { voice.launch(voiceIntent) }
+            KEY_PAGE -> {
+                marks = !marks
+                // (the focus stays on the page key, which stands at another place in the list)
+                lastKey = (if (marks) OS_MARKS.size else OS_KEYS.size) + (if (canSpeak) 1 else 0)
+            }
             KEY_SPACE -> viewModel.appendCharacter(" ")
             KEY_DELETE -> viewModel.removeCharacter()
             else -> viewModel.appendCharacter(key)
@@ -152,7 +164,8 @@ internal fun OsSearch(
                     val ch = e.utf16CodePoint
                     when {
                         e.key == Key.Backspace || e.key == Key.Delete -> { viewModel.removeCharacter(); true }
-                        ch in 'a'.code..'z'.code || ch in 'A'.code..'Z'.code || ch in '0'.code..'9'.code ->
+                        ch in 'a'.code..'z'.code || ch in 'A'.code..'Z'.code || ch in '0'.code..'9'.code ||
+                            ch.toChar().lowercaseChar().toString().let { it in OS_KEYS || it in OS_MARKS } ->
                             { viewModel.appendCharacter(ch.toChar().lowercase()); true }
                         e.key == Key.Spacebar -> { viewModel.appendCharacter(" "); true }
                         else -> false
@@ -175,16 +188,20 @@ internal fun OsSearch(
                     if (state.query.isNotEmpty()) Box(Modifier.padding(start = 3.dp).width(2.dp).height(30.dp).background(NeonPalette.Cyan.copy(alpha = 0.9f)))
                 }
                 Spacer(Modifier.height(16.dp))
-                // The last row: the voice, a wide space and delete, the width of the rest
-                fun span(k: String) = when (k) { KEY_SPACE -> if (canSpeak) 3 else 4; KEY_DELETE -> 2; else -> 1 }
-                val rows = OS_KEYS.chunked(KEY_COLUMNS) + listOf(keys.drop(OS_KEYS.size))
+                // The last row: the voice, the page key, a wide space and delete, the width of the
+                // rest; the marks' page is shorter, and its empty rows keep that row where it is
+                fun span(k: String) = when (k) { KEY_SPACE -> if (canSpeak) 2 else 3; KEY_DELETE -> 2; else -> 1 }
+                val grid = page.chunked(KEY_COLUMNS)
+                val rows = grid + List(KEY_ROWS - grid.size) { emptyList<String>() } + listOf(keys.drop(page.size))
                 Column(verticalArrangement = Arrangement.spacedBy(KEY_GAP)) {
                     rows.forEachIndexed { r, row ->
+                        if (row.isEmpty()) { Spacer(Modifier.height(42.dp)); return@forEachIndexed }
                         Row(horizontalArrangement = Arrangement.spacedBy(KEY_GAP)) {
                             row.forEachIndexed { c, key ->
                                 val i = keys.indexOf(key)
                                 OsKey(
                                     key = key,
+                                    label = if (key == KEY_PAGE) (if (marks) "abc" else "&123") else null,
                                     onClick = { press(key) },
                                     modifier = Modifier
                                         .weight(span(key).toFloat())
@@ -262,11 +279,12 @@ internal fun OsSearch(
 }
 
 private const val KEY_VOICE = "voice"
+private const val KEY_PAGE = "page"
 private const val KEY_SPACE = "space"
 private const val KEY_DELETE = "delete"
 
 @Composable
-private fun OsKey(key: String, onClick: () -> Unit, modifier: Modifier) {
+private fun OsKey(key: String, onClick: () -> Unit, modifier: Modifier, label: String? = null) {
     var focused by remember { mutableStateOf(false) }
     val lift by animateFloatAsState(if (focused) 1.1f else 1f, tween(140), label = "key")
     Box(
@@ -285,6 +303,7 @@ private fun OsKey(key: String, onClick: () -> Unit, modifier: Modifier) {
             KEY_VOICE -> Icon(Icons.Rounded.Mic, contentDescription = "Voice search", tint = if (focused) ink else NeonPalette.Cyan, modifier = Modifier.size(20.dp))
             KEY_DELETE -> Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = "Delete", tint = ink, modifier = Modifier.size(18.dp))
             KEY_SPACE -> Text("space", color = ink, fontSize = 13.sp)
+            KEY_PAGE -> Text(label ?: "&123", color = ink, fontSize = 13.sp)
             else -> Text(key, color = ink, fontSize = 20.sp, fontWeight = FontWeight.Medium)
         }
     }
