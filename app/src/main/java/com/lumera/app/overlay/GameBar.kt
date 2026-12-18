@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -202,10 +203,19 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
     val text = { size: Float, alpha: Float, bold: Boolean ->
         TextStyle(fontFamily = OutfitFamily, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Medium, fontSize = size.sp, color = Color.White.copy(alpha = alpha))
     }
+    // Says once per opening when the bar has really been drawn all the way in (the CI waits for it:
+    // the test emulator's software GPU takes seconds over a new 4K window)
+    val told = remember(on) { booleanArrayOf(false) }
     Box(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 30.dp), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier
                 .width(860.dp)
+                .drawBehind {
+                    if (on && !told[0] && enter > 0.98f) {
+                        told[0] = true
+                        android.util.Log.i("GameBar", "drawn")
+                    }
+                }
                 .graphicsLayer {
                     alpha = enter.coerceIn(0f, 1f)
                     translationY = (1f - enter) * -26.dp.toPx()

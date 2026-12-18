@@ -447,10 +447,11 @@ cc_shot banner-controller
 # The game bar a short press of the controller's PS button brings down over a game
 sleep 4
 overlay gamebar
-for _ in $(seq 1 30); do adb logcat -d -s GameBar:I | grep -q "open over" && break; sleep 0.5; done
-# (the window is up when it says so, but the software GPU takes seconds for its first 4K frame:
-# run 50379615568 shot the controller banner still there and no bar)
-sleep 9
+# Until the bar says it is drawn all the way in, at most 30 s: the window is up at once, but the
+# software GPU took over 10 s for its first 4K frame (run 50379615568 shot Home with no bar)
+for _ in $(seq 1 60); do adb logcat -d -s GameBar:I | grep -q "drawn" && break; sleep 0.5; done
+adb logcat -d -s GameBar:I | grep -q "drawn" || echo "::warning::the game bar never said it was drawn"
+sleep 5
 cc_shot game-bar
 # R1 in the bar: the volume a step up, said where "Hold PS: Home" was
 overlay gamebar:vol
