@@ -246,11 +246,18 @@ internal fun PadTest(onClose: () -> Unit) {
                 BasicText("Controller test", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
                 Spacer(Modifier.height(6.dp))
                 val p = pad
-                BasicText(
-                    if (p == null) "Press a button on a controller"
-                    else OsGames.shortName(p) + (p.battery?.let { "  ·  $it%" + if (p.charging) " charging" else "" } ?: ""),
-                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.66f))
-                )
+                // (its battery drawn as on the Games cards and the game bar, round 22: here it was words only)
+                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                    BasicText(
+                        if (p == null) "Press a button on a controller"
+                        else OsGames.shortName(p) + (p.battery?.let { "  ·  $it%" + if (p.charging) " charging" else "" } ?: ""),
+                        style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.66f))
+                    )
+                    p?.battery?.let { level ->
+                        Spacer(Modifier.width(10.dp))
+                        BatteryMark(level, p.charging)
+                    }
+                }
                 Spacer(Modifier.height(18.dp))
                 val measurer = rememberTextMeasurer()
                 // (sized to leave room for the words under it on a 540-high screen: run 162 pushed them off)

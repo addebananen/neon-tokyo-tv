@@ -6,7 +6,6 @@ import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -27,12 +26,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -106,12 +102,8 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                 .padding(start = 7.dp, end = 24.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // The device's sign in a disc, its battery a ring round it that fills as the banner lands
-            val fill by animateFloatAsState(
-                if (shown) (note.battery ?: 0) / 100f else 0f,
-                tween(if (shown) 900 else 200, delayMillis = if (shown) 180 else 0),
-                label = "bannerBattery"
-            )
+            // The device's sign in a disc; its battery is drawn by the words, as a cell, the one way
+            // the box draws a battery (round 22: a ring here, a cell on the Games cards)
             Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier
@@ -122,19 +114,6 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                 ) {
                     NeonGlyph(note.glyph, Color.White, Modifier.size(19.dp), plain = true)
                 }
-                note.battery?.let { level ->
-                    Canvas(Modifier.size(46.dp)) {
-                        val w = 2.4.dp.toPx()
-                        val inset = w / 2f
-                        val arc = Size(size.width - w, size.height - w)
-                        drawArc(Color.White.copy(alpha = 0.13f), 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(w))
-                        drawArc(
-                            if (level <= 20) Color(0xFFFFB547) else Color(0xFF5CF29A),
-                            -90f, 360f * fill, false, Offset(inset, inset), arc,
-                            style = Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                        )
-                    }
-                }
             }
             Spacer(Modifier.width(13.dp))
             Column {
@@ -143,11 +122,17 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                     style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.5.sp, color = Color.White),
                     maxLines = 1
                 )
-                BasicText(
-                    note.detail + (note.battery?.let { " · $it%" } ?: ""),
-                    style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.66f)),
-                    maxLines = 1
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BasicText(
+                        note.detail + (note.battery?.let { " · $it%" } ?: ""),
+                        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.66f)),
+                        maxLines = 1
+                    )
+                    note.battery?.let { level ->
+                        Spacer(Modifier.width(8.dp))
+                        com.lumera.app.launcher.BatteryMark(level, charging = false)
+                    }
+                }
             }
         }
     }
