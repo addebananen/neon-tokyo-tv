@@ -161,7 +161,7 @@ class CcModel {
         add(CcRow("pic-match", "Match frame rate", if (ugoosAfr) "Ugoos AFR switches the rate" else "Films play at their own 24, 25 or 50 Hz", CcRow.Kind.Film, toggle = matchRate && !ugoosAfr))
         add(CcRow("h:picture", "PICTURE", header = true))
         add(CcRow("pic-diag", "Signal check", modeNow?.let { "Now ${DisplayPrefs.name(it)} · HDR and frame pacing" } ?: "HDR, frame rate and frame pacing", CcRow.Kind.Pulse, opens = true))
-        add(CcRow("pic-box", "Colour and HDR output", "The box's own picture settings", CcRow.Kind.Settings))
+        add(CcRow("pic-box", "Colour and HDR output", "The box’s own picture settings", CcRow.Kind.Settings))
     }
 
     private fun modeRows(): List<CcRow> = buildList {
@@ -226,7 +226,8 @@ class CcModel {
                         BtKind.Headphones -> CcRow.Kind.Headphones
                         else -> CcRow.Kind.Speaker
                     },
-                    checked = d.connected, battery = batteries[d.address]
+                    // Neon Tokyo OS: a level only for a device that is there now, never a stale one
+                    checked = d.connected, battery = batteries[d.address]?.takeIf { d.connected || !com.lumera.app.os.NeonOs.active }
                 )
             }
         }

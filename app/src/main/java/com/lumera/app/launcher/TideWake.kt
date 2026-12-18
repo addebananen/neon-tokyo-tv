@@ -76,7 +76,8 @@ internal fun TideWake(
         val c = Offset(size.width * 0.5f, size.height * 0.45f)
         at[0] = c.x; at[1] = c.y
         val far = farthest(c)
-        val feather = size.height * 0.16f
+        // a narrow edge, nearly night right to the ring, so Home doesn't show through outside it
+        val feather = size.height * 0.09f
         // the opening: slow to start, quick through the middle, easing out at the corners
         val u = ((t - HOLD) / (END - HOLD - 0.12f)).coerceIn(0f, 1f)
         val open = u * u * (3f - 2f * u)
@@ -88,7 +89,7 @@ internal fun TideWake(
                 Brush.radialGradient(
                     0f to Color.Transparent,
                     inner to Color.Transparent,
-                    (inner + outer) / 2f to night.copy(alpha = 0.72f),
+                    (inner + outer) / 2f to night.copy(alpha = 0.9f),
                     outer to night,
                     1f to night,
                     center = c,

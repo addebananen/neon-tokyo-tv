@@ -12,7 +12,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -388,7 +387,7 @@ internal fun AppSwitcher(
                         front = { 1f - abs(dState.value).coerceAtMost(1f) },
                         // Neon Tokyo OS: the cards beside the one in front stay readable, a little
                         // darker rather than nearly gone into the night
-                        shade = { SwitcherRules.pose(dState.value).shade * (if (NeonOs.active) 0.55f else 1f) },
+                        shade = { SwitcherRules.pose(dState.value).shade * (if (NeonOs.active) 0.4f else 1f) },
                         flat = grown
                     )
                 }
@@ -601,7 +600,20 @@ private fun StandIn(art: ImageBitmap, icon: ImageBitmap?, size: Modifier, corner
         Image(
             art, contentDescription = null, contentScale = ContentScale.Fit,
             modifier = size
-                .shadow(24.dp, RoundedCornerShape(corner), ambientColor = Color.Black, spotColor = Color.Black)
+                // One soft shadow drawn under the banner (an elevation shadow came out as blocky
+                // plates of the banner's colour on some GPUs)
+                .drawBehind {
+                    val r = corner.toPx()
+                    for (i in 1..4) {
+                        val grow = i * 6.dp.toPx()
+                        drawRoundRect(
+                            Color.Black.copy(alpha = 0.09f),
+                            topLeft = Offset(-grow, -grow + 8.dp.toPx()),
+                            size = Size(this.size.width + 2 * grow, this.size.height + 2 * grow),
+                            cornerRadius = CornerRadius(r + grow)
+                        )
+                    }
+                }
                 .clip(RoundedCornerShape(corner))
         )
     }
@@ -610,7 +622,7 @@ private fun StandIn(art: ImageBitmap, icon: ImageBitmap?, size: Modifier, corner
 /** The night a stand-in card is lit by: [tone] darkened toward the deep blue, pooled brightest in the middle. */
 private fun Modifier.toneNight(tone: Color): Modifier {
     val night = Color(0xFF040914)
-    return background(Brush.linearGradient(listOf(lerp(tone, night, 0.5f), lerp(tone, night, 0.78f), lerp(tone, night, 0.92f))))
+    return background(Brush.linearGradient(listOf(lerp(tone, night, 0.42f), lerp(tone, night, 0.7f), lerp(tone, night, 0.86f))))
         .drawBehind {
             // The colour pooled behind the art, as if it lit the glass from within
             drawRect(

@@ -151,7 +151,7 @@ internal fun osThemeName(style: HomeStyle): String = OsThemes.firstOrNull {
 /** The kinds of theme the picker offers, one tab each. */
 private enum class ThemeTab(val title: String, val use: String) {
     Looks("Looks", "Use this look"),
-    Wallpaper("Wallpaper", "Use this theme"),
+    Wallpaper("Wallpaper", "Use this wallpaper"),
     Glass("Glass", "Use this glass"),
     Icons("Icons", "Use these icons"),
     Motion("Motion", "Use this motion"),
@@ -879,7 +879,35 @@ private fun WakeSample(style: String, theme: OsTheme, playing: Boolean) {
             ThemePicture(theme)
             TideSample { clock.value }
         }
-        else -> ThemePicture(theme)
+        else -> {
+            ThemePicture(theme)
+            MiniHome()
+        }
+    }
+}
+
+/** Home drawn small over the wallpaper: the clock and the row of tiles, there at once. */
+@Composable
+private fun MiniHome() {
+    Box(Modifier.fillMaxSize()) {
+        BasicText(
+            "21:30",
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = Color.White),
+            modifier = Modifier.padding(start = 12.dp, top = 9.dp)
+        )
+        Canvas(Modifier.fillMaxSize()) {
+            val side = size.width * 0.055f
+            val gap = size.width * 0.02f
+            val w = (size.width - 2 * side - 3 * gap) / 4f
+            val h = w * 0.56f
+            val top = size.height * 0.56f
+            val corner = androidx.compose.ui.geometry.CornerRadius(h * 0.16f)
+            for (i in 0 until 4) {
+                val at = Offset(side + i * (w + gap), top)
+                drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f)), startY = top, endY = top + h), at, Size(w, h), corner)
+                drawRoundRect(Color.White.copy(alpha = 0.3f), at, Size(w, h), corner, style = Stroke(1.dp.toPx()))
+            }
+        }
     }
 }
 

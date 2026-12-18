@@ -71,10 +71,10 @@ sleep 8
 shot home-today-settled
 adb logcat -d -s NeonGlassPanes:D | tail -n 2 > "$OUT/panes-home-today.txt"
 # The hockey card's panel, with its ways to watch (Down from the Neon Tokyo tile lands on hockey)
+# (a bare wait, no UI dump: on the 4K emulator a dump while the panel rises once held the app past
+# the five seconds Android allows, and the "isn't responding" dialog took the next keys)
 key DPAD_CENTER
-sleep 2.5
-wait_for "Done" 8
-sleep 1
+sleep 7
 shot home-hockey-panel
 key BACK
 sleep 1.5
