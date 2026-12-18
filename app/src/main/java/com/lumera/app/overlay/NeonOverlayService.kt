@@ -204,8 +204,8 @@ class NeonOverlayService : AccessibilityService() {
                     if (intent.getStringExtra("show") == "home:twice") handler.postDelayed({ com.lumera.app.launcher.HomePress.pressed(at + 300L); performGlobalAction(GLOBAL_ACTION_HOME) }, 300L)
                 }
                 // Neon Tokyo OS: the game mode and controller banners, for the CI's screenshots
-                "banner:game" -> showBanner(BannerNote(com.lumera.app.launcher.Glyph.Gamepad, "Game mode", "Low latency on the TV"), holdMs = 15_000L)
-                "banner:pad" -> showBanner(BannerNote(com.lumera.app.launcher.Glyph.Gamepad, "DualSense", "Connected", 80), holdMs = 15_000L)
+                "banner:game" -> showBanner(BannerNote(com.lumera.app.launcher.Glyph.Gamepad, "Game mode", "Low latency on the TV"), holdMs = 25_000L)
+                "banner:pad" -> showBanner(BannerNote(com.lumera.app.launcher.Glyph.Gamepad, "DualSense", "Connected", 80), holdMs = 25_000L)
                 // Neon Tokyo OS: the game bar over a game, for the CI's screenshots (no game there:
                 // RetroArch by name, 42 minutes in, a DualSense's marks)
                 "gamebar" -> {
@@ -217,7 +217,7 @@ class NeonOverlayService : AccessibilityService() {
                     openGameBar(intent.getStringExtra("pkg") ?: "com.retroarch", -1, idleMs = 25_000L)
                 }
                 // The game bar's Create, for the CI: the screen kept as a picture (of whatever shows)
-                "capture" -> if (com.lumera.app.os.NeonOs.active) captureGame(intent.getStringExtra("game") ?: "RetroArch", holdMs = 15_000L)
+                "capture" -> if (com.lumera.app.os.NeonOs.active) captureGame(intent.getStringExtra("game") ?: "RetroArch", holdMs = 25_000L)
                 "gamebar:off" -> gameBar?.close()
                 // The bar's R1, for the CI: the volume a step up, said in the bar
                 "gamebar:vol" -> gameBar?.takeIf { it.isOpen }?.key(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_R1))
@@ -225,7 +225,7 @@ class NeonOverlayService : AccessibilityService() {
                 "banner" -> {
                     val name = intent.getStringExtra("devices")?.split(',')?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: "AirPods Pro"
                     // held longer for the slow test emulator, which takes seconds to draw a 4K window
-                    showBanner(BannerNote(OsBanners.glyphOf(com.lumera.app.launcher.BtRules.previewKind(name)), name, "Connected", 98), holdMs = 15_000L)
+                    showBanner(BannerNote(OsBanners.glyphOf(com.lumera.app.launcher.BtRules.previewKind(name)), name, "Connected", 98), holdMs = 25_000L)
                 }
             }
         }

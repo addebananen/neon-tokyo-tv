@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -127,13 +128,20 @@ internal fun GamesTab(
     LazyColumn(
         state = rows,
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = tail),
+        contentPadding = PaddingValues(top = RowFade, bottom = tail),
         modifier = Modifier
             .fillMaxSize()
+            // (the fade's room reaches up over the tabs' foot, so at rest the first row's name
+            // stands where Home's does, and as one passes up it is gone by the tabs' middle)
+            .layout { m, c ->
+                val up = RowFade.roundToPx()
+                val p = m.measure(c.copy(minHeight = c.minHeight + up, maxHeight = if (c.hasBoundedHeight) c.maxHeight + up else c.maxHeight))
+                layout(p.width, p.height - up) { p.place(0, -up) }
+            }
             // A row passing up under the tabs fades out rather than being cut flat at their foot
             // (only once the rows have moved up: at rest the first row's name stands there, and
             // run 177 faded "Play")
-            .fadeEdges(top = 18.dp, topOn = { rows.canScrollBackward })
+            .fadeEdges(top = RowFade, topOn = { rows.canScrollBackward })
             // Down from the tabs lands on the first card, not on whichever is under the tab
             .focusProperties { enter = { firstGame } }
             .focusGroup()
@@ -234,8 +242,14 @@ internal fun GamesTab(
     }
 }
 
-/** Where a row's cards stop under the tabs: the row's name above them, whole. */
-private val RowTileTop = 26.dp
+/** Room over the first row, where a row passing up under the tabs fades out. */
+private val RowFade = 16.dp
+/**
+ * Where a row's cards stop under the tabs: the row's name above them, whole and clear of the fade
+ * (round 24: brought up to the list's very top, the name of the row in focus stood in the fade,
+ * dimmed), and where the first row's cards stand at rest, so a row comes up to the same place.
+ */
+private val RowTileTop = RowFade + 26.dp
 /** A row's name and its cards, as laid out by [Section], a little less so the last one can come up whole. */
 private val RowHeight = 96.dp
 

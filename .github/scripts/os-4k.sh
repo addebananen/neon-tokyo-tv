@@ -169,11 +169,14 @@ sleep 2
 
 # Deep Blue through the day and the year: each look set by name (DeepBlueTide takes it within a second)
 for look in night predawn dawn golden dusk winter sakura holiday newyear aurora moon; do
+  seen0=$(adb logcat -d -s NeonHome:I | grep -c "tide still $look")
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide "$look" > /dev/null 2>&1
-  # The look's still crossfades in; at 4K the emulator's software GPU draws a frame every second
-  # or two, so at 3 s each shot still showed the look before it (the first one more: Home may be
-  # starting cold if anything before ended it)
-  if [ "$look" = night ]; then sleep 12; else sleep 8; fi
+  # Until Home says the look's still is read and drawn, at most 20 s (run 50379615568's slower
+  # emulator was still reading each one at 8 s, and nine shots showed the unlit painting), then
+  # the crossfade: at 4K the emulator's software GPU draws a frame every second or two
+  for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $look")" -gt "$seen0" ] && break; sleep 0.5; done
+  [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $look")" -gt "$seen0" ] || echo "::warning::the $look still never showed"
+  if [ "$look" = night ]; then sleep 8; else sleep 5; fi
   shot "tide-$look"
 done
 # And by the clock: a winter's day at noon, with its snow
@@ -430,22 +433,22 @@ for page in control:main control:picture control:modes "control:audio" control:p
   sleep 2
 done
 # The banner headphones show over whatever plays as they connect (top right, gone by itself)
-shown0=$(adb logcat -d -s OsBanner:I | grep -c "shown")
+shown0=$(adb logcat -d -s OsBanner:I | grep -c "drawn")
 overlay banner "AirPods Pro"
 # The hook holds it 15 s: once it says it is shown, the software GPU needs a few seconds to draw it
-for _ in $(seq 1 20); do [ "$(adb logcat -d -s OsBanner:I | grep -c "shown")" -gt "$shown0" ] && break; sleep 0.5; done
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s OsBanner:I | grep -c "drawn")" -gt "$shown0" ] && break; sleep 0.5; done
 sleep 5
 cc_shot banner-airpods
 # The game mode banner (a game coming to the front) and a controller connecting, as the box shows them
 sleep 4
-shown0=$(adb logcat -d -s OsBanner:I | grep -c "shown")
+shown0=$(adb logcat -d -s OsBanner:I | grep -c "drawn")
 overlay banner:game
-for _ in $(seq 1 20); do [ "$(adb logcat -d -s OsBanner:I | grep -c "shown")" -gt "$shown0" ] && break; sleep 0.5; done
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s OsBanner:I | grep -c "drawn")" -gt "$shown0" ] && break; sleep 0.5; done
 sleep 5
 cc_shot banner-game-mode
-shown0=$(adb logcat -d -s OsBanner:I | grep -c "shown")
+shown0=$(adb logcat -d -s OsBanner:I | grep -c "drawn")
 overlay banner:pad
-for _ in $(seq 1 20); do [ "$(adb logcat -d -s OsBanner:I | grep -c "shown")" -gt "$shown0" ] && break; sleep 0.5; done
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s OsBanner:I | grep -c "drawn")" -gt "$shown0" ] && break; sleep 0.5; done
 sleep 5
 cc_shot banner-controller
 # The game bar a short press of the controller's PS button brings down over a game
@@ -466,12 +469,12 @@ overlay gamebar:off
 # The game bar's Create: the screen kept as a picture (Home, here), the banner that says so, then
 # the Games tab's Captures row with it and the picture opened over the whole screen
 sleep 3
-shown0=$(adb logcat -d -s OsBanner:I | grep -c "shown")
+shown0=$(adb logcat -d -s OsBanner:I | grep -c "drawn")
 overlay capture
 for _ in $(seq 1 30); do adb logcat -d -s GameCapture:I | grep -q "kept" && break; sleep 0.5; done
 adb logcat -d -s GameCapture:I | tail -n 2 >> "$OUT/cc-panes.txt"
 adb logcat -d -s GameCapture:I | grep -q "kept RetroArch" || echo "::warning::the game bar's capture kept nothing"
-for _ in $(seq 1 20); do [ "$(adb logcat -d -s OsBanner:I | grep -c "shown")" -gt "$shown0" ] && break; sleep 0.5; done
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s OsBanner:I | grep -c "drawn")" -gt "$shown0" ] && break; sleep 0.5; done
 sleep 4
 cc_shot capture-banner
 sleep 3

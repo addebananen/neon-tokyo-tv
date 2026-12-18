@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -83,10 +84,19 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
         label = "banner"
     )
     val shape = RoundedCornerShape(30.dp)
+    // Says once per showing when it has really been drawn all the way in (the CI waits for it:
+    // run 50379615568 shot three banners before the slow emulator had drawn them)
+    val told = androidx.compose.runtime.remember(shown, note) { booleanArrayOf(false) }
     // Room round it for its shadow (the window is only as tall as what it holds)
     Box(Modifier.padding(top = 26.dp, end = 55.dp, bottom = 26.dp, start = 26.dp)) {
         Row(
             Modifier
+                .drawBehind {
+                    if (shown && !told[0] && enter > 0.98f) {
+                        told[0] = true
+                        android.util.Log.i("OsBanner", "drawn ${note.title}")
+                    }
+                }
                 .graphicsLayer {
                     alpha = enter.coerceIn(0f, 1f)
                     translationY = (1f - enter) * -22.dp.toPx()

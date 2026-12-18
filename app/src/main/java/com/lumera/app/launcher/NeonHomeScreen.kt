@@ -3758,7 +3758,14 @@ private fun TideStill(alpha: () -> Float) {
     // The first look under, the second over it; day draws nothing (the painting below is the day)
     val under = t.from.takeIf { it != "day" }
     val over = t.to.takeIf { it != "day" && it != t.from }
-    val first = under?.let { tideStill(context, it) }
+    // A look whose still is still being read keeps the one before it on screen meanwhile, rather
+    // than the plain painting for a moment (run 50379615568: on a slow box nine looks in a row
+    // showed the unlit painting)
+    val read = under?.let { tideStill(context, it) }
+    val held = remember { arrayOfNulls<ImageBitmap>(1) }
+    if (read != null) held[0] = read
+    LaunchedEffect(under, read != null) { if (read != null) android.util.Log.i("NeonHome", "tide still $under") }
+    val first = read ?: held[0].takeIf { under != null }
     if (first != null) Image(first, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer {
         this.alpha = alpha() * (if (t.to == "day") w else 1f)
         compositingStrategy = CompositingStrategy.ModulateAlpha
