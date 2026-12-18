@@ -594,20 +594,27 @@ internal fun NextUpCard(
                         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp)
                     )
                 } else {
-                    androidx.compose.foundation.Canvas(Modifier.size(30.dp).align(Alignment.Center)) {
-                        drawCircle(Color.White.copy(alpha = 0.16f))
-                        val t = size.minDimension * 0.2f
-                        val c = center
-                        drawPath(
-                            androidx.compose.ui.graphics.Path().apply {
-                                moveTo(c.x - t * 0.7f, c.y - t)
-                                lineTo(c.x + t * 1.05f, c.y)
-                                lineTo(c.x - t * 0.7f, c.y + t)
-                                close()
-                            },
-                            Color.White.copy(alpha = 0.85f)
-                        )
+                    // no logo either: the OS's own mark, a short neon tube under ネオン東京 (a play
+                    // sign here stood beside the card's own play button as a second one)
+                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                        val y = size.height * 0.64f
+                        val a = androidx.compose.ui.geometry.Offset(size.width * 0.24f, y)
+                        val b = androidx.compose.ui.geometry.Offset(size.width * 0.76f, y)
+                        val tube = Color(0xFF39C6FF)
+                        drawLine(tube.copy(alpha = 0.22f), a, b, 7.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                        drawLine(tube.copy(alpha = 0.7f), a, b, 2.4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                        drawLine(Color(0xFFF4FBFF), a, b, 1.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
                     }
+                    androidx.compose.foundation.text.BasicText(
+                        "ネオン東京",
+                        style = androidx.compose.ui.text.TextStyle(
+                            fontFamily = androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(com.lumera.app.R.font.neon_jp)),
+                            fontSize = 11.sp,
+                            letterSpacing = 2.sp,
+                            color = Color.White.copy(alpha = 0.78f)
+                        ),
+                        modifier = Modifier.align(Alignment.Center).padding(bottom = 14.dp)
+                    )
                 }
             }
             if (!info.thumbnail.isNullOrBlank()) {
