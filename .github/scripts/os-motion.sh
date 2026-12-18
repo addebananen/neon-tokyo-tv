@@ -474,6 +474,12 @@ for i in 1 2 3; do
   key DPAD_CENTER; sleep 16
 done
 shot yt-playing
+# Scrubbing: the first press shows the bar on its line, the next two scrub on, and YouTube's own
+# picture of that moment stands over the bar (only once the video has played: its storyboard)
+key DPAD_RIGHT; sleep 1.5
+quick DPAD_RIGHT DPAD_RIGHT
+shot yt-scrub
+sleep 6
 key BACK
 sleep 2.5
 shot yt-mini

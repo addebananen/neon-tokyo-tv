@@ -633,7 +633,7 @@ private fun SeekBar(
     var barWidth by remember { mutableIntStateOf(0) }
     LaunchedEffect(previewKey) {
         if (previewKey == 0) return@LaunchedEffect
-        delay(1_400)
+        delay(2_000)
         previewAt = -1L
     }
     LaunchedEffect(focused) { if (!focused) previewAt = -1L }
