@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -30,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -160,15 +162,15 @@ internal fun CaptureViewer(captures: List<GameCapture.Capture>, start: Int, onCl
         }
     }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        LaunchedEffect(Unit) {
-            android.util.Log.i("HomeCaptures", "viewing ${captures.size}")
-            repeat(3) { runCatching { focus.requestFocus() }; delay(80) }
-        }
+        LaunchedEffect(Unit) { android.util.Log.i("HomeCaptures", "viewing ${captures.size}") }
+        var hasFocus by remember { mutableStateOf(false) }
+        FocusOnceShown(focus) { hasFocus }
         androidx.compose.foundation.layout.BoxWithConstraints(
             Modifier
                 .fillMaxSize()
                 .background(Brush.radialGradient(listOf(Color(0xFC0E1730), Color(0xFF04070F)), radius = 1700f))
                 .focusRequester(focus)
+                .onFocusChanged { hasFocus = it.isFocused }
                 .focusable()
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -187,7 +189,6 @@ internal fun CaptureViewer(captures: List<GameCapture.Capture>, start: Int, onCl
             val w = minOf(maxWidth - 128.dp, (maxHeight - top - band) * (16f / 9f))
             val h = w * (9f / 16f)
             val shape = RoundedCornerShape(16.dp)
-            val words by androidx.compose.animation.core.animateFloatAsState(if (pictures[at] != null) 1f else 0f, tween(220), label = "captureWords")
             Column(
                 Modifier.fillMaxSize().padding(top = top),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -209,8 +210,9 @@ internal fun CaptureViewer(captures: List<GameCapture.Capture>, start: Int, onCl
                     }
                 }
                 Spacer(Modifier.height(16.dp))
-                // The game and when, and where this one is among them, once the picture is there
-                Row(Modifier.width(w).graphicsLayer { alpha = words }, verticalAlignment = Alignment.CenterVertically) {
+                // The game and when, and where this one is among them (always: run 50379615568 showed
+                // the picture but never the words that were to fade in with it)
+                Row(Modifier.width(w), verticalAlignment = Alignment.CenterVertically) {
                     val c = captures[at]
                     Column(Modifier.weight(1f)) {
                         BasicText(c.game, style = TextStyle(fontFamily = OutfitFamily, fontSize = 18.sp, color = Color.White), maxLines = 1)

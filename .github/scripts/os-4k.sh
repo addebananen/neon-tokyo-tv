@@ -387,6 +387,10 @@ key BACK; sleep 3
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es padpair 1 > /dev/null 2>&1
 for _ in $(seq 1 30); do adb logcat -d -s PadPair:I | grep -q "open" && break; sleep 0.5; done
 adb logcat -d -s PadPair:I | grep -q "open" || echo "::warning::the pairing sheet never opened"
+# (until the first chip has the focus, at most 20 s: the slow emulator gives the sheet's window
+# the focus late, and a Right before that only lands on the first chip)
+for _ in $(seq 1 40); do adb logcat -d -s PadPair:I | grep -q "in focus" && break; sleep 0.5; done
+adb logcat -d -s PadPair:I | grep -q "in focus" || echo "::warning::the pairing sheet never had the focus"
 sleep 4
 shot games-pair
 key DPAD_RIGHT; sleep 3
