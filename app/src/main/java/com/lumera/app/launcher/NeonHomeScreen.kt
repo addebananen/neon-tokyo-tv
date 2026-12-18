@@ -846,6 +846,24 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     }
                     true
                 }
+                // Neon Tokyo OS: on a controller, as a console's home answers it: Y (Triangle) to
+                // search, Start (Options) to the Control Center
+                .onPreviewKeyEvent { event ->
+                    if (!com.lumera.app.os.NeonOs.active || lifted != null || switcher) return@onPreviewKeyEvent false
+                    val code = event.nativeKeyEvent.keyCode
+                    if (code != KeyEvent.KEYCODE_BUTTON_Y && code != KeyEvent.KEYCODE_BUTTON_START) return@onPreviewKeyEvent false
+                    if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                        sounds.select()
+                        if (code == KeyEvent.KEYCODE_BUTTON_Y) {
+                            android.util.Log.i("NeonHome", "pad: search")
+                            openSearch(context)
+                        } else {
+                            android.util.Log.i("NeonHome", "pad: control center")
+                            com.lumera.app.overlay.NeonOverlayService.openControlCenter()
+                        }
+                    }
+                    true
+                }
                 // While a tile is lifted every key goes to moving it, so the focus stays on it
                 .onPreviewKeyEvent { event ->
                     val current = lifted ?: return@onPreviewKeyEvent false
