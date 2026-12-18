@@ -499,17 +499,16 @@ private fun CardHeader(app: SwitcherEntry, front: () -> Float, stacked: () -> Bo
     val icon by produceState<ImageBitmap?>(art?.let { AppArt.cached(it, false) }, art) {
         if (value == null && art != null) value = AppArt.load(context, art, banner = false)
     }
-    // Neon Tokyo OS: the card in front has its own icon and its name over its left edge; the
-    // cards to its right keep their icon there. The ones stacked to its left show none: their
-    // corner sits just by the name in front, and an icon there read as that app's
+    // Neon Tokyo OS: the card in front has its own icon and its name over its left edge. The cards
+    // beside it show none there: their own face carries the app's icon in the strip that is seen
+    // (round 23: an icon over the next card besides the one in it read as a stray copy)
     if (NeonOs.active) {
         Row(Modifier.height(HEADER).padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
                     .size(40.dp)
                     .graphicsLayer {
-                        val beside = if (side() < 0f) 0f else 1f - near()
-                        alpha = maxOf(front(), beside)
+                        alpha = front()
                         shape = RoundedCornerShape(10.dp)
                         clip = true
                     }
@@ -653,9 +652,13 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
         contentAlignment = Alignment.Center
     ) {
         val wide = banner
+        // Neon Tokyo OS: a card beside the one in front shows its app's icon rather than its banner,
+        // whose wordmark the screen's edge would cut (round 23: "NE / TO" cut at the right edge);
+        // it turns to the banner as it comes to the front
+        val beside by remember { androidx.compose.runtime.derivedStateOf { NeonOs.active && abs(side()) > 0.5f } }
         // Neon Tokyo OS: the card's picture fades over its stand-in (name, icon or banner) as it
         // arrives, instead of popping in
-        val face = when { picture != null -> 0; wide != null -> 1; icon != null -> 2; else -> 3 }
+        val face = when { picture != null -> 0; wide != null && !(beside && icon != null) -> 1; icon != null -> 2; else -> 3 }
         if (NeonOs.active) androidx.compose.animation.Crossfade(
             face,
             animationSpec = tween(200),
@@ -665,7 +668,8 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
             // the card comes to the front (round 22: the next card read as an empty slab, its icon
             // in a middle that was off the screen)
             modifier = Modifier.fillMaxSize().graphicsLayer {
-                translationX = if (face == 0) 0f else -abs(side()).coerceAtMost(1f) * size.width * 0.33f
+                // (to the middle of the strip the next card shows, about a quarter of it; round 23)
+                translationX = if (face == 0) 0f else -abs(side()).coerceAtMost(1f) * size.width * 0.37f
             }
         ) { f ->
             when (f) {
@@ -675,7 +679,7 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
                 1 -> wide?.let { StandIn(it, icon, Modifier.fillMaxWidth(0.5f), 14.dp) }
                 // No banner either: the app's own icon, large, on a night lit in the icon's colour
                 // (its name is over the card already, so it isn't written in it a second time)
-                2 -> icon?.let { IconStandIn(it, null) }
+                2 -> icon?.let { IconStandIn(it, null, shrink = { abs(side()).coerceAtMost(1f) }) }
                 else -> IconStandIn(null, app.label.takeIf { osIcon.second }, ownYouTube = app.packageName == RecentApps.NEON_YOUTUBE)
             }
         } else when {
@@ -748,7 +752,7 @@ private fun Modifier.toneNight(tone: Color): Modifier {
  * tile in its place, once the TV has answered.
  */
 @Composable
-private fun IconStandIn(icon: ImageBitmap?, mark: String?, ownYouTube: Boolean = false) {
+private fun IconStandIn(icon: ImageBitmap?, mark: String?, ownYouTube: Boolean = false, shrink: () -> Float = { 0f }) {
     val look = LocalHomeLook.current
     val tone = remember(icon) { icon?.let { iconTone(it) } } ?: if (ownYouTube) YOUTUBE_RED else look.accent
     Box(
@@ -762,6 +766,8 @@ private fun IconStandIn(icon: ImageBitmap?, mark: String?, ownYouTube: Boolean =
                 icon, contentDescription = null, contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .size(ICON_FACE)
+                    // (beside the card in front, a little smaller, so it sits whole in the strip seen)
+                    .graphicsLayer { val k = 1f - 0.28f * shrink(); scaleX = k; scaleY = k }
                     // A soft shadow pooled under the icon, whatever shape its mask cuts it to
                     .drawBehind {
                         val c = Offset(size.width / 2, size.height * 0.6f)
