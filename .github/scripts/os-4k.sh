@@ -423,6 +423,25 @@ welcome_step 4 ready; sleep 4
 shot welcome-ready
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es welcome off > /dev/null 2>&1; sleep 3
 
+# Accessibility, beside how Home moves in the Motion panel: as it comes, then with Reduce motion
+# and Increase contrast on (the panel's rows for how Home moves step aside), and Home under it
+access() { adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es access "$1" > /dev/null 2>&1; sleep 2; }
+motion_panel() {
+  local n0; n0=$(adb logcat -d -s HomeMotion:I | grep -c "panel open")
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel motion > /dev/null 2>&1
+  for _ in $(seq 1 20); do [ "$(adb logcat -d -s HomeMotion:I | grep -c "panel open")" -gt "$n0" ] && break; sleep 1; done
+  sleep 5
+}
+access off
+motion_panel
+shot motion-panel
+access both
+sleep 4
+shot motion-panel-access
+key BACK; sleep 4
+shot home-contrast
+access off; sleep 3
+
 fi
 
 if want c; then

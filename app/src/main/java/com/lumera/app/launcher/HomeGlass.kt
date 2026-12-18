@@ -137,7 +137,11 @@ internal fun Modifier.glassPane(
     // With NeonGlass the film behind is really blurred (and darkened for menus) under the pane,
     // so only a breath of smoke stays on top
     val real = NeonGlass.real
+    val contrast = com.lumera.app.os.OsAccess.contrast
     val smoke = when {
+        // Neon Tokyo OS, Increase contrast: menus of near-solid night, more body under the icons
+        panel && contrast -> Color(0xF20B1A33)
+        contrast && glass == HomeGlass.Liquid -> Color(0xA60A1A3A)
         // Neon Tokyo OS: opened panels are deep blue night, not grey-black, one tone across the OS
         panel && com.lumera.app.os.NeonOs.active -> if (real) Color(0x4D0B1A33) else Color(0xD90B1A33)
         panel && glass == HomeGlass.Liquid -> if (real) Color(0x33080A10) else Color(0xB3080A10)

@@ -1,5 +1,6 @@
 package com.lumera.app.youtube.ui
 
+import com.lumera.app.ui.motion.osTrailingFade
 import androidx.compose.foundation.layout.heightIn
 import com.lumera.app.os.osEn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1039,7 +1040,13 @@ private fun UpNextShelf(items: List<YtVideo>, onPick: (YtVideo) -> Unit) {
             .padding(top = 60.dp, bottom = 30.dp)
     ) {
         Text(osEn("Härnäst", "Up next"), style = YtType.rowTitle(20.sp).copy(color = Yt.Text), modifier = Modifier.padding(start = Yt.Gutter, bottom = 6.dp))
-        LazyRow(contentPadding = PaddingValues(horizontal = Yt.Gutter, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        val shelf = androidx.compose.foundation.lazy.rememberLazyListState()
+        LazyRow(
+            state = shelf,
+            contentPadding = PaddingValues(horizontal = Yt.Gutter, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            modifier = Modifier.osTrailingFade(Yt.Gutter + 24.dp) { shelf.canScrollForward }
+        ) {
             itemsIndexed(items.take(20), key = { i, v -> "${v.key}#$i" }) { i, v ->
                 YtCard(v, onClick = { onPick(v) }, onFocused = {}, modifier = if (i == 0) Modifier.focusRequester(first) else Modifier)
             }

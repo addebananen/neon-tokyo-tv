@@ -188,7 +188,9 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
                     targetState = at,
                     transitionSpec = {
                         val d = if (targetState > initialState) 1 else -1
-                        (fadeIn(tween(360, delayMillis = 90)) + slideInHorizontally(tween(440, easing = FastOutSlowInEasing)) { d * it / 14 }) togetherWith
+                        // (Reduce motion: the steps only cross-fade)
+                        if (com.lumera.app.os.OsAccess.still) fadeIn(tween(320, delayMillis = 90)) togetherWith fadeOut(tween(170))
+                        else (fadeIn(tween(360, delayMillis = 90)) + slideInHorizontally(tween(440, easing = FastOutSlowInEasing)) { d * it / 14 }) togetherWith
                             (fadeOut(tween(170)) + slideOutHorizontally(tween(280, easing = FastOutSlowInEasing)) { -d * it / 22 })
                     },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -304,13 +306,13 @@ private fun NetworkStep(onNext: () -> Unit) {
         BasicText("Films, YouTube and the weather all come in over the network.", style = SubStyle, modifier = Modifier.widthIn(max = 540.dp))
         Spacer(Modifier.height(26.dp))
         val (glyph, headline) = when (link.link) {
-            NetLink.Cable -> Glyph.Ethernet to "Connected by cable"
-            NetLink.Wifi -> Glyph.Wifi to "Connected to Wi-Fi"
-            NetLink.Other -> Glyph.Globe to "Connected"
-            NetLink.None -> Glyph.Offline to "Not connected yet"
+            BoxLink.Cable -> Glyph.Ethernet to "Connected by cable"
+            BoxLink.Wifi -> Glyph.Wifi to "Connected to Wi-Fi"
+            BoxLink.Other -> Glyph.Globe to "Connected"
+            BoxLink.None -> Glyph.Offline to "Not connected yet"
         }
         val detail = when {
-            link.link == NetLink.None -> "Choose a Wi-Fi network, or plug in a network cable"
+            link.link == BoxLink.None -> "Choose a Wi-Fi network, or plug in a network cable"
             link.online -> "Online and ready to stream"
             else -> "Connected, but the internet isn\u2019t answering yet"
         }
@@ -351,7 +353,7 @@ private fun NetworkStep(onNext: () -> Unit) {
         }
         Spacer(Modifier.height(30.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            WelcomeButton(if (link.link == NetLink.None) "Skip for now" else "Continue", Modifier.focusRequester(next), primary = true, onFocus = { has = it }, onClick = onNext)
+            WelcomeButton(if (link.link == BoxLink.None) "Skip for now" else "Continue", Modifier.focusRequester(next), primary = true, onFocus = { has = it }, onClick = onNext)
             WelcomeButton("Network settings") {
                 val wifi = Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 runCatching { context.startActivity(wifi) }.onFailure {

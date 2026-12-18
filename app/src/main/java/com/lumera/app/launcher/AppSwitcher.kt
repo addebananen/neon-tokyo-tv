@@ -188,8 +188,9 @@ internal fun AppSwitcher(
             // Home once: a quiet fade. The app steps back only a little from the whole screen and
             // fades out into Home as it goes, Home settling from a touch closer at the same time
             // (a second press within the double-press time catches it and brings it into its card)
+            // (Neon Tokyo OS, Reduce motion: no step back, only the dissolve)
             launch { melt.animateTo(0f, tween(FADE_MS, delayMillis = 30, easing = Fade)) }
-            arrive.animateTo(PEEK_REST, tween(FADE_MS + 120, easing = FastOutSlowInEasing))
+            if (!com.lumera.app.os.OsAccess.still) arrive.animateTo(PEEK_REST, tween(FADE_MS + 120, easing = FastOutSlowInEasing))
             // ...and waits, unseen, until a second press could no longer come
             val wait = from.at + BtRules.DOUBLE_HOME_MS + 80L - android.os.SystemClock.uptimeMillis()
             if (wait > 0) delay(wait)

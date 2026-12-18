@@ -283,7 +283,11 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     val squareIcons = previewLayout?.let { "square" in it } ?: if (own) profile.square else style.squareIcons
     val namesAlways = previewLayout?.let { "names" in it } ?: if (own) profile.namesAlways else style.namesAlways
     val focusMotion = previewFocus ?: OsThemePreview.focus ?: if (own) profile.focusMotion else GlassFocus.DEFAULT
-    val look = remember(style, glass, focusMotion) { style.look.inGlass(glass).copy(focusMotion = focusMotion) }
+    // (Neon Tokyo OS, Increase contrast: the small writing brighter)
+    val contrast = com.lumera.app.os.OsAccess.contrast
+    val look = remember(style, glass, focusMotion, contrast) {
+        style.look.inGlass(glass).copy(focusMotion = focusMotion).let { if (contrast) it.copy(dim = lerp(it.dim, it.text, 0.55f)) else it }
+    }
     val inputs = remember { TvInputs(appContext) }
     val links = remember { ConsoleLinks(appContext) }
     val sounds = remember { HomeSounds(appContext) }
@@ -798,6 +802,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     val homeBack = remember { Animatable(1f) }
     LaunchedEffect(returns) {
         if (com.lumera.app.os.NeonOs.active && returns > 0) {
+            // (Reduce motion: Home is simply there)
+            if (com.lumera.app.os.OsAccess.still) { away = false; homeBack.snapTo(1f); return@LaunchedEffect }
             homeBack.snapTo(0f)
             away = false
             // One settle with no overshoot (about 0.35 s); no fade, since Home's window is
@@ -811,7 +817,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 .fillMaxSize()
                 .then(
                     if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer {
-                        val k = if (away) 1f else 1f - homeBack.value
+                        val k = if (com.lumera.app.os.OsAccess.still) 0f else if (away) 1f else 1f - homeBack.value
                         scaleX = (1f + 0.04f * k) * (1f - SWITCH_BACK * switchBack)
                         scaleY = scaleX
                     } else Modifier
@@ -885,8 +891,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 }
         ) {
             // As far as the Motion panel says: by default a gentle few dp
-            val leanX = with(LocalDensity.current) { HomeMotion.lean.across.dp.toPx() }
-            val leanY = with(LocalDensity.current) { HomeMotion.lean.down.dp.toPx() }
+            val leanX = with(LocalDensity.current) { HomeMotion.leanNow.across.dp.toPx() }
+            val leanY = with(LocalDensity.current) { HomeMotion.leanNow.down.dp.toPx() }
             // Neon Tokyo OS: the tabs a little higher, so Watch & listen has air under them
             val tabsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.4f else 0.415f)
             val rowsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.47f else 0.485f)
@@ -2057,11 +2063,11 @@ internal fun NeonTile(
             isLifted -> if (glass) 1.12f else 1.13f
             pressed -> if (liquid) 1.06f else if (glass) 0.985f else 1.03f
             focused -> when {
-                motion == GlassFocus.Layers -> HomeMotion.pop.scale
+                motion == GlassFocus.Layers -> HomeMotion.popNow.scale
                 motion == GlassFocus.Depth -> 1.08f
-                liquid -> if (com.lumera.app.os.NeonOs.active) 1.12f else 1f + (HomeMotion.pop.scale - 1f) * 1.43f
-                glass -> 1f + (HomeMotion.pop.scale - 1f) * 0.57f
-                else -> HomeMotion.pop.scale
+                liquid -> if (com.lumera.app.os.NeonOs.active) 1.12f else 1f + (HomeMotion.popNow.scale - 1f) * 1.43f
+                glass -> 1f + (HomeMotion.popNow.scale - 1f) * 0.57f
+                else -> HomeMotion.popNow.scale
             }.let { s ->
                 // Neon Tokyo OS: a wide card (a Today widget) comes forward by less, so it never
                 // closes the gap to its neighbour: two thirds as much, and at most 10 dp out each
@@ -2071,9 +2077,9 @@ internal fun NeonTile(
             else -> 1f
         },
         animationSpec = when {
-            (focused || isLifted) && !pressed && liquid -> spring(dampingRatio = maxOf(HomeMotion.pop.damping, 0.72f), stiffness = 300f)
-            (focused || isLifted) && !pressed && glass -> spring(dampingRatio = maxOf(HomeMotion.pop.damping, 0.62f), stiffness = 380f)
-            (focused || isLifted) && !pressed -> spring(dampingRatio = HomeMotion.pop.damping, stiffness = 650f)
+            (focused || isLifted) && !pressed && liquid -> spring(dampingRatio = maxOf(HomeMotion.popNow.damping, 0.72f), stiffness = 300f)
+            (focused || isLifted) && !pressed && glass -> spring(dampingRatio = maxOf(HomeMotion.popNow.damping, 0.62f), stiffness = 380f)
+            (focused || isLifted) && !pressed -> spring(dampingRatio = HomeMotion.popNow.damping, stiffness = 650f)
             else -> spring(stiffness = 900f)
         },
         label = "TileScale"
@@ -3582,7 +3588,7 @@ private fun HomeClock(resumes: () -> Int, light: () -> Float, ignite: () -> Floa
 @Composable
 private fun OfflineLine(ignite: () -> Float) {
     val link = rememberLink()
-    val down = link.link == NetLink.None || !link.online
+    val down = link.link == BoxLink.None || !link.online
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(down) {
         if (down) {
@@ -3598,7 +3604,7 @@ private fun OfflineLine(ignite: () -> Float) {
         NeonGlyph(Glyph.Offline, tone, Modifier.size(14.dp), plain = true)
         Spacer(Modifier.width(7.dp))
         BasicText(
-            if (link.link == NetLink.None) "Offline \u00b7 films, YouTube and the weather wait for the network"
+            if (link.link == BoxLink.None) "Offline \u00b7 films, YouTube and the weather wait for the network"
             else "Connected, but the internet isn\u2019t answering",
             style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = tone.copy(alpha = 0.92f), shadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 8f))
         )
@@ -4327,6 +4333,8 @@ internal fun Modifier.panelIn(): Modifier = composed {
     graphicsLayer {
         val t = come.value
         alpha = t.coerceIn(0f, 1f)
+        // (Neon Tokyo OS, Reduce motion: only the fade)
+        if (com.lumera.app.os.OsAccess.still) return@graphicsLayer
         scaleX = 0.95f + 0.05f * t
         scaleY = 0.95f + 0.05f * t
         translationY = (1f - t) * 10.dp.toPx()

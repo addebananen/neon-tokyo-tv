@@ -841,7 +841,9 @@ internal fun StartCurtain(
     skip: Boolean = false,
     mood: String? = null
 ) {
-    if (com.lumera.app.os.NeonOs.active) {
+    // (with Reduce motion on, the OS opens films on the quiet curtain below: the film start flickers)
+    if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsAccess.load(androidx.compose.ui.platform.LocalContext.current.applicationContext)
+    if (com.lumera.app.os.NeonOs.active && !com.lumera.app.os.OsAccess.still) {
         // Neon Tokyo OS: the neon film start (a Tokyo street lit by a tube that tears open on the film)
         com.lumera.app.ui.player.os.NeonFilmStart(title = title, lifted = lifted, onDone = onDone, modifier = modifier, skip = skip, mood = mood)
         return

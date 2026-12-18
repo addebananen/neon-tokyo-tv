@@ -1,5 +1,6 @@
 package com.lumera.app.launcher
 
+import com.lumera.app.ui.motion.osTrailingFade
 import android.content.Context
 import android.content.Intent
 import android.hardware.input.InputManager
@@ -322,7 +323,9 @@ private fun Section(title: String, content: androidx.compose.foundation.lazy.Laz
                 // (a card that has slid past the left keyline fades out there, not cut by the
                 // screen's edge into a sliver, round 22; once the row has moved, it is gone by the
                 // gap before the keyline, not a stub in the margin, round 23)
-                modifier = Modifier.fillMaxWidth().fadeEdges(start = Side, startCut = { if (along.canScrollBackward) Side - Gap + 0.5.dp else null }).focusGroup(),
+                // (and the cards still to come melt into the right margin, not cut by the screen, round 24)
+                modifier = Modifier.fillMaxWidth().fadeEdges(start = Side, startCut = { if (along.canScrollBackward) Side - Gap + 0.5.dp else null })
+                    .osTrailingFade(Side + 24.dp) { along.canScrollForward }.focusGroup(),
                 content = content
             )
         }

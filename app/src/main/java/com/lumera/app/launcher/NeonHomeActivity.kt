@@ -380,6 +380,12 @@ class NeonHomeActivity : ComponentActivity() {
         }
         // The CI asks for one of the welcome's steps, "off" closes it (no other change)
         if (com.lumera.app.os.NeonOs.active && intent.hasExtra("welcome")) { OsWelcome.step = intent.getStringExtra("welcome")?.toIntOrNull(); return }
+        // The CI sets the OS's accessibility: "still", "contrast", "both" or "off" (no other change)
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("access")) {
+            val a = intent.getStringExtra("access")
+            com.lumera.app.os.OsAccess.set(this, reduceMotion = a == "still" || a == "both", moreContrast = a == "contrast" || a == "both")
+            return
+        }
         // Neon Tokyo OS: the Control Center asks for one of Home's panels (no other change)
         intent.getStringExtra(EXTRA_PANEL)?.let { HomePanelAsk.want = it; return }
         // The CI's Games tab over a Home already running (no other change: run 157 started Home

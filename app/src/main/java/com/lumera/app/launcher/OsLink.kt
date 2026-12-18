@@ -15,18 +15,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 
 /** How the box is connected: by cable, Wi-Fi, something else, or not at all. */
-internal enum class NetLink { None, Wifi, Cable, Other }
+internal enum class BoxLink { None, Wifi, Cable, Other }
 
 /** How the box is connected now, and whether the internet answers. */
-internal data class LinkNow(val link: NetLink, val online: Boolean)
+internal data class LinkNow(val link: BoxLink, val online: Boolean)
 
 internal fun linkOf(context: Context): LinkNow {
-    val cm = context.getSystemService(ConnectivityManager::class.java) ?: return LinkNow(NetLink.None, false)
-    val caps = runCatching { cm.activeNetwork?.let { cm.getNetworkCapabilities(it) } }.getOrNull() ?: return LinkNow(NetLink.None, false)
+    val cm = context.getSystemService(ConnectivityManager::class.java) ?: return LinkNow(BoxLink.None, false)
+    val caps = runCatching { cm.activeNetwork?.let { cm.getNetworkCapabilities(it) } }.getOrNull() ?: return LinkNow(BoxLink.None, false)
     val link = when {
-        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> NetLink.Cable
-        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> NetLink.Wifi
-        else -> NetLink.Other
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> BoxLink.Cable
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> BoxLink.Wifi
+        else -> BoxLink.Other
     }
     return LinkNow(link, caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
 }

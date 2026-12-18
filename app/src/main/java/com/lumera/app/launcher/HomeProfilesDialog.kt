@@ -641,7 +641,7 @@ internal fun PanelNote(text: String, look: HomeLook, modifier: Modifier = Modifi
     BasicText(
         osDots(text),
         // Neon Tokyo OS: secondary words are white at 60 %, no colour from the chrome (tvOS)
-        style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 11.sp, letterSpacing = if (look.glassy) 0.2.sp else 0.8.sp, color = if (com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.6f) else look.dim),
+        style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 11.sp, letterSpacing = if (look.glassy) 0.2.sp else 0.8.sp, color = if (com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = if (com.lumera.app.os.OsAccess.contrast) 0.85f else 0.6f) else look.dim),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
