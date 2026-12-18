@@ -113,6 +113,9 @@ private val TubeHalo = Color(0xFF39C6FF)
 
 /** The neon tube's face, read once from the OS's own fonts (Outfit where the OS has none). */
 @Composable
+/** Where every face's last line (the weather, the game) stands over the screen's foot: one height for all (round 19 found three). */
+private val LINE_FOOT = 44.dp
+
 private fun tiltNeon(): FontFamily {
     val context = LocalContext.current
     return remember {
@@ -233,7 +236,7 @@ private fun BoxScope.DialFace(time: String, date: String, line: String?, layer: 
 
 @Composable
 private fun BoxScope.ClassicFace(time: String, date: String, line: String?, layer: GraphicsLayerScope.() -> Unit) {
-    Column(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 46.dp).graphicsLayer(layer)) {
+    Column(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = LINE_FOOT).graphicsLayer(layer)) {
         BasicText(time, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 76.sp, letterSpacing = (-1.5).sp, color = Color.White, shadow = Shadow(Night, blurRadius = 28f)))
         BasicText(
             date.uppercase(),
@@ -273,7 +276,7 @@ private fun BoxScope.NeonFace(time: String, date: String, line: String?, layer: 
             1f at 340
         })
     }
-    Column(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 44.dp).graphicsLayer(layer)) {
+    Column(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = LINE_FOOT).graphicsLayer(layer)) {
         Box(Modifier.graphicsLayer { alpha = 0.55f + 0.45f * flicker.value }) {
             val base = TextStyle(fontFamily = tube, fontSize = 92.sp, letterSpacing = 1.sp)
             // The light the tube throws on the air round it: a wide soft bloom (a blurred copy, which
@@ -309,7 +312,7 @@ private fun BoxScope.StackedFace(time: String, date: String, line: String?, laye
     val hour = time.substringBefore(':')
     val minutes = time.substringAfter(':', "")
     Column(
-        Modifier.align(Alignment.BottomEnd).padding(end = Side, bottom = 40.dp).graphicsLayer(layer),
+        Modifier.align(Alignment.BottomEnd).padding(end = Side, bottom = LINE_FOOT).graphicsLayer(layer),
         horizontalAlignment = Alignment.End
     ) {
         BasicText(
@@ -350,7 +353,7 @@ private fun BoxScope.CentreFace(time: String, date: String, line: String?, layer
     Column(
         Modifier
             .align(Alignment.BottomCenter)
-            .padding(bottom = 30.dp)
+            .padding(bottom = LINE_FOOT)
             .graphicsLayer(layer)
             .drawBehind {
                 drawCircle(
