@@ -218,7 +218,11 @@ private fun MainPage(model: CcModel) {
         val rows = if (Os) 5 else 4
         Box(Modifier.fillMaxWidth().height((rows * UNIT_H + (rows - 1) * GAP).dp)) {
             CcLayout.CELLS.filter { it.y >= 0f }.forEach { cell ->
-                val x = cell.x * (UNIT_W + GAP)
+                // Neon Tokyo OS: a row of round buttons spans the panel, the first and last flush with
+                // the tiles' edges above them (critic round 17: they sat inset from the tiles)
+                val flush = Os && round(cell.item) && cell.w == 1f
+                // (the cell keeps its width, centred on the button, so the name under it has its room)
+                val x = if (flush) cell.x * (PANEL_W - UNIT_H) / 3f + (UNIT_H - UNIT_W) / 2f else cell.x * (UNIT_W + GAP)
                 val y = cell.y * (UNIT_H + GAP)
                 val w = cell.w * UNIT_W + (cell.w - 1f) * GAP
                 val h = cell.h * UNIT_H + (cell.h - 1f) * GAP

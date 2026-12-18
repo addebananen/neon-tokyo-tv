@@ -1009,7 +1009,6 @@ private fun LiveDot() {
     }
 }
 
-@Composable
 private val warmedCrests = java.util.Collections.synchronizedSet(HashSet<String>())
 
 /** Loads each team's crest into the disk cache once, so its first showing is quick. */
