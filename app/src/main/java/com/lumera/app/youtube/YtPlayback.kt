@@ -429,8 +429,8 @@ object YtPlayback {
                 .minByOrNull { if (captions[it].auto) 1 else 0 } ?: -1
             _state.update {
                 it.copy(
-                    title = formats.title?.takeIf { t -> t.isNotBlank() } ?: it.title,
-                    channel = formats.author?.takeIf { a -> a.isNotBlank() } ?: it.channel,
+                    title = if (it.songMode) CoverRules.keepSong(it.title, formats.title) else formats.title?.takeIf { t -> t.isNotBlank() } ?: it.title,
+                    channel = if (it.songMode) CoverRules.keepSong(it.channel, formats.author) else formats.author?.takeIf { a -> a.isNotBlank() } ?: it.channel,
                     channelId = formats.channelId ?: it.channelId,
                     captions = captions, caption = -1
                 )
@@ -769,8 +769,8 @@ object YtPlayback {
             val upNext = if (s.ownQueue) (s.upNext.take(s.queued) + radio.filterNot { r -> s.upNext.take(s.queued).any { it.id == r.id } }).take(200)
             else radio
             s.copy(
-                title = meta.title?.takeIf { it.isNotBlank() } ?: s.title,
-                channel = meta.author?.takeIf { it.isNotBlank() } ?: s.channel,
+                title = if (s.songMode) CoverRules.keepSong(s.title, meta.title) else meta.title?.takeIf { it.isNotBlank() } ?: s.title,
+                channel = if (s.songMode) CoverRules.keepSong(s.channel, meta.author) else meta.author?.takeIf { it.isNotBlank() } ?: s.channel,
                 channelId = meta.channelId ?: s.channelId,
                 channelAvatar = meta.authorImageUrl,
                 views = meta.viewCount.orEmpty(),

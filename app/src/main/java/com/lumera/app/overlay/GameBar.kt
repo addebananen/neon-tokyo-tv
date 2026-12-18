@@ -183,7 +183,8 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                 }
                 .shadow(24.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(shape)
-                .background(Brush.verticalGradient(listOf(Color(0xF51A2540), Color(0xF70A1222))))
+                // (solid: round 21 read Home's date through the glass at 96 %)
+                .background(Brush.verticalGradient(listOf(Color(0xFF1A2540), Color(0xFF0A1222))))
                 .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.05f))), shape)
                 .padding(start = 14.dp, end = 26.dp, top = 14.dp, bottom = 14.dp)
         ) {
@@ -246,7 +247,7 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                 Hint(if (shown.playstation) FaceMark.Circle else FaceMark.B, "Back to the game", text)
                 PillHint(if (shown.playstation) "Create" else "Select", "Capture", text)
                 Spacer(Modifier.weight(1f))
-                BasicText("Hold the button: Home", style = text(12f, 0.45f, false), maxLines = 1)
+                BasicText(if (shown.playstation) "Hold PS: Home" else "Hold Guide: Home", style = text(12f, 0.5f, false), maxLines = 1)
             }
         }
     }

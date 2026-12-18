@@ -161,7 +161,8 @@ key DPAD_CENTER
 sleep 6
 shot home-profiles
 key DPAD_DOWN
-sleep 4
+# (the face's lift going takes the emulator seconds: round 21 caught the ring half gone)
+sleep 8
 shot home-profiles-focus
 key BACK
 sleep 2
@@ -448,7 +449,7 @@ key DPAD_DOWN; sleep 3
 key DPAD_DOWN; sleep 4
 cc_shot home-games-captures
 key DPAD_CENTER
-for _ in $(seq 1 30); do adb logcat -d -s HomeCaptures:I | grep -q "viewing" && break; sleep 0.5; done
+for _ in $(seq 1 30); do adb logcat -d -s HomeCaptures:I | grep -q "shown" && break; sleep 0.5; done
 sleep 4
 cc_shot games-capture-view
 key BACK; sleep 3

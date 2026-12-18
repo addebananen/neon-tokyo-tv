@@ -199,7 +199,8 @@ internal fun PadTest(onClose: () -> Unit) {
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Brush.radialGradient(listOf(Color(0xF0101A38), Color(0xF7050914)), radius = 1600f))
+                // (all but solid: round 21 read the Games tab's clock and cards through it)
+                .background(Brush.radialGradient(listOf(Color(0xFC101A38), Color(0xFE050914)), radius = 1600f))
                 .focusRequester(focus)
                 .focusable()
                 .onPreviewKeyEvent { k ->
@@ -254,13 +255,15 @@ internal fun PadTest(onClose: () -> Unit) {
                 val measurer = rememberTextMeasurer()
                 // (sized to leave room for the words under it on a 540-high screen: run 162 pushed them off)
                 Canvas(Modifier.width(540.dp).height(300.dp)) {
-                    drawPad(axes, down, seen, ps, nintendo, hold.value, measurer)
+                    drawPad(axes, down, seen, ps, nintendo, hold.value, measurer, restL, restR, restSeen)
                 }
                 Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(110.dp)) {
-                    BasicText(driftLine("Left stick", restL, restSeen), style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.62f)))
-                    BasicText(driftLine("Right stick", restR, restSeen), style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.62f)))
-                }
+                // Each stick says how it rests under itself; a drift is told in full here too
+                val drift = listOfNotNull(
+                    driftLine("Left stick", restL, restSeen),
+                    driftLine("Right stick", restR, restSeen)
+                ).firstOrNull()
+                BasicText(drift ?: " ", style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color(0xFFFFB86B)))
                 Spacer(Modifier.weight(1f))
                 val done = TESTED.count { seen[it] == true }
                 BasicText(
@@ -269,8 +272,8 @@ internal fun PadTest(onClose: () -> Unit) {
                 )
                 Spacer(Modifier.height(8.dp))
                 BasicText(
-                    if (ps) "Options: rumble   ·   Create: light bar colour   ·   Hold \u25CB to leave"
-                    else "Start: rumble   ·   Select: light colour   ·   Hold B to leave",
+                    if (ps) "Options: rumble   ·   Create: light bar colour   ·   Hold \u25CB: leave"
+                    else "Start: rumble   ·   Select: light colour   ·   Hold B: leave",
                     style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
                 )
             }
@@ -278,15 +281,22 @@ internal fun PadTest(onClose: () -> Unit) {
     }
 }
 
-/** How a stick comes to rest: centred, a little off, or drifting (with the reading). */
-private fun driftLine(name: String, rest: Offset, seen: Boolean): String {
-    if (!seen) return "$name: let go of it to check its centre"
+/** A stick that drifts, said in full (with the reading), or null while it rests near its centre. */
+private fun driftLine(name: String, rest: Offset, seen: Boolean): String? {
+    if (!seen) return null
     val off = hypot(rest.x, rest.y)
-    val at = "%.2f".format(off)
+    return if (off < 0.15f) null else "$name drifts (${"%.2f".format(off)}): a dead zone in the game helps"
+}
+
+/** What a stick is doing, in a word or two under it: moving, or how it rests (the drift check). */
+private fun stickWord(x: Float, y: Float, rest: Offset, seen: Boolean): String {
+    if (hypot(x, y) > 0.2f) return "Moving"
+    if (!seen) return "Let go to check"
+    val off = hypot(rest.x, rest.y)
     return when {
-        off < 0.06f -> "$name rests centred"
-        off < 0.15f -> "$name rests a little off centre ($at)"
-        else -> "$name drifts ($at): a dead zone in the game helps"
+        off < 0.06f -> "Centred"
+        off < 0.15f -> "${"%.2f".format(off)} off centre"
+        else -> "Drifts ${"%.2f".format(off)}"
     }
 }
 
@@ -297,7 +307,10 @@ private fun DrawScope.drawPad(
     ps: Boolean,
     nintendo: Boolean,
     hold: Float,
-    measurer: androidx.compose.ui.text.TextMeasurer
+    measurer: androidx.compose.ui.text.TextMeasurer,
+    restL: Offset,
+    restR: Offset,
+    restSeen: Boolean
 ) {
     val u = size.width / 720f
     fun p(x: Float, y: Float) = Offset(x * u, y * u)
@@ -439,4 +452,12 @@ private fun DrawScope.drawPad(
     }
     stick(KeyEvent.KEYCODE_BUTTON_THUMBL, p(290f, 252f), a.lx, a.ly)
     stick(KeyEvent.KEYCODE_BUTTON_THUMBR, p(430f, 252f), a.rx, a.ry)
+    // Under each stick, between the grips: its name and what it is doing
+    fun under(at: Float, name: String, word: String) {
+        label(name, p(at, 314f), 10f, Color.White.copy(alpha = 0.45f))
+        val warn = word.startsWith("Drifts")
+        label(word, p(at, 334f), 12.5f, if (warn) Color(0xFFFFB86B) else Color.White.copy(alpha = 0.82f))
+    }
+    under(290f, if (ps) "L3" else "Left stick", stickWord(a.lx, a.ly, restL, restSeen))
+    under(430f, if (ps) "R3" else "Right stick", stickWord(a.rx, a.ry, restR, restSeen))
 }

@@ -3,6 +3,8 @@ package com.lumera.app.launcher
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,8 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.lumera.app.overlay.GameCapture
 import kotlinx.coroutines.delay
 
@@ -118,6 +118,15 @@ internal fun CaptureViewer(captures: List<GameCapture.Capture>, start: Int, onCl
     val context = LocalContext.current
     var at by remember { mutableIntStateOf(start.coerceIn(0, captures.size - 1)) }
     val focus = remember { FocusRequester() }
+    val pictures = remember { androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.graphics.ImageBitmap>() }
+    LaunchedEffect(at) {
+        for (i in listOf(at, at + 1, at - 1)) {
+            if (i !in captures.indices || pictures.containsKey(i)) continue
+            val pic = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { decodeCapture(context, captures[i].uri) } ?: continue
+            pictures[i] = pic
+            if (i == at) android.util.Log.i("HomeCaptures", "shown ${i + 1}")
+        }
+    }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         LaunchedEffect(Unit) {
             android.util.Log.i("HomeCaptures", "viewing ${captures.size}")
@@ -138,20 +147,23 @@ internal fun CaptureViewer(captures: List<GameCapture.Capture>, start: Int, onCl
                     }
                 }
         ) {
+            // Each picture decoded whole at the screen's width, off the main thread; the one
+            // beside it is read ahead so browsing never waits (run 164: the viewer stood black
+            // while the image loader was still busy with a 4K picture)
             Crossfade(targetState = at, animationSpec = tween(260), label = "capture") { i ->
-                AsyncImage(
-                    model = remember(i) { ImageRequest.Builder(context).data(captures[i].uri).build() },
-                    contentDescription = captures[i].game,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
-                )
+                pictures[i]?.let { pic ->
+                    Image(pic, contentDescription = captures[i].game, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                }
             }
-            // The game and when, on a shade at the foot, and where this one is among them
+            // The game and when, on a shade at the foot, and where this one is among them, once
+            // the picture is there
+            val words by androidx.compose.animation.core.animateFloatAsState(if (pictures[at] != null) 1f else 0f, tween(220), label = "captureWords")
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(150.dp)
+                    .graphicsLayer { alpha = words }
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))))
             )
-            Column(Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 40.dp)) {
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 40.dp).graphicsLayer { alpha = words }) {
                 val c = captures[at]
                 BasicText(c.game, style = TextStyle(fontFamily = OutfitFamily, fontSize = 22.sp, color = Color.White))
                 Spacer(Modifier.height(4.dp))
@@ -168,3 +180,13 @@ internal fun CaptureViewer(captures: List<GameCapture.Capture>, start: Int, onCl
         }
     }
 }
+
+/** A capture decoded at no more than the screen's width (a 4K picture on a 4K screen whole). */
+private fun decodeCapture(context: android.content.Context, uri: android.net.Uri): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
+    val width = context.resources.displayMetrics.widthPixels.coerceAtLeast(1280)
+    val source = android.graphics.ImageDecoder.createSource(context.contentResolver, uri)
+    android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+        val w = info.size.width
+        if (w > width) decoder.setTargetSize(width, (info.size.height.toLong() * width / w).toInt())
+    }.asImageBitmap()
+}.getOrNull()

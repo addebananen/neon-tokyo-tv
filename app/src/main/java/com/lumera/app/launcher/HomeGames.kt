@@ -401,8 +401,14 @@ private fun PadTile(
             NeonGlyph(OsGames.glyphOf(pad.kind), { lerp(Color.White.copy(alpha = 0.94f), brand, l) }, Modifier.size(28.dp), plain = look.glassy)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                // (a long name, "8BitDo Ultimate 2C", a size down so it fits whole: run 161 cut it)
-                TileName(name, if (name.length > 13) 12.sp else 14.sp)
+                // (a long name, "8BitDo Ultimate 2C", wraps onto a second line at the size the
+                // other cards' names have: run 161 cut it, round 21 found it set smaller)
+                BasicText(
+                    name,
+                    style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 14.sp, color = look.text, lineHeight = 16.sp),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
                 val battery = pad.battery
                 if (battery != null) {
                     Spacer(Modifier.height(6.dp))
@@ -452,10 +458,20 @@ private fun InfoTile(
         onClick = onClick,
         onFocus = { onFocusColor(null, title, brand) },
         onFocusRect = { onSpot(Spot(it, brand)) },
-        focusRequester = focus,
-        dimmed = dim
+        focusRequester = focus
     ) { focused ->
         val l by lit(focused)
+        // Not on the box yet: said by a small "Get" at the corner rather than by greying the card
+        // out (round 21: the row read as switched off)
+        if (dim) BasicText(
+            "GET",
+            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 9.sp, letterSpacing = 0.8.sp, color = look.text.copy(alpha = 0.8f)),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 9.dp, end = 10.dp)
+                .background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+        )
         Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             NeonGlyph(glyph, { lerp(Color.White.copy(alpha = 0.9f), brand, l) }, Modifier.size(30.dp), plain = look.glassy)
             Spacer(Modifier.width(12.dp))

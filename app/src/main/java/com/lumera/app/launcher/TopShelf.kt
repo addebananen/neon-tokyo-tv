@@ -204,7 +204,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                             // Neon Tokyo OS: read in software so its ink can be looked at (its own
                             // cache key, or the hardware copy read ahead for the shelf comes back)
                             model = if (com.lumera.app.os.NeonOs.active) remember(shown.logo) {
-                                ImageRequest.Builder(logoContext).data(shown.logo).allowHardware(false).memoryCacheKey("soft3:${shown.logo}")
+                                ImageRequest.Builder(logoContext).data(shown.logo).allowHardware(false).memoryCacheKey("soft4:${shown.logo}")
                                     .transformations(ShelfLogo).build()
                             } else shown.logo,
                             contentDescription = shown.name,
@@ -400,7 +400,7 @@ private fun boxedLogo(d: android.graphics.drawable.Drawable): Boolean = runCatch
  * came out dark.)
  */
 private object ShelfLogo : coil.transform.Transformation {
-    override val cacheKey = "neon-shelf-logo-3"
+    override val cacheKey = "neon-shelf-logo-4"
 
     override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
         val cropped = com.lumera.app.ui.components.LogoTransformation.transform(input, size)
@@ -435,19 +435,39 @@ private object ShelfLogo : coil.transform.Transformation {
             if (a > 40) { inkIn++; if (a <= 235) softIn++ }
         }
         if (inkIn == 0 || softIn < inkIn * 0.55f) return b
-        val line = IntArray(fade)
+        // The trail runs on in from the edge until a letter's solid stroke stands in a column:
+        // the whole of it fades (round 21: a fade over the last few per cent still read as a cut)
+        var start = w - fade
+        val col = IntArray(h)
+        val limit = (w * 0.72f).toInt()
+        var x = w - fade - 1
+        while (x >= limit) {
+            b.getPixels(col, 0, 1, x, 0, 1, h)
+            var ink = 0
+            var hard = 0
+            for (c in col) {
+                val a = c ushr 24
+                if (a > 40) { ink++; if (a > 235) hard++ }
+            }
+            if (hard > 2 && hard > ink * 0.45f) break
+            start = x
+            x--
+        }
+        val span = w - start
+        val line = IntArray(span)
         for (y in 0 until h) {
-            b.getPixels(line, 0, fade, w - fade, y, fade, 1)
-            for (i in 0 until fade) {
-                // 1 where the fade starts, 0 at the edge: a square root, so most of it goes near the edge
-                val keep = kotlin.math.sqrt((fade - 1 - i).toFloat() / (fade - 1))
+            b.getPixels(line, 0, span, start, y, span, 1)
+            for (i in 0 until span) {
+                // 1 where the trail starts, 0 at the edge, eased at both ends so no line shows
+                val t = (span - 1 - i).toFloat() / (span - 1).coerceAtLeast(1)
+                val keep = t * t * (3f - 2f * t)
                 val c = line[i]
                 // (getPixels gives the colour unpremultiplied: only the alpha fades, so the
                 // trail keeps its own light instead of going dark)
                 val a = ((c ushr 24) * keep).toInt()
                 line[i] = (a shl 24) or (c and 0xFFFFFF)
             }
-            b.setPixels(line, 0, fade, w - fade, y, fade, 1)
+            b.setPixels(line, 0, span, start, y, span, 1)
         }
         return b
     }

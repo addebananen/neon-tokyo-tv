@@ -621,7 +621,9 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
                 // that goes under it, so its own words never stop in a cut there (round 19: the
                 // Play Store's "Sign i / apps, / more" cut by the front card's edge)
                 val d = side()
-                val under = if (NeonOs.active) (abs(d) * 1.6f).coerceIn(0f, 1f) * (1f - f) else 0f
+                // (only the stack on the left goes under the front card; the cards to its right
+                // stand clear of it, and round 21 found the next one a near-black slab under this)
+                val under = if (NeonOs.active && d < 0f) (abs(d) * 1.6f).coerceIn(0f, 1f) * (1f - f) else 0f
                 if (under > 0f) {
                     val toRight = d < 0f
                     val night = Color(0xFF040914)

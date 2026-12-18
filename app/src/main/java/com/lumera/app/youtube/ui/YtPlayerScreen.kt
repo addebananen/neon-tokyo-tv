@@ -1035,12 +1035,14 @@ private fun UpNextShelf(items: List<YtVideo>, onPick: (YtVideo) -> Unit) {
 private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNext: () -> Unit) {
     val context = LocalContext.current
     val first = remember { FocusRequester() }
-    // (on the chip itself, and asked again until it holds: round 20 found the page with no
-    // button in focus, the player's own controls still holding it as the page came)
+    // (on the chip itself, and kept there for as long as the page shows: rounds 20 and 21 found
+    // the page with no button in focus, the player's controls taking it as they left after it)
+    var inside by remember { mutableStateOf(false) }
     LaunchedEffect(why) {
-        for (wait in longArrayOf(60L, 200L, 450L)) {
-            delay(wait)
-            runCatching { first.requestFocus() }
+        delay(60L)
+        while (true) {
+            if (!inside) runCatching { first.requestFocus() }
+            delay(if (inside) 400L else 120L)
         }
     }
     // Neon Tokyo OS: the OS's own night under it (not black), a plain heading, and every button one
@@ -1069,7 +1071,7 @@ private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNe
             Text(osEn("Hoppsan", "Can't play this video"), style = YtType.display(if (os) 34.sp else 44.sp))
             // (OS: one apostrophe on the page, the curly one, as the heading has it)
             Text(if (os) why.replace('\'', '\u2019') else why, style = Yt.body(17.sp, Yt.Muted), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 26.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.onFocusChanged { inside = it.hasFocus }) {
                 TextChip(osEn("Försök igen", "Try again"), lit = !os, modifier = Modifier.focusRequester(first), onClick = onRetry)
                 if (video != null) TextChip(osEn("Öppna i YouTube-appen", "Open in the YouTube app")) {
                     // The safety net: Google's own app plays anything ours can't
