@@ -36,7 +36,9 @@ internal fun TideWake(
     night: Color,
     onRing: (x: Float, y: Float) -> Unit,
     onDone: () -> Unit,
-    held: Float? = null
+    held: Float? = null,
+    /** A quieter line under the greeting (the weather outside, "8°  ·  DRIZZLE"), or null. */
+    line: String? = null
 ) {
     val context = LocalContext.current
     val clock = remember { Animatable(0f) }
@@ -46,7 +48,7 @@ internal fun TideWake(
     }
     // Where it opens from, once the screen is measured; the words as outlines, once (see greetingPath)
     val at = remember { floatArrayOf(Float.NaN, Float.NaN) }
-    val words = remember { arrayOfNulls<android.graphics.Path>(1) }
+    val words = remember { arrayOfNulls<android.graphics.Path>(2) }
     val wordPaint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
     LaunchedEffect(Unit) {
         // The CI's picture: one moment held for a few seconds (the emulator draws too few frames to catch one)
@@ -124,6 +126,12 @@ internal fun TideWake(
             wordPaint.color = android.graphics.Color.argb((shown * 235).toInt(), 236, 248, 255)
             wordPaint.setShadowLayer(size.height * 0.017f, 0f, 0f, android.graphics.Color.argb((shown * 160).toInt(), 60, 200, 255))
             drawContext.canvas.nativeCanvas.drawPath(path, wordPaint)
+            if (line != null) {
+                val under = words[1] ?: linePath(line, size.width / 2f, c.y + size.height * 0.163f, size.height * 0.0165f, faces.first).also { words[1] = it }
+                wordPaint.color = android.graphics.Color.argb((shown * 150).toInt(), 236, 248, 255)
+                wordPaint.setShadowLayer(size.height * 0.012f, 0f, 0f, android.graphics.Color.argb((shown * 90).toInt(), 60, 200, 255))
+                drawContext.canvas.nativeCanvas.drawPath(under, wordPaint)
+            }
         }
     }
 }
@@ -151,6 +159,24 @@ private fun greetingPath(tag: String, cx: Float, y: Float, px: Float, latin: and
             out.addPath(one)
             x += p.measureText(str) + px * em
         }
+    }
+    val box = android.graphics.RectF()
+    @Suppress("DEPRECATION") out.computeBounds(box, true)
+    out.offset(cx - box.centerX(), 0f)
+    return out
+}
+
+/** One line of Latin capitals tracked wide, as an outline centred on [cx] by its ink. */
+private fun linePath(text: String, cx: Float, y: Float, px: Float, face: android.graphics.Typeface?): android.graphics.Path {
+    val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = px; typeface = face }
+    val out = android.graphics.Path()
+    val one = android.graphics.Path()
+    var x = 0f
+    for (ch in text) {
+        val str = ch.toString()
+        p.getTextPath(str, 0, str.length, x, y, one)
+        out.addPath(one)
+        x += p.measureText(str) + px * 0.3f
     }
     val box = android.graphics.RectF()
     @Suppress("DEPRECATION") out.computeBounds(box, true)

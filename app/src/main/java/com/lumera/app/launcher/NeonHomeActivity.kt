@@ -179,6 +179,22 @@ class NeonHomeActivity : ComponentActivity() {
             hour in 18..23 -> "GOOD EVENING"
             else -> "GOOD NIGHT"
         }
+        // The tide's quieter second line: the weather outside, when the Today card knows it from the last few hours
+        val outside = if (!tide) null else HomeWeather.last(this)
+            ?.takeIf { System.currentTimeMillis() - it.at in 0..3 * 3_600_000L }
+            ?.let { w ->
+                val degrees = if (w.celsius < 0) "\u2212${-w.celsius}°" else "${w.celsius}°"
+                val sky = when (w.kind) {
+                    WeatherKind.Clear -> if (w.day) "CLEAR" else "CLEAR NIGHT"
+                    WeatherKind.Clouds -> "CLOUDY"
+                    WeatherKind.Fog -> "FOG"
+                    WeatherKind.Drizzle -> "DRIZZLE"
+                    WeatherKind.Rain -> "RAIN"
+                    WeatherKind.Snow -> "SNOW"
+                    WeatherKind.Storm -> "THUNDER"
+                }
+                "$degrees  ·  $sky"
+            }
         view.setContent {
             androidx.compose.runtime.LaunchedEffect(Unit) {
                 androidx.compose.runtime.withFrameNanos { }
@@ -198,7 +214,8 @@ class NeonHomeActivity : ComponentActivity() {
                 night = androidx.compose.ui.graphics.Color(0xFF0D0721),
                 onRing = { x, y -> com.lumera.app.launcher.glass.NeonGlass.ripple(x, y) },
                 onDone = done,
-                held = held
+                held = held,
+                line = outside
             ) else com.lumera.app.ui.player.os.NeonFilmStart(
                 title = "Neon Tokyo",
                 lifted = true,
