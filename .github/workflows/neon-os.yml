@@ -179,7 +179,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [a, b]
+        # Home, the film app and the theme picker; Quiet, wake, Games and the controller sheets;
+        # the Control Center, banners, the game bar, captures and YouTube
+        part: [a, b, c]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

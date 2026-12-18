@@ -14,7 +14,7 @@ mkdir -p "$OUT"
 : > "$OUT/FAILURES.txt"
 step=0
 # (each part numbers its shots from its own place, so the parts' shots sort together)
-case "$PART" in b) step=50 ;; esac
+case "$PART" in b) step=50 ;; c) step=100 ;; esac
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
 shot() {
   step=$((step + 1))
@@ -393,6 +393,11 @@ shot games-pair-8bitdo
 key BACK; sleep 3
 key BACK; sleep 3
 
+fi
+
+if want c; then
+# (on a runner of its own, this part opens Home once first, as the box does at its start)
+want b || { adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 14; }
 # The Control Center over Home at 4K: the front page, the Picture page and its modes, Sound,
 # profiles. Each opened fresh by broadcast (keys from adb never reach an accessibility filter)
 adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
