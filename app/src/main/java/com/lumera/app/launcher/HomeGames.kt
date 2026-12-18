@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
@@ -60,6 +61,7 @@ internal object HomeGamesHook {
  * controllers that are connected with their batteries, game mode, and pairing another; and the
  * well-known ways to play that aren't on the box yet, each a press from its page in the store.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun GamesTab(
     apps: List<InstalledApp>,

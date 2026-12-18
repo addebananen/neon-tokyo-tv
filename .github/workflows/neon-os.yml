@@ -289,7 +289,8 @@ jobs:
   # All the parts' screenshots and clips together on their branches, as one pass gave them before
   screens:
     needs: [four-k, motion]
-    if: always()
+    # Publish whatever parts ran, but not when the build failed and both were skipped
+    if: always() && (needs.four-k.result != 'skipped' || needs.motion.result != 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
