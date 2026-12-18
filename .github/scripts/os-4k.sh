@@ -400,6 +400,28 @@ key DPAD_RIGHT; sleep 3
 shot games-pair-8bitdo
 key BACK; sleep 3
 key BACK; sleep 3
+# The welcome the box opens with the first time it comes up (never on its own on the emulator):
+# each step asked for in turn, shot once its first button has the focus (at most 20 s)
+welcome_step() {
+  local n0; n0=$(adb logcat -d -s OsWelcome:I | grep -c "in focus $2")
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es welcome "$1" > /dev/null 2>&1
+  for _ in $(seq 1 40); do [ "$(adb logcat -d -s OsWelcome:I | grep -c "in focus $2")" -gt "$n0" ] && break; sleep 0.5; done
+  [ "$(adb logcat -d -s OsWelcome:I | grep -c "in focus $2")" -gt "$n0" ] || echo "::warning::the welcome's $2 step never had the focus"
+}
+welcome_step 0 hello; sleep 4
+shot welcome-hello
+welcome_step 1 network; sleep 4
+shot welcome-network
+welcome_step 2 controllers; sleep 4
+shot welcome-controllers
+# (the look in focus is tried on Home behind: a moment for the film to change under it)
+welcome_step 3 look; sleep 7
+shot welcome-look
+key DPAD_RIGHT; sleep 7
+shot welcome-look-still
+welcome_step 4 ready; sleep 4
+shot welcome-ready
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es welcome off > /dev/null 2>&1; sleep 3
 
 fi
 

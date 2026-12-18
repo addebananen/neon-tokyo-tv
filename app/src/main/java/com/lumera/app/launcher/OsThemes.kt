@@ -471,6 +471,110 @@ private fun motionPicks(liquid: Boolean): List<ThemePick> {
     }
 }
 
+/** The wallpaper card [profile] wears now (Deep Blue with its held light). */
+private fun inUseOf(profile: HomeProfile): OsTheme =
+    OsThemes.firstOrNull { it.style == profile.style && (it.light == null || it.light == DeepBlueTide.hold) }
+        ?: OsThemes.first { it.style == profile.style || it.style == HomeStyle.DeepBlue }
+
+/** Nothing tried stays on Home: its own look again, in its own voice. */
+private fun clearTried() {
+    OsThemePreview.style = null
+    OsThemePreview.glass = null
+    OsThemePreview.focus = null
+    OsThemePreview.icons = null
+    OsThemePreview.tint = null
+    com.lumera.app.os.OsSounds.trying = null
+    DeepBlueTide.trying = null
+}
+
+/** [pick] tried on Home behind, without keeping it. */
+private fun tryOn(pick: ThemePick) {
+    pick.theme?.let { theme ->
+        OsThemePreview.style = theme.style
+        DeepBlueTide.trying = theme.light?.takeIf { theme.style == HomeStyle.DeepBlue }
+    }
+    pick.glass?.let { OsThemePreview.glass = it }
+    pick.motion?.let { OsThemePreview.focus = it }
+    pick.icons?.let { OsThemePreview.icons = it; OsThemePreview.tint = pick.tint }
+    // a sound set is heard, not seen: its drop plays once, and every press after it is in its voice
+    // (a whole look only changes the voice: running along the looks plays no drops)
+    pick.sound?.let { if (!pick.look) com.lumera.app.os.OsSounds.taste(it); com.lumera.app.os.OsSounds.trying = it }
+    if (pick.look && pick.motion == null) OsThemePreview.focus = null
+    android.util.Log.i("OsThemes", "trying ${pick.key}")
+}
+
+/** [pick] put on [profile] (and on the box, for what is box-wide) for good. */
+private fun putOn(context: Context, profiles: HomeProfiles, profile: HomeProfile, pick: ThemePick) {
+    pick.theme?.let { theme ->
+        profiles.edit(profile.id) { it.wearing(theme.style) }
+        if (theme.style == HomeStyle.DeepBlue) DeepBlueTide.choose(context.applicationContext, theme.light.orEmpty())
+    }
+    pick.glass?.let { glass -> profiles.edit(profile.id) { it.copy(glass = glass) } }
+    pick.icons?.let { pack -> profiles.edit(profile.id) { it.copy(icons = pack, tint = pick.tint ?: IconTint.Own) } }
+    pick.clock?.let { QuietClock.choose(context.applicationContext, it) }
+    pick.sound?.let { com.lumera.app.os.OsSounds.choose(context.applicationContext, it) }
+    pick.dream?.let { com.lumera.app.dream.NeonDreamStyle.set(context.applicationContext, it) }
+    pick.wake?.let { HomeMotion.setWake(context.applicationContext, it) }
+    pick.yt?.let { com.lumera.app.os.OsAppLooks.chooseYouTube(context.applicationContext, it) }
+    pick.film?.let { com.lumera.app.os.OsAppLooks.chooseFilm(context.applicationContext, it) }
+    // A motion plays on liquid glass only, so choosing one puts the tiles in liquid glass
+    pick.motion?.takeIf { !pick.look || pick.glass == HomeGlass.Liquid }?.let { motion ->
+        profiles.edit(profile.id) { p -> p.copy(focus = motion, glass = if (p.glassLook == HomeGlass.Liquid) p.glass else HomeGlass.Liquid) }
+    }
+    android.util.Log.i("OsThemes", "chose ${pick.key}")
+}
+
+/** The whole looks the first-run welcome offers: the OS as made, and the three most unlike it. */
+private val WELCOME_LOOKS = listOf("look:neontokyo", "look:still", "look:midnight", "look:sakura")
+
+/**
+ * The first-run welcome's look step: four whole looks as the picker's cards, each tried on Home
+ * behind a moment after the focus lands on it, and put on with OK. [first] goes on the look worn
+ * now (Neon Tokyo on a new box); [onFocused] hears each card's name and blurb as it is reached.
+ */
+@Composable
+internal fun WelcomeLooks(
+    profiles: HomeProfiles,
+    profile: HomeProfile,
+    first: FocusRequester,
+    onFocused: (name: String, blurb: String) -> Unit,
+    onChosen: (name: String) -> Unit
+) {
+    val context = LocalContext.current
+    remember { DeepBlueTide.load(context.applicationContext) }
+    remember { QuietClock.load(context.applicationContext) }
+    remember { com.lumera.app.os.OsAppLooks.load(context.applicationContext) }
+    val picks = remember { lookPicks().filter { it.key in WELCOME_LOOKS }.sortedBy { WELCOME_LOOKS.indexOf(it.key) } }
+    val worn = remember(profile) { inUseOf(profile).let { inUse -> picks.firstOrNull { wears(context, profile, inUse, it) } } }
+    val start = worn ?: picks.first()
+    var focused by remember { mutableStateOf<ThemePick?>(null) }
+    LaunchedEffect(focused) {
+        val pick = focused ?: return@LaunchedEffect
+        onFocused(pick.name, pick.blurb)
+        delay(350)
+        tryOn(pick)
+    }
+    DisposableEffect(Unit) { onDispose { clearTried() } }
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        picks.forEach { pick ->
+            ThemeCard(
+                pick.label,
+                inUse = pick === worn,
+                modifier = if (pick === start) Modifier.focusRequester(first) else Modifier,
+                onFocus = { focused = pick },
+                onPick = {
+                    putOn(context, profiles, profile, pick)
+                    clearTried()
+                    onChosen(pick.name)
+                }
+            ) { _ ->
+                pick.theme?.let { ThemePicture(it) }
+                IconSample(pick.icons ?: IconPack.Original, pick.tint ?: IconTint.Own)
+            }
+        }
+    }
+}
+
 /**
  * The picker, over Home with nothing dimmed. Eleven tabs: whole looks (all of the rest put on
  * together), the wallpaper (Deep Blue's living light, the films, the paintings, neon and quiet),
@@ -488,10 +592,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
     remember { DeepBlueTide.load(context.applicationContext) }
     remember { QuietClock.load(context.applicationContext) }
     remember { com.lumera.app.os.OsAppLooks.load(context.applicationContext) }
-    val inUse = remember(profile.style) {
-        OsThemes.firstOrNull { it.style == profile.style && (it.light == null || it.light == DeepBlueTide.hold) }
-            ?: OsThemes.first { it.style == profile.style || it.style == HomeStyle.DeepBlue }
-    }
+    val inUse = remember(profile.style) { inUseOf(profile) }
     var tab by remember { mutableStateOf(ThemeTab.Wallpaper) }
     val picks = remember(tab, profile) {
         when (tab) {
@@ -528,15 +629,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         }
     }
     var focused by remember(picks) { mutableStateOf(inUsePick) }
-    fun clear() {
-        OsThemePreview.style = null
-        OsThemePreview.glass = null
-        OsThemePreview.focus = null
-        OsThemePreview.icons = null
-        OsThemePreview.tint = null
-        com.lumera.app.os.OsSounds.trying = null
-        DeepBlueTide.trying = null
-    }
+    fun clear() = clearTried()
     fun leave() {
         clear()
         onDismiss()
@@ -556,40 +649,12 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
     }
     LaunchedEffect(focused) {
         delay(350)
-        val pick = focused
-        pick.theme?.let { theme ->
-            OsThemePreview.style = theme.style
-            DeepBlueTide.trying = theme.light?.takeIf { theme.style == HomeStyle.DeepBlue }
-        }
-        pick.glass?.let { OsThemePreview.glass = it }
-        pick.motion?.let { OsThemePreview.focus = it }
-        pick.icons?.let { OsThemePreview.icons = it; OsThemePreview.tint = pick.tint }
-        // a sound set is heard, not seen: its drop plays once, and every press after it is in its voice
-        // (a whole look only changes the voice: running along the looks plays no drops)
-        pick.sound?.let { if (!pick.look) com.lumera.app.os.OsSounds.taste(it); com.lumera.app.os.OsSounds.trying = it }
-        if (pick.look && pick.motion == null) OsThemePreview.focus = null
-        android.util.Log.i("OsThemes", "trying ${pick.key}")
+        tryOn(focused)
     }
     // Whatever closes the picker (Home pressed, the app left), nothing tried stays on Home
     DisposableEffect(Unit) { onDispose { clear() } }
     fun choose(pick: ThemePick) {
-        pick.theme?.let { theme ->
-            profiles.edit(profile.id) { it.wearing(theme.style) }
-            if (theme.style == HomeStyle.DeepBlue) DeepBlueTide.choose(context.applicationContext, theme.light.orEmpty())
-        }
-        pick.glass?.let { glass -> profiles.edit(profile.id) { it.copy(glass = glass) } }
-        pick.icons?.let { pack -> profiles.edit(profile.id) { it.copy(icons = pack, tint = pick.tint ?: IconTint.Own) } }
-        pick.clock?.let { QuietClock.choose(context.applicationContext, it) }
-        pick.sound?.let { com.lumera.app.os.OsSounds.choose(context.applicationContext, it) }
-        pick.dream?.let { com.lumera.app.dream.NeonDreamStyle.set(context.applicationContext, it) }
-        pick.wake?.let { HomeMotion.setWake(context.applicationContext, it) }
-        pick.yt?.let { com.lumera.app.os.OsAppLooks.chooseYouTube(context.applicationContext, it) }
-        pick.film?.let { com.lumera.app.os.OsAppLooks.chooseFilm(context.applicationContext, it) }
-        // A motion plays on liquid glass only, so choosing one puts the tiles in liquid glass
-        pick.motion?.takeIf { !pick.look || pick.glass == HomeGlass.Liquid }?.let { motion ->
-            profiles.edit(profile.id) { p -> p.copy(focus = motion, glass = if (p.glassLook == HomeGlass.Liquid) p.glass else HomeGlass.Liquid) }
-        }
-        android.util.Log.i("OsThemes", "chose ${pick.key}")
+        putOn(context, profiles, profile, pick)
         leave()
     }
     Dialog(onDismissRequest = { leave() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {

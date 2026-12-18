@@ -211,6 +211,8 @@ class NeonHomeActivity : ComponentActivity() {
             val done = {
                 if (osIntro === view) osIntro = null
                 android.util.Log.i("NeonHome", "os intro done")
+                // The first time the box comes up, the welcome follows the intro
+                if (OsWelcome.afterIntro) { OsWelcome.afterIntro = false; OsWelcome.step = 0 }
                 // off the screen once this frame is through, not from inside its own composition
                 view.post { (view.parent as? ViewGroup)?.removeView(view) }
                 Unit
@@ -331,6 +333,12 @@ class NeonHomeActivity : ComponentActivity() {
             SystemClock.elapsedRealtime() < BOOT_INTRO_MS && HomeMotion.let { it.load(this); it.wakeIntro } &&
             NeonIntroView.animationsOn(this)
         ) playOsIntro()
+        // Neon Tokyo OS: the first time the box comes up to Home, the welcome (after the intro, if one plays)
+        if (com.lumera.app.os.NeonOs.active && !preview && savedInstanceState == null && OsWelcome.due(this)) {
+            if (osIntro != null) OsWelcome.afterIntro = true else OsWelcome.step = 0
+        }
+        // The CI asks for one of the welcome's steps ("off" closes it)
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("welcome")) OsWelcome.step = intent.getStringExtra("welcome")?.toIntOrNull()
     }
 
     /** Deep Blue's light held at one look or hour, for the CI's pictures (Neon Tokyo OS). */
@@ -370,6 +378,8 @@ class NeonHomeActivity : ComponentActivity() {
             )
             return
         }
+        // The CI asks for one of the welcome's steps, "off" closes it (no other change)
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("welcome")) { OsWelcome.step = intent.getStringExtra("welcome")?.toIntOrNull(); return }
         // Neon Tokyo OS: the Control Center asks for one of Home's panels (no other change)
         intent.getStringExtra(EXTRA_PANEL)?.let { HomePanelAsk.want = it; return }
         // The CI's Games tab over a Home already running (no other change: run 157 started Home

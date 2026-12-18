@@ -1372,6 +1372,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         if (showThemes) {
             OsThemeSheet(homeProfiles, profile, onDismiss = { showThemes = false })
         }
+        // Neon Tokyo OS: the welcome, the first time the box comes up (or the step the CI asks for)
+        OsWelcome.step?.let { at ->
+            if (com.lumera.app.os.NeonOs.active) OsWelcomeSheet(homeProfiles, profile, start = at, onDone = { OsWelcome.step = null })
+        }
         if (showUpdates) {
             HomeUpdatesDialog(updates, onDismiss = { showUpdates = false })
         }

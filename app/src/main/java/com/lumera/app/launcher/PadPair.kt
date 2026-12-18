@@ -111,7 +111,7 @@ private enum class PairHow(val label: String, val brand: Color, val steps: List<
     )
 }
 
-private fun brandOf(kind: OsGames.PadKind): Color = when (kind) {
+internal fun brandOf(kind: OsGames.PadKind): Color = when (kind) {
     OsGames.PadKind.PlayStation -> Color(0xFF4D8BFF)
     OsGames.PadKind.EightBitDo -> Color(0xFFFF8A3D)
     OsGames.PadKind.Xbox -> Color(0xFF86FF6A)

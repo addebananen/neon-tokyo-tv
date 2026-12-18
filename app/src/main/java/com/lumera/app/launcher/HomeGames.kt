@@ -555,7 +555,7 @@ private fun InfoTile(
 
 /** The controllers connected now, kept up to date as they come and go (and their batteries every minute). */
 @Composable
-private fun rememberPads(): List<OsGames.Pad> {
+internal fun rememberPads(): List<OsGames.Pad> {
     val context = LocalContext.current
     var pads by remember { mutableStateOf(OsGames.pads(context)) }
     DisposableEffect(Unit) {
