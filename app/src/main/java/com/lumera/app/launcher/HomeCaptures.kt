@@ -7,6 +7,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -149,10 +153,10 @@ internal fun CaptureViewer(captures: List<GameCapture.Capture>, start: Int, onCl
             android.util.Log.i("HomeCaptures", "viewing ${captures.size}")
             repeat(3) { runCatching { focus.requestFocus() }; delay(80) }
         }
-        Box(
+        androidx.compose.foundation.layout.BoxWithConstraints(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(Brush.radialGradient(listOf(Color(0xFC0E1730), Color(0xFF04070F)), radius = 1700f))
                 .focusRequester(focus)
                 .focusable()
                 .onPreviewKeyEvent { e ->
@@ -164,36 +168,55 @@ internal fun CaptureViewer(captures: List<GameCapture.Capture>, start: Int, onCl
                     }
                 }
         ) {
-            // Each picture decoded whole at the screen's width, off the main thread; the one
-            // beside it is read ahead so browsing never waits (run 164: the viewer stood black
-            // while the image loader was still busy with a 4K picture)
-            Crossfade(targetState = at, animationSpec = tween(260), label = "capture") { i ->
-                pictures[i]?.let { pic ->
-                    Image(pic, contentDescription = captures[i].game, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            // The picture framed on night, its words and keys under it, so it reads as a kept
+            // picture and never as the live screen (run 50362687991: full screen, a capture of Home
+            // looked like Home, and its caption sat on the picture's own words)
+            val band = 78.dp
+            val top = 34.dp
+            val w = minOf(maxWidth - 128.dp, (maxHeight - top - band) * (16f / 9f))
+            val h = w * (9f / 16f)
+            val shape = RoundedCornerShape(16.dp)
+            val words by androidx.compose.animation.core.animateFloatAsState(if (pictures[at] != null) 1f else 0f, tween(220), label = "captureWords")
+            Column(
+                Modifier.fillMaxSize().padding(top = top),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    Modifier
+                        .size(w, h)
+                        .clip(shape)
+                        .background(Color.White.copy(alpha = 0.04f))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+                ) {
+                    // Each picture decoded whole at the screen's width, off the main thread; the one
+                    // beside it is read ahead so browsing never waits (run 164: the viewer stood black
+                    // while the image loader was still busy with a 4K picture)
+                    Crossfade(targetState = at, animationSpec = tween(260), label = "capture") { i ->
+                        pictures[i]?.let { pic ->
+                            Image(pic, contentDescription = captures[i].game, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                // The game and when, and where this one is among them, once the picture is there
+                Row(Modifier.width(w).graphicsLayer { alpha = words }, verticalAlignment = Alignment.CenterVertically) {
+                    val c = captures[at]
+                    Column(Modifier.weight(1f)) {
+                        BasicText(c.game, style = TextStyle(fontFamily = OutfitFamily, fontSize = 18.sp, color = Color.White), maxLines = 1)
+                        Spacer(Modifier.height(2.dp))
+                        BasicText(
+                            captureWhen(context, c.at) + "   \u00B7   ${at + 1} of ${captures.size}",
+                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White.copy(alpha = 0.62f)),
+                            maxLines = 1
+                        )
+                    }
+                    if (captures.size > 1) {
+                        SheetHint("\u25C0 \u25B6", "Browse")
+                        Spacer(Modifier.width(18.dp))
+                    }
+                    SheetHint("Back", "Done")
                 }
             }
-            // The game and when, on a shade at the foot, and where this one is among them, once
-            // the picture is there
-            val words by androidx.compose.animation.core.animateFloatAsState(if (pictures[at] != null) 1f else 0f, tween(220), label = "captureWords")
-            Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(150.dp)
-                    .graphicsLayer { alpha = words }
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))))
-            )
-            Column(Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 40.dp).graphicsLayer { alpha = words }) {
-                val c = captures[at]
-                BasicText(c.game, style = TextStyle(fontFamily = OutfitFamily, fontSize = 22.sp, color = Color.White))
-                Spacer(Modifier.height(4.dp))
-                BasicText(
-                    captureWhen(context, c.at) + "   \u00B7   ${at + 1} of ${captures.size}",
-                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color.White.copy(alpha = 0.65f))
-                )
-            }
-            if (captures.size > 1) BasicText(
-                "\u25C0  \u25B6  Browse   \u00B7   Back to the tab",
-                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f)),
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 56.dp, bottom = 44.dp)
-            )
         }
     }
 }
