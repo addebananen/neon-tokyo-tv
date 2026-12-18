@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -153,7 +154,8 @@ private enum class ThemeTab(val title: String, val verb: String) {
     Icons("Icons", "icons"),
     Motion("Motion", "motion"),
     Clock("Clock", "clock"),
-    Screensaver("Screensaver", "screensaver")
+    Screensaver("Screensaver", "screensaver"),
+    Sound("Sound", "sound")
 }
 
 /** One card of any tab: what it is called, what it says, and what OK puts on the profile. */
@@ -170,7 +172,8 @@ private class ThemePick(
     val clock: String? = null,
     val dream: String? = null,
     val icons: IconPack? = null,
-    val tint: IconTint? = null
+    val tint: IconTint? = null,
+    val sound: com.lumera.app.os.OsSounds.Voice? = null
 )
 
 private fun wallpaperPicks(): List<ThemePick> = OsThemes.map {
@@ -210,6 +213,23 @@ private fun iconPicks(): List<ThemePick> {
             "Line signs drawn for Neon Tokyo, white on the glass and lit in each app's own colour as the focus lands.",
             listOf("Drawn for Neon Tokyo", "Line icons"), "Drawn for Neon Tokyo", icons = IconPack.Neon, tint = IconTint.Own
         )
+    )
+}
+
+/**
+ * How the box's sounds are played: the approved set as it is, a little lower and slower, a little
+ * higher, at half the level, or none. Each card plays OK's drop in its voice as it settles in focus.
+ */
+private fun soundPicks(): List<ThemePick> {
+    val group = "Every press"
+    fun pick(v: com.lumera.app.os.OsSounds.Voice, blurb: String, vararg tags: String) =
+        ThemePick("sound:${v.key}", v.title, v.title, blurb, tags.toList(), group, sound = v)
+    return listOf(
+        pick(com.lumera.app.os.OsSounds.Voice.Soft, "Faint ticks as the focus moves, a small drop of water on OK and a lower one on Back.", "Faint", "Water"),
+        pick(com.lumera.app.os.OsSounds.Voice.Warm, "The same sounds a little lower and slower, rounder through a TV's own speakers.", "Lower", "Rounder"),
+        pick(com.lumera.app.os.OsSounds.Voice.Light, "The same sounds a little higher and quieter, quick under the fingers.", "Higher", "Quick"),
+        pick(com.lumera.app.os.OsSounds.Voice.Whisper, "Half as loud: there when the room is quiet, gone under anything playing.", "Very faint"),
+        pick(com.lumera.app.os.OsSounds.Voice.Off, "No interface sounds at all; the film start keeps its own.", "Silent")
     )
 }
 
@@ -265,10 +285,11 @@ private fun motionPicks(liquid: Boolean): List<ThemePick> {
 }
 
 /**
- * The picker, over Home with nothing dimmed. Six tabs: the wallpaper (Deep Blue's living light,
+ * The picker, over Home with nothing dimmed. Seven tabs: the wallpaper (Deep Blue's living light,
  * the films, the paintings, neon and quiet), the glass the tiles and menus are made of, the apps'
- * icons on them (their own, remixed, or neon line signs), the motion a tile plays as the focus lands, the face of the clock when Home goes quiet, and the
- * screensaver when the TV rests. The card in focus is tried on Home itself after 350 ms
+ * icons on them (their own, remixed, or neon line signs), the motion a tile plays as the focus
+ * lands, the face of the clock when Home goes quiet, the screensaver when the TV rests, and the
+ * voice of the box's sounds. The card in focus is tried on Home itself after 350 ms
  * at rest (a fast run along the row doesn't swap films under it at every card); a motion plays on
  * its own card. OK keeps it, Back leaves everything as it was.
  */
@@ -291,6 +312,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             ThemeTab.Motion -> motionPicks(profile.glassLook == HomeGlass.Liquid)
             ThemeTab.Clock -> clockPicks()
             ThemeTab.Screensaver -> dreamPicks(context, inUse.name)
+            ThemeTab.Sound -> soundPicks()
         }
     }
     val inUsePick = remember(picks) {
@@ -301,6 +323,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             ThemeTab.Motion -> picks.firstOrNull { it.motion == profile.focusMotion } ?: picks.first()
             ThemeTab.Clock -> picks.firstOrNull { it.clock == QuietClock.face } ?: picks.first()
             ThemeTab.Screensaver -> com.lumera.app.dream.NeonDreamStyle.get(context).let { now -> picks.firstOrNull { it.dream == now } } ?: picks.first()
+            ThemeTab.Sound -> picks.firstOrNull { it.sound == com.lumera.app.os.OsSounds.voice } ?: picks.first()
         }
     }
     var focused by remember(picks) { mutableStateOf(inUsePick) }
@@ -310,6 +333,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         OsThemePreview.focus = null
         OsThemePreview.icons = null
         OsThemePreview.tint = null
+        com.lumera.app.os.OsSounds.trying = null
         DeepBlueTide.trying = null
     }
     fun leave() {
@@ -322,6 +346,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         if (tab != ThemeTab.Glass) OsThemePreview.glass = null
         if (tab != ThemeTab.Motion) OsThemePreview.focus = null
         if (tab != ThemeTab.Icons) { OsThemePreview.icons = null; OsThemePreview.tint = null }
+        if (tab != ThemeTab.Sound) com.lumera.app.os.OsSounds.trying = null
     }
     LaunchedEffect(focused) {
         delay(350)
@@ -333,6 +358,8 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         pick.glass?.let { OsThemePreview.glass = it }
         pick.motion?.let { OsThemePreview.focus = it }
         pick.icons?.let { OsThemePreview.icons = it; OsThemePreview.tint = pick.tint }
+        // a sound set is heard, not seen: its drop plays once, and every press after it is in its voice
+        pick.sound?.let { com.lumera.app.os.OsSounds.taste(it); com.lumera.app.os.OsSounds.trying = it }
         android.util.Log.i("OsThemes", "trying ${pick.key}")
     }
     // Whatever closes the picker (Home pressed, the app left), nothing tried stays on Home
@@ -345,6 +372,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         pick.glass?.let { glass -> profiles.edit(profile.id) { it.copy(glass = glass) } }
         pick.icons?.let { pack -> profiles.edit(profile.id) { it.copy(icons = pack, tint = pick.tint ?: IconTint.Own) } }
         pick.clock?.let { QuietClock.choose(context.applicationContext, it) }
+        pick.sound?.let { com.lumera.app.os.OsSounds.choose(context.applicationContext, it) }
         pick.dream?.let { com.lumera.app.dream.NeonDreamStyle.set(context.applicationContext, it) }
         // A motion plays on liquid glass only, so choosing one puts the tiles in liquid glass
         pick.motion?.let { motion ->
@@ -497,6 +525,10 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                                     QuietClockSample(pick.clock)
                                                 }
                                                 pick.dream != null -> DreamPicture(pick.dream, inUse)
+                                                pick.sound != null -> {
+                                                    ThemePicture(inUse)
+                                                    SoundSample(pick.sound, playing = k > 0.5f)
+                                                }
                                                 pick.icons != null -> {
                                                     ThemePicture(inUse)
                                                     IconSample(pick.icons, pick.tint ?: IconTint.Own)
@@ -676,6 +708,35 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.sampleIcon(center: 
  * A glass card's sample: two tiles of that glass over the wallpaper, the left one at rest and the
  * right one as it looks in focus, so the material shows both ways.
  */
+/**
+ * A sound set drawn as its sound: a soft wave across the card, slower and taller for Warm, quicker
+ * for Light, low for Whisper, a flat line for Off; it ripples while the card has the focus.
+ */
+@Composable
+private fun SoundSample(voice: com.lumera.app.os.OsSounds.Voice, playing: Boolean) {
+    val t = if (playing) {
+        val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "soundSample")
+        tr.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(1600, easing = androidx.compose.animation.core.LinearEasing)), label = "wave").value
+    } else 0.25f
+    Canvas(Modifier.fillMaxSize().background(Color(0x59020814))) {
+        val mid = size.height / 2f
+        val amp = size.height * 0.22f * voice.gain.coerceAtLeast(0f)
+        val cycles = 2.2f * voice.rate
+        val path = androidx.compose.ui.graphics.Path()
+        val n = 64
+        for (i in 0..n) {
+            val x = size.width * (0.1f + 0.8f * i / n)
+            val u = i.toFloat() / n
+            // a drop's shape: quick to rise, dying away along the card
+            val env = (1f - u) * (1f - u) * kotlin.math.min(1f, u * 6f)
+            val y = mid - amp * env * kotlin.math.sin((u * cycles - t) * 2f * Math.PI.toFloat())
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, Color.White.copy(alpha = if (voice.gain > 0f) 0.85f else 0.35f), style = Stroke(1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        if (voice.gain <= 0f) drawLine(Color.White.copy(alpha = 0.5f), Offset(size.width * 0.44f, mid - 8.dp.toPx()), Offset(size.width * 0.56f, mid + 8.dp.toPx()), 1.6.dp.toPx())
+    }
+}
+
 /** Three apps (YouTube, Spotify, Neon Tokyo) on little panes of glass, their icons as the card would show them. */
 @Composable
 private fun IconSample(pack: IconPack, tint: IconTint) {

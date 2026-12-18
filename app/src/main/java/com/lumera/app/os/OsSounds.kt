@@ -30,6 +30,42 @@ object OsSounds {
         Edge("ui_edge", 0.5f),
     }
 
+    /**
+     * The sets the theme picker's Sound tab offers: the same sounds played a little lower and slower
+     * (Warm), a little higher (Light), at half the level (Whisper), or not at all. The set itself
+     * stays the approved one; only how it is played changes.
+     */
+    enum class Voice(val key: String, val title: String, val rate: Float, val gain: Float) {
+        Soft("soft", "Soft", 1f, 1f),
+        Warm("warm", "Warm", 0.84f, 1f),
+        Light("light", "Light", 1.12f, 0.85f),
+        Whisper("whisper", "Whisper", 1f, 0.5f),
+        Off("off", "Off", 1f, 0f);
+
+        companion object {
+            fun of(key: String?): Voice = values().firstOrNull { it.key == key } ?: Soft
+        }
+    }
+
+    /** The voice the box plays its sounds in (box-wide, like the clock face). */
+    @Volatile var voice: Voice = Voice.Soft
+        private set
+    /** The one the Sound tab's card in focus is trying, heard on every press until the picker closes. */
+    @Volatile var trying: Voice? = null
+
+    fun choose(context: Context, v: Voice) {
+        voice = v
+        context.applicationContext.getSharedPreferences("neon_os_sounds", Context.MODE_PRIVATE).edit().putString("voice", v.key).apply()
+    }
+
+    /** A short taste of [v]: the drop of OK, as the card that offers it settles in focus. */
+    fun taste(v: Voice) {
+        val was = trying
+        trying = v
+        play(Kind.Select)
+        trying = was
+    }
+
     private var pool: SoundPool? = null
     private val ids = HashMap<Kind, Int>()
     private val ready = HashSet<Int>()
@@ -45,6 +81,7 @@ object OsSounds {
         if (!NeonOs.active || pool != null) return
         val c = context.applicationContext
         app = c
+        voice = Voice.of(c.getSharedPreferences("neon_os_sounds", Context.MODE_PRIVATE).getString("voice", null))
         val p = SoundPool.Builder()
             .setMaxStreams(4)
             .setAudioAttributes(
@@ -74,9 +111,11 @@ object OsSounds {
             Kind.Edge -> { if (now - lastEdge < 400) return; lastEdge = now }
             else -> Unit
         }
+        val v = trying ?: voice
+        if (v.gain <= 0f) return
         val id = ids[kind] ?: return
         if (synchronized(ready) { id !in ready }) return
-        p.play(id, kind.volume, kind.volume, 1, 0, 1f)
+        p.play(id, kind.volume * v.gain, kind.volume * v.gain, 1, 0, v.rate)
     }
 
     /**
