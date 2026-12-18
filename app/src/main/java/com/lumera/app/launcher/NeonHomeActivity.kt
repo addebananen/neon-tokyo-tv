@@ -246,7 +246,10 @@ class NeonHomeActivity : ComponentActivity() {
             true
         }) ||
         (com.lumera.app.os.NeonOs.active && HomeAmbient.key(event)) ||
-            com.lumera.app.ui.motion.KeyPace.drop(event) || super.dispatchKeyEvent(event)
+            com.lumera.app.ui.motion.KeyPace.drop(event) || super.dispatchKeyEvent(event).also { handled ->
+                // Neon Tokyo OS: an arrow that found nowhere to go bumps the tile in focus that way
+                if (!handled && com.lumera.app.os.NeonOs.active) HomeEdge.missed(event)
+            }
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(screen) }

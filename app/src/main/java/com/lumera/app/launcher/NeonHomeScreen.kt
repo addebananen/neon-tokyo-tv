@@ -2171,6 +2171,23 @@ internal fun NeonTile(
             }
         }
     }
+    // Neon Tokyo OS: an arrow with nowhere to go bumps the tile in focus that way and back
+    val bump = remember { Animatable(0f) }
+    val bumpWay = remember { intArrayOf(0, 0) }
+    if (com.lumera.app.os.NeonOs.active) {
+        LaunchedEffect(focused) {
+            if (!focused) return@LaunchedEffect
+            val since = SystemClock.uptimeMillis()
+            snapshotFlow { HomeEdge.hit }.collect { e ->
+                if (e == null || e.at < since || com.lumera.app.os.OsAccess.still) return@collect
+                bumpWay[0] = e.dx
+                bumpWay[1] = e.dy
+                bump.snapTo(0f)
+                bump.animateTo(1f, tween(70, easing = FastOutSlowInEasing))
+                bump.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 520f))
+            }
+        }
+    }
     // Depth: the lean it tipped in with (1) springing upright (0), then seconds of faint sway
     val floatSec = remember { mutableFloatStateOf(0f) }
     val tip = remember { Animatable(0f) }
@@ -2311,6 +2328,11 @@ internal fun NeonTile(
                     else -> Unit
                 }
                 alpha = faded
+                val b = bump.value
+                if (b != 0f) {
+                    translationX = bumpWay[0] * b * 7.dp.toPx()
+                    translationY = bumpWay[1] * b * 5.dp.toPx()
+                }
                 // Glass grows round its own middle rather than that of it and its name
                 if (captionRoom > 0.dp) transformOrigin = TransformOrigin(0.5f, height / (height + captionRoom) / 2f)
             }
