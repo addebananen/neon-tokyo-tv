@@ -110,7 +110,8 @@ internal fun CaptureCard(
         // (round 22: written under the card, it floated alone when the row slid up under the tabs)
         Box(
             Modifier.fillMaxSize().clip(shape)
-                .background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.72f)))
+                // (deeper and from higher up: round 24 read the words on a busy capture with nothing behind them)
+                .background(Brush.verticalGradient(0.38f to Color.Transparent, 0.72f to Color(0xFF040914).copy(alpha = 0.62f), 1f to Color(0xFF040914).copy(alpha = 0.88f)))
         ) {
             Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 9.dp)) {
                 BasicText(
