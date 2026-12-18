@@ -30,8 +30,9 @@ COLS=('S','M','X','Hh','sun','rim','far')
 # lights: the plankton turned to warm fairy lights (0 cyan plankton .. 1 gold), for the holiday look
 # bursts: New Year's Eve fireworks seen through the water (drawn by the GPU only, NeonGlassRenderer FS_TIDE)
 # aurora: northern lights over the surface on a clear winter night (FS_TIDE aurora(); aurora() here for the stills)
-NUMS=('burn','sunAmt','rimAmt','deep','expo','gamma','keep','sat','plankton','snow','petals','mix','rays','side','sil','neon','lights','bursts','aurora')
-BASE=dict(burn=.45,gamma=1.0,keep=.15,sat=1.0,plankton=0,snow=0,petals=0,mix=1.0,rays=1.0,side=0.0,sil=0.0,far='#000000',neon=0.0,lights=0.0,bursts=0.0,aurora=0.0)
+# beam: the full moon's one cold shaft down through the surface to the girl (FS_TIDE moonBeam(); moon_beam() here)
+NUMS=('burn','sunAmt','rimAmt','deep','expo','gamma','keep','sat','plankton','snow','petals','mix','rays','side','sil','neon','lights','bursts','aurora','beam')
+BASE=dict(burn=.45,gamma=1.0,keep=.15,sat=1.0,plankton=0,snow=0,petals=0,mix=1.0,rays=1.0,side=0.0,sil=0.0,far='#000000',neon=0.0,lights=0.0,bursts=0.0,aurora=0.0,beam=0.0)
 LOOKS={
  # day is the film as made (mix 0); its colours are the film's own, so a look melting into day
  # passes through the film's blues rather than through grey, and the film takes over at the very end
@@ -52,7 +53,7 @@ LOOKS={
  'aurora': dict(S='#010814',M='#04213F',X='#1A5A72',Hh='#7FF2C8',sun='#B8FFE0',rim='#3DFFB0',far='#9A5CFF',neon=.3,sil=.6,sunAmt=.45,rimAmt=.6,deep=.45,expo=.82,gamma=1.3,keep=.0,plankton=.45,snow=.3,burn=.05,sat=1.12,rays=2.0,aurora=1.0),
  # Nights within a day and a half of the full moon (not grey, not a clear winter night, which has the aurora):
  # the moon's silver shaft through the surface, the colour drained to blue-grey, white rims, fewer plankton
- 'moon':   dict(S='#020A18',M='#0D2752',X='#4F74A6',Hh='#F2F6FF',sun='#EAF1FF',rim='#CFE2FF',far='#6F8CFF',neon=.1,sil=.7,sunAmt=.62,rimAmt=.5,deep=.5,expo=.86,gamma=1.24,keep=.02,plankton=.3,burn=.05,sat=.78,rays=1.7,side=.25),
+ 'moon':   dict(S='#020A18',M='#0D2752',X='#46699E',Hh='#F2F6FF',sun='#EAF1FF',rim='#CFE2FF',far='#6F8CFF',neon=.1,sil=.7,sunAmt=.5,rimAmt=.5,deep=.5,expo=.76,gamma=1.34,keep=.02,plankton=.3,burn=.05,sat=.9,rays=1.7,side=.25,beam=1.0),
  'sakura': dict(S='#0E0A26',M='#2E2C78',X='#D07FC8',Hh='#FFD0E8',sun='#FFD8EA',rim='#FF3FA4',far='#6A4CFF',neon=.15,sunAmt=.5,rimAmt=.4,deep=.4,expo=.97,keep=.04,petals=1,sil=.85),
 }
 def params(name):
@@ -268,10 +269,28 @@ def tide(c,p,t=0.0,center=(.53,.33),depth=None):
     if p.get('aurora',0)>0:
         au=aurora(H,W,t)*p['aurora']*(1-.6*smooth(.45,.85,l))[...,None]
         res=1-(1-np.clip(res,0,1))*(1-np.clip(au,0,1))
+    if p.get('beam',0)>0:
+        mb=moon_beam(H,W,t,p['sun'])*p['beam']*(smooth(.22,.5,l)*(1-.5*smooth(.6,.95,l)))[...,None]
+        res=1-(1-np.clip(res,0,1))*(1-np.clip(mb,0,1))
     if p.get('bursts',0)>0:
         fw=fireworks(H,W,t,STILL_BURSTS)*p['bursts']*(1-.5*smooth(.5,.9,l))[...,None]
         res=1-(1-np.clip(res,0,1))*(1-np.clip(fw,0,1))
     return res
+
+def moon_beam(H,W,t,sun):
+    """The GPU's moon shaft (NeonGlassRenderer FS_TIDE moonBeam()) in numpy, for the stills."""
+    yy,xx=np.mgrid[0:H,0:W].astype(np.float32)
+    u=(xx+.5)/W; v=(yy+.5)/H; aspect=W/H
+    x0=.515+.012*np.sin(t*.11)
+    w=.02+.075*v
+    dx=(u-(x0+.03*v))*aspect
+    core=np.exp(-dx*dx/(w*w*.6))
+    soft=np.exp(-dx*dx/(w*w*4.0))*.35
+    fall=smooth(.78,.3,v)
+    bands=.8+.2*np.sin(v*46-t*1.3+np.sin(u*37)*1.5)
+    d2=((u-x0)*aspect)**2+(v+.03)**2
+    top=np.exp(-d2/.03)*.45
+    return np.asarray(sun,np.float32)*((core+soft)*fall*bands*.5+top)[...,None]
 
 # The fireworks frozen for the New Year still: x, y (top-down), age in s, colour + seed
 STILL_BURSTS=[(.5,.18,.6,0.31),(.74,.4,.9,1.62),(.6,.3,1.5,2.47)]

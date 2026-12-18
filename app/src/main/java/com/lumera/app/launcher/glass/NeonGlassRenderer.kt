@@ -851,13 +851,13 @@ void main() {
         // Deep Blue relit, in two passes (tools/video/tide.py is the same maths in numpy, where the
         // looks are tuned). uC = shadow, middle, bridge, highlight, sun, rim, far; uN = burn, sun amount,
         // rim amount, deep, exposure, gamma, keep, saturation, plankton, snow, petals, mix, rays, side,
-        // silhouettes, neon wash, fairy lights, New Year's fireworks, northern lights
+        // silhouettes, neon wash, fairy lights, New Year's fireworks, northern lights, the moon's shaft
         private const val TIDE_COMMON = """
 uniform vec2 uView;
 uniform float uAspect;
 uniform float uTime;
 uniform vec3 uC[7];
-uniform float uN[19];
+uniform float uN[20];
 varying vec2 vUv;
 float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 """
@@ -988,6 +988,23 @@ uniform vec4 uDepthAt;
 uniform vec4 uRipple;
 uniform vec4 uBurst[3];
 """ + TIDE_COMMON + """
+// A full moon over the sea: one cold shaft of its light coming down through the surface to the
+// girl, narrow at the top and widening as it goes, slow bright bands of the moving surface running
+// down it, a glow where it comes in; the water round it is left to the night. In the look's sun colour.
+vec3 moonBeam(vec2 uv) {
+    float x0 = 0.515 + 0.012 * sin(uTime * 0.11);
+    float y = uv.y;
+    float w = 0.02 + 0.075 * y;
+    float dx = (uv.x - (x0 + 0.03 * y)) * uAspect;
+    float core = exp(-dx * dx / (w * w * 0.6));
+    float soft = exp(-dx * dx / (w * w * 4.0)) * 0.35;
+    float fall = 1.0 - smoothstep(0.3, 0.78, y);
+    float bands = 0.8 + 0.2 * sin(y * 46.0 - uTime * 1.3 + sin(uv.x * 37.0) * 1.5);
+    vec2 d = vec2((uv.x - x0) * uAspect, y + 0.03);
+    float top = exp(-dot(d, d) / 0.03) * 0.45;
+    return uC[4] * ((core + soft) * fall * bands * 0.5 + top);
+}
+
 // New Year's Eve: a firework over the surface seen through the water. Each burst (x, y top-down,
 // age in s, colour + seed in w) is a ring of 22 sparks that spread fast and slow, a short streak
 // behind each head, drifting up and twinkling out as they fade; a soft flash in the water round it,
@@ -1166,6 +1183,11 @@ void main() {
     if (uN[18] > 0.0) {
         vec3 au = aurora(uv) * uN[18] * (1.0 - 0.6 * smoothstep(0.45, 0.85, l));
         outC = 1.0 - (1.0 - clamp(outC, 0.0, 1.0)) * (1.0 - clamp(au, 0.0, 1.0));
+    }
+    if (uN[19] > 0.0) {
+        // behind the girl and the fish: kept off what is dark in the film itself
+        vec3 mb = moonBeam(uv) * uN[19] * smoothstep(0.22, 0.5, l) * (1.0 - 0.5 * smoothstep(0.6, 0.95, l));
+        outC = 1.0 - (1.0 - clamp(outC, 0.0, 1.0)) * (1.0 - clamp(mb, 0.0, 1.0));
     }
     if (uN[17] > 0.0) {
         vec3 fw = fireworks(uv) * uN[17] * (1.0 - 0.5 * smoothstep(0.5, 0.9, l));

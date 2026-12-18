@@ -36,11 +36,11 @@ object DeepBlueTide {
     /** The looks in tide/looks.json; day is the film as made. */
     val LOOK_NAMES = setOf("day", "night", "predawn", "dawn", "golden", "dusk", "winter", "sakura", "holiday", "newyear", "aurora", "moon")
     private val COLS = arrayOf("S", "M", "X", "Hh", "sun", "rim", "far")
-    private val NUMS = arrayOf("burn", "sunAmt", "rimAmt", "deep", "expo", "gamma", "keep", "sat", "plankton", "snow", "petals", "mix", "rays", "side", "sil", "neon", "lights", "bursts", "aurora")
+    private val NUMS = arrayOf("burn", "sunAmt", "rimAmt", "deep", "expo", "gamma", "keep", "sat", "plankton", "snow", "petals", "mix", "rays", "side", "sil", "neon", "lights", "bursts", "aurora", "beam")
 
-    /** Packed uniforms: 7 colours (21 floats) then the 19 numbers. */
+    /** Packed uniforms: 7 colours (21 floats) then the 20 numbers. */
     const val COLOURS = 7
-    const val NUMBERS = 19
+    const val NUMBERS = 20
     /** Which number is how many fireworks there are (New Year's Eve), counted from the first number. */
     const val BURSTS = 17
     const val FLOATS = COLOURS * 3 + NUMBERS

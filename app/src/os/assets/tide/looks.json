@@ -25,7 +25,8 @@
   "neon": 0.0,
   "lights": 0.0,
   "bursts": 0.0,
-  "aurora": 0.0
+  "aurora": 0.0,
+  "beam": 0.0
  },
  "night": {
   "S": "#010512",
@@ -53,7 +54,8 @@
   "neon": 0.24,
   "lights": 0.0,
   "bursts": 0.0,
-  "aurora": 0.0
+  "aurora": 0.0,
+  "beam": 0.0
  },
  "predawn": {
   "S": "#0A0F33",
@@ -81,7 +83,8 @@
   "neon": 0.2,
   "lights": 0.0,
   "bursts": 0.0,
-  "aurora": 0.0
+  "aurora": 0.0,
+  "beam": 0.0
  },
  "dawn": {
   "S": "#0B1636",
@@ -109,7 +112,8 @@
   "neon": 0.0,
   "lights": 0.0,
   "bursts": 0.0,
-  "aurora": 0.0
+  "aurora": 0.0,
+  "beam": 0.0
  },
  "golden": {
   "S": "#081A33",
@@ -137,7 +141,8 @@
   "neon": 0.0,
   "lights": 0.0,
   "bursts": 0.0,
-  "aurora": 0.0
+  "aurora": 0.0,
+  "beam": 0.0
  },
  "dusk": {
   "S": "#08051A",
@@ -165,7 +170,8 @@
   "neon": 0.22,
   "lights": 0.0,
   "bursts": 0.0,
-  "aurora": 0.0
+  "aurora": 0.0,
+  "beam": 0.0
  },
  "winter": {
   "S": "#081F45",
@@ -193,7 +199,8 @@
   "neon": 0.14,
   "lights": 0.0,
   "bursts": 0.0,
-  "aurora": 0.0
+  "aurora": 0.0,
+  "beam": 0.0
  },
  "holiday": {
   "S": "#020614",
@@ -221,7 +228,8 @@
   "neon": 0.36,
   "lights": 1.0,
   "bursts": 0.0,
-  "aurora": 0.0
+  "aurora": 0.0,
+  "beam": 0.0
  },
  "newyear": {
   "S": "#020512",
@@ -249,7 +257,8 @@
   "neon": 0.22,
   "lights": 0.55,
   "bursts": 1.0,
-  "aurora": 0.0
+  "aurora": 0.0,
+  "beam": 0.0
  },
  "aurora": {
   "S": "#010814",
@@ -277,24 +286,25 @@
   "neon": 0.3,
   "lights": 0.0,
   "bursts": 0.0,
-  "aurora": 1.0
+  "aurora": 1.0,
+  "beam": 0.0
  },
  "moon": {
   "S": "#020A18",
   "M": "#0D2752",
-  "X": "#4F74A6",
+  "X": "#46699E",
   "Hh": "#F2F6FF",
   "sun": "#EAF1FF",
   "rim": "#CFE2FF",
   "far": "#6F8CFF",
   "burn": 0.05,
-  "sunAmt": 0.62,
+  "sunAmt": 0.5,
   "rimAmt": 0.5,
   "deep": 0.5,
-  "expo": 0.86,
-  "gamma": 1.24,
+  "expo": 0.76,
+  "gamma": 1.34,
   "keep": 0.02,
-  "sat": 0.78,
+  "sat": 0.9,
   "plankton": 0.3,
   "snow": 0,
   "petals": 0,
@@ -305,7 +315,8 @@
   "neon": 0.1,
   "lights": 0.0,
   "bursts": 0.0,
-  "aurora": 0.0
+  "aurora": 0.0,
+  "beam": 1.0
  },
  "sakura": {
   "S": "#0E0A26",
@@ -333,6 +344,7 @@
   "neon": 0.15,
   "lights": 0.0,
   "bursts": 0.0,
-  "aurora": 0.0
+  "aurora": 0.0,
+  "beam": 0.0
  }
 }
