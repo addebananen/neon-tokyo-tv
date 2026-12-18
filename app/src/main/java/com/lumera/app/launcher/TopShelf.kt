@@ -207,7 +207,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                             // Neon Tokyo OS: read in software so its ink can be looked at (its own
                             // cache key, or the hardware copy read ahead for the shelf comes back)
                             model = if (com.lumera.app.os.NeonOs.active) remember(shown.logo) {
-                                ImageRequest.Builder(logoContext).data(shown.logo).allowHardware(false).memoryCacheKey("soft8:${shown.logo}")
+                                ImageRequest.Builder(logoContext).data(shown.logo).allowHardware(false).memoryCacheKey("soft9:${shown.logo}")
                                     .transformations(ShelfLogo).build()
                             } else shown.logo,
                             contentDescription = shown.name,
@@ -475,9 +475,20 @@ private fun trailed(b: android.graphics.Bitmap): android.graphics.Bitmap? {
     var dark = 0
     for (c in px) if ((c ushr 24) > 200 && lum(c) < 90f) dark++
     val darkShare = dark.toFloat() / (w * h)
+    // The letters in a band may be cut out of it rather than printed dark on it (run 50379615568:
+    // Interstellar's are, dark 0.000): then the band itself says so, solid ink right across the
+    // last eighth of the width above and below them, where letters always leave a gap between two
+    var solid = 0
+    val span = (w * 0.12f).toInt().coerceAtLeast(8)
+    for (y in 0 until h) {
+        var whole = true
+        for (x in maxOf(0, edge - span)..edge) if ((px[y * w + x] ushr 24) <= 40) { whole = false; break }
+        if (whole) solid++
+    }
+    val solidShare = solid.toFloat() / h
     val dust = share in 0.25f..0.9f && rough >= 3f
-    val band = share >= 0.5f && edgeLum > 170f && darkShare > 0.008f
-    shelfLog("edge ${w - 1 - edge} in, share ${"%.2f".format(share)}, rough ${"%.1f".format(rough)}, light ${edgeLum.toInt()}, dark ${"%.3f".format(darkShare)}", w, h)
+    val band = share >= 0.5f && edgeLum > 170f && (darkShare > 0.008f || solidShare >= 0.15f)
+    shelfLog("edge ${w - 1 - edge} in, share ${"%.2f".format(share)}, rough ${"%.1f".format(rough)}, light ${edgeLum.toInt()}, dark ${"%.3f".format(darkShare)}, solid ${"%.2f".format(solidShare)}", w, h)
     if (!dust && !band) return null
     // (any stray grains right of the cut are left off: the trail starts at the cut itself)
     val keep = edge + 1
@@ -506,6 +517,8 @@ private fun trailed(b: android.graphics.Bitmap): android.graphics.Bitmap? {
             val c = px[y * w + x]
             val a = (c ushr 24) / 255f
             if (a > 0.25f && lum(c) < 0.55f * mean) { ink[i][y] = true; continue }
+            // (or a letter cut out of the band: clear where the cut edge itself is solid)
+            if (i > 0 && a < 0.25f && (px[y * w + edge] ushr 24) > 200) { ink[i][y] = true; continue }
             sumA[y] += a
             sumR[y] += ((c shr 16) and 255) * a
             sumG[y] += ((c shr 8) and 255) * a
@@ -574,7 +587,7 @@ private fun boxedLogo(d: android.graphics.drawable.Drawable): Boolean = runCatch
  * came out dark.)
  */
 private object ShelfLogo : coil.transform.Transformation {
-    override val cacheKey = "neon-shelf-logo-8"
+    override val cacheKey = "neon-shelf-logo-9"
 
     override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
         val cropped = com.lumera.app.ui.components.LogoTransformation.transform(input, size)
