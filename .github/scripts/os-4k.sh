@@ -448,7 +448,9 @@ cc_shot banner-controller
 sleep 4
 overlay gamebar
 for _ in $(seq 1 30); do adb logcat -d -s GameBar:I | grep -q "open over" && break; sleep 0.5; done
-sleep 4
+# (the window is up when it says so, but the software GPU takes seconds for its first 4K frame:
+# run 50379615568 shot the controller banner still there and no bar)
+sleep 9
 cc_shot game-bar
 # R1 in the bar: the volume a step up, said where "Hold PS: Home" was
 overlay gamebar:vol
