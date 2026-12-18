@@ -6,6 +6,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -66,7 +72,8 @@ internal object QuietClock {
         Face("classic", "Classic", "Large and calm at the foot of the film, with the date and the day at a glance under it.", listOf("Calm", "Weather and game")),
         Face("neon", "Neon", "The time in a glowing neon tube that flickers awake on every new minute, ネオン東京 beside the date.", listOf("Glow", "Neon tube")),
         Face("stacked", "Stacked", "The hour over the minutes, big and bold at the right of the screen, the film free on the left.", listOf("Bold", "Big")),
-        Face("centre", "Bedside", "A large clock in the middle of the screen, readable from across the room, the date under it.", listOf("Easy to read", "Centred"))
+        Face("centre", "Bedside", "A large clock in the middle of the screen, readable from across the room, the date under it.", listOf("Easy to read", "Centred")),
+        Face("dial", "Dial", "A glass dial with fine hands at the foot of the film, the date beside it; the minute hand glides on to each new minute.", listOf("Analog", "Glass"))
     )
 
     private const val PREFS = "os_quiet_clock"
@@ -135,7 +142,91 @@ internal fun BoxScope.QuietClockFace(face: String, time: String, date: String, l
         "neon" -> NeonFace(time, date, line, drifting)
         "stacked" -> StackedFace(time, date, line, drifting)
         "centre" -> CentreFace(time, date, line, drifting, layer)
+        "dial" -> DialFace(time, date, line, drifting)
         else -> ClassicFace(time, date, line, drifting)
+    }
+}
+
+private val DIAL = 176.dp
+
+/**
+ * Dial: the time on a small round of glass at the foot of the film, its hands fine and white with
+ * the minute hand's tip lit like the neon tube, the date and the day at a glance beside it. Between
+ * minutes the hands glide on (and on round past twelve, never back).
+ */
+@Composable
+private fun BoxScope.DialFace(time: String, date: String, line: String?, layer: GraphicsLayerScope.() -> Unit) {
+    val hour = time.substringBefore(':').trim().toIntOrNull() ?: 0
+    val minute = time.substringAfter(':').take(2).toIntOrNull() ?: 0
+    // where the hands stand, in minutes round the dial's twelve hours
+    val target = ((hour % 12) * 60 + minute).toFloat()
+    val turn = remember { Animatable(target) }
+    LaunchedEffect(target) {
+        val goal = if (target < turn.value - 360f) target + 720f else target
+        turn.animateTo(goal, tween(900, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        if (goal >= 720f) turn.snapTo(goal - 720f)
+    }
+    Row(
+        Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 46.dp).graphicsLayer(layer),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Canvas(Modifier.size(DIAL)) {
+            val c = center
+            val r = size.minDimension / 2f
+            // the glass: a round of night, light along its upper rim, a fine edge
+            drawCircle(Brush.radialGradient(listOf(Color(0x14020814), Color(0x66020814)), center = c, radius = r), r, c)
+            drawCircle(
+                Brush.verticalGradient(0f to Color.White.copy(alpha = 0.16f), 0.45f to Color.Transparent, startY = c.y - r, endY = c.y + r),
+                r, c
+            )
+            drawCircle(Color.White.copy(alpha = 0.3f), r - 0.5.dp.toPx(), c, style = Stroke(1.dp.toPx()))
+            // the hours as fine marks, the quarters longer; the minutes as points
+            for (i in 0 until 60) {
+                val a = Math.toRadians(i * 6.0)
+                val dx = sin(a).toFloat()
+                val dy = -cos(a).toFloat()
+                when {
+                    i % 15 == 0 -> drawLine(Color.White.copy(alpha = 0.92f), Offset(c.x + dx * r * 0.76f, c.y + dy * r * 0.76f), Offset(c.x + dx * r * 0.9f, c.y + dy * r * 0.9f), 2.2.dp.toPx(), cap = StrokeCap.Round)
+                    i % 5 == 0 -> drawLine(Color.White.copy(alpha = 0.7f), Offset(c.x + dx * r * 0.81f, c.y + dy * r * 0.81f), Offset(c.x + dx * r * 0.9f, c.y + dy * r * 0.9f), 1.4.dp.toPx(), cap = StrokeCap.Round)
+                    else -> drawCircle(Color.White.copy(alpha = 0.26f), 0.6.dp.toPx(), Offset(c.x + dx * r * 0.88f, c.y + dy * r * 0.88f))
+                }
+            }
+            val minutes = turn.value
+            fun hand(turns: Float, length: Float, width: Float, color: Color, tail: Float = 0.12f) {
+                val a = Math.toRadians(turns * 360.0)
+                val dx = sin(a).toFloat()
+                val dy = -cos(a).toFloat()
+                val from = Offset(c.x - dx * r * tail, c.y - dy * r * tail)
+                val to = Offset(c.x + dx * r * length, c.y + dy * r * length)
+                // a soft shadow under each hand, as if it stood a little off the glass
+                val drop = Offset(0f, 2.dp.toPx())
+                drawLine(Color.Black.copy(alpha = 0.32f), from + drop, to + drop, width * 1.6f, cap = StrokeCap.Round)
+                drawLine(color, from, to, width, cap = StrokeCap.Round)
+            }
+            hand(minutes / 720f, 0.5f, 5.dp.toPx(), Color.White)
+            hand((minutes % 60f) / 60f, 0.8f, 3.dp.toPx(), Color.White)
+            // the minute hand's tip lit like the tube
+            run {
+                val a = Math.toRadians((minutes % 60f) / 60.0 * 360.0)
+                val dx = sin(a).toFloat()
+                val dy = -cos(a).toFloat()
+                val from = Offset(c.x + dx * r * 0.62f, c.y + dy * r * 0.62f)
+                val to = Offset(c.x + dx * r * 0.8f, c.y + dy * r * 0.8f)
+                drawLine(TubeHalo.copy(alpha = 0.35f), from, to, 7.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(TubeHalo, from, to, 3.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(TubeCore, from, to, 1.2.dp.toPx(), cap = StrokeCap.Round)
+            }
+            drawCircle(Color.White, 4.5.dp.toPx(), c)
+            drawCircle(Color(0xFF0A1424), 1.8.dp.toPx(), c)
+        }
+        Spacer(Modifier.width(30.dp))
+        Column {
+            BasicText(
+                date.uppercase(),
+                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, letterSpacing = 2.4.sp, color = Color.White.copy(alpha = 0.82f), shadow = Shadow(Night, blurRadius = 14f))
+            )
+            if (line != null) DayLine(line, Modifier.padding(top = 10.dp))
+        }
     }
 }
 

@@ -284,8 +284,8 @@ private fun lookPicks(): List<ThemePick> {
             listOf("Warm", "Painting", "Night drive"), "dusk", HomeGlass.Liquid, IconPack.Original, IconTint.Sunset, GlassFocus.Glow, "stacked", com.lumera.app.dream.NeonDreamStyle.DRIVE, "neon", com.lumera.app.os.OsSounds.Voice.Warm
         ),
         look(
-            "ice", "Ice", "Ice Lake's frozen water behind smoked glass, every icon from midnight blue to ice cyan, the rising tide as it wakes.",
-            listOf("Cool", "Frost", "Rising tide"), "icelake", HomeGlass.Frost, IconPack.Original, IconTint.Ice, null, "classic", home, "tide", com.lumera.app.os.OsSounds.Voice.Light
+            "ice", "Ice", "Ice Lake's frozen water behind smoked glass, every icon from midnight blue to ice cyan, a glass dial for the clock, the rising tide as it wakes.",
+            listOf("Cool", "Frost", "Glass dial"), "icelake", HomeGlass.Frost, IconPack.Original, IconTint.Ice, null, "dial", home, "tide", com.lumera.app.os.OsSounds.Voice.Light
         ),
         look(
             "arcade", "Arcade", "The neon city on dark tiles lit at their edges, green phosphor icons as on an arcade screen.",

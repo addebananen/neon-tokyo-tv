@@ -208,7 +208,7 @@ adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es ambie
 sleep 10
 shot home-quiet
 # The clock's other faces on the quiet Home (tried, not kept), then back to the one chosen
-for face in neon stacked centre; do
+for face in neon stacked centre dial; do
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es ambient now --es clock "$face" > /dev/null 2>&1
   sleep 5
   shot "home-quiet-$face"
