@@ -29,6 +29,9 @@ internal class GameMode(private val context: Context, private val banner: (Banne
             OsGames.played(context, pkg)
             if (game == pkg) return
             val first = game == null
+            // the time on the game before, as another takes the front
+            game?.let { OsGames.addPlay(context, it, android.os.SystemClock.elapsedRealtime() - OsGames.since) }
+            if (!first) OsGames.since = android.os.SystemClock.elapsedRealtime()
             game = pkg
             OsGames.inFront = pkg
             if (first) OsGames.since = android.os.SystemClock.elapsedRealtime()
@@ -86,6 +89,7 @@ internal class GameMode(private val context: Context, private val banner: (Banne
     }
 
     fun release() {
+        game?.let { if (OsGames.since > 0L) OsGames.addPlay(context, it, android.os.SystemClock.elapsedRealtime() - OsGames.since) }
         game = null
         OsGames.inFront = null
         OsGames.since = 0L

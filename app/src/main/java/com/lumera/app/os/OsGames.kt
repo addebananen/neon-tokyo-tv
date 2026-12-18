@@ -96,7 +96,41 @@ object OsGames {
     fun lastPlayed(context: Context): String? = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("last", null)
 
     fun played(context: Context, pkg: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("last", pkg).putLong("lastAt", System.currentTimeMillis()).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("last", pkg).putLong("lastAt", System.currentTimeMillis())
+            .putLong("at:$pkg", System.currentTimeMillis()).apply()
+    }
+
+    /** The week a moment falls in, as a number that changes each Monday. */
+    private fun weekOf(millis: Long): Long {
+        val cal = java.util.Calendar.getInstance().apply { firstDayOfWeek = java.util.Calendar.MONDAY; timeInMillis = millis }
+        return cal.get(java.util.Calendar.YEAR) * 100L + cal.get(java.util.Calendar.WEEK_OF_YEAR)
+    }
+
+    /** Adds [ms] of play to [pkg]'s time this week (a game leaving the front). */
+    fun addPlay(context: Context, pkg: String, ms: Long) {
+        if (ms < 30_000L || ms > 24 * 3_600_000L) return
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val week = weekOf(System.currentTimeMillis())
+        val before = if (prefs.getLong("week:$pkg", 0L) == week) prefs.getLong("time:$pkg", 0L) else 0L
+        prefs.edit().putLong("week:$pkg", week).putLong("time:$pkg", before + ms).putLong("at:$pkg", System.currentTimeMillis()).apply()
+    }
+
+    /** One line on [pkg]'s play: "Played 2 h 10 min this week", else when it was last played, or null. */
+    fun playLine(context: Context, pkg: String, now: Long = System.currentTimeMillis()): String? {
+        if (demo) return "Played 3 h 20 min this week"
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val week = weekOf(now)
+        val ms = if (prefs.getLong("week:$pkg", 0L) == week) prefs.getLong("time:$pkg", 0L) else 0L
+        val minutes = ms / 60_000L
+        if (minutes >= 1) return "Played " + (if (minutes >= 60) "${minutes / 60} h ${minutes % 60} min" else "$minutes min") + " this week"
+        val at = prefs.getLong("at:$pkg", 0L).takeIf { it > 0L } ?: return null
+        val days = ((now - at) / 86_400_000L).toInt()
+        return when {
+            days <= 0 -> "Played today"
+            days == 1 -> "Played yesterday"
+            days < 7 -> "Played $days days ago"
+            else -> null
+        }
     }
 
     // ── Controllers ──

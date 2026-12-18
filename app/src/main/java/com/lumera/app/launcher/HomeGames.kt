@@ -222,6 +222,10 @@ private fun GameTile(
                 Column {
                     BasicText("Continue playing", style = TextStyle(fontFamily = look.font, fontSize = 11.sp, color = look.text.copy(alpha = 0.7f)))
                     TileName(app.name, 17.sp)
+                    // How much it has been played this week, or when it last was
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    val line = remember(app.packageName) { OsGames.playLine(ctx, app.packageName) }
+                    if (line != null) BasicText(line, style = TextStyle(fontFamily = look.font, fontSize = 11.sp, color = look.text.copy(alpha = 0.6f)), maxLines = 1)
                 }
             }
         } else {
