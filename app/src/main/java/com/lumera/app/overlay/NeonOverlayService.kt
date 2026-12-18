@@ -209,7 +209,8 @@ class NeonOverlayService : AccessibilityService() {
                 // Neon Tokyo OS: the game bar over a game, for the CI's screenshots (no game there:
                 // RetroArch by name, 42 minutes in, a DualSense's marks)
                 "gamebar" -> {
-                    com.lumera.app.os.OsGames.since = SystemClock.elapsedRealtime() - 42 * 60_000L
+                    // (the emulator may have been up less than that: then as long as it has)
+                    com.lumera.app.os.OsGames.since = (SystemClock.elapsedRealtime() - 42 * 60_000L).coerceAtLeast(1L)
                     openGameBar(intent.getStringExtra("pkg") ?: "com.retroarch", -1, idleMs = 25_000L)
                 }
                 "gamebar:off" -> gameBar?.close()
@@ -637,7 +638,9 @@ class NeonOverlayService : AccessibilityService() {
             }
             override fun modeChanged() { gameMode?.modeChanged() }
         }).also { gameBar = it }
-        val kind = android.view.InputDevice.getDevice(deviceId)?.let { com.lumera.app.os.OsGames.kindOf(it.name ?: "", it.vendorId) }
+        // (a controller's own marks; not the virtual keyboard's, whose id is -1 like "none")
+        val kind = android.view.InputDevice.getDevice(deviceId)?.takeIf { com.lumera.app.os.OsGames.isPad(it) }
+            ?.let { com.lumera.app.os.OsGames.kindOf(it.name ?: "", it.vendorId) }
         bar.open(pkg, kind, idleMs)
     }
 

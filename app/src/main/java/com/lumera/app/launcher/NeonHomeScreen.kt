@@ -670,10 +670,12 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // The CI opens Home on the Games tab (Neon Tokyo OS)
     LaunchedEffect(HomeGamesHook.open) {
         if (!HomeGamesHook.open || !com.lumera.app.os.NeonOs.active) return@LaunchedEffect
-        HomeGamesHook.open = false
         delay(1_500L)
         tab = HomeTab.Games
         focusFirst++
+        // (put down only now: put down first, it was this effect's own key, and that cancelled it
+        // mid-wait, so the tab never opened, runs 157 and 158)
+        HomeGamesHook.open = false
     }
     LaunchedEffect(focusFirst) {
         // A tab that just opened is only there after a frame or two
