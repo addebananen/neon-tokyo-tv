@@ -616,7 +616,8 @@ private fun BoxScope.SkyCard(sky: SkyDay, color: Color, focused: Boolean, wide: 
     // The next light, and the sun times not already said by it (round 19: "Dawn at 07:40" over
     // "Sunrise 07:40" said the same time twice)
     val toSunrise = next.look == "dawn" && kotlin.math.abs(next.at % 24 - sky.rise) < 0.02
-    val nextLine = if (toSunrise) "Sunrise at ${OsSky.clock(sky.rise)}" else "${OsSky.name(next.look)} at ${OsSky.clock(next.at)}"
+    // (times said one way on every line, as "Sunset 15:28" is: round 24 read "Sunrise at" over "Sunset")
+    val nextLine = if (toSunrise) "Sunrise ${OsSky.clock(sky.rise)}" else "${OsSky.name(next.look)} ${OsSky.clock(next.at)}"
     val sunLine = when {
         toSunrise -> listOfNotNull("Sunset ${OsSky.clock(sky.set)}", moon.takeIf { !wide }).joinToString("  ·  ")
         sky.up || sky.hour > sky.set -> "Sunrise ${OsSky.clock(sky.rise)}  ·  Sunset ${OsSky.clock(sky.set)}"

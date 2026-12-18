@@ -3572,6 +3572,36 @@ private fun HomeClock(resumes: () -> Int, light: () -> Float, ignite: () -> Floa
             ),
             modifier = Modifier.graphicsLayer { alpha = ignite() }
         )
+        // Neon Tokyo OS: without a network, one calm line under the date says so (after a few
+        // seconds of it, so a box still joining its network at start never flashes it)
+        if (com.lumera.app.os.NeonOs.active) OfflineLine(ignite)
+    }
+}
+
+/** Neon Tokyo OS: "Offline", or connected with no internet, under Home's date; gone with the network back. */
+@Composable
+private fun OfflineLine(ignite: () -> Float) {
+    val link = rememberLink()
+    val down = link.link == NetLink.None || !link.online
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(down) {
+        if (down) {
+            delay(4_000)
+            shown = true
+            android.util.Log.i("NeonHome", "offline line: ${link.link}")
+        } else shown = false
+    }
+    val a by animateFloatAsState(if (shown) 1f else 0f, tween(600), label = "HomeOffline")
+    if (a <= 0f) return
+    val tone = Color(0xFFFFC48A)
+    Row(Modifier.padding(top = 7.dp).graphicsLayer { alpha = a * ignite() }, verticalAlignment = Alignment.CenterVertically) {
+        NeonGlyph(Glyph.Offline, tone, Modifier.size(14.dp), plain = true)
+        Spacer(Modifier.width(7.dp))
+        BasicText(
+            if (link.link == NetLink.None) "Offline \u00b7 films, YouTube and the weather wait for the network"
+            else "Connected, but the internet isn\u2019t answering",
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = tone.copy(alpha = 0.92f), shadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 8f))
+        )
     }
 }
 

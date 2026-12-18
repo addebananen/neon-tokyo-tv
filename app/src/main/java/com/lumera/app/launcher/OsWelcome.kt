@@ -290,40 +290,6 @@ private fun greeting(): String {
     }
 }
 
-private enum class Link { None, Wifi, Cable, Other }
-
-/** How the box is connected now, and whether the internet answers. */
-private data class LinkNow(val link: Link, val online: Boolean)
-
-private fun linkOf(context: Context): LinkNow {
-    val cm = context.getSystemService(ConnectivityManager::class.java) ?: return LinkNow(Link.None, false)
-    val caps = runCatching { cm.activeNetwork?.let { cm.getNetworkCapabilities(it) } }.getOrNull() ?: return LinkNow(Link.None, false)
-    val link = when {
-        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> Link.Cable
-        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> Link.Wifi
-        else -> Link.Other
-    }
-    return LinkNow(link, caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
-}
-
-/** The connection, kept up to date while the step shows. */
-@Composable
-private fun rememberLink(): LinkNow {
-    val context = LocalContext.current
-    var now by remember { mutableStateOf(linkOf(context)) }
-    DisposableEffect(Unit) {
-        val cm = context.getSystemService(ConnectivityManager::class.java)
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { now = linkOf(context) }
-            override fun onLost(network: Network) { now = linkOf(context) }
-            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) { now = linkOf(context) }
-        }
-        val on = runCatching { cm?.registerDefaultNetworkCallback(callback, Handler(Looper.getMainLooper())) }.isSuccess && cm != null
-        onDispose { if (on) runCatching { cm?.unregisterNetworkCallback(callback) } }
-    }
-    return now
-}
-
 @Composable
 private fun NetworkStep(onNext: () -> Unit) {
     val context = LocalContext.current
@@ -338,13 +304,13 @@ private fun NetworkStep(onNext: () -> Unit) {
         BasicText("Films, YouTube and the weather all come in over the network.", style = SubStyle, modifier = Modifier.widthIn(max = 540.dp))
         Spacer(Modifier.height(26.dp))
         val (glyph, headline) = when (link.link) {
-            Link.Cable -> Glyph.Ethernet to "Connected by cable"
-            Link.Wifi -> Glyph.Wifi to "Connected to Wi-Fi"
-            Link.Other -> Glyph.Globe to "Connected"
-            Link.None -> Glyph.Offline to "Not connected yet"
+            NetLink.Cable -> Glyph.Ethernet to "Connected by cable"
+            NetLink.Wifi -> Glyph.Wifi to "Connected to Wi-Fi"
+            NetLink.Other -> Glyph.Globe to "Connected"
+            NetLink.None -> Glyph.Offline to "Not connected yet"
         }
         val detail = when {
-            link.link == Link.None -> "Choose a Wi-Fi network, or plug in a network cable"
+            link.link == NetLink.None -> "Choose a Wi-Fi network, or plug in a network cable"
             link.online -> "Online and ready to stream"
             else -> "Connected, but the internet isn\u2019t answering yet"
         }
@@ -385,7 +351,7 @@ private fun NetworkStep(onNext: () -> Unit) {
         }
         Spacer(Modifier.height(30.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            WelcomeButton(if (link.link == Link.None) "Skip for now" else "Continue", Modifier.focusRequester(next), primary = true, onFocus = { has = it }, onClick = onNext)
+            WelcomeButton(if (link.link == NetLink.None) "Skip for now" else "Continue", Modifier.focusRequester(next), primary = true, onFocus = { has = it }, onClick = onNext)
             WelcomeButton("Network settings") {
                 val wifi = Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 runCatching { context.startActivity(wifi) }.onFailure {

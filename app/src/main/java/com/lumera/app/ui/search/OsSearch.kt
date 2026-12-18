@@ -342,13 +342,15 @@ private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewMod
                     .then(if (i == chips.lastIndex) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
                     .height(32.dp)
                     .clip(shape)
+                    // Chosen as everywhere else in the OS: a filled grey pill, never a coloured ring
+                    // (round 24: the cyan ring here was the only one of its kind)
                     .background(
                         when {
                             focused -> Color(0xFFF4FBFF)
+                            chip.on -> Color.White.copy(alpha = 0.22f)
                             else -> Color.White.copy(alpha = 0.06f)
                         }
                     )
-                    .border(1.5.dp, if (chip.on && !focused) NeonPalette.Cyan.copy(alpha = 0.85f) else Color.Transparent, shape)
                     .onFocusChanged { focused = it.isFocused }
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = chip.pick)
                     .padding(horizontal = 16.dp)
