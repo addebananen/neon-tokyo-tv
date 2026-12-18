@@ -451,8 +451,17 @@ private fun SetRowView(row: OsSetRow, modifier: Modifier, onFocus: () -> Unit) {
             pressedContainerColor = Color.Transparent, pressedContentColor = Color.White
         )
     ) {
+        // (drawn plainly, not in GL glass: a list is many rows, and Apple's rows are bare at rest)
         Row(
-            Modifier.fillMaxSize().btPane(RowShape, { lit }).padding(horizontal = 18.dp),
+            Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    val r = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx())
+                    val rest = if (OsAccess.contrast) 0.1f else 0.05f
+                    if (lit < 1f) drawRoundRect(Color.White.copy(alpha = rest * (1f - lit)), cornerRadius = r)
+                    if (lit > 0f) drawRoundRect(Color.White.copy(alpha = 0.95f * lit), cornerRadius = r)
+                }
+                .padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (row.glyph != null) {
@@ -506,7 +515,11 @@ private fun Showcase(what: Pair<Glyph, String>) {
     Crossfade(targetState = what, animationSpec = tween(if (OsAccess.still) 160 else 260), label = "OsSetShowcase") { (glyph, line) ->
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
-                Modifier.size(220.dp).btPane(RoundedCornerShape(44.dp), { 0f }, rest = 0.06f),
+                Modifier.size(220.dp).drawBehind {
+                    val r = androidx.compose.ui.geometry.CornerRadius(44.dp.toPx())
+                    drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.04f))), cornerRadius = r)
+                    drawRoundRect(Color.White.copy(alpha = 0.18f), cornerRadius = r, style = Stroke(1.dp.toPx()))
+                },
                 contentAlignment = Alignment.Center
             ) {
                 NeonGlyph(glyph, Color.White.copy(alpha = 0.92f), Modifier.size(110.dp), plain = true)

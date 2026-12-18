@@ -449,14 +449,14 @@ settings_open() {
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel "$1" > /dev/null 2>&1
   for _ in $(seq 1 20); do [ "$(adb logcat -d -s OsSettings:I | grep -c "in focus")" -gt "$n0" ] && break; sleep 1; done
   [ "$(adb logcat -d -s OsSettings:I | grep -c "in focus")" -gt "$n0" ] || echo "::warning::Settings ($1) opened with nothing in focus"
-  sleep 4
+  sleep 7
 }
 settings_open settings
 shot settings-main
-key DPAD_DOWN DPAD_DOWN; sleep 3
-key DPAD_CENTER; sleep 5
+key DPAD_DOWN DPAD_DOWN; sleep 4
+key DPAD_CENTER; sleep 8
 shot settings-video
-key BACK; sleep 3
+key BACK; sleep 6
 shot settings-back-on-video
 key BACK; sleep 3
 settings_open settings:remotes
