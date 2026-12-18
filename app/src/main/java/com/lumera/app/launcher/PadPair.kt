@@ -142,6 +142,7 @@ internal fun PadPair(onClose: () -> Unit) {
         allowed = finder.allowed()
     }
     var how by remember { mutableStateOf(PairHow.DualSense) }
+    var howFocused by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
 
     // The CI's picture (the emulator has no Bluetooth): a DualSense pairing, an 8BitDo just
@@ -164,14 +165,22 @@ internal fun PadPair(onClose: () -> Unit) {
         if (!allowed && Build.VERSION.SDK_INT >= 31) {
             runCatching { ask.launch(arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)) }
         }
-        // (the dialog's window takes a frame or two to be the one with focus)
-        repeat(3) { runCatching { first.requestFocus() }; delay(80) }
     }
 
     Dialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = false)
     ) {
+        // The first chip takes the focus once the dialog's own window has it, so the lit chip and
+        // the steps shown always agree (run 50362687991: asked for from outside the dialog, before
+        // its window was up, the sheet opened with nothing in focus, and the first Right lit the
+        // DualSense chip over the 8BitDo's steps)
+        LaunchedEffect(Unit) {
+            repeat(12) {
+                if (runCatching { first.requestFocus() }.isSuccess && howFocused) return@LaunchedEffect
+                delay(80)
+            }
+        }
         Box(
             Modifier
                 .fillMaxSize()
@@ -188,7 +197,7 @@ internal fun PadPair(onClose: () -> Unit) {
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     // How: the controller in hand, drawn, and its steps
                     Column(Modifier.width(440.dp)) {
-                        Row(Modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.onFocusChanged { howFocused = it.hasFocus }.focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             PairHow.entries.forEach { h ->
                                 HowChip(h, chosen = h == how, focus = if (h == PairHow.DualSense) first else null) { how = h }
                             }
@@ -318,7 +327,8 @@ private fun HowChip(how: PairHow, chosen: Boolean, focus: FocusRequester?, onCho
     ) {
         // (as wide as its name: filling the size, the first chip took the whole row, run 172)
         Box(
-            Modifier.fillMaxHeight().btPane(shape, { lit }, rest = if (chosen) 0.14f else 0f).padding(horizontal = 16.dp),
+            // Chosen: a filled pill (the steps below are its); in focus: the white plate
+            Modifier.fillMaxHeight().btPane(shape, { lit }, rest = if (chosen) 0.3f else 0f).padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center
         ) {
             BasicText(
