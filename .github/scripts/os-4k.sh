@@ -129,7 +129,7 @@ adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide 
 # tried on Home behind it: Deep Blue following the sun, held at golden hour, then Aurora
 sleep 3
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel themes > /dev/null 2>&1
-sleep 7
+sleep 10
 shot themes
 key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
 sleep 8
@@ -173,6 +173,9 @@ sleep 4
 key DPAD_DOWN DPAD_RIGHT
 sleep 3
 shot themes-wake
+# off the playing sample (the slow emulator drew it frame by frame) before the tabs
+key DPAD_RIGHT
+sleep 2
 # The Sound tab: the box's sounds in another voice (Soft, Warm, Light, Whisper, Off); Right tries Warm
 key DPAD_UP DPAD_RIGHT
 sleep 4

@@ -497,12 +497,19 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         val tabFocus = remember { ThemeTab.entries.map { FocusRequester() } }
         val row = androidx.compose.foundation.lazy.rememberLazyListState()
         val groups = remember(picks) { picks.groupBy { it.group }.toList() }
-        // The card in use takes the focus as the picker opens, its group scrolled into view first
+        // The card in use takes the focus as the picker opens, its group scrolled into view first.
+        // Until it has, a tab the window happens to focus first (Looks, the first of them) opens
+        // nothing: the picker opens on Wallpaper, on the card in use
+        var settled by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) {
             groups.indexOfFirst { (_, list) -> inUsePick in list }.takeIf { it > 0 }?.let { row.scrollToItem(it) }
-            repeat(10) {
-                withFrameNanos { }
-                if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect
+            try {
+                repeat(10) {
+                    withFrameNanos { }
+                    if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect
+                }
+            } finally {
+                settled = true
             }
         }
         val rise = remember { Animatable(0f) }
@@ -546,7 +553,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                             runCatching { first.requestFocus() }.isSuccess
                                         } else false
                                     },
-                                onFocus = { if (tab != t) tab = t }
+                                onFocus = { if (settled && tab != t) tab = t }
                             )
                         }
                     }
@@ -860,28 +867,28 @@ private fun WakeSample(style: String, theme: OsTheme, playing: Boolean) {
             delay(700)
         }
     }
+    // read while drawing, so a playing card redraws each frame without being composed again
     when (style) {
-        "neon" -> NeonSignSample(clock.value)
+        "neon" -> NeonSignSample { clock.value }
         "tide" -> {
             ThemePicture(theme)
-            TideSample(clock.value)
+            TideSample { clock.value }
         }
         else -> ThemePicture(theme)
     }
 }
 
 @Composable
-private fun NeonSignSample(p: Float) {
+private fun NeonSignSample(progress: () -> Float) {
     val context = LocalContext.current
     val face = remember {
         runCatching {
             androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Typeface(android.graphics.Typeface.createFromAsset(context.assets, "fonts/tiltneon.ttf")))
         }.getOrNull() ?: OutfitFamily
     }
-    // the tube draws out from a spark in the middle (to 30%), the city comes up in its light, the letters light (35-60%)
-    val tube = easeOut(((p - 0.04f) / 0.26f).coerceIn(0f, 1f))
-    val letters = ((p - 0.35f) / 0.25f).coerceIn(0f, 1f)
     Canvas(Modifier.fillMaxSize()) {
+        // the tube draws out from a spark in the middle (to 30%), the city comes up in its light, the letters light (35-60%)
+        val tube = easeOut(((progress() - 0.04f) / 0.26f).coerceIn(0f, 1f))
         drawRect(Brush.verticalGradient(listOf(Color(0xFF05040F), Color(0xFF0D0721), Color(0xFF170A2E))))
         val horizon = size.height * 0.66f
         // the city above the tube, lit from below by it
@@ -922,7 +929,7 @@ private fun NeonSignSample(p: Float) {
         }
     }
     run {
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = letters }, contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((progress() - 0.35f) / 0.25f).coerceIn(0f, 1f) }, contentAlignment = Alignment.Center) {
             BasicText(
                 "NEON TOKYO",
                 style = TextStyle(
@@ -940,8 +947,9 @@ private fun NeonSignSample(p: Float) {
 
 /** The rising tide on a card: the night around a ring that opens from the middle onto the wallpaper. */
 @Composable
-private fun TideSample(p: Float) {
+private fun TideSample(progress: () -> Float) {
     Canvas(Modifier.fillMaxSize()) {
+        val p = progress()
         val c = Offset(size.width * 0.5f, size.height * 0.45f)
         val far = kotlin.math.hypot(size.width * 0.5f, size.height * 0.55f)
         val feather = size.height * 0.2f
