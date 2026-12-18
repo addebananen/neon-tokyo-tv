@@ -1185,6 +1185,8 @@ void main() {
         // (fainter since round 18: a full-strength rim read as a cut-out stroke round the fish)
         // (round 19 still saw a crisp even stroke: fainter again, and lit by the square of how
         // squarely it faces the light, so it thins out along the contour instead of running round)
+        // The water's edge glow never inside a near shape (tide.py layers; round 20)
+        rimGlow *= 1.0 - 0.9 * near;
         float rimAmt = dd.y * uN[2] * 0.45;
         if (rimAmt > 0.004) {
             float d0 = dA.r;
