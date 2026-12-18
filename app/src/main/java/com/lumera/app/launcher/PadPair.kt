@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -318,8 +319,9 @@ private fun HowChip(how: PairHow, chosen: Boolean, focus: FocusRequester?, onCho
             pressedContainerColor = Color.Transparent, pressedContentColor = Color.White
         )
     ) {
+        // (as wide as its name: filling the size, the first chip took the whole row, run 172)
         Box(
-            Modifier.fillMaxSize().btPane(shape, { lit }, rest = if (chosen) 0.14f else 0f).padding(horizontal = 14.dp),
+            Modifier.fillMaxHeight().btPane(shape, { lit }, rest = if (chosen) 0.14f else 0f).padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center
         ) {
             BasicText(
@@ -352,7 +354,7 @@ private fun SheetButton(label: String, primary: Boolean = false, onClick: () -> 
         )
     ) {
         Box(
-            Modifier.fillMaxSize().btPane(shape, { lit }, rest = if (primary) 0.12f else 0f).padding(horizontal = 18.dp),
+            Modifier.fillMaxHeight().btPane(shape, { lit }, rest = if (primary) 0.12f else 0f).padding(horizontal = 20.dp),
             contentAlignment = Alignment.Center
         ) {
             BasicText(label, style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = lerp(Color.White, Color(0xFF0A1222), lit)))
