@@ -71,6 +71,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -948,13 +949,26 @@ private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNe
     // Neon Tokyo OS: the OS's own night under it (not black), a plain heading, and every button one
     // glass until the focus lights it white (Try again first)
     val os = com.lumera.app.os.NeonOs.active
-    Box(
-        Modifier.fillMaxSize().background(
-            if (os) Brush.radialGradient(listOf(Yt.Night.copy(alpha = 0.9f), Yt.Deep.copy(alpha = 0.96f))) else Brush.linearGradient(listOf(Color(0xE6000000), Color(0xE6000000)))
-        ),
-        contentAlignment = Alignment.Center
-    ) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        // Neon Tokyo OS: the video's own picture stays behind, blurred and sunk into the night, so
+        // the screen still says which video this was (round 16: a bare black page read as a crash)
+        val thumb = video?.thumb?.takeIf { os && it.isNotBlank() }
+        if (thumb != null) AsyncImage(
+            model = thumb.replace("mqdefault", "hqdefault"),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().blur(36.dp).graphicsLayer { alpha = 0.55f }
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                if (os) Brush.radialGradient(listOf(Yt.Night.copy(alpha = if (thumb != null) 0.72f else 0.9f), Yt.Deep.copy(alpha = 0.96f))) else Brush.linearGradient(listOf(Color(0xE6000000), Color(0xE6000000)))
+            )
+        )
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(620.dp)) {
+            if (os && !video?.title.isNullOrBlank()) Text(
+                playerTitle(video!!.title), style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 12.dp)
+            )
             Text(osEn("Hoppsan", "Can't play this video"), style = YtType.display(if (os) 34.sp else 44.sp))
             Text(why, style = Yt.body(17.sp, Yt.Muted), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 26.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
