@@ -90,6 +90,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -560,7 +563,7 @@ private fun ControlDeck(
             // Neon Tokyo OS: the chapter line keeps its place (empty) so the bar never moves when it arrives
             if (osDeck && now.chapters.isNotEmpty()) Text(chapter?.title ?: "", style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(bottom = 8.dp))
             else chapter?.let { chapter -> Text(chapter.title, style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.padding(bottom = 8.dp)) }
-            SeekBar(clock, now.chapters, now.segments, bar, playButton, onSeek, onPlayPause)
+            SeekBar(clock, now.chapters, now.segments, bar, playButton, onSeek, onPlayPause, now.storyboard)
             Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 // Whole seconds: the text changes once a second, not on every clock read
                 val shownPos by remember { derivedStateOf { formatDuration(clock().pos.coerceAtLeast(1)) } }
@@ -618,10 +621,43 @@ private fun SeekBar(
     requester: FocusRequester,
     playButton: FocusRequester,
     onSeek: (Long) -> Unit,
-    onPlayPause: () -> Unit
+    onPlayPause: () -> Unit,
+    storyboard: com.lumera.app.youtube.YtStoryboard? = null
 ) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "bar")
+    // Neon Tokyo OS: while scrubbing, the picture at the place it will land, over the knob, from
+    // YouTube's own thumbnails along the video; it goes a moment after the last press
+    var previewAt by remember { mutableLongStateOf(-1L) }
+    var previewKey by remember { mutableIntStateOf(0) }
+    var barWidth by remember { mutableIntStateOf(0) }
+    LaunchedEffect(previewKey) {
+        if (previewKey == 0) return@LaunchedEffect
+        delay(1_400)
+        previewAt = -1L
+    }
+    LaunchedEffect(focused) { if (!focused) previewAt = -1L }
+    fun scrub(by: Long) {
+        onSeek(by)
+        if (storyboard == null) return
+        val c = clock()
+        val from = if (previewAt >= 0) previewAt else c.pos
+        previewAt = (from + by).coerceIn(0L, c.dur.coerceAtLeast(0L))
+        previewKey++
+    }
+    Box(Modifier.fillMaxWidth().onSizeChanged { barWidth = it.width }) {
+    val at = previewAt
+    if (storyboard != null && at >= 0 && barWidth > 0) {
+        val dur = clock().dur.coerceAtLeast(1)
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val pw = with(density) { ScrubW.roundToPx() }
+        val x = ((barWidth * (at.toFloat() / dur)).toInt() - pw / 2).coerceIn(0, (barWidth - pw).coerceAtLeast(0))
+        // (laid out at no size of its own: the bar never moves when it comes)
+        ScrubPreview(storyboard, at, Modifier.layout { m, _ ->
+            val p = m.measure(androidx.compose.ui.unit.Constraints())
+            layout(0, 0) { p.place(x, -p.height - 14.dp.roundToPx()) }
+        })
+    }
     Canvas(
         Modifier
             .fillMaxWidth()
@@ -633,8 +669,8 @@ private fun SeekBar(
                 val r = e.nativeKeyEvent.repeatCount
                 val step = when { r > 20 -> 60_000L; r > 8 -> 30_000L; else -> 10_000L }
                 when (e.key) {
-                    Key.DirectionLeft -> { onSeek(-step); true }
-                    Key.DirectionRight -> { onSeek(step); true }
+                    Key.DirectionLeft -> { scrub(-step); true }
+                    Key.DirectionRight -> { scrub(step); true }
                     Key.DirectionCenter, Key.Enter -> { onPlayPause(); true }
                     else -> false
                 }
@@ -668,6 +704,56 @@ private fun SeekBar(
         val knob = (6 + 5 * lit).dp.toPx()
         drawCircle(Yt.RedGlow, knob * 2.1f, Offset(played, size.height / 2), alpha = 0.18f + 0.12f * lit)
         drawCircle(Yt.GlowCore, knob, Offset(played, size.height / 2))
+    }
+    }
+}
+
+private val ScrubW = 256.dp
+private val ScrubH = 144.dp
+
+/**
+ * The picture at [atMs] from YouTube's storyboard, in a small frame with the time under it, as
+ * YouTube's own seek bar shows it. A sheet still on its way keeps the last picture up.
+ */
+@Composable
+private fun ScrubPreview(board: com.lumera.app.youtube.YtStoryboard, atMs: Long, modifier: Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val spot = remember(atMs) { board.at(atMs) }
+    var sheet by remember { mutableStateOf<Pair<String, androidx.compose.ui.graphics.ImageBitmap>?>(null) }
+    // (the last picture drawn, kept outside the state so drawing it never asks for another pass)
+    val last = remember { arrayOfNulls<Pair<androidx.compose.ui.graphics.ImageBitmap, com.lumera.app.youtube.YtStoryboard.Spot>>(1) }
+    LaunchedEffect(spot?.url) {
+        val url = spot?.url ?: return@LaunchedEffect
+        if (sheet?.first == url) return@LaunchedEffect
+        val result = runCatching {
+            coil.Coil.imageLoader(context).execute(coil.request.ImageRequest.Builder(context).data(url).allowHardware(false).build())
+        }.getOrNull()
+        val bitmap = (result?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return@LaunchedEffect
+        sheet = url to bitmap.asImageBitmap()
+    }
+    val s = sheet
+    val pic = if (spot != null && s != null && s.first == spot.url && spot.x + spot.w <= s.second.width && spot.y + spot.h <= s.second.height) {
+        (s.second to spot).also { last[0] = it }
+    } else last[0]
+    Column(modifier.width(ScrubW), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(ScrubW, ScrubH)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color.Black)
+                .border(2.dp, Color.White.copy(alpha = 0.92f), RoundedCornerShape(10.dp))
+        ) {
+            if (pic != null) Canvas(Modifier.fillMaxSize().padding(2.dp)) {
+                drawImage(
+                    pic.first,
+                    srcOffset = androidx.compose.ui.unit.IntOffset(pic.second.x, pic.second.y),
+                    srcSize = androidx.compose.ui.unit.IntSize(pic.second.w, pic.second.h),
+                    dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(formatDuration(atMs.coerceAtLeast(1)), style = Yt.body(15.sp, Yt.Text, FontWeight.Medium))
     }
 }
 

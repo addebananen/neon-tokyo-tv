@@ -89,7 +89,9 @@ data class YtNowPlaying(
     /** What the picture plays in right now. */
     val playingQuality: YtQuality? = null,
     /** The playback speed picked in the player's settings (1 = normal). Songs always play at 1. */
-    val speed: Float = 1f
+    val speed: Float = 1f,
+    /** Neon Tokyo OS: YouTube's thumbnails along the video, for the seek bar's preview (null: none). */
+    val storyboard: YtStoryboard? = null
 ) {
     val ownQueue: Boolean get() = queued > 0
     /** Music, or a song's video on screen: plays on behind other apps, and what follows is a song too. */
@@ -97,6 +99,33 @@ data class YtNowPlaying(
 }
 
 data class YtChapter(val title: String, val startMs: Long)
+
+/**
+ * YouTube's thumbnails along a video (its storyboard): sheets of [cols] x [rows] small pictures,
+ * each [eachMs] after the last, as YouTube's own seek bar shows them.
+ */
+class YtStoryboard(val eachMs: Int, val cols: Int, val rows: Int, val w: Int, val h: Int, private val sheetUrl: (Int) -> String?) {
+    /** Where the picture for [ms] is: its sheet's address and its place on the sheet. */
+    class Spot(val url: String, val x: Int, val y: Int, val w: Int, val h: Int)
+
+    fun at(ms: Long): Spot? {
+        if (eachMs <= 0 || cols <= 0 || rows <= 0 || w <= 0 || h <= 0) return null
+        val index = (ms.coerceAtLeast(0L) / eachMs).toInt()
+        val per = cols * rows
+        val url = runCatching { sheetUrl(index / per) }.getOrNull() ?: return null
+        val within = index % per
+        return Spot(url, (within % cols) * w, (within / cols) * h, w, h)
+    }
+
+    companion object {
+        fun of(board: com.liskovsoft.mediaserviceinterfaces.data.MediaItemStoryboard?): YtStoryboard? = runCatching {
+            board ?: return null
+            // (the size first: the engine's addresses need it read)
+            val size = board.groupSize ?: return null
+            YtStoryboard(size.durationEachMS, size.colCount, size.rowCount, size.width, size.height) { n -> board.getGroupUrl(n) }
+        }.getOrNull()
+    }
+}
 
 /**
  * One picture quality, by YouTube's names: [height] is the class (2160 for 4K, 1080, 720 ...),
@@ -372,6 +401,11 @@ object YtPlayback {
                 _state.update { it.copy(loading = false, problem = osEn("Den här videon går inte att spela här än", "This video can't play here yet")) }
                 applyMetadata(meta.await())
                 return@launch
+            }
+            // Neon Tokyo OS: the thumbnails along it, for the seek bar's preview
+            if (com.lumera.app.os.NeonOs.active && !video.isLive) {
+                val board = runCatching { withContext(Dispatchers.IO) { YtStoryboard.of(formats.createStoryboard()) } }.getOrNull()
+                if (board != null) _state.update { if (it.video?.id == video.id) it.copy(storyboard = board) else it }
             }
             val lengthMs = (formats.lengthSeconds?.toLongOrNull() ?: 0L) * 1000
             val startMs = resumeAt(video, lengthMs)
