@@ -599,6 +599,11 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         if (com.lumera.app.os.NeonOs.active && switcher) 1f else 0f,
         spring(dampingRatio = 1f, stiffness = if (switcher) 260f else 380f), label = "switchBack"
     )
+    // ...but for the clock, which would read beside the name over the card in front
+    val clockHush by animateFloatAsState(
+        if (com.lumera.app.os.NeonOs.active && switcher) 1f else 0f,
+        tween(if (switcher) 200 else 360, easing = FastOutSlowInEasing), label = "clockHush"
+    )
     LaunchedEffect(Unit) { snapshotFlow { hush }.collect { com.lumera.app.launcher.glass.NeonGlass.fade(1f - it) } }
     DisposableEffect(Unit) { onDispose { com.lumera.app.launcher.glass.NeonGlass.fade(1f) } }
     // Neon Tokyo OS: under the theme picker the rows step away, so the theme being tried shows
@@ -868,7 +873,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     verticalAlignment = Alignment.Top
                 ) {
                     // (quiet, the small clock gives way to the large one at the foot)
-                    Column(Modifier.graphicsLayer { alpha = 1f - hush }) {
+                    Column(Modifier.graphicsLayer { alpha = 1f - maxOf(hush, clockHush) }) {
                         HomeClock({ resumes }, light = { clockLight.value }, ignite = { topShown() })
                         // The profile's own widgets, if it picked any: none of the styles has them
                         val widgetsVersion by HomeWidgets.version.collectAsState()
