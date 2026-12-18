@@ -483,7 +483,7 @@ private fun ProfileEditor(
         // liquid glass shows the apps' own icons anyway
         if (profile.icons != IconPack.Neon || profile.glassLook == HomeGlass.Liquid) {
             OptionRow("Colours", look) {
-                IconTint.values().forEach { tint ->
+                IconTint.values().filter { !it.osOnly || com.lumera.app.os.NeonOs.active }.forEach { tint ->
                     PanelButton(tint.title, look, primary = tint == profile.tint) { change { it.copy(tint = tint) } }
                 }
             }

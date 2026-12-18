@@ -215,6 +215,7 @@ private fun iconPicks(): List<ThemePick> {
         remix(IconTint.Synthwave, "Every icon in deep violet and hot pink, as on an 80s record sleeve.", "Remix", "80s"),
         remix(IconTint.Ice, "Every icon from midnight blue to ice cyan, one cold set with Deep Blue.", "Remix", "Cool"),
         remix(IconTint.Sunset, "Every icon from wine red to warm amber, as the sun goes down over the bay.", "Remix", "Warm"),
+        remix(IconTint.Sakura, "Every icon from plum to blossom pink, as cherry petals in spring light.", "Remix", "Spring"),
         remix(IconTint.Arcade, "Green phosphor on black, as an arcade screen.", "Remix", "Retro"),
         remix(IconTint.Mono, "Black and white, clean: the picture behind keeps all the colour.", "Remix", "Calm"),
         ThemePick(
@@ -282,6 +283,10 @@ private fun lookPicks(): List<ThemePick> {
         look(
             "sunset", "Sunset drive", "Golden Dusk's painted sky, icons remixed from wine red to amber, the stacked clock and a night drive when the TV rests.",
             listOf("Warm", "Painting", "Night drive"), "dusk", HomeGlass.Liquid, IconPack.Original, IconTint.Sunset, GlassFocus.Glow, "stacked", com.lumera.app.dream.NeonDreamStyle.DRIVE, "neon", com.lumera.app.os.OsSounds.Voice.Warm
+        ),
+        look(
+            "sakura", "Sakura", "Spring under the sea: cherry petals sinking through the light, every icon in blossom pink, a breathing light in focus and a glass dial.",
+            listOf("Spring", "Petals", "Blossom icons"), "deepblue:sakura", HomeGlass.Liquid, IconPack.Original, IconTint.Sakura, GlassFocus.Breathe, "dial", home, "tide", com.lumera.app.os.OsSounds.Voice.Light
         ),
         look(
             "ice", "Ice", "Ice Lake's frozen water behind smoked glass, every icon from midnight blue to ice cyan, a glass dial for the clock, the rising tide as it wakes.",
