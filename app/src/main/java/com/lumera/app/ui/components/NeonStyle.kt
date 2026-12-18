@@ -224,7 +224,9 @@ private const val ELLIPSIS = "…"
  */
 @Composable
 fun NeonMetaDot(color: Color, modifier: Modifier = Modifier) {
-    Box(modifier.size(4.dp).background(color, CircleShape))
+    // Neon Tokyo OS: the size of a typed middle dot ("·", as every other line in the OS uses)
+    if (com.lumera.app.os.NeonOs.active) Box(modifier.size(3.dp).background(color.copy(alpha = color.alpha * 0.8f), CircleShape))
+    else Box(modifier.size(4.dp).background(color, CircleShape))
 }
 
 /**

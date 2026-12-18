@@ -256,7 +256,7 @@ fun ProfileSelectorView(
     ) {
         NeonText(if (isGlass) "Neon Tokyo" else "NEON TOKYO", style = NeonType.eyebrow(color = if (isGlass) Glass.Dim else NeonPalette.Cyan).themed())
         Spacer(Modifier.height(8.dp))
-        NeonText("Who's watching?", style = NeonType.headline(36.sp).themed())
+        NeonText(if (com.lumera.app.os.NeonOs.active) "Who\u2019s watching?" else "Who's watching?", style = NeonType.headline(36.sp).themed())
 
         Spacer(Modifier.height(50.dp))
 

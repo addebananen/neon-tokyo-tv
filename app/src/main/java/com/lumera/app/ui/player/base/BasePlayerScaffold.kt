@@ -2542,7 +2542,7 @@ private fun PlayerErrorOverlay(
                 .padding(horizontal = 32.dp)
         ) {
             Text(
-                text = "This source didn't play",
+                text = if (com.lumera.app.os.NeonOs.active) "This source didn\u2019t play" else "This source didn't play",
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = Color.White,
                 textAlign = TextAlign.Center

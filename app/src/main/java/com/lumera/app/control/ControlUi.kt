@@ -475,7 +475,7 @@ private fun ListPage(model: CcModel, page: CcPage) {
                 when (page) {
                     CcPage.Audio -> "Sound"
                     CcPage.Wifi -> "Wi-Fi"
-                    CcPage.Profiles -> "Who's watching?"
+                    CcPage.Profiles -> if (Os) "Who\u2019s watching?" else "Who's watching?"
                     CcPage.Sleep -> com.lumera.app.os.osEn("Sleep Timer", "Sleep timer")
                     CcPage.Eq -> "Equalizer"
                     CcPage.Picture -> "Picture"

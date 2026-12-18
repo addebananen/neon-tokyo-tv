@@ -163,7 +163,7 @@ private fun ProfileList(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(if (OsPicker) 26.dp else 18.dp)
     ) {
-        if (OsPicker) BasicText("Who's watching?", style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, color = Color.White))
+        if (OsPicker) BasicText("Who\u2019s watching?", style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, color = Color.White))
         else PanelTitle("Who's home?", look)
         Row(horizontalArrangement = Arrangement.spacedBy(if (OsPicker) 40.dp else 18.dp)) {
             list.forEach { profile ->
