@@ -604,7 +604,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         if (com.lumera.app.os.NeonOs.active && switcher) 1f else 0f,
         tween(if (switcher) 200 else 360, easing = FastOutSlowInEasing), label = "clockHush"
     )
-    LaunchedEffect(Unit) { snapshotFlow { hush }.collect { com.lumera.app.launcher.glass.NeonGlass.fade(1f - it) } }
+    // (the glass too waits under the rising tide wake until the ring has passed, see TideVeil)
+    LaunchedEffect(Unit) { snapshotFlow { maxOf(hush, TideVeil.amount.floatValue) }.collect { com.lumera.app.launcher.glass.NeonGlass.fade(1f - it) } }
     DisposableEffect(Unit) { onDispose { com.lumera.app.launcher.glass.NeonGlass.fade(1f) } }
     // Neon Tokyo OS: under the theme picker the rows step away, so the theme being tried shows
     // clean behind it; the clock and the top buttons stay (they show the glass being tried), and
@@ -621,9 +622,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             runCatching { warmThemeThumbs(appContext) }
         }
     }
-    // How much of Home shows: its entrance, less the quiet (and the rows, less the picker)
-    fun topShown(): Float = ignite.value * (1f - hush)
-    fun shown(): Float = ignite.value * (1f - maxOf(hush, sheetHush))
+    // How much of Home shows: its entrance, less the quiet (and the rows, less the picker), and
+    // none of it while the rising tide wake's ring is still on its way past
+    fun topShown(): Float = ignite.value * (1f - hush) * (1f - TideVeil.amount.floatValue)
+    fun shown(): Float = ignite.value * (1f - maxOf(hush, sheetHush)) * (1f - TideVeil.amount.floatValue)
 
     // Puts the app with [key] on the Home tile at [index]; one already on Home trades places
     fun placeOnHome(key: String, index: Int) {
@@ -851,7 +853,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     wallpaper = { wallpaper },
                     spot = { spot },
                     spotOn = { spotOn },
-                    ignite = { ignite.value }
+                    ignite = { ignite.value * (1f - TideVeil.amount.floatValue) }
                 )
                 if (com.lumera.app.os.NeonOs.active) {
                     // Night pooling at the foot of the film, under the rows: the glass over a bright

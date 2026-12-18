@@ -233,10 +233,20 @@ shot wake-intro-title
 for i in $(seq 1 150); do adb logcat -d -s NeonHome:I | grep -q "os intro done" && break; sleep 1; done
 sleep 3
 shot wake-intro-home
-# The calm way to wake, the rising tide: the night opening in a ring onto Home, held half way
+# The calm way to wake, the rising tide: the night holding with its greeting, then opening in a
+# ring onto the sea (Home's rows wait under it), then Home's rows coming up as the ring goes out.
+# Each moment is held 8 s; the next can only start once the one before has gone
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es intro tide@0.2 > /dev/null 2>&1
+sleep 4
+shot wake-tide-greeting
+sleep 8
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es intro tide@0.5 > /dev/null 2>&1
 sleep 4
 shot wake-tide
+sleep 8
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es intro tide@0.75 > /dev/null 2>&1
+sleep 4
+shot wake-tide-late
 for i in $(seq 1 30); do adb logcat -d -s NeonHome:I | grep -q "os intro: tide" && break; sleep 1; done
 sleep 9
 adb logcat -d -s NeonHome:I NeonStart:I | grep -i "intro\|done\|title line" > "$OUT/intro.txt" 2>&1

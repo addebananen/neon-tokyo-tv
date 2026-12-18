@@ -270,7 +270,7 @@ def tide(c,p,t=0.0,center=(.53,.33),depth=None):
         au=aurora(H,W,t)*p['aurora']*(1-.6*smooth(.45,.85,l))[...,None]
         res=1-(1-np.clip(res,0,1))*(1-np.clip(au,0,1))
     if p.get('beam',0)>0:
-        mb=moon_beam(H,W,t,p['sun'])*p['beam']*(smooth(.22,.5,l)*(1-.5*smooth(.6,.95,l)))[...,None]
+        mb=moon_beam(H,W,t,p['sun'])*p['beam']*(smooth(.3,.55,l)*(1-.25*smooth(.7,.98,l)))[...,None]
         res=1-(1-np.clip(res,0,1))*(1-np.clip(mb,0,1))
     if p.get('bursts',0)>0:
         fw=fireworks(H,W,t,STILL_BURSTS)*p['bursts']*(1-.5*smooth(.5,.9,l))[...,None]
@@ -282,15 +282,18 @@ def moon_beam(H,W,t,sun):
     yy,xx=np.mgrid[0:H,0:W].astype(np.float32)
     u=(xx+.5)/W; v=(yy+.5)/H; aspect=W/H
     x0=.515+.012*np.sin(t*.11)
-    w=.02+.075*v
+    w=.016+.05*v
     dx=(u-(x0+.03*v))*aspect
     core=np.exp(-dx*dx/(w*w*.6))
     soft=np.exp(-dx*dx/(w*w*4.0))*.35
-    fall=1-smooth(.36,.58,v)
+    fall=1-smooth(.5,.64,v)
     bands=.8+.2*np.sin(v*46-t*1.3+np.sin(u*37)*1.5)
     d2=((u-x0)*aspect)**2+(v+.03)**2
     top=np.exp(-d2/.03)*.4
-    return np.asarray(sun,np.float32)*((core+soft)*fall*bands*.65+top)[...,None]
+    # where it ends: a faint pool of it on the water round her feet
+    f2=((u-(x0+.03*.53))*aspect/.09)**2+((v-.535)/.025)**2
+    pool=np.exp(-f2)*.16
+    return np.asarray(sun,np.float32)*((core+soft)*fall*bands*.72+top+pool)[...,None]
 
 # The fireworks frozen for the New Year still: x, y (top-down), age in s, colour + seed
 STILL_BURSTS=[(.5,.18,.6,0.31),(.74,.4,.9,1.62),(.6,.3,1.5,2.47)]

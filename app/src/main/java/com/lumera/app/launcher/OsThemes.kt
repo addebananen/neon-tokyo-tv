@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -523,6 +524,17 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             Modifier
                 .fillMaxSize()
                 .drawBehind {
+                    // A pool of night at the left behind the tabs and the name of the card in focus,
+                    // so a bright look being tried (golden hour, sakura) never washes them out
+                    drawRect(
+                        Brush.radialGradient(
+                            0f to Color(0x99040914),
+                            0.5f to Color(0x59040914),
+                            1f to Color.Transparent,
+                            center = Offset(size.width * 0.24f, size.height * 0.42f),
+                            radius = size.width * 0.52f
+                        )
+                    )
                     // Night under the foot of the screen, where the picker lies, so the rows behind never read through
                     drawRect(
                         Brush.verticalGradient(
@@ -545,8 +557,18 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                     .padding(bottom = 26.dp)
             ) {
                 Column(Modifier.padding(start = 56.dp)) {
-                    // The tabs: the focus on one opens it, as tvOS tab bars do; Down goes to its card in use
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // The tabs: the focus on one opens it, as tvOS tab bars do; Down goes to its card in use.
+                    // They lie on a capsule of night glass, as tvOS's tab bar does, so they read on any look
+                    Row(
+                        Modifier
+                            .offset(x = (-4).dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0x7A060C1C))
+                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         ThemeTab.entries.forEachIndexed { i, t ->
                             SheetTab(
                                 t.title,

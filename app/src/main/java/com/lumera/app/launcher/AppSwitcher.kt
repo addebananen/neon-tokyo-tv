@@ -441,7 +441,7 @@ internal fun AppSwitcher(
                         front = { 1f - abs(dState.value).coerceAtMost(1f) },
                         // Neon Tokyo OS: the cards beside the one in front stay readable, a little
                         // darker rather than nearly gone into the night
-                        shade = { SwitcherRules.pose(dState.value).shade * (if (NeonOs.active) 0.4f else 1f) },
+                        shade = { SwitcherRules.pose(dState.value).shade * (if (NeonOs.active) 0.25f else 1f) },
                         flat = grown
                     )
                 }

@@ -362,7 +362,7 @@ fun YtCard(
                     // OS: some lists (Up next) give the parts apart by wide spaces or lines, not dots,
                     // and the views as a bare number ("218K"), which reads as views only with the word
                     else sub.split(Regex("\\s*[•·]\\s*|\\s{2,}|\\n")).map { it.trim() }.filter { it.isNotEmpty() }
-                        .mapIndexed { i, part -> if (i > 0 && Regex("[\\d.,]+\\s?[KMB]?").matches(part)) "$part views" else part }
+                        .mapIndexed { i, part -> if (i > 0 && Regex("[\\d.,]+\\s?[KMB]?").matches(part)) "$part views" else com.lumera.app.youtube.HomeRows.shortAge(part) }
                 )
             }
             Text(
@@ -371,7 +371,8 @@ fun YtCard(
                 style = Yt.body(11.5.sp, Yt.Muted),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                onTextLayout = { if (com.lumera.app.os.NeonOs.active && it.hasVisualOverflow && parts.size > 1) parts = parts.dropLast(1) },
+                // (an ellipsis on the line doesn't always count as overflow: ask the line itself too)
+                onTextLayout = { if (com.lumera.app.os.NeonOs.active && (it.hasVisualOverflow || (it.lineCount > 0 && it.isLineEllipsized(0))) && parts.size > 1) parts = parts.dropLast(1) },
                 modifier = Modifier.padding(top = 2.dp).graphicsLayer { translationY = 4.dp.toPx() * lift }
             )
         }

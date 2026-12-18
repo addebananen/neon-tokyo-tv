@@ -174,7 +174,8 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
             Row(
                 Modifier
                     .align(Alignment.TopEnd)
-                    .padding(end = Side, top = (tabsTop - (if (shown.background.isNullOrBlank()) 196.dp else 132.dp)).coerceAtLeast(84.dp)),
+                    // (Neon Tokyo OS: a little higher, so the dots under it keep clear of the tiles)
+                    .padding(end = Side, top = (tabsTop - (if (shown.background.isNullOrBlank()) 196.dp else if (com.lumera.app.os.NeonOs.active) 146.dp else 132.dp)).coerceAtLeast(84.dp)),
                 verticalAlignment = Alignment.Bottom
             ) {
             Column(Modifier.widthIn(max = 560.dp), horizontalAlignment = Alignment.End) {

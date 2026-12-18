@@ -561,8 +561,10 @@ fun CinematicLayout(
                         modifier = Modifier
                             .fillMaxSize() // Focus managed by items
                             // Neon Tokyo OS: the foot of a row scrolled up under the hero melts away
-                            // rather than showing as a strip of poster edges under the words
-                            .osTopFade(30.dp, clear = 0.5f) { verticalListState.firstVisibleItemIndex > 0 || verticalListState.firstVisibleItemScrollOffset > 0 },
+                            // rather than showing as a strip of poster edges under the words. Only the
+                            // list's top edge: the row in focus sits just under it, and its heading
+                            // (some 17 dp down) stays whole
+                            .osTopFade(15.dp, clear = 0.25f) { verticalListState.firstVisibleItemIndex > 0 || verticalListState.firstVisibleItemScrollOffset > 0 },
                         contentPadding = PaddingValues(top = 5.dp, bottom = 400.dp),
                         verticalArrangement = Arrangement.spacedBy((-12).dp)
                     ) {

@@ -994,16 +994,20 @@ uniform vec4 uBurst[3];
 vec3 moonBeam(vec2 uv) {
     float x0 = 0.515 + 0.012 * sin(uTime * 0.11);
     float y = uv.y;
-    float w = 0.02 + 0.075 * y;
+    float w = 0.016 + 0.05 * y;
     float dx = (uv.x - (x0 + 0.03 * y)) * uAspect;
     float core = exp(-dx * dx / (w * w * 0.6));
     float soft = exp(-dx * dx / (w * w * 4.0)) * 0.35;
-    // strong down to the girl, gone by her feet (a patch of it on the deep water below read as a stray light)
-    float fall = 1.0 - smoothstep(0.36, 0.58, y);
+    // a narrow shaft down past the girl to her feet, gone just below them (on the deep water
+    // further down it read as a stray light)
+    float fall = 1.0 - smoothstep(0.5, 0.64, y);
     float bands = 0.8 + 0.2 * sin(y * 46.0 - uTime * 1.3 + sin(uv.x * 37.0) * 1.5);
     vec2 d = vec2((uv.x - x0) * uAspect, y + 0.03);
     float top = exp(-dot(d, d) / 0.03) * 0.4;
-    return uC[4] * ((core + soft) * fall * bands * 0.65 + top);
+    // where it ends: a faint pool of it on the water round her feet
+    vec2 f = vec2((uv.x - (x0 + 0.0159)) * uAspect / 0.09, (y - 0.535) / 0.025);
+    float pool = exp(-dot(f, f)) * 0.16;
+    return uC[4] * ((core + soft) * fall * bands * 0.72 + top + pool);
 }
 
 // New Year's Eve: a firework over the surface seen through the water. Each burst (x, y top-down,
@@ -1186,8 +1190,9 @@ void main() {
         outC = 1.0 - (1.0 - clamp(outC, 0.0, 1.0)) * (1.0 - clamp(au, 0.0, 1.0));
     }
     if (uN[19] > 0.0) {
-        // behind the girl and the fish: kept off what is dark in the film itself
-        vec3 mb = moonBeam(uv) * uN[19] * smoothstep(0.22, 0.5, l) * (1.0 - 0.5 * smoothstep(0.6, 0.95, l));
+        // behind the girl and the fish: kept off what is dark in the film itself (she stands
+        // black in it), and only a little less where the film is brightest
+        vec3 mb = moonBeam(uv) * uN[19] * smoothstep(0.3, 0.55, l) * (1.0 - 0.25 * smoothstep(0.7, 0.98, l));
         outC = 1.0 - (1.0 - clamp(outC, 0.0, 1.0)) * (1.0 - clamp(mb, 0.0, 1.0));
     }
     if (uN[17] > 0.0) {

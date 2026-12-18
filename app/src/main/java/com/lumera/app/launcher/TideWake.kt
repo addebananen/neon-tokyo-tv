@@ -6,8 +6,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -50,6 +53,15 @@ internal fun TideWake(
     val at = remember { floatArrayOf(Float.NaN, Float.NaN) }
     val words = remember { arrayOfNulls<android.graphics.Path>(2) }
     val wordPaint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
+    // Home's own things wait under the night and come up on the water once the ring has passed
+    // them by, rather than being cut across by its edge (see TideVeil)
+    LaunchedEffect(Unit) {
+        snapshotFlow { clock.value }.collect { t ->
+            val k = ((ringOf(t) - VEIL_FROM) / (VEIL_TO - VEIL_FROM)).coerceIn(0f, 1f)
+            TideVeil.amount.floatValue = 1f - k * k * (3f - 2f * k)
+        }
+    }
+    DisposableEffect(Unit) { onDispose { TideVeil.amount.floatValue = 0f } }
     LaunchedEffect(Unit) {
         // The CI's picture: one moment held for a few seconds (the emulator draws too few frames to catch one)
         if (held != null) {
@@ -79,7 +91,7 @@ internal fun TideWake(
         // a narrow edge, nearly night right to the ring, so Home doesn't show through outside it
         val feather = size.height * 0.09f
         // the opening: slow to start, quick through the middle, easing out at the corners
-        val u = ((t - HOLD) / (END - HOLD - 0.12f)).coerceIn(0f, 1f)
+        val u = ringOf(t)
         val open = u * u * (3f - 2f * u)
         val r = open * (far + feather)
         if (open < 1f) {
@@ -97,13 +109,12 @@ internal fun TideWake(
                 )
             )
         }
-        // the ring of light at the water's edge, and a fainter one behind it
+        // the ring of light at the water's edge: one fine line in its own soft glow
         if (u > 0f && u < 1f) {
             val fade = (1f - u) * kotlin.math.min(1f, u * 8f)
             val edge = (r - feather * 0.5f).coerceAtLeast(1f)
             drawCircle(Color(0xFF6FE3FF).copy(alpha = 0.16f * fade), edge, c, style = Stroke(size.height * 0.03f))
             drawCircle(Color(0xFFDDF8FF).copy(alpha = 0.42f * fade), edge, c, style = Stroke(size.height * 0.0024f))
-            drawCircle(Color(0xFFDDF8FF).copy(alpha = 0.22f * fade), edge * 0.8f, c, style = Stroke(size.height * 0.0018f))
         }
         // a point of light where it will open, gathering during the hold
         val glint = (t / HOLD).coerceIn(0f, 1f) * (1f - u).let { it * it }
@@ -139,6 +150,21 @@ internal fun TideWake(
 
 private const val HOLD = 0.7f
 private const val END = 2.6f
+// Home's rows come up as the ring goes from a little over half way to most of the way out
+private const val VEIL_FROM = 0.5f
+private const val VEIL_TO = 0.86f
+
+/** How far the ring has gone out at [t] seconds (0 through the hold, 1 a moment before the end). */
+private fun ringOf(t: Float): Float = ((t - HOLD) / (END - HOLD - 0.12f)).coerceIn(0f, 1f)
+
+/**
+ * While the rising tide wake plays, how much of Home's own things (rows, clock, buttons and their
+ * glass) are held back under it: all of them through the hold, so the ring opens on the sea alone,
+ * then none as it reaches the corners. Home reads it into its entrance (NeonHomeScreen shown()).
+ */
+internal object TideVeil {
+    val amount = mutableFloatStateOf(0f)
+}
 
 private fun DrawScope.farthest(c: Offset): Float =
     max(max(hypot(c.x, c.y), hypot(size.width - c.x, c.y)), max(hypot(c.x, size.height - c.y), hypot(size.width - c.x, size.height - c.y)))

@@ -186,10 +186,11 @@ internal fun ControlPanel(model: CcModel, shown: Boolean) {
                 targetState = model.page,
                 // The sheet of glass under it all follows each page's size on the same spring
                 // Over another app nothing can be blurred, so the frost lies on a smoked layer that
-                // keeps the film's own writing from showing through the rows
+                // keeps the film's own writing from showing through the rows. Neon Tokyo OS: the glass
+                // a shade deeper, so a lit tile's colour behind it (the red of Neon Tokyo's) stays a hint
                 modifier = Modifier
                     .then(if (glassy) Modifier else Modifier.drawBehind { drawOutline(Sheet.createOutline(size, layoutDirection, this), Smoke) })
-                    .btPanel(Sheet, sheet = true, tone = 0.8f)
+                    .btPanel(Sheet, sheet = true, tone = if (Os) 0.66f else 0.8f)
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 transitionSpec = {
                     val deeper = targetState != CcPage.Main
@@ -497,7 +498,9 @@ private fun ListPage(model: CcModel, page: CcPage) {
         }
         LazyColumn(
             state = list,
-            modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)
+            // Neon Tokyo OS: room for a whole page of settings (Picture's last row ended on the
+            // fade), the panel's foot still well clear of the screen's
+            modifier = Modifier.fillMaxWidth().heightIn(max = if (Os) 400.dp else 320.dp)
                 // Rows that go on below the panel's foot fade out there instead of being cut
                 .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                 .drawWithContent {

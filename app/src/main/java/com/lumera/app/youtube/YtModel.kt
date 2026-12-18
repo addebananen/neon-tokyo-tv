@@ -113,6 +113,26 @@ object HomeRows {
         return parts.filter { it.isNotEmpty() && seen.add(norm(it).ifEmpty { it }) }.joinToString(" • ")
     }
 
+    /**
+     * How long ago, the short way ("2 years ago" -> "2y", "Streamed 5 months ago" -> "5mo"), so a
+     * card's grey line keeps its age whole; anything else as it came.
+     */
+    fun shortAge(part: String): String {
+        val m = AGE.matchEntire(part.trim()) ?: return part
+        val unit = when (m.groupValues[2].lowercase()) {
+            "second" -> "s"
+            "minute" -> " min"
+            "hour" -> "h"
+            "day" -> "d"
+            "week" -> "w"
+            "month" -> "mo"
+            else -> "y"
+        }
+        return m.groupValues[1] + unit
+    }
+
+    private val AGE = Regex("(?i)(?:streamed |premiered |updated )?(\\d+) (second|minute|hour|day|week|month|year)s? ago")
+
     fun likedTitle(title: String): Boolean = LIKED.containsMatchIn(title)
 
     /** YouTube Music's liked songs (rather than all liked videos). */
