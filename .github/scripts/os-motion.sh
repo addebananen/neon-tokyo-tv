@@ -107,6 +107,20 @@ adb shell input keyevent BACK
 sleep 6
 record_end home-return
 
+# Pictures of the apps for their cards, taken by the overlay as on the box while each app is in
+# front (the first a moment after it comes up, then every 15 s, so YouTube stays long enough to be
+# past its splash); the overlay is off again before the switcher, as in the passes before
+adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
+adb shell settings put secure accessibility_enabled 1
+sleep 3
+for app in com.google.android.youtube.tv:22 com.android.vending:10 com.android.tv.settings:8; do
+  adb shell monkey -p "${app%%:*}" -c android.intent.category.LEANBACK_LAUNCHER 1 > /dev/null 2>&1
+  sleep "${app##*:}"
+done
+adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
+adb shell settings put secure accessibility_enabled 0 > /dev/null 2>&1
+adb logcat -d -s SwitcherShots:* > "$OUT/switcher-shots.txt" 2>&1 || true
+
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
 sleep 6
 # What the emulator has installed, so the switcher's stand-ins can be apps with icons of their own
