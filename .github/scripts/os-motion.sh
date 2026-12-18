@@ -158,12 +158,15 @@ stock_pkg=${stock_home%%/*}
 adb logcat -c
 adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
 adb shell settings put secure accessibility_enabled 1
-sleep 3
+for i in $(seq 1 30); do adb logcat -d -s NeonOverlay:I | grep -q Connected && break; sleep 1; done
+sleep 2
 adb shell monkey -p com.google.android.youtube.tv -c android.intent.category.LEANBACK_LAUNCHER 1 > /dev/null 2>&1
 sleep 14
 adb shell settings put global animator_duration_scale 4
 record app-zoom 45
-adb shell input keyevent KEYCODE_HOME
+# Keys from adb never reach an accessibility filter: the overlay presses Home itself, the way the
+# remote's press goes (the app's screen asked for first, then the system's Home)
+adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show home > /dev/null 2>&1
 sleep 0.9
 adb exec-out screencap -p > "$OUT/zoom-once-a.png"
 sleep 0.9
@@ -172,7 +175,7 @@ sleep 6
 adb exec-out screencap -p > "$OUT/zoom-once-home.png"
 adb shell monkey -p com.google.android.youtube.tv -c android.intent.category.LEANBACK_LAUNCHER 1 > /dev/null 2>&1
 sleep 10
-adb shell input keyevent KEYCODE_HOME KEYCODE_HOME
+adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show home:twice > /dev/null 2>&1
 sleep 0.9
 adb exec-out screencap -p > "$OUT/zoom-twice-a.png"
 sleep 0.9
@@ -184,7 +187,7 @@ adb shell input keyevent BACK
 sleep 4
 record_end app-zoom
 adb shell settings put global animator_duration_scale 1
-adb logcat -d -s AppLeave:* SwitcherShots:* > "$OUT/zoom-log.txt" 2>&1 || true
+adb logcat -d -s AppLeave:* SwitcherShots:* NeonOverlay:* > "$OUT/zoom-log.txt" 2>&1 || true
 grep -q "Home zooms out of" "$OUT/zoom-log.txt" || fail "Home did not zoom out of the app it was pressed over (zoom-log.txt)"
 adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
 adb shell settings put secure accessibility_enabled 0 > /dev/null 2>&1

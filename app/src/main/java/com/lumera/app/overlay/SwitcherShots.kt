@@ -190,7 +190,7 @@ internal class SwitcherShots(private val service: AccessibilityService) {
     @RequiresApi(30)
     private fun shrink(hardware: Bitmap): Bitmap? {
         val w = if (NeonOs.active) OS_WIDTH else WIDTH
-        val h = (WIDTH * hardware.height / hardware.width.coerceAtLeast(1)).coerceAtLeast(1)
+        val h = (w * hardware.height / hardware.width.coerceAtLeast(1)).coerceAtLeast(1)
         return runCatching { shrinkOnChip(hardware, w, h) }.getOrNull()
             ?: runCatching {
                 val soft = hardware.copy(Bitmap.Config.ARGB_8888, false)

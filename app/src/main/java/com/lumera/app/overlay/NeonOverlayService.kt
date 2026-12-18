@@ -191,6 +191,14 @@ class NeonOverlayService : AccessibilityService() {
                     control?.open(page, devices)
                 }
                 "report" -> resultData = Dumps.readings(build(layer = null, audioMs = AudioLatency.recent()))
+                // Neon Tokyo OS, the CI's Home press (keys from adb never reach this filter): as the
+                // remote's does, the app's screen is asked for first, then the system goes Home;
+                // "home:twice" presses it again a moment later, as a double press does
+                "home", "home:twice" -> if (com.lumera.app.os.NeonOs.active) {
+                    switcherShots.leaving()
+                    handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 40L)
+                    if (intent.getStringExtra("show") == "home:twice") handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 300L)
+                }
                 // Neon Tokyo OS: the banner a sound device shows as it connects (`--es devices "AirPods Pro"`)
                 "banner" -> {
                     val name = intent.getStringExtra("devices")?.split(',')?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: "AirPods Pro"
