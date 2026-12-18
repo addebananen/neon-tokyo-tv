@@ -143,6 +143,12 @@ sleep 4
 key DPAD_DOWN DPAD_RIGHT
 sleep 8
 shot themes-glass
+# The Icons tab: the apps' own icons, remixed into one set of colours, or neon line signs; Right tries Vivid on Home
+key DPAD_UP DPAD_RIGHT
+sleep 4
+key DPAD_DOWN DPAD_RIGHT
+sleep 7
+shot themes-icons
 # The Motion tab: the card in focus plays its motion on a little tile of liquid glass
 key DPAD_UP DPAD_RIGHT
 sleep 4

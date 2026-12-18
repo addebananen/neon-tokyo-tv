@@ -565,3 +565,28 @@ private fun Name(text: String, size: TextUnit, color: Color) {
         overflow = TextOverflow.Ellipsis
     )
 }
+
+/**
+ * Neon Tokyo OS theme picker: one app's icon, small, as [pack] and [tint] would show it on Home: its
+ * own icon in the remix's colours, or its neon line sign (also where the app isn't on the TV).
+ */
+@Composable
+internal fun AppIconSample(app: KnownApp, pack: IconPack, tint: IconTint, modifier: Modifier) {
+    val filter = remember(tint, app.color) { tint.filter(app.color) }
+    if (pack == IconPack.Neon) {
+        NeonGlyph(app.glyph, app.color, modifier)
+        return
+    }
+    val art = rememberAppArt(app.packages, banner = false)
+    val image = art.image
+    when {
+        image != null -> Image(
+            bitmap = image,
+            contentDescription = app.name,
+            contentScale = ContentScale.Fit,
+            colorFilter = filter,
+            modifier = modifier.clip(RoundedCornerShape(22))
+        )
+        art.done -> NeonGlyph(app.glyph, tint.glow(app.color), modifier, plain = true)
+    }
+}

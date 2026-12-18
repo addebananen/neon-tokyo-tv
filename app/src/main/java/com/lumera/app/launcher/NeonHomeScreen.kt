@@ -770,7 +770,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             homeBack.animateTo(1f, spring(dampingRatio = 1f, stiffness = 380f))
         }
     }
-    CompositionLocalProvider(LocalHomeLook provides look, LocalIconPack provides (previewIcons ?: profile.icons), LocalIconTint provides (previewTint ?: profile.tint), LocalBackdrop provides backdrop) {
+    CompositionLocalProvider(LocalHomeLook provides look, LocalIconPack provides (previewIcons ?: OsThemePreview.icons ?: profile.icons), LocalIconTint provides (previewTint ?: OsThemePreview.tint ?: profile.tint), LocalBackdrop provides backdrop) {
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()

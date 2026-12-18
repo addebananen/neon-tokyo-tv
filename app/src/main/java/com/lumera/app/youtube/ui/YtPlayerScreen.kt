@@ -965,7 +965,7 @@ private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNe
 
 /** Neon Tokyo OS: a slow breath for the shapes that stand in for words still loading (0.55 to 1), read in a layer. */
 @Composable
-private fun loadingBreath(): androidx.compose.runtime.State<Float> =
+internal fun loadingBreath(): androidx.compose.runtime.State<Float> =
     androidx.compose.animation.core.rememberInfiniteTransition(label = "loading").animateFloat(
         0.55f, 1f,
         androidx.compose.animation.core.infiniteRepeatable(tween<Float>(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse),

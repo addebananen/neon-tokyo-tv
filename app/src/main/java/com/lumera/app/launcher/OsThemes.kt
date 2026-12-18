@@ -11,6 +11,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,6 +91,8 @@ internal object OsThemePreview {
     var style by mutableStateOf<HomeStyle?>(null)
     var glass by mutableStateOf<HomeGlass?>(null)
     var focus by mutableStateOf<GlassFocus?>(null)
+    var icons by mutableStateOf<IconPack?>(null)
+    var tint by mutableStateOf<IconTint?>(null)
 }
 
 /** One card in the picker: a style, and for Deep Blue the light it holds (empty = follow the sun). */
@@ -147,6 +150,7 @@ internal fun osThemeName(style: HomeStyle): String = OsThemes.firstOrNull {
 private enum class ThemeTab(val title: String, val verb: String) {
     Wallpaper("Wallpaper", "theme"),
     Glass("Glass", "glass"),
+    Icons("Icons", "icons"),
     Motion("Motion", "motion"),
     Clock("Clock", "clock"),
     Screensaver("Screensaver", "screensaver")
@@ -164,7 +168,9 @@ private class ThemePick(
     val glass: HomeGlass? = null,
     val motion: GlassFocus? = null,
     val clock: String? = null,
-    val dream: String? = null
+    val dream: String? = null,
+    val icons: IconPack? = null,
+    val tint: IconTint? = null
 )
 
 private fun wallpaperPicks(): List<ThemePick> = OsThemes.map {
@@ -178,6 +184,32 @@ private fun glassPicks(on: String): List<ThemePick> {
         ThemePick("glass:soft", "Soft glass", "Soft glass", "Frosted glass with a little of liquid glass's rim and gloss: calmer, the picture softer behind it.", listOf("Frosted", "Soft rim"), group, glass = HomeGlass.Soft),
         ThemePick("glass:frost", "Frost", "Frost", "Smoked glass the picture shows through, white signs on it and a white plate behind whatever has the focus.", listOf("Smoked", "White focus"), group, glass = HomeGlass.Frost),
         ThemePick("glass:off", "Lit edges", "Lit edges", "No glass at all: the theme's own dark tiles, lit along their edges in its colour.", listOf("Solid", "Neon edges"), group, glass = HomeGlass.Off)
+    )
+}
+
+/**
+ * The apps' icons on Home's tiles: their own (as drawn, or remixed into one set of colours, as an
+ * 80s record sleeve or an arcade screen), or Neon Tokyo's own line signs. Each card shows three apps.
+ */
+private fun iconPicks(): List<ThemePick> {
+    fun own(t: IconTint, name: String, blurb: String, vararg tags: String) =
+        ThemePick("icons:original:${t.key}", name, name, blurb, tags.toList(), "Their own icons", icons = IconPack.Original, tint = t)
+    fun remix(t: IconTint, blurb: String, vararg tags: String) =
+        ThemePick("icons:original:${t.key}", t.title, t.title, blurb, tags.toList(), "Remixed", icons = IconPack.Original, tint = t)
+    return listOf(
+        own(IconTint.Own, "As drawn", "Every app's own icon, as its makers drew it, under a flare of liquid glass.", "Original", "Liquid glass"),
+        own(IconTint.Vivid, "Vivid", "The apps' own icons with their colours turned up, bright against the dark sea.", "Original", "Bolder colour"),
+        own(IconTint.Night, "Night", "The apps' own icons dimmed and cooled a little: quiet for a dark room.", "Original", "Softer"),
+        remix(IconTint.Synthwave, "Every icon in deep violet and hot pink, as on an 80s record sleeve.", "Remix", "80s"),
+        remix(IconTint.Ice, "Every icon from midnight blue to ice cyan, one cold set with Deep Blue.", "Remix", "Cool"),
+        remix(IconTint.Sunset, "Every icon from wine red to warm amber, as the sun goes down over the bay.", "Remix", "Warm"),
+        remix(IconTint.Arcade, "Green phosphor on black, as an arcade screen.", "Remix", "Retro"),
+        remix(IconTint.Mono, "Black and white, clean: the picture behind keeps all the colour.", "Remix", "Calm"),
+        ThemePick(
+            "icons:neon", "Neon signs", "Neon signs",
+            "Line signs drawn for Neon Tokyo, white on the glass and lit in each app's own colour as the focus lands.",
+            listOf("Drawn for Neon Tokyo", "Line icons"), "Drawn for Neon Tokyo", icons = IconPack.Neon, tint = IconTint.Own
+        )
     )
 }
 
@@ -233,9 +265,9 @@ private fun motionPicks(liquid: Boolean): List<ThemePick> {
 }
 
 /**
- * The picker, over Home with nothing dimmed. Five tabs: the wallpaper (Deep Blue's living light,
- * the films, the paintings, neon and quiet), the glass the tiles and menus are made of, the
- * motion a tile plays as the focus lands, the face of the clock when Home goes quiet, and the
+ * The picker, over Home with nothing dimmed. Six tabs: the wallpaper (Deep Blue's living light,
+ * the films, the paintings, neon and quiet), the glass the tiles and menus are made of, the apps'
+ * icons on them (their own, remixed, or neon line signs), the motion a tile plays as the focus lands, the face of the clock when Home goes quiet, and the
  * screensaver when the TV rests. The card in focus is tried on Home itself after 350 ms
  * at rest (a fast run along the row doesn't swap films under it at every card); a motion plays on
  * its own card. OK keeps it, Back leaves everything as it was.
@@ -255,6 +287,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         when (tab) {
             ThemeTab.Wallpaper -> wallpaperPicks()
             ThemeTab.Glass -> glassPicks(inUse.name)
+            ThemeTab.Icons -> iconPicks()
             ThemeTab.Motion -> motionPicks(profile.glassLook == HomeGlass.Liquid)
             ThemeTab.Clock -> clockPicks()
             ThemeTab.Screensaver -> dreamPicks(context, inUse.name)
@@ -264,6 +297,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         when (tab) {
             ThemeTab.Wallpaper -> picks.first { it.theme === inUse }
             ThemeTab.Glass -> picks.firstOrNull { it.glass == profile.glassLook } ?: picks.first()
+            ThemeTab.Icons -> picks.firstOrNull { it.icons == profile.icons && (it.icons == IconPack.Neon || it.tint == profile.tint) } ?: picks.first()
             ThemeTab.Motion -> picks.firstOrNull { it.motion == profile.focusMotion } ?: picks.first()
             ThemeTab.Clock -> picks.firstOrNull { it.clock == QuietClock.face } ?: picks.first()
             ThemeTab.Screensaver -> com.lumera.app.dream.NeonDreamStyle.get(context).let { now -> picks.firstOrNull { it.dream == now } } ?: picks.first()
@@ -274,6 +308,8 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         OsThemePreview.style = null
         OsThemePreview.glass = null
         OsThemePreview.focus = null
+        OsThemePreview.icons = null
+        OsThemePreview.tint = null
         DeepBlueTide.trying = null
     }
     fun leave() {
@@ -285,6 +321,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         if (tab != ThemeTab.Wallpaper) { OsThemePreview.style = null; DeepBlueTide.trying = null }
         if (tab != ThemeTab.Glass) OsThemePreview.glass = null
         if (tab != ThemeTab.Motion) OsThemePreview.focus = null
+        if (tab != ThemeTab.Icons) { OsThemePreview.icons = null; OsThemePreview.tint = null }
     }
     LaunchedEffect(focused) {
         delay(350)
@@ -295,6 +332,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         }
         pick.glass?.let { OsThemePreview.glass = it }
         pick.motion?.let { OsThemePreview.focus = it }
+        pick.icons?.let { OsThemePreview.icons = it; OsThemePreview.tint = pick.tint }
         android.util.Log.i("OsThemes", "trying ${pick.key}")
     }
     // Whatever closes the picker (Home pressed, the app left), nothing tried stays on Home
@@ -305,6 +343,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             if (theme.style == HomeStyle.DeepBlue) DeepBlueTide.choose(context.applicationContext, theme.light.orEmpty())
         }
         pick.glass?.let { glass -> profiles.edit(profile.id) { it.copy(glass = glass) } }
+        pick.icons?.let { pack -> profiles.edit(profile.id) { it.copy(icons = pack, tint = pick.tint ?: IconTint.Own) } }
         pick.clock?.let { QuietClock.choose(context.applicationContext, it) }
         pick.dream?.let { com.lumera.app.dream.NeonDreamStyle.set(context.applicationContext, it) }
         // A motion plays on liquid glass only, so choosing one puts the tiles in liquid glass
@@ -458,6 +497,10 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                                     QuietClockSample(pick.clock)
                                                 }
                                                 pick.dream != null -> DreamPicture(pick.dream, inUse)
+                                                pick.icons != null -> {
+                                                    ThemePicture(inUse)
+                                                    IconSample(pick.icons, pick.tint ?: IconTint.Own)
+                                                }
                                                 else -> {}
                                             }
                                         }
@@ -633,6 +676,30 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.sampleIcon(center: 
  * A glass card's sample: two tiles of that glass over the wallpaper, the left one at rest and the
  * right one as it looks in focus, so the material shows both ways.
  */
+/** Three apps (YouTube, Spotify, Neon Tokyo) on little panes of glass, their icons as the card would show them. */
+@Composable
+private fun IconSample(pack: IconPack, tint: IconTint) {
+    Row(
+        Modifier.fillMaxSize().background(Color(0x59020814)).padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        listOf(HomeCatalog.YouTube, HomeCatalog.Spotify, HomeCatalog.NeonTokyo).forEach { app ->
+            val pane = RoundedCornerShape(10.dp)
+            Box(
+                Modifier
+                    .size(width = 40.dp, height = 40.dp)
+                    .clip(pane)
+                    .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.2f), Color.White.copy(alpha = 0.06f))))
+                    .border(1.dp, Color.White.copy(alpha = 0.32f), pane),
+                contentAlignment = Alignment.Center
+            ) {
+                AppIconSample(app, pack, tint, Modifier.size(if (pack == IconPack.Neon) 24.dp else 28.dp))
+            }
+        }
+    }
+}
+
 @Composable
 private fun GlassSample(glass: HomeGlass) {
     Canvas(Modifier.fillMaxSize()) {

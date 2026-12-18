@@ -276,6 +276,17 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                         transitionSpec = { (fadeIn(tween(300, 120)) + slideInHorizontally(tween(420)) { it / 8 }) togetherWith (fadeOut(tween(160)) + slideOutHorizontally(tween(240)) { -it / 10 }) },
                         label = "song"
                     ) { _ ->
+                        // Still waiting for the song's name: quiet shapes where the words will stand, so the
+                        // sleeve's own ring is the only thing that says it is loading
+                        val waiting = now.loading && now.title.isBlank() && video?.title.isNullOrBlank() && now.problem == null
+                        if (waiting) {
+                            val breath = loadingBreath()
+                            Column(Modifier.graphicsLayer { alpha = breath.value }) {
+                                Box(Modifier.padding(top = 6.dp).width(260.dp).height(24.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.09f)))
+                                Box(Modifier.padding(top = 12.dp, bottom = 4.dp).width(150.dp).height(14.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.07f)))
+                            }
+                            return@AnimatedContent
+                        }
                         Column {
                             Text(title, style = Yt.body(26.sp, Color.White, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
