@@ -240,7 +240,14 @@ internal fun OsSearch(
                     else -> OsResults(
                         items = items,
                         topHit = searching,
-                        title = if (searching) null else listOfNotNull(state.selectedCatalog?.catalogName, state.selectedGenre).joinToString(" · "),
+                        // "Popular films", not a bare "Popular" that only repeats the chip lit above it
+                        title = if (searching) null else listOfNotNull(
+                            state.selectedCatalog?.catalogName?.let { name ->
+                                val kind = when (state.selectedType) { "movie" -> "films"; "series" -> "series"; else -> null }
+                                if (kind == null || name.contains(kind, ignoreCase = true) || name.contains("movie", ignoreCase = true)) name else "$name $kind"
+                            },
+                            state.selectedGenre
+                        ).joinToString(" · "),
                         entryRequester = if (searching) resultsRequester else discoverRequester,
                         lastFocusedId = lastFocusedId,
                         onFocusedIdChange = onFocusedIdChange,
