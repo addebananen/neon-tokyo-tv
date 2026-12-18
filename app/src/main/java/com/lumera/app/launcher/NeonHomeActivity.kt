@@ -133,7 +133,7 @@ class NeonHomeActivity : ComponentActivity() {
         val cover = sleepCover ?: return
         sleepCover = null
         if (com.lumera.app.os.NeonOs.active) {
-            playOsIntro { (cover.parent as? ViewGroup)?.removeView(cover) }
+            playOsIntro(shown = { (cover.parent as? ViewGroup)?.removeView(cover) })
             return
         }
         if (intro == null) {
@@ -156,15 +156,27 @@ class NeonHomeActivity : ComponentActivity() {
      * hour under it, and the city tears open along the tube onto Home. [shown] runs once its first
      * picture is up (the night cover can go then without Home showing for a frame).
      */
-    private fun playOsIntro(shown: () -> Unit = {}) {
+    private fun playOsIntro(style: String? = null, held: Float? = null, shown: () -> Unit = {}) {
         if (osIntro != null) { shown(); return }
+        HomeMotion.load(this)
+        val tide = (style ?: HomeMotion.wakeStyle) == "tide"
         osIntroSkip = false
         val view = androidx.compose.ui.platform.ComposeView(this)
-        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-        val greeting = when (hour) {
-            in 5..11 -> "GOOD MORNING"
-            in 12..17 -> "GOOD AFTERNOON"
-            in 18..23 -> "GOOD EVENING"
+        val now = java.util.Calendar.getInstance()
+        val hour = now.get(java.util.Calendar.HOUR_OF_DAY)
+        val month = now.get(java.util.Calendar.MONTH)
+        val day = now.get(java.util.Calendar.DAY_OF_MONTH)
+        // A few days of the year the TV greets the day itself, not the hour
+        val greeting = when {
+            month == java.util.Calendar.DECEMBER && day in 24..26 -> "MERRY CHRISTMAS"
+            month == java.util.Calendar.DECEMBER && day == 31 && hour >= 18 -> "NEW YEAR\u2019S EVE"
+            month == java.util.Calendar.JANUARY && day == 1 -> "HAPPY NEW YEAR"
+            // Midsummer Eve: the Friday from 19 to 25 June
+            month == java.util.Calendar.JUNE && day in 19..25 &&
+                now.get(java.util.Calendar.DAY_OF_WEEK) == java.util.Calendar.FRIDAY -> "HAPPY MIDSUMMER"
+            hour in 5..11 -> "GOOD MORNING"
+            hour in 12..17 -> "GOOD AFTERNOON"
+            hour in 18..23 -> "GOOD EVENING"
             else -> "GOOD NIGHT"
         }
         view.setContent {
@@ -173,22 +185,31 @@ class NeonHomeActivity : ComponentActivity() {
                 androidx.compose.runtime.withFrameNanos { }
                 shown()
             }
-            com.lumera.app.ui.player.os.NeonFilmStart(
+            val done = {
+                if (osIntro === view) osIntro = null
+                android.util.Log.i("NeonHome", "os intro done")
+                // off the screen once this frame is through, not from inside its own composition
+                view.post { (view.parent as? ViewGroup)?.removeView(view) }
+                Unit
+            }
+            if (tide) TideWake(
+                tag = greeting,
+                skip = osIntroSkip,
+                night = androidx.compose.ui.graphics.Color(0xFF0D0721),
+                onRing = { x, y -> com.lumera.app.launcher.glass.NeonGlass.ripple(x, y) },
+                onDone = done,
+                held = held
+            ) else com.lumera.app.ui.player.os.NeonFilmStart(
                 title = "Neon Tokyo",
                 lifted = true,
                 skip = osIntroSkip,
                 tag = greeting,
-                onDone = {
-                    if (osIntro === view) osIntro = null
-                    android.util.Log.i("NeonHome", "os intro done")
-                    // off the screen once this frame is through, not from inside its own composition
-                    view.post { (view.parent as? ViewGroup)?.removeView(view) }
-                }
+                onDone = done
             )
         }
         addContentView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         osIntro = view
-        android.util.Log.i("NeonHome", "os intro: $greeting")
+        android.util.Log.i("NeonHome", "os intro: ${if (tide) "tide" else "neon"} $greeting")
     }
 
     // A held arrow moves at a steady pace instead of 20 cards a second (see KeyPace)
@@ -298,7 +319,15 @@ class NeonHomeActivity : ComponentActivity() {
         if (com.lumera.app.os.NeonOs.active && intent.hasExtra("clock")) QuietClock.trying = intent.getStringExtra("clock")?.takeIf { it != "chosen" }
         if (com.lumera.app.os.NeonOs.active && intent.hasExtra("ambient")) { HomeAmbient.soon(); return }
         // The CI plays the TV's wake intro over Home (no other change)
-        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("intro")) { playOsIntro(); return }
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("intro")) {
+            // "now", "neon", "tide", or "tide@0.5" (the CI: that moment of it, held)
+            val ask = intent.getStringExtra("intro").orEmpty()
+            playOsIntro(
+                style = ask.substringBefore('@').takeIf { it == "tide" || it == "neon" },
+                held = ask.substringAfter('@', "").toFloatOrNull()
+            )
+            return
+        }
         // Neon Tokyo OS: the Control Center asks for one of Home's panels (no other change)
         intent.getStringExtra(EXTRA_PANEL)?.let { HomePanelAsk.want = it; return }
         // Home pressed again while the home screen shows, or a preview that became the home screen

@@ -156,6 +156,7 @@ private enum class ThemeTab(val title: String, val verb: String) {
     Motion("Motion", "motion"),
     Clock("Clock", "clock"),
     Screensaver("Screensaver", "screensaver"),
+    Wake("Wake", "wake"),
     Sound("Sound", "sound")
 }
 
@@ -174,7 +175,8 @@ private class ThemePick(
     val dream: String? = null,
     val icons: IconPack? = null,
     val tint: IconTint? = null,
-    val sound: com.lumera.app.os.OsSounds.Voice? = null
+    val sound: com.lumera.app.os.OsSounds.Voice? = null,
+    val wake: String? = null
 )
 
 private fun wallpaperPicks(): List<ThemePick> = OsThemes.map {
@@ -234,6 +236,28 @@ private fun soundPicks(): List<ThemePick> {
     )
 }
 
+/** How the TV wakes: the neon sign (the film start), the rising tide, or straight to Home. */
+private fun wakePicks(): List<ThemePick> {
+    val group = "As the TV comes on"
+    return listOf(
+        ThemePick(
+            "wake:neon", "Neon sign", "Neon sign",
+            "A spark at the horizon draws out into a tube, the rainy city comes up in its light, Neon Tokyo lights in glass letters with a greeting for the hour, and the city tears open onto Home.",
+            listOf("Neon", "Film start", "Its own sound"), group, wake = "neon"
+        ),
+        ThemePick(
+            "wake:tide", "Rising tide", "Rising tide",
+            "The night holds a moment with the greeting in small letters, then opens from the middle as a ring of light spreading on water, Home coming up inside it.",
+            listOf("Calm", "Two seconds"), group, wake = "tide"
+        ),
+        ThemePick(
+            "wake:off", "Straight to Home", "Straight to Home",
+            "No intro at all: Home is there the moment the TV comes on.",
+            listOf("Instant"), group, wake = "off"
+        )
+    )
+}
+
 /** The faces the quiet Home's clock can wear (Home goes quiet after a minute and a half with no key). */
 private fun clockPicks(): List<ThemePick> = QuietClock.faces.map {
     ThemePick("clock:${it.key}", it.name, it.name, it.blurb, it.tags, "When Home goes quiet", clock = it.key)
@@ -286,11 +310,11 @@ private fun motionPicks(liquid: Boolean): List<ThemePick> {
 }
 
 /**
- * The picker, over Home with nothing dimmed. Seven tabs: the wallpaper (Deep Blue's living light,
+ * The picker, over Home with nothing dimmed. Eight tabs: the wallpaper (Deep Blue's living light,
  * the films, the paintings, neon and quiet), the glass the tiles and menus are made of, the apps'
  * icons on them (their own, remixed, or neon line signs), the motion a tile plays as the focus
- * lands, the face of the clock when Home goes quiet, the screensaver when the TV rests, and the
- * voice of the box's sounds. The card in focus is tried on Home itself after 350 ms
+ * lands, the face of the clock when Home goes quiet, the screensaver when the TV rests, the way
+ * it wakes, and the voice of the box's sounds. The card in focus is tried on Home itself after 350 ms
  * at rest (a fast run along the row doesn't swap films under it at every card); a motion plays on
  * its own card. OK keeps it, Back leaves everything as it was.
  */
@@ -313,6 +337,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             ThemeTab.Motion -> motionPicks(profile.glassLook == HomeGlass.Liquid)
             ThemeTab.Clock -> clockPicks()
             ThemeTab.Screensaver -> dreamPicks(context, inUse.name)
+            ThemeTab.Wake -> wakePicks()
             ThemeTab.Sound -> soundPicks()
         }
     }
@@ -324,6 +349,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             ThemeTab.Motion -> picks.firstOrNull { it.motion == profile.focusMotion } ?: picks.first()
             ThemeTab.Clock -> picks.firstOrNull { it.clock == QuietClock.face } ?: picks.first()
             ThemeTab.Screensaver -> com.lumera.app.dream.NeonDreamStyle.get(context).let { now -> picks.firstOrNull { it.dream == now } } ?: picks.first()
+            ThemeTab.Wake -> HomeMotion.let { it.load(context); picks.firstOrNull { p -> p.wake == it.wake } } ?: picks.first()
             ThemeTab.Sound -> picks.firstOrNull { it.sound == com.lumera.app.os.OsSounds.voice } ?: picks.first()
         }
     }
@@ -375,6 +401,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         pick.clock?.let { QuietClock.choose(context.applicationContext, it) }
         pick.sound?.let { com.lumera.app.os.OsSounds.choose(context.applicationContext, it) }
         pick.dream?.let { com.lumera.app.dream.NeonDreamStyle.set(context.applicationContext, it) }
+        pick.wake?.let { HomeMotion.setWake(context.applicationContext, it) }
         // A motion plays on liquid glass only, so choosing one puts the tiles in liquid glass
         pick.motion?.let { motion ->
             profiles.edit(profile.id) { p -> p.copy(focus = motion, glass = if (p.glassLook == HomeGlass.Liquid) p.glass else HomeGlass.Liquid) }
@@ -530,6 +557,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                                     ThemePicture(inUse)
                                                     SoundSample(pick.sound, playing = k > 0.5f)
                                                 }
+                                                pick.wake != null -> WakeSample(pick.wake, inUse, playing = k > 0.5f)
                                                 pick.icons != null -> {
                                                     ThemePicture(inUse)
                                                     IconSample(pick.icons, pick.tint ?: IconTint.Own)
@@ -706,10 +734,6 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.sampleIcon(center: 
 }
 
 /**
- * A glass card's sample: two tiles of that glass over the wallpaper, the left one at rest and the
- * right one as it looks in focus, so the material shows both ways.
- */
-/**
  * A sound set drawn as its sound: a soft wave across the card, slower and taller for Warm, quicker
  * for Light, low for Whisper, a flat line for Off; it ripples while the card has the focus.
  */
@@ -738,6 +762,148 @@ private fun SoundSample(voice: com.lumera.app.os.OsSounds.Voice, playing: Boolea
     }
 }
 
+/**
+ * How the TV wakes, drawn small: the neon sign (a tube across the dark city, Neon Tokyo lit over
+ * it), the rising tide (the night opening from the middle in a ring onto the wallpaper), or the
+ * wallpaper alone. In focus the first two play round; at rest each holds its telling moment.
+ */
+@Composable
+private fun WakeSample(style: String, theme: OsTheme, playing: Boolean) {
+    val still = if (style == "tide") 0.5f else 1f
+    val clock = remember(style) { Animatable(still) }
+    LaunchedEffect(playing) {
+        if (!playing || style == "off") { clock.snapTo(still); return@LaunchedEffect }
+        while (true) {
+            clock.snapTo(0f)
+            clock.animateTo(1f, tween(if (style == "neon") 2600 else 2000, easing = androidx.compose.animation.core.LinearEasing))
+            delay(700)
+        }
+    }
+    when (style) {
+        "neon" -> NeonSignSample(clock.value)
+        "tide" -> {
+            ThemePicture(theme)
+            TideSample(clock.value)
+        }
+        else -> ThemePicture(theme)
+    }
+}
+
+@Composable
+private fun NeonSignSample(p: Float) {
+    val context = LocalContext.current
+    val face = remember {
+        runCatching {
+            androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Typeface(android.graphics.Typeface.createFromAsset(context.assets, "fonts/tiltneon.ttf")))
+        }.getOrNull() ?: OutfitFamily
+    }
+    // the tube draws out from a spark in the middle (to 30%), the city comes up in its light, the letters light (35-60%)
+    val tube = easeOut(((p - 0.04f) / 0.26f).coerceIn(0f, 1f))
+    val letters = ((p - 0.35f) / 0.25f).coerceIn(0f, 1f)
+    Canvas(Modifier.fillMaxSize()) {
+        drawRect(Brush.verticalGradient(listOf(Color(0xFF05040F), Color(0xFF0D0721), Color(0xFF170A2E))))
+        val horizon = size.height * 0.66f
+        // the city above the tube, lit from below by it
+        drawRect(
+            Brush.radialGradient(
+                listOf(Color(0xFF39C6FF).copy(alpha = 0.32f * tube), Color.Transparent),
+                center = Offset(size.width / 2f, horizon),
+                radius = size.width * 0.6f
+            )
+        )
+        val rnd = java.util.Random(11)
+        var x = -size.width * 0.02f
+        while (x < size.width) {
+            val w = size.width * (0.05f + rnd.nextFloat() * 0.07f)
+            val h = size.height * (0.12f + rnd.nextFloat() * 0.3f)
+            drawRect(Color(0xFF0A0616), topLeft = Offset(x, horizon - h), size = Size(w, h))
+            drawRect(Color(0xFF7FDBFF).copy(alpha = 0.22f * tube), topLeft = Offset(x, horizon - h), size = Size(w, 1.dp.toPx()))
+            if (rnd.nextFloat() < 0.55f) drawRect(
+                Color(0xFFFFC58A).copy(alpha = 0.5f * tube),
+                topLeft = Offset(x + w * 0.3f, horizon - h * 0.6f),
+                size = Size(1.5.dp.toPx(), 1.5.dp.toPx())
+            )
+            x += w + size.width * 0.004f
+        }
+        // the street's mirror under the tube
+        drawRect(Color(0xFF06040E), topLeft = Offset(0f, horizon), size = Size(size.width, size.height - horizon))
+        drawRect(
+            Brush.verticalGradient(listOf(Color(0xFF39C6FF).copy(alpha = 0.18f * tube), Color.Transparent), startY = horizon, endY = size.height),
+            topLeft = Offset(0f, horizon), size = Size(size.width, size.height - horizon)
+        )
+        if (tube > 0f) {
+            val half = size.width * 0.46f * tube
+            val a = Offset(size.width / 2f - half, horizon)
+            val b = Offset(size.width / 2f + half, horizon)
+            drawLine(Color(0xFF39C6FF).copy(alpha = 0.28f), a, b, 7.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(Color(0xFF39C6FF).copy(alpha = 0.6f), a, b, 2.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(Color(0xFFF4FBFF), a, b, 1.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+    }
+    run {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = letters }, contentAlignment = Alignment.Center) {
+            BasicText(
+                "NEON TOKYO",
+                style = TextStyle(
+                    fontFamily = face,
+                    fontSize = 17.sp,
+                    letterSpacing = 1.5.sp,
+                    color = Color(0xFFF4FBFF),
+                    shadow = androidx.compose.ui.graphics.Shadow(Color(0xFF39C6FF), Offset.Zero, 14f)
+                ),
+                modifier = Modifier.padding(bottom = 14.dp)
+            )
+        }
+    }
+}
+
+/** The rising tide on a card: the night around a ring that opens from the middle onto the wallpaper. */
+@Composable
+private fun TideSample(p: Float) {
+    Canvas(Modifier.fillMaxSize()) {
+        val c = Offset(size.width * 0.5f, size.height * 0.56f)
+        val far = kotlin.math.hypot(size.width * 0.5f, size.height * 0.56f)
+        val feather = size.height * 0.2f
+        val u = ((p - 0.25f) / 0.6f).coerceIn(0f, 1f)
+        val open = u * u * (3f - 2f * u)
+        val r = open * (far + feather)
+        val night = Color(0xFF0D0721)
+        if (open < 1f) {
+            val inner = ((r - feather) / (far + feather)).coerceIn(0f, 1f)
+            val outer = (r / (far + feather)).coerceIn(inner + 0.0001f, 1f)
+            drawRect(
+                Brush.radialGradient(
+                    0f to Color.Transparent,
+                    inner to Color.Transparent,
+                    (inner + outer) / 2f to night.copy(alpha = 0.72f),
+                    outer to night,
+                    1f to night,
+                    center = c,
+                    radius = far + feather
+                )
+            )
+        }
+        if (u > 0f && u < 1f) {
+            val fade = (1f - u) * kotlin.math.min(1f, u * 8f)
+            val edge = (r - feather * 0.5f).coerceAtLeast(1f)
+            drawCircle(Color(0xFF6FE3FF).copy(alpha = 0.2f * fade), edge, c, style = Stroke(4.dp.toPx()))
+            drawCircle(Color(0xFFDDF8FF).copy(alpha = 0.7f * fade), edge, c, style = Stroke(1.dp.toPx()))
+        }
+        val glint = (p / 0.25f).coerceIn(0f, 1f) * (1f - u) * (1f - u)
+        if (glint > 0f) drawCircle(
+            Brush.radialGradient(
+                0f to Color(0xFFEAFBFF).copy(alpha = 0.9f * glint),
+                0.2f to Color(0xFF8FE9FF).copy(alpha = 0.35f * glint),
+                1f to Color.Transparent,
+                center = c,
+                radius = size.height * 0.22f
+            ),
+            size.height * 0.22f,
+            c
+        )
+    }
+}
+
 /** Three apps (YouTube, Spotify, Neon Tokyo) on little panes of glass, their icons as the card would show them. */
 @Composable
 private fun IconSample(pack: IconPack, tint: IconTint) {
@@ -762,6 +928,10 @@ private fun IconSample(pack: IconPack, tint: IconTint) {
     }
 }
 
+/**
+ * A glass card's sample: two tiles of that glass over the wallpaper, the left one at rest and the
+ * right one as it looks in focus, so the material shows both ways.
+ */
 @Composable
 private fun GlassSample(glass: HomeGlass) {
     Canvas(Modifier.fillMaxSize()) {

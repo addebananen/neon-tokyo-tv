@@ -1,0 +1,159 @@
+package com.lumera.app.launcher
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.res.ResourcesCompat
+import com.lumera.app.R
+import kotlin.math.hypot
+import kotlin.math.max
+
+/**
+ * Neon Tokyo OS, the calm way the TV wakes ("Rising tide" in the theme picker's Wake tab): the
+ * night it went off on holds a moment with the greeting in small letters, then opens from the
+ * middle as a ring of light spreading on water, Home coming up inside it (on Deep Blue the sea
+ * itself rings out from the same point). About two seconds; a key brings it to an end at once.
+ *
+ * [night] is the colour the TV went dark on (the sleep cover's), so the first frame is no change.
+ */
+@Composable
+internal fun TideWake(
+    tag: String,
+    skip: Boolean,
+    night: Color,
+    onRing: (x: Float, y: Float) -> Unit,
+    onDone: () -> Unit,
+    held: Float? = null
+) {
+    val context = LocalContext.current
+    val clock = remember { Animatable(0f) }
+    val faces = remember {
+        runCatching { ResourcesCompat.getFont(context, R.font.outfit_medium) }.getOrNull() to
+            runCatching { ResourcesCompat.getFont(context, R.font.neon_jp) }.getOrNull()
+    }
+    // Where it opens from, once the screen is measured; the words as outlines, once (see greetingPath)
+    val at = remember { floatArrayOf(Float.NaN, Float.NaN) }
+    val words = remember { arrayOfNulls<android.graphics.Path>(1) }
+    val wordPaint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
+    LaunchedEffect(Unit) {
+        // The CI's picture: one moment held for a few seconds (the emulator draws too few frames to catch one)
+        if (held != null) {
+            clock.snapTo(held * END)
+            kotlinx.coroutines.delay(8000)
+            onDone()
+            return@LaunchedEffect
+        }
+        // the hold, then the ring
+        clock.animateTo(HOLD, tween((HOLD * 1000).toInt(), easing = LinearEasing))
+        com.lumera.app.os.OsSounds.play(com.lumera.app.os.OsSounds.Kind.Open)
+        if (!at[0].isNaN()) onRing(at[0], at[1])
+        clock.animateTo(END, tween(((END - HOLD) * 1000).toInt(), easing = LinearEasing))
+        onDone()
+    }
+    // A key: what is left runs in a quarter of a second
+    LaunchedEffect(skip) {
+        if (!skip || clock.value >= END) return@LaunchedEffect
+        clock.animateTo(END, tween(260, easing = LinearEasing))
+        onDone()
+    }
+    Canvas(Modifier.fillMaxSize()) {
+        val t = clock.value
+        val c = Offset(size.width * 0.5f, size.height * 0.56f)
+        at[0] = c.x; at[1] = c.y
+        val far = farthest(c)
+        val feather = size.height * 0.16f
+        // the opening: slow to start, quick through the middle, easing out at the corners
+        val u = ((t - HOLD) / (END - HOLD - 0.12f)).coerceIn(0f, 1f)
+        val open = u * u * (3f - 2f * u)
+        val r = open * (far + feather)
+        if (open < 1f) {
+            val inner = ((r - feather) / (far + feather)).coerceIn(0f, 1f)
+            val outer = (r / (far + feather)).coerceIn(inner + 0.0001f, 1f)
+            drawRect(
+                Brush.radialGradient(
+                    0f to Color.Transparent,
+                    inner to Color.Transparent,
+                    (inner + outer) / 2f to night.copy(alpha = 0.72f),
+                    outer to night,
+                    1f to night,
+                    center = c,
+                    radius = far + feather
+                )
+            )
+        }
+        // the ring of light at the water's edge, and a fainter one behind it
+        if (u > 0f && u < 1f) {
+            val fade = (1f - u) * kotlin.math.min(1f, u * 8f)
+            val edge = (r - feather * 0.5f).coerceAtLeast(1f)
+            drawCircle(Color(0xFF6FE3FF).copy(alpha = 0.16f * fade), edge, c, style = Stroke(size.height * 0.03f))
+            drawCircle(Color(0xFFDDF8FF).copy(alpha = 0.55f * fade), edge, c, style = Stroke(size.height * 0.0028f))
+            drawCircle(Color(0xFFDDF8FF).copy(alpha = 0.22f * fade), edge * 0.8f, c, style = Stroke(size.height * 0.0018f))
+        }
+        // a point of light where it will open, gathering during the hold
+        val glint = (t / HOLD).coerceIn(0f, 1f) * (1f - u).let { it * it }
+        if (glint > 0f) {
+            drawCircle(
+                Brush.radialGradient(
+                    0f to Color(0xFFEAFBFF).copy(alpha = 0.9f * glint),
+                    0.18f to Color(0xFF8FE9FF).copy(alpha = 0.35f * glint),
+                    1f to Color.Transparent,
+                    center = c,
+                    radius = size.height * 0.09f
+                ),
+                size.height * 0.09f,
+                c
+            )
+        }
+        // the greeting under the light: in with the hold, out as the ring passes it
+        val shown = ((t - 0.08f) / 0.4f).coerceIn(0f, 1f) * (1f - ((t - HOLD - 0.15f) / 0.45f).coerceIn(0f, 1f))
+        if (shown > 0f) {
+            val path = words[0] ?: greetingPath(tag, size.width / 2f, c.y + size.height * 0.12f, size.height * 0.019f, faces.first, faces.second).also { words[0] = it }
+            wordPaint.color = android.graphics.Color.argb((shown * 235).toInt(), 236, 248, 255)
+            wordPaint.setShadowLayer(size.height * 0.017f, 0f, 0f, android.graphics.Color.argb((shown * 160).toInt(), 60, 200, 255))
+            drawContext.canvas.nativeCanvas.drawPath(path, wordPaint)
+        }
+    }
+}
+
+private const val HOLD = 0.7f
+private const val END = 2.6f
+
+private fun DrawScope.farthest(c: Offset): Float =
+    max(max(hypot(c.x, c.y), hypot(size.width - c.x, c.y)), max(hypot(c.x, size.height - c.y), hypot(size.width - c.x, size.height - c.y)))
+
+/**
+ * "ネオン東京 · GOOD MORNING" as one outline, the Japanese close and the Latin tracked wide, centred
+ * on [cx] by its ink (outlines, not text: some GPUs' text drawing lands a line off its measure).
+ */
+private fun greetingPath(tag: String, cx: Float, y: Float, px: Float, latin: android.graphics.Typeface?, jp: android.graphics.Typeface?): android.graphics.Path {
+    val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = px }
+    val out = android.graphics.Path()
+    val one = android.graphics.Path()
+    var x = 0f
+    for ((s, face, em) in listOf(Triple("ネオン東京", jp, 0.12f), Triple("  ·  ", latin, 0.12f), Triple(tag, latin, 0.34f))) {
+        p.typeface = face ?: latin
+        for (ch in s) {
+            val str = ch.toString()
+            p.getTextPath(str, 0, str.length, x, y, one)
+            out.addPath(one)
+            x += p.measureText(str) + px * em
+        }
+    }
+    val box = android.graphics.RectF()
+    @Suppress("DEPRECATION") out.computeBounds(box, true)
+    out.offset(cx - box.centerX(), 0f)
+    return out
+}

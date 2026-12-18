@@ -167,6 +167,12 @@ sleep 4
 key DPAD_DOWN DPAD_RIGHT
 sleep 3
 shot themes-screensaver
+# The Wake tab: how the TV comes on (the neon sign, the rising tide, straight to Home); Right to the tide
+key DPAD_UP DPAD_RIGHT
+sleep 4
+key DPAD_DOWN DPAD_RIGHT
+sleep 3
+shot themes-wake
 # The Sound tab: the box's sounds in another voice (Soft, Warm, Light, Whisper, Off); Right tries Warm
 key DPAD_UP DPAD_RIGHT
 sleep 4
@@ -183,6 +189,7 @@ grep -q "trying clock:" "$OUT/themes.txt" || echo "::warning::the theme picker's
 grep -q "trying dream:" "$OUT/themes.txt" || echo "::warning::the theme picker's Screensaver tab never showed a screensaver"
 grep -q "trying icons:" "$OUT/themes.txt" || echo "::warning::the theme picker's Icons tab never tried an icon set"
 grep -q "trying sound:" "$OUT/themes.txt" || echo "::warning::the theme picker's Sound tab never tried a voice"
+grep -q "trying wake:" "$OUT/themes.txt" || echo "::warning::the theme picker's Wake tab never showed a wake"
 # Home goes quiet: the rows, shelves and glass fade away over the film and a large clock comes in;
 # the first key only wakes it
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es ambient now > /dev/null 2>&1
@@ -213,8 +220,15 @@ shot wake-intro-title
 for i in $(seq 1 150); do adb logcat -d -s NeonHome:I | grep -q "os intro done" && break; sleep 1; done
 sleep 3
 shot wake-intro-home
+# The calm way to wake, the rising tide: the night opening in a ring onto Home, held half way
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es intro tide@0.5 > /dev/null 2>&1
+sleep 4
+shot wake-tide
+for i in $(seq 1 30); do adb logcat -d -s NeonHome:I | grep -q "os intro: tide" && break; sleep 1; done
+sleep 9
 adb logcat -d -s NeonHome:I NeonStart:I | grep -i "intro\|done\|title line" > "$OUT/intro.txt" 2>&1
 grep -q "os intro done" "$OUT/intro.txt" || echo "::warning::the wake intro never finished"
+grep -q "os intro: tide" "$OUT/intro.txt" || echo "::warning::the rising tide wake never played"
 adb logcat -d -s DeepBlueTide:* > "$OUT/tide.txt" 2>&1
 adb logcat -d -s NeonGlass:* | grep -iE "tide|shader|link" >> "$OUT/tide.txt" 2>&1
 grep -q "tide shaders ready" "$OUT/tide.txt" || fail "the tide shaders never reported ready"

@@ -67,6 +67,10 @@ internal object HomeMotion {
     var wakeIntro by mutableStateOf(true)
         private set
 
+    /** Neon Tokyo OS: how the TV wakes when [wakeIntro] is on: "neon" (the film start) or "tide". */
+    var wakeStyle by mutableStateOf("neon")
+        private set
+
     private var loaded = false
 
     fun load(context: Context) {
@@ -77,7 +81,21 @@ internal object HomeMotion {
         pop = Pop.values().firstOrNull { it.key == prefs.getString("motion.pop", null) } ?: Pop.Bouncy
         icons = Icons.values().firstOrNull { it.key == prefs.getString("motion.icons", null) } ?: Icons.Full
         wakeIntro = prefs.getBoolean("motion.wakeIntro", true)
+        wakeStyle = prefs.getString("motion.wakeStyle", null) ?: "neon"
     }
+
+    /** The theme picker's Wake tab: "neon", "tide" or "off" (straight to Home). */
+    fun setWake(context: Context, style: String) {
+        load(context)
+        if (style != "off") {
+            wakeStyle = style
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("motion.wakeStyle", style).apply()
+        }
+        set(context, wakeIntro = style != "off")
+    }
+
+    /** The Wake tab's card in use. */
+    val wake: String get() = if (wakeIntro) wakeStyle else "off"
 
     fun set(context: Context, lean: Lean = this.lean, pop: Pop = this.pop, icons: Icons = this.icons, wakeIntro: Boolean = this.wakeIntro) {
         this.lean = lean
