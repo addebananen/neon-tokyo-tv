@@ -47,6 +47,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -116,7 +118,8 @@ internal fun GamesTab(
     val density = androidx.compose.ui.platform.LocalDensity.current
     val rowTop = remember(density) { RowTopSpec(with(density) { RowTileTop.toPx() }) }
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-    // (room below the last row for it to come up to the top too)
+    // (room below the last row for it to come up to the top too: a row is about 120 dp, and
+    // with less room the last one stopped half way, the one over it cut under the tabs, round 22)
     val tail = (maxHeight - RowHeight).coerceAtLeast(60.dp)
     CompositionLocalProvider(LocalBringIntoViewSpec provides rowTop, LocalRowSideways provides sideways) {
     LazyColumn(
@@ -124,6 +127,8 @@ internal fun GamesTab(
         contentPadding = PaddingValues(bottom = tail),
         modifier = Modifier
             .fillMaxSize()
+            // A row passing up under the tabs fades out rather than being cut flat at their foot
+            .fadeEdges(top = 18.dp)
             // Down from the tabs lands on the first card, not on whichever is under the tab
             .focusProperties { enter = { firstGame } }
             .focusGroup()
@@ -226,8 +231,8 @@ internal fun GamesTab(
 
 /** Where a row's cards stop under the tabs: the row's name above them, whole. */
 private val RowTileTop = 26.dp
-/** A row's name, its cards and the room round them, as laid out by [Section]. */
-private val RowHeight = 170.dp
+/** A row's name and its cards, as laid out by [Section], a little less so the last one can come up whole. */
+private val RowHeight = 96.dp
 
 /** The tab's own way of bringing a row into view (sideways, the rows keep the box's own). */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -262,7 +267,9 @@ private fun Section(title: String, content: androidx.compose.foundation.lazy.Laz
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(Gap),
                 contentPadding = PaddingValues(start = Side, end = Side, top = 8.dp, bottom = room),
-                modifier = Modifier.fillMaxWidth().focusGroup(),
+                // (cards that have slid past the left keyline fade out there, not cut by the
+                // screen's edge into a sliver, round 22)
+                modifier = Modifier.fillMaxWidth().fadeEdges(start = Side).focusGroup(),
                 content = content
             )
         }
@@ -554,3 +561,25 @@ internal fun BatteryMark(level: Int, charging: Boolean, modifier: Modifier = Mod
         )
     }
 }
+
+/**
+ * Fades what is drawn towards the [top] and [start] edges to nothing, so content that scrolls
+ * past them goes softly instead of being cut flat.
+ */
+internal fun Modifier.fadeEdges(top: androidx.compose.ui.unit.Dp = 0.dp, start: androidx.compose.ui.unit.Dp = 0.dp): Modifier =
+    graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val t = top.toPx()
+            val s = start.toPx()
+            if (t > 0f) drawRect(
+                Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = t),
+                size = androidx.compose.ui.geometry.Size(size.width, t),
+                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+            )
+            if (s > 0f) drawRect(
+                Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = s * 0.25f, endX = s),
+                size = androidx.compose.ui.geometry.Size(s, size.height),
+                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+            )
+        }

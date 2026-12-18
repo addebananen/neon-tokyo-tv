@@ -79,9 +79,7 @@ internal fun CaptureCard(
         color = Color(0xFF0B1228),
         onClick = onClick,
         onFocus = { onFocusColor(null, capture.game, brand) },
-        onFocusRect = { onSpot(Spot(it, brand)) },
-        caption = capture.game + "  \u00B7  " + captureWhen(context, capture.at),
-        captionAlways = true
+        onFocusRect = { onSpot(Spot(it, brand)) }
     ) {
         // The picture made small by the system's own media store (run 162: a sized image request
         // for it drew nothing on the card, while the full picture opened fine)
@@ -102,6 +100,25 @@ internal fun CaptureCard(
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().clip(shape)
         )
+        // The game and when, inside the card at its foot over a shade, as a photo's caption is
+        // (round 22: written under the card, it floated alone when the row slid up under the tabs)
+        Box(
+            Modifier.fillMaxSize().clip(shape)
+                .background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.72f)))
+        ) {
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 9.dp)) {
+                BasicText(
+                    capture.game,
+                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White),
+                    maxLines = 1
+                )
+                BasicText(
+                    captureWhen(context, capture.at),
+                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, color = Color.White.copy(alpha = 0.72f)),
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 

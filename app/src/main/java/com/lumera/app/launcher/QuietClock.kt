@@ -281,13 +281,11 @@ private fun BoxScope.NeonFace(time: String, date: String, line: String?, layer: 
     Column(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = LINE_FOOT).graphicsLayer(layer)) {
         Box(Modifier.graphicsLayer { alpha = 0.55f + 0.45f * flicker.value }) {
             val base = TextStyle(fontFamily = tube, fontSize = 92.sp, letterSpacing = 1.sp)
-            // The light the tube throws on the air round it: a wide soft bloom (a blurred copy, which
-            // scales with the face, so the picker's small card glows as the screen does)
-            BasicText(
-                time,
-                style = base.copy(color = TubeHalo),
-                modifier = Modifier.blur(26.dp, BlurredEdgeTreatment.Unbounded).graphicsLayer { alpha = 0.7f }
-            )
+            // The light the tube throws on the air round it: a wide soft bloom, drawn as the glyphs'
+            // own shadow (a blurred copy of the whole face took the 4K screen's renderer seconds a
+            // frame: round 22's shot still showed the face before it), sized with the face, so the
+            // picker's small card glows as the screen does
+            BasicText(time, style = base.copy(color = TubeHalo.copy(alpha = 0.3f), shadow = Shadow(TubeHalo, blurRadius = 64f * px)))
             BasicText(time, style = base.copy(color = TubeHalo.copy(alpha = 0.55f), shadow = Shadow(TubeHalo, blurRadius = 34f * px)))
             BasicText(time, style = base.copy(color = Color(0xFF9BE7FF), shadow = Shadow(TubeHalo, blurRadius = 10f * px)))
             BasicText(time, style = base.copy(color = TubeCore, shadow = Shadow(Color(0xFFBFF2FF), blurRadius = 2.5f * px)))

@@ -175,6 +175,13 @@ class NeonHomeActivity : ComponentActivity() {
             month == java.util.Calendar.JUNE && day in 19..25 &&
                 now.get(java.util.Calendar.DAY_OF_WEEK) == java.util.Calendar.FRIDAY -> "HAPPY MIDSUMMER"
             hour in 5..11 -> "GOOD MORNING"
+            // (once the sun has set, a winter afternoon from four is an evening: round 22 read
+            // "Good afternoon" over "Clear night" at 17:25)
+            hour in 16..17 && runCatching {
+                // (a look held for a test has no sunset: 0)
+                val set = com.lumera.app.launcher.glass.DeepBlueTide.turn().set
+                set > 12.0 && hour + now.get(java.util.Calendar.MINUTE) / 60.0 > set
+            }.getOrDefault(false) -> "GOOD EVENING"
             hour in 12..17 -> "GOOD AFTERNOON"
             hour in 18..23 -> "GOOD EVENING"
             else -> "GOOD NIGHT"
