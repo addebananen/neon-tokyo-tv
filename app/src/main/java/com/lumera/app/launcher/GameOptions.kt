@@ -62,6 +62,7 @@ internal fun GameOptions(app: InstalledApp, onDone: () -> Unit) {
     var focusedKey by remember { mutableStateOf<String?>(null) }
     var focusedNote by remember { mutableStateOf<Pair<Glyph, String>?>(null) }
     LaunchedEffect(Unit) { Log.i("GameOptions", "open $pkg") }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Log.i("GameOptions", "closed") } }
     // Home blurs into light under it, as under Settings
     VeilsHome()
 

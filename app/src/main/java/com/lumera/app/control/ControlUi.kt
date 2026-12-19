@@ -89,9 +89,12 @@ private val Body = FontFamily(Font(R.font.outfit_medium, FontWeight.Medium))
 private val Ink = GlassInk
 private val Soft get() = Color.White.copy(alpha = if (Os) 0.7f else 0.62f)
 private val Calm = Color(0xFF9B8CFF)
-/** Neon Tokyo OS: the Control Center in tvOS 26's own terms (system blue, plain ticks, On/Off). */
+/** Neon Tokyo OS: the Control Center in tvOS 26's own terms (plain ticks, On/Off), in the OS's cyan. */
 private val Os get() = com.lumera.app.os.NeonOs.active
-private val SystemBlue = Color(0xFF0A84FF)
+// (the OS's own cyan, as Games, the welcome and the chosen pills: round 33 found Apple's blue
+// here beside it everywhere else; a dark mark on it, white on a light cyan fades)
+private val SystemBlue = Color(0xFF39C4FF)
+private val OnSystemBlue = Color(0xFF07142B)
 /** Inside each pane: just enough shade for white text over a bright film, the glass stays clear. */
 private val Clear = Color(0x2E05060A)
 
@@ -373,7 +376,7 @@ private fun Button(model: CcModel, item: CcItem) {
                 ),
                 contentAlignment = Alignment.Center
             ) {
-                NeonGlyph(if (item == CcItem.Audio) soundGlyph(model) else glyphOf(item), { if (on) (if (Os) Color.White else Ink) else lerp(Color.White, Ink, lit) }, Modifier.size(17.dp), plain = true)
+                NeonGlyph(if (item == CcItem.Audio) soundGlyph(model) else glyphOf(item), { if (on) (if (Os) OnSystemBlue else Ink) else lerp(Color.White, Ink, lit) }, Modifier.size(17.dp), plain = true)
             }
             Spacer(Modifier.width(6.dp))
             // As on Apple TV, a button that is off says only its name, over two lines if it needs them

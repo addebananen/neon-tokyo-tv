@@ -102,6 +102,15 @@ object NeonGlass {
         renderer?.setFade(f)
     }
 
+    /**
+     * Where the quiet clock's words stand (px in the window), and how much they show now (0..1):
+     * Deep Blue's motes are kept off them. Null when Home has no quiet clock.
+     */
+    @Volatile
+    var calm: android.graphics.RectF? = null
+    @Volatile
+    var calmBy: (() -> Float)? = null
+
     /** A tile took the focus at (x, y) px on the screen: Deep Blue's water rings out from there. */
     fun ripple(x: Float, y: Float) {
         renderer?.ripple(x, y)

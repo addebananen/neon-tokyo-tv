@@ -4043,12 +4043,22 @@ private fun BoxScope.AmbientClock(hush: () -> Float) {
     // The day at a glance under it, as the Today row knew it: the weather, and the team's game
     val line = remember(now, music) { ambientLine(context, now, music) }
     remember { QuietClock.load(context.applicationContext) }
+    // (Deep Blue's motes kept off its words as far as they show)
+    DisposableEffect(Unit) {
+        com.lumera.app.launcher.glass.NeonGlass.calmBy = { ((hush() - 0.35f) / 0.65f).coerceIn(0f, 1f) }
+        onDispose {
+            com.lumera.app.launcher.glass.NeonGlass.calmBy = null
+            com.lumera.app.launcher.glass.NeonGlass.calm = null
+        }
+    }
     // The face chosen in the theme picker's Clock tab
-    QuietClockFace(QuietClock.shown, time, date, line) {
-        // In after the rows have mostly gone, out at once on a key
-        val h = ((hush() - 0.35f) / 0.65f).coerceIn(0f, 1f)
-        alpha = h
-        translationY = (1f - h) * 12.dp.toPx()
+    androidx.compose.runtime.CompositionLocalProvider(LocalCalmsMotes provides true) {
+        QuietClockFace(QuietClock.shown, time, date, line) {
+            // In after the rows have mostly gone, out at once on a key
+            val h = ((hush() - 0.35f) / 0.65f).coerceIn(0f, 1f)
+            alpha = h
+            translationY = (1f - h) * 12.dp.toPx()
+        }
     }
 }
 

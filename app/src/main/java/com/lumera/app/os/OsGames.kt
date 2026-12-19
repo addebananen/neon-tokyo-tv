@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import com.lumera.app.launcher.Glyph
 import java.util.concurrent.ConcurrentHashMap
 
@@ -340,6 +341,9 @@ object OsGames {
      * Tokyo's pink. Read once per game.
      */
     fun gameLight(context: Context, pkg: String): Int = gameLights.getOrPut(pkg) {
+        // A service the box knows wears its own colour, as its card on the Games tab does (round
+        // 33: RetroArch lavender there, its icon's blue in the game bar)
+        serviceOf(pkg)?.let { return@getOrPut it.color.toArgb() }
         runCatching {
             val icon = context.packageManager.getApplicationIcon(pkg)
             val bitmap = android.graphics.Bitmap.createBitmap(48, 48, android.graphics.Bitmap.Config.ARGB_8888)

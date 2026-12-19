@@ -466,7 +466,9 @@ adb logcat -d -s GameOptions:I | grep -q "drawn" || echo "::warning::a game's op
 sleep 3
 shot games-options
 # (what the sheet and Home said about it, for a shot without the sheet in it)
-adb logcat -d -s GameOptions:I NeonHome:I AndroidRuntime:E | tail -n 60 > "$OUT/gameopts-log-b.txt" 2>&1
+adb logcat -d -s GameOptions:I NeonHome:I HomeVeil:I AndroidRuntime:E | tail -n 60 > "$OUT/gameopts-log-b.txt" 2>&1
+# (the windows on screen then: round 33's shot had Home blurred and no sheet over it)
+adb shell dumpsys window windows 2>/dev/null | grep -E "Window #|mViewVisibility|isOnScreen|mHasSurface|isReadyForDisplay|blur" | head -n 80 > "$OUT/gameopts-windows-b.txt" 2>&1 || true
 key BACK; sleep 3
 key BACK; sleep 3
 # The welcome the box opens with the first time it comes up (never on its own on the emulator):

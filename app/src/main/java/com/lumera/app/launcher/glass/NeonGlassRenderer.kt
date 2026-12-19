@@ -799,6 +799,16 @@ internal class NeonGlassRenderer private constructor() {
             )
             fireworks()
             GLES20.glUniform4fv(GLES20.glGetUniformLocation(p, "uBurst[0]"), 3, burstU, 0)
+            // Where the quiet clock's words stand (0..1 of the screen, from the top), and how much
+            // they show: the look's motes are kept off them
+            val calm = NeonGlass.calm
+            val calmK = if (calm != null && outW > 0 && outH > 0) (runCatching { NeonGlass.calmBy?.invoke() }.getOrNull() ?: 0f) else 0f
+            GLES20.glUniform4f(
+                GLES20.glGetUniformLocation(p, "uCalm"),
+                if (calmK > 0f) calm!!.left / outW else 0f, if (calmK > 0f) calm!!.top / outH else 0f,
+                if (calmK > 0f) calm!!.right / outW else 0f, if (calmK > 0f) calm!!.bottom / outH else 0f
+            )
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(p, "uCalmK"), calmK.coerceIn(0f, 1f))
         }
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glUniform2f(GLES20.glGetUniformLocation(p, "uView"), w.toFloat(), h.toFloat())
@@ -1078,6 +1088,8 @@ uniform sampler2D uDepth;
 uniform vec4 uDepthAt;
 uniform vec4 uRipple;
 uniform vec4 uBurst[3];
+uniform vec4 uCalm;
+uniform float uCalmK;
 """ + TIDE_COMMON + """
 // A full moon over the sea: one cold shaft of its light coming down through the surface to the
 // girl, narrow at the top and widening as it goes, slow bright bands of the moving surface running
@@ -1210,6 +1222,14 @@ void main() {
     }
     vec3 c = texture2D(uTex, (uTexMatrix * vec4(vUv + vec2(bend.x, -bend.y), 0.0, 1.0)).xy).rgb;
     vec4 mo = texture2D(uMotes, s);
+    // The look's motes (petals, fairy lights, plankton, snow) kept off the quiet clock's words,
+    // feathered round them: round 33 saw a petal on the date and a light on the weather line
+    if (uCalmK > 0.0) {
+        vec2 q = vec2(s.x, 1.0 - s.y);
+        vec2 past = max(max(uCalm.xy - q, q - uCalm.zw), 0.0);
+        float away = smoothstep(0.0, 0.04, length(past * vec2(uView.x / uView.y, 1.0)));
+        mo *= 1.0 - 0.88 * uCalmK * (1.0 - away);
+    }
     float l = lum(c);
     float ll = lum(texture2D(uL16, s).rgb);
     float l32 = lum(texture2D(uL32, s).rgb);

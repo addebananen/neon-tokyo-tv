@@ -34,6 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
@@ -111,6 +113,16 @@ private val Night = Color(0x73000A1E)
 private val TubeCore = Color(0xFFF4FBFF)
 private val TubeHalo = Color(0xFF39C6FF)
 
+/** True under Home's own quiet clock (not a sample on a theme card): its words keep Deep Blue's motes off them. */
+internal val LocalCalmsMotes = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** Tells the tide where the face's words stand, under Home's quiet clock only. */
+@Composable
+private fun calmsMotes(): Modifier = if (!LocalCalmsMotes.current) Modifier else Modifier.onGloballyPositioned { c ->
+    val b = c.boundsInWindow()
+    com.lumera.app.launcher.glass.NeonGlass.calm = android.graphics.RectF(b.left, b.top, b.right, b.bottom)
+}
+
 /** Where every face's last line (the weather, the game) stands over the screen's foot: one height for all (round 19 found three). */
 private val LINE_FOOT = 44.dp
 
@@ -173,7 +185,7 @@ private fun BoxScope.DialFace(time: String, date: String, line: String?, layer: 
         if (goal >= 720f) turn.snapTo(goal - 720f)
     }
     Row(
-        Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 34.dp).graphicsLayer(layer),
+        Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 34.dp).graphicsLayer(layer).then(calmsMotes()),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Canvas(Modifier.size(DIAL)) {
@@ -238,7 +250,7 @@ private fun BoxScope.DialFace(time: String, date: String, line: String?, layer: 
 
 @Composable
 private fun BoxScope.ClassicFace(time: String, date: String, line: String?, layer: GraphicsLayerScope.() -> Unit) {
-    Column(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = LINE_FOOT).graphicsLayer(layer)) {
+    Column(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = LINE_FOOT).graphicsLayer(layer).then(calmsMotes())) {
         BasicText(time, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 76.sp, letterSpacing = (-1.5).sp, color = Color.White, shadow = Shadow(Night, blurRadius = 28f)))
         BasicText(
             date.uppercase(),
@@ -279,7 +291,7 @@ private fun BoxScope.NeonFace(time: String, date: String, line: String?, layer: 
             1f at 340
         })
     }
-    Column(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = LINE_FOOT).graphicsLayer(layer)) {
+    Column(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = LINE_FOOT).graphicsLayer(layer).then(calmsMotes())) {
         // (the tube face's digits carry a wide side bearing at this size: drawn 10 dp to the left
         // so their light starts on Home's margin, as every other face's does; round 25 read x=88
         // against the 74 of the rest, at 1280)
@@ -316,7 +328,7 @@ private fun BoxScope.StackedFace(time: String, date: String, line: String?, laye
     val hour = time.substringBefore(':')
     val minutes = time.substringAfter(':', "")
     Column(
-        Modifier.align(Alignment.BottomEnd).padding(end = Side, bottom = LINE_FOOT).graphicsLayer(layer),
+        Modifier.align(Alignment.BottomEnd).padding(end = Side, bottom = LINE_FOOT).graphicsLayer(layer).then(calmsMotes()),
         horizontalAlignment = Alignment.End
     ) {
         BasicText(
@@ -359,6 +371,7 @@ private fun BoxScope.CentreFace(time: String, date: String, line: String?, layer
             .align(Alignment.BottomCenter)
             .padding(bottom = LINE_FOOT)
             .graphicsLayer(layer)
+            .then(calmsMotes())
             .drawBehind {
                 drawCircle(
                     Brush.radialGradient(listOf(Color(0x59020814), Color.Transparent), center = Offset(size.width / 2f, size.height / 2f), radius = size.width * 0.75f),
@@ -398,9 +411,25 @@ internal fun QuietClockSample(face: String) {
                 }
         ) {
             // Today's own day and time, as the face will show them (round 32: every sample said Friday)
-            val context = androidx.compose.ui.platform.LocalContext.current
-            val (time, day) = remember { com.lumera.app.os.osClock(context) to com.lumera.app.os.osDate() }
-            QuietClockFace(face, time, day, "\u22124° Snow")
+            QuietClockFace(face, rememberOsClock(), com.lumera.app.os.osDate(), "\u22124° Snow")
         }
     }
+}
+
+/**
+ * The time as the OS writes it, turning over with each minute: the samples in the theme picker
+ * show the same time as Home's clock above them (round 33: a sample said 09:27 under 09:28, and
+ * the screensaver and wake samples still said 21:30).
+ */
+@Composable
+internal fun rememberOsClock(): String {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var now by remember { mutableStateOf(com.lumera.app.os.osClock(context)) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000L - System.currentTimeMillis() % 60_000L + 50L)
+            now = com.lumera.app.os.osClock(context)
+        }
+    }
+    return now
 }

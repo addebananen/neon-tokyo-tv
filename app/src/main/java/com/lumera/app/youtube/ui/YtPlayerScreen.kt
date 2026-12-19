@@ -533,7 +533,9 @@ private fun ControlDeck(
             // Three groups as in YouTube's TV player (Neon Tokyo OS: above the line, as in the OS player, so
             // the line and its times sit low on the picture): the channel at the left, play in the middle,
             // what you do with the video (and its settings) at the right
-            val deck: @Composable () -> Unit = { Box(Modifier.fillMaxWidth().padding(top = if (osDeck) 0.dp else 18.dp, bottom = if (osDeck) 22.dp else 0.dp)) {
+            // (OS: the focused button's name is the only thing between the buttons and the line, so
+            // the deck sits just over it: round 33 found it floating mid-picture, a band under it)
+            val deck: @Composable () -> Unit = { Box(Modifier.fillMaxWidth().padding(top = if (osDeck) 0.dp else 18.dp, bottom = if (osDeck) 6.dp else 0.dp)) {
                 // Neon Tokyo OS: the channel's chips fade in when the channel is known instead of popping
                 val chipsIn by animateFloatAsState(if (!osDeck || now.channelId != null) 1f else 0f, tween(200), label = "chipsIn")
                 Row(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = chipsIn }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

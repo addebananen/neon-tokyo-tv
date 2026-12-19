@@ -672,16 +672,19 @@ internal fun PanelNote(text: String, look: HomeLook, modifier: Modifier = Modifi
     )
 }
 
+/** Neon Tokyo OS: the cyan of a choice in use, as the OS's own accent (Games, the welcome's steps). */
+internal val OsChosen = Color(0xFF39C4FF)
+
 /** Neon Tokyo OS: one way to set a dot between words, a single space either side (critic round 17). */
 internal fun osDots(text: String): String = if (com.lumera.app.os.NeonOs.active) text.replace(OsDotRun, " \u00B7 ") else text
 private val OsDotRun = Regex(" {2,}\u00B7 {2,}")
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-internal fun PanelButton(text: String, look: HomeLook, primary: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun PanelButton(text: String, look: HomeLook, primary: Boolean = false, modifier: Modifier = Modifier, waiting: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     if (look.glassy) {
-        GlassButton(text, look, primary, modifier, onClick)
+        GlassButton(text, look, primary, modifier, waiting, onClick)
         return
     }
     Surface(
@@ -715,10 +718,15 @@ internal fun PanelButton(text: String, look: HomeLook, primary: Boolean = false,
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier: Modifier, waiting: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     var focused by remember { mutableStateOf(false) }
-    val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 180 else 260), label = "ButtonLit")
+    // ([waiting]: the button the focus is on its way to, drawn lit before the panel's window has
+    // the focus to give it: round 33's Motion panel stood with nothing lit on a slow box)
+    val lit by animateFloatAsState(if (focused || waiting) 1f else 0f, tween(if (focused) 180 else 260), label = "ButtonLit")
+    // Neon Tokyo OS: the choice in use is a pill of the OS's cyan, with its tick, at rest (round 33:
+    // a tick in an unfilled pill read as less chosen than the pill beside it)
+    val chosenOs = primary && com.lumera.app.os.NeonOs.active && text != "Done"
     // Neon Tokyo OS: every button turns into a white plate in focus, liquid glass too (tvOS 26)
     val turnsWhite = look.glassMode != HomeGlass.Liquid || com.lumera.app.os.NeonOs.active
     Surface(
@@ -739,6 +747,22 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .glassPane(look.glassMode, shape, lit = { lit }, white = turnsWhite)
+                .then(
+                    if (!chosenOs) Modifier
+                    else Modifier.drawBehind {
+                        val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+                        val rest = 1f - lit
+                        if (rest > 0f) {
+                            drawRoundRect(OsChosen.copy(alpha = 0.2f * rest), cornerRadius = r)
+                            val w = 1.dp.toPx()
+                            drawRoundRect(
+                                OsChosen.copy(alpha = 0.7f * rest), topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
+                                size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w), cornerRadius = r,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(w)
+                            )
+                        }
+                    }
+                )
                 .padding(horizontal = 11.dp, vertical = 6.dp)
         ) {
             // (Neon Tokyo OS: a lone Done closes, it chooses nothing, so it has no dot: round 21

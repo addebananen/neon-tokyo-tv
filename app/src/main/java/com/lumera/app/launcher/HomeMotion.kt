@@ -153,11 +153,11 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 PanelTitle("Motion", look)
-                if (!os) MotionRows(context, first, still = false)
+                if (!os) MotionRows(context, first, still = false, waiting = false)
                 else Row(Modifier.height(IntrinsicSize.Min)) {
                     Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         // With Reduce motion on, Home holds still whatever these say, so they step aside
-                        MotionRows(context, first, still = com.lumera.app.os.OsAccess.still)
+                        MotionRows(context, first, still = com.lumera.app.os.OsAccess.still, waiting = !has)
                     }
                     Box(Modifier.padding(horizontal = 24.dp).width(1.dp).fillMaxHeight().background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f)))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -179,7 +179,7 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                             PanelButton("Off", look, primary = !access.reduceMotion) { access.set(context, reduceMotion = false) }
                             PanelButton("On", look, primary = access.reduceMotion, modifier = Modifier.focusRequester(reduceOn)) { access.set(context, reduceMotion = true) }
                         }
-                        MotionRow("INCREASE CONTRAST", "Menus of solid night, and the small writing brighter") {
+                        MotionRow("INCREASE CONTRAST", "Solid menus behind the words, and small writing brighter") {
                             PanelButton("Off", look, primary = !access.moreContrast) { access.set(context, moreContrast = false) }
                             PanelButton("On", look, primary = access.moreContrast) { access.set(context, moreContrast = true) }
                         }
@@ -199,7 +199,7 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
  * intro is left to choose (round 25: rows that vanished made the panel jump and lost the focus).
  */
 @Composable
-private fun MotionRows(context: Context, first: FocusRequester, still: Boolean) {
+private fun MotionRows(context: Context, first: FocusRequester, still: Boolean, waiting: Boolean) {
     val look = LocalHomeLook.current
     // (a paused row's buttons can't take the focus)
     val held = Modifier.focusProperties { canFocus = !still }
@@ -211,7 +211,9 @@ private fun MotionRows(context: Context, first: FocusRequester, still: Boolean) 
                 lean.title,
                 look,
                 primary = lean == HomeMotion.lean,
-                modifier = if (starts && !still) held.focusRequester(first) else held
+                modifier = if (starts && !still) held.focusRequester(first) else held,
+                // (lit before the panel's window has the focus to give it: round 33)
+                waiting = waiting && starts && !still
             ) { HomeMotion.set(context, lean = lean) }
         }
     }
@@ -228,7 +230,8 @@ private fun MotionRows(context: Context, first: FocusRequester, still: Boolean) 
     MotionRow("TV SWITCHED ON", "The neon intro as the TV comes on") {
         PanelButton(
             "Off", look, primary = !HomeMotion.wakeIntro,
-            modifier = if (still) Modifier.focusRequester(first) else Modifier
+            modifier = if (still) Modifier.focusRequester(first) else Modifier,
+            waiting = waiting && still
         ) { HomeMotion.set(context, wakeIntro = false) }
         PanelButton("On", look, primary = HomeMotion.wakeIntro) { HomeMotion.set(context, wakeIntro = true) }
     }

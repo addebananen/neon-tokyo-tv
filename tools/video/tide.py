@@ -41,7 +41,7 @@ LOOKS={
  'predawn':dict(S='#0A0F33',M='#262A6E',X='#6E62C8',Hh='#C9B8FF',sun='#D8CCFF',rim='#8C6CFF',far='#33C8FF',neon=.2,sunAmt=.45,rimAmt=.45,deep=.5,expo=.88,gamma=1.25,keep=.05,plankton=.35,sat=1.2,rays=1.35,side=-.5,sil=.3),
  'dawn':   dict(S='#0B1636',M='#3F6F9E',X='#C89AA8',Hh='#FFE1C8',sun='#FFD2B4',rim='#FFA0B8',sunAmt=.55,rimAmt=.35,deep=.62,expo=1.0,keep=.12,rays=.9,side=-.7,sil=.85),
  # (amber, not pink: with a magenta bridge it read as Dawn's twin, round 17)
- 'golden': dict(S='#081A33',M='#1F4FB8',X='#E8925A',Hh='#FFDDA0',sun='#FFC46A',rim='#FFB04A',sunAmt=.55,rimAmt=.4,deep=.5,expo=1.0,keep=.05,sat=1.05,rays=.85,side=.4,sil=.85),
+ 'golden': dict(S='#081A33',M='#2A6798',X='#E8925A',Hh='#FFDDA0',sun='#FFC46A',rim='#FFB04A',sunAmt=.55,rimAmt=.4,deep=.5,expo=1.0,keep=.05,sat=.92,rays=.85,side=.4,sil=.85),
  'dusk':   dict(S='#08051A',M='#33296A',X='#B0508E',Hh='#FFB8CC',sun='#FF9AB8',rim='#FF3FA4',far='#2E6BFF',neon=.22,sunAmt=.55,rimAmt=.5,deep=.5,expo=.86,gamma=1.1,keep=.08,plankton=.25,rays=1.15,side=.6,sil=.85),
  # Winter days (Dec-Feb): steel-blue water under a white sun, the turquoise of the film drained out so it
  # reads as cold beside day (round 16 saw them alike), narrower shafts and more snow
@@ -53,7 +53,7 @@ LOOKS={
  'holiday':dict(S='#04060F',M='#141A4A',X='#9A3A4E',Hh='#FFC98A',sun='#FFB868',rim='#FF3A28',far='#FF9A30',neon=.42,sil=.62,sunAmt=.42,rimAmt=.42,deep=.45,expo=.8,gamma=1.3,keep=.0,plankton=1.55,lights=1.0,snow=.95,burn=.06,sat=1.14,rays=1.8),
  # New Year's Eve (31 Dec evening to 03:00 on 1 Jan): midnight water lit by fireworks above the surface,
  # champagne-gold plankton rising, magenta and gold neon at the edges
- 'newyear':dict(S='#020512',M='#08184C',X='#25439A',Hh='#E6EEFF',sun='#DCE8FF',rim='#FFC34D',far='#B03CFF',neon=.22,sil=.62,sunAmt=.35,rimAmt=.38,deep=.45,expo=.78,gamma=1.34,keep=.0,plankton=.8,lights=.55,burn=.06,sat=1.12,rays=2.0,bursts=1.0),
+ 'newyear':dict(S='#020512',M='#0A1C46',X='#2C4C8E',Hh='#E6EEFF',sun='#DCE8FF',rim='#FFC34D',far='#9A4CFF',neon=.22,sil=.62,sunAmt=.35,rimAmt=.38,deep=.45,expo=.78,gamma=1.34,keep=.0,plankton=.8,lights=.55,burn=.06,sat=.98,rays=2.0,bursts=1.0),
  # Clear winter nights (Dec-Feb, a clear sky by the weather): northern lights folding over the surface,
  # their green running down the shafts, violet in the far water, the plankton thinned so the sky leads
  'aurora': dict(S='#010814',M='#04213F',X='#1A5A72',Hh='#7FF2C8',sun='#B8FFE0',rim='#3DFFB0',far='#9A5CFF',neon=.3,sil=.6,sunAmt=.45,rimAmt=.6,deep=.45,expo=.82,gamma=1.3,keep=.0,plankton=.45,snow=.3,burn=.05,sat=1.12,rays=2.0,aurora=1.0),

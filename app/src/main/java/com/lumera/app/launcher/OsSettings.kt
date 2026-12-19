@@ -46,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,7 +101,7 @@ import java.util.TimeZone
 internal enum class OsSetPage(val title: String, val glyph: Glyph, val blurb: String) {
     General("General", Glyph.Sliders, "The box’s name, its language, the date and time"),
     Look("Look & feel", Glyph.Sparkle, "Whole looks, wallpapers, glass, icons, clock faces and how Home moves"),
-    Video("Video & audio", Glyph.TvScreen, "The picture the TV is sent, its frame rate, where the sound goes"),
+    Video("Video & audio", Glyph.TvScreen, "Resolution, frame rate, and where the sound goes"),
     Network("Network", Glyph.Wifi, "How the box is connected, and to which network"),
     Remotes("Remotes & controllers", Glyph.Gamepad, "Pair, test and look after your controllers"),
     Games("Games", Glyph.Arcade, "Game mode and what the Guide button does"),
@@ -146,7 +147,12 @@ internal fun OsSettingsSheet(
     // Back on the main list, the focus lands on the page just left
     var cameFrom by remember { mutableStateOf<OsSetPage?>(null) }
     var focusedKey by remember { mutableStateOf<String?>(null) }
-    var focusedNote by remember { mutableStateOf<Pair<Glyph, String>?>(null) }
+    // The page in view, as (key, picture, line) of each row, and the row its focus goes to first:
+    // the picture on the left is the row in focus among THESE, else that first row (round 33: a
+    // row of the list being left took the focus back as it went, and its page's summary stood
+    // beside the new page)
+    var shownRows by remember { mutableStateOf<List<Triple<String, Glyph, String>>>(emptyList()) }
+    var shownFirst by remember { mutableIntStateOf(0) }
     // Settings that are not Compose state: read again after each change
     var tick by remember { mutableIntStateOf(0) }
     var pairing by remember { mutableStateOf(false) }
@@ -200,7 +206,8 @@ internal fun OsSettingsSheet(
             ) {
                 // The picture of what is in focus
                 Box(Modifier.weight(0.4f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                    Showcase(focusedNote ?: ((page?.glyph ?: Glyph.Gear) to (page?.blurb ?: "Neon Tokyo OS")))
+                    val showing = shownRows.firstOrNull { it.first == focusedKey } ?: shownRows.getOrNull(shownFirst)
+                    Showcase(showing?.let { it.second to it.third } ?: ((page?.glyph ?: Glyph.Gear) to (page?.blurb ?: "Neon Tokyo OS")))
                     // The keys at the foot on the left, where every sheet of the OS says them
                     // (round 28: under the list here alone)
                     Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
@@ -249,10 +256,9 @@ internal fun OsSettingsSheet(
                         val target = if (p == null) rows.indexOfFirst { it.key == "page:${cameFrom?.name}" }.coerceAtLeast(0) else 0
                         // The picture on the left says the row the focus is going to from the start
                         // (round 32: a gear and "Neon Tokyo OS" stood there until the focus arrived)
-                        LaunchedEffect(p) {
-                            if (rows.none { it.key == focusedKey }) rows.getOrNull(target)?.let { r ->
-                                focusedNote = (r.glyph ?: p?.glyph ?: Glyph.Gear) to (r.note ?: p?.blurb ?: "")
-                            }
+                        if (p == page) {
+                            val said = rows.map { r -> Triple(r.key, r.glyph ?: p?.glyph ?: Glyph.Gear, r.note ?: p?.blurb ?: "") }
+                            SideEffect { shownRows = said; shownFirst = target }
                         }
                         FocusOnceShown(first) { rows.any { it.key == focusedKey } }
                         val list = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -273,7 +279,6 @@ internal fun OsSettingsSheet(
                                     waiting = i == target && rows.none { it.key == focusedKey },
                                     onFocus = {
                                         focusedKey = r.key
-                                        focusedNote = (r.glyph ?: p?.glyph ?: Glyph.Gear) to (r.note ?: p?.blurb ?: "")
                                         Log.i("OsSettings", "in focus ${r.key}")
                                     }
                                 )
@@ -367,7 +372,7 @@ private fun rowsOf(
             OsSetRow("look:motion", "Motion", null, glyph = Glyph.Pulse, note = "How far Home’s picture leans, how tiles grow, the apps' own icons, the intro") { panel("motion") }
         )
         OsSetPage.Video -> listOf(
-            OsSetRow("video:picture", "Resolution", picture, glyph = Glyph.TvScreen, note = "The picture the TV is sent for Home and the menus. Films switch to their own") { control(CcPage.Picture) },
+            OsSetRow("video:picture", "Resolution", picture, glyph = Glyph.TvScreen, note = "What the box sends the TV for Home and the menus. Films switch to their own") { control(CcPage.Picture) },
             OsSetRow("video:rate", "Match frame rate", if (DisplayPrefs.matchRate(context)) "On" else "Off", kind = RowKind.Toggle, on = DisplayPrefs.matchRate(context), glyph = Glyph.Play,
                 note = "Films play at the rate they were shot (24, 25 or 30 a second), no judder") {
                 DisplayPrefs.setMatchRate(context, !DisplayPrefs.matchRate(context)); changed()
@@ -375,7 +380,7 @@ private fun rowsOf(
             OsSetRow("video:modes", "Picture modes", null, glyph = Glyph.Picture, note = "The TV’s own picture settings for films, games and the rest") { control(CcPage.Modes) },
             OsSetRow("video:sound", "Sound output", null, glyph = Glyph.Speaker, note = "The TV, a soundbar, or headphones over Bluetooth") { control(CcPage.Audio) },
             OsSetRow("video:eq", "Equaliser", null, glyph = Glyph.Equaliser, note = "A sound for every output: the TV, a soundbar, your headphones") { control(CcPage.Eq) },
-            OsSetRow("video:sounds", "System sounds", OsSounds.voice.title, glyph = Glyph.Note, note = "The faint sounds as you move and choose. OK tries the next") {
+            OsSetRow("video:sounds", "Interface sounds", OsSounds.voice.title, glyph = Glyph.Note, note = "The faint sounds as you move and choose. OK tries the next") {
                 val all = OsSounds.Voice.entries
                 val next = all[(all.indexOf(OsSounds.voice) + 1) % all.size]
                 OsSounds.choose(context, next)
@@ -402,7 +407,7 @@ private fun rowsOf(
         } + listOf(
             OsSetRow("remotes:pair", "Pair a controller", null, glyph = Glyph.Bluetooth, note = "A DualSense, 8BitDo, Xbox or Switch Pro, step by step") { pair() },
             OsSetRow("remotes:test", "Test a controller", null, glyph = Glyph.PadCheck, note = "Every button, the sticks and triggers, rumble and the light bar") { test() },
-            OsSetRow("remotes:tick", "Rumble as you choose", if (OsGames.tickNow) "On" else "Off", kind = RowKind.Toggle, on = OsGames.tickNow, glyph = Glyph.Rumble,
+            OsSetRow("remotes:tick", "Rumble on each choice", if (OsGames.tickNow) "On" else "Off", kind = RowKind.Toggle, on = OsGames.tickNow, glyph = Glyph.Rumble,
                 note = "A short, faint rumble in the controller as A or Cross chooses on Home, as a console’s does") {
                 OsGames.setTicks(context, !OsGames.ticks(context)); changed()
             },
@@ -422,7 +427,7 @@ private fun rowsOf(
                 OsAccess.set(context, reduceMotion = !still)
             },
             OsSetRow("access:contrast", "Increase contrast", if (contrast) "On" else "Off", kind = RowKind.Toggle, on = contrast, glyph = Glyph.Bulb,
-                note = "Menus of solid night instead of glass, and the small writing brighter") {
+                note = "Solid menus instead of glass, and small writing brighter") {
                 OsAccess.set(context, moreContrast = !contrast)
             },
             OsSetRow("access:text", "Text size", textSize(context), glyph = Glyph.TextSize,
@@ -435,7 +440,7 @@ private fun rowsOf(
                 val lang = yt.captionLang
                 val name = when (lang.lowercase()) { "" -> "Off"; "en" -> "English"; "sv" -> "Swedish"; else -> Locale(lang).getDisplayLanguage(Locale.ENGLISH) }
                 OsSetRow("access:captions", "Captions on YouTube", name, glyph = Glyph.YouTube,
-                    note = "Shown on every video that has them in this language, made ones before automatic") {
+                    note = "On every video that has them in this language, written ones before auto-generated") {
                     yt.captionLang = when (lang.lowercase()) { "" -> "en"; "en" -> "sv"; else -> "" }
                     changed()
                 }

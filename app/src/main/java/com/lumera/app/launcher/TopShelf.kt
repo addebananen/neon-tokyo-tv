@@ -157,6 +157,11 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                     val c = Offset(size.width * 0.13f, size.height * 0.3f)
                     val r = size.width * 0.34f
                     drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.34f), 0.55f to Color.Black.copy(alpha = 0.16f), 1f to Color.Transparent, center = c, radius = r), radius = r, center = c)
+                    // and in the top right corner, where the round buttons are faint glass over a
+                    // bright street or sky (round 33: they all but vanished over Inception's)
+                    val c3 = Offset(size.width * 0.9f, size.height * 0.07f)
+                    val r3 = size.width * 0.2f
+                    drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.4f), 0.6f to Color.Black.copy(alpha = 0.18f), 1f to Color.Transparent, center = c3, radius = r3), radius = r3, center = c3)
                 }
             }
         )
@@ -228,9 +233,14 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                         )
                         }
                     } else {
+                        // Neon Tokyo OS: with no logo, the title set plainly in the OS's own type, as the
+                        // words under it are (round 33: a big tinted title read as a logo gone wrong)
                         BasicText(
                             shown.name,
-                            style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White),
+                            style = if (com.lumera.app.os.NeonOs.active) TextStyle(
+                                fontFamily = OutfitFamily, fontSize = 32.sp, fontWeight = FontWeight.Medium, color = Color.White,
+                                shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 18f)
+                            ) else TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

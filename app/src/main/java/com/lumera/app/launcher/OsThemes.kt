@@ -313,7 +313,7 @@ private fun filmPicks(): List<ThemePick> = com.lumera.app.ui.theme.DefaultThemes
  * higher, at half the level, or none. Each card plays OK's drop in its voice as it settles in focus.
  */
 private fun soundPicks(): List<ThemePick> {
-    val group = "Every press"
+    val group = "Interface sounds"
     fun pick(v: com.lumera.app.os.OsSounds.Voice, blurb: String, vararg tags: String) =
         ThemePick("sound:${v.key}", v.title, v.title, blurb, tags.toList(), group, sound = v)
     return listOf(
@@ -827,6 +827,10 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                             val at = row.layoutInfo.visibleItemsInfo.firstOrNull { it.key == group }
                                             translationX = if (at == null || at.offset >= 0) 0f
                                             else (-at.offset).coerceAtMost((at.size - labelWide).coerceAtLeast(0)).toFloat()
+                                            // ...and fades as it is pushed off it: run 50468350707 read the
+                                            // one leaving and the next as one phrase ("CALM  COLOUR")
+                                            alpha = if (at == null || at.offset >= 0) 1f
+                                            else (((at.size - labelWide) + at.offset) / 56.dp.toPx()).coerceIn(0f, 1f)
                                         }
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -1173,7 +1177,7 @@ private fun WakeSample(style: String, theme: OsTheme, playing: Boolean) {
 private fun MiniHome() {
     Box(Modifier.fillMaxSize()) {
         BasicText(
-            "21:30",
+            rememberOsClock(),
             style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = Color.White),
             modifier = Modifier.padding(start = 12.dp, top = 9.dp)
         )
@@ -1548,7 +1552,7 @@ private fun DreamPicture(dream: String, wallpaper: OsTheme) {
             Image(androidx.compose.ui.res.painterResource(R.drawable.nt_dream_sky), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             // its neon clock, small, as the screensaver draws it
             BasicText(
-                "21:30",
+                rememberOsClock(),
                 style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = Color(0xFFFFE3F4), shadow = androidx.compose.ui.graphics.Shadow(NeonPalette.Magenta, blurRadius = 14f)),
                 modifier = Modifier.padding(start = 12.dp, top = 10.dp)
             )

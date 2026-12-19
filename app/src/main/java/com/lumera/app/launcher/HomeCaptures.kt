@@ -154,6 +154,9 @@ internal fun CaptureViewer(
     if (at > captures.size - 1) at = captures.size - 1
     // OK pressed once: the foot asks before the picture goes (OK again deletes, Back keeps it)
     var asking by remember { mutableStateOf(false) }
+    // The answer lit while it asks: Keep first, so OK pressed twice by habit never loses a picture
+    // (critic round 33: Delete was lit and OK said Delete); Left and Right choose
+    var deleteLit by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     // Every picture starts as the small copy its card already drew, so the frame is never empty
@@ -228,10 +231,19 @@ internal fun CaptureViewer(
                     }
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (e.key) {
-                        Key.DirectionLeft -> { if (at > 0) { at--; asking = false; failed = false }; true }
-                        Key.DirectionRight -> { if (at < captures.size - 1) { at++; asking = false; failed = false }; true }
+                        Key.DirectionLeft -> {
+                            if (asking) deleteLit = true
+                            else if (at > 0) { at--; failed = false }
+                            true
+                        }
+                        Key.DirectionRight -> {
+                            if (asking) deleteLit = false
+                            else if (at < captures.size - 1) { at++; failed = false }
+                            true
+                        }
                         Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                            if (asking) delete() else { asking = true; failed = false }
+                            if (asking) { if (deleteLit) delete() else asking = false }
+                            else { asking = true; deleteLit = false; failed = false }
                             true
                         }
                         else -> false
@@ -293,33 +305,39 @@ internal fun CaptureViewer(
                             style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White.copy(alpha = if (asking) 0.85f else 0.62f)),
                             maxLines = 1
                         )
-                        // The question with its two answers beside it, Delete (what OK does) lit in red
-                        // (critic round 32: the ask was red words alone)
+                        // The question with its two answers beside it, the one OK gives lit: Keep a
+                        // white plate, Delete red once chosen (critic round 32: the ask was red words
+                        // alone; round 33: Delete must not be what OK does first)
                         if (asking) {
                             Spacer(Modifier.width(16.dp))
                             BasicText(
                                 "Delete",
-                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White),
-                                modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFE5484D)).padding(horizontal = 16.dp, vertical = 4.dp)
+                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = if (deleteLit) Color.White else Color(0xFFFF8A8D)),
+                                modifier = Modifier.clip(RoundedCornerShape(50))
+                                    .background(if (deleteLit) Color(0xFFE5484D) else Color.White.copy(alpha = 0.08f))
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
                             )
                             Spacer(Modifier.width(10.dp))
                             BasicText(
                                 "Keep",
-                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.85f)),
-                                modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 16.dp, vertical = 4.dp)
+                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = if (deleteLit) Color.White.copy(alpha = 0.85f) else Color(0xFF0A1530)),
+                                modifier = Modifier.clip(RoundedCornerShape(50))
+                                    .background(if (deleteLit) Color.White.copy(alpha = 0.12f) else Color.White)
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
                             )
                         }
                     }
                 }
             }
-            // (on the picture's own left edge, under its words: round 32 found the keys at the
-            // screen's keyline 90 px left of the title)
+            // (centred under the picture, as a full-screen viewer's keys: round 33 found them
+            // starting at the picture's edge, neither the sheets' keyline nor the middle)
             Row(
-                Modifier.align(Alignment.BottomStart).padding(start = (maxWidth - w) / 2, bottom = 24.dp),
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(26.dp)
             ) {
                 if (asking) {
-                    SheetHint("OK", "Delete")
+                    SheetHint("\u25C0 \u25B6", "Choose")
+                    SheetHint("OK", if (deleteLit) "Delete" else "Keep")
                     SheetHint("Back", "Keep")
                 } else {
                     if (captures.size > 1) SheetHint("\u25C0 \u25B6", "Browse")

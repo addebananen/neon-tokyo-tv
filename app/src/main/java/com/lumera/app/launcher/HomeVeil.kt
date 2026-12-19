@@ -113,6 +113,14 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
                 }
                 delay(StillAfterMs)
                 while (true) {
+                    // Home blurred live for a frame or two first: only then is the quarter in the
+                    // window's own drawing and brought up to date, so the still is of Home as it is
+                    // (run 50468350707: a look tried in the welcome changed Home, and the stills
+                    // taken after it every few seconds all held the look before)
+                    if (still.value != null) {
+                        still.value = null
+                        repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+                    }
                     runCatching { quarter.toImageBitmap() }.getOrNull()?.let { still.value = it }
                     // Again after a while, or soon after Home is told it changed (a look tried in
                     // the welcome, round 27: Home behind seemed not to follow for a second or more)
@@ -180,21 +188,22 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
 }
 
 /**
- * Asks the system to blur all that lies behind a sheet's own window, the playing film under Home
- * too (which [homeVeil] can't reach: it is on a surface of its own), where the box can: Android 12
- * with cross-window blur on. Elsewhere nothing changes and [homeVeil] alone is seen.
+ * A sheet's own window over Home. The system's blur behind it is NOT asked for: under a full sheet
+ * Home draws its own picture over the film's surface ([HomeSheets.veiled]) and [homeVeil] blurs
+ * all of it already, so the system's blur only blurred that light again, at a cost every frame,
+ * over the whole 4K screen. On the CI's emulator (cross-window blur on) it also drew a checked
+ * pattern over Home (round 33's "moiré") and stood with the sheet's own words missing for
+ * seconds (run 50468350707: game options, Home in contrast, Accessibility). Said once, for the CI.
  */
 private var blurTold = false
 
+@Suppress("UNUSED_PARAMETER")
 internal fun blurBehind(window: android.view.Window?, radius: Float) {
-    if (window == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    if (window == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S || blurTold) return
     runCatching {
         val wm = window.context.getSystemService(android.view.WindowManager::class.java) ?: return
-        // (said once, for the CI: whether the system blurs behind sheets on this box)
-        if (!blurTold) { blurTold = true; android.util.Log.i("HomeVeil", "cross-window blur ${if (wm.isCrossWindowBlurEnabled) "on" else "off"}") }
-        if (!wm.isCrossWindowBlurEnabled) return
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-        window.attributes = window.attributes.apply { blurBehindRadius = radius.toInt().coerceAtLeast(1) }
+        blurTold = true
+        android.util.Log.i("HomeVeil", "cross-window blur ${if (wm.isCrossWindowBlurEnabled) "on" else "off"} (left to homeVeil)")
     }
 }
 
