@@ -47,6 +47,13 @@ internal object HomeSheets {
     }
 
     /**
+     * Sheets that want Home blurred live, not as a still, while they show (the welcome's looks:
+     * Home behind changes with every card, and run 50475872597's stills all held the first look).
+     */
+    var live by mutableIntStateOf(0)
+        internal set
+
+    /**
      * True while a full sheet blurs Home: Home's own painting (and the hour's still) is drawn
      * under it then, even where the film shows on the glass, as only what Home draws itself is
      * blurred into the light (round 28/29: the film on its own surface left the light near black
@@ -59,6 +66,16 @@ internal object HomeSheets {
 /** How far Home's own tiles and words step back under a full sheet (what is left is blurred into light). */
 internal const val UiUnderSheet = 0.6f
 
+/** Keeps Home blurred live under the sheet for as long as this is composed. */
+@Composable
+internal fun KeepsHomeLive() {
+    DisposableEffect(Unit) {
+        HomeSheets.live += 1
+        android.util.Log.i("HomeVeil", "live while it changes")
+        onDispose { HomeSheets.live -= 1 }
+    }
+}
+
 /** Marks a full-screen sheet as open over Home for as long as it is composed. */
 @Composable
 internal fun VeilsHome() {
@@ -67,6 +84,9 @@ internal fun VeilsHome() {
         onDispose { HomeSheets.open -= 1 }
     }
 }
+
+/** Stills said in the log so far (the first few only). */
+private var stillsTold = 0
 
 /** How soon after a sheet has settled Home's light is kept as a still, and how often it is taken again. */
 private const val StillAfterMs = 320L
@@ -121,7 +141,15 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
                         still.value = null
                         repeat(2) { androidx.compose.runtime.withFrameNanos { } }
                     }
-                    runCatching { quarter.toImageBitmap() }.getOrNull()?.let { still.value = it }
+                    val t0 = android.os.SystemClock.uptimeMillis()
+                    runCatching { quarter.toImageBitmap() }.getOrNull()?.let {
+                        still.value = it
+                        // (the first few said, for the CI: are stills taken, and how long they take)
+                        if (stillsTold < 12) {
+                            stillsTold++
+                            android.util.Log.i("HomeVeil", "still ${it.width}x${it.height} in ${android.os.SystemClock.uptimeMillis() - t0} ms")
+                        }
+                    }
                     // Again after a while, or soon after Home is told it changed (a look tried in
                     // the welcome, round 27: Home behind seemed not to follow for a second or more)
                     val seen = HomeSheets.changed
@@ -163,7 +191,8 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
         quarter.record(IntSize(sw, sh)) {
             scale(sw / w, sh / h, pivot = Offset.Zero) { drawLayer(sharp) }
         }
-        val img = if (v >= 1f) still.value else null
+        // (live, never a still, while a sheet asks for it: the welcome's looks)
+        val img = if (v >= 1f && HomeSheets.live == 0) still.value else null
         if (img != null && img.width == sw && img.height == sh) {
             if (held[0] !== img) {
                 held[0] = img

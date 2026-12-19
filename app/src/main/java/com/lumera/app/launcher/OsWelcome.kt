@@ -450,6 +450,8 @@ private fun PadLine(glyph: Glyph, brand: Color, name: String, what: String, pad:
 
 @Composable
 private fun LookStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () -> Unit) {
+    // Home behind blurred live while the looks are tried, so each one shows as it is put on
+    KeepsHomeLive()
     val first = remember { FocusRequester() }
     var has by remember { mutableStateOf(false) }
     TakeFocus(first, "look") { has }

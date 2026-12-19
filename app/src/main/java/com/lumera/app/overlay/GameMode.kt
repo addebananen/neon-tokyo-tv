@@ -36,6 +36,8 @@ internal class GameMode(private val context: Context, private val banner: (Banne
             OsGames.inFront = pkg
             if (first) OsGames.since = android.os.SystemClock.elapsedRealtime()
             apply(announce = first)
+            // Instant replay keeps the last half minute of it from now on
+            GameClips.gameChanged(context, pkg)
         } else if (game != null) {
             release()
         }
@@ -91,6 +93,7 @@ internal class GameMode(private val context: Context, private val banner: (Banne
 
     fun release() {
         game?.let { if (OsGames.since > 0L) OsGames.addPlay(context, it, android.os.SystemClock.elapsedRealtime() - OsGames.since) }
+        if (game != null) GameClips.gameChanged(context, null)
         game = null
         OsGames.inFront = null
         OsGames.since = 0L

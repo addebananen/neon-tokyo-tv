@@ -111,7 +111,11 @@ internal fun GamesTab(
     // The screens kept from games (the game bar's Create), newest first; read as the tab opens
     var captures by remember { mutableStateOf(emptyList<com.lumera.app.overlay.GameCapture.Capture>()) }
     LaunchedEffect(Unit) {
-        captures = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.overlay.GameCapture.list(context) }
+        // (the pictures and Instant replay's clips together, newest first)
+        captures = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            (com.lumera.app.overlay.GameCapture.list(context) + com.lumera.app.overlay.GameClips.list(context))
+                .sortedByDescending { it.at }.take(12)
+        }
     }
     var viewing by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(HomeGamesHook.viewCapture, captures.isNotEmpty()) {
@@ -202,6 +206,30 @@ internal fun GamesTab(
                         onClick = {
                             mode = if (mode == OsGames.Mode.Auto) OsGames.Mode.Off else OsGames.Mode.Auto
                             OsGames.setMode(context, mode)
+                        }
+                    )
+                }
+                item(key = "replay") {
+                    // Instant replay: off, on (Android has said yes, the last half minute kept in
+                    // every game), or on but paused since the box restarted (OK asks again)
+                    @Suppress("UNUSED_VARIABLE") val seen = com.lumera.app.overlay.GameClips.changed
+                    val on = com.lumera.app.overlay.GameClips.seconds(context) > 0
+                    val allowed = com.lumera.app.overlay.GameClips.allowed
+                    InfoTile(
+                        glyph = Glyph.Replay,
+                        title = "Instant replay",
+                        detail = when {
+                            !on -> "Off"
+                            allowed -> "On · last ${com.lumera.app.overlay.GameClips.seconds(context)} seconds"
+                            else -> "Paused · OK to resume"
+                        },
+                        brand = Color(0xFF45CCFF),
+                        shape = shape,
+                        onFocusColor = onFocusColor,
+                        onSpot = onSpot,
+                        onClick = {
+                            if (on && allowed) com.lumera.app.overlay.GameClips.setSeconds(context, 0)
+                            else com.lumera.app.overlay.GameClips.turnOn(context)
                         }
                     )
                 }

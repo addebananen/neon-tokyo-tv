@@ -35,8 +35,10 @@ internal object GameCapture {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "game-capture").apply { isDaemon = true } }
 
-    /** A kept picture: where it is, the game it is of, and when. */
-    data class Capture(val uri: Uri, val game: String, val at: Long)
+    /** A kept picture (or a clip, [videoMs] long): where it is, the game it is of, and when. */
+    data class Capture(val uri: Uri, val game: String, val at: Long, val videoMs: Long = 0L) {
+        val clip: Boolean get() = videoMs > 0L
+    }
 
     /** Takes the screen as it is now; [done] runs on the main thread with the picture, or null. */
     fun take(service: AccessibilityService, game: String, done: (Uri?) -> Unit) {

@@ -106,6 +106,11 @@ class NeonHomeActivity : ComponentActivity() {
                 val app = applicationContext
                 Thread { com.lumera.app.os.BestPicture.report(app) }.apply { isDaemon = true }.start()
             }
+            // Instant replay back after a restart, where the box says yes to recording for good
+            // (a moment after Home is up, once per start; never a dialog from here)
+            window.decorView.postDelayed({
+                if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) com.lumera.app.overlay.GameClips.resume(this)
+            }, 4_000L)
         }
         com.lumera.app.os.NeonOs.fullScreen(this)
         // New on this TV: the Control Center asks once, with the remote, for what it still needs

@@ -67,6 +67,8 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     // The first start again: a door ajar with light through it
     Welcome("M28 14 H72 V86 H28 Z M28 14 L58 22 V94 L28 86 M50 56 H50.1"),
     Sparkle(rect(18, 18, 64, 64, 8) + "M50 30 L55 45 L70 50 L55 55 L50 70 L45 55 L30 50 L45 45 Z"),
+    // Instant replay: a turn back round with its arrowhead, and a play mark in it
+    Replay("M28.8 28.8 A30 30 0 1 1 20.5 55.2 M28.8 28.8 L29 15 M28.8 28.8 L15 29 M44 38 L61 50 L44 62 Z"),
     Picture(rect(12, 22, 76, 56, 6) + "M12 70 L36 46 L52 62 L62 52 L88 74" + circle(64, 38, 6)),
     Shield("M50 12 L82 24 V48 Q82 76 50 90 Q18 76 18 48 V24 Z M36 50 L46 60 L66 40"),
     Cast("M14 40 V26 A6 6 0 0 1 20 20 H80 A6 6 0 0 1 86 26 V66 A6 6 0 0 1 80 72 H52 M14 54 A18 18 0 0 1 32 72 M14 64 A8 8 0 0 1 22 72" + circle(15, 71, 1.5)),

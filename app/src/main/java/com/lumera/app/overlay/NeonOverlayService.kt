@@ -219,6 +219,11 @@ class NeonOverlayService : AccessibilityService() {
                 }
                 // The game bar's Create, for the CI: the screen kept as a picture (of whatever shows)
                 "capture" -> if (com.lumera.app.os.NeonOs.active) captureGame(intent.getStringExtra("game") ?: "RetroArch", holdMs = 25_000L)
+                // Instant replay for the CI: Android's yes (the emulator's app-op says it without a
+                // dialog), recorded at once whatever is in front; then the last seconds kept as a clip
+                "replay:test" -> if (com.lumera.app.os.NeonOs.active) GameClips.turnOn(this, quiet = true, test = true)
+                "clip" -> if (com.lumera.app.os.NeonOs.active) clipGame(intent.getStringExtra("game") ?: "RetroArch", holdMs = 25_000L)
+                "replay:off" -> if (com.lumera.app.os.NeonOs.active) GameClips.setSeconds(this, 0)
                 "gamebar:off" -> gameBar?.close()
                 // The bar's R1, for the CI: the volume a step up, said in the bar
                 "gamebar:vol" -> gameBar?.takeIf { it.isOpen }?.key(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_R1))
@@ -657,6 +662,8 @@ class NeonOverlayService : AccessibilityService() {
             override fun modeChanged() { gameMode?.modeChanged() }
             // (once the bar is out of the way: it leaves in 240 ms)
             override fun capture(game: String) { handler.postDelayed({ captureGame(game) }, 420L) }
+            // (up to the moment the bar came down, so it is never in the clip)
+            override fun clip(game: String) = clipGame(game, (gameBar?.openedAt ?: SystemClock.uptimeMillis()) * 1_000L)
         }).also { gameBar = it }
         // (a controller's own marks; not the virtual keyboard's, whose id is -1 like "none")
         val kind = android.view.InputDevice.getDevice(deviceId)?.takeIf { com.lumera.app.os.OsGames.isPad(it) }
@@ -684,6 +691,26 @@ class NeonOverlayService : AccessibilityService() {
             showBanner(
                 if (uri != null) BannerNote(com.lumera.app.launcher.Glyph.Picture, "Capture kept", "Games › Captures")
                 else BannerNote(com.lumera.app.launcher.Glyph.Picture, "No screenshot", "This app keeps its picture to itself"),
+                holdMs = holdMs
+            )
+        }
+    }
+
+    /**
+     * The last half minute of [game] kept as a clip (Instant replay), up to [endUs] (the monotonic
+     * clock, as the pictures are timed), and a banner that says so or why not.
+     */
+    private fun clipGame(game: String, endUs: Long = SystemClock.uptimeMillis() * 1_000L, holdMs: Long = OsBanners.SHOW_MS) {
+        val why = GameClips.whyNot(this)
+        if (why != null) {
+            android.util.Log.i("GameClips", "no clip: $why")
+            showBanner(BannerNote(com.lumera.app.launcher.Glyph.Replay, "No clip", why), holdMs = holdMs)
+            return
+        }
+        GameClips.save(this, game, endUs) { uri, secs ->
+            showBanner(
+                if (uri != null) BannerNote(com.lumera.app.launcher.Glyph.Replay, "Clip kept", "Last ${kotlin.math.round(secs).toInt()} seconds · Games › Captures")
+                else BannerNote(com.lumera.app.launcher.Glyph.Replay, "No clip", "Couldn\u2019t keep this one"),
                 holdMs = holdMs
             )
         }

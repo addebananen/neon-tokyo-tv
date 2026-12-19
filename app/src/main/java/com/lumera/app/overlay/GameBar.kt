@@ -72,6 +72,8 @@ internal class GameBar(private val context: Context, private val actions: Action
         fun modeChanged()
         /** Keeps the screen as a picture once the bar has gone ([game]: its name, for the file). */
         fun capture(game: String)
+        /** Keeps the last half minute as a clip (Create held). */
+        fun clip(game: String)
     }
 
     /** What the bar shows: the game, its picture and name, and the face buttons' own marks. */
@@ -126,13 +128,38 @@ internal class GameBar(private val context: Context, private val actions: Action
 
     fun close() {
         if (isOpen) android.util.Log.i("GameBar", "closed")
+        main.removeCallbacks(createHeld)
+        createDown = 0L
         isOpen = false
         val w = window ?: return
         w.hide { if (window === w) window = null }
     }
 
+    /** When Create went down in the bar, 0 when it isn't held. */
+    private var createDown = 0L
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    /** Create held: the last half minute kept as a clip, as a console's capture button held does. */
+    private val createHeld = Runnable {
+        if (createDown == 0L) return@Runnable
+        createDown = 0L
+        val game = shown.value?.name ?: "Game"
+        close()
+        actions.clip(game)
+    }
+
     /** A press while the bar is up (on the main thread): what it does, and true, as every press is the bar's. */
     fun key(event: KeyEvent): Boolean {
+        // Create let go before it was held: a screenshot, the bar out of it first
+        if (event.action == KeyEvent.ACTION_UP) {
+            if (event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT && createDown != 0L) {
+                main.removeCallbacks(createHeld)
+                createDown = 0L
+                val game = shown.value?.name ?: "Screen"
+                close()
+                actions.capture(game)
+            }
+            return true
+        }
         if (event.action != KeyEvent.ACTION_DOWN) return true
         // (the shoulders keep stepping the volume while held, as a remote's volume key does)
         val shoulder = event.keyCode == KeyEvent.KEYCODE_BUTTON_L1 || event.keyCode == KeyEvent.KEYCODE_BUTTON_R1
@@ -151,8 +178,13 @@ internal class GameBar(private val context: Context, private val actions: Action
                 mode.value = next
                 actions.modeChanged()
             }
-            // Create (Select): the game's screen kept as a picture, the bar out of it first
-            KeyEvent.KEYCODE_BUTTON_SELECT -> { val game = shown.value?.name ?: "Screen"; close(); actions.capture(game) }
+            // Create (Select): pressed, the game's screen kept as a picture as it is let go; held,
+            // the last half minute kept as a clip
+            KeyEvent.KEYCODE_BUTTON_SELECT -> {
+                createDown = SystemClock.uptimeMillis()
+                main.removeCallbacks(createHeld)
+                main.postDelayed(createHeld, CREATE_HOLD_MS)
+            }
             KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_MODE, KeyEvent.KEYCODE_ESCAPE -> close()
             else -> Unit
         }
@@ -186,6 +218,8 @@ internal class GameBar(private val context: Context, private val actions: Action
     companion object {
         /** How long the bar stays untouched before it goes by itself. */
         const val IDLE_MS = 7_000L
+        /** How long Create is held for a clip rather than a screenshot. */
+        const val CREATE_HOLD_MS = 600L
     }
 }
 
@@ -295,7 +329,8 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                 Hint(if (shown.playstation) FaceMark.Square else FaceMark.X, "App switcher", text)
                 Hint(if (shown.playstation) FaceMark.Triangle else FaceMark.Y, if (mode == OsGames.Mode.Auto) "Game mode off" else "Game mode on", text)
                 Hint(if (shown.playstation) FaceMark.Circle else FaceMark.B, "Back to the game", text)
-                PillHint(if (shown.playstation) "Create" else "Select", "Capture", text)
+                // (held, the last half minute as a clip, where Instant replay is recording)
+                PillHint(if (shown.playstation) "Create" else "Select", if (GameClips.recording) "Screenshot · hold for a clip" else "Screenshot", text)
                 // L1/R1 step the volume; while it changes, its level shows in that hint's own place
                 // (round 25: the level at the row's end had no room left: "Volu")
                 val volumeKeys = if (shown.playstation) "L1  R1" else "LB  RB"

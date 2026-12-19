@@ -172,7 +172,9 @@ val phoneRemoteAssets = tasks.register<PhoneRemoteAssets>("phoneRemoteAssets") {
 
 /**
  * Neon Tokyo OS only: looking for nearby controllers to pair (the Games tab's pairing sheet) asks
- * BLUETOOTH_SCAN, never used for a location. It is added to the OS app's merged manifest alone, so
+ * BLUETOOTH_SCAN, never used for a location; Instant replay (the Games tab's clips) records the
+ * screen from a foreground service, after Android's own "Start now", and asks for that service and
+ * the see-through activity that asks. They are added to the OS app's merged manifest alone, so
  * the Google TV app's manifest stays exactly as it was.
  */
 abstract class OsManifestPermissions : DefaultTask() {
@@ -186,8 +188,25 @@ abstract class OsManifestPermissions : DefaultTask() {
     fun add() {
         val text = mergedManifest.get().asFile.readText()
         val scan = "<uses-permission android:name=\"android.permission.BLUETOOTH_SCAN\" android:usesPermissionFlags=\"neverForLocation\" />"
-        val out = if ("android.permission.BLUETOOTH_SCAN" in text) text else text.replaceFirst("<application", "$scan\n\n    <application")
+        var out = if ("android.permission.BLUETOOTH_SCAN" in text) text else text.replaceFirst("<application", "$scan\n\n    <application")
         check("android.permission.BLUETOOTH_SCAN" in out) { "the OS manifest has no <application> to put BLUETOOTH_SCAN before" }
+        // Instant replay: the recording service and the activity that asks Android for the screen
+        val projection = "<uses-permission android:name=\"android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION\" />"
+        if ("FOREGROUND_SERVICE_MEDIA_PROJECTION" !in out) out = out.replaceFirst("<application", "$projection\n\n    <application")
+        val replay = """
+        <activity
+            android:name="com.lumera.app.overlay.ReplayConsentActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <service
+            android:name="com.lumera.app.overlay.ReplayService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+"""
+        if ("ReplayService" !in out) out = out.replaceFirst("</application>", "$replay    </application>")
+        check("com.lumera.app.overlay.ReplayService" in out) { "the OS manifest has no </application> to put Instant replay's service in" }
         updatedManifest.get().asFile.writeText(out)
     }
 }

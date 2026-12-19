@@ -505,7 +505,8 @@ for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "style Neon"
 sleep 6
 shot welcome-look-neon
 # (what Home behind was told to try, and which style it then drew)
-adb logcat -d | grep -E "OsThemes|NeonHome: style|HomeVeil" | tail -n 8 || true
+adb logcat -d | grep -E "OsThemes|NeonHome: style|HomeVeil" | tail -n 40 > "$OUT/welcome-veil.txt" || true
+tail -n 8 "$OUT/welcome-veil.txt" || true
 welcome_step 4 ready; sleep 4
 shot welcome-ready
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es welcome off > /dev/null 2>&1; sleep 3
@@ -675,6 +676,27 @@ for _ in $(seq 1 40); do [ "$(adb logcat -d -s OsBanner:I | grep -c "drawn")" -g
 sleep 4
 cc_shot capture-banner
 sleep 3
+# Instant replay: Android's yes to recording the screen comes from the emulator's own app-op here
+# (no dialog), the sound allowed; it records at once, small, whatever shows. The Control Center
+# opens and closes in it, then the last seconds are kept as a clip and the banner says so
+adb shell pm grant "$PKG" android.permission.RECORD_AUDIO > /dev/null 2>&1 || true
+adb shell appops set "$PKG" PROJECT_MEDIA allow > /dev/null 2>&1 || true
+overlay replay:test
+for _ in $(seq 1 40); do adb logcat -d -s GameClips:I | grep -q "recording" && break; sleep 0.5; done
+adb logcat -d -s GameClips:I | grep -q "recording" || echo "::warning::Instant replay never started recording"
+sleep 3
+overlay control:main "AirPods Pro,Erika AirPods,JBL Flip 6"; sleep 7; overlay off; sleep 5
+shown0=$(adb logcat -d -s OsBanner:I | grep -c "drawn")
+overlay clip
+for _ in $(seq 1 60); do adb logcat -d -s GameClips:I | grep -qE "kept|no clip" && break; sleep 0.5; done
+adb logcat -d -s GameClips:I | grep -q " kept RetroArch" || echo "::warning::Instant replay kept no clip"
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s OsBanner:I | grep -c "drawn")" -gt "$shown0" ] && break; sleep 0.5; done
+sleep 4
+cc_shot clip-banner
+# (the recording let go for the rest of the pass: the emulator's encoder is software)
+overlay replay:off
+adb logcat -d | grep -E "GameClips|MediaProjection|ReplayService|AndroidRuntime" | tail -n 30 > "$OUT/clips.txt"
+sleep 3
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo > /dev/null 2>&1
 sleep 12
 # The wide card of the game played last now shows the screen just kept from it (in focus as the
@@ -687,7 +709,13 @@ cc_shot home-games-captures
 # The newest capture opened by asking (keys lost to a stalled emulator opened the controller
 # instead, round 30)
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es viewcapture 1 > /dev/null 2>&1
-for _ in $(seq 1 30); do adb logcat -d -s HomeCaptures:I | grep -q "shown" && break; sleep 0.5; done
+# (the newest is the clip just kept: it plays in the frame; right of it the picture)
+for _ in $(seq 1 40); do adb logcat -d -s HomeCaptures:I | grep -q "clip playing" && break; sleep 0.5; done
+adb logcat -d -s HomeCaptures:I | grep -q "clip playing" || echo "::warning::the clip never played in the viewer"
+sleep 4
+cc_shot games-clip-view
+key DPAD_RIGHT
+for _ in $(seq 1 30); do adb logcat -d -s HomeCaptures:I | grep -qE "shown 2$" && break; sleep 0.5; done
 sleep 4
 cc_shot games-capture-view
 adb logcat -d | grep -E "HomeCaptures|MediaProvider" | tail -12 || true

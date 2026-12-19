@@ -116,6 +116,8 @@ internal fun CaptureCard(
                 // (deeper and from higher up: round 24 read the words on a busy capture with nothing behind them)
                 .background(Brush.verticalGradient(0.38f to Color.Transparent, 0.72f to Color(0xFF040914).copy(alpha = 0.62f), 1f to Color(0xFF040914).copy(alpha = 0.88f)))
         ) {
+            // A clip says so at its corner, with its length, as a video's card does
+            if (capture.clip) ClipMark(capture.videoMs, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp))
             Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 9.dp)) {
                 BasicText(
                     capture.game,
@@ -130,6 +132,60 @@ internal fun CaptureCard(
             }
         }
     }
+}
+
+/** "0:30": a clip's length. */
+internal fun clipLength(ms: Long): String {
+    val s = ((ms + 500L) / 1000L).coerceAtLeast(1L)
+    return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+}
+
+/** A small play mark and a clip's length, in a dark pill at its card's corner. */
+@Composable
+private fun ClipMark(ms: Long, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color(0xFF040914).copy(alpha = 0.72f))
+            .padding(start = 7.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        NeonGlyph(Glyph.Play, Color.White, Modifier.size(9.dp), plain = true)
+        Spacer(Modifier.width(4.dp))
+        BasicText(clipLength(ms), style = TextStyle(fontFamily = OutfitFamily, fontSize = 10.5.sp, color = Color.White))
+    }
+}
+
+/**
+ * A clip playing in the viewer's frame, round and round, with its sound: drawn on a TextureView so
+ * the frame's round corners cut it (a SurfaceView would stand square over them). Until its first
+ * picture the card's small copy shows under it.
+ */
+@Composable
+private fun ClipPlayer(uri: android.net.Uri, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val player = remember(uri) {
+        androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
+            setMediaItem(androidx.media3.common.MediaItem.fromUri(uri))
+            repeatMode = androidx.media3.common.Player.REPEAT_MODE_ALL
+            playWhenReady = true
+            prepare()
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(player) {
+        val listener = object : androidx.media3.common.Player.Listener {
+            override fun onRenderedFirstFrame() { android.util.Log.i("HomeCaptures", "clip playing") }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                android.util.Log.w("HomeCaptures", "clip couldn't play: ${error.errorCodeName}")
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener); player.release() }
+    }
+    androidx.compose.ui.viewinterop.AndroidView(
+        factory = { ctx -> android.view.TextureView(ctx).also { player.setVideoTextureView(it) } },
+        modifier = modifier
+    )
 }
 
 /**
@@ -183,6 +239,13 @@ internal fun CaptureViewer(
         for (i in listOf(at, at + 1, at - 1)) {
             val c = captures.getOrNull(i) ?: continue
             if (c.uri in whole) continue
+            // A clip: its small copy under it until it plays (the player reads the file itself)
+            if (c.clip) {
+                if (!pictures.containsKey(c.uri)) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { captureThumb(context, c.uri) }?.let { pictures[c.uri] = it }
+                whole += c.uri
+                if (i == at) android.util.Log.i("HomeCaptures", "shown ${i + 1} (clip)")
+                continue
+            }
             val pic = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { decodeCapture(context, c.uri) }
             if (pic == null) {
                 android.util.Log.w("HomeCaptures", "couldn't read ${i + 1}")
@@ -277,7 +340,10 @@ internal fun CaptureViewer(
                         val pic = c?.let { pictures[it.uri] }
                         if (pic != null) {
                             Image(pic, contentDescription = c?.game, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                        } else if (c != null && c.uri in unread) {
+                        }
+                        if (c != null && c.clip) {
+                            ClipPlayer(c.uri, Modifier.fillMaxSize())
+                        } else if (pic == null && c != null && c.uri in unread) {
                             // Said, never an empty frame: the file was moved or can't be read
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 BasicText(
@@ -298,9 +364,9 @@ internal fun CaptureViewer(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BasicText(
                             when {
-                                asking -> "Delete this capture? It can\u2019t be brought back."
-                                failed -> "Couldn\u2019t delete this capture"
-                                else -> captureWhen(context, c.at) + "   \u00B7   ${at + 1} of ${captures.size}"
+                                asking -> if (c.clip) "Delete this clip? It can\u2019t be brought back." else "Delete this capture? It can\u2019t be brought back."
+                                failed -> if (c.clip) "Couldn\u2019t delete this clip" else "Couldn\u2019t delete this capture"
+                                else -> captureWhen(context, c.at) + (if (c.clip) "   \u00B7   Clip, ${clipLength(c.videoMs)}" else "") + "   \u00B7   ${at + 1} of ${captures.size}"
                             },
                             style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White.copy(alpha = if (asking) 0.85f else 0.62f)),
                             maxLines = 1
