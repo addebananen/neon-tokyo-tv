@@ -103,6 +103,36 @@ fun SearchScreen(
     val state by viewModel.state.collectAsState()
     val keyboardController = LocalSoftwareKeyboardController.current
 
+    // Neon Tokyo OS: tvOS-style search (one line of letters, one list of results)
+    if (com.lumera.app.os.NeonOs.active) {
+        val isTopNavOs = currentProfile?.navPosition == "top"
+        var osContentFocused by remember { mutableStateOf(false) }
+        BackHandler(enabled = !isTopNavOs || osContentFocused) { runCatching { drawerRequester.requestFocus() } }
+        LaunchedEffect(Unit) {
+            com.lumera.app.remote_input.phone.RemoteSearch.wanted.collect { wanted ->
+                if (wanted != null) {
+                    viewModel.onQueryChange(wanted)
+                    com.lumera.app.remote_input.phone.RemoteSearch.taken(wanted)
+                }
+            }
+        }
+        LaunchedEffect(Unit) { com.lumera.app.remote_input.phone.RemoteSearch.live.collect { viewModel.onQueryChange(it) } }
+        LaunchedEffect(state.query) { com.lumera.app.remote_input.phone.RemoteSearch.queryChanged(state.query) }
+        DisposableEffect(Unit) {
+            com.lumera.app.remote_input.phone.RemoteSearch.shown(true)
+            onDispose { com.lumera.app.remote_input.phone.RemoteSearch.shown(false) }
+        }
+        Box(Modifier.fillMaxSize().onFocusChanged { osContentFocused = it.hasFocus }) {
+            OsSearch(
+                state = state, viewModel = viewModel, entryRequester = entryRequester, drawerRequester = drawerRequester,
+                isTopNav = isTopNavOs, resultsRequester = resultsRequester, discoverRequester = discoverRequester,
+                lastFocusedId = lastFocusedId, onFocusedIdChange = onFocusedIdChange,
+                onMovieClick = onMovieClick, onDiscoverClick = onDiscoverClick, watchedIds = watchedIds
+            )
+        }
+        return
+    }
+
     // Internal Requesters
     val searchInputFocusRequester = remember { FocusRequester() }
     val discoverGridEntryRequester = remember { FocusRequester() }

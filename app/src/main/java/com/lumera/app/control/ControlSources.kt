@@ -31,7 +31,8 @@ data class NetInfo(
     /** The TV checked that the internet answers through it. */
     val internet: Boolean = false
 ) {
-    enum class Kind { Wifi, Ethernet, Offline }
+    /** [Other]: online some other way (a VPN that doesn't name its Wi-Fi, a USB adapter); the OS only. */
+    enum class Kind { Wifi, Ethernet, Other, Offline }
 }
 
 /**
@@ -46,10 +47,31 @@ internal class NetReader(private val context: Context) {
         get() = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION") // allNetworks: the one list of every network up, on every API
     fun read(): NetInfo {
         val network = runCatching { connectivity?.activeNetwork }.getOrNull()
         val caps = network?.let { runCatching { connectivity?.getNetworkCapabilities(it) }.getOrNull() }
             ?: return NetInfo(NetInfo.Kind.Offline)
+        if (com.lumera.app.os.NeonOs.active && !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+            !caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        ) {
+            // Online some other way: the Wi-Fi or cable under it, when the box has one up, else
+            // said as online (round 30: the CC said "Not connected" over a working network)
+            val under = runCatching { connectivity?.allNetworks.orEmpty().toList() }.getOrDefault(emptyList())
+                .mapNotNull { n -> runCatching { connectivity?.getNetworkCapabilities(n) }.getOrNull()?.let { n to it } }
+                .filter { (_, c) -> c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) }
+                .maxByOrNull { (_, c) -> if (c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) 1 else 0 }
+            if (under != null) return read(under.first, under.second)
+            val ip = runCatching {
+                connectivity?.getLinkProperties(network)?.linkAddresses?.map { it.address }?.firstOrNull { it is Inet4Address }?.hostAddress
+            }.getOrNull()
+            return NetInfo(NetInfo.Kind.Other, ip = ip, internet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+        }
+        return read(network, caps)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun read(network: android.net.Network, caps: NetworkCapabilities): NetInfo {
         val internet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
         val ip = runCatching {
             connectivity?.getLinkProperties(network)?.linkAddresses?.map { it.address }?.firstOrNull { it is Inet4Address }?.hostAddress

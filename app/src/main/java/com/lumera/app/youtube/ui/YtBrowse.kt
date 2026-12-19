@@ -1,6 +1,9 @@
 package com.lumera.app.youtube.ui
 
+import com.lumera.app.ui.motion.osTopFade
+
 import androidx.compose.foundation.focusGroup
+import com.lumera.app.os.osEn
 
 import androidx.compose.ui.focus.focusProperties
 
@@ -92,6 +95,7 @@ import com.lumera.app.youtube.YtScreen
 import com.lumera.app.youtube.YtTab
 import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.gestures.animateScrollBy
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -127,15 +131,23 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                         transitionSpec = { if (targetState == androidx.compose.animation.EnterExitState.Visible) tween(260, 60) else tween(160) },
                         label = "tabFade"
                     ) { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
+                    val depth = com.lumera.app.ui.motion.NeonMotion.enabled
                     Box(Modifier.fillMaxSize().graphicsLayer {
                         alpha = shown
                         compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                        // Neon Tokyo OS: the new tab comes forward out of depth, the old one passes you
+                        if (depth && shown < 1f) {
+                            val coming = transition.targetState == androidx.compose.animation.EnterExitState.Visible
+                            val z = if (coming) 0.965f + 0.035f * shown else 1f + 0.025f * (1f - shown)
+                            scaleX = z
+                            scaleY = z
+                        }
                     }) {
                     when (t) {
-                        YtTab.Home -> FeedScreen(model, model.home, open, hero = true, music = false, empty = "Inga videor just nu")
-                        YtTab.Subscriptions -> FeedScreen(model, model.subscriptions, open, hero = true, music = false, empty = "Logga in för att se dina prenumerationer")
-                        YtTab.Music -> FeedScreen(model, model.music, open, hero = true, music = true, empty = "Ingen musik just nu")
-                        YtTab.Library -> FeedScreen(model, model.library, open, hero = true, music = false, empty = "Logga in för att se ditt bibliotek")
+                        YtTab.Home -> FeedScreen(model, model.home, open, hero = true, music = false, empty = osEn("Inga videor just nu", "No videos right now"))
+                        YtTab.Subscriptions -> FeedScreen(model, model.subscriptions, open, hero = true, music = false, empty = osEn("Logga in för att se dina prenumerationer", "Sign in to see your subscriptions"), onSignIn = if (account == null) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
+                        YtTab.Music -> FeedScreen(model, model.music, open, hero = true, music = true, empty = osEn("Ingen musik just nu", "No music right now"))
+                        YtTab.Library -> FeedScreen(model, model.library, open, hero = true, music = false, empty = osEn("Logga in för att se ditt bibliotek", "Sign in to see your library"), onSignIn = if (account == null) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
                         YtTab.Search -> YtSearch(model, open)
                         YtTab.Account -> YtAccountScreen(model, account)
                     }
@@ -147,7 +159,26 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
             // (drawn as a plain rectangle read while drawing: no full-screen layer, no recomposition)
             val scrim = remember { androidx.compose.animation.core.Animatable(0f) }
             LaunchedEffect(railOpen) { scrim.animateTo(if (railOpen) 1f else 0f, tween(if (railOpen) 220 else 160)) }
-            Box(Modifier.fillMaxSize().drawBehind { val a = scrim.value; if (a > 0.005f) drawRect(Color.Black, alpha = 0.62f * a) })
+            val os = com.lumera.app.os.NeonOs.active
+            Box(Modifier.fillMaxSize().drawBehind {
+                val a = scrim.value
+                if (a <= 0.005f) return@drawBehind
+                drawRect(Color.Black, alpha = 0.62f * a)
+                // Neon Tokyo OS: deeper still along the open menu's edge, so a page title the menu
+                // cuts in half there sinks away instead of showing its last letters (round 29)
+                if (os) {
+                    val edge = RailOpen.toPx()
+                    val reach = 200.dp.toPx()
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.horizontalGradient(
+                            0f to Color.Black.copy(alpha = 0.32f * a), 1f to Color.Transparent,
+                            startX = edge, endX = edge + reach
+                        ),
+                        topLeft = androidx.compose.ui.geometry.Offset(edge, 0f),
+                        size = androidx.compose.ui.geometry.Size(reach, size.height)
+                    )
+                }
+            })
             YtRail(tab, account, onOpen = { railOpen = it }, onPick = { model.tab.value = it }, onSearchClick = { model.openSearch() })
         }
         MiniPlayer(Modifier.align(Alignment.BottomEnd).padding(28.dp), onOpen = { model.push(it) })
@@ -251,8 +282,8 @@ private fun YtLogo(size: androidx.compose.ui.unit.Dp = 30.dp) {
         val g = power.value
         val r = androidx.compose.ui.geometry.CornerRadius(this.size.height * 0.28f)
         // the glow round the mark, widest and faintest first
-        drawRoundRect(Yt.GlowDeep, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(9.dp.toPx()), alpha = 0.12f * g)
-        drawRoundRect(Yt.Glow, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx()), alpha = 0.30f * g)
+        drawRoundRect(Yt.RedDeep, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(9.dp.toPx()), alpha = 0.12f * g)
+        drawRoundRect(Yt.RedGlow, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx()), alpha = 0.30f * g)
         // YouTube's mark as it is
         drawRoundRect(Yt.Red, cornerRadius = r)
         val h = this.size.height * 0.40f
@@ -313,7 +344,7 @@ private fun RailMusicButton(labels: () -> Float) {
             Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                 val ink = androidx.compose.ui.graphics.lerp(Yt.Glow, Color.Black, lit)
                 if (focused || !playing) {
-                    Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pausa musiken" else "Spela musiken", tint = ink, modifier = Modifier.size(24.dp))
+                    Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) osEn("Pausa musiken", "Pause music") else osEn("Spela musiken", "Play music"), tint = ink, modifier = Modifier.size(24.dp))
                 } else {
                     androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
                         val w = size.width / 5f
@@ -327,7 +358,7 @@ private fun RailMusicButton(labels: () -> Float) {
             }
             Column(Modifier.padding(start = 10.dp, end = 12.dp).graphicsLayer { alpha = labels() }) {
                 val ink = androidx.compose.ui.graphics.lerp(Yt.Text, Color.Black, lit)
-                Text(if (playing) "Pausa musiken" else "Spela musiken", style = Yt.body(14.sp, ink, FontWeight.Bold), maxLines = 1)
+                Text(if (playing) osEn("Pausa musiken", "Pause music") else osEn("Spela musiken", "Play music"), style = Yt.body(14.sp, ink, FontWeight.Bold), maxLines = 1)
                 Text(now.title, style = Yt.body(11.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Color(0xFF555555), lit)), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -366,7 +397,7 @@ private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, a
             }
         }
         Text(
-            if (item.tab == YtTab.Account) account?.name?.takeIf { it.isNotBlank() } ?: "Logga in" else item.tab.label,
+            if (item.tab == YtTab.Account) account?.name?.takeIf { it.isNotBlank() } ?: osEn("Logga in", "Sign in") else item.tab.label,
             style = Yt.body(15.sp, ink, if (selected) FontWeight.Bold else FontWeight.Medium),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -394,7 +425,9 @@ fun FeedScreen(
     open: OpenCard,
     hero: Boolean,
     music: Boolean,
-    empty: String
+    empty: String,
+    /** Neon Tokyo OS: a tab that needs an account, with no one signed in, offers the sign-in itself */
+    onSignIn: (() -> Unit)? = null
 ) {
     val raw by feed.collectAsState()
     // Home: where you left off first, then your recommendations, with one row of Shorts a few rows down
@@ -408,6 +441,41 @@ fun FeedScreen(
     LaunchedEffect(isHome, raw.rows.isNotEmpty()) { if (raw.rows.isNotEmpty()) { delay(1_500); waited = true } }
     val holding = isHome && !extras.ready && !waited
     val list = rememberLazyListState()
+    // Neon Tokyo OS: the row in focus never ends in the screen's bottom edge, where a TV may crop
+    // (critic round 18: the Shorts titles sat at 682-700 of 720). A safety net after the glide.
+    // Kept by the row's key, not its place: rows that arrive above it (Continue watching, a row
+    // that fills in) move it down, and round 19 found the focused Shorts card pushed off the
+    // screen's foot that way, and again when YouTube came back with the focus restored deep down.
+    var focusedKey by remember { mutableStateOf<Any?>(null) }
+    val safeFoot = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.roundToPx() }
+    val restTop = with(androidx.compose.ui.platform.LocalDensity.current) { (if (hero) HEADER_H else 11.dp).roundToPx() }
+    val keysNow = androidx.compose.runtime.rememberUpdatedState(rowKeys)
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(list) {
+        // A quiet watch, not a flow on every frame: once the list has been still a moment, the
+        // row in focus is brought whole above the foot (or back from below the screen)
+        var stillFor = 0
+        while (true) {
+            delay(200)
+            if (list.isScrollInProgress) { stillFor = 0; continue }
+            if (++stillFor < 3) continue
+            val key = focusedKey ?: continue
+            val info = list.layoutInfo
+            val item = info.visibleItemsInfo.firstOrNull { it.key == key }
+            if (item != null) {
+                val over = item.offset + item.size - (info.viewportEndOffset - safeFoot)
+                // (never so far that the row's top goes under the header)
+                val by = minOf(over, item.offset - restTop)
+                if (over > 1 && by > 1) { list.animateScrollBy(by.toFloat(), androidx.compose.animation.core.spring(stiffness = 320f)); stillFor = 0 }
+            } else {
+                val index = keysNow.value.indexOf(key).takeIf { it >= 0 }?.plus(if (hero) 1 else 0)
+                if (index != null && index > (info.visibleItemsInfo.lastOrNull()?.index ?: Int.MAX_VALUE)) {
+                    list.scrollToItem(index)
+                    list.animateScrollBy(-restTop.toFloat(), androidx.compose.animation.core.spring(stiffness = 320f))
+                    stillFor = 0
+                }
+            }
+        }
+    }
     val first = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     // Back from deep in the feed glides up to the first row first, as on YouTube's TV app. On the
@@ -462,7 +530,8 @@ fun FeedScreen(
             }
             state.rows.isEmpty() -> {
                 if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) })
-                EmptyNote(state.error ?: empty)
+                if (com.lumera.app.os.NeonOs.active && onSignIn != null && state.error == null) SignInNote(empty, onSignIn)
+                else EmptyNote(state.error ?: empty)
             }
             // With the header on top, the first row's cards rest exactly where they are drawn (under
             // the header and the row's name), so landing on them never pushes the search half away;
@@ -470,9 +539,10 @@ fun FeedScreen(
             else -> YtRowsPivot(at = if (hero) HEADER_H + 37.dp else 48.dp) { LazyColumn(
                 state = list,
                 // Coming back down from the search, or in from the menu, lands on the card you left
-                modifier = Modifier.focusRestorer(),
+                // (OS: once scrolled, the rows melt into the top of the screen)
+                modifier = Modifier.focusRestorer().osTopFade(76.dp, clear = 0.82f) { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 },
                 contentPadding = PaddingValues(top = 0.dp, bottom = 120.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 14.dp else 4.dp)
             ) {
                 // The tab's name and the search scroll away with the rows, so going down shows more of them
                 if (hero) item(key = "header") { Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }) }
@@ -482,7 +552,7 @@ fun FeedScreen(
                     YtRowView(
                         row,
                         onOpen = { v, r -> open(v, r, music) },
-                        onFocused = { model.focused.value = it },
+                        onFocused = { model.focused.value = it; focusedKey = rowKeys[i] },
                         onNeedMore = { model.more(feed, it) },
                         square = squareRow,
                         vertical = shortsRow,
@@ -512,11 +582,11 @@ private fun Header(title: String, onSearch: () -> Unit, onParty: (() -> Unit)? =
         // Music on (a song, or a video put to Lyssna): one press up from the rows takes you back to it
         val now by com.lumera.app.youtube.YtPlayback.state.collectAsState()
         if (onNowPlaying != null && now.music && now.video != null) {
-            HeaderPill(Icons.Rounded.GraphicEq, "Spelas nu", onNowPlaying)
+            HeaderPill(Icons.Rounded.GraphicEq, osEn("Spelas nu", "Now playing"), onNowPlaying)
             Spacer(Modifier.width(12.dp))
         }
         if (onParty != null) {
-            HeaderPill(Icons.Rounded.Celebration, "Lyssna tillsammans", onParty)
+            HeaderPill(Icons.Rounded.Celebration, osEn("Lyssna tillsammans", "Listen together"), onParty)
             Spacer(Modifier.width(12.dp))
         }
         SearchPill(onSearch)
@@ -573,7 +643,7 @@ private fun SearchPill(onClick: () -> Unit) {
         val ink = androidx.compose.ui.graphics.lerp(Color.White, Yt.Night, lit)
         Icon(Icons.Rounded.Search, null, tint = ink, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
-        Text("Sök på YouTube", style = Yt.body(14.sp, ink, FontWeight.Medium))
+        Text(osEn("Sök på YouTube", "Search YouTube"), style = Yt.body(14.sp, ink, FontWeight.Medium))
     }
 }
 
@@ -599,13 +669,13 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
             if (playable.size > 1) {
                 val asMusic = playable.count { it.kind == YtVideo.Kind.Music } > playable.size / 2
                 Row(Modifier.padding(start = Yt.Gutter, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TextChip("▶  Spela allt", lit = true) { open(playable.first(), r!!.copy(items = playable), asMusic) }
-                    TextChip("⤮  Blanda") { val mixed = playable.shuffled(); open(mixed.first(), r!!.copy(items = mixed), asMusic) }
+                    TextChip(osEn("▶  Spela allt", "▶  Play all"), lit = true) { open(playable.first(), r!!.copy(items = playable), asMusic) }
+                    TextChip(osEn("⤮  Blanda", "⤮  Shuffle")) { val mixed = playable.shuffled(); open(mixed.first(), r!!.copy(items = mixed), asMusic) }
                 }
             }
             when {
                 r == null && loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
-                r == null -> EmptyNote("Det här gick inte att hämta just nu")
+                r == null -> EmptyNote(osEn("Det här gick inte att hämta just nu", "Couldn't load this right now"))
                 else -> {
                     val music = r.items.count { it.kind == YtVideo.Kind.Music } > r.items.size / 2
                     LazyVerticalGrid(
@@ -651,7 +721,7 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard) {
                 if (rows.size >= 16) return@collect
             }
         }
-        feed.value = feed.value.copy(loading = false, error = if (rows.isEmpty()) "Kanalen gick inte att öppna" else null)
+        feed.value = feed.value.copy(loading = false, error = if (rows.isEmpty()) osEn("Kanalen gick inte att öppna", "Couldn't open the channel") else null)
     }
     val state by feed.collectAsState()
     val first = remember { FocusRequester() }
@@ -662,7 +732,7 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard) {
             SectionTitle(screen.title, "KANAL", Modifier.padding(start = Yt.Gutter, bottom = 18.dp))
             when {
                 state.rows.isEmpty() && state.loading -> YtSkeletonRows()
-                state.rows.isEmpty() -> EmptyNote(state.error ?: "Kanalen är tom")
+                state.rows.isEmpty() -> EmptyNote(state.error ?: osEn("Kanalen är tom", "This channel is empty"))
                 else -> YtRowsPivot { LazyColumn(contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     itemsIndexed(state.rows, key = { i, r -> "${r.title}#$i" }) { i, row ->
                         YtRowView(
@@ -686,4 +756,20 @@ internal fun YtRowsPivot(at: androidx.compose.ui.unit.Dp = 48.dp, content: @Comp
     val density = androidx.compose.ui.platform.LocalDensity.current
     val pivot = remember(density, at) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { at.toPx() }) }
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot, content = content)
+}
+
+/** Neon Tokyo OS: a signed-out tab, centred: its mark, what signing in brings, and the way in. */
+@Composable
+private fun SignInNote(text: String, onSignIn: () -> Unit) {
+    Box(Modifier.fillMaxSize().padding(bottom = 80.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Rounded.AccountCircle, contentDescription = null, tint = Yt.Text.copy(alpha = 0.55f), modifier = Modifier.size(56.dp))
+            Spacer(Modifier.height(16.dp))
+            Text(text, style = Yt.body(20.sp, Yt.Text, FontWeight.Medium))
+            Spacer(Modifier.height(6.dp))
+            Text("With a code at youtube.com/activate on your phone or computer", style = Yt.body(15.sp, Yt.Muted))
+            Spacer(Modifier.height(22.dp))
+            TextChip("Sign in", lit = true, onClick = onSignIn)
+        }
+    }
 }

@@ -27,8 +27,23 @@ android {
     namespace = "com.lumera.app"
     compileSdk = 36
 
+    // Neon Tokyo OS only: its own assets (the neon tube font for the film start), so the Google TV
+    // app's APK stays exactly as it was
+    if ((project.findProperty("ntEdition") as String?) == "os") {
+        sourceSets["main"].assets.srcDir("src/os/assets")
+    }
+
     defaultConfig {
-        applicationId = "com.neontokyo.tv"
+        // -PntEdition=os builds Neon Tokyo OS, the Ugoos SK3 edition: its own app (com.neontokyo.os),
+        // its own name and update channel. The default is the Google TV app, unchanged.
+        val neonOs = (project.findProperty("ntEdition") as String?) == "os"
+        applicationId = if (neonOs) "com.neontokyo.os" else "com.neontokyo.tv"
+        buildConfigField("boolean", "NEON_OS", "$neonOs")
+        if (neonOs) resValue("string", "app_name", "Neon Tokyo OS")
+        // Neon Tokyo OS: Home comes up with no starting window of the TV app's skyline (it flashed
+        // for a frame between an app and Home's zoom out of it); the TV app's stays as it was
+        resValue("bool", "nt_home_no_preview", "$neonOs")
+        resValue("color", "nt_home_cover", if (neonOs) "#FF040A14" else "#00000000")
         minSdk = 26
         targetSdk = 34
         // CI passes -PntVersionCode / -PntVersionName so every build is a new, updatable release
@@ -155,9 +170,57 @@ val phoneRemoteAssets = tasks.register<PhoneRemoteAssets>("phoneRemoteAssets") {
     webDir.set(rootProject.layout.projectDirectory.dir("web"))
 }
 
+/**
+ * Neon Tokyo OS only: looking for nearby controllers to pair (the Games tab's pairing sheet) asks
+ * BLUETOOTH_SCAN, never used for a location; Instant replay (the Games tab's clips) records the
+ * screen from a foreground service, after Android's own "Start now", and asks for that service and
+ * the see-through activity that asks. They are added to the OS app's merged manifest alone, so
+ * the Google TV app's manifest stays exactly as it was.
+ */
+abstract class OsManifestPermissions : DefaultTask() {
+    @get:InputFile
+    abstract val mergedManifest: RegularFileProperty
+
+    @get:OutputFile
+    abstract val updatedManifest: RegularFileProperty
+
+    @TaskAction
+    fun add() {
+        val text = mergedManifest.get().asFile.readText()
+        val scan = "<uses-permission android:name=\"android.permission.BLUETOOTH_SCAN\" android:usesPermissionFlags=\"neverForLocation\" />"
+        var out = if ("android.permission.BLUETOOTH_SCAN" in text) text else text.replaceFirst("<application", "$scan\n\n    <application")
+        check("android.permission.BLUETOOTH_SCAN" in out) { "the OS manifest has no <application> to put BLUETOOTH_SCAN before" }
+        // Instant replay: the recording service and the activity that asks Android for the screen
+        val projection = "<uses-permission android:name=\"android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION\" />"
+        if ("FOREGROUND_SERVICE_MEDIA_PROJECTION" !in out) out = out.replaceFirst("<application", "$projection\n\n    <application")
+        val replay = """
+        <activity
+            android:name="com.lumera.app.overlay.ReplayConsentActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <service
+            android:name="com.lumera.app.overlay.ReplayService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+"""
+        if ("ReplayService" !in out) out = out.replaceFirst("</application>", "$replay    </application>")
+        check("com.lumera.app.overlay.ReplayService" in out) { "the OS manifest has no </application> to put Instant replay's service in" }
+        updatedManifest.get().asFile.writeText(out)
+    }
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(phoneRemoteAssets, PhoneRemoteAssets::outputDir)
+        if ((project.findProperty("ntEdition") as String?) == "os") {
+            val name = "osPermissions" + variant.name.replaceFirstChar { it.uppercase() }
+            val task = project.tasks.register<OsManifestPermissions>(name)
+            variant.artifacts.use(task)
+                .wiredWithFiles(OsManifestPermissions::mergedManifest, OsManifestPermissions::updatedManifest)
+                .toTransform(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
+        }
     }
 }
 

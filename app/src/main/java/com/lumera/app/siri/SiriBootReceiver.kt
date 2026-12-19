@@ -21,7 +21,8 @@ class SiriBootReceiver : BroadcastReceiver() {
     companion object {
         /** Starts the bridge via Shizuku if self-start is on; safe to call often. Off the main thread. */
         fun tryStart(ctx: Context, from: String) {
-            if (!ShizukuBridge.isEnabled(ctx)) return
+            // Neon Tokyo OS: the Magisk module starts the bridge at boot, as the shell user
+            if (com.lumera.app.os.NeonOs.active || !ShizukuBridge.isEnabled(ctx)) return
             thread(name = "siri-selfstart") {
                 val why = ShizukuBridge.startBridge(ctx)
                 if (why == null) Log.i("NeonSiriStart", "bridge started via Shizuku ($from)")

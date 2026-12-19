@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
@@ -155,6 +156,26 @@ fun WelcomeView(onStart: () -> Unit) {
     LaunchedEffect(Unit) { delay(100); requester.requestFocus() }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        if (com.lumera.app.os.NeonOs.active) {
+            // Neon Tokyo OS: the first thing seen is Home's own Deep Blue, the girl in the light
+            // standing off to the right, deep night under the words on the left
+            Image(
+                painter = painterResource(com.lumera.app.R.drawable.home_style_deepblue),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = 1.4f
+                    scaleY = 1.4f
+                    translationX = size.width * 0.18f
+                }
+            )
+            Box(
+                Modifier.fillMaxSize().drawBehind {
+                    drawRect(Brush.horizontalGradient(0f to Color(0xF2040A1C), 0.38f to Color(0xB3040A1C), 0.62f to Color(0x1A040A1C), 1f to Color.Transparent))
+                    drawRect(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color(0x99040A1C)))
+                }
+            )
+        }
         Column(
             modifier = Modifier
                 .align(Alignment.CenterStart)
@@ -168,18 +189,48 @@ fun WelcomeView(onStart: () -> Unit) {
             Text(
                 "Films, series and anime, after dark.",
                 style = MaterialTheme.typography.titleMedium,
-                color = NeonPalette.Lilac
+                color = if (com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.7f) else NeonPalette.Lilac
             )
             Spacer(Modifier.height(40.dp))
 
-            VoidButton(
-                text = "Create First Profile",
-                onClick = onStart,
-                isPrimary = true,
-                modifier = Modifier.width(260.dp),
-                focusRequester = requester
-            )
+            if (com.lumera.app.os.NeonOs.active) {
+                OsPill("Create profile", onClick = onStart, modifier = Modifier.focusRequester(requester))
+            } else {
+                VoidButton(
+                    text = "Create First Profile",
+                    onClick = onStart,
+                    isPrimary = true,
+                    modifier = Modifier.width(260.dp),
+                    focusRequester = requester
+                )
+            }
         }
+    }
+}
+
+/** Neon Tokyo OS: the OS's own button, a white pill in focus and quiet glass out of it. */
+@Composable
+private fun OsPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    val lift by animateFloatAsState(if (focused) 1.06f else 1f, tween(160), label = "pill")
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .graphicsLayer { scaleX = lift; scaleY = lift }
+            .height(56.dp)
+            .widthIn(min = 220.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(if (focused) Color(0xFFF4FBFF) else Color(0x330B1A33))
+            .border(1.dp, Color.White.copy(alpha = if (focused) 0f else 0.18f), RoundedCornerShape(28.dp))
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(horizontal = 34.dp)
+    ) {
+        Text(
+            text,
+            fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+            color = if (focused) Color(0xFF0B1220) else Color.White
+        )
     }
 }
 
@@ -205,7 +256,7 @@ fun ProfileSelectorView(
     ) {
         NeonText(if (isGlass) "Neon Tokyo" else "NEON TOKYO", style = NeonType.eyebrow(color = if (isGlass) Glass.Dim else NeonPalette.Cyan).themed())
         Spacer(Modifier.height(8.dp))
-        NeonText("Who's watching?", style = NeonType.headline(36.sp).themed())
+        NeonText(if (com.lumera.app.os.NeonOs.active) "Who\u2019s watching?" else "Who's watching?", style = NeonType.headline(36.sp).themed())
 
         Spacer(Modifier.height(50.dp))
 
@@ -469,6 +520,7 @@ fun DeleteConfirmationDialog(
 
 @Composable
 fun WizardNameStep(initialName: String, onNext: (String) -> Unit, onCancel: () -> Unit) {
+    if (com.lumera.app.os.NeonOs.active) { OsWizardNameStep(initialName, onNext, onCancel); return }
     var name by remember { mutableStateOf(initialName) }
     val focusRequester = remember { FocusRequester() }
 
@@ -497,6 +549,56 @@ fun WizardNameStep(initialName: String, onNext: (String) -> Unit, onCancel: () -
                 onDone = { if(name.isNotEmpty()) onNext(name) }
             )
         }
+    }
+}
+
+/** Neon Tokyo OS: the name over the OS's own grid of keys, the whole step on one calm page. */
+@Composable
+private fun OsWizardNameStep(initialName: String, onNext: (String) -> Unit, onCancel: () -> Unit) {
+    val nameState = remember { mutableStateOf(initialName) }
+    val name by nameState
+    val keys = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(100); runCatching { keys.requestFocus() } }
+    BackHandler { onCancel() }
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (initialName.isEmpty()) {
+            Text("Step 1 of 3", fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.6f))
+            Spacer(Modifier.height(8.dp))
+        }
+        Text(
+            if (initialName.isEmpty()) "What should we call you?" else "Update your name",
+            fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
+            color = Color.White
+        )
+        Spacer(Modifier.height(22.dp))
+        // The name as it is typed, on a quiet line with a cyan caret
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .width(360.dp)
+                .height(56.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0x990B1A33))
+                .padding(horizontal = 18.dp)
+        ) {
+            Text(
+                name.ifEmpty { "Name" },
+                fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 24.sp, fontWeight = FontWeight.Medium,
+                color = if (name.isEmpty()) Color.White.copy(alpha = 0.3f) else Color.White,
+                maxLines = 1
+            )
+            Box(Modifier.padding(start = 2.dp).width(2.dp).height(26.dp).background(NeonPalette.Cyan.copy(alpha = 0.9f)))
+        }
+        Spacer(Modifier.height(18.dp))
+        com.lumera.app.ui.search.OsNameKeys(
+            nameState = nameState,
+            onDone = { onNext(nameState.value.trim()) },
+            entryRequester = keys
+        )
     }
 }
 
@@ -637,7 +739,7 @@ fun WizardThemeStep(onFinish: (String) -> Unit, onBack: () -> Unit) {
     val themeManager: ThemeManager = hiltViewModel()
     val themes = DefaultThemes.ALL
     // Start on Neon Tokyo so a single press of OK picks the house theme
-    val initialIndex = themes.indexOfFirst { it.id == DefaultThemes.NEON_TOKYO.id }.coerceAtLeast(0)
+    val initialIndex = themes.indexOfFirst { it.id == com.lumera.app.os.NeonOs.baseThemeId }.coerceAtLeast(0)
     var previewTheme by remember { mutableStateOf(themes[initialIndex]) }
     val listState = rememberLazyListState()
     val horizontalRepeatGate = remember {

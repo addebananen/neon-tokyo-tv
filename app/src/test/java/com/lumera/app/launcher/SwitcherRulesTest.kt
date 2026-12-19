@@ -65,6 +65,25 @@ class SwitcherRulesTest {
     }
 
     @Test
+    fun theOsStackGoesDarkBehindTheFirstCardOnly() {
+        assertEquals(0f, SwitcherRules.osShade(0f), 0.0001f)
+        // Beside the front: still readable
+        assertTrue(SwitcherRules.osShade(-1f) < 0.12f)
+        assertTrue(SwitcherRules.osShade(1f) < 0.12f)
+        // Further back: into the night, so its strip's words don't jumble with the next card's
+        assertTrue(SwitcherRules.osShade(-2f) > 0.5f)
+        // Without a jump on the way
+        var d = -3f
+        var last = SwitcherRules.osShade(d)
+        while (d < 2f) {
+            d += 0.01f
+            val now = SwitcherRules.osShade(d)
+            assertTrue("shade jumps at $d", kotlin.math.abs(now - last) < 0.01f)
+            last = now
+        }
+    }
+
+    @Test
     fun aCardGlidesWithoutJumpsBetweenPlaces() {
         var d = -3f
         var last = SwitcherRules.pose(d)
@@ -75,5 +94,52 @@ class SwitcherRulesTest {
             assertTrue("scale jumps at $d", kotlin.math.abs(now.scale - last.scale) < 0.01f)
             last = now
         }
+    }
+
+    @Test
+    fun theOsShowsOnlyAppsThatRunNewestFirst() {
+        val recents = """
+          * Recent #0: Task{a1 #31 type=standard A=10101:com.google.android.youtube.tv U=0}
+            realActivity=com.google.android.youtube.tv/com.google.android.apps.youtube.tv.activity.ShellActivity
+          * Recent #1: Task{b2 #30 type=home A=10090:com.neontokyo.os U=0}
+            realActivity=com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity
+          * Recent #2: Task{c3 #22 type=standard A=10120:com.spotify.tv.android U=0}
+            realActivity={com.spotify.tv.android/com.spotify.tv.android.SpotifyTVActivity}
+          * Recent #3: Task{d4 #12 type=standard A=10130:com.stremio.one U=0}
+            realActivity=com.stremio.one/com.stremio.one.MainActivity
+        """.trimIndent()
+        val ps = "NAME\ncom.google.android.youtube.tv\ncom.spotify.tv.android:service\ncom.neontokyo.os\nsystem_server\n"
+        // Stremio's task is still listed but its app no longer runs: left out
+        assertEquals(
+            listOf("com.google.android.youtube.tv", "com.neontokyo.os", "com.spotify.tv.android"),
+            SwitcherRules.systemRunning(recents, ps)
+        )
+    }
+
+    @Test
+    fun theOsOwnYouTubeIsACardOfItsOwn() {
+        val recents = """
+          * Recent #0: Task{a1 #41 type=standard A=10090:com.neontokyo.tv.youtube U=0}
+            realActivity=com.neontokyo.os/com.lumera.app.youtube.YouTubeActivity
+          * Recent #1: Task{b2 #30 type=home A=10090:com.neontokyo.os U=0}
+            realActivity=com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity
+          * Recent #2: Task{c3 #22 type=standard A=10120:com.spotify.tv.android U=0}
+            realActivity={com.spotify.tv.android/com.spotify.tv.android.SpotifyTVActivity}
+        """.trimIndent()
+        val ps = "NAME\ncom.spotify.tv.android\ncom.neontokyo.os\n"
+        assertEquals(
+            listOf(SwitcherRules.NEON_YOUTUBE, "com.neontokyo.os", "com.spotify.tv.android"),
+            SwitcherRules.systemRunning(recents, ps, "com.neontokyo.os")
+        )
+        // Without the OS, all of Neon Tokyo is one card, as before
+        assertEquals(listOf("com.neontokyo.os", "com.spotify.tv.android"), SwitcherRules.systemRunning(recents, ps))
+    }
+
+    @Test
+    fun neonTokyoKeepsItsPlaceAmongTheSystemsApps() {
+        val before = listOf(RecentApp("yt", 3), RecentApp("own", 2), RecentApp("spotify", 1))
+        assertEquals(listOf("yt", "own", "spotify"), SwitcherRules.withOwn(listOf("yt", "spotify"), before, "own"))
+        assertEquals(listOf("yt", "spotify"), SwitcherRules.withOwn(listOf("yt", "spotify"), listOf(RecentApp("yt", 1)), "own"))
+        assertEquals(listOf("own", "yt"), SwitcherRules.withOwn(listOf("yt"), listOf(RecentApp("own", 2), RecentApp("old", 1)), "own"))
     }
 }

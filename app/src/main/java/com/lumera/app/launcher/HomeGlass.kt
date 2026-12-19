@@ -1,5 +1,6 @@
 package com.lumera.app.launcher
 
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -13,6 +14,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.dp
+import com.lumera.app.launcher.glass.NeonGlass
+import com.lumera.app.launcher.glass.neonGlassPane
 
 /**
  * What the tiles, tabs, buttons and menus of the home screen are made of. There is no frosting on
@@ -61,14 +64,43 @@ internal val GlassInk = Color(0xFF0B0D12)
  */
 internal fun Modifier.glassShadow(shape: Shape, lift: () -> Float): Modifier = drawWithCache {
     val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
-    val rings = listOf(3.dp, 7.dp, 12.dp, 18.dp).map { Stroke(it.toPx() * 2f) }
-    val drop = 4.dp.toPx()
+    // Neon Tokyo OS: a wide soft shadow that falls below the glass rather than a dark ring hugging it
+    val os = com.lumera.app.os.NeonOs.active
+    val rings = (if (os) listOf(5.dp, 11.dp, 19.dp, 28.dp) else listOf(3.dp, 7.dp, 12.dp, 18.dp)).map { Stroke(it.toPx() * 2f) }
+    val drop = (if (os) 10.dp else 4.dp).toPx()
+    val ringAlpha = if (os) 0.045f else 0.07f
+    // Neon Tokyo OS: one truly soft shadow (the shape blurred on the graphics chip), no rings
+    val soft = if (os) android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.BLACK
+        maskFilter = android.graphics.BlurMaskFilter(16.dp.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
+    } else null
+    val softPath = if (os) android.graphics.Path().apply {
+        val o = shape.createOutline(size, layoutDirection, this@drawWithCache)
+        when (o) {
+            is androidx.compose.ui.graphics.Outline.Rounded -> addRoundRect(
+                android.graphics.RectF(0f, 0f, size.width, size.height),
+                floatArrayOf(o.roundRect.topLeftCornerRadius.x, o.roundRect.topLeftCornerRadius.y, o.roundRect.topRightCornerRadius.x, o.roundRect.topRightCornerRadius.y,
+                    o.roundRect.bottomRightCornerRadius.x, o.roundRect.bottomRightCornerRadius.y, o.roundRect.bottomLeftCornerRadius.x, o.roundRect.bottomLeftCornerRadius.y),
+                android.graphics.Path.Direction.CW
+            )
+            else -> addRect(0f, 0f, size.width, size.height, android.graphics.Path.Direction.CW)
+        }
+    } else null
+    val softDrop = 8.dp.toPx()
     onDrawBehind {
         val l = lift().coerceIn(0f, 1f)
         if (l <= 0f) return@onDrawBehind
         clipPath(path, ClipOp.Difference) {
-            translate(top = drop * l) {
-                rings.forEach { drawPath(path, Color.Black, style = it, alpha = 0.07f * l) }
+            if (soft != null && softPath != null) {
+                soft.alpha = (0.28f * 255 * l).toInt()
+                drawContext.canvas.let { c ->
+                    c.nativeCanvas.save()
+                    c.nativeCanvas.translate(0f, softDrop * l)
+                    c.nativeCanvas.drawPath(softPath, soft)
+                    c.nativeCanvas.restore()
+                }
+            } else translate(top = drop * l) {
+                rings.forEach { drawPath(path, Color.Black, style = it, alpha = ringAlpha * l) }
             }
         }
     }
@@ -87,7 +119,10 @@ internal fun Modifier.glassPane(
     panel: Boolean = false,
     dim: Boolean = false,
     glow: (() -> Float)? = null
-): Modifier = drawWithCache {
+): Modifier = (
+    if (glass == HomeGlass.Off) this
+    else neonGlassPane(shape, if (panel) NeonGlass.KIND_PANEL else if (glass == HomeGlass.Liquid) NeonGlass.KIND_LIQUID else NeonGlass.KIND_FROST)
+).drawWithCache {
     val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
     val hair = Stroke(2.dp.toPx())
     val rim = Stroke(1.8.dp.toPx())
@@ -99,11 +134,24 @@ internal fun Modifier.glassPane(
         radius = maxOf(size.width * 0.62f, size.height * 0.9f)
     )
     // Smoked glass: lit along its top edge, faint round the rest
+    // With NeonGlass the film behind is really blurred (and darkened for menus) under the pane,
+    // so only a breath of smoke stays on top
+    val real = NeonGlass.real
+    val contrast = com.lumera.app.os.OsAccess.contrast
     val smoke = when {
-        panel && glass == HomeGlass.Liquid -> Color(0xB3080A10)
-        panel -> Color(0xCC0A0C12)
+        // Neon Tokyo OS, Increase contrast: menus of near-solid night, more body under the icons
+        // (round 28: at 0xF2 it read the same as the panel without it)
+        panel && contrast -> Color(0xFC050C1A)
+        // (round 27: at 65 % the bright sea still came through the tiles)
+        contrast -> Color(0xDB0A1A3A)
+        // Neon Tokyo OS: opened panels are deep blue night, not grey-black, one tone across the OS
+        panel && com.lumera.app.os.NeonOs.active -> if (real) Color(0x4D0B1A33) else Color(0xD90B1A33)
+        panel && glass == HomeGlass.Liquid -> if (real) Color(0x33080A10) else Color(0xB3080A10)
+        panel -> if (real) Color(0x590A0C12) else Color(0xCC0A0C12)
+        // OS: a breath of the deep blue in the tiles too, so they belong to the panels over bright films
+        glass == HomeGlass.Liquid && com.lumera.app.os.NeonOs.active -> Color(0x4D0A1A3A)
         glass == HomeGlass.Liquid -> Color.Transparent
-        else -> Color(0x4D0C0E14)
+        else -> if (real) Color(0x1A0C0E14) else Color(0x4D0C0E14)
     }
     val frost = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = if (panel) 0.03f else 0.04f)))
     val edge = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.14f), 0.25f to Color.White.copy(alpha = 0.06f), 1f to Color.White.copy(alpha = 0.06f))
@@ -112,8 +160,10 @@ internal fun Modifier.glassPane(
     // Liquid glass: clearer in the middle than at its ends, darker at its foot
     val start = Offset(size.width * 0.45f, 0f)
     val end = Offset(size.width * 0.55f, size.height)
+    // Over real glass (NeonGlass lights its edges itself) the painted body is lighter, so text
+    // keeps its contrast over a bright film
     val body = Brush.linearGradient(
-        0f to Color.White.copy(alpha = if (panel) 0.16f else 0.22f), 0.42f to Color.White.copy(alpha = if (panel) 0.05f else 0.06f),
+        0f to Color.White.copy(alpha = if (panel) 0.16f else if (real) 0.10f else 0.22f), 0.42f to Color.White.copy(alpha = if (panel) 0.05f else 0.06f),
         0.7f to Color.White.copy(alpha = 0.03f), 1f to Color.White.copy(alpha = if (panel) 0.07f else 0.10f),
         start = start, end = end
     )
@@ -131,9 +181,23 @@ internal fun Modifier.glassPane(
         center = Offset(size.width * 0.5f, size.height * 0.38f),
         radius = maxOf(size.width, size.height) * 0.62f
     )
+    // Neon Tokyo OS: one rim for every pane, light from the top left fading to a breath at the
+    // bottom right, instead of an even outline all round (tvOS 26)
+    val os = com.lumera.app.os.NeonOs.active
+    // Over real glass in the OS, NeonGlass lights the rim from wherever the film is bright: the
+    // painted rim stays an even hairline and the focus no longer whitens the glass to milk
+    val osReal = os && real
+    val osRim = Brush.linearGradient(
+        0f to Color.White.copy(alpha = 0.5f), 0.35f to Color.White.copy(alpha = 0.16f), 1f to Color.White.copy(alpha = 0.05f),
+        start = Offset.Zero, end = Offset(size.width, size.height)
+    )
     val wide = Stroke(16.dp.toPx())
     val mid = Stroke(9.dp.toPx())
     val near = Stroke(4.dp.toPx())
+    // Neon Tokyo OS, Increase contrast: the focus is a solid white ring round an opaque pane, with
+    // no flare or shine (critic round 31: the focused card kept its glossy flare and a hairline)
+    val bold = os && contrast
+    val ring = Stroke(5.dp.toPx())
     onDrawBehind {
         val l = lit().coerceIn(0f, 1f)
         when (glass) {
@@ -143,6 +207,7 @@ internal fun Modifier.glassPane(
                 drawPath(path, frost, alpha = 1f - l)
                 if (l > 0f) drawPath(path, focused, alpha = l)
                 clipPath(path) {
+                    if (bold && l > 0f) drawPath(path, Color.White, style = ring, alpha = l)
                     drawPath(path, edge, style = hair, alpha = 1f - l)
                     if (l > 0f && !white) drawPath(path, edgeLit, style = hair, alpha = l)
                     if (glass == HomeGlass.Soft) drawPath(path, rimBrush, style = rim, alpha = 0.3f + 0.15f * l)
@@ -151,20 +216,39 @@ internal fun Modifier.glassPane(
             }
             HomeGlass.Liquid -> {
                 if (smoke.alpha > 0f) drawPath(path, smoke)
-                drawPath(path, body, alpha = 1f - l)
-                if (l > 0f) drawPath(path, bodyLit, alpha = l)
+                if (bold && !panel && l > 0f) drawPath(path, Color(0xFF0A1A3A), alpha = l)
+                // OS panels keep their deep blue: only a breath of the white body over it, not slate
+                drawPath(path, body, alpha = (1f - l) * (if (os && panel) 0.35f else 1f))
+                if (l > 0f && !bold) drawPath(path, bodyLit, alpha = l * (if (osReal) 0.15f else 1f))
                 clipPath(path) {
                     // The glass's thickness glowing at its edges, the same in focus as at rest
-                    drawPath(path, Color.White, style = wide, alpha = 0.07f / 3f)
-                    drawPath(path, Color.White, style = mid, alpha = 0.07f / 3f)
-                    drawPath(path, Color.White, style = near, alpha = 0.07f / 3f)
+                    // (real glass draws its own, lit from one side, under this)
+                    if (!real) {
+                        drawPath(path, Color.White, style = wide, alpha = 0.07f / 3f)
+                        drawPath(path, Color.White, style = mid, alpha = 0.07f / 3f)
+                        drawPath(path, Color.White, style = near, alpha = 0.07f / 3f)
+                    }
                     drawRect(foot)
                     val g = glow?.invoke()?.coerceIn(0f, 1f) ?: l
-                    if (g > 0f) drawRect(shine, alpha = g)
-                    drawPath(path, Color.White, style = hair, alpha = 0.10f)
-                    drawPath(path, rimBrush, style = rim, alpha = 0.55f)
+                    if (g > 0f && !bold) drawRect(shine, alpha = g * (if (osReal) 0.3f else 1f))
+                    if (bold) {
+                        drawPath(path, Color.White, style = hair, alpha = 0.28f * (1f - l))
+                        if (l > 0f) drawPath(path, Color.White, style = ring, alpha = l)
+                    } else if (osReal) {
+                        // The pane in focus says so with a clear white rim (critic: a lighter pane alone was too shy)
+                        drawPath(path, Color.White, style = hair, alpha = 0.16f + 0.46f * l)
+                    } else if (os) {
+                        drawPath(path, osRim, style = hair, alpha = 0.8f + 0.2f * l)
+                        if (l > 0f) drawPath(path, rimBrush, style = rim, alpha = 0.3f * l)
+                    } else {
+                        drawPath(path, Color.White, style = hair, alpha = 0.10f)
+                        drawPath(path, rimBrush, style = rim, alpha = if (real) 0.22f + 0.12f * l else 0.55f)
+                    }
                 }
-                drawPath(path, gloss)
+                if (!osReal && !bold) drawPath(path, gloss, alpha = if (os && panel) 0.5f else 1f)
+                // Neon Tokyo OS: a button in focus is a white plate with dark writing, in liquid glass
+                // too (critic round 17: the hockey panel's Live TV and Done read the same grey)
+                if (os && white && l > 0f) drawPath(path, focused, alpha = l)
             }
         }
     }

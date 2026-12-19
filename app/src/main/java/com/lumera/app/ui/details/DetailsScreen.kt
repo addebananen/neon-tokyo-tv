@@ -99,6 +99,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import com.lumera.app.ui.components.TitleLogo
+import com.lumera.app.ui.motion.kenBurns
+import com.lumera.app.ui.motion.lightLeak
+import com.lumera.app.ui.motion.shine
+import com.lumera.app.ui.motion.glint
 import com.lumera.app.ui.components.backdropRequest
 import androidx.compose.ui.platform.LocalContext
 import com.lumera.app.domain.AddonSubtitle
@@ -371,29 +375,13 @@ private fun DetailsScreenBody(
 
     Box(modifier = Modifier.fillMaxSize().background(bg)) {
         // Loading sweep — solid bg with subtle light sweep while data loads
-        if (!contentReady) {
-            com.lumera.app.ui.components.DetailsLoadingSweep()
+        // Neon Tokyo OS: the picture the hero showed stands in until the page is ready, so the
+        // page opens on it at once and the real artwork settles in over the same image
+        val hint = remember(type, id) {
+            if (com.lumera.app.ui.motion.NeonMotion.enabled) com.lumera.app.ui.components.DetailsHint.get("$type:$id") else null
         }
-        if (showMovieContent && !tmdbPending) {
-            val currentMovie = requireNotNull(movie)
-            val detailsContext = LocalContext.current
-            val backdrop = remember(currentMovie.background, currentMovie.poster) {
-                backdropRequest(detailsContext, currentMovie.background, currentMovie.poster)
-            }
-            Box(modifier = Modifier.graphicsLayer { alpha = contentAlpha }) {
-            AsyncImage(
-                model = backdrop?.request,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                // The artwork in its own colours on the right, where nothing is written over it
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { scaleX = backdropScale; scaleY = backdropScale }
-                    .alpha(if (backdrop?.wash == true) 0.5f else 0.84f)
-            )
-
-            Box(
-                modifier = Modifier
+        // The shade over the artwork: dark behind the words on the left, a floor under the rows
+        val heroShade = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.horizontalGradient(
@@ -419,7 +407,47 @@ private fun DetailsScreenBody(
                             1f to bg.copy(alpha = 0.78f)
                         )
                     )
+        // The stand-in stays under the page until the page has fully faded in, so there is no dip to dark
+        if (hint != null && (!contentReady || contentAlpha < 1f)) {
+            val ctx = LocalContext.current
+            val early = remember(hint) { backdropRequest(ctx, hint.first, hint.second) }
+            AsyncImage(
+                model = early?.request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { scaleX = backdropScale; scaleY = backdropScale }
+                    .alpha(if (early?.wash == true) 0.5f else 0.84f)
             )
+            // Neon Tokyo OS: the page's shade is there from the first frame with the picture, and
+            // hands over to the page's own as that fades in
+            Box(modifier = Modifier.graphicsLayer { alpha = 1f - contentAlpha }.then(heroShade))
+        } else if (!contentReady) {
+            com.lumera.app.ui.components.DetailsLoadingSweep()
+        }
+        if (showMovieContent && !tmdbPending) {
+            val currentMovie = requireNotNull(movie)
+            val detailsContext = LocalContext.current
+            val backdrop = remember(currentMovie.background, currentMovie.poster) {
+                backdropRequest(detailsContext, currentMovie.background, currentMovie.poster)
+            }
+            Box(modifier = Modifier.graphicsLayer { alpha = contentAlpha }) {
+            AsyncImage(
+                model = backdrop?.request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                // The artwork in its own colours on the right, where nothing is written over it
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { scaleX = backdropScale; scaleY = backdropScale }
+                    // Neon Tokyo OS: the shot keeps drifting closer and a neon light leak crosses it once
+                    .kenBurns()
+                    .lightLeak(MaterialTheme.colorScheme.primary)
+                    .alpha(if (backdrop?.wash == true) 0.5f else 0.84f)
+            )
+
+            Box(modifier = heroShade)
             com.lumera.app.ui.components.NoiseOverlay()
 
             val enrichment = state.tmdbEnrichment
@@ -445,7 +473,8 @@ private fun DetailsScreenBody(
             ) {
                 val titleStyle = NeonType.headline(36.sp, glow = MaterialTheme.colorScheme.primary).themed()
 
-                Box(modifier = Modifier.entranceStep(0, heroPlayed)) {
+                // Neon Tokyo OS: the title catches a band of light once it has landed
+                Box(modifier = Modifier.entranceStep(0, heroPlayed).shine(contentReady, delayMs = 650)) {
                 if (!currentMovie.logo.isNullOrEmpty()) {
                     TitleLogo(
                         url = currentMovie.logo.orEmpty(),
@@ -538,7 +567,9 @@ private fun DetailsScreenBody(
                         MetaDot(textColor)
                         val hours = it / 60
                         val mins = it % 60
-                        val display = if (hours > 0) "${hours}h ${mins}m" else "${mins}m"
+                        // Neon Tokyo OS: one way of writing a length everywhere ("1 h 4 min", as the guide and Top Shelf)
+                        val display = if (com.lumera.app.os.NeonOs.active) (if (hours > 0) "$hours h $mins min" else "$mins min")
+                            else if (hours > 0) "${hours}h ${mins}m" else "${mins}m"
                         Text(
                             text = display,
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
@@ -662,6 +693,7 @@ private fun DetailsScreenBody(
                         ExpandableIconButton(
                             label = playLabel,
                             icon = Icons.Default.PlayArrow,
+                            alwaysLabel = com.lumera.app.os.NeonOs.active,
                             modifier = Modifier.focusRequester(firstButtonFocusRequester),
                             onClick = { playEpisode(choose = false) },
                             onHold = { playEpisode(choose = true) }
@@ -719,6 +751,7 @@ private fun DetailsScreenBody(
                         ExpandableIconButton(
                             label = if (resumePlaybackId != null) "Resume" else "Play",
                             icon = Icons.Default.PlayArrow,
+                            alwaysLabel = com.lumera.app.os.NeonOs.active,
                             modifier = Modifier.focusRequester(firstButtonFocusRequester),
                             onClick = {
                                 pendingPlaybackId = streamId
@@ -1063,7 +1096,9 @@ private fun ExpandableIconButton(
     modifier: Modifier = Modifier,
     isActive: Boolean = false,
     /** Holding OK for a second: the button fills up as it is held, then this instead of [onClick]. */
-    onHold: (() -> Unit)? = null
+    onHold: (() -> Unit)? = null,
+    /** The page's main button keeps its words when not in focus (Neon Tokyo OS: Play / Resume). */
+    alwaysLabel: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val holdScope = rememberCoroutineScope()
@@ -1110,12 +1145,13 @@ private fun ExpandableIconButton(
         }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val accentColor = MaterialTheme.colorScheme.primary
+    val neonMotion = com.lumera.app.ui.motion.NeonMotion.enabled
     // On glass a button is frosted at rest and turns white in focus, its writing dark, in
     // sentence case: the Apple TV's buttons
     val glass = isGlass
     val shownLabel = if (glass) label else label.uppercase()
 
-    val showText = isFocused
+    val showText = isFocused || alwaysLabel
 
     // Estimate expanded width: icon(18) + padding(12+12) + gap(8) + text
     // ~8dp per uppercase character, minimum 110dp to fit short labels like RESUME/WATCHED
@@ -1192,9 +1228,18 @@ private fun ExpandableIconButton(
                     shadowElevation = 10.dp.toPx() * ((scale - 1f) / (Glass.LIFT_SMALL - 1f)).coerceIn(0f, 1f)
                     shape = RoundedCornerShape(21.dp)
                 }
+                // Neon Tokyo OS: the button in focus floats on a glow of the theme's neon
+                if (neonMotion) {
+                    val k = ((scale - 1f) / ((if (glass) Glass.LIFT_SMALL else 1.05f) - 1f)).coerceIn(0f, 1f)
+                    shadowElevation = 16.dp.toPx() * k
+                    shape = RoundedCornerShape(21.dp)
+                    ambientShadowColor = accentColor
+                    spotShadowColor = accentColor
+                }
             }
             .clip(RoundedCornerShape(21.dp))
             .background(bgColor)
+            .glint(isFocused)
             .then(holdModifier)
             .border(
                 width = if (isFocused && !glass) 2.dp else 1.dp,
@@ -1748,7 +1793,23 @@ private fun BestSourceLine(
                 maxLines = 1
             )
             Spacer(Modifier.width(10.dp))
-            Text(
+            if (com.lumera.app.os.NeonOs.active && best.labels.isNotEmpty()) {
+                // Neon Tokyo OS: what makes it the best, as small glass chips (4K, HDR, Atmos, English)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    best.labels.take(5).forEach { l ->
+                        Text(
+                            text = l,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp),
+                            color = textColor.copy(alpha = 0.95f),
+                            maxLines = 1,
+                            modifier = Modifier
+                                .background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            } else Text(
                 text = best.labels.joinToString("  ·  ").ifEmpty { "Ready to play" },
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium, shadow = shade),
                 color = textColor.copy(alpha = 0.92f),

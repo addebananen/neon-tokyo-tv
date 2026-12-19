@@ -1,0 +1,718 @@
+package com.lumera.app.launcher
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalContext
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.lumera.app.domain.ContinueEntry
+import com.lumera.app.ui.motion.kenBurns
+import com.lumera.app.ui.motion.lightLeak
+import com.lumera.app.ui.motion.riseIn
+import kotlinx.coroutines.delay
+
+/**
+ * Neon Tokyo OS: the Top Shelf, as on Apple TV. With the Neon Tokyo tile in focus the whole
+ * picture behind Home becomes what you were watching: its artwork drifting closer, its title
+ * over the open sky above the tabs, how far you got, and every seven seconds the next one in a
+ * slow dissolve. Leaving the tile brings the home film back. Drawn under the glass, which blurs
+ * it like anything else behind the tiles; nothing here takes the focus.
+ */
+@Composable
+internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp, accent: Color, ignite: () -> Float) {
+    val context = LocalContext.current
+    // Artwork that would not load is left out, and the shelf waits for a picture before it shows
+    var failed by remember { mutableStateOf(emptySet<String>()) }
+    var loaded by remember { mutableStateOf(emptySet<String>()) }
+    var noLogo by remember { mutableStateOf(emptySet<String>()) }
+    val list = entries.orEmpty()
+        .filter { (!it.background.isNullOrBlank() || !it.poster.isNullOrBlank()) && it.id !in failed }
+        .take(MAX)
+    var index by remember { mutableIntStateOf(0) }
+    // The first picture and its logo are fetched before anything shows, so the shelf comes in
+    // whole, picture, shade and words together, never the bare picture with the words late
+    suspend fun fetch(e: ContinueEntry): Boolean {
+        // The same request the shelf draws with (same size, same memory key), so the picture is
+        // in memory when the crossfade starts instead of popping in one frame later
+        val ok = context.imageLoader.execute(if (!e.background.isNullOrBlank()) shelfArt(context, e.background.orEmpty()) else ImageRequest.Builder(context).data(e.art).build()) is SuccessResult
+        e.logo?.takeIf { it.isNotBlank() }?.let { logo ->
+            if (context.imageLoader.execute(ImageRequest.Builder(context).data(logo).build()) !is SuccessResult) noLogo = noLogo + e.id
+        }
+        if (ok) loaded = loaded + e.id else failed = failed + e.id
+        return ok
+    }
+    val first = list.getOrNull(index.coerceAtMost((list.size - 1).coerceAtLeast(0)))
+    LaunchedEffect(first?.id) { if (first != null && first.id !in loaded) fetch(first) }
+    val wanted = shown && first != null && first.id in loaded
+    val on by animateFloatAsState(if (wanted) 1f else 0f, tween(if (wanted) 650 else 420), label = "shelf")
+    if (on == 0f && !wanted) return
+    LaunchedEffect(wanted, list.size) {
+        if (!wanted) return@LaunchedEffect
+        index = index.coerceIn(0, (list.size - 1).coerceAtLeast(0))
+        while (list.size > 1) {
+            delay(CYCLE_MS)
+            // The next picture is fetched first and the shelf moves on only once it is there, so
+            // the home picture never flashes through between two titles
+            var step = 1
+            while (step < list.size) {
+                val next = list[(index + step) % list.size]
+                if (next.id in loaded || fetch(next)) {
+                    index = (index + step) % list.size
+                    break
+                }
+                step++
+            }
+            if (step >= list.size) break
+        }
+    }
+    val entry = list.getOrNull(index.coerceAtMost(list.lastIndex.coerceAtLeast(0))) ?: return
+    val ready by animateFloatAsState(if (entry.id in loaded) 1f else 0f, tween(400, delayMillis = 250), label = "shelfReady")
+    // A title with only a standing poster keeps the home picture behind it: a poster blown up to
+    // the whole screen would be soft. Its poster stands sharp beside the words instead.
+    val wide = !entry.background.isNullOrBlank()
+    val shade by animateFloatAsState(if (wide) 1f else 0f, tween(700), label = "shelfShade")
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = on * ignite() }) {
+        Crossfade(entry, animationSpec = tween(700, easing = FastOutSlowInEasing), label = "shelfArt") { shown ->
+            Box(Modifier.fillMaxSize()) {
+                if (!shown.background.isNullOrBlank()) {
+                    AsyncImage(
+                        model = remember(shown.background) { shelfArt(context, shown.background.orEmpty()) },
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        onSuccess = { loaded = loaded + shown.id },
+                        onError = { failed = failed + shown.id },
+                        modifier = Modifier.fillMaxSize().kenBurns().lightLeak(accent, durationMs = 6_500)
+                    )
+                }
+            }
+        }
+        // The rows and the glass stay readable over any picture: clear sky on top, night below
+        Box(
+            Modifier.fillMaxSize().graphicsLayer { alpha = shade }.drawBehind {
+                drawRect(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.18f),
+                        0.3f to Color.Black.copy(alpha = 0.12f),
+                        0.42f to Color.Black.copy(alpha = 0.35f),
+                        0.6f to Color.Black.copy(alpha = 0.55f),
+                        1f to Color.Black.copy(alpha = 0.70f)
+                    )
+                )
+                // Neon Tokyo OS: a little more night on the left, where the tabs and row titles sit
+                if (com.lumera.app.os.NeonOs.active) {
+                    drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.35f), 0.4f to Color.Transparent, endX = size.width))
+                    // and a soft pool under the clock and the tabs, where a lit suit or a bright sky
+                    // sat right behind the words (round 16: the astronaut under "All apps")
+                    val c = Offset(size.width * 0.13f, size.height * 0.3f)
+                    val r = size.width * 0.34f
+                    drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.34f), 0.55f to Color.Black.copy(alpha = 0.16f), 1f to Color.Transparent, center = c, radius = r), radius = r, center = c)
+                    // and in the top right corner, where the round buttons are faint glass over a
+                    // bright street or sky (round 33: they all but vanished over Inception's)
+                    val c3 = Offset(size.width * 0.9f, size.height * 0.07f)
+                    val r3 = size.width * 0.2f
+                    drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.4f), 0.6f to Color.Black.copy(alpha = 0.18f), 1f to Color.Transparent, center = c3, radius = r3), radius = r3, center = c3)
+                }
+            }
+        )
+        // Shade under the title on the right (the clock keeps the left), fading out on every side
+        Box(
+            Modifier.fillMaxSize().graphicsLayer { alpha = ready }.drawBehind {
+                // Darker over the home picture, where no backdrop of the title's own shades it
+                val c = Offset(size.width * 0.8f, size.height * 0.26f)
+                // Follows the backdrop's own fade between a wide picture and a poster, never a jump
+                val r = size.width * (0.44f - 0.08f * shade)
+                drawCircle(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.6f - 0.1f * shade), Color.Transparent), center = c, radius = r), radius = r, center = c)
+                // Neon Tokyo OS: and under the lines of words lower down, a bright suit or sky there too
+                if (com.lumera.app.os.NeonOs.active) {
+                    val c2 = Offset(size.width * 0.82f, size.height * 0.5f)
+                    val r2 = size.width * 0.26f
+                    drawCircle(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.4f), Color.Transparent), center = c2, radius = r2), radius = r2, center = c2)
+                }
+            }
+        )
+        // Title, where you are, and how far: over the sky on the right, just above the tabs
+        // Neon Tokyo OS: the words on the picture's own curve and time, so both change as one
+        val shelfText: @Composable (ContinueEntry) -> Unit = { shown ->
+            Box(Modifier.fillMaxSize()) {
+            Row(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    // (Neon Tokyo OS: a little higher, so the dots under it keep clear of the tiles;
+                    // round 19 found them 12 px over the focused tile, on the row's title line, and
+                    // round 31 on the row's name line: the block stands 9 dp higher for them)
+                    .padding(end = Side, top = (tabsTop - (if (shown.background.isNullOrBlank()) (if (com.lumera.app.os.NeonOs.active) 200.dp else 196.dp) else if (com.lumera.app.os.NeonOs.active) 198.dp else 132.dp)).coerceAtLeast(if (com.lumera.app.os.NeonOs.active) 75.dp else 84.dp)),
+                verticalAlignment = Alignment.Bottom
+            ) {
+            Column(Modifier.widthIn(max = 560.dp), horizontalAlignment = Alignment.End) {
+                // Neon Tokyo OS: with the poster beside the words, its title is already there
+                val posterBeside = com.lumera.app.os.NeonOs.active && shown.background.isNullOrBlank() && !shown.poster.isNullOrBlank()
+                // Neon Tokyo OS: the title's own logo carries the shelf, so it stands a size larger
+                val logoH = if (com.lumera.app.os.NeonOs.active) 104.dp else 72.dp
+                if (!posterBeside) Box(Modifier.height(logoH).riseIn(80, shown.id), contentAlignment = Alignment.BottomEnd) {
+                    if (!shown.logo.isNullOrBlank() && shown.id !in noLogo) {
+                        val logoContext = androidx.compose.ui.platform.LocalContext.current
+                        // Neon Tokyo OS: a streak cut flat at the logo picture's edge (Interstellar's)
+                        // fades out into the sky instead of stopping in a straight cut, and the
+                        // logo is cropped to its ink so its right edge lines up with the words
+                        // (round 20: an empty margin left one logo 60 px short of the others)
+                        // (a streak carried on past the picture's edge draws out beyond the box, so
+                        // the letters still end where the words do)
+                        var trail by remember(shown.id) { mutableStateOf(0f) }
+                        Box {
+                        AsyncImage(
+                            // Neon Tokyo OS: read in software so its ink can be looked at (its own
+                            // cache key, or the hardware copy read ahead for the shelf comes back)
+                            model = if (com.lumera.app.os.NeonOs.active) remember(shown.logo) {
+                                ImageRequest.Builder(logoContext).data(shown.logo).allowHardware(false).memoryCacheKey("soft9:${shown.logo}")
+                                    .transformations(ShelfLogo).build()
+                            } else shown.logo,
+                            contentDescription = shown.name,
+                            contentScale = ContentScale.Fit,
+                            alignment = Alignment.BottomEnd,
+                            onError = { noLogo = noLogo + shown.id },
+                            // A logo cut out of a picture (its own dark box round it) looks broken
+                            // on the backdrop: the name is set in type instead
+                            onSuccess = { ok ->
+                                if (com.lumera.app.os.NeonOs.active && boxedLogo(ok.result.drawable)) noLogo = noLogo + shown.id
+                                if (com.lumera.app.os.NeonOs.active) trail = (ok.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { shelfTrails[it] } ?: 0f
+                            },
+                            modifier = Modifier
+                                .heightIn(max = logoH).widthIn(max = (if (com.lumera.app.os.NeonOs.active) 420.dp else 340.dp) / (1f - trail))
+                                .graphicsLayer { translationX = size.width * trail }
+                        )
+                        }
+                    } else {
+                        // Neon Tokyo OS: with no logo, the title set plainly in the OS's own type, as the
+                        // words under it are (round 33: a big tinted title read as a logo gone wrong)
+                        BasicText(
+                            shown.name,
+                            style = if (com.lumera.app.os.NeonOs.active) TextStyle(
+                                fontFamily = OutfitFamily, fontSize = 32.sp, fontWeight = FontWeight.Medium, color = Color.White,
+                                shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 18f)
+                            ) else TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                // Neon Tokyo OS: beside a poster, the title in the OS's own type over the words
+                // (round 34: the poster's own lettering was all there was to say what it is)
+                if (posterBeside) BasicText(
+                    shown.name,
+                    modifier = Modifier.widthIn(max = 420.dp).riseIn(120, shown.id),
+                    style = TextStyle(
+                        fontFamily = OutfitFamily, fontSize = 26.sp, fontWeight = FontWeight.Medium, color = Color.White,
+                        shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 18f)
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(if (posterBeside) 6.dp else 10.dp))
+                if (com.lumera.app.os.NeonOs.active) {
+                    // Neon Tokyo OS: what it is on one line, how far and how long left on the next
+                    val where = episodeLabel(shown)
+                    BasicText(
+                        (if (shown.hasNewEpisode) "New episode" else "Continue watching") + (where?.let { " · $it" } ?: ""),
+                        modifier = Modifier.riseIn(200, shown.id),
+                        // A soft dark halo under the words, so they hold on a bright patch of the picture
+                        style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.96f), shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1f), 14f))
+                    )
+                    val left = shelfLeft(shown.leftMs)
+                    if (shown.progress in 0.02f..0.98f || left != null) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(Modifier.riseIn(260, shown.id), verticalAlignment = Alignment.CenterVertically) {
+                            if (shown.progress in 0.02f..0.98f) {
+                                Box(
+                                    Modifier
+                                        // Beside a standing poster the words sit nearer the middle: a shorter line there
+                                        .size(if (posterBeside) 120.dp else 220.dp, 4.dp)
+                                        .background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(2.dp))
+                                        .drawBehind {
+                                            drawRoundRect(accent, size = Size(size.width * shown.progress, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
+                                        }
+                                )
+                            }
+                            if (left != null) {
+                                Spacer(Modifier.width(14.dp))
+                                // (in a slot of one width, so the line starts in the same place for every title)
+                                BasicText(
+                                    left,
+                                    modifier = Modifier.widthIn(min = 108.dp),
+                                    style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.8f), textAlign = androidx.compose.ui.text.style.TextAlign.End, shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1f), 12f))
+                                )
+                            }
+                        }
+                    }
+                } else Row(Modifier.riseIn(200, shown.id), verticalAlignment = Alignment.CenterVertically) {
+                    val where = episodeLabel(shown)
+                    BasicText(
+                        (if (shown.hasNewEpisode) "New episode" else "Continue watching") + (where?.let { "  ·  $it" } ?: ""),
+                        style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.92f))
+                    )
+                    if (shown.progress in 0.02f..0.98f) {
+                        Spacer(Modifier.width(14.dp))
+                        Box(
+                            Modifier
+                                .size(120.dp, 4.dp)
+                                .background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(2.dp))
+                                .drawBehind {
+                                    drawRoundRect(accent, size = Size(size.width * shown.progress, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
+                                }
+                        )
+                    }
+                }
+                if (list.size > 1 && !com.lumera.app.os.NeonOs.active) {
+                    Spacer(Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        list.indices.forEach { i ->
+                            val lit = i == index
+                            Box(
+                                Modifier
+                                    .size(if (lit) 18.dp else 6.dp, 6.dp)
+                                    .background(if (lit) Color.White else Color.White.copy(alpha = 0.35f), RoundedCornerShape(3.dp))
+                            )
+                        }
+                    }
+                }
+            }
+            if (shown.background.isNullOrBlank() && !shown.poster.isNullOrBlank()) {
+                Spacer(Modifier.width(26.dp))
+                // The poster standing sharp in a neon light, as the music shelf's cover
+                AsyncImage(
+                    model = shown.poster,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    onSuccess = { loaded = loaded + shown.id },
+                    onError = { failed = failed + shown.id },
+                    modifier = Modifier
+                        .riseIn(0, shown.id)
+                        // OS: its foot level with the dots, where every title's words end, and so
+                        // as clear of the tiles as the wide pictures' words (round 18: 4 px above them);
+                        // a little smaller, so it stands clear of the top buttons too (round 24: 22 px
+                        // under the settings button), the whole block 10 dp higher off the tiles
+                        .size(if (com.lumera.app.os.NeonOs.active) 92.dp else 112.dp, if (com.lumera.app.os.NeonOs.active) 138.dp else 168.dp)
+                        .drawBehind {
+                            // The light fades out inside what is drawn, so it has no edge
+                            val c = Offset(size.width / 2, size.height * 0.6f)
+                            val r = size.height * 0.8f
+                            drawCircle(
+                                Brush.radialGradient(listOf(accent.copy(alpha = 0.5f), Color.Transparent), center = c, radius = r),
+                                radius = r,
+                                center = c
+                            )
+                        }
+                        .clip(RoundedCornerShape(12.dp))
+                )
+            }
+            }
+            }
+        }
+        val textModifier = Modifier.fillMaxSize().graphicsLayer { alpha = ready }
+        if (com.lumera.app.os.NeonOs.active) AnimatedContent(
+            entry,
+            // Neon Tokyo OS: the old words go first, then the new ones come, so two title logos
+            // never lie over each other mid-change (the picture keeps its slow crossfade)
+            transitionSpec = { fadeIn(tween(380, delayMillis = 200, easing = FastOutSlowInEasing)) togetherWith fadeOut(tween(160)) },
+            label = "shelfText",
+            modifier = textModifier
+        ) { shown -> shelfText(shown) }
+        else Crossfade(entry, animationSpec = tween(300, delayMillis = 150), label = "shelfText", modifier = textModifier) { shown -> shelfText(shown) }
+        // Neon Tokyo OS: the dots keep one place whatever the title, at the keyline on the row's
+        // name line (round 25: beside a poster they stood with its words, 46 px higher and 170 px
+        // further left than under a wide picture, so they jumped each time the shelf turned)
+        if (com.lumera.app.os.NeonOs.active && list.size > 1) Row(
+            Modifier
+                .align(Alignment.TopEnd)
+                // (over the row's name line: round 28 found them crowding the focused tile, round 31
+                // standing on the "Watch & listen" line itself)
+                .padding(end = Side, top = tabsTop + 33.dp)
+                .graphicsLayer { alpha = ready },
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            list.indices.forEach { i ->
+                val lit = i == index
+                val w by animateDpAsState(if (lit) 18.dp else 6.dp, tween(320, easing = FastOutSlowInEasing), label = "shelfDot")
+                Box(
+                    Modifier
+                        .size(w, 6.dp)
+                        .background(if (lit) Color.White else Color.White.copy(alpha = 0.35f), RoundedCornerShape(3.dp))
+                )
+            }
+        }
+    }
+}
+
+/** "1 h 12 min left" / "42 min left", or null when the length isn't known or almost nothing is left. */
+private fun shelfLeft(ms: Long): String? {
+    val min = ((ms + 30_000L) / 60_000L).toInt()
+    if (min < 1) return null
+    return if (min >= 60) "${min / 60} h ${min % 60} min left".replace(" 0 min", "") else "$min min left"
+}
+
+/** The picture the shelf shows for [this]: its wide backdrop, or else its poster. */
+private val ContinueEntry.art: String?
+    get() = background?.takeIf { it.isNotBlank() } ?: poster
+
+/** The CI's preview: well-known films with Cinemeta's artwork, in place of a watch history. */
+internal object TopShelfDemo {
+    @Volatile var on = false
+    val entries: List<ContinueEntry>
+        get() = listOf(
+            "tt0816692" to "Interstellar",
+            // One with only a poster, as some addons give: it stands beside the words instead
+            "tt0111161" to "The Shawshank Redemption",
+            "tt1375666" to "Inception",
+            "tt0903747" to "Breaking Bad"
+        ).mapIndexed { i, (id, name) ->
+            ContinueEntry(
+                id = id, type = if (i == 3) "series" else "movie", name = name,
+                poster = "https://images.metahub.space/poster/medium/$id/img",
+                background = if (i == 1) null else "https://images.metahub.space/background/medium/$id/img",
+                logo = "https://images.metahub.space/logo/medium/$id/img",
+                progress = 0.25f + 0.2f * i, hasNewEpisode = false,
+                season = if (i == 3) 3 else null, episode = if (i == 3) 7 else null,
+                lastActivity = 0L,
+                leftMs = longArrayOf(169, 142, 148, 47)[i] * 60_000L * (75 - 20 * i) / 100
+            )
+        }
+}
+
+private const val MAX = 5
+private const val CYCLE_MS = 7_000L
+
+/** A shelf backdrop at screen size at most, one memory key for the fetch and the drawing. */
+private fun shelfArt(context: android.content.Context, url: String): ImageRequest =
+    ImageRequest.Builder(context).data(url).size(1920, 1080).precision(coil.size.Precision.INEXACT).crossfade(false).build()
+
+/** The share of its width that [ShelfLogo]'s trail adds to a logo picture, by picture. */
+private val shelfTrails: MutableMap<android.graphics.Bitmap, Float> =
+    java.util.Collections.synchronizedMap(java.util.WeakHashMap())
+
+/** A steady grain value in 0..1 for a pixel of a trail. */
+private fun grain(x: Int, y: Int): Float {
+    var v = x * -0x61C8864F + y * -0x7A143589
+    v = v xor (v ushr 15); v *= 0x2C1B3C6D; v = v xor (v ushr 12); v *= 0x297A2D39; v = v xor (v ushr 15)
+    return (v and 0xFFFF) / 65536f
+}
+
+/** What the Top Shelf made of a logo's edge, for the CI's log (the logos can't be fetched outside it). */
+private fun shelfLog(what: String, w: Int, h: Int) = android.util.Log.i("ShelfLogo", "${w}x$h: $what")
+
+/**
+ * Neon Tokyo OS: a streak cut flat at a logo picture's right edge (Interstellar's dust) carried on
+ * past the edge, narrowing and breaking up into grains as it goes, the way its other end thins
+ * out, so it ends in the sky instead of in a straight cut. The letters are left as they are. Null
+ * when the edge is no cut streak: a letter's edge there is fainter than a few columns in (a curve),
+ * or its longest stroke is short (an E's arms) or the whole height (a stem) and one even colour,
+ * where a cut streak is as dense at the edge as further in, a band of it, and rough inside.
+ */
+private fun trailed(b: android.graphics.Bitmap): android.graphics.Bitmap? {
+    val w = b.width
+    val h = b.height
+    if (h < 12) return null
+    val px = IntArray(w * h)
+    b.getPixels(px, 0, w, 0, 0, w, h)
+    // The edge: the first column from the right with ink in a fifth of its rows (the crop to the ink
+    // may leave a column or two of stray grains, or one softened by the scaling, outside the cut)
+    fun inkRowsAt(x: Int): Int { var n = 0; for (y in 0 until h) if ((px[y * w + x] ushr 24) > 40) n++; return n }
+    val inkEdge = (w - 1 downTo maxOf(0, w - 4)).firstOrNull { inkRowsAt(it) >= h * 0.2f } ?: return null.also { shelfLog("no edge ink", w, h) }
+    // A cut may be feathered over its last pixel or three (Interstellar's: its last column held an
+    // eighth of the ink three columns in, so it read as a logo fading out by design and kept its cut,
+    // run 50434394743): the cut is taken where the full ink starts, a few columns in at most
+    fun sumAt(x: Int): Long { var n = 0L; for (y in 0 until h) n += px[y * w + maxOf(0, x)] ushr 24; return n }
+    val edge = (0..4).map { inkEdge - it }.firstOrNull { x -> x >= 0 && sumAt(x) >= 0.6f * (1..6).maxOf { sumAt(x - it) } } ?: inkEdge
+    var edgeSum = 0L
+    var innerSum = 0L
+    for (y in 0 until h) {
+        edgeSum += px[y * w + edge] ushr 24
+        innerSum += px[y * w + maxOf(0, edge - 3)] ushr 24
+    }
+    if (edgeSum < innerSum * 0.6f) return null.also { shelfLog("edge fainter ($edgeSum < $innerSum)", w, h) }
+    fun lum(c: Int) = ((c shr 16) and 255) * 0.299f + ((c shr 8) and 255) * 0.587f + (c and 255) * 0.114f
+    // In each of the last three columns, the longest run of ink: a cut streak's stands a good part
+    // of the height but not all of it (a letter's stem does), and it is rough inside, dust, where
+    // a letter's stroke is one even colour or a smooth gradient (round 22: Interstellar's streak is
+    // dense at the cut, so counting the grains alone missed it)
+    var share = 0f
+    var rough = 0f
+    for (i in 0 until 3) {
+        val x = maxOf(0, edge - i)
+        var bestFrom = 0
+        var bestTo = 0
+        var from = -1
+        for (y in 0..h) {
+            val on = y < h && (px[y * w + x] ushr 24) > 40
+            if (on && from < 0) from = y
+            if (!on && from >= 0) {
+                if (y - from > bestTo - bestFrom) { bestFrom = from; bestTo = y }
+                from = -1
+            }
+        }
+        share += (bestTo - bestFrom).toFloat() / h
+        if (bestTo - bestFrom >= 8) {
+            var sum = 0f
+            var n = 0
+            var prev = -1f
+            for (y in bestFrom + 2 until bestTo - 2) {
+                val c = px[y * w + x]
+                val v = (c ushr 24) * lum(c) / 255f
+                if (prev >= 0f) { sum += kotlin.math.abs(v - prev); n++ }
+                prev = v
+            }
+            if (n > 0) rough += sum / n
+        }
+    }
+    share /= 3f
+    rough /= 3f
+    // Or a light band behind dark letters, cut at the edge (run 181's log: Interstellar's streak is
+    // solid white there, all but the whole height, smooth: share .95, rough 0), where a letter at
+    // the edge of a logo of light letters has no dark letters beside it
+    var lit = 0f
+    var litRows = 0
+    for (y in 0 until h) {
+        val c = px[y * w + edge]
+        if ((c ushr 24) > 40) { lit += lum(c); litRows++ }
+    }
+    val edgeLum = if (litRows > 0) lit / litRows else 0f
+    var dark = 0
+    for (c in px) if ((c ushr 24) > 200 && lum(c) < 90f) dark++
+    val darkShare = dark.toFloat() / (w * h)
+    // The letters in a band may be cut out of it rather than printed dark on it (run 50379615568:
+    // Interstellar's are, dark 0.000): then the band itself says so, solid ink right across the
+    // last eighth of the width above and below them, where letters always leave a gap between two
+    // (every pixel of the row: at 80 % Inception's N passed for a band, run 50434394743)
+    var solid = 0
+    val span = (w * 0.12f).toInt().coerceAtLeast(8)
+    for (y in 0 until h) {
+        var whole = true
+        for (x in maxOf(0, edge - span)..edge) if ((px[y * w + x] ushr 24) <= 40) { whole = false; break }
+        if (whole) solid++
+    }
+    val solidShare = solid.toFloat() / h
+    val dust = share in 0.25f..0.9f && rough >= 3f
+    val band = share >= 0.5f && edgeLum > 170f && (darkShare > 0.008f || solidShare >= 0.15f)
+    shelfLog("edge ${w - 1 - edge} in, share ${"%.2f".format(share)}, rough ${"%.1f".format(rough)}, light ${edgeLum.toInt()}, dark ${"%.3f".format(darkShare)}, solid ${"%.2f".format(solidShare)}", w, h)
+    if (!dust && !band) return null
+    // (any stray grains right of the cut are left off: the trail starts at the cut itself)
+    val keep = edge + 1
+    val trail = (w * 0.16f).toInt().coerceIn(12, 160)
+    val m = (w / 80).coerceIn(3, 4)
+    // The last few columns, a letter's dark ink in a light streak marked (Interstellar's R stands
+    // a few pixels from the edge), and their average with that ink left out to stand in for it
+    val ink = Array(m) { BooleanArray(h) }
+    val sumA = FloatArray(h)
+    val sumR = FloatArray(h)
+    val sumG = FloatArray(h)
+    val sumB = FloatArray(h)
+    val count = IntArray(h)
+    for (i in 0 until m) {
+        val x = maxOf(0, keep - 1 - i)
+        var lit = 0f
+        var all = 0f
+        for (y in 0 until h) {
+            val c = px[y * w + x]
+            val a = (c ushr 24) / 255f
+            lit += lum(c) * a
+            all += a
+        }
+        val mean = if (all > 0f) lit / all else 0f
+        for (y in 0 until h) {
+            val c = px[y * w + x]
+            val a = (c ushr 24) / 255f
+            if (a > 0.25f && lum(c) < 0.55f * mean) { ink[i][y] = true; continue }
+            // (or a letter cut out of the band: clear where the cut edge itself is solid)
+            if (i > 0 && a < 0.25f && (px[y * w + edge] ushr 24) > 200) { ink[i][y] = true; continue }
+            sumA[y] += a
+            sumR[y] += ((c shr 16) and 255) * a
+            sumG[y] += ((c shr 8) and 255) * a
+            sumB[y] += (c and 255) * a
+            count[y]++
+        }
+    }
+    var weight = 0f
+    var middle = 0f
+    for (y in 0 until h) {
+        val a = if (count[y] > 0) sumA[y] / count[y] else 0f
+        weight += a
+        middle += y * a
+    }
+    val cy = if (weight > 0f) middle / weight else h / 2f
+    val wide = keep + trail
+    val out = IntArray(wide * h)
+    for (y in 0 until h) System.arraycopy(px, y * w, out, y * wide, keep)
+    for (j in 0 until trail) {
+        val t = (j + 1f) / trail
+        val fall = Math.pow((1f - t).toDouble(), 1.5).toFloat()
+        val k = j % (2 * m)
+        val i = if (k < m) k else 2 * m - 1 - k
+        val jitter = Math.round((grain(j, 7) - 0.5f) * 6f * t)
+        for (y in 0 until h) {
+            val ys = Math.round(cy + (y - cy) * (1f + 0.7f * t)) + jitter
+            if (ys < 0 || ys >= h) continue
+            if (grain(j, y) < t * 0.9f) continue
+            val a: Float
+            val rgb: Int
+            if (ink[i][ys]) {
+                if (count[ys] == 0 || sumA[ys] <= 0f) continue
+                a = sumA[ys] / count[ys]
+                rgb = ((sumR[ys] / sumA[ys]).toInt().coerceIn(0, 255) shl 16) or
+                    ((sumG[ys] / sumA[ys]).toInt().coerceIn(0, 255) shl 8) or (sumB[ys] / sumA[ys]).toInt().coerceIn(0, 255)
+            } else {
+                val c = px[ys * w + maxOf(0, keep - 1 - i)]
+                a = (c ushr 24) / 255f
+                rgb = c and 0xFFFFFF
+            }
+            val alpha = (a * fall * 255f).toInt().coerceIn(0, 255)
+            if (alpha > 0) out[y * wide + keep + j] = (alpha shl 24) or rgb
+        }
+    }
+    val result = android.graphics.Bitmap.createBitmap(out, wide, h, android.graphics.Bitmap.Config.ARGB_8888)
+    shelfTrails[result] = trail.toFloat() / wide
+    shelfLog("trailed by $trail", w, h)
+    return result
+}
+
+/** True when a logo has no see-through corners: a picture with the logo in it, not a cut-out. */
+private fun boxedLogo(d: android.graphics.drawable.Drawable): Boolean = runCatching {
+    val b = (d as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return false
+    if (b.config == android.graphics.Bitmap.Config.HARDWARE) return false
+    if (!b.hasAlpha()) return true
+    val w = b.width - 1; val h = b.height - 1
+    listOf(0 to 0, w to 0, 0 to h, w to h).all { (x, y) -> android.graphics.Color.alpha(b.getPixel(x, y)) > 250 }
+}.getOrDefault(false)
+
+/**
+ * Neon Tokyo OS: a Top Shelf title logo cropped to its ink (as the film app's logos are), and a
+ * streak cut flat at its right edge (Interstellar's dust) faded out over the last few per cent of
+ * the picture, quickly at the very edge and gently further in, so it ends in a soft trail rather
+ * than a straight cut. Letters standing at the edge are solid strokes, not dust, and are left as
+ * they are. (Rounds 17 to 20: a wide fade took letters with it; a strip drawn out past the edge
+ * came out dark.)
+ */
+private object ShelfLogo : coil.transform.Transformation {
+    override val cacheKey = "neon-shelf-logo-9"
+
+    override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
+        val cropped = com.lumera.app.ui.components.LogoTransformation.transform(input, size)
+        val b = if (cropped.isMutable && cropped.config == android.graphics.Bitmap.Config.ARGB_8888) cropped
+            else cropped.copy(android.graphics.Bitmap.Config.ARGB_8888, true) ?: return cropped
+        val w = b.width
+        val h = b.height
+        if (!b.hasAlpha() || w < 40) return b
+        // A dense streak cut at the edge goes on past it (round 22: Interstellar's is solid white
+        // there, so the fade below, made for half-clear dust, left it as it was)
+        trailed(b)?.let { return it }
+        // The ink a few columns in from the edge: dust is part half-clear and stands a good part
+        // of the height; a letter is solid
+        val cols = IntArray(4 * h)
+        b.getPixels(cols, 0, 4, w - 5, 0, 4, h)
+        var solid = 0
+        var partial = 0
+        val rows = BooleanArray(h)
+        for (y in 0 until h) for (x in 0 until 4) {
+            val a = cols[y * 4 + x] ushr 24
+            if (a > 235) solid++ else if (a > 40) partial++
+            if (a > 40) rows[y] = true
+        }
+        if (rows.count { it } < h * 0.3f || partial < solid * 0.4f) return b
+        val fade = (w * 0.06f).toInt().coerceIn(8, 72)
+        // and across the whole width the fade would take: dust stays half-clear all the way in,
+        // where a letter's edge is a pixel or two of soft ink before its solid stroke (run 161
+        // faded Inception's N)
+        val band = IntArray(fade * h)
+        b.getPixels(band, 0, fade, w - fade, 0, fade, h)
+        var inkIn = 0
+        var softIn = 0
+        for (c in band) {
+            val a = c ushr 24
+            if (a > 40) { inkIn++; if (a <= 235) softIn++ }
+        }
+        if (inkIn == 0 || softIn < inkIn * 0.55f) return b
+        // The trail runs on in from the edge until a letter's solid stroke stands in a column:
+        // the whole of it fades (round 21: a fade over the last few per cent still read as a cut)
+        var start = w - fade
+        val col = IntArray(h)
+        val limit = (w * 0.72f).toInt()
+        var x = w - fade - 1
+        while (x >= limit) {
+            b.getPixels(col, 0, 1, x, 0, 1, h)
+            var ink = 0
+            var hard = 0
+            for (c in col) {
+                val a = c ushr 24
+                if (a > 40) { ink++; if (a > 235) hard++ }
+            }
+            if (hard > 2 && hard > ink * 0.45f) break
+            start = x
+            x--
+        }
+        val span = w - start
+        val line = IntArray(span)
+        for (y in 0 until h) {
+            b.getPixels(line, 0, span, start, y, span, 1)
+            for (i in 0 until span) {
+                // 1 where the trail starts, 0 at the edge, eased at both ends so no line shows
+                val t = (span - 1 - i).toFloat() / (span - 1).coerceAtLeast(1)
+                val keep = t * t * (3f - 2f * t)
+                val c = line[i]
+                // (getPixels gives the colour unpremultiplied: only the alpha fades, so the
+                // trail keeps its own light instead of going dark)
+                val a = ((c ushr 24) * keep).toInt()
+                line[i] = (a shl 24) or (c and 0xFFFFFF)
+            }
+            b.setPixels(line, 0, span, start, y, span, 1)
+        }
+        return b
+    }
+}

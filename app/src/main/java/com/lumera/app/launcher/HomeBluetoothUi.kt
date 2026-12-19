@@ -141,10 +141,13 @@ internal fun Modifier.btPanel(shape: Shape, sheet: Boolean = false, tone: Float 
                 else -> Modifier.drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), Clear) }
             }
         )
+        // Neon Tokyo OS: the glass carries the deep blue of the rest of the OS instead of neutral grey
+        .then(if (com.lumera.app.os.NeonOs.active) Modifier.drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), OsDeep) } else Modifier)
         .glassPane(HomeGlass.Liquid, shape, lit = { 0f })
 }
 
 private val Frost = Color(0x1FFFFFFF)
+private val OsDeep = Color(0x660E2A55)
 
 /**
  * The sheet's window blurs the whole screen behind it where the TV can (Android 12 and later, if
@@ -536,6 +539,9 @@ internal fun HomeBluetoothDialog(
                         !available -> "This TV has no Bluetooth."
                         !permitted -> "Neon Tokyo needs Android's OK to see the TV's Bluetooth devices."
                         !on -> "Bluetooth is off on the TV."
+                        // Neon Tokyo OS: the words point at the button under them (critic round 31: they
+                        // sent you to the TV's settings over a button that pairs)
+                        devices.isEmpty() && com.lumera.app.os.NeonOs.active -> "Nothing paired yet. Choose Pair new device to add headphones or a speaker."
                         devices.isEmpty() -> "No headphones or speakers are paired yet. Pair one in the TV's settings, then it shows here."
                         else -> null
                     }
@@ -603,7 +609,9 @@ internal fun HomeBluetoothDialog(
                     }
                     Spacer(Modifier.height(4.dp))
                     // The panel's buttons share its width evenly, whatever number of them there is
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // (Neon Tokyo OS: 16 dp, so the white plate in focus, a little larger, keeps clear
+                    // of the button beside it; round 31 found 4 px between them)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 16.dp else 8.dp)) {
                         val even = Modifier.weight(1f)
                         if (available && permitted && on && theirs.isNotEmpty()) {
                             GlassButton(

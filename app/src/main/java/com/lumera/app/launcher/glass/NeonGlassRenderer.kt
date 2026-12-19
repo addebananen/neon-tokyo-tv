@@ -1,0 +1,1597 @@
+package com.lumera.app.launcher.glass
+
+import android.graphics.SurfaceTexture
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLContext
+import android.opengl.EGLDisplay
+import android.opengl.EGLSurface
+import android.opengl.GLES11Ext
+import android.opengl.GLES20
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.SystemClock
+import android.util.Log
+import android.view.Choreographer
+import android.view.Surface
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+
+/** How often a frame that stays is drawn again in the hour's light (ms). */
+private const val STILL_REDRAW_MS = 100L
+
+/**
+ * NeonGlass: the home screen's film and its glass drawn in one place, on the graphics chip.
+ *
+ * Android 12 (the Ugoos SK3) has no RuntimeShader, and a film on a SurfaceView can't be blurred by
+ * anything drawn over it. So the film comes here instead: the player decodes into a
+ * [SurfaceTexture], and every frame this thread draws the film sharp across the screen, makes a
+ * soft copy of it (a quarter-size frame blurred by a dual Kawase filter, cheap even at 4K), and
+ * then, for each pane of glass the home screen lays out, draws that soft copy inside the pane's
+ * rounded shape: bent inward near the rim like a thick lens, with a hair of colour split at the
+ * very edge, a little more saturated and lit than the film, darker for menus. The window above
+ * draws the rims, gloss and text as before, so the panes become real glass with no other change.
+ *
+ * All GL work runs on its own thread; the main thread only hands over pane rectangles.
+ */
+internal class NeonGlassRenderer private constructor() {
+
+    /** Where the player draws. Lives as long as the renderer, whether or not a screen is attached. */
+    lateinit var input: Surface
+        private set
+
+    private val thread = HandlerThread("NeonGlass").apply { start() }
+    private val handler = Handler(thread.looper)
+    private val panes = AtomicReference(FloatArray(0))
+    @Volatile private var videoAspect = 0f
+    @Volatile private var released = false
+
+    private lateinit var egl: EGLDisplay
+    private lateinit var context: EGLContext
+    private lateinit var config: EGLConfig
+    private var pbuffer: EGLSurface = EGL14.EGL_NO_SURFACE
+    private var window: EGLSurface = EGL14.EGL_NO_SURFACE
+    private var outW = 0
+    private var outH = 0
+    private lateinit var texture: SurfaceTexture
+    private var oesTex = 0
+    private val texMatrix = FloatArray(16)
+    private var newFrame = false
+    private var dirty = true
+    private var hasFrame = false
+    private var drawnAt = 0L
+    private var stillEvery = STILL_REDRAW_MS
+    // A chip drawing in software redraws a still only when the hour's light on it has changed
+    private var softChip = false
+    private var checkedAt = 0L
+    private val lastTide = FloatArray(DeepBlueTide.FLOATS)
+    private val probeTide = FloatArray(DeepBlueTide.FLOATS)
+    @Volatile private var drawnOnSurface = false
+
+    /**
+     * Whether a frame is on the present screen surface: a new glass (back from an app, the
+     * screensaver) takes a few seconds on a slow chip to draw its first one, and what covers it
+     * has to stay till then (round 29, m-zoom-once-b: Home over a black sea as the app zoomed away).
+     */
+    val onScreen: Boolean get() = drawnOnSurface
+    private var lastPanes: FloatArray? = null
+
+    private var progOes = 0
+    private var progDown = 0
+    private var progUp = 0
+    private var progPane = 0
+    private val fbo = IntArray(3)
+    private val fboTex = IntArray(3)
+    private val fboW = IntArray(3)
+    private val fboH = IntArray(3)
+    private val blurFbo = IntArray(2)
+    private val blurTex = IntArray(2)
+    // The light: the 1/16 film eased over time (two targets in turn), so the glass's light
+    // drifts after the film rather than jumping on every cut
+    private var progEase = 0
+    private val easeFbo = IntArray(2)
+    private val easeTex = IntArray(2)
+    private var easeIdx = 0
+    private var easeAt = 0L
+    // Each pane's light, worked out once per frame (two texels a pane: side + brightness, colour)
+    // rather than in every pixel of the pane
+    private var progLight = 0
+    private val lightFbo = IntArray(1)
+    private val lightTex = IntArray(1)
+    private lateinit var quad: FloatBuffer
+    // Deep Blue through the day (OS): the film relit by FS_TIDE. It needs the raw film's own soft
+    // light, so the raw film goes through its own small chain (1/4, 1/8, 1/16, 1/32) first
+    private var progTide = 0
+    // Plankton, snow, petals and the neon rim's glow, at half size every other frame (FS_MOTES)
+    private var progMotes = 0
+    private val motesFbo = IntArray(1)
+    private val motesTex = IntArray(1)
+    private var motesW = 1
+    private var motesH = 1
+    private var motesFrame = 0
+    // This draw has a new film frame under it; else the motes are drawn again only when the
+    // still is redrawn for its light ([motesDue]): a look changed on a still kept the motes of the
+    // look before (the sakura petals stood white and huge over the holiday look as its "snow"),
+    // and drawn on every glass move over a still they stalled the 4K emulator (62 ANRs)
+    private var filmFresh = false
+    private var motesDue = true
+    private val rawFbo = IntArray(4)
+    private val rawTex = IntArray(4)
+    private val rawW = IntArray(4)
+    private val rawH = IntArray(4)
+    // Deep Blue in layers: its depth through the film, one texture (DeepBlueTide.readDepth)
+    private val depthTex = IntArray(1)
+    @Volatile private var depthBytes: java.nio.ByteBuffer? = null
+    private var depthAsked = false
+    @Volatile private var tideWanted = false
+    private val tideU = FloatArray(DeepBlueTide.FLOATS)
+    private var tideOn = false
+    private var tideAt = 0L
+    private var expoBase = 0f
+    private val tideStart = SystemClock.elapsedRealtime()
+
+    private val frameCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (released) return
+            tick()
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+
+    private fun setup(): Boolean {
+        egl = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        val version = IntArray(2)
+        if (!EGL14.eglInitialize(egl, version, 0, version, 1)) return false
+        val attribs = intArrayOf(
+            EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
+            EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+            EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT or EGL14.EGL_PBUFFER_BIT,
+            EGL14.EGL_NONE
+        )
+        val configs = arrayOfNulls<EGLConfig>(1)
+        val count = IntArray(1)
+        if (!EGL14.eglChooseConfig(egl, attribs, 0, configs, 0, 1, count, 0) || count[0] == 0) return false
+        config = configs[0]!!
+        context = EGL14.eglCreateContext(egl, config, EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0)
+        if (context == EGL14.EGL_NO_CONTEXT) return false
+        pbuffer = EGL14.eglCreatePbufferSurface(egl, config, intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
+        if (!EGL14.eglMakeCurrent(egl, pbuffer, pbuffer, context)) return false
+        // A chip drawn in software (the emulator's) redraws a still frame every two seconds, not ten
+        // times a second: the CI stalled Home ("isn't responding") twice as often at ten, and the wake intro never ended
+        val chip = GLES20.glGetString(GLES20.GL_RENDERER).orEmpty()
+        softChip = chip.contains("SwiftShader", true) || chip.contains("llvmpipe", true) || chip.contains("Emulator", true)
+        stillEvery = if (softChip) 2_000L else STILL_REDRAW_MS
+        Log.i(TAG, "drawn by $chip (a still redrawn ${if (softChip) "when its light changes" else "every $stillEvery ms"})")
+
+        val t = IntArray(1)
+        GLES20.glGenTextures(1, t, 0)
+        oesTex = t[0]
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTex)
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        texture = SurfaceTexture(oesTex)
+        texture.setOnFrameAvailableListener({ newFrame = true }, handler)
+        input = Surface(texture)
+
+        progOes = program(VS_FILM, FS_OES) ?: return false
+        progDown = program(VS, FS_DOWN) ?: return false
+        progUp = program(VS, FS_UP) ?: return false
+        progPane = program(VS, FS_PANE) ?: return false
+        progEase = program(VS, FS_EASE) ?: return false
+        progLight = program(VS, FS_LIGHT) ?: return false
+        quad = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        Choreographer.getInstance().postFrameCallback(frameCallback)
+        return true
+    }
+
+    /**
+     * Puts [bitmap] on the film's own surface as its one frame, relit and under the panes as the
+     * film would be: a film the box's decoder can't play shows its painting this way. False while
+     * the player still holds the surface (or it can't be drawn on).
+     */
+    fun paint(bitmap: android.graphics.Bitmap): Boolean = runCatching {
+        texture.setDefaultBufferSize(bitmap.width, bitmap.height)
+        val canvas = input.lockHardwareCanvas()
+        try {
+            canvas.drawBitmap(bitmap, null, android.graphics.Rect(0, 0, bitmap.width, bitmap.height), null)
+        } finally {
+            input.unlockCanvasAndPost(canvas)
+        }
+        true
+    }.getOrElse {
+        Log.w(TAG, "can't paint the film's surface yet: ${it.message}")
+        false
+    }
+
+    /** The screen to draw on, from the SurfaceView under the window; null when it goes. */
+    fun attach(surface: Surface?, width: Int, height: Int) {
+        val done = CountDownLatch(1)
+        handler.post {
+            if (window != EGL14.EGL_NO_SURFACE) {
+                EGL14.eglMakeCurrent(egl, pbuffer, pbuffer, context)
+                EGL14.eglDestroySurface(egl, window)
+                window = EGL14.EGL_NO_SURFACE
+            }
+            drawnOnSurface = false
+            if (surface != null && surface.isValid && !released) {
+                window = EGL14.eglCreateWindowSurface(egl, config, surface, intArrayOf(EGL14.EGL_NONE), 0)
+                if (window == EGL14.EGL_NO_SURFACE) Log.w(TAG, "can't draw on the screen surface")
+                outW = width
+                outH = height
+                makeTargets()
+                dirty = true
+                drawnOnSurface = false
+            }
+            Log.i(TAG, if (surface != null) "surface ${width}x$height" else "surface gone")
+            done.countDown()
+        }
+        // The SurfaceView's callbacks must not return before the GL thread has let go of it
+        done.await(500, TimeUnit.MILLISECONDS)
+    }
+
+    @Volatile private var leanX = 0f
+    @Volatile private var leanY = 0f
+    @Volatile private var leanScale = 1f
+
+    @Volatile private var paneFade = 1f
+
+    /** All the panes at [f] of their strength (Home's quiet fades the glass away with the rows). */
+    fun setFade(f: Float) {
+        val v = f.coerceIn(0f, 1f)
+        if (v == paneFade) return
+        paneFade = v
+        handler.post { dirty = true }
+    }
+
+    @Volatile private var rippleX = 0f
+    @Volatile private var rippleY = 0f
+    @Volatile private var rippleAt = 0L
+
+    /**
+     * Deep Blue answers the focus: a ring spreads through the water from (x, y) px, where a tile
+     * has just taken the focus, bending the film as it passes and catching the light on its crest.
+     */
+    fun ripple(x: Float, y: Float) {
+        rippleX = x; rippleY = y; rippleAt = SystemClock.elapsedRealtime()
+        handler.post { dirty = true }
+    }
+
+    // New Year's Eve over Deep Blue: three fireworks at most in the air, a new one every few
+    // seconds (a salvo at midnight); x, y, start (elapsed ms), colour + seed, and the uniform form
+    private val bursts = DoubleArray(12)
+    private val burstU = FloatArray(12)
+    private var nextBurst = 0L
+    private val burstRandom = java.util.Random()
+
+    private fun fireworks() {
+        val strength = tideU[DeepBlueTide.COLOURS * 3 + DeepBlueTide.BURSTS]
+        val now = SystemClock.elapsedRealtime()
+        if (strength > 0.05f && now >= nextBurst) {
+            // the slot of the oldest
+            var slot = 0
+            for (i in 1 until 3) if (bursts[i * 4 + 2] < bursts[slot * 4 + 2]) slot = i
+            val r = burstRandom
+            // high in the middle of the sky, or a little to the right, so a full ring (0.15 of the
+            // height) stays clear of Home's clock, its buttons and the tiles below (round 18: bursts
+            // low on the right sat on the Neon Tokyo tile), and never runs off the top
+            if (r.nextInt(10) < 6) {
+                bursts[slot * 4] = 0.40 + 0.20 * r.nextDouble()
+                bursts[slot * 4 + 1] = 0.22 + 0.08 * r.nextDouble()
+            } else {
+                bursts[slot * 4] = 0.62 + 0.10 * r.nextDouble()
+                bursts[slot * 4 + 1] = 0.26 + 0.06 * r.nextDouble()
+            }
+            bursts[slot * 4 + 2] = now.toDouble()
+            bursts[slot * 4 + 3] = r.nextInt(4) + r.nextDouble() * 0.99
+            nextBurst = now + if (DeepBlueTide.midnight()) 380L + r.nextInt(420) else 1300L + r.nextInt(2600)
+        }
+        for (i in 0 until 3) {
+            val start = bursts[i * 4 + 2]
+            val age = if (start > 0.0 && strength > 0.05f) ((now - start) / 1000.0).toFloat() else 0f
+            burstU[i * 4] = bursts[i * 4].toFloat()
+            burstU[i * 4 + 1] = bursts[i * 4 + 1].toFloat()
+            burstU[i * 4 + 2] = if (age < 3.2f) age else 0f
+            burstU[i * 4 + 3] = bursts[i * 4 + 3].toFloat()
+        }
+    }
+
+    /** The film shifted by (x, y) px and enlarged round the middle, as the home screen leans. */
+    fun setLean(x: Float, y: Float, scale: Float) {
+        if (x == leanX && y == leanY && scale == leanScale) return
+        leanX = x; leanY = y; leanScale = scale
+        handler.post { dirty = true }
+    }
+
+    /**
+     * Deep Blue's light, built just after the glass is up (on this thread, so the home screen
+     * never waits for its two big shaders). Not having it only means Deep Blue keeps its own light.
+     */
+    private fun prepareTide() {
+        progMotes = program(VS_FILM, FS_MOTES) ?: 0
+        progTide = if (progMotes != 0) program(VS_FILM, FS_TIDE) ?: 0 else 0
+        if (progTide == 0) Log.w(TAG, "tide shaders failed, Deep Blue keeps its own light")
+        else Log.i(TAG, "tide shaders ready")
+        dirty = true
+    }
+
+    /** Deep Blue's light follows the clock and the year (only for its own film, in the OS). */
+    fun setTide(on: Boolean) {
+        if (on == tideWanted) return
+        tideWanted = on
+        handler.post { tideAt = 0L; dirty = true }
+    }
+
+    fun setVideoAspect(aspect: Float) {
+        videoAspect = aspect
+        handler.post { dirty = true }
+    }
+
+    /**
+     * Panes as [x, y, w, h, radius, kind, clipL, clipT, clipR, clipB, lift, tl.x, tl.y, tr.x, tr.y,
+     * bl.x, bl.y, br.x, br.y, width, height] per pane: the box round it, its corners on the screen
+     * (in surface pixels) and its own unscaled size.
+     */
+    fun setPanes(data: FloatArray) {
+        panes.set(data)
+    }
+
+    private val drawTick = Runnable { if (!released) tick() }
+
+    /** Draws the glass now if the panes moved, rather than at the GL thread's next vsync. */
+    fun drawNow() {
+        if (panes.get() === lastPanes) return
+        handler.removeCallbacks(drawTick)
+        handler.post(drawTick)
+    }
+
+    fun release() {
+        released = true
+        handler.post {
+            runCatching {
+                EGL14.eglMakeCurrent(egl, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+                if (window != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(egl, window)
+                EGL14.eglDestroySurface(egl, pbuffer)
+                EGL14.eglDestroyContext(egl, context)
+                EGL14.eglTerminate(egl)
+                input.release()
+                texture.release()
+            }
+            thread.quitSafely()
+        }
+    }
+
+    private fun tick() {
+        val now = SystemClock.elapsedRealtime()
+        if (newFrame) {
+            newFrame = false
+            // Always latch, screen or not, so the decoder never waits on us
+            runCatching { texture.updateTexImage(); texture.getTransformMatrix(texMatrix) }
+            hasFrame = true
+            filmFresh = true
+            dirty = true
+        } else if (tideWanted && hasFrame && now - drawnAt > stillEvery && now - checkedAt > stillEvery) {
+            // A frame that stays (a film's painting standing in for it, a film held) is drawn again
+            // now and then, so the hour's light, a look tried and the drifting motes still change
+            // on it (round 29: the eleven looks of the tide shots came out as one); in software
+            // only when the light has changed (redrawn on a timer, the CI's Home stalled and the
+            // wake's sign drew 8 frames in 27 s)
+            checkedAt = now
+            if (!softChip || tideMoved()) { dirty = true; motesDue = true }
+        }
+        val p = panes.get()
+        if (p !== lastPanes) {
+            lastPanes = p
+            dirty = true
+        }
+        if (!dirty || window == EGL14.EGL_NO_SURFACE || outW == 0) return
+        dirty = false
+        drawnAt = now
+        EGL14.eglMakeCurrent(egl, window, window, context)
+        draw(p)
+        filmFresh = false
+        EGL14.eglSwapBuffers(egl, window)
+        // (for the CI, on its software chip: how many panes the glass last drew and how long a
+        // frame took, at most every 2 s; run 50471662946's Games tab showed panes from a frame
+        // half way through the tab's change, long after it)
+        if (softChip && now - drewToldAt > 2_000L) {
+            drewToldAt = now
+            Log.d("NeonGlassDraw", "drew ${p.size / PANE_FLOATS} panes in ${SystemClock.elapsedRealtime() - now} ms")
+        }
+    }
+    private var drewToldAt = 0L
+
+    private fun makeTargets() {
+        GLES20.glDeleteFramebuffers(3, fbo, 0)
+        GLES20.glDeleteTextures(3, fboTex, 0)
+        GLES20.glDeleteFramebuffers(2, blurFbo, 0)
+        GLES20.glDeleteTextures(2, blurTex, 0)
+        for (i in 0..2) {
+            fboW[i] = maxOf(1, outW shr (2 + i))
+            fboH[i] = maxOf(1, outH shr (2 + i))
+        }
+        GLES20.glGenFramebuffers(3, fbo, 0)
+        GLES20.glGenTextures(3, fboTex, 0)
+        for (i in 0..2) target(fbo[i], fboTex[i], fboW[i], fboH[i])
+        // Up-sample targets: 1/8 and 1/4 size
+        GLES20.glGenFramebuffers(2, blurFbo, 0)
+        GLES20.glGenTextures(2, blurTex, 0)
+        target(blurFbo[0], blurTex[0], fboW[1], fboH[1])
+        target(blurFbo[1], blurTex[1], fboW[0], fboH[0])
+        GLES20.glDeleteFramebuffers(2, easeFbo, 0)
+        GLES20.glDeleteTextures(2, easeTex, 0)
+        GLES20.glGenFramebuffers(2, easeFbo, 0)
+        GLES20.glGenTextures(2, easeTex, 0)
+        for (i in 0..1) target(easeFbo[i], easeTex[i], fboW[2], fboH[2])
+        easeAt = 0L
+        GLES20.glDeleteFramebuffers(1, lightFbo, 0)
+        GLES20.glDeleteTextures(1, lightTex, 0)
+        GLES20.glGenFramebuffers(1, lightFbo, 0)
+        GLES20.glGenTextures(1, lightTex, 0)
+        target(lightFbo[0], lightTex[0], MAX_LIT * 2, 1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lightTex[0])
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
+        GLES20.glDeleteFramebuffers(4, rawFbo, 0)
+        GLES20.glDeleteTextures(4, rawTex, 0)
+        GLES20.glGenFramebuffers(4, rawFbo, 0)
+        GLES20.glGenTextures(4, rawTex, 0)
+        for (i in 0..3) {
+            rawW[i] = maxOf(1, outW shr (2 + i))
+            rawH[i] = maxOf(1, outH shr (2 + i))
+            target(rawFbo[i], rawTex[i], rawW[i], rawH[i])
+        }
+        GLES20.glDeleteFramebuffers(1, motesFbo, 0)
+        GLES20.glDeleteTextures(1, motesTex, 0)
+        GLES20.glGenFramebuffers(1, motesFbo, 0)
+        GLES20.glGenTextures(1, motesTex, 0)
+        motesW = maxOf(1, outW / 2)
+        motesH = maxOf(1, outH / 2)
+        target(motesFbo[0], motesTex[0], motesW, motesH)
+        motesFrame = 0
+        motesDue = true
+    }
+
+    private fun target(fb: Int, tex: Int, w: Int, h: Int) {
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex)
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fb)
+        GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, tex, 0)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+    }
+
+    /** The film's rectangle on the screen, in 0..1, centred as the SurfaceView path places it. */
+    private fun frameRect(): FloatArray {
+        val a = videoAspect
+        var l = 0f
+        var t = 0f
+        if (a > 0f) {
+            val (fw, fh) = com.lumera.app.dream.videoFrame(outW, outH, a)
+            l = (outW - fw) / 2f / outW
+            t = (outH - fh) / 2f / outH
+        }
+        // The lean: enlarged round the middle, then shifted, as the window's backdrop layer does
+        val s = leanScale
+        val dx = leanX / outW
+        val dy = leanY / outH
+        fun x(v: Float) = 0.5f + (v - 0.5f) * s + dx
+        fun y(v: Float) = 0.5f + (v - 0.5f) * s + dy
+        return floatArrayOf(x(l), y(t), x(1f - l), y(1f - t))
+    }
+
+    private fun draw(p: FloatArray) {
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+        if (!hasFrame) {
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            GLES20.glViewport(0, 0, outW, outH)
+            GLES20.glClearColor(0f, 0f, 0f, 1f)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+            return
+        }
+        val r = frameRect()
+        tideOn = tide()
+        // (for the CI: the first frame on a new surface, and in whose light)
+        if (!drawnOnSurface) {
+            drawnOnSurface = true
+            Log.i(TAG, "first frame on the surface (relit $tideOn)")
+        }
+        if (tideOn) {
+            // 0. The raw film's own light: 1/4 -> 1/8 -> 1/16 -> 1/32, what FS_TIDE reads
+            film(rawFbo[0], rawW[0], rawH[0], r, progOes)
+            for (i in 0..2) pass(progDown, rawTex[i], rawW[i], rawH[i], rawFbo[i + 1], rawW[i + 1], rawH[i + 1])
+            // The motes move slowly: half size, every other frame, is plenty
+            if (motesDue || (filmFresh && motesFrame++ % 2 == 0)) {
+                motesDue = false
+                film(motesFbo[0], motesW, motesH, r, progMotes)
+            }
+        }
+        // 1. The film into the quarter-size target, then the blur chain: 1/4 -> 1/8 -> 1/16 -> 1/8 -> 1/4
+        film(fbo[0], fboW[0], fboH[0], r)
+        pass(progDown, fboTex[0], fboW[0], fboH[0], fbo[1], fboW[1], fboH[1])
+        pass(progDown, fboTex[1], fboW[1], fboH[1], fbo[2], fboW[2], fboH[2])
+        pass(progUp, fboTex[2], fboW[2], fboH[2], blurFbo[0], fboW[1], fboH[1])
+        pass(progUp, blurTex[0], fboW[1], fboH[1], blurFbo[1], fboW[0], fboH[0])
+        ease()
+        if (p.isNotEmpty()) lights(p)
+        // 2. The film sharp on the screen
+        film(0, outW, outH, r)
+        // 3. Each pane of glass
+        if (p.isEmpty()) return
+        GLES20.glUseProgram(progPane)
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, blurTex[1])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(progPane, "uBlur"), 0)
+        // Liquid glass shows more of the film's shapes: the 1/8 step of the chain, less blurred
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fboTex[1])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(progPane, "uClear"), 2)
+        // The quarter-size film before the blur: the rim bends real detail, not only colour
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fboTex[0])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(progPane, "uSharp"), 1)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glUniform2f(GLES20.glGetUniformLocation(progPane, "uOut"), outW.toFloat(), outH.toFloat())
+        // The very soft 1/16 film: where the light around each pane comes from
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, easeTex[easeIdx])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(progPane, "uWide"), 3)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE4)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lightTex[0])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(progPane, "uLight"), 4)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        val uRect = GLES20.glGetUniformLocation(progPane, "uRect")
+        val uShape = GLES20.glGetUniformLocation(progPane, "uShape")
+        val uPass = GLES20.glGetUniformLocation(progPane, "uPass")
+        val uLift = GLES20.glGetUniformLocation(progPane, "uLift")
+        val uSlot = GLES20.glGetUniformLocation(progPane, "uSlot")
+        val uInv = GLES20.glGetUniformLocation(progPane, "uInv")
+        val uLocal = GLES20.glGetUniformLocation(progPane, "uLocal")
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(progPane, "uFade"), paneFade)
+        // Neon Tokyo OS: glass that runs on past Home's margins (a row's next card, a theme card
+        // scrolled past) melts into the screen's edge, as the card's own words do, never a crisp
+        // rim cut by the frame (round 26); all that stands inside the margins is untouched
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(progPane, "uEdge"), if (com.lumera.app.os.NeonOs.active) outW * 0.05f else 0f)
+        // Every shadow first, then every pane, so no shadow falls across a neighbour's glass
+        for (pass in 0..1) {
+            GLES20.glUniform1f(uPass, pass.toFloat())
+            var i = 0
+            var slot = 0
+            while (i + PANE_FLOATS <= p.size) {
+                val x = p[i]; val y = p[i + 1]; val w = p[i + 2]; val h = p[i + 3]
+                var cl = p[i + 6].coerceAtLeast(0f); var ct = p[i + 7].coerceAtLeast(0f)
+                var cr = p[i + 8].coerceAtMost(outW.toFloat()); var cb = p[i + 9].coerceAtMost(outH.toFloat())
+                // The shadow reaches past the pane, on each side the pane itself is not cut off
+                val lift = p[i + 10]
+                val m = if (pass == 0) (minOf(w, h) * 0.16f).coerceIn(6f, 46f) * (if (p[i + 5] > 1.5f) 1.5f else 1f) * 3.2f * (1f + lift) else 2f
+                // (a focused pane grows past its row's clip, and its shadow must not end in a hard line)
+                if (pass == 0) {
+                    cl = maxOf(0f, minOf(cl, x) - m)
+                    ct = maxOf(0f, minOf(ct, y) - m)
+                    cr = minOf(outW.toFloat(), maxOf(cr, x + w) + m)
+                    cb = minOf(outH.toFloat(), maxOf(cb, y + h) + m)
+                }
+                if (w > 1f && h > 1f && cr > cl && cb > ct) {
+                    // Scissor in GL's bottom-up pixels
+                    GLES20.glScissor(cl.toInt(), (outH - cb).toInt(), (cr - cl).toInt() + 1, (cb - ct).toInt() + 1)
+                    GLES20.glUniform4f(uRect, x, y, w, h)
+                    GLES20.glUniform2f(uShape, p[i + 4], p[i + 5])
+                    GLES20.glUniform1f(uLift, lift)
+                    GLES20.glUniform1f(uSlot, if (slot < MAX_LIT) slot.toFloat() else -1f)
+                    val cw = p[i + 19]; val ch = p[i + 20]
+                    val s = (kotlin.math.hypot(p[i + 13] - p[i + 11], p[i + 14] - p[i + 12]) / cw).coerceAtLeast(0.01f)
+                    GLES20.glUniformMatrix3fv(uInv, 1, false, screenToPane(p, i, cw, ch), 0)
+                    GLES20.glUniform3f(uLocal, cw, ch, s)
+                    rect(x - m, y - m, x + w + m, y + h + m)
+                }
+                i += PANE_FLOATS
+                slot++
+            }
+        }
+        GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+        GLES20.glDisable(GLES20.GL_BLEND)
+    }
+
+    /** The light target follows the 1/16 film with a time constant of about half a second. */
+    private fun ease() {
+        val now = System.nanoTime()
+        val rate = if (easeAt == 0L) 1f else {
+            val dt = ((now - easeAt) / 1e9f).coerceIn(0f, 0.25f)
+            1f - kotlin.math.exp(-dt / EASE_SECONDS)
+        }
+        easeAt = now
+        val next = 1 - easeIdx
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, easeFbo[next])
+        GLES20.glViewport(0, 0, fboW[2], fboH[2])
+        GLES20.glUseProgram(progEase)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, easeTex[easeIdx])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(progEase, "uPrev"), 0)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fboTex[2])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(progEase, "uNow"), 1)
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(progEase, "uRate"), rate)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        ndc(0f, 0f, 1f, 1f)
+        easeIdx = next
+    }
+
+    /** The light round each of the first [MAX_LIT] panes, from the eased film, into [lightTex]. */
+    private fun lights(p: FloatArray) {
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, lightFbo[0])
+        GLES20.glUseProgram(progLight)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, easeTex[easeIdx])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(progLight, "uWide"), 0)
+        GLES20.glUniform2f(GLES20.glGetUniformLocation(progLight, "uOut"), outW.toFloat(), outH.toFloat())
+        val uRect = GLES20.glGetUniformLocation(progLight, "uRect")
+        val uWhich = GLES20.glGetUniformLocation(progLight, "uWhich")
+        var i = 0
+        var slot = 0
+        while (i + PANE_FLOATS <= p.size && slot < MAX_LIT) {
+            GLES20.glUniform4f(uRect, p[i], p[i + 1], p[i + 2], p[i + 3])
+            for (which in 0..1) {
+                GLES20.glViewport(slot * 2 + which, 0, 1, 1)
+                GLES20.glUniform1f(uWhich, which.toFloat())
+                quadDraw(-1f, 1f, 1f, -1f)
+            }
+            i += PANE_FLOATS
+            slot++
+        }
+    }
+
+    private val inv = FloatArray(9)
+
+    /**
+     * The map from a screen pixel to the pane's own (unscaled, unleaned) pixel: the inverse of the
+     * projective map of its rectangle onto its four corners on the screen (Heckbert's
+     * square-to-quad), column-major for GL.
+     */
+    private fun screenToPane(p: FloatArray, i: Int, cw: Float, ch: Float): FloatArray {
+        // Unit square (0,0) (1,0) (1,1) (0,1) -> top-left, top-right, bottom-right, bottom-left
+        val x0 = p[i + 11].toDouble(); val y0 = p[i + 12].toDouble()
+        val x1 = p[i + 13].toDouble(); val y1 = p[i + 14].toDouble()
+        val x2 = p[i + 17].toDouble(); val y2 = p[i + 18].toDouble()
+        val x3 = p[i + 15].toDouble(); val y3 = p[i + 16].toDouble()
+        val dx1 = x1 - x2; val dx2 = x3 - x2; val dx3 = x0 - x1 + x2 - x3
+        val dy1 = y1 - y2; val dy2 = y3 - y2; val dy3 = y0 - y1 + y2 - y3
+        val a: Double; val b: Double; val d: Double; val e: Double; val g: Double; val h: Double
+        val den = dx1 * dy2 - dx2 * dy1
+        if ((kotlin.math.abs(dx3) < 1e-6 && kotlin.math.abs(dy3) < 1e-6) || kotlin.math.abs(den) < 1e-9) {
+            a = x1 - x0; b = x2 - x1; d = y1 - y0; e = y2 - y1; g = 0.0; h = 0.0
+        } else {
+            g = (dx3 * dy2 - dx2 * dy3) / den
+            h = (dx1 * dy3 - dx3 * dy1) / den
+            a = x1 - x0 + g * x1; b = x3 - x0 + h * x3
+            d = y1 - y0 + g * y1; e = y3 - y0 + h * y3
+        }
+        // Pane pixels in: u = lx / cw, v = ly / ch
+        val m00 = a / cw; val m01 = b / ch; val m02 = x0
+        val m10 = d / cw; val m11 = e / ch; val m12 = y0
+        val m20 = g / cw; val m21 = h / ch; val m22 = 1.0
+        // Inverse by the adjugate (the scale of a projective map doesn't matter)
+        val c00 = m11 * m22 - m12 * m21; val c01 = m02 * m21 - m01 * m22; val c02 = m01 * m12 - m02 * m11
+        val c10 = m12 * m20 - m10 * m22; val c11 = m00 * m22 - m02 * m20; val c12 = m02 * m10 - m00 * m12
+        val c20 = m10 * m21 - m11 * m20; val c21 = m01 * m20 - m00 * m21; val c22 = m00 * m11 - m01 * m10
+        // Row-major (r, c) -> column-major index c * 3 + r
+        inv[0] = c00.toFloat(); inv[3] = c01.toFloat(); inv[6] = c02.toFloat()
+        inv[1] = c10.toFloat(); inv[4] = c11.toFloat(); inv[7] = c12.toFloat()
+        inv[2] = c20.toFloat(); inv[5] = c21.toFloat(); inv[8] = c22.toFloat()
+        return inv
+    }
+
+    /** The look for now, once a second; false when the film shows in its own light. */
+    private fun tide(): Boolean {
+        if (!tideWanted || progTide == 0) return false
+        val now = SystemClock.elapsedRealtime()
+        if (tideAt == 0L || now - tideAt > 1000L) {
+            tideAt = now
+            if (!DeepBlueTide.now(tideU)) tideU[DeepBlueTide.MIX] = 0f
+            // (a new look's motes are drawn with it, whichever draw first brings the look)
+            for (i in tideU.indices) if (kotlin.math.abs(tideU[i] - lastTide[i]) > 0.002f) { motesDue = true; break }
+            System.arraycopy(tideU, 0, lastTide, 0, lastTide.size)
+            expoBase = tideU[DeepBlueTide.COLOURS * 3 + 4]
+        }
+        // Lightning in a storm outside: the whole sea lit from above for a moment (exposure)
+        tideU[DeepBlueTide.COLOURS * 3 + 4] = expoBase * (1f + DeepBlueTide.lightning(System.currentTimeMillis()))
+        // Full day is the film exactly as it was made
+        return tideU[DeepBlueTide.MIX] > 0.001f
+    }
+
+    /** Whether the hour's light differs from the one last drawn (a look set, the sun moved on). */
+    private fun tideMoved(): Boolean {
+        if (!DeepBlueTide.now(probeTide)) probeTide[DeepBlueTide.MIX] = 0f
+        for (i in probeTide.indices) if (kotlin.math.abs(probeTide[i] - lastTide[i]) > 0.002f) return true
+        return false
+    }
+
+    /** The depth texture, made once its bytes have been read (on their own thread, asked for once). */
+    private fun depthReady(): Boolean {
+        if (depthTex[0] != 0) return true
+        val bytes = depthBytes
+        if (bytes == null) {
+            if (!depthAsked) {
+                depthAsked = true
+                DeepBlueTide.readDepth { read ->
+                    depthBytes = read
+                    if (read != null) handler.post { dirty = true }
+                }
+            }
+            return false
+        }
+        GLES20.glGenTextures(1, depthTex, 0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, depthTex[0])
+        GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+        GLES20.glTexImage2D(
+            GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE_ALPHA, DeepBlueTide.DEPTH_W, DeepBlueTide.DEPTH_H, 0,
+            GLES20.GL_LUMINANCE_ALPHA, GLES20.GL_UNSIGNED_BYTE, bytes
+        )
+        GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 4)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        depthBytes = null
+        Log.i(TAG, "tide depth ready")
+        return true
+    }
+
+    private fun film(target: Int, w: Int, h: Int, r: FloatArray, prog: Int = if (tideOn) progTide else progOes) {
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, target)
+        GLES20.glViewport(0, 0, w, h)
+        GLES20.glClearColor(0f, 0f, 0f, 1f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+        GLES20.glUseProgram(prog)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTex)
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(prog, "uTex"), 0)
+        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(prog, "uTexMatrix"), 1, false, texMatrix, 0)
+        // r is in 0..1 of the target, top-down; in clip space the bottom-left corner comes first
+        GLES20.glUniform4f(GLES20.glGetUniformLocation(prog, "uQuad"), r[0] * 2 - 1, 1 - r[3] * 2, r[2] * 2 - 1, 1 - r[1] * 2)
+        if (prog == progTide || prog == progMotes) tideUniforms(prog, w, h, r)
+        ndc(r[0], r[1], r[2], r[3])
+    }
+
+    private fun tideUniforms(p: Int, w: Int, h: Int, r: FloatArray) {
+        // The raw film's light, read at the same place on the screen as the pixel being drawn
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, rawTex[0])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uQ"), 1)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, rawTex[2])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uL16"), 2)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, rawTex[3])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uL32"), 3)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE5)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, rawTex[1])
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uL8"), 5)
+        // The motes, never while they are being drawn into
+        if (p == progTide) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE4)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, motesTex[0])
+            GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uMotes"), 4)
+        }
+        if (p == progTide) {
+            // The film's depth at this moment (this 1/8 s and the next, blended); none yet, and
+            // the sampler still points at a 2D unit of its own, never at the film's
+            val t = DeepBlueTide.filmSeconds()
+            val ready = t >= 0f && depthReady()
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE6)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (ready) depthTex[0] else 0)
+            GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uDepth"), 6)
+            val at = GLES20.glGetUniformLocation(p, "uDepthAt")
+            if (ready) {
+                val f = t * DeepBlueTide.DEPTH_FPS
+                val a = kotlin.math.floor(f).toInt() % DeepBlueTide.DEPTH_FRAMES
+                GLES20.glUniform4f(at, a.toFloat(), ((a + 1) % DeepBlueTide.DEPTH_FRAMES).toFloat(), f - kotlin.math.floor(f), 1f)
+            } else GLES20.glUniform4f(at, 0f, 0f, 0f, 0f)
+            // The focus's ring in the water: where (0..1 of the screen, from the top), how old, how strong
+            val age = (SystemClock.elapsedRealtime() - rippleAt) / 1000f
+            val live = rippleAt != 0L && age < RIPPLE_SECONDS && outW > 0 && outH > 0
+            GLES20.glUniform4f(
+                GLES20.glGetUniformLocation(p, "uRipple"),
+                if (live) rippleX / outW else 0f, if (live) rippleY / outH else 0f, age, if (live) 1f else 0f
+            )
+            fireworks()
+            GLES20.glUniform4fv(GLES20.glGetUniformLocation(p, "uBurst[0]"), 3, burstU, 0)
+            // Where the quiet clock's words stand (0..1 of the screen, from the top), and how much
+            // they show: the look's motes are kept off them
+            val calm = NeonGlass.calm
+            val calmK = if (calm != null && outW > 0 && outH > 0) (runCatching { NeonGlass.calmBy?.invoke() }.getOrNull() ?: 0f) else 0f
+            GLES20.glUniform4f(
+                GLES20.glGetUniformLocation(p, "uCalm"),
+                if (calmK > 0f) calm!!.left / outW else 0f, if (calmK > 0f) calm!!.top / outH else 0f,
+                if (calmK > 0f) calm!!.right / outW else 0f, if (calmK > 0f) calm!!.bottom / outH else 0f
+            )
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(p, "uCalmK"), calmK.coerceIn(0f, 1f))
+        }
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glUniform2f(GLES20.glGetUniformLocation(p, "uView"), w.toFloat(), h.toFloat())
+        // One texel of the quarter-size film: the neon rim reaches one and two of them
+        GLES20.glUniform2f(GLES20.glGetUniformLocation(p, "uStep"), 1f / rawW[0], 1f / rawH[0])
+        val fw = (r[2] - r[0]) * outW
+        val fh = (r[3] - r[1]) * outH
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(p, "uAspect"), if (fh > 0f) fw / fh else 16f / 9f)
+        // Wrapped hourly so the particles' maths keeps its precision
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(p, "uTime"), ((SystemClock.elapsedRealtime() - tideStart) % 3_600_000L) / 1000f)
+        GLES20.glUniform3fv(GLES20.glGetUniformLocation(p, "uC[0]"), DeepBlueTide.COLOURS, tideU, 0)
+        GLES20.glUniform1fv(GLES20.glGetUniformLocation(p, "uN[0]"), DeepBlueTide.NUMBERS, tideU, DeepBlueTide.COLOURS * 3)
+    }
+
+    private fun pass(prog: Int, src: Int, sw: Int, sh: Int, dst: Int, dw: Int, dh: Int) {
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, dst)
+        GLES20.glViewport(0, 0, dw, dh)
+        GLES20.glUseProgram(prog)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, src)
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(prog, "uTex"), 0)
+        GLES20.glUniform2f(GLES20.glGetUniformLocation(prog, "uHalf"), 0.5f / sw, 0.5f / sh)
+        ndc(0f, 0f, 1f, 1f)
+    }
+
+    /** A quad over [l, t, r, b] given in 0..1 of the viewport, top-down. */
+    private fun ndc(l: Float, t: Float, r: Float, b: Float) {
+        quadDraw(l * 2 - 1, 1 - t * 2, r * 2 - 1, 1 - b * 2)
+    }
+
+    /** A quad over a rectangle in screen pixels, top-down. */
+    private fun rect(l: Float, t: Float, r: Float, b: Float) {
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        GLES20.glViewport(0, 0, outW, outH)
+        ndc(l / outW, t / outH, r / outW, b / outH)
+    }
+
+    private fun quadDraw(x0: Float, y0: Float, x1: Float, y1: Float) {
+        // Triangle strip: top-left, bottom-left, top-right, bottom-right
+        quad.position(0)
+        quad.put(floatArrayOf(x0, y0, x0, y1, x1, y0, x1, y1)).position(0)
+        val prog = IntArray(1).also { GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, it, 0) }[0]
+        val aPos = GLES20.glGetAttribLocation(prog, "aPos")
+        GLES20.glEnableVertexAttribArray(aPos)
+        GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 0, quad)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        GLES20.glDisableVertexAttribArray(aPos)
+    }
+
+    private fun program(vs: String, fs: String): Int? {
+        fun shader(type: Int, src: String): Int? {
+            val s = GLES20.glCreateShader(type)
+            GLES20.glShaderSource(s, src)
+            GLES20.glCompileShader(s)
+            val ok = IntArray(1)
+            GLES20.glGetShaderiv(s, GLES20.GL_COMPILE_STATUS, ok, 0)
+            if (ok[0] == 0) {
+                Log.w(TAG, "shader: " + GLES20.glGetShaderInfoLog(s))
+                return null
+            }
+            return s
+        }
+        val v = shader(GLES20.GL_VERTEX_SHADER, vs) ?: return null
+        val f = shader(GLES20.GL_FRAGMENT_SHADER, fs) ?: return null
+        val p = GLES20.glCreateProgram()
+        GLES20.glAttachShader(p, v)
+        GLES20.glAttachShader(p, f)
+        GLES20.glLinkProgram(p)
+        val ok = IntArray(1)
+        GLES20.glGetProgramiv(p, GLES20.GL_LINK_STATUS, ok, 0)
+        if (ok[0] == 0) {
+            Log.w(TAG, "link: " + GLES20.glGetProgramInfoLog(p))
+            return null
+        }
+        return p
+    }
+
+    companion object {
+        private const val TAG = "NeonGlass"
+        const val PANE_FLOATS = 21
+        /** Panes whose light comes from the film; any further ones keep the light from the top left. */
+        private const val MAX_LIT = 32
+
+        /** A renderer with its GL thread running, or null where the chip can't do it (the old path stays). */
+        fun create(): NeonGlassRenderer? {
+            val r = NeonGlassRenderer()
+            val ok = BooleanArray(1)
+            val done = CountDownLatch(1)
+            r.handler.post {
+                ok[0] = runCatching { r.setup() }.onFailure { Log.w(TAG, "setup failed", it) }.getOrDefault(false)
+                done.countDown()
+            }
+            // (a box has it up in a few milliseconds; a slow chip, the CI's software one under load,
+            // can take seconds to build the shaders, and runs 161-162 lost the glass at 1.5 s)
+            if (!done.await(3500, TimeUnit.MILLISECONDS) || !ok[0]) {
+                Log.w(TAG, "NeonGlass unavailable, using the plain video surface")
+                r.release()
+                return null
+            }
+            Log.i(TAG, "NeonGlass running")
+            if (com.lumera.app.os.NeonOs.active) r.handler.post { runCatching { r.prepareTide() }.onFailure { Log.w(TAG, "tide shaders failed", it) } }
+            return r
+        }
+
+        // The film's quad: vUv runs 0..1 over the film's own rectangle, given in clip space
+        private const val VS_FILM = """
+attribute vec2 aPos;
+uniform vec4 uQuad;
+varying vec2 vUv;
+void main() {
+    vUv = (aPos - uQuad.xy) / (uQuad.zw - uQuad.xy);
+    gl_Position = vec4(aPos, 0.0, 1.0);
+}"""
+
+        private const val VS = """
+attribute vec2 aPos;
+varying vec2 vUv;
+void main() {
+    vUv = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+}"""
+
+        // The film: vUv runs 0..1 over the film's own rectangle
+        private const val FS_OES = """
+#extension GL_OES_EGL_image_external : require
+precision mediump float;
+uniform samplerExternalOES uTex;
+uniform mat4 uTexMatrix;
+varying vec2 vUv;
+void main() {
+    vec2 uv = (uTexMatrix * vec4(vUv, 0.0, 1.0)).xy;
+    gl_FragColor = vec4(texture2D(uTex, uv).rgb, 1.0);
+}"""
+
+        private const val EASE_SECONDS = 0.45f
+
+        /** How long the focus's ring travels through Deep Blue's water before it has faded away. */
+        private const val RIPPLE_SECONDS = 2.2f
+
+        // Deep Blue relit, in two passes (tools/video/tide.py is the same maths in numpy, where the
+        // looks are tuned). uC = shadow, middle, bridge, highlight, sun, rim, far; uN = burn, sun amount,
+        // rim amount, deep, exposure, gamma, keep, saturation, plankton, snow, petals, mix, rays, side,
+        // silhouettes, neon wash, fairy lights, New Year's fireworks, northern lights, the moon's shaft
+        private const val TIDE_COMMON = """
+uniform vec2 uView;
+uniform float uAspect;
+uniform float uTime;
+uniform vec3 uC[7];
+uniform float uN[20];
+varying vec2 vUv;
+float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+"""
+
+        // The motes and the rim's glow, at half size: r plankton, g snow (or, with petals, how much
+        // of each petal is its pink tip), b petals, all halved as they may pass 1; a the rim, on the
+        // water's side of a dark shape
+        private const val FS_MOTES = """
+precision highp float;
+uniform sampler2D uQ;
+uniform vec2 uStep;
+""" + TIDE_COMMON + """
+float hash(vec2 i, float k) { return fract(sin(i.x * 127.1 + i.y * 311.7 + k * 74.7) * 43758.5453); }
+float sm(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+// Soft motes on a grid n cells high, at most one a cell; each pixel looks at its 2x2 nearest cells
+// so a mote may reach half a cell past its own. r in cells, speed in cells a second (+ sinks),
+// drift sideways; jit how far from its cell's middle a mote may sit; pulse a slow glow (seconds)
+float motes(vec2 uv, float t, float n, float r, float speed, float amp, float dens, float sway, float hz,
+            float sv, float blur, float pulse, float style, float spin, float jit, float drift, float tail, float flash,
+            float vary, float clus, inout float tip) {
+    float x = uv.x * n * uAspect - t * drift;
+    float y = uv.y * n - t * speed;
+    float total = 0.0;
+    // clusters: the density swells and thins in slow drifting patches
+    if (clus > 0.0) dens *= 1.0 + clus * sin(uv.x * 5.0 + t * 0.11) * sin(uv.y * 4.0 - t * 0.07) * 1.4;
+    for (int ox = 0; ox < 2; ox++) {
+        for (int oy = 0; oy < 2; oy++) {
+            vec2 i = vec2(floor(x - 0.5) + float(ox), floor(y - 0.5) + float(oy));
+            vec2 hi = vec2(i.x, mod(i.y, 256.0));
+            if (hash(hi, 3.0) >= dens) continue;
+            float h1 = hash(hi, 1.0); float h2 = hash(hi, 2.0); float h4 = hash(hi, 4.0); float h5 = hash(hi, 5.0); float h6 = hash(hi, 6.0);
+            float dx = x - (i.x + 0.5 - jit * 0.5 + jit * h1 + sway * sin(t * 6.28 * hz * (0.7 + 0.6 * h4) + 6.28 * h5));
+            float dy = y - (i.y + 0.5 - jit * 0.5 + jit * h2);
+            float rr = r * (1.0 + sv * (h5 * 2.0 - 1.0));
+            // vary: a few big bright ones among many small dim ones
+            rr *= 1.0 - vary + vary * (0.35 + 1.9 * h5 * h5 * h5);
+            float m;
+            if (style > 1.5) {
+                // an out-of-focus flake: a flat disc with a brighter ring at its edge
+                float d = sqrt(dx * dx + dy * dy) / rr;
+                float q = (d - 0.9) / 0.07;
+                m = sm(1.0, 0.88, d) * 0.7 + exp(-q * q) * 0.35;
+            } else if (style > 0.5) {
+                float a = 6.28 * h4 + t * spin * (0.5 + h1);
+                float ca = cos(a); float sa = sin(a);
+                // tumbling: the petal turns edge-on and back as it falls
+                vec2 p = vec2((dx * ca - dy * sa) / rr, (dx * sa + dy * ca) / (rr * 0.6 * (0.25 + 0.75 * abs(cos(1.3 * t + 6.28 * h2)))));
+                // a teardrop: narrow at the stem, wide at the notched tip
+                p.y /= max(0.55 + 0.45 * p.x, 0.12);
+                float d = length(p);
+                float body = sm(1.0 + 0.3 * blur, 0.6 - 0.3 * blur, d);
+                float notch = sm(0.2, 0.45, length(vec2(p.x - 0.9, p.y * 1.4)));
+                m = body * notch + 0.25 * exp(-d * d * 1.2) * (1.0 - body);
+                tip += m * amp * sm(-0.8, 0.9, p.x);
+            } else {
+                float d2 = (dx * dx + dy * dy) / (rr * rr);
+                float k = 2.0 / (1.0 + blur);
+                m = exp(-d2 * k) + tail * exp(-d2 * k / 9.0);
+            }
+            float g = amp * (1.0 - vary + vary * (0.3 + 1.7 * h6 * h6));
+            if (pulse > 0.0) {
+                float w = sin(3.14159 * t / (pulse * (1.0 + 0.75 * h4)) + 6.28 * h1);
+                g *= 0.35 + 0.65 * w * w;
+            }
+            if (flash > 0.0 && h6 > 0.94) {
+                // now and then a mote flares, as plankton do when touched: quick rise, slow fade
+                float fp = 9.0 + 5.0 * h4;
+                float ph = fract(t / fp + h1) * fp;
+                g *= 1.0 + flash * (ph < 0.6 ? ph / 0.6 : exp(-(ph - 0.6) / 0.9));
+            }
+            total += m * g;
+        }
+    }
+    return total;
+}
+void main() {
+    vec2 s = gl_FragCoord.xy / uView;
+    vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+    float t = uTime;
+    // The neon rim: in the water just above or beside the top of a dark shape (lit from above),
+    // at two reaches so it starts right at the edge and fades out
+    float l = lum(texture2D(uQ, s).rgb);
+    float edge = 0.0;
+    for (int k = 1; k <= 2; k++) {
+        float rad = float(k);
+        float wt = k == 1 ? 1.0 : 0.6;
+        for (int i = -1; i <= 1; i++) {
+            float nb = lum(texture2D(uQ, s + uStep * vec2(float(i), -1.0) * rad).rgb);
+            edge = max(edge, wt * clamp((l - nb) / 0.1, 0.0, 1.0) * (1.0 - sm(0.25, 0.45, nb)));
+        }
+    }
+    float tip = 0.0;
+    float pl = 0.0;
+    //                n     r      speed  amp   dens  sway  hz    sv   blur pulse style spin jit  drift tail flash vary clus
+    if (uN[8] > 0.0) {
+        pl = motes(uv, t, 14.0, 0.04, -0.1, 1.1, 0.3, 0.05, 0.3, 0.0, 0.0, 4.0, 0.0, 0.0, 0.4, 0.0, 0.25, 3.0, 1.0, 1.0, tip)
+           + motes(uv, t, 14.0, 0.16, -0.1, 0.4, 0.3, 0.05, 0.3, 0.0, 0.0, 4.0, 0.0, 0.0, 0.4, 0.0, 0.0, 3.0, 1.0, 1.0, tip)
+           + motes(uv, t, 26.0, 0.035, -0.06, 0.45, 0.12, 0.1, 0.2, 0.0, 0.0, 5.0, 0.0, 0.0, 0.4, 0.0, 0.25, 0.0, 1.0, 1.0, tip);
+    }
+    float sn = 0.0;
+    if (uN[9] > 0.0 && uN[10] <= 0.0) {
+        sn = motes(uv, t, 34.0, 0.035, 0.12, 0.5, 0.22, 0.1, 0.1, 0.3, 0.0, 0.0, 0.0, 0.0, 0.4, 0.0, 0.0, 0.0, 0.0, 0.0, tip)
+           + motes(uv, t, 16.0, 0.04, 0.4, 0.7, 0.16, 0.08, 0.15, 0.4, 0.0, 0.0, 0.0, 0.0, 0.4, 0.0, 0.1, 0.0, 0.0, 0.0, tip)
+           // (the near flakes soft and out of focus, with no bright ring at the edge: ringed, they read as bubbles, round 17)
+           + motes(uv, t, 5.0, 0.07, 0.25, 0.2, 0.3, 0.03, 0.1, 0.4, 1.2, 0.0, 0.0, 0.0, 0.4, 0.0, 0.0, 0.0, 0.0, 0.0, tip);
+    }
+    float pt = 0.0;
+    if (uN[10] > 0.0) {
+        pt = motes(uv, t, 7.0, 0.07, 0.18, 1.0, 0.7, 0.1, 0.25, 0.6, 0.0, 0.0, 1.0, 1.0, 0.4, 0.08, 0.25, 0.0, 0.0, 0.0, tip)
+           + motes(uv, t, 3.0, 0.06, 0.1, 0.9, 0.3, 0.05, 0.2, 0.2, 0.0, 0.0, 1.0, 0.8, 0.4, 0.04, 0.25, 0.0, 0.0, 0.0, tip)
+           + motes(uv, t, 1.5, 0.11, 0.08, 0.35, 0.5, 0.02, 0.15, 0.2, 1.5, 0.0, 1.0, 0.5, 0.4, 0.02, 0.25, 0.0, 0.0, 0.0, tip);
+        sn = clamp(tip / max(pt, 0.0001), 0.0, 1.0) * 2.0;
+    }
+    gl_FragColor = vec4(clamp(vec3(pl, sn, pt) * 0.5, 0.0, 1.0), edge);
+}"""
+
+        // The film: its own brightness pixel by pixel, the colour from the look, the motes on top
+        private const val FS_TIDE = """
+#extension GL_OES_EGL_image_external : require
+precision highp float;
+uniform samplerExternalOES uTex;
+uniform mat4 uTexMatrix;
+uniform sampler2D uL8;
+uniform sampler2D uL16;
+uniform sampler2D uL32;
+uniform sampler2D uMotes;
+uniform sampler2D uDepth;
+uniform vec4 uDepthAt;
+uniform vec4 uRipple;
+uniform vec4 uBurst[3];
+uniform vec4 uCalm;
+uniform float uCalmK;
+""" + TIDE_COMMON + """
+// A full moon over the sea: one cold shaft of its light coming down through the surface to the
+// girl, narrow at the top and widening as it goes, slow bright bands of the moving surface running
+// down it, a glow where it comes in; the water round it is left to the night. In the look's sun colour.
+vec3 moonBeam(vec2 uv) {
+    float x0 = 0.515 + 0.012 * sin(uTime * 0.11);
+    float y = uv.y;
+    // (wide and soft, widening as it goes down: narrow, it read as a hard white bar, round 17)
+    float w = 0.028 + 0.06 * y;
+    float dx = (uv.x - (x0 + 0.03 * y)) * uAspect;
+    float core = exp(-dx * dx / (w * w * 0.9)) * 0.72;
+    float soft = exp(-dx * dx / (w * w * 5.0)) * 0.42;
+    // a narrow shaft down past the girl to her feet, gone just below them (on the deep water
+    // further down it read as a stray light)
+    float fall = 1.0 - smoothstep(0.5, 0.64, y);
+    float bands = 0.8 + 0.2 * sin(y * 46.0 - uTime * 1.3 + sin(uv.x * 37.0) * 1.5);
+    vec2 d = vec2((uv.x - x0) * uAspect, y + 0.03);
+    float top = exp(-dot(d, d) / 0.03) * 0.4;
+    // where it ends: a faint pool of it on the water round her feet (at their top, so on Home
+    // it shows over the row of apps rather than all under its glass)
+    vec2 f = vec2((uv.x - (x0 + 0.0159)) * uAspect / 0.1, (y - 0.518) / 0.03);
+    float pool = exp(-dot(f, f)) * 0.2;
+    return uC[4] * ((core + soft) * fall * bands * 0.72 + top + pool);
+}
+
+// New Year's Eve: a firework over the surface seen through the water. Each burst (x, y top-down,
+// age in s, colour + seed in w) is a ring of 22 sparks that spread fast and slow, a short streak
+// behind each head, sinking and twinkling out as they fade; a soft flash in the water round it,
+// and the whole picture of it wavering as the surface moves. Off when every age is 0.
+vec3 fireworks(vec2 uv) {
+    vec3 acc = vec3(0.0);
+    for (int i = 0; i < 3; i++) {
+        vec4 b = uBurst[i];
+        if (b.z <= 0.0 || b.z >= 3.2) continue;
+        float age = b.z;
+        vec2 d = (uv - b.xy) * vec2(uAspect, 1.0);
+        d += 0.0035 * vec2(sin(uv.y * 64.0 + uTime * 2.3), sin(uv.x * 52.0 + uTime * 1.9));
+        // (the sparks fall as they burn out, and the ring stays clear of the top of the screen)
+        d.y -= 0.018 * age * age;
+        float r = length(d);
+        float ring = 0.15 * (1.0 - exp(-age * 2.8));
+        float seed = fract(b.w) * 61.0;
+        // (more sparks with shorter trails, gold at the heart turning to the colour at the tips:
+        // a few long-tailed sparks read as tadpoles among the fish, round 18; round 19 found
+        // them even beads in two loops, so each spark now flies its own distance, burns at its
+        // own brightness and draws a thin streak back toward the heart)
+        float k = 30.0;
+        float a = atan(d.y, d.x) / 6.2831853 * k;
+        float ai = floor(a + 0.5);
+        float h = fract(sin(mod(ai, k) * 12.9898 + seed) * 43758.5453);
+        float h2 = fract(h * 7.31 + 0.17);
+        float h3 = fract(h * 3.97 + 0.61);
+        float rk = ring * (0.3 + 0.85 * h);
+        float da = (a - ai + (h2 - 0.5) * 0.5) / k * 6.2831853 * max(r, 0.001);
+        float w = 0.0036 + 0.0025 * age;
+        float dr = r - rk;
+        float head = exp(-(dr * dr / (w * w * 3.2) + da * da / (w * w)));
+        float len = rk * (0.35 + 0.35 * h3) * (0.6 + 0.4 * min(age * 1.6, 1.0));
+        float tail = exp(-da * da / (w * w * 0.22)) * smoothstep(rk - len, rk, r) * step(r, rk) * 0.75;
+        float bright = 0.55 + 0.75 * h2;
+        float fade = exp(-age * 1.35) * smoothstep(0.0, 0.05, age);
+        // late on the sparks crackle: each blinks on its own beat
+        float blink = 1.0 - smoothstep(1.0, 1.6, age) * step(0.55, fract(sin(ai * 7.13 + seed + floor(uTime * 15.0)) * 43758.5453));
+        float ci = floor(b.w);
+        vec3 col = ci < 0.5 ? vec3(1.0, 0.78, 0.36) : ci < 1.5 ? vec3(1.0, 0.3, 0.72) : ci < 2.5 ? vec3(0.32, 0.88, 1.0) : vec3(0.86, 0.9, 1.0);
+        vec3 hot = mix(vec3(1.0, 0.84, 0.5), col, smoothstep(0.2, 0.9, r / max(ring, 0.001)));
+        acc += mix(hot, vec3(1.0), head * 0.35) * (head * 1.5 + tail) * bright * fade * blink;
+        // the gold heart: a short hot flash where it bursts
+        // (round 20: the 80 ms flash fell between frames; a warm heart lingers a little longer)
+        acc += vec3(1.0, 0.86, 0.55) * (exp(-r * r * 1400.0) * exp(-age * 5.0) * 1.5 + exp(-r * r * 260.0) * exp(-age * 2.4) * 0.3);
+        // the flash in the water round it
+        acc += col * (exp(-r * r * 22.0) * 0.5 + exp(-r * r * 2.5) * 0.08) * exp(-age * 3.2);
+    }
+    return acc;
+}
+// Northern lights on a clear winter night, seen up through the surface: two curtains of green light
+// with violet tops folding slowly along the top of the water, fine rays drifting along inside them,
+// the whole picture of them broken by the waves; their light reaches a little way down into the water
+vec3 aurora(vec2 uv) {
+    // Nothing of it reaches below the upper half: those pixels skip the work (the SK3's GPU at 4K)
+    if (uv.y > 0.58) return vec3(0.0);
+    float t = uTime;
+    vec2 p = uv + 0.005 * vec2(sin(uv.y * 47.0 + t * 1.6), sin(uv.x * 36.0 + t * 1.2));
+    float x = p.x * uAspect;
+    vec3 acc = vec3(0.0);
+    for (int i = 0; i < 2; i++) {
+        float fi = float(i);
+        // the curtain's lower hem, folding and drifting; above it (toward the surface) its light,
+        // a ribbon only so tall, the rays inside it of many heights
+        float hem = 0.11 + 0.08 * fi + 0.06 * sin(x * (2.0 + 0.7 * fi) + t * (0.06 + 0.03 * fi) + fi * 2.3)
+            + 0.035 * sin(x * (4.7 + 1.3 * fi) - t * 0.11 + fi * 1.7) + 0.02 * sin(x * 8.9 + t * 0.2 + fi * 4.1);
+        float up = hem - p.y;
+        float rays = 0.5 + 0.5 * sin(x * (31.0 + 11.0 * fi) + 2.4 * sin(x * 2.7 + t * 0.17 + fi) - t * (0.35 + 0.1 * fi));
+        rays = 0.4 + 0.6 * rays * rays;
+        // in lengths, not one band across the sky: some stretches bright, some gone
+        float along = smoothstep(-0.35, 0.75, sin(x * (1.7 + 0.6 * fi) + t * (0.04 + 0.02 * fi) + fi * 3.0 + 0.8 * sin(x * 0.7 - t * 0.03)));
+        // (its lower hem feathered over more of the water: round 32 saw a hard line along it)
+        float on = smoothstep(-0.12, 0.012, up);
+        float tall = 12.0 * (1.0 + 0.6 * sin(x * 7.3 + t * 0.13 + fi * 5.0));
+        float green = on * exp(-max(up, 0.0) * tall);
+        float violet = on * smoothstep(0.02, 0.07, up) * exp(-max(up - 0.06, 0.0) * 9.0);
+        float w = (1.0 - 0.35 * fi) * along;
+        acc += (vec3(0.22, 1.0, 0.6) * green * 0.9 + vec3(0.58, 0.32, 1.0) * violet * 0.5) * rays * w;
+        // its light a little way into the water under it
+        acc += vec3(0.1, 0.6, 0.42) * exp(-max(-up, 0.0) * 6.0) * 0.03 * w;
+    }
+    // up near the surface only
+    return acc * (1.0 - smoothstep(0.3, 0.58, uv.y));
+}
+// Where [uv] (top down) lies in tile [i] of the depth atlas (16 x 25 tiles of 256 x 144), kept half
+// a texel inside the tile so the next tile never bleeds in
+vec2 depthUv(float i, vec2 uv) {
+    vec2 cell = vec2(mod(i, 16.0), floor(i / 16.0));
+    vec2 inTile = clamp(uv, vec2(0.5 / 256.0, 0.5 / 144.0), vec2(1.0 - 0.5 / 256.0, 1.0 - 0.5 / 144.0));
+    return (cell + inTile) / vec2(16.0, 25.0);
+}
+void main() {
+    vec2 s = gl_FragCoord.xy / uView;
+    // The focus's ring: a few ripples spreading from the tile that took the focus, bending the film
+    // as they pass (a shift of the film under them) and lit on their crests, fading as they go
+    vec2 bend = vec2(0.0);
+    float crest = 0.0;
+    if (uRipple.w > 0.0) {
+        vec2 d = (vec2(s.x, 1.0 - s.y) - uRipple.xy) * vec2(uView.x / uView.y, 1.0);
+        float dist = length(d);
+        float x = (dist - uRipple.z * 0.42) * 30.0;
+        float wave = sin(x * 2.4) * exp(-x * x * 0.08) * exp(-uRipple.z * 1.7) * smoothstep(0.0, 0.08, uRipple.z) * uRipple.w;
+        bend = d / max(dist, 0.0001) * wave * 0.006;
+        crest = max(wave, 0.0);
+    }
+    vec3 c = texture2D(uTex, (uTexMatrix * vec4(vUv + vec2(bend.x, -bend.y), 0.0, 1.0)).xy).rgb;
+    vec4 mo = texture2D(uMotes, s);
+    // The look's motes (petals, fairy lights, plankton, snow) kept off the quiet clock's words,
+    // feathered round them: round 33 saw a petal on the date and a light on the weather line
+    if (uCalmK > 0.0) {
+        vec2 q = vec2(s.x, 1.0 - s.y);
+        vec2 past = max(max(uCalm.xy - q, q - uCalm.zw), 0.0);
+        float away = smoothstep(0.0, 0.04, length(past * vec2(uView.x / uView.y, 1.0)));
+        mo *= 1.0 - 0.88 * uCalmK * (1.0 - away);
+    }
+    float l = lum(c);
+    float ll = lum(texture2D(uL16, s).rgb);
+    float l32 = lum(texture2D(uL32, s).rgb);
+    float halo = smoothstep(0.35, 0.9, l32);
+    float wide = max(ll, l32);
+    float sunMask = smoothstep(0.55, 0.9, l) * smoothstep(0.35, 0.8, ll);
+    vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+    // The deep water's centre leans with the sun, as the light does
+    float deep = smoothstep(0.15, 0.95, length(vec2((uv.x - 0.53 - uN[13] * 0.06) * uAspect * 0.7, max(0.0, uv.y - 0.33) * 1.4)));
+    // The colour travels down the light's shafts rather than sitting in rings round the core:
+    // the ramp reads a brightness nudged along the angle from the sun
+    float ang = atan(uv.x - 0.53 - uN[13] * 0.06, max(uv.y - 0.08, 0.02)) * 9.0 + uTime * 0.03;
+    float l8 = lum(texture2D(uL8, s).rgb);
+    float gr = clamp(mix(l, l8, 0.5) + (sin(ang) * 0.6 + sin(ang * 2.3 + 1.7) * 0.4) * 0.06 * smoothstep(0.3, 0.7, ll) * smoothstep(0.1, 0.3, uv.y), 0.0, 1.0);
+    vec3 tint = mix(uC[0], uC[1], smoothstep(0.0, 0.45, gr));
+    // (the bridge colour thins in the low water under the girl, where it read as a stain)
+    tint = mix(tint, uC[2], smoothstep(0.4, 0.72, gr) * (1.0 - 0.5 * smoothstep(0.55, 0.8, uv.y)));
+    tint = mix(tint, uC[3], smoothstep(0.68, 1.0, gr));
+    tint = mix(tint, uC[4], sunMask * uN[1]);
+    float T = pow(clamp(l, 0.0, 1.0), uN[5]) * uN[4];
+    // The light itself: narrower, dimmer rays (rays > 1) or broader ones, leaning to the sun's side
+    T = mix(T, pow(clamp(T, 0.0, 1.0), uN[12]), smoothstep(0.2, 0.75, ll));
+    T *= clamp(1.0 + uN[13] * (uv.x - 0.5) * 2.2 * smoothstep(0.1, 0.6, ll), 0.4, 1.35);
+    vec3 o = tint / max(lum(tint), 0.001) * T;
+    // A soft shoulder per channel, so a saturated core keeps its rays instead of clipping flat
+    o = mix(o, 0.7 + 0.3 * (1.0 - exp(-(o - 0.7) / 0.3)), step(0.7, o));
+    o = mix(o, vec3(T), smoothstep(0.88, 1.0, T) * uN[0]);
+    o += (c - l) * uN[6];
+    o *= 1.0 + 0.6 * (l - ll);
+    // Silhouettes inked against the lit water
+    // (a shape darker than the water round it, the girl and the fish, in lit water)
+    // (by difference against the wide water; by ratio at 1/8, for the fish inside the bright core)
+    float ink = max(smoothstep(0.05, 0.18, wide - l) * smoothstep(0.3, 0.55, wide),
+                    (1.0 - smoothstep(0.65, 0.85, l / max(l8, 0.05))) * smoothstep(0.55, 0.85, l8));
+    o = mix(o, uC[0] * 0.6, clamp(uN[14] * ink * 1.2, 0.0, 1.0));
+    // The neon rim: a glow in the water along the lit top of a dark shape
+    float edge = mo.a * smoothstep(0.4, 0.65, l) * (1.0 - sunMask);
+    vec3 rimGlow = uC[5] * edge * max(halo, 0.35) * uN[2] * 1.4;
+    // Deeper water, toward the look's own shadow colour
+    // (but never into a dark ring round the halo)
+    o = mix(o, uC[0] * T, (1.0 - uN[3]) * deep * (1.0 - 0.6 * smoothstep(0.3, 0.6, l32)));
+    // Neon in the deep: a faint wash in the far dark water, one colour from each side
+    vec3 wash = mix(uC[5], uC[6], uv.x) * deep * (1.0 - smoothstep(0.3, 0.6, l)) * uN[15];
+    o = 1.0 - (1.0 - clamp(o, 0.0, 1.0)) * (1.0 - clamp(wash, 0.0, 1.0));
+    float gy = lum(o);
+    o = clamp(gy + (o - gy) * uN[7], 0.0, 1.0);
+    // The film in layers by its depth (tide.py layers): the near shapes (the whale, the girl, the
+    // fish) inked and rimmed in the look's neon, the far water hazed into the look's deep colour
+    float nearAll = 0.0;
+    if (uDepthAt.w > 0.5) {
+        vec4 dA = texture2D(uDepth, depthUv(uDepthAt.x, uv));
+        vec2 dd = mix(dA.ra, texture2D(uDepth, depthUv(uDepthAt.y, uv)).ra, uDepthAt.z);
+        float near = smoothstep(0.45, 0.8, dd.x);
+        nearAll = near;
+        float farw = 1.0 - smoothstep(0.15, 0.55, dd.x);
+        // (the painting's own blue taken out of them first, and inked further in: round 20 saw a
+        // bright blue core in the girl's dress, the edges inked but not the middle)
+        // (round 21: a faint blue core still lit Golden's torso: greyer and inked deeper)
+        o = mix(o, vec3(lum(o)), near * 0.85);
+        o = mix(o, uC[0] * 0.55, clamp(near * smoothstep(0.25, 0.5, wide) * (0.6 + 0.4 * uN[14]) * 0.95, 0.0, 1.0));
+        o = mix(o, uC[0] * min(T, 0.6) + uC[6] * uN[15], farw * (1.0 - uN[3]) * 0.5 * (1.0 - smoothstep(0.1, 0.32, wide)));
+        // The rim only on the edges that face the light, as a lit edge would be: all the way round
+        // it read as a white sticker outline on the whale (round 17), and its far side crossed
+        // the tiles below like a scratch. Outward is down the depth's slope (from this frame alone)
+        // (the slope is read only where there is a rim to light: most of the screen has none)
+        // (fainter since round 18: a full-strength rim read as a cut-out stroke round the fish)
+        // (round 19 still saw a crisp even stroke: fainter again, and lit by the square of how
+        // squarely it faces the light, so it thins out along the contour instead of running round)
+        // The water's edge glow never inside a near shape (tide.py layers; round 20)
+        rimGlow *= 1.0 - 0.9 * near;
+        float rimAmt = dd.y * uN[2] * 0.45;
+        if (rimAmt > 0.004) {
+            float d0 = dA.r;
+            float dX = texture2D(uDepth, depthUv(uDepthAt.x, uv + vec2(2.0 / 256.0, 0.0))).r;
+            float dY = texture2D(uDepth, depthUv(uDepthAt.x, uv + vec2(0.0, 2.0 / 144.0))).r;
+            vec2 slope = vec2(dX - d0, dY - d0);
+            vec2 toLight = vec2(0.53 - uv.x, (0.33 - uv.y) * 0.5625);
+            float facing = dot(-slope, toLight) / max(length(slope) * length(toLight), 0.0001);
+            float lf = smoothstep(0.15, 0.9, facing);
+            float lit = length(slope) > 0.0001 ? 0.02 + 0.98 * lf * lf : 0.25;
+            rimGlow += uC[5] * rimAmt * lit;
+        }
+    }
+    // The rim after the deep water and the grade, so it stays neon
+    o = 1.0 - (1.0 - o) * (1.0 - clamp(rimGlow, 0.0, 1.0));
+    if (uN[8] > 0.0) {
+        float where = max(smoothstep(0.45, 0.8, uv.y), smoothstep(0.22, 0.42, abs(uv.x - 0.53)));
+        float pl = mo.r * 2.0 * where * (1.0 - 0.85 * sunMask) * uN[8];
+        // Cyan cores, a blue bloom round them; or at Christmas warm fairy lights, amber round a gold-white core
+        float core = smoothstep(0.12, 0.5, pl);
+        vec3 pc = mix(vec3(0.102, 0.549, 1.0), vec3(0.235, 1.0, 0.847), core);
+        pc = mix(pc, mix(vec3(1.0, 0.478, 0.102), vec3(1.0, 0.902, 0.659), core), uN[16]);
+        o = 1.0 - (1.0 - o) * (1.0 - clamp(pc * pl, 0.0, 1.0));
+    }
+    if (uN[9] > 0.0 && uN[10] <= 0.0) {
+        float sn = clamp(mo.g * 2.0, 0.0, 1.0) * (1.0 - 0.7 * smoothstep(0.4, 0.8, ll)) * uN[9];
+        o = mix(o, vec3(0.863, 0.910, 0.941), clamp(sn, 0.0, 1.0) * 0.85);
+    }
+    if (uN[10] > 0.0) {
+        float pt = clamp(mo.b * 2.0 * uN[10], 0.0, 1.0);
+        // Pale at the base, pink at the tip; against the sun lit through, with a deeper edge
+        vec3 petal = mix(vec3(1.0, 0.769, 0.855), vec3(1.0, 0.435, 0.659), clamp(mo.g * 2.0, 0.0, 1.0));
+        // against the sun: backlit, a dark plum shape in the light
+        petal = mix(petal, vec3(0.416, 0.184, 0.306), sunMask * 0.7);
+        o = mix(o, petal, pt * 0.8);
+    }
+    vec3 outC = mix(c, clamp(o, 0.0, 1.0), uN[11]);
+    // The ring's crests catch the look's light, a little more where the water is dark
+    outC += crest * 0.065 * mix(vec3(1.0), uC[5], 0.4) * (1.0 - 0.6 * smoothstep(0.3, 0.7, l));
+    if (uN[18] > 0.0) {
+        vec3 au = aurora(uv) * uN[18] * (1.0 - 0.6 * smoothstep(0.45, 0.85, l));
+        outC = 1.0 - (1.0 - clamp(outC, 0.0, 1.0)) * (1.0 - clamp(au, 0.0, 1.0));
+    }
+    if (uN[19] > 0.0) {
+        // behind the girl and the fish: kept off what is dark in the film itself (she stands
+        // black in it), and only a little less where the film is brightest
+        // (and behind the near shapes: round 21 saw it wash the girl's head into a grey smear)
+        vec3 mb = moonBeam(uv) * uN[19] * smoothstep(0.3, 0.55, l) * (1.0 - 0.25 * smoothstep(0.7, 0.98, l)) * (1.0 - 0.92 * nearAll);
+        outC = 1.0 - (1.0 - clamp(outC, 0.0, 1.0)) * (1.0 - clamp(mb, 0.0, 1.0));
+    }
+    if (uN[17] > 0.0) {
+        vec3 fw = fireworks(uv) * uN[17] * (1.0 - 0.5 * smoothstep(0.5, 0.9, l));
+        outC = 1.0 - (1.0 - clamp(outC, 0.0, 1.0)) * (1.0 - clamp(fw, 0.0, 1.0));
+    }
+    // Under a strong look (the holiday's red and gold, golden hour) the film's soft gradients came
+    // out in steps of colour at 8 bits a channel (round 32): a pixel's worth of noise, fixed to the
+    // screen, breaks the steps up without being seen
+    float dz = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    outC += (dz - 0.5) * (1.5 / 255.0);
+    gl_FragColor = vec4(clamp(outC, 0.0, 1.0), 1.0);
+}"""
+
+        // One texel of a pane's light: uWhich 0 = side (xy, 0.5 + 0.5 * dir) and brightness, 1 = colour
+        private const val FS_LIGHT = """
+precision highp float;
+uniform sampler2D uWide;
+uniform vec2 uOut;
+uniform vec4 uRect;
+uniform float uWhich;
+vec3 wide(vec2 px) {
+    return texture2D(uWide, vec2(px.x / uOut.x, 1.0 - px.y / uOut.y)).rgb;
+}
+// Where the light comes from: the film around the pane, very soft, looked at in eight
+// directions. xy = towards the light (screen pixels, y down), z = how bright, rgb out = its colour
+vec3 lightCol;
+vec3 light(vec2 c, vec2 hs) {
+    float reach = max(hs.x, hs.y) * 0.9 + 60.0;
+    vec2 sum = vec2(0.0);
+    vec3 tint = vec3(0.0);
+    float total = 0.0;
+    float top = 0.0;
+    for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.7853982;
+        vec2 dir = vec2(cos(a), sin(a));
+        vec2 at = clamp(c + dir * (hs + reach), vec2(1.0), uOut - 1.0);
+        vec3 f = wide(at);
+        float l = dot(f, vec3(0.299, 0.587, 0.114));
+        float w = l * l;
+        sum += dir * w;
+        tint += f * w;
+        total += w;
+        top = max(top, l);
+    }
+    lightCol = total > 1e-4 ? tint / total : vec3(1.0);
+    // Toward white, so the light tints the glass rather than paints it
+    lightCol = mix(vec3(1.0), lightCol / max(max(lightCol.r, max(lightCol.g, lightCol.b)), 1e-3), 0.32);
+    // How sure the film is about a side: an even film keeps the light from the top left
+    float sure = clamp(length(sum) / max(total, 1e-4) * 2.2, 0.0, 1.0);
+    vec2 dflt = normalize(vec2(-0.6, -0.8));
+    vec2 L = sure > 0.0 ? normalize(mix(dflt, normalize(sum + 1e-5), 0.75 * sure)) : dflt;
+    return vec3(L, top);
+}
+void main() {
+    vec2 hs = uRect.zw * 0.5;
+    vec3 lt = light(uRect.xy + hs, hs);
+    gl_FragColor = uWhich < 0.5 ? vec4(lt.xy * 0.5 + 0.5, lt.z, 1.0) : vec4(lightCol, 1.0);
+}"""
+
+        private const val FS_EASE = """
+precision mediump float;
+uniform sampler2D uPrev;
+uniform sampler2D uNow;
+uniform float uRate;
+varying vec2 vUv;
+void main() {
+    gl_FragColor = mix(texture2D(uPrev, vUv), texture2D(uNow, vUv), uRate);
+}"""
+
+        // Dual Kawase down-sample: the centre and four diagonal neighbours
+        private const val FS_DOWN = """
+precision mediump float;
+uniform sampler2D uTex;
+uniform vec2 uHalf;
+varying vec2 vUv;
+void main() {
+    vec4 s = texture2D(uTex, vUv) * 4.0;
+    s += texture2D(uTex, vUv - uHalf);
+    s += texture2D(uTex, vUv + uHalf);
+    s += texture2D(uTex, vUv + vec2(uHalf.x, -uHalf.y));
+    s += texture2D(uTex, vUv - vec2(uHalf.x, -uHalf.y));
+    gl_FragColor = s / 8.0;
+}"""
+
+        // Dual Kawase up-sample: a ring of eight taps
+        private const val FS_UP = """
+precision mediump float;
+uniform sampler2D uTex;
+uniform vec2 uHalf;
+varying vec2 vUv;
+void main() {
+    vec4 s = texture2D(uTex, vUv + vec2(-uHalf.x * 2.0, 0.0));
+    s += texture2D(uTex, vUv + vec2(-uHalf.x, uHalf.y)) * 2.0;
+    s += texture2D(uTex, vUv + vec2(0.0, uHalf.y * 2.0));
+    s += texture2D(uTex, vUv + vec2(uHalf.x, uHalf.y)) * 2.0;
+    s += texture2D(uTex, vUv + vec2(uHalf.x * 2.0, 0.0));
+    s += texture2D(uTex, vUv + vec2(uHalf.x, -uHalf.y)) * 2.0;
+    s += texture2D(uTex, vUv + vec2(0.0, -uHalf.y * 2.0));
+    s += texture2D(uTex, vUv + vec2(-uHalf.x, -uHalf.y)) * 2.0;
+    gl_FragColor = s / 12.0;
+}"""
+
+        // One pane: rounded-box distance, a lens near the rim, colour split at the very edge.
+        // uShape.x = corner radius in px, uShape.y = kind (0 liquid, 1 frost, 2 menu panel)
+        private const val FS_PANE = """
+precision highp float;
+uniform sampler2D uBlur;
+uniform sampler2D uSharp;
+uniform sampler2D uClear;
+uniform vec2 uOut;
+uniform vec4 uRect;
+uniform vec2 uShape;
+uniform sampler2D uWide;
+uniform float uPass;
+uniform float uLift;
+uniform sampler2D uLight;
+uniform float uSlot;
+uniform float uFade;
+// How far in from either edge of the screen the glass melts away (0: it doesn't)
+uniform float uEdge;
+// Screen pixel -> the pane's own pixel, and the pane's own size + its scale on the screen
+uniform mat3 uInv;
+uniform vec3 uLocal;
+float box(vec2 p, vec2 hs, float r) {
+    vec2 q = abs(p) - hs + r;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+vec3 soft(vec2 px) {
+    return texture2D(uBlur, vec2(px.x / uOut.x, 1.0 - px.y / uOut.y)).rgb;
+}
+vec3 clear(vec2 px) {
+    return texture2D(uClear, vec2(px.x / uOut.x, 1.0 - px.y / uOut.y)).rgb;
+}
+vec3 sharp(vec2 px) {
+    return texture2D(uSharp, vec2(px.x / uOut.x, 1.0 - px.y / uOut.y)).rgb;
+}
+vec3 wide(vec2 px) {
+    return texture2D(uWide, vec2(px.x / uOut.x, 1.0 - px.y / uOut.y)).rgb;
+}
+// The light round this pane, worked out once per frame by FS_LIGHT
+vec3 lightCol;
+vec3 light() {
+    if (uSlot < 0.0) {
+        lightCol = vec3(1.0);
+        return vec3(normalize(vec2(-0.6, -0.8)), 0.4);
+    }
+    vec4 a = texture2D(uLight, vec2((uSlot * 2.0 + 0.5) / 64.0, 0.5));
+    vec4 b = texture2D(uLight, vec2((uSlot * 2.0 + 1.5) / 64.0, 0.5));
+    lightCol = b.rgb;
+    return vec3(normalize(a.xy * 2.0 - 1.0 + 1e-5), a.z);
+}
+void main() {
+    vec2 px = vec2(gl_FragCoord.x, uOut.y - gl_FragCoord.y);
+    // The shape is worked out in the pane's own plane, so a scaled, leaned pane is exact
+    vec3 hq = uInv * vec3(px, 1.0);
+    vec2 lp = hq.xy / hq.z;
+    float s = uLocal.z;
+    vec2 hs = uLocal.xy * 0.5;
+    vec2 p = lp - hs;
+    float r = min(uShape.x / s, min(hs.x, hs.y));
+    // Distances in screen pixels
+    float d = box(p, hs, r) * s;
+    float kind = uShape.y;
+    if (uPass < 0.5) {
+        // The shadow: soft, a little away from the light, darker the brighter that light is
+        if (d < -1.0) discard;
+        vec3 lt = light();
+        // A pane in focus stands higher: its shadow falls further, wider and softer
+        float m = clamp(min(hs.x, hs.y) * s * 0.32, 6.0, 46.0) * (kind > 1.5 ? 1.5 : 1.0) * (1.0 + 0.6 * uLift);
+        float sd = box(p + lt.xy * m * (0.35 + 0.5 * uLift) / s, hs, r) * s;
+        float k = (kind > 1.5 ? 0.26 : 0.16) * (0.55 + 0.6 * lt.z) * (1.0 + 0.4 * uLift);
+        float a = k * exp(-max(sd, 0.0) / (m * 0.42)) * clamp(d + 1.0, 0.0, 1.0);
+        if (uEdge > 0.0) a *= smoothstep(uEdge * 0.2, uEdge, px.x) * (1.0 - smoothstep(uOut.x - uEdge, uOut.x - uEdge * 0.2, px.x));
+        if (a < 0.003) discard;
+        gl_FragColor = vec4(0.0, 0.0, 0.0, a * uFade);
+        return;
+    }
+    float alpha = clamp(0.5 - d, 0.0, 1.0);
+    if (alpha <= 0.0) discard;
+    vec2 eps = vec2(1.0, 0.0);
+    vec2 n = normalize(vec2(box(p + eps.xy, hs, r) - box(p - eps.xy, hs, r),
+                            box(p + eps.yx, hs, r) - box(p - eps.yx, hs, r)) + 1e-5);
+    float thick = clamp(min(hs.x, hs.y) * s * 0.45, 6.0, 64.0);
+    // 1 at the rim, 0 a lens-thickness inside
+    float rim = clamp(1.0 + d / thick, 0.0, 1.0);
+    float bend = kind < 0.5 ? rim * rim * thick * 0.55 : rim * rim * thick * 0.15;
+    vec2 q = px - n * bend;
+    vec3 col;
+    if (kind < 0.5) {
+        float split = rim * rim * rim * 2.5;
+        col = vec3(clear(q - n * split).r, clear(q).g, clear(q + n * split).b);
+        col = mix(col, soft(q), 0.35);
+        // Near the rim the lens bends what is really behind, sharp, as thick glass does
+        col = mix(col, sharp(q), rim * rim * rim * 0.5);
+    } else {
+        col = soft(q);
+    }
+    // A touch more colour and light than the film, as glass gathers it
+    float luma = dot(col, vec3(0.299, 0.587, 0.114));
+    col = mix(vec3(luma), col, kind < 0.5 ? 1.35 : 1.18);
+    if (kind > 1.5) {
+        col = col * 0.62;
+    } else if (kind > 0.5) {
+        col = col * 0.92 + 0.035;
+    } else {
+        // Liquid glass tones itself to what is behind: a bright film is dimmed under it so
+        // white writing on it stays clear, a dark one lifted a little so the pane still reads
+        col = col * mix(1.04, 0.76, smoothstep(0.42, 0.85, luma)) + 0.03 * (1.0 - luma);
+        // and over a bright one it leans to the deep blue of the night sea, so the white
+        // writing on it keeps its contrast (the colour of the film still shows through)
+        col = mix(col, vec3(0.043, 0.133, 0.22), 0.26 * smoothstep(0.45, 0.85, luma));
+    }
+    // The glass's own thickness catching light just inside the rim, and the light from the top
+    // left caught along that edge (strongest at the corner), with a fainter bounce opposite
+    col += vec3(0.05) * pow(rim, 3.0);
+    // The light comes from where the film is bright, in its colour, and moves with it
+    vec3 lt = light();
+    vec2 L = lt.xy;
+    float bright = smoothstep(0.08, 0.85, lt.z);
+    float facing = dot(p / max(hs.x, hs.y), L);
+    if (kind < 1.5) {
+        float edge = pow(rim, 4.0);
+        float spec = (0.32 + 0.38 * bright) * pow(max(dot(n, L), 0.0), 6.0) * edge
+            + (0.06 + 0.06 * bright) * pow(max(dot(n, -L), 0.0), 6.0) * edge;
+        col += lightCol * spec * (1.0 + 0.5 * uLift);
+        // The face a shade lighter on the side toward the light
+        col += lightCol * (0.028 * bright * (0.5 + 0.5 * facing));
+    } else {
+        // Dark panels: no gloss, a low glow along the rim that faces the light, as smoked glass
+        float glow = pow(rim, 2.0) * pow(max(dot(n, L), 0.0), 2.0);
+        col += lightCol * (0.05 + 0.10 * bright) * glow;
+        col += lightCol * (0.018 * bright * (0.5 + 0.5 * facing));
+    }
+    if (uEdge > 0.0) alpha *= smoothstep(uEdge * 0.2, uEdge, px.x) * (1.0 - smoothstep(uOut.x - uEdge, uOut.x - uEdge * 0.2, px.x));
+    gl_FragColor = vec4(clamp(col, 0.0, 1.0), alpha * uFade);
+}"""
+    }
+}

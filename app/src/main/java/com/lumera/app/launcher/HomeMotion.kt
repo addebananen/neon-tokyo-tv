@@ -2,6 +2,10 @@ package com.lumera.app.launcher
 
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,11 +20,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,9 +74,19 @@ internal object HomeMotion {
     var wakeIntro by mutableStateOf(true)
         private set
 
+    /** Neon Tokyo OS: how the TV wakes when [wakeIntro] is on: "neon" (the film start) or "tide". */
+    var wakeStyle by mutableStateOf("neon")
+        private set
+
+    /** What Home does now: as chosen, unless Neon Tokyo OS's Reduce motion holds it still. */
+    val leanNow: Lean get() = if (com.lumera.app.os.OsAccess.still) Lean.Off else lean
+    val popNow: Pop get() = if (com.lumera.app.os.OsAccess.still) Pop.Still else pop
+    val iconsNow: Icons get() = if (com.lumera.app.os.OsAccess.still) Icons.Off else icons
+
     private var loaded = false
 
     fun load(context: Context) {
+        com.lumera.app.os.OsAccess.load(context)
         if (loaded) return
         loaded = true
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -77,7 +94,21 @@ internal object HomeMotion {
         pop = Pop.values().firstOrNull { it.key == prefs.getString("motion.pop", null) } ?: Pop.Bouncy
         icons = Icons.values().firstOrNull { it.key == prefs.getString("motion.icons", null) } ?: Icons.Full
         wakeIntro = prefs.getBoolean("motion.wakeIntro", true)
+        wakeStyle = prefs.getString("motion.wakeStyle", null) ?: "neon"
     }
+
+    /** The theme picker's Wake tab: "neon", "tide" or "off" (straight to Home). */
+    fun setWake(context: Context, style: String) {
+        load(context)
+        if (style != "off") {
+            wakeStyle = style
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("motion.wakeStyle", style).apply()
+        }
+        set(context, wakeIntro = style != "off")
+    }
+
+    /** The Wake tab's card in use. */
+    val wake: String get() = if (wakeIntro) wakeStyle else "off"
 
     fun set(context: Context, lean: Lean = this.lean, pop: Pop = this.pop, icons: Icons = this.icons, wakeIntro: Boolean = this.wakeIntro) {
         this.lean = lean
@@ -93,48 +124,69 @@ internal object HomeMotion {
     }
 }
 
-/** The Motion panel: one row of choices for each of [HomeMotion]'s settings. */
+/**
+ * The Motion panel: one row of choices for each of [HomeMotion]'s settings. Neon Tokyo OS adds
+ * its accessibility beside them (Reduce motion, Increase contrast).
+ */
 @Composable
 internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
     val look = LocalHomeLook.current
     val first = remember { FocusRequester() }
+    val os = com.lumera.app.os.NeonOs.active
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        runCatching { first.requestFocus() }
+        if (!os) runCatching { first.requestFocus() }
+        android.util.Log.i("HomeMotion", "panel open")
     }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { android.util.Log.i("HomeMotion", "panel closed") } }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        // Neon Tokyo OS: the focus once the panel's own window has it (critic round 32: on a slow box
+        // the panel opened with nothing lit, the request made before its window could take it)
+        var has by remember { mutableStateOf(false) }
+        // (until the choice itself has had the focus: the window first gives it to the first
+        // button there is, and round 34's panel stood with "Off" lit instead of the choice)
+        var landed by remember { mutableStateOf(false) }
+        if (os) FocusOnceShown(first) { landed }
+        Box(Modifier.fillMaxSize().onFocusChanged { has = it.hasFocus }, contentAlignment = Alignment.Center) {
             Column(
                 modifier = Modifier
-                    .width(640.dp)
+                    .width(if (os) 900.dp else 640.dp)
                     .panelIn().homePanel(look, RoundedCornerShape(16.dp))
                     .padding(horizontal = 26.dp, vertical = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 PanelTitle("Motion", look)
-                MotionRow("BACKGROUND", "How far the picture moves as you go from app to app") {
-                    HomeMotion.Lean.values().forEachIndexed { i, lean ->
-                        PanelButton(
-                            lean.title,
-                            look,
-                            primary = lean == HomeMotion.lean,
-                            modifier = if (i == 0) Modifier.focusRequester(first) else Modifier
-                        ) { HomeMotion.set(context, lean = lean) }
+                if (!os) MotionRows(context, first, still = false, waiting = false)
+                else Row(Modifier.height(IntrinsicSize.Min)) {
+                    Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        // With Reduce motion on, Home holds still whatever these say, so they step aside
+                        MotionRows(context, first, still = com.lumera.app.os.OsAccess.still, waiting = !landed, onLanded = { landed = true })
                     }
-                }
-                MotionRow("TILES", "How a tile grows when you land on it") {
-                    HomeMotion.Pop.values().forEach { pop ->
-                        PanelButton(pop.title, look, primary = pop == HomeMotion.pop) { HomeMotion.set(context, pop = pop) }
+                    Box(Modifier.padding(horizontal = 24.dp).width(1.dp).fillMaxHeight().background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f)))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val access = com.lumera.app.os.OsAccess
+                        // Reduce motion turned on pauses the rows on the left: a focus left on one of
+                        // them would sit on a faint, unchoosable chip (round 26), so it comes here
+                        val reduceOn = remember { FocusRequester() }
+                        val wasStill = remember { booleanArrayOf(access.still) }
+                        LaunchedEffect(access.still) {
+                            if (access.still && !wasStill[0]) {
+                                withFrameNanos { }
+                                runCatching { reduceOn.requestFocus() }
+                            }
+                            wasStill[0] = access.still
+                        }
+                        BasicText("Accessibility", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 15.sp, color = look.text))
+                        MotionRow("REDUCE MOTION", "Fades, not zooms or slides; Home held still; no flicker as a film starts") {
+                            // (Off before On, as every row of the panel goes from less to more: round 31)
+                            PanelButton("Off", look, primary = !access.reduceMotion) { access.set(context, reduceMotion = false) }
+                            PanelButton("On", look, primary = access.reduceMotion, modifier = Modifier.focusRequester(reduceOn)) { access.set(context, reduceMotion = true) }
+                        }
+                        MotionRow("INCREASE CONTRAST", "Solid menus behind the words, and small writing brighter") {
+                            PanelButton("Off", look, primary = !access.moreContrast) { access.set(context, moreContrast = false) }
+                            PanelButton("On", look, primary = access.moreContrast) { access.set(context, moreContrast = true) }
+                        }
                     }
-                }
-                MotionRow("APP ICONS", "The little animation each app's own icon does") {
-                    HomeMotion.Icons.values().forEach { icons ->
-                        PanelButton(icons.title, look, primary = icons == HomeMotion.icons) { HomeMotion.set(context, icons = icons) }
-                    }
-                }
-                MotionRow("TV SWITCHED ON", "The neon intro as the TV comes on") {
-                    PanelButton("On", look, primary = HomeMotion.wakeIntro) { HomeMotion.set(context, wakeIntro = true) }
-                    PanelButton("Off", look, primary = !HomeMotion.wakeIntro) { HomeMotion.set(context, wakeIntro = false) }
                 }
                 Row {
                     PanelButton("Done", look, primary = true, onClick = onDismiss)
@@ -144,11 +196,62 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
     }
 }
 
+/**
+ * The rows for how Home moves. With [still] (Reduce motion) Home holds still whatever they say,
+ * so they stay where they are but paused, faint and out of the focus' way, and only the TV's
+ * intro is left to choose (round 25: rows that vanished made the panel jump and lost the focus).
+ */
 @Composable
-private fun MotionRow(title: String, note: String, buttons: @Composable () -> Unit) {
+private fun MotionRows(context: Context, first: FocusRequester, still: Boolean, waiting: Boolean, onLanded: () -> Unit = {}) {
     val look = LocalHomeLook.current
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    // (a paused row's buttons can't take the focus)
+    val held = Modifier.focusProperties { canFocus = !still }
+    val lands = Modifier.onFocusChanged { if (it.isFocused) onLanded() }
+    MotionRow("BACKGROUND", "How far the picture moves as you go from app to app", paused = still) {
+        HomeMotion.Lean.values().forEachIndexed { i, lean ->
+            // (the focus starts on the choice made, Neon Tokyo OS; the first of the row elsewhere)
+            val starts = if (com.lumera.app.os.NeonOs.active) lean == HomeMotion.lean else i == 0
+            PanelButton(
+                lean.title,
+                look,
+                primary = lean == HomeMotion.lean,
+                modifier = if (starts && !still) held.focusRequester(first).then(lands) else held,
+                // (lit before the panel's window has the focus to give it: round 33)
+                waiting = waiting && starts && !still
+            ) { HomeMotion.set(context, lean = lean) }
+        }
+    }
+    MotionRow("TILES", "How a tile grows when you land on it", paused = still) {
+        HomeMotion.Pop.values().forEach { pop ->
+            PanelButton(pop.title, look, primary = pop == HomeMotion.pop, modifier = held) { HomeMotion.set(context, pop = pop) }
+        }
+    }
+    MotionRow("APP ICONS", "The little animation each app's own icon does", paused = still) {
+        HomeMotion.Icons.values().forEach { icons ->
+            PanelButton(icons.title, look, primary = icons == HomeMotion.icons, modifier = held) { HomeMotion.set(context, icons = icons) }
+        }
+    }
+    MotionRow("TV SWITCHED ON", "The neon intro as the TV comes on") {
+        PanelButton(
+            "Off", look, primary = !HomeMotion.wakeIntro,
+            modifier = if (still) Modifier.focusRequester(first).then(lands) else Modifier,
+            waiting = waiting && still
+        ) { HomeMotion.set(context, wakeIntro = false) }
+        PanelButton("On", look, primary = HomeMotion.wakeIntro) { HomeMotion.set(context, wakeIntro = true) }
+    }
+}
+
+@Composable
+private fun MotionRow(title: String, note: String, paused: Boolean = false, buttons: @Composable () -> Unit) {
+    val look = LocalHomeLook.current
+    Column(Modifier.graphicsLayer { alpha = if (paused) 0.38f else 1f }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // (Neon Tokyo OS: the note under the name, as the panel's two columns are narrower)
+        if (com.lumera.app.os.NeonOs.active) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            PanelNote(title, look)
+            // (white at three quarters and a size up: round 32 found the look's pale tint at 11 sp
+            // hard to read on the blue glass)
+            BasicText(if (paused) "Paused while Reduce motion is on" else note, style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 12.sp, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.75f)))
+        } else Row(verticalAlignment = Alignment.CenterVertically) {
             PanelNote(title, look)
             BasicText(
                 "   $note",

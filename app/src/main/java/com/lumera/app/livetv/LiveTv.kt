@@ -32,6 +32,8 @@ import java.util.zip.GZIPInputStream
  * provider itself.
  */
 object LiveTv {
+    /** Asked for with [want]: open Live TV on its guide, nothing played. */
+    const val GUIDE = "\u0000guide"
 
     sealed class State {
         /** No service added yet. */

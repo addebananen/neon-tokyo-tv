@@ -51,10 +51,24 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     Gamepad("M27 34 H73 A16 16 0 0 1 88 52 L85 70 A10 10 0 0 1 67 74 L61 64 H39 L33 74 A10 10 0 0 1 15 70 L12 52 A16 16 0 0 1 27 34 Z M30 46 V58 M24 52 H36" + circle(66, 48, 3) + circle(74, 56, 3)),
     Ball(circle(58, 52, 24) + "M48 58 Q58 66 68 58" + circle(50, 46, 2) + circle(64, 46, 2) + "M10 40 H24 M8 52 H22 M12 64 H26"),
     Download("M50 14 V60 M32 44 L50 62 L68 44 M18 66 V84 H82 V66"),
+    // Motion: a ball with its speed lines behind it (Reduce motion; the figure is for the screen reader)
+    Motion(circle(64, 50, 17) + "M10 36 H38 M4 50 H36 M10 64 H38"),
+    // Text size: a large A and a small a
+    TextSize("M8 82 L32 20 L56 82 M17 60 H47" + circle(76, 68, 13) + "M89 54 V82"),
+    // A bin with its lid: taking an app off the box (the cross is for clearing a list, round 30)
+    Bin("M16 28 H84 M40 28 V18 H60 V28 M24 28 L29 86 H71 L76 28 M42 42 V72 M58 42 V72"),
     LiveTv(rect(12, 22, 76, 50, 6) + "M38 86 H62 M50 72 V86" + circle(50, 47, 5) + "M39 36 A15 15 0 0 0 39 58 M61 36 A15 15 0 0 1 61 58"),
     Globe(circle(50, 50, 34) + "M16 50 H84 M50 16 A17 34 0 0 1 50 84 A17 34 0 0 1 50 16 M22 32 H78 M22 68 H78"),
     Sliders("M16 30 H84 M16 50 H84 M16 70 H84" + circle(36, 30, 6) + circle(64, 50, 6) + circle(44, 70, 6)),
+    // An equaliser: three upright faders at different heights (not General's level sliders)
+    Equaliser("M30 16 V84 M50 16 V84 M70 16 V84" + rect(22, 56, 16, 10, 3) + rect(42, 30, 16, 10, 3) + rect(62, 46, 16, 10, 3)),
+    // A controller being tried out: a pad with a tick beside it
+    PadCheck("M28 38 H60 Q72 38 74 52 L76 64 Q77 72 69 72 Q64 72 61 64 L58 58 H30 L27 64 Q24 72 19 72 Q11 72 12 64 L14 52 Q16 38 28 38 Z M24 50 V58 M20 54 H28 M66 54 H66.1 M74 24 L80 30 L92 16"),
+    // The first start again: a door ajar with light through it
+    Welcome("M28 14 H72 V86 H28 Z M28 14 L58 22 V94 L28 86 M50 56 H50.1"),
     Sparkle(rect(18, 18, 64, 64, 8) + "M50 30 L55 45 L70 50 L55 55 L50 70 L45 55 L30 50 L45 45 Z"),
+    // Instant replay: a turn back round with its arrowhead, and a play mark in it
+    Replay("M28.8 28.8 A30 30 0 1 1 20.5 55.2 M28.8 28.8 L29 15 M28.8 28.8 L15 29 M44 38 L61 50 L44 62 Z"),
     Picture(rect(12, 22, 76, 56, 6) + "M12 70 L36 46 L52 62 L62 52 L88 74" + circle(64, 38, 6)),
     Shield("M50 12 L82 24 V48 Q82 76 50 90 Q18 76 18 48 V24 Z M36 50 L46 60 L66 40"),
     Cast("M14 40 V26 A6 6 0 0 1 20 20 H80 A6 6 0 0 1 86 26 V66 A6 6 0 0 1 80 72 H52 M14 54 A18 18 0 0 1 32 72 M14 64 A8 8 0 0 1 22 72" + circle(15, 71, 1.5)),
@@ -145,9 +159,17 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     // The Control Center
     Power("M31.6 27.4 A32 32 0 1 0 68.4 27.4 M50 12 V50"),
     Timer(circle(50, 56, 32) + "M50 56 L66 38 M40 12 H60 M50 12 V24"),
+    Cross("M30 30 L70 70 M70 30 L30 70"),
+    Bell("M20 70 H80 Q70 62 70 48 V42 A20 20 0 0 0 30 42 V48 Q30 62 20 70 Z M42 77 A8 8 0 0 0 58 77 M50 14 V22"),
     Check("M26 52 L43 69 L76 32"),
     Pulse("M8 54 H28 L38 30 L52 76 L62 42 L68 54 H92"),
-    Dream("M40 22 A30 30 0 1 0 78 62 A24 24 0 0 1 40 22 Z M70 18 L72 24 L78 26 L72 28 L70 34 L68 28 L62 26 L68 24 Z M84 40 L85 43 L88 44 L85 45 L84 48 L83 45 L80 44 L83 43 Z");
+    Dream("M40 22 A30 30 0 1 0 78 62 A24 24 0 0 1 40 22 Z M70 18 L72 24 L78 26 L72 28 L70 34 L68 28 L62 26 L68 24 Z M84 40 L85 43 L88 44 L85 45 L84 48 L83 45 L80 44 L83 43 Z"),
+    // Neon Tokyo OS's Settings: a figure with open arms, as accessibility is drawn
+    Access(circle(50, 19, 8) + "M22 38 Q50 45 78 38 M50 43 V62 M50 62 L38 87 M50 62 L62 87"),
+    // A chip with its pins (Settings › System: the box itself)
+    Chip(rect(26, 26, 48, 48, 7) + rect(40, 40, 20, 20, 3) + "M38 26 V14 M50 26 V14 M62 26 V14 M38 74 V86 M50 74 V86 M62 74 V86 M26 38 H14 M26 50 H14 M26 62 H14 M74 38 H86 M74 50 H86 M74 62 H86"),
+    // A controller's rumble: a pad between two pairs of short arcs
+    Rumble("M36 42 H64 Q74 42 76 54 L78 64 Q79 71 72 71 Q68 71 65 64 L62 59 H38 L35 64 Q32 71 28 71 Q21 71 22 64 L24 54 Q26 42 36 42 Z M14 34 Q10 44 14 54 M6 28 Q0 44 6 60 M86 34 Q90 44 86 54 M94 28 Q100 44 94 60");
 
     /** The icon's outline on the 100 by 100 grid, made once. */
     val path: Path by lazy { PathParser().parsePathString(pathData).toPath() }
@@ -198,12 +220,13 @@ private fun circle(cx: Number, cy: Number, r: Number): String {
  * scaled as a picture, so it stays sharp at any size.
  */
 @Composable
-fun NeonGlyph(glyph: Glyph, color: Color, modifier: Modifier = Modifier, plain: Boolean = false) {
-    NeonGlyph(glyph, { color }, modifier, plain)
+fun NeonGlyph(glyph: Glyph, color: Color, modifier: Modifier = Modifier, plain: Boolean = false, lines: Boolean = false) {
+    NeonGlyph(glyph, { color }, modifier, plain, lines)
 }
 
+/** [lines]: the outline even where the icon has a solid form (a list of line icons, round 31). */
 @Composable
-fun NeonGlyph(glyph: Glyph, color: () -> Color, modifier: Modifier = Modifier, plain: Boolean = false) {
+fun NeonGlyph(glyph: Glyph, color: () -> Color, modifier: Modifier = Modifier, plain: Boolean = false, lines: Boolean = false) {
     Spacer(
         modifier.drawWithCache {
             val k = size.minDimension / 100f
@@ -211,7 +234,7 @@ fun NeonGlyph(glyph: Glyph, color: () -> Color, modifier: Modifier = Modifier, p
                 scale(k, k)
                 translate((size.width / k - 100f) / 2f, (size.height / k - 100f) / 2f)
             }
-            val solid = if (plain) glyph.solid else null
+            val solid = if (plain && !lines) glyph.solid else null
             val source = solid ?: glyph.path
             val line = Path().apply { addPath(source); transform(place); fillType = source.fillType }
             val glow = Stroke(width = 10f * k, cap = StrokeCap.Round, join = StrokeJoin.Round)

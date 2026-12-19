@@ -159,6 +159,13 @@ internal fun ChangeHomeTileDialog(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PanelButton("Back to the first four", look, onClick = onReset)
+                // The TV's own page for the app on the tile (its storage, clearing its data), where it has it
+                val context = LocalContext.current
+                val here = remember(slot) { runCatching { context.packageManager.getApplicationInfo(slot.key, 0) }.isSuccess }
+                if (here && com.lumera.app.os.NeonOs.active) PanelButton("App info", look) {
+                    HomeApps.appInfo(context, slot.key)
+                    onDismiss()
+                }
                 PanelButton("Cancel", look, onClick = onDismiss)
             }
             LazyVerticalGrid(

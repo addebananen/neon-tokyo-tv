@@ -1,0 +1,589 @@
+package com.lumera.app.launcher
+
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.util.Log
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Surface
+import com.lumera.app.os.OsGames
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+
+/**
+ * Neon Tokyo OS: the welcome the box opens with the first time Home comes up (after the wake
+ * intro, if it plays), until it has been gone through or skipped once. Never on the test emulator
+ * on its own, whose Home has to stay as it is for every other picture: there the CI asks for a
+ * step (`--es welcome N`, `--es welcome off` to close it).
+ */
+internal object OsWelcome {
+    private const val PREFS = "neon_os_welcome"
+
+    /** The step Home shows the welcome at, or null while it isn't showing. */
+    var step by mutableStateOf<Int?>(null)
+
+    /** Due while the wake intro still plays: shown as it ends. */
+    var afterIntro = false
+
+    private val emulator: Boolean get() = Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish"
+
+    /** Not yet gone through on this box. */
+    fun due(context: Context): Boolean =
+        com.lumera.app.os.NeonOs.active && !emulator &&
+            !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("done", false)
+
+    fun done(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("done", true).apply()
+        afterIntro = false
+        step = null
+    }
+}
+
+/** The welcome's steps, in order, by the name the line over each says. */
+private enum class WelcomeStep(val caption: String) {
+    Hello("Welcome"), Network("Network"), Controllers("Controllers"), Look("Look"), Ready("Ready")
+}
+
+private val Night = Color(0xFF040914)
+private val Cyan = Color(0xFF39C6FF)
+private val Soft = Color.White.copy(alpha = 0.7f)
+private val Faint = Color.White.copy(alpha = 0.5f)
+private val Good = Color(0xFF5CF29A)
+private val Warm = Color(0xFFFFB86B)
+
+private val TitleStyle = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 38.sp, color = Color.White)
+private val SubStyle = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 23.sp, color = Soft)
+
+/**
+ * The welcome, over Home: hello, the network, controllers and the remote, a look to start with
+ * (tried on Home itself, the night over it thinning so it shows), and the few presses worth
+ * knowing. A step slides in from the side it is gone to; Back goes a step back. The night is
+ * deepest at the left, where the words are, so Home stays there behind it, already the TV's.
+ */
+@Composable
+internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start: Int, onDone: () -> Unit) {
+    val context = LocalContext.current
+    val last = WelcomeStep.entries.lastIndex
+    var at by remember(start) { mutableIntStateOf(start.coerceIn(0, last)) }
+    fun go(to: Int) { at = to.coerceIn(0, last) }
+    fun finish() {
+        Log.i("OsWelcome", "done")
+        OsWelcome.done(context)
+        onDone()
+    }
+    LaunchedEffect(at) { Log.i("OsWelcome", "step ${WelcomeStep.entries[at].name.lowercase()}") }
+
+    Dialog(
+        onDismissRequest = { if (at > 0) go(at - 1) },
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = false)
+    ) {
+        // Home behind keeps its own light: the night over it is drawn here
+        val view = LocalView.current
+        val blur = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx() }
+        DisposableEffect(view) {
+            val window = (view.parent as? DialogWindowProvider)?.window
+            window?.setDimAmount(0f)
+            // (the film under Home blurred too, where the box can)
+            blurBehind(window, blur)
+            onDispose { }
+        }
+        val step = WelcomeStep.entries[at]
+        val clear by animateFloatAsState(if (step == WelcomeStep.Look) 1f else 0f, tween(700, easing = FastOutSlowInEasing), label = "WelcomeClear")
+        val rise = remember { Animatable(0f) }
+        LaunchedEffect(Unit) { rise.animateTo(1f, tween(650, easing = FastOutSlowInEasing)) }
+        // (the pairing sheet over a step: the step's words step away under it)
+        val under by animateFloatAsState(if (SubSheet.on) 0f else 1f, tween(240), label = "WelcomeUnder")
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    val a = rise.value
+                    // Settings' night turned round: deepest under the words (here on the left), open
+                    // at both sides so Home shines through as blurred light, never black
+                    val more = if (com.lumera.app.os.OsAccess.contrast) 0.2f else 0f
+                    drawRect(
+                        Brush.horizontalGradient(
+                            0f to Night.copy(alpha = a * (0.5f - 0.1f * clear + more)),
+                            0.06f to Night.copy(alpha = a * (0.6f - 0.14f * clear + more)),
+                            0.46f to Night.copy(alpha = a * (0.6f - 0.3f * clear + more)),
+                            0.74f to Night.copy(alpha = a * (0.4f - 0.3f * clear + more)),
+                            1f to Night.copy(alpha = a * (0.3f - 0.26f * clear + more))
+                        )
+                    )
+                    // On the look step, night again under the foot, where its cards lie
+                    if (clear > 0f) {
+                        drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Transparent, 1f to Night.copy(alpha = 0.86f * clear * a)))
+                    }
+                }
+        ) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = rise.value * under
+                        translationY = (1f - rise.value) * 22.dp.toPx()
+                    }
+                    .padding(start = Side, end = Side, top = 52.dp, bottom = 24.dp)
+            ) {
+                StepPills(at)
+                Spacer(Modifier.height(28.dp))
+                AnimatedContent(
+                    targetState = at,
+                    transitionSpec = {
+                        val d = if (targetState > initialState) 1 else -1
+                        // (Reduce motion: the steps only cross-fade)
+                        if (com.lumera.app.os.OsAccess.still) fadeIn(tween(320, delayMillis = 90)) togetherWith fadeOut(tween(170))
+                        else (fadeIn(tween(360, delayMillis = 90)) + slideInHorizontally(tween(440, easing = FastOutSlowInEasing)) { d * it / 14 }) togetherWith
+                            (fadeOut(tween(170)) + slideOutHorizontally(tween(280, easing = FastOutSlowInEasing)) { -d * it / 22 })
+                    },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    label = "WelcomeStep"
+                ) { s ->
+                    when (WelcomeStep.entries[s]) {
+                        WelcomeStep.Hello -> HelloStep(onBegin = { go(1) }, onSkip = { finish() })
+                        WelcomeStep.Network -> NetworkStep(onNext = { go(2) })
+                        WelcomeStep.Controllers -> ControllersStep(onNext = { go(3) })
+                        WelcomeStep.Look -> LookStep(profiles, profile, onNext = { go(4) })
+                        WelcomeStep.Ready -> ReadyStep(onDone = { finish() })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SheetHint("OK", if (step == WelcomeStep.Look) "Start with this look" else "Choose")
+                    if (at > 0) SheetHint("Back", "Previous step")
+                }
+            }
+        }
+    }
+}
+
+/** Where the welcome is: a pill for each step, the one shown drawn out in cyan, and its name. */
+@Composable
+private fun StepPills(at: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        WelcomeStep.entries.forEachIndexed { i, _ ->
+            val w by animateDpAsState(if (i == at) 24.dp else 6.dp, tween(420, easing = FastOutSlowInEasing), label = "WelcomePill")
+            val c = when {
+                i == at -> Cyan
+                i < at -> Color.White.copy(alpha = 0.62f)
+                else -> Color.White.copy(alpha = 0.22f)
+            }
+            Box(Modifier.padding(end = 6.dp).size(w, 4.dp).clip(RoundedCornerShape(50)).background(c))
+        }
+        Spacer(Modifier.width(10.dp))
+        BasicText(
+            WelcomeStep.entries[at].caption.uppercase(),
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 1.8.sp, color = Faint)
+        )
+    }
+}
+
+/** The step's first button takes the focus once the window has it, and says so for the CI. */
+@Composable
+private fun TakeFocus(requester: FocusRequester, name: String, has: () -> Boolean) {
+    FocusOnceShown(requester, has)
+    val now = has()
+    LaunchedEffect(now) { if (now) Log.i("OsWelcome", "in focus $name") }
+}
+
+@Composable
+private fun HelloStep(onBegin: () -> Unit, onSkip: () -> Unit) {
+    val begin = remember { FocusRequester() }
+    var has by remember { mutableStateOf(false) }
+    TakeFocus(begin, "hello") { has }
+    // (the wake's own words when it has just said them: one greeting, round 30)
+    val greeting = remember { com.lumera.app.os.OsGreeting.again().uppercase() }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+        Column(Modifier.padding(bottom = 40.dp)) {
+            BasicText(
+                greeting,
+                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, letterSpacing = 2.4.sp, color = Faint)
+            )
+            Spacer(Modifier.height(10.dp))
+            BasicText(
+                "Neon Tokyo",
+                style = TextStyle(
+                    fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 66.sp, color = Color.White,
+                    shadow = Shadow(Cyan.copy(alpha = 0.5f), blurRadius = 36f)
+                )
+            )
+            Spacer(Modifier.height(12.dp))
+            BasicText(
+                "Your TV, set up in about a minute: the network, your controllers and a look to begin with.",
+                style = SubStyle,
+                modifier = Modifier.widthIn(max = 520.dp)
+            )
+            Spacer(Modifier.height(32.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                WelcomeButton("Begin", Modifier.focusRequester(begin), primary = true, first = true, onFocus = { has = it }, onClick = onBegin)
+                WelcomeButton("Skip for now", onClick = onSkip)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NetworkStep(onNext: () -> Unit) {
+    val context = LocalContext.current
+    val next = remember { FocusRequester() }
+    var has by remember { mutableStateOf(false) }
+    TakeFocus(next, "network") { has }
+    val link = rememberLink()
+    // The town chosen, else the one the weather last came from, else the time zone's own city
+    // ("Etc/UTC" names no place: round 25 read "follow UTC")
+    val place = remember {
+        HomeWeather.place(context)?.name
+            ?: HomeWeather.last(context)?.place?.takeIf { it.isNotBlank() }
+            ?: HomeWeather.zoneCity()?.takeUnless { java.util.TimeZone.getDefault().id.startsWith("Etc/") }
+    }
+    Column {
+        BasicText("Get connected", style = TitleStyle)
+        Spacer(Modifier.height(8.dp))
+        BasicText("Films, YouTube and the weather all come in over the network.", style = SubStyle, modifier = Modifier.widthIn(max = 540.dp))
+        Spacer(Modifier.height(26.dp))
+        val (glyph, headline) = when (link.link) {
+            BoxLink.Cable -> Glyph.Ethernet to "Connected by cable"
+            BoxLink.Wifi -> Glyph.Wifi to "Connected to Wi-Fi"
+            BoxLink.Other -> Glyph.Globe to "Connected"
+            BoxLink.None -> Glyph.Offline to "Not connected yet"
+        }
+        val detail = when {
+            link.link == BoxLink.None -> "Choose a Wi-Fi network, or plug in a network cable"
+            link.online -> "Online and ready to stream"
+            else -> "Connected, but the internet isn\u2019t answering yet"
+        }
+        val tone = if (link.online) Good else Warm
+        val card = RoundedCornerShape(18.dp)
+        Row(
+            Modifier
+                .width(540.dp)
+                .clip(card)
+                .background(Color(0x4D0E2A55))
+                .border(1.dp, Color.White.copy(alpha = 0.1f), card)
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(46.dp).background(tone.copy(alpha = 0.14f), CircleShape), contentAlignment = Alignment.Center) {
+                NeonGlyph(glyph, tone, Modifier.size(24.dp), plain = true)
+            }
+            Spacer(Modifier.width(16.dp))
+            Column {
+                BasicText(headline, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 18.sp, color = Color.White))
+                Spacer(Modifier.height(3.dp))
+                BasicText(detail, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Soft))
+            }
+        }
+        place?.let {
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NeonGlyph(Glyph.Sun, Faint, Modifier.size(16.dp), plain = true)
+                Spacer(Modifier.width(8.dp))
+                BasicText(
+                    "The weather and Deep Blue\u2019s sunlight follow $it. Another town is chosen in Settings \u203a General.",
+                    style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Faint),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 620.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(30.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            WelcomeButton(if (link.link == BoxLink.None) "Skip for now" else "Continue", Modifier.focusRequester(next), primary = true, first = true, onFocus = { has = it }, onClick = onNext)
+            WelcomeButton("Network settings") {
+                val wifi = Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(wifi) }.onFailure {
+                    runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ControllersStep(onNext: () -> Unit) {
+    val next = remember { FocusRequester() }
+    val pair = remember { FocusRequester() }
+    var has by remember { mutableStateOf(false) }
+    var pairHas by remember { mutableStateOf(false) }
+    TakeFocus(next, "controllers") { has || pairHas }
+    var pairing by remember { mutableStateOf(false) }
+    var paired by remember { mutableStateOf(false) }
+    if (pairing) PadPair(over = true, onClose = { pairing = false; paired = true })
+    // Back from the pairing sheet: the focus where it was, once this window has it again
+    val window = LocalWindowInfo.current
+    LaunchedEffect(pairing, paired) {
+        if (pairing || !paired) return@LaunchedEffect
+        snapshotFlow { window.isWindowFocused }.first { it }
+        repeat(25) {
+            if (pairHas || has) return@LaunchedEffect
+            runCatching { pair.requestFocus() }
+            delay(80)
+        }
+    }
+    val pads = rememberPads()
+    Column {
+        BasicText("Controllers and the remote", style = TitleStyle)
+        Spacer(Modifier.height(8.dp))
+        BasicText(
+            "The remote works everywhere, and so does a controller: A\u00A0or\u00A0Cross chooses, B\u00A0or\u00A0Circle goes back. In a game, the PS\u00A0or\u00A0Guide button opens the game bar.",
+            style = SubStyle,
+            modifier = Modifier.widthIn(max = 560.dp)
+        )
+        Spacer(Modifier.height(24.dp))
+        Column(Modifier.width(540.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (pads.isEmpty()) {
+                PadLine(Glyph.Gamepad, Color.White.copy(alpha = 0.4f), "No controller connected yet", "A DualSense, 8BitDo, Xbox or Switch Pro pairs in a few seconds", null)
+            } else {
+                pads.take(4).forEach { p ->
+                    PadLine(OsGames.glyphOf(p.kind), brandOf(p.kind), OsGames.shortName(p), "Connected", p)
+                }
+            }
+        }
+        Spacer(Modifier.height(30.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            WelcomeButton("Continue", Modifier.focusRequester(next), primary = true, first = true, onFocus = { has = it }, onClick = onNext)
+            WelcomeButton("Pair a controller", Modifier.focusRequester(pair), onFocus = { pairHas = it }) { pairing = true }
+        }
+    }
+}
+
+/** A controller connected (or the line saying none is yet): its mark, name and battery. */
+@Composable
+private fun PadLine(glyph: Glyph, brand: Color, name: String, what: String, pad: OsGames.Pad?) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(62.dp)
+            .clip(shape)
+            .background(Color(0x4D0E2A55))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(38.dp).background(brand.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
+            NeonGlyph(glyph, brand, Modifier.size(22.dp), plain = true)
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            BasicText(name, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = Color.White), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(2.dp))
+            BasicText(what, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        val level = pad?.battery
+        if (level != null) {
+            BatteryMark(level, pad?.charging == true)
+            Spacer(Modifier.width(8.dp))
+            // (said as the Games tab and the game bar say it)
+            BasicText("$level%" + if (pad?.charging == true) " \u00b7 charging" else "", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Soft))
+        }
+    }
+}
+
+@Composable
+private fun LookStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () -> Unit) {
+    // Home behind blurred live while the looks are tried, so each one shows as it is put on
+    KeepsHomeLive()
+    val first = remember { FocusRequester() }
+    var has by remember { mutableStateOf(false) }
+    TakeFocus(first, "look") { has }
+    var name by remember { mutableStateOf("") }
+    var blurb by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize()) {
+        BasicText("Pick a look", style = TitleStyle)
+        Spacer(Modifier.height(8.dp))
+        BasicText(
+            "Each one dresses all of it: Home, the glass, the icons, the clock, the sounds, YouTube and the films. Try them on Home behind.",
+            style = SubStyle,
+            modifier = Modifier.widthIn(max = 560.dp)
+        )
+        Spacer(Modifier.weight(1f))
+        // The look in focus, in a block of one height so the cards under it never move
+        Column(Modifier.height(78.dp)) {
+            BasicText(name, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 24.sp, color = Color.White), maxLines = 1)
+            Spacer(Modifier.height(4.dp))
+            BasicText(
+                blurb,
+                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.72f)),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 520.dp)
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Box(Modifier.onFocusChanged { has = it.hasFocus }) {
+            WelcomeLooks(
+                profiles, profile, first,
+                onFocused = { n, b -> name = n; blurb = b },
+                onChosen = { onNext() }
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        BasicText(
+            "Every part of a look, and many more, waits in Themes.",
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Faint)
+        )
+        // (the looks a little higher, clear of the keys at the foot: round 31 found an empty band
+        // under the words above them and the line here crowding the keys)
+        Spacer(Modifier.height(40.dp))
+    }
+}
+
+@Composable
+private fun ReadyStep(onDone: () -> Unit) {
+    val done = remember { FocusRequester() }
+    var has by remember { mutableStateOf(false) }
+    TakeFocus(done, "ready") { has }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+        Column(Modifier.padding(bottom = 24.dp)) {
+            BasicText("You\u2019re all set", style = TitleStyle)
+            Spacer(Modifier.height(8.dp))
+            BasicText("A few presses worth knowing", style = SubStyle)
+            Spacer(Modifier.height(24.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                Tip(listOf("Home"), "twice", "Every app you have open, side by side")
+                Tip(listOf("OK"), "held", "On an app: swap it for another, or keep holding to move it")
+                // (round 28: two caps read as one press; each says what it does)
+                Tip(listOf("Y", "Start"), null, "On a controller: Y searches, Start opens the Control Center")
+                Tip(listOf("PS", "Guide"), null, "In a game: the game bar, with time played and screenshots", either = true)
+            }
+            Spacer(Modifier.height(32.dp))
+            WelcomeButton("Start watching", Modifier.focusRequester(done), primary = true, first = true, onFocus = { has = it }, onClick = onDone)
+        }
+    }
+}
+
+/**
+ * The keys, each in the cap every sheet's key hints wear (a little larger here, as a list to
+ * read rather than a reminder at the foot; round 26: the welcome's own wide outlined boxes were a
+ * third hint style), a word for how they are pressed, and what they do.
+ */
+@Composable
+private fun Tip(keys: List<String>, how: String?, what: String, either: Boolean = false) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.width(118.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            keys.forEachIndexed { i, key ->
+                // (the same button under two names: "PS / Guide")
+                if (either && i > 0) BasicText("/", style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f)))
+                Box(
+                    Modifier
+                        .height(26.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .padding(horizontal = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    BasicText(key, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color.White.copy(alpha = 0.9f)))
+                }
+            }
+            if (how != null) BasicText(how, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color.White.copy(alpha = if (com.lumera.app.os.OsAccess.contrast) 0.85f else 0.62f)))
+        }
+        Spacer(Modifier.width(14.dp))
+        BasicText(what, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = Color.White.copy(alpha = 0.86f)))
+    }
+}
+
+/** The welcome's button: a capsule of liquid glass, the white plate in focus; the first is a touch brighter. */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun WelcomeButton(
+    label: String,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+    first: Boolean = false,
+    onFocus: (Boolean) -> Unit = {},
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    // [first]: the button the focus is on its way to is the white pill from the step's first frame
+    // (critic round 31: on a slow box Begin stood grey beside Skip until the window had the focus)
+    var reached by remember { mutableStateOf(!first) }
+    val lit by animateFloatAsState(if (focused || !reached) 1f else 0f, tween(150), label = "WelcomeButtonLit")
+    val shape = RoundedCornerShape(50)
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(44.dp).onFocusChanged { focused = it.isFocused; if (it.isFocused) reached = true; onFocus(it.isFocused) },
+        shape = ClickableSurfaceDefaults.shape(shape = shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f, pressedScale = 0.97f),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Transparent, contentColor = Color.White,
+            focusedContainerColor = Color.Transparent, focusedContentColor = Color.White,
+            pressedContainerColor = Color.Transparent, pressedContentColor = Color.White
+        )
+    ) {
+        Box(
+            Modifier.fillMaxHeight().btPane(shape, { lit }, rest = if (primary) 0.14f else 0f).padding(horizontal = 26.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            BasicText(label, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = lerp(Color.White, Color(0xFF0A1222), lit)))
+        }
+    }
+}

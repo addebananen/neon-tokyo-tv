@@ -1,0 +1,139 @@
+package com.lumera.app.overlay
+
+import android.accessibilityservice.AccessibilityService
+import android.content.ContentUris
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import android.util.Log
+import android.view.Display
+import androidx.annotation.RequiresApi
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+
+/**
+ * Neon Tokyo OS: a game's screen kept as a picture, from the game bar (Create on a DualSense,
+ * Select on other pads), as a console's capture button keeps one. The whole screen at its own
+ * size, saved with the box's other pictures under Pictures/Neon Tokyo and named for the game and
+ * the moment; the Games tab shows the newest under Captures.
+ *
+ * A game behind copy protection (a film service, mostly) comes out black: then nothing is kept.
+ */
+internal object GameCapture {
+    private const val TAG = "GameCapture"
+
+    /** Where the pictures go, with the box's other pictures. */
+    const val FOLDER = "Pictures/Neon Tokyo"
+
+    private val main = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "game-capture").apply { isDaemon = true } }
+
+    /** A kept picture (or a clip, [videoMs] long): where it is, the game it is of, and when. */
+    data class Capture(val uri: Uri, val game: String, val at: Long, val videoMs: Long = 0L) {
+        val clip: Boolean get() = videoMs > 0L
+    }
+
+    /** Takes the screen as it is now; [done] runs on the main thread with the picture, or null. */
+    fun take(service: AccessibilityService, game: String, done: (Uri?) -> Unit) {
+        if (Build.VERSION.SDK_INT < 30) return done(null)
+        runCatching { shoot(service, game, done) }.onFailure {
+            Log.w(TAG, "No capture: ${it.javaClass.simpleName}")
+            done(null)
+        }
+    }
+
+    @RequiresApi(30)
+    private fun shoot(service: AccessibilityService, game: String, done: (Uri?) -> Unit) {
+        service.takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : AccessibilityService.TakeScreenshotCallback {
+            override fun onSuccess(shot: AccessibilityService.ScreenshotResult) {
+                val buffer = shot.hardwareBuffer
+                val uri = try {
+                    val hardware = Bitmap.wrapHardwareBuffer(buffer, shot.colorSpace)
+                    val soft = hardware?.copy(Bitmap.Config.ARGB_8888, false)
+                    hardware?.recycle()
+                    soft?.let { pic -> (if (black(pic)) null else save(service, pic, game)).also { pic.recycle() } }
+                } catch (e: Throwable) {
+                    Log.w(TAG, "Capture failed: ${e.javaClass.simpleName}")
+                    null
+                } finally {
+                    buffer.close()
+                }
+                Log.i(TAG, if (uri != null) "kept $game" else "nothing kept of $game")
+                main.post { done(uri) }
+            }
+
+            override fun onFailure(errorCode: Int) {
+                Log.i(TAG, "No capture, code $errorCode")
+                main.post { done(null) }
+            }
+        })
+    }
+
+    /** All but black, as a protected picture comes out (a few points across it are enough). */
+    private fun black(pic: Bitmap): Boolean {
+        for (y in 1..7) for (x in 1..11) {
+            val c = pic.getPixel(pic.width * x / 12, pic.height * y / 8)
+            if (((c shr 16) and 255) + ((c shr 8) and 255) + (c and 255) > 24) return false
+        }
+        return true
+    }
+
+    @RequiresApi(30)
+    private fun save(context: Context, pic: Bitmap, game: String): Uri? {
+        val stamp = SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.ROOT).format(Date())
+        val clean = game.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifBlank { "Screen" }
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "$clean $stamp.jpg")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, FOLDER)
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val resolver = context.contentResolver
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+        return runCatching {
+            resolver.openOutputStream(uri)?.use { pic.compress(Bitmap.CompressFormat.JPEG, 93, it) } ?: error("no stream")
+            resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+            uri
+        }.getOrElse {
+            runCatching { resolver.delete(uri, null, null) }
+            null
+        }
+    }
+
+    /** Deletes a picture kept here (the box's own file: no permission asked); true when it went. */
+    fun delete(context: Context, uri: Uri): Boolean =
+        runCatching { context.contentResolver.delete(uri, null, null) > 0 }
+            .onFailure { Log.w(TAG, "Not deleted: ${it.javaClass.simpleName}") }
+            .getOrDefault(false)
+
+    /** The newest pictures kept here, newest first (the box's own: they need no permission to read). */
+    fun list(context: Context, max: Int = 12): List<Capture> {
+        if (Build.VERSION.SDK_INT < 30) return emptyList()
+        return runCatching {
+            val out = ArrayList<Capture>()
+            context.contentResolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DISPLAY_NAME, MediaStore.Images.Media.DATE_ADDED),
+                "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?",
+                arrayOf("$FOLDER%"),
+                "${MediaStore.Images.Media.DATE_ADDED} DESC"
+            )?.use { c ->
+                while (c.moveToNext() && out.size < max) {
+                    val id = c.getLong(0)
+                    val name = c.getString(1).orEmpty().substringBeforeLast('.')
+                    // "Game 2026-12-18 21.04.33": the game is the name before its date
+                    val game = name.replace(Regex("\\s\\d{4}-\\d{2}-\\d{2} \\d{2}\\.\\d{2}\\.\\d{2}$"), "").ifBlank { "Screen" }
+                    out += Capture(ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id), game, c.getLong(2) * 1000L)
+                }
+            }
+            out
+        }.getOrDefault(emptyList())
+    }
+}

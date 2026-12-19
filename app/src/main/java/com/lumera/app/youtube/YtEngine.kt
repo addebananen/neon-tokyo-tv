@@ -248,7 +248,12 @@ data class YtVideo(
                 else -> Kind.Video
             }
             val id = item.videoId ?: item.channelId?.takeIf { kind == Kind.Channel } ?: item.playlistId?.takeIf { kind == Kind.Playlist } ?: ""
-            val title = item.title?.trim().orEmpty()
+            // Neon Tokyo OS: a title reads as a title, without a tail of #tags (they stay in YouTube)
+            val title = item.title?.trim().orEmpty().let { raw ->
+                if (!com.lumera.app.os.NeonOs.active) raw
+                // A title that is only tags says less than who made it
+                else osTitle(raw).takeUnless { it.startsWith("#") } ?: item.author?.trim()?.takeIf { it.isNotEmpty() } ?: raw
+            }
             if (id.isEmpty() && item.reloadPageKey == null && item.channelId == null) return null
             if (title.isEmpty()) return null
             return YtVideo(
@@ -277,4 +282,13 @@ data class YtVideo(
             false, false, false, Kind.Video, null, -1, null
         )
     }
+}
+
+private val tagWord = Regex("(?<=\\s|^)#[\\p{L}\\p{N}_]+")
+private val manySpaces = Regex("\\s{2,}")
+
+/** "Appreciate today 💚 #pov #wordoftheday" -> "Appreciate today 💚"; a title of only tags keeps them. */
+internal fun osTitle(raw: String): String {
+    val cut = raw.replace(tagWord, "").replace(manySpaces, " ").trim().trimEnd('|', '/', '-', '·', ' ')
+    return if (cut.length >= 3) cut else raw
 }

@@ -20,6 +20,8 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -48,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -63,6 +66,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -164,7 +168,8 @@ internal object PlayerPrefs {
 
 /** The clock time [fromNowMs] from now, as the TV writes times (24 hours in Sweden). */
 fun clockIn(context: Context, fromNowMs: Long): String =
-    android.text.format.DateFormat.getTimeFormat(context).format(Date(System.currentTimeMillis() + fromNowMs.coerceAtLeast(0L)))
+    if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.osClock(context, System.currentTimeMillis() + fromNowMs.coerceAtLeast(0L))
+    else android.text.format.DateFormat.getTimeFormat(context).format(Date(System.currentTimeMillis() + fromNowMs.coerceAtLeast(0L)))
 
 /** "1 h 03 min" or "42 min" */
 fun durationWords(ms: Long): String {
@@ -383,7 +388,9 @@ internal fun SeekPreviewBubble(
     positionMs: Long,
     durationMs: Long,
     accent: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** False in Neon Tokyo OS: the seek line's own pill over the playhead already says the time. */
+    showTime: Boolean = true
 ) {
     val context = LocalContext.current
     // Ask for the frame once the playhead rests a moment, so holding the arrow doesn't queue dozens
@@ -447,7 +454,7 @@ internal fun SeekPreviewBubble(
                 }
                 Spacer(Modifier.height(6.dp))
             }
-            Text(
+            if (showTime) Text(
                 text = formatClock(positionMs),
                 style = MaterialTheme.typography.titleSmall.copy(
                     fontWeight = FontWeight.SemiBold,
@@ -508,7 +515,9 @@ internal fun NextUpCard(
     onPlayNow: () -> Unit,
     focusRequester: FocusRequester,
     /** False while the controls are up (someone is scrubbing to the end): it shows, and waits */
-    requestFocusOnShow: Boolean = true
+    requestFocusOnShow: Boolean = true,
+    /** The series' logo, for an episode with no still of its own (Neon Tokyo OS) */
+    fallbackArt: String? = null
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -525,36 +534,98 @@ internal fun NextUpCard(
         label = "nextRing"
     )
     val scale by animateFloatAsState(if (focused) 1.05f else 1f, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow), label = "nextScale")
-    val plate by androidx.compose.animation.animateColorAsState(if (focused) PlayerGlass.FillFocused else PlayerGlass.Fill, label = "nextPlate")
+    val osCard = com.lumera.app.os.NeonOs.active
+    // Neon Tokyo OS: the night-blue glass of the OS's own panels, not the player's grey
+    val plate by androidx.compose.animation.animateColorAsState(
+        if (osCard) (if (focused) Color(0xF0132743) else Color(0xE00B1525)) else if (focused) PlayerGlass.FillFocused else PlayerGlass.Fill,
+        label = "nextPlate"
+    )
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
-            .padding(32.dp)
+            // Neon Tokyo OS: inside the title-safe edge like the rest of the player, and smaller
+            .padding(if (osCard) PaddingValues(start = 32.dp, top = 32.dp, end = 60.dp, bottom = 32.dp) else PaddingValues(32.dp))
             .graphicsLayer {
                 val t = rise.value
                 alpha = t.coerceIn(0f, 1f)
                 translationY = (1f - t) * 40.dp.toPx()
                 scaleX = scale
                 scaleY = scale
+                // Neon Tokyo OS: grows from its right edge, which stays on the controls' edge
+                if (osCard) transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)
             }
-            .width(400.dp)
+            .width(if (com.lumera.app.os.NeonOs.active) 468.dp else 400.dp)
+            .then(
+                // A soft shadow under the card in focus, so it floats over the film like the OS's panels
+                if (osCard) Modifier.shadow(if (focused) 22.dp else 10.dp, RoundedCornerShape(18.dp), ambientColor = Color.Black, spotColor = Color.Black)
+                else Modifier
+            )
             .clip(RoundedCornerShape(18.dp))
             .background(plate)
-            .border(1.dp, if (focused) PlayerGlass.HairlineFocused else PlayerGlass.Hairline, RoundedCornerShape(18.dp))
+            .then(
+                // Neon Tokyo OS: the glass's own rim, lit from above and fading down the sides, as
+                // the OS's other panels have it (round 21: a flat grey outline here stood apart)
+                if (osCard) Modifier.border(
+                    1.dp,
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (focused) 0.4f else 0.16f),
+                            Color.White.copy(alpha = if (focused) 0.12f else 0.04f)
+                        )
+                    ),
+                    RoundedCornerShape(18.dp)
+                ) else Modifier.border(1.dp, if (focused) PlayerGlass.HairlineFocused else PlayerGlass.Hairline, RoundedCornerShape(18.dp))
+            )
             .clickable(interactionSource = interaction, indication = null) { onPlayNow() }
             .focusRequester(focusRequester)
             .focusable(interactionSource = interaction)
-            .padding(10.dp)
+            // Neon Tokyo OS: the ring a little further in from the card's edge
+            .padding(if (osCard) PaddingValues(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 20.dp) else PaddingValues(10.dp))
     ) {
+        val os = com.lumera.app.os.NeonOs.active
         Box(
             Modifier
-                .width(150.dp)
-                .height(84.dp)
+                .width(if (os) 144.dp else 150.dp)
+                .height(if (os) 81.dp else 84.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF1C1C22))
+                .background(if (os) Brush.linearGradient(listOf(Color(0xFF0B1A33), accent.copy(alpha = 0.55f).compositeOver(Color(0xFF14315C)))) else androidx.compose.ui.graphics.SolidColor(Color(0xFF1C1C22)))
         ) {
+            // Neon Tokyo OS: an episode with no still of its own shows the series' logo on the night lit
+            // in the film's colour (its number is already in the line beside it), or a quiet play sign
+            if (os && info.thumbnail.isNullOrBlank()) {
+                if (!fallbackArt.isNullOrBlank()) {
+                    AsyncImage(
+                        model = fallbackArt,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp)
+                    )
+                } else {
+                    // no logo either: the OS's own mark, a short neon tube under ネオン東京 (a play
+                    // sign here stood beside the card's own play button as a second one)
+                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                        val y = size.height * 0.64f
+                        val a = androidx.compose.ui.geometry.Offset(size.width * 0.24f, y)
+                        val b = androidx.compose.ui.geometry.Offset(size.width * 0.76f, y)
+                        val tube = Color(0xFF39C6FF)
+                        drawLine(tube.copy(alpha = 0.22f), a, b, 7.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                        drawLine(tube.copy(alpha = 0.7f), a, b, 2.4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                        drawLine(Color(0xFFF4FBFF), a, b, 1.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    }
+                    androidx.compose.foundation.text.BasicText(
+                        "ネオン東京",
+                        style = androidx.compose.ui.text.TextStyle(
+                            fontFamily = androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(com.lumera.app.R.font.neon_jp)),
+                            fontSize = 11.sp,
+                            letterSpacing = 2.sp,
+                            color = Color.White.copy(alpha = 0.78f)
+                        ),
+                        modifier = Modifier.align(Alignment.Center).padding(bottom = 14.dp)
+                    )
+                }
+            }
             if (!info.thumbnail.isNullOrBlank()) {
                 AsyncImage(
                     model = info.thumbnail,
@@ -565,24 +636,57 @@ internal fun NextUpCard(
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                text = "Up next",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = Color.White.copy(alpha = 0.6f)
-            )
-            Text(
-                text = "S${info.seasonNumber} · E${info.episodeNumber}",
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.7f)
-            )
+            if (os) Text(
+                // Neon Tokyo OS: one eyebrow line, as on the details page
+                text = "UP NEXT  ·  S${info.seasonNumber} E${info.episodeNumber}",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp),
+                color = Color(0xFF39C6FF).copy(alpha = 0.92f)
+            ) else {
+                Text(
+                    text = "Up next",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White.copy(alpha = 0.6f)
+                )
+                Text(
+                    text = "S${info.seasonNumber} · E${info.episodeNumber}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.7f)
+                )
+            }
             Text(
                 text = info.title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                style = if (os) MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 17.sp) else MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = Color.White,
-                maxLines = 2,
+                maxLines = if (os) 1 else 2,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
+            if (os) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                // Neon Tokyo OS: the countdown, then Back as a key the remote has, as in the OS's own hints
+                Text(
+                    text = if (running) "Plays in $countdownSeconds s" else "Paused",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.72f),
+                    maxLines = 1
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = if (running) "Back" else "OK",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = if (running) "Keep watching" else "Play",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.6f),
+                    maxLines = 1
+                )
+            } else Text(
                 text = if (running) "Plays in $countdownSeconds s  ·  Back to stay" else "Paused  ·  OK to play",
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.55f)
@@ -597,12 +701,14 @@ internal fun NextUpCard(
                     val inset = stroke / 2f
                     val arcSize = Size(size.width - stroke, size.height - stroke)
                     onDrawBehind {
+                        // Neon Tokyo OS: the card in focus lights its button as every OS focus, a white disc
+                        if (osCard && focused) drawCircle(Color.White, radius = size.minDimension / 2f - stroke)
                         drawArc(Color.White.copy(alpha = 0.18f), 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
                         drawArc(Color.White, -90f, 360f * ring, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
                     }
                 }
         ) {
-            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = if (osCard && focused) Color(0xFF0A1530) else Color.White, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -730,8 +836,18 @@ internal fun StartCurtain(
     title: String,
     accent: Color,
     lifted: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDone: () -> Unit = {},
+    skip: Boolean = false,
+    mood: String? = null
 ) {
+    // (with Reduce motion on, the OS opens films on the quiet curtain below: the film start flickers)
+    if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsAccess.load(androidx.compose.ui.platform.LocalContext.current.applicationContext)
+    if (com.lumera.app.os.NeonOs.active && !com.lumera.app.os.OsAccess.still) {
+        // Neon Tokyo OS: the neon film start (a Tokyo street lit by a tube that tears open on the film)
+        com.lumera.app.ui.player.os.NeonFilmStart(title = title, lifted = lifted, onDone = onDone, modifier = modifier, skip = skip, mood = mood)
+        return
+    }
     val lift by animateFloatAsState(
         targetValue = if (lifted) 1f else 0f,
         animationSpec = tween(durationMillis = 750, easing = FastOutSlowInEasing),
@@ -835,7 +951,9 @@ internal fun PlayerPillButton(
     modifier: Modifier = Modifier,
     requestFocusOnShow: Boolean = true,
     icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Default.SkipNext,
-    outerPadding: androidx.compose.ui.unit.Dp = 32.dp
+    outerPadding: androidx.compose.ui.unit.Dp = 32.dp,
+    /** Where the pill grows from in focus: the right edge keeps it on the controls' edge */
+    growFrom: androidx.compose.ui.graphics.TransformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -865,6 +983,7 @@ internal fun PlayerPillButton(
                 translationY = (1f - t) * 24.dp.toPx()
                 scaleX = scale
                 scaleY = scale
+                transformOrigin = growFrom
             }
             .height(44.dp)
             .clip(shape)

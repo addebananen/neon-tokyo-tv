@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -28,6 +29,17 @@ import kotlin.math.sqrt
  * disappear on the night backdrop, so those are lit in the text colour instead. [fallback] shows
  * when the logo can't be loaded.
  */
+/**
+ * The request a title logo is drawn from. Neon Tokyo OS gives it a fixed size, so the hero can
+ * load it ahead (the same request, the same memory cache entry) and show it with its picture.
+ */
+fun logoRequest(context: Context, url: String): ImageRequest =
+    ImageRequest.Builder(context)
+        .data(url)
+        .transformations(LogoTransformation)
+        .apply { if (com.lumera.app.os.NeonOs.active) size(1000, 360).precision(coil.size.Precision.INEXACT) }
+        .build()
+
 @Composable
 fun TitleLogo(
     url: String,
@@ -42,11 +54,28 @@ fun TitleLogo(
     }
     val context = LocalContext.current
     // The logo arrives cropped and lit, so it never shows first as it was and then changes
-    val request = remember(url) {
-        ImageRequest.Builder(context)
-            .data(url)
-            .transformations(LogoTransformation)
-            .build()
+    val request = remember(url) { logoRequest(context, url) }
+    if (com.lumera.app.os.NeonOs.active) {
+        // Neon Tokyo OS: a logo slow to come leaves no hole where the title goes: after a moment
+        // the name stands in, and the logo fades in over it once it is here (round 19: a hero with
+        // its words and no title above them)
+        var loaded by remember(url) { mutableStateOf(false) }
+        var slow by remember(url) { mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(url) { kotlinx.coroutines.delay(450); slow = true }
+        val shown by androidx.compose.animation.core.animateFloatAsState(if (loaded) 1f else 0f, androidx.compose.animation.core.tween(280), label = "logoIn")
+        androidx.compose.foundation.layout.Box(contentAlignment = Alignment.BottomStart) {
+            if (slow && shown < 1f) androidx.compose.foundation.layout.Box(Modifier.graphicsLayer { alpha = 1f - shown }) { fallback() }
+            AsyncImage(
+                model = request,
+                contentDescription = name,
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.BottomStart,
+                onSuccess = { loaded = true },
+                onError = { failed = true },
+                modifier = modifier.graphicsLayer { alpha = if (slow) shown else 1f }
+            )
+        }
+        return
     }
     AsyncImage(
         model = request,
@@ -157,3 +186,18 @@ fun backdropRequest(context: Context, background: String?, poster: String?): Bac
 }
 
 class Backdrop(val request: ImageRequest, val wash: Boolean)
+
+
+/**
+ * Neon Tokyo OS: the artwork the hero showed for each title, so its details page opens on the
+ * same picture at once instead of a dark page while the details load.
+ */
+object DetailsHint {
+    private val art = java.util.concurrent.ConcurrentHashMap<String, Pair<String?, String?>>()
+    fun put(key: String, background: String?, poster: String?) {
+        if (background == null && poster == null) return
+        if (art.size > 64) art.clear()
+        art[key] = background to poster
+    }
+    fun get(key: String): Pair<String?, String?>? = art[key]
+}

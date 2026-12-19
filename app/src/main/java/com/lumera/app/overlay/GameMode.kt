@@ -1,0 +1,115 @@
+package com.lumera.app.overlay
+
+import android.content.Context
+import android.graphics.PixelFormat
+import android.os.Build
+import android.util.Log
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import com.lumera.app.launcher.Glyph
+import com.lumera.app.os.OsGames
+
+/**
+ * Neon Tokyo OS: game mode. While a game is in front the box asks the TV for its own low-latency
+ * mode (HDMI ALLM, Android's "minimal post-processing"): Android asks for it as long as any window
+ * on the screen prefers it, so a window of a single clear pixel that prefers it is enough, whatever
+ * the game itself asks. It goes as soon as something that isn't a game comes to the front, and the
+ * TV returns to the picture it had.
+ */
+internal class GameMode(private val context: Context, private val banner: (BannerNote) -> Unit) {
+    private val windows = context.getSystemService(WindowManager::class.java)
+    private var view: View? = null
+    private var game: String? = null
+
+    /** What is in front changed: a game takes game mode, anything else lets it go. */
+    fun front(pkg: String) {
+        if (pkg == context.packageName || pkg == "com.android.systemui" || pkg == "android") return
+        if (OsGames.isGame(context, pkg)) {
+            OsGames.played(context, pkg)
+            if (game == pkg) return
+            val first = game == null
+            // the time on the game before, as another takes the front
+            game?.let { OsGames.addPlay(context, it, android.os.SystemClock.elapsedRealtime() - OsGames.since) }
+            if (!first) OsGames.since = android.os.SystemClock.elapsedRealtime()
+            game = pkg
+            OsGames.inFront = pkg
+            if (first) OsGames.since = android.os.SystemClock.elapsedRealtime()
+            apply(announce = first)
+            // Instant replay keeps the last half minute of it from now on
+            GameClips.gameChanged(context, pkg)
+        } else if (game != null) {
+            release()
+        }
+    }
+
+    /** Holds or lets go of the TV's low-latency mode for the game in front, as the mode says now. */
+    private fun apply(announce: Boolean) {
+        // (the game's own choice where it has one, else the box's)
+        val on = OsGames.modeFor(context, game) == OsGames.Mode.Auto
+        if (on) {
+            OsGames.playing = game
+            hold()
+        } else {
+            OsGames.playing = null
+            unhold()
+        }
+        // The controllers' light bars go neon pink for the game
+        OsGames.lightAll(context)
+        // Said once as a game starts, not again on every screen inside it
+        if (announce && on) banner(BannerNote(Glyph.Pulse, "Game mode", if (lowLatencyOnTv()) "On · low latency" else "On"))
+        Log.i(TAG, "${if (on) "on" else "off (by choice)"} for $game")
+    }
+
+    /** Game mode was turned on or off from the game bar: the game in front follows at once. */
+    fun modeChanged() {
+        if (game != null) apply(announce = false)
+    }
+
+    /** True where the screen says it can switch to the TV's low-latency mode. */
+    private fun lowLatencyOnTv(): Boolean = Build.VERSION.SDK_INT >= 30 && runCatching {
+        context.getSystemService(android.hardware.display.DisplayManager::class.java)
+            ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.isMinimalPostProcessingSupported == true
+    }.getOrDefault(false)
+
+    private fun hold() {
+        if (view != null || Build.VERSION.SDK_INT < 30) return
+        val pixel = View(context)
+        val params = WindowManager.LayoutParams(
+            1, 1,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.START or Gravity.TOP
+            title = "NeonGameMode"
+            preferMinimalPostProcessing = true
+        }
+        runCatching { windows.addView(pixel, params) }
+            .onSuccess { view = pixel }
+            .onFailure { Log.w(TAG, "could not hold game mode", it) }
+    }
+
+    fun release() {
+        game?.let { if (OsGames.since > 0L) OsGames.addPlay(context, it, android.os.SystemClock.elapsedRealtime() - OsGames.since) }
+        if (game != null) GameClips.gameChanged(context, null)
+        game = null
+        OsGames.inFront = null
+        OsGames.since = 0L
+        OsGames.playing = null
+        OsGames.lightAll(context)
+        if (unhold()) Log.i(TAG, "off")
+    }
+
+    private fun unhold(): Boolean {
+        val pixel = view ?: return false
+        view = null
+        runCatching { windows.removeViewImmediate(pixel) }
+        return true
+    }
+
+    companion object {
+        private const val TAG = "GameMode"
+    }
+}

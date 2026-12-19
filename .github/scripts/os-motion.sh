@@ -1,0 +1,543 @@
+#!/usr/bin/env bash
+# Neon Tokyo OS motion pass: the OS app's new Apple-style movement recorded as clips, on the
+# Android TV image at 1080p (YouTube plays there; the plain 4K image has no working WebView for
+# YouTube's sign of life). Clips: switcher.mp4, app-zoom.mp4, film-focus.mp4, yt-motion.mp4, plus stills.
+set -u
+APK="$1"
+OUT="$2"
+PKG=com.neontokyo.os
+# Which part of the pass this runner takes (the workflow runs the parts side by side on runners of
+# their own, so the whole pass takes as long as its longest part): all, or a, b, c
+PART="${3:-all}"
+want() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
+mkdir -p "$OUT"
+: > "$OUT/FAILURES.txt"
+step=0
+# (each part numbers its shots from its own place, so the parts' shots sort together)
+case "$PART" in b) step=20 ;; c) step=70 ;; esac
+fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
+shot() {
+  step=$((step + 1))
+  local name w; name=$(printf "%02d-%s" "$step" "$1")
+  # (never a shot of the system's "isn't responding" dialog: the watcher answers it with Wait, and
+  # the shot waits for it to go, then for the screen under it to be drawn again)
+  for w in $(seq 1 12); do adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding" || break; sleep 2; done
+  [ "$w" -gt 1 ] && sleep 3
+  adb exec-out screencap -p > "$OUT/$name.png"
+  timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/$name.xml" >/dev/null 2>&1
+  echo "step $name"
+}
+key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.8; done; }
+quick() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.45; done; }
+screen_has() { timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -qi "$1"; }
+wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 1; done; return 1; }
+# hold_keys <code> <seconds>: a key held down like a thumb on the remote (HoldKey.java injects
+# the down, the repeats and the up; `input keyevent` can only tap)
+hold_keys() {
+  if ! adb shell ls /data/local/tmp/holdkey.dex >/dev/null 2>&1; then
+    local sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}" build tools
+    build=$(mktemp -d)
+    tools=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)
+    echo "building HoldKey" >> "$OUT/holdkey.txt"
+    javac -nowarn --release 8 -cp "$sdk/platforms/android-30/android.jar" -d "$build" "$(dirname "$0")/HoldKey.java" &&
+      "$tools/d8" --min-api 30 --lib "$sdk/platforms/android-30/android.jar" --output "$build" "$build/HoldKey.class" &&
+      adb push "$build/classes.dex" /data/local/tmp/holdkey.dex >/dev/null || return 1
+  fi
+  adb shell CLASSPATH=/data/local/tmp/holdkey.dex app_process /system/bin HoldKey "$1" "$(awk -v s="$2" 'BEGIN { printf "%d", s * 1000 }')" >> "$OUT/holdkey.txt" 2>&1
+}
+# record <name> <seconds>: a clip of the screen at 1080p while the following steps run
+record() { adb shell screenrecord --time-limit "$2" --size 1920x1080 --bit-rate 10000000 "/sdcard/$1.mp4" > /dev/null 2>&1 & REC=$!; sleep 1; }
+record_end() { adb shell pkill -INT screenrecord > /dev/null 2>&1; sleep 1; wait "$REC" 2>/dev/null; adb pull "/sdcard/$1.mp4" "$OUT/$1.mp4" > /dev/null 2>&1 || fail "no clip $1"; }
+
+adb install -r -g "$APK" > "$OUT/install.txt" 2>&1 || { fail "install: $(cat "$OUT/install.txt")"; exit 1; }
+# The slow software-drawn emulator now and then holds the main thread past Android's limit, and
+# the "isn't responding" dialog then stayed over every shot after it (run 145); hiding error dialogs
+# instead has the system kill the app (run 146: Home died in the middle of the theme picker). So a
+# watcher answers the dialog with Wait, as someone at the TV would, and notes it in anr.txt
+anr_watch() {
+  while sleep 3; do
+    adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding" || continue
+    timeout 20 adb shell uiautomator dump /sdcard/anr.xml > /dev/null 2>&1
+    b=$(adb shell cat /sdcard/anr.xml 2>/dev/null | grep -o 'text="Wait"[^>]*bounds="[^"]*"' | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | head -n 1)
+    [ -n "$b" ] || continue
+    set -- $(echo "$b" | sed 's/\]\[/ /; s/[][]//g; s/,/ /g')
+    adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+    echo "$(date +%T) answered Wait" >> "$OUT/anr.txt"
+    # Where the app's main thread stood when it stopped answering, for the first few (the image
+    # is a debug build, so su reads the system's own record of it)
+    if [ "$(grep -c answered "$OUT/anr.txt")" -le 8 ]; then
+      f=$(adb shell su 0 sh -c "'ls -t /data/anr/ | head -n 1'" 2>/dev/null | tr -d '\r')
+      [ -n "$f" ] && { echo "=== $(date +%T) $f"; adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | awk 'NR<=4 || /^Subject/ {print} /^"main"/ {p=1} p {print; n++} n>50 {exit}'; } >> "$OUT/anr-traces.txt"
+    fi
+  done
+}
+anr_watch &
+ANR_WATCH=$!
+trap 'kill $ANR_WATCH 2>/dev/null' EXIT
+
+# --- Motion (the new Apple-style movement of the OS app), recorded at 1080p -----------------
+# The same 960x540 dp layout as the SK3's 4K at a quarter of the pixels, so the emulator's
+# software GPU keeps up and the clips show the motion rather than the emulator's lag.
+adb shell wm density 320
+adb shell settings put global animator_duration_scale 1
+adb shell settings put global transition_animation_scale 1
+adb shell settings put global window_animation_scale 1
+adb shell am force-stop "$PKG"
+sleep 2
+
+if want a; then
+# The app switcher: the newest card shrinks out of the whole screen, cards glide, Up throws one
+# away, holding Up throws them all away (made-up apps: the preview never closes real ones)
+# The Top Shelf: the Neon Tokyo tile in focus turns the picture behind Home into what you were
+# watching (three well-known films stand in for a history here)
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es shelf demo > /dev/null 2>&1
+sleep 15
+record top-shelf 40
+for k in DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; do adb shell input keyevent $k; sleep 1.2; done
+sleep 4
+shot top-shelf
+# The second title has only a poster: it stands beside the words over the home picture
+sleep 7
+shot top-shelf-poster
+# What the Top Shelf made of each logo's right edge (the logos can't be fetched outside the CI)
+adb logcat -d -s ShelfLogo:I | tail -12 || true
+sleep 15
+adb shell input keyevent DPAD_LEFT
+sleep 3
+record_end top-shelf
+
+# The music shelf: YT Music in focus while it plays turns the picture into the song (a painted
+# cover and a made-up song here); Spotify, which plays nothing, brings the home film back
+adb shell am force-stop "$PKG"
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es shelf music > /dev/null 2>&1
+sleep 15
+record music-shelf 24
+adb shell input keyevent DPAD_RIGHT
+sleep 5
+shot music-shelf
+sleep 5
+adb shell input keyevent DPAD_RIGHT
+sleep 3
+adb shell input keyevent DPAD_LEFT
+sleep 5
+record_end music-shelf
+
+# Aurora (an OS-only style) with the OS's default focus, Depth: the glass tips in from the side
+# the focus came from and floats, the icon hovers over it and slides against the tilt
+adb shell am force-stop "$PKG"
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es style aurora > /dev/null 2>&1
+sleep 15
+record aurora-depth 26
+for k in DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT; do adb shell input keyevent $k; sleep 1.6; done
+sleep 3
+shot aurora-depth
+sleep 12
+record_end aurora-depth
+
+# Back from an app: Home settles from a touch closer into place
+# (a full-screen app: TV Settings is a side panel, which leaves Home running behind it)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1
+sleep 6
+record home-return 8
+# Back out of the app, as on the remote (starting Home again would stack a second one)
+adb shell input keyevent BACK
+sleep 6
+record_end home-return
+
+# Pictures of the apps for their cards, taken by the overlay as on the box while each app is in
+# front (the first a moment after it comes up, then every 15 s, so YouTube stays long enough to be
+# past its splash); the overlay is off again before the switcher, as in the passes before
+adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
+adb shell settings put secure accessibility_enabled 1
+sleep 3
+for app in com.google.android.youtube.tv:22 com.android.vending:10 com.android.tv.settings:8; do
+  adb shell monkey -p "${app%%:*}" -c android.intent.category.LEANBACK_LAUNCHER 1 > /dev/null 2>&1
+  sleep "${app##*:}"
+done
+adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
+adb shell settings put secure accessibility_enabled 0 > /dev/null 2>&1
+adb logcat -d -s SwitcherShots:* > "$OUT/switcher-shots.txt" 2>&1 || true
+
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+sleep 6
+# What the emulator has installed, so the switcher's stand-ins can be apps with icons of their own
+adb shell pm list packages > "$OUT/packages.txt" 2>&1
+record switcher 30
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es switcher "com.android.tv.settings,com.android.vending,com.google.android.youtube.tv,com.neontokyo.os" > /dev/null 2>&1
+sleep 3
+quick DPAD_LEFT DPAD_LEFT DPAD_RIGHT
+sleep 1.5
+# A still of the cards at rest for the critic (a bare screencap: a UI dump would stall the clip)
+adb exec-out screencap -p > "$OUT/switcher-still.png"
+key DPAD_UP
+sleep 1.5
+hold_keys 19 1.4
+sleep 2
+record_end switcher
+screen_has 'text="Close app"' && fail "holding Up did not close every app in the switcher"
+key BACK; sleep 1
+
+# Home over an app, as on the box: the app's last frame is Home's first, and zooms out of the
+# screen; once, it steps back and melts into Home, twice, it settles into its card with Home round
+# it. Neon Home answers the Home button here (the stock launcher off meanwhile, as the TV setup
+# script does it), the overlay takes the frame as Home goes down. Slowed 4x, so the emulator's
+# few frames a second still show the way the picture goes
+resolve_home() { adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tr -d '\r' | tail -n 1; }
+stock_home=$(resolve_home)
+stock_pkg=${stock_home%%/*}
+{
+  echo "stock: $stock_home"
+  adb shell am broadcast --include-stopped-packages -n "$PKG/com.lumera.app.launcher.NeonHomeSwitch" --es home neon 2>&1
+  case "$stock_pkg" in ""|android|"$PKG") ;; *) adb shell pm disable-user --user 0 "$stock_pkg" 2>&1 ;; esac
+  adb shell cmd package set-home-activity "$PKG/$PKG.NeonHome" 2>&1
+  echo "home now: $(resolve_home)"
+} > "$OUT/zoom-home.txt"
+adb logcat -c
+adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
+adb shell settings put secure accessibility_enabled 1
+for i in $(seq 1 30); do adb logcat -d -s NeonOverlay:I | grep -q Connected && break; sleep 1; done
+sleep 2
+# (no screensaver coming up over the app while it waits: the once shot caught the skyline dream)
+adb shell settings put secure screensaver_enabled 0 > /dev/null 2>&1
+adb shell monkey -p com.google.android.youtube.tv -c android.intent.category.LEANBACK_LAUNCHER 1 > /dev/null 2>&1
+sleep 14
+adb shell settings put global animator_duration_scale 4
+record app-zoom 45
+# Keys from adb never reach an accessibility filter: the overlay presses Home itself, the way the
+# remote's press goes (the app's screen asked for first, then the system's Home)
+adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show home > /dev/null 2>&1
+sleep 0.9
+adb exec-out screencap -p > "$OUT/zoom-once-a.png"
+sleep 0.9
+adb exec-out screencap -p > "$OUT/zoom-once-b.png"
+sleep 6
+adb exec-out screencap -p > "$OUT/zoom-once-home.png"
+adb shell monkey -p com.google.android.youtube.tv -c android.intent.category.LEANBACK_LAUNCHER 1 > /dev/null 2>&1
+sleep 10
+adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show home:twice > /dev/null 2>&1
+sleep 0.9
+adb exec-out screencap -p > "$OUT/zoom-twice-a.png"
+sleep 0.9
+adb exec-out screencap -p > "$OUT/zoom-twice-b.png"
+sleep 5
+adb exec-out screencap -p > "$OUT/zoom-twice-card.png"
+sleep 2
+adb shell input keyevent BACK
+sleep 4
+record_end app-zoom
+adb shell settings put global animator_duration_scale 1
+# Home over an app opened from a Watch & listen tile (the fourth, Neon Tokyo: the second and
+# third apps aren't installed on the emulator, so their tiles open nothing and Home was never
+# covered, round 25): the focus lands back on that tile, not the first (the switcher just closed
+# onto the first)
+adb shell input keyevent DPAD_RIGHT; sleep 1.5
+adb shell input keyevent DPAD_RIGHT; sleep 1.5
+adb shell input keyevent DPAD_RIGHT; sleep 1.5
+adb shell input keyevent DPAD_CENTER; sleep 12
+adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show home > /dev/null 2>&1
+sleep 7
+adb exec-out screencap -p > "$OUT/zoom-back-tile.png"
+adb logcat -d -s NeonHome:I | grep -E "focus back on|back to " > "$OUT/focus-back-why.txt" 2>&1 || true
+adb logcat -d -s NeonHome:I | grep "focus back on" > "$OUT/focus-back.txt" || echo "::warning::Home over an app opened from a tile did not put the focus back on that tile (focus-back.txt)"
+adb logcat -d -s AppLeave:* SwitcherShots:* NeonOverlay:* PlaneSurface:* NeonGlass:* > "$OUT/zoom-log.txt" 2>&1 || true
+grep -q "Home zooms out of" "$OUT/zoom-log.txt" || fail "Home did not zoom out of the app it was pressed over (zoom-log.txt)"
+grep -q "Home press two" "$OUT/zoom-log.txt" || echo "::warning::Home pressed twice did not count as two (zoom-log.txt): the switcher never opened"
+adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
+adb shell settings put secure accessibility_enabled 0 > /dev/null 2>&1
+{
+  case "$stock_pkg" in ""|android|"$PKG") ;; *) adb shell pm enable --user 0 "$stock_pkg" 2>&1; adb shell cmd package set-home-activity "$stock_home" 2>&1 ;; esac
+  adb shell am broadcast --include-stopped-packages -n "$PKG/com.lumera.app.launcher.NeonHomeSwitch" --es home off 2>&1
+  echo "home after: $(resolve_home)"
+} >> "$OUT/zoom-home.txt"
+
+fi
+
+if want b; then
+# The film app: a profile first (first start), then posters in focus and a film opened
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1
+sleep 10
+shot film-start
+if screen_has "Create First Profile\\|Create profile"; then
+  key DPAD_CENTER
+  wait_for "call you" 15
+  sleep 3
+  # The keyboard may still be coming up: type until the name is in the field
+  for i in 1 2 3; do
+    adb shell input text "Adrian"; sleep 2
+    screen_has 'text="Adrian"' && break
+    sleep 2
+  done
+  shot film-name
+  key ENTER; sleep 2
+  screen_has "Enter Name" && { key ENTER; sleep 2; }
+  key DPAD_CENTER; sleep 2   # avatar
+  key DPAD_CENTER; sleep 4   # theme
+fi
+key DPAD_CENTER
+wait_for "Continue\\|Popular\\|Trending\\|Top" 60 || fail "the film app never showed catalog rows"
+sleep 8
+shot film-home
+adb shell dumpsys gfxinfo "$PKG" reset > /dev/null 2>&1
+record film-focus 30
+# Down to the first poster row, a calm walk along it (each poster tips in from the side the
+# focus came from), then one film opened and closed again
+key DPAD_DOWN DPAD_DOWN
+sleep 1.2
+for k in DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT; do adb shell input keyevent $k; sleep 1.1; done
+sleep 1.5
+key DPAD_CENTER
+sleep 5
+key BACK
+sleep 2.5
+record_end film-focus
+adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-film-motion.txt"
+shot film-after
+adb shell input keyevent DPAD_RIGHT; sleep 0.18
+adb exec-out screencap -p > "$OUT/film-tilt.png"
+# The film app's looks (box-wide, from the theme picker's Films tab): the same page in each, a poster
+# in focus glowing in the look's colour; then back to Deep Blue
+sleep 2
+for look in glass_midnight glass_ice glass_aurora glass_ember glass_sakura glass_ultraviolet glass_neon_night; do
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_filmlook "$look" > /dev/null 2>&1
+  sleep 4
+  shot "film-look-${look#glass_}"
+done
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_filmlook deep_blue > /dev/null 2>&1
+sleep 3
+
+# Search as the OS lays it out: a compact grid of keys, the best match wide, one grid of results,
+# then the letters taken away again for what to watch
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_search dune > /dev/null 2>&1
+sleep 9
+shot search-results
+key DPAD_RIGHT; sleep 1
+shot search-keys
+# Right along the top row of keys and out onto the best match
+for k in 1 2 3 4 5; do adb shell input keyevent DPAD_RIGHT; sleep 0.5; done
+sleep 2
+shot search-top-hit
+key DPAD_LEFT; sleep 1
+for i in 1 2 3 4; do adb shell input keyevent DEL; sleep 0.4; done
+sleep 7
+shot search-discover
+for k in z q x j; do adb shell input text "$k"; sleep 0.4; done
+sleep 4
+shot search-nothing
+for i in 1 2 3 4; do adb shell input keyevent DEL; sleep 0.3; done
+key BACK; sleep 1
+
+# Live TV as a guide: made-up channels and programmes around now, served from the runner
+mkdir -p /tmp/iptv
+python3 - /tmp/iptv <<'PY'
+import sys, time, random
+out = sys.argv[1]
+random.seed(7)
+chans = [("neon1", "Neon One", "Entertainment"), ("tokyo", "Tokyo Nights", "Entertainment"), ("sport", "Nordic Sport", "Sport"),
+         ("hockey", "Hockey Live", "Sport"), ("cinema", "Cinema Blue", "Film"), ("kids", "Kids Wave", "Kids"),
+         ("news", "News 24", "News"), ("docs", "Deep Docs", "Documentary"), ("music", "Music Neon", "Music"), ("retro", "Retro TV", "Entertainment")]
+shows = {"neon1": ["Night Kitchen", "City Lights Quiz", "The Late Desk", "Neon Stories"], "tokyo": ["Shibuya After Dark", "Ramen Roads", "Tokyo Drift Talk", "Midnight Trains"],
+         "sport": ["Football Tonight", "Studio: Matchday", "Ski Jumping World Cup", "Sport News"], "hockey": ["SHL: Luleå – Frölunda", "SHL Studio", "Hockey Highlights", "Overtime"],
+         "cinema": ["Blue Harbour", "The Long Winter", "Paper Moons", "Silent Coast"], "kids": ["Wave Pals", "Robot Garden", "Tiny Explorers", "Story Time"],
+         "news": ["News at Eight", "World Today", "Weather", "Night News"], "docs": ["Ocean Deep", "Northern Lights", "Machines of Tokyo", "Wild Sweden"],
+         "music": ["City Pop Hour", "Synthwave Live", "Charts", "Night Drive Mix"], "retro": ["Retro Sitcom", "Arcade Legends", "80s Video Hits", "Classic Cartoons"]}
+with open(out + "/demo.m3u", "w") as f:
+    f.write("#EXTM3U\n")
+    for n, (cid, name, group) in enumerate(chans, 1):
+        f.write('#EXTINF:-1 tvg-id="%s" tvg-name="%s" tvg-chno="%d" group-title="%s",%s\nhttp://localhost:8091/%s.ts\n' % (cid, name, n, group, name, cid))
+now = int(time.time())
+def t(s): return time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(s))
+with open(out + "/guide.xml", "w") as f:
+    f.write('<?xml version="1.0" encoding="UTF-8"?>\n<tv>\n')
+    for cid, name, _ in chans:
+        f.write('<channel id="%s"><display-name>%s</display-name></channel>\n' % (cid, name))
+    for cid, _, _ in chans:
+        at = now - random.choice([10, 25, 40, 55]) * 60
+        i = 0
+        while at < now + 5 * 3600:
+            length = random.choice([30, 45, 60, 60, 90, 120]) * 60
+            title = shows[cid][i % len(shows[cid])].replace("&", "&amp;")
+            f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + length), cid, title))
+            at += length; i += 1
+    f.write("</tv>\n")
+PY
+(cd /tmp/iptv && python3 -m http.server 8091 --bind 127.0.0.1 > /dev/null 2>&1) & IPTV=$!
+adb reverse tcp:8091 tcp:8091 > /dev/null
+sleep 1
+adb logcat -c
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_iptv "http://localhost:8091/demo.m3u" --es nt_epg "http://localhost:8091/guide.xml" > /dev/null 2>&1
+sleep 14
+adb logcat -d -s NeonGuide:* | tail -n 3 > "$OUT/guide-log.txt"
+shot live-guide
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 1.5
+shot live-guide-hockey
+key BACK; sleep 1; key BACK; sleep 1
+kill "$IPTV" 2> /dev/null
+adb reverse --remove tcp:8091 > /dev/null 2>&1
+
+# The film player as Neon Tokyo OS draws it (tvOS 26): a test film from the runner, the controls
+# coming up, the glass buttons, a scrub with its picture, and the subtitle and audio panels.
+# Plain screencaps: a uiautomator dump waits for an idle screen that a playing film never gives
+pshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
+if [ -f "film/Tokyo Nights.mp4" ]; then
+  # A file server that answers byte ranges, so the player can seek in the film as from any server
+  cat > /tmp/rangeserve.py <<'PY'
+import http.server, os, re, sys
+class H(http.server.SimpleHTTPRequestHandler):
+    def send_head(self):
+        path = self.translate_path(self.path)
+        rng = self.headers.get("Range")
+        if not rng or not os.path.isfile(path):
+            return super().send_head()
+        size = os.path.getsize(path)
+        m = re.match(r"bytes=(\d*)-(\d*)", rng)
+        start = int(m.group(1) or 0); end = int(m.group(2)) if m.group(2) else size - 1
+        end = min(end, size - 1)
+        f = open(path, "rb"); f.seek(start)
+        self.send_response(206)
+        self.send_header("Content-Type", self.guess_type(path))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+        self.send_header("Content-Length", str(end - start + 1))
+        self.end_headers()
+        self.left = end - start + 1
+        return f
+    def copyfile(self, src, dst):
+        left = getattr(self, "left", None)
+        if left is None: return super().copyfile(src, dst)
+        while left > 0:
+            b = src.read(min(65536, left))
+            if not b: break
+            try: dst.write(b)
+            except (BrokenPipeError, ConnectionResetError): break
+            left -= len(b)
+os.chdir(sys.argv[1])
+http.server.ThreadingHTTPServer(("127.0.0.1", 8090), H).serve_forever()
+PY
+  python3 /tmp/rangeserve.py film > /dev/null 2>&1 & SRV=$!
+  adb reverse tcp:8090 tcp:8090 > /dev/null
+  sleep 1
+  # One clip from the opening (the neon film start tears open on the first frame) through the
+  # walk: ending a screenrecord on the emulator takes its media.codec down, and with it the
+  # film's decoder, so it is only stopped once the film is done with
+  record player-controls 150
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" > /dev/null 2>&1
+  # the neon start plays in slow motion on the software GPU (scene time steps at most a 30 fps
+  # frame per drawn frame) and keys during it tear it open early: wait until it says it is done
+  for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
+  adb logcat -d -s NeonStart:* | grep -E "title line|done" | tail -n 4 > "$OUT/neon-start-log.txt"
+  sleep 2
+  adb logcat -d -s NeonSignal:* | tail -n 3 > "$OUT/player-log.txt"
+  pshot player-film
+  # The emulator takes a second or two per key, longer than the controls wait while the film
+  # plays: the walk through the buttons runs paused (paused, the controls stay). Controls open
+  # with the focus on the line (OK plays and pauses there, as on Apple TV)
+  adb shell input keyevent DPAD_UP; sleep 2.5
+  pshot player-controls
+  adb shell input keyevent DPAD_CENTER; sleep 2
+  pshot player-paused
+  adb shell input keyevent DPAD_UP; sleep 1.2
+  adb shell input keyevent DPAD_RIGHT; sleep 1.5
+  pshot player-button-cc
+  adb shell input keyevent DPAD_CENTER; sleep 2.5
+  pshot player-subtitles
+  adb shell input keyevent BACK; sleep 2
+  adb shell input keyevent DPAD_RIGHT; sleep 1.5
+  adb shell input keyevent DPAD_CENTER; sleep 2.5
+  pshot player-audio
+  adb shell input keyevent BACK; sleep 2
+  adb shell input keyevent DPAD_DOWN; sleep 1.5
+  for k in 1 2 3 4; do adb shell input keyevent DPAD_RIGHT; sleep 0.3; done
+  sleep 1
+  pshot player-scrub
+  # Playing again (OK on the line), then left alone: the controls go, and Right alone brings
+  # only the bar
+  adb shell input keyevent DPAD_CENTER; sleep 8
+  pshot player-hidden
+  adb shell input keyevent DPAD_RIGHT; sleep 0.8
+  adb shell input keyevent DPAD_RIGHT; sleep 1
+  pshot player-seekbar
+  adb logcat -d | grep -iE "PlaybackException|ExoPlayerImpl|MediaCodecRenderer|ExoPlayerBackend|Codec.*error|NeonSignal" | tail -n 60 > "$OUT/player-errors.txt"
+  sleep 3
+  record_end player-controls
+  adb shell input keyevent BACK; sleep 1.5
+  adb shell input keyevent BACK; sleep 2
+  # The player's moments a loose file never has (OS test hook): Skip intro early, Up next after
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" --ez nt_preview true > /dev/null 2>&1
+  for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
+  sleep 3
+  pshot player-skip-intro
+  # Up next from 30 s into the film (the hook's own clock is the film's position)
+  for i in $(seq 1 40); do adb logcat -d -s NeonPreview:I | grep -q "up next" && break; sleep 1; done
+  sleep 3
+  pshot player-up-next
+  adb shell input keyevent BACK; sleep 1.5
+  adb shell input keyevent BACK; sleep 2
+  adb reverse --remove tcp:8090 > /dev/null 2>&1
+  kill "$SRV" 2> /dev/null
+else
+  echo "no test film" > "$OUT/player-log.txt"
+fi
+key HOME; sleep 2
+fi
+
+if want c; then
+# YouTube: cards in focus, a tab change out of depth, and a video shrinking into the corner
+# while you browse (Back), then growing back (Up from the top of the page)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1
+sleep 12
+record yt-motion 150
+key DPAD_DOWN
+quick DPAD_RIGHT DPAD_RIGHT
+sleep 1.5
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video dQw4w9WgXcQ --es title "'Rick Astley - Never Gonna Give You Up (Official Video)'" --es channel "'Rick Astley'" > /dev/null 2>&1
+sleep 16
+for i in 1 2 3; do
+  screen_has "Hoppsan" || break
+  echo "YouTube did not answer, try $i"
+  key DPAD_CENTER; sleep 16
+done
+shot yt-playing
+# Scrubbing: the first press shows the bar on its line, the next two scrub on, and YouTube's own
+# picture of that moment stands over the bar (only once the video has played: its storyboard)
+key DPAD_RIGHT; sleep 1.5
+quick DPAD_RIGHT DPAD_RIGHT
+shot yt-scrub
+sleep 6
+key BACK
+sleep 2.5
+shot yt-mini
+quick DPAD_RIGHT DPAD_DOWN DPAD_RIGHT
+sleep 2
+shot yt-mini-browse
+key DPAD_UP DPAD_UP DPAD_UP DPAD_UP
+sleep 3
+shot yt-grown
+record_end yt-motion
+
+# YouTube Music: the music tab, then a song in Now Playing (CI has no video servers, so the
+# song may not play; its page, cover and queue are what is looked at)
+# (started afresh: the video player above stays open over a plain new intent)
+adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music > /dev/null 2>&1
+sleep 12
+shot ytm-home
+key DPAD_DOWN; sleep 2
+shot ytm-focus
+# (with the name a song card hands over, so the page shows it rather than the loading bars)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es music fJ9rUzIMcZQ --es title "'Bohemian Rhapsody'" --es channel "'Queen'" > /dev/null 2>&1
+sleep 14
+shot ytm-now-playing
+key DPAD_DOWN; sleep 2
+shot ytm-now-playing-down
+key BACK; sleep 1; key BACK; sleep 1
+adb shell settings put global animator_duration_scale 0
+fi
+
+
+# Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then)
+if adb logcat -d | grep -q "AndroidRuntime: Process: com.neontokyo.os"; then
+  adb logcat -d | grep -B1 -A20 "AndroidRuntime: Process: com.neontokyo.os" | head -40 > "$OUT/crash.txt"
+  fail "the OS app crashed: $(head -3 "$OUT/crash.txt" | tr '\n' ' ')"
+fi
+[ -s "$OUT/FAILURES.txt" ] && exit 1 || exit 0

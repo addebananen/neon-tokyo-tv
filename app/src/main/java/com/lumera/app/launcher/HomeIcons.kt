@@ -33,7 +33,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ColorFilter
@@ -81,7 +83,10 @@ enum class IconPack(val key: String, val title: String) {
     Glass("glass", "Glass");
 
     companion object {
-        fun of(key: String?): IconPack = values().firstOrNull { it.key == key } ?: Neon
+        /** Neon Tokyo OS starts on the apps' own icons (with a liquid glass flare); the TV app on neon. */
+        val default: IconPack get() = if (com.lumera.app.os.NeonOs.active) Original else Neon
+
+        fun of(key: String?): IconPack = values().firstOrNull { it.key == key } ?: default
     }
 }
 
@@ -189,7 +194,7 @@ private fun rememberAppSign(packages: List<String>): Art {
  */
 @Composable
 internal fun BoxScope.GlassFace(
-    pack: IconPack,
+    chosenPack: IconPack,
     packages: List<String>,
     name: String,
     shape: RoundedCornerShape,
@@ -199,13 +204,63 @@ internal fun BoxScope.GlassFace(
     glyph: @Composable BoxScope.(ink: () -> Color) -> Unit
 ) {
     val look = LocalHomeLook.current
+    val pack = chosenPack
     val tint = LocalIconTint.current
     val filter = remember(tint, brand) { tint.filter(brand) }
-    val ink = { lerp(Color.White.copy(alpha = 0.94f), brand, if (look.brandInFocus) lit() else 0f) }
+    // Neon Tokyo OS: an app's own icon on liquid glass is drawn larger and gets a liquid glass
+    // flare of its own (a light along its top edge, a bright rim, a sheen as the focus lands)
+    val osGlassIcon = com.lumera.app.os.NeonOs.active && look.glassMode == HomeGlass.Liquid
+    // The sign takes the app's full colour in focus (a washed mix read as faded on the frost)
+    val toBrand = 1f
+    val ink = { lerp(Color.White.copy(alpha = 0.94f), brand, if (look.brandInFocus) lit() * toBrand else 0f) }
     @Composable
     fun Sign(art: Art) {
         val image = art.image
         when {
+            image != null && osGlassIcon -> {
+                val big = size * 1.45f
+                val iconShape = RoundedCornerShape(big * 0.24f)
+                Box(
+                    Modifier
+                        .align(Alignment.Center)
+                        .size(big)
+                        .graphicsLayer {
+                            val l = lit()
+                            translationY = -2.5f * density * l
+                            val sc = 1f + 0.03f * l
+                            scaleX = sc
+                            scaleY = sc
+                        }
+                        .clip(iconShape)
+                        .drawWithContent {
+                            drawContent()
+                            val l = lit()
+                            // Glass over the icon: light pooled along the top, a soft dark floor
+                            drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.30f + 0.10f * l), 0.42f to Color.Transparent, 0.8f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.16f)))
+                            // A diagonal glint that rides across as the focus lands
+                            if (l > 0f) {
+                                val x = this.size.width * (-0.6f + 1.9f * l)
+                                drawRect(
+                                    Brush.linearGradient(
+                                        0f to Color.Transparent, 0.5f to Color.White.copy(alpha = 0.22f * (1f - (l - 0.5f).let { it * it } * 2f)), 1f to Color.Transparent,
+                                        start = Offset(x - this.size.width * 0.35f, 0f), end = Offset(x + this.size.width * 0.35f, this.size.height)
+                                    )
+                                )
+                            }
+                            // The glass edge: bright at the top, fading down the sides
+                            val w = 1.2f * density
+                            drawRoundRect(
+                                Brush.verticalGradient(0f to Color.White.copy(alpha = 0.75f), 0.5f to Color.White.copy(alpha = 0.18f), 1f to Color.White.copy(alpha = 0.35f)),
+                                topLeft = Offset(w / 2, w / 2),
+                                size = Size(this.size.width - w, this.size.height - w),
+                                cornerRadius = CornerRadius(big.toPx() * 0.24f - w / 2),
+                                style = Stroke(w)
+                            )
+                        }
+                ) {
+                    Image(bitmap = image, contentDescription = name, contentScale = ContentScale.Crop, colorFilter = filter, modifier = Modifier.fillMaxSize())
+                }
+            }
             image != null -> Image(
                 bitmap = image,
                 contentDescription = name,
@@ -368,7 +423,7 @@ internal class Shine(val time: State<Float>, val lit: State<Float>, private val 
 @Composable
 private fun rememberShine(focused: Boolean, wanted: Boolean): Shine {
     val time = rememberFocusClock(focused && wanted)
-    val lit = animateFloatAsState(if (focused) 1f else 0f, tween(320, easing = FastOutSlowInEasing), label = "IconShine")
+    val lit = animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 320 else if (com.lumera.app.os.NeonOs.active) 120 else 320, easing = FastOutSlowInEasing), label = "IconShine")
     // Kept out of state: only the drawing reads it, and the clock it is read with redraws anyway
     val landedAt = remember { FloatArray(1) }
     LaunchedEffect(focused) { if (focused) landedAt[0] = time.value }
@@ -393,7 +448,7 @@ private fun Modifier.halo(shine: Shine, face: IconFace): Modifier = drawBehind {
         alpha = lit * breathe * strength
     )
     val edge = size.minDimension / 2f
-    if (HomeMotion.icons == HomeMotion.Icons.Off) return@drawBehind
+    if (HomeMotion.iconsNow == HomeMotion.Icons.Off) return@drawBehind
     when (face.motion) {
         // Two rings go out with each heartbeat, as from a live broadcast
         IconMotion.Beat -> for (k in 0..1) {
@@ -451,7 +506,7 @@ private fun AppIcon(icon: ImageBitmap, name: String, size: Dp, face: IconFace, s
     // Read in the layer, so the motion only redraws the icon
     fun GraphicsLayerScope.posed(): Pose {
         // As lively as the Motion panel says
-        val p = face.motion.pose(shine.since, shine.lit.value * HomeMotion.icons.amount, density, pose)
+        val p = face.motion.pose(shine.since, shine.lit.value * HomeMotion.iconsNow.amount, density, pose)
         scaleX = p.scale
         scaleY = p.scale
         translationX = p.dx
@@ -509,4 +564,31 @@ private fun Name(text: String, size: TextUnit, color: Color) {
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
     )
+}
+
+/**
+ * Neon Tokyo OS theme picker: one app's icon, small, as [pack] and [tint] would show it on Home: its
+ * own icon in the remix's colours, or its neon line sign (also where the app isn't on the TV).
+ */
+@Composable
+internal fun AppIconSample(app: KnownApp, pack: IconPack, tint: IconTint, modifier: Modifier) {
+    val filter = remember(tint, app.color) { tint.filter(app.color) }
+    if (pack == IconPack.Neon) {
+        NeonGlyph(app.glyph, app.color, modifier)
+        return
+    }
+    val art = rememberAppArt(app.packages, banner = false)
+    val image = art.image
+    when {
+        image != null -> Image(
+            bitmap = image,
+            contentDescription = app.name,
+            contentScale = ContentScale.Fit,
+            colorFilter = filter,
+            modifier = modifier.clip(RoundedCornerShape(22))
+        )
+        // (an app the box has no icon for: its sign white, as Home draws it at rest; round 22 saw
+        // the card's red YouTube and green Spotify beside white and grey ones on Home)
+        art.done -> NeonGlyph(app.glyph, if (com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.94f) else tint.glow(app.color), modifier, plain = true)
+    }
 }

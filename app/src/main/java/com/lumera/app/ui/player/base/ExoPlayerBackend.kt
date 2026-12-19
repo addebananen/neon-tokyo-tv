@@ -448,8 +448,11 @@ class ExoPlayerBackend(
                     val snapped = frameRateManager.snapToStandardRate(rawRate)
                     if (snapped != appliedVideoFrameRate) {
                         appliedVideoFrameRate = snapped
+                        val format = mediaLoadData.trackFormat
+                        val dolbyVision = format?.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION ||
+                            format?.codecs?.let { it.startsWith("dvhe") || it.startsWith("dvh1") || it.startsWith("dav1") } == true
                         scope.launch(Dispatchers.Main) {
-                            frameRateManager.matchDisplayToFrameRate(snapped)
+                            frameRateManager.matchDisplayToFrameRate(snapped, dolbyVision)
                         }
                     }
                 }
@@ -704,6 +707,17 @@ class ExoPlayerBackend(
         val safeSpeed = speed.coerceIn(0.25f, 2.0f)
         exoPlayer?.setPlaybackSpeed(safeSpeed)
         _uiState.update { it.copy(playbackSpeed = safeSpeed) }
+    }
+
+    override val canRetry: Boolean
+        get() = !released && _sourceOptions.value.any { it.id == currentSourceId && !it.url.startsWith("magnet:") }
+
+    override fun retry() {
+        if (released) return
+        val id = currentSourceId ?: return
+        val source = _sourceOptions.value.firstOrNull { it.id == id && !it.url.startsWith("magnet:") } ?: return
+        _uiState.update { it.copy(errorMessage = null, isBuffering = true) }
+        switchToSource(id, source)
     }
 
     override fun setAudioDelay(delayMs: Long) {

@@ -1,0 +1,784 @@
+#!/usr/bin/env bash
+# Neon Tokyo OS 4K pass: the OS app on an emulator set to the SK3's UI, 3840x2160 at density 640
+# (the same 960x540 dp as a 1080p Google TV at 320). Screenshots of Home (NeonGlass, Deep Blue),
+# the film app and YouTube at full 4K, plus gfxinfo, to find anything blurry, cut off or misplaced.
+set -u
+APK="$1"
+OUT="$2"
+PKG=com.neontokyo.os
+# Which part of the pass this runner takes (the workflow runs the parts side by side on runners of
+# their own, so the whole pass takes as long as its longest part): all, or a, b, c
+PART="${3:-all}"
+want() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
+mkdir -p "$OUT"
+: > "$OUT/FAILURES.txt"
+step=0
+# (each part numbers its shots from its own place, so the parts' shots sort together)
+case "$PART" in b) step=50 ;; c) step=100 ;; esac
+fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
+shot() {
+  step=$((step + 1))
+  local name w; name=$(printf "%02d-%s" "$step" "$1")
+  # (never a shot of the system's "isn't responding" dialog: the watcher answers it with Wait, and
+  # the shot waits for it to go, then for the screen under it to be drawn again)
+  for w in $(seq 1 12); do adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding" || break; sleep 2; done
+  [ "$w" -gt 1 ] && sleep 3
+  adb exec-out screencap -p > "$OUT/$name.png"
+  timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/$name.xml" >/dev/null 2>&1
+  echo "step $name"
+}
+key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.8; done; }
+quick() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.45; done; }
+screen_has() { timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "$1"; }
+wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 1; done; return 1; }
+# hold_keys <code> <seconds>: a key held down like a thumb on the remote (HoldKey.java injects
+# the down, the repeats and the up; `input keyevent` can only tap)
+hold_keys() {
+  if ! adb shell ls /data/local/tmp/holdkey.dex >/dev/null 2>&1; then
+    local sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}" build tools
+    build=$(mktemp -d)
+    tools=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)
+    javac -nowarn --release 8 -cp "$sdk/platforms/android-30/android.jar" -d "$build" "$(dirname "$0")/HoldKey.java" &&
+      "$tools/d8" --min-api 30 --lib "$sdk/platforms/android-30/android.jar" --output "$build" "$build/HoldKey.class" &&
+      adb push "$build/classes.dex" /data/local/tmp/holdkey.dex >/dev/null || return 1
+  fi
+  adb shell CLASSPATH=/data/local/tmp/holdkey.dex app_process /system/bin HoldKey "$1" "$(awk -v s="$2" 'BEGIN { printf "%d", s * 1000 }')" > /dev/null 2>&1
+}
+# record <name> <seconds>: a clip of the screen at 1080p while the following steps run
+record() { adb shell screenrecord --time-limit "$2" --size 1920x1080 --bit-rate 10000000 "/sdcard/$1.mp4" > /dev/null 2>&1 & REC=$!; sleep 1; }
+record_end() { adb shell pkill -INT screenrecord > /dev/null 2>&1; sleep 1; wait "$REC" 2>/dev/null; adb pull "/sdcard/$1.mp4" "$OUT/$1.mp4" > /dev/null 2>&1 || fail "no clip $1"; }
+
+adb install -r -g "$APK" > "$OUT/install.txt" 2>&1 || { fail "install: $(cat "$OUT/install.txt")"; exit 1; }
+# The slow software-drawn emulator now and then holds the main thread past Android's limit, and
+# the "isn't responding" dialog then stayed over every shot after it (run 145); hiding error dialogs
+# instead has the system kill the app (run 146: Home died in the middle of the theme picker). So a
+# watcher answers the dialog with Wait, as someone at the TV would, and notes it in anr.txt
+anr_watch() {
+  while sleep 3; do
+    adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding" || continue
+    timeout 20 adb shell uiautomator dump /sdcard/anr.xml > /dev/null 2>&1
+    b=$(adb shell cat /sdcard/anr.xml 2>/dev/null | grep -o 'text="Wait"[^>]*bounds="[^"]*"' | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | head -n 1)
+    [ -n "$b" ] || continue
+    set -- $(echo "$b" | sed 's/\]\[/ /; s/[][]//g; s/,/ /g')
+    adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+    echo "$(date +%T) answered Wait" >> "$OUT/anr.txt"
+    # Where the app's main thread stood when it stopped answering, for the first few (the image
+    # is a debug build, so su reads the system's own record of it)
+    if [ "$(grep -c answered "$OUT/anr.txt")" -le 8 ]; then
+      f=$(adb shell su 0 sh -c "'ls -t /data/anr/ | head -n 1'" 2>/dev/null | tr -d '\r')
+      [ -n "$f" ] && { echo "=== $(date +%T) $f"; adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | awk 'NR<=4 || /^Subject/ {print} /^"main"/ {p=1} p {print; n++} n>50 {exit}'; } >> "$OUT/anr-traces.txt"
+    fi
+  done
+}
+anr_watch &
+ANR_WATCH=$!
+trap 'kill $ANR_WATCH 2>/dev/null' EXIT
+# The emulator runs with a 3840x2160 skin; the SK3 UI density on top (Neon Tokyo OS module sets 640)
+adb shell wm size reset
+adb shell wm size 3840x2160
+adb shell wm density 640
+sleep 3
+adb shell wm size > "$OUT/display.txt"; adb shell wm density >> "$OUT/display.txt"
+adb shell cmd overlay lookup android android:integer/config_maxUiWidth > "$OUT/maxuiwidth.txt" 2>&1
+adb shell dumpsys display > "$OUT/dumpsys-display.txt" 2>&1
+cat "$OUT/display.txt"
+grep -q "Override size: 3840x2160" "$OUT/display.txt" || { ! grep -q "Override size" "$OUT/display.txt" && grep -q "Physical size: 3840x2160" "$OUT/display.txt"; } || fail "the emulator is not 3840x2160: $(tr '\n' ' ' < "$OUT/display.txt")"
+
+# Home as Neon Tokyo OS opens it: Deep Blue, NeonGlass on
+adb logcat -c
+# A big log, so the early lines (glass, tide) are still there at the checks after many sounds and dumps
+adb logcat -G 16M > /dev/null 2>&1 || true
+# Deep Blue's light: the shaders compiled, the set look and the clock's looks followed
+tide_checks() {
+adb logcat -d -s DeepBlueTide:* > "$OUT/tide.txt" 2>&1
+adb logcat -d -s NeonGlass:* | grep -iE "tide|shader|link" >> "$OUT/tide.txt" 2>&1
+grep -q "tide shaders ready" "$OUT/tide.txt" || fail "the tide shaders never reported ready"
+grep -q "tide shaders failed" "$OUT/tide.txt" && fail "the tide shaders did not compile: $(grep -i shader "$OUT/tide.txt" | head -3 | tr '\n' ' ')"
+grep -q "look dusk (set)" "$OUT/tide.txt" || fail "Deep Blue's light never followed the set look"
+grep -q "look winter -> winter\|look .* -> winter\|look winter ->" "$OUT/tide.txt" || fail "no winter by the clock"
+grep -q "look newyear ->\|-> newyear" "$OUT/tide.txt" || echo "::warning::no fireworks by the clock on New Year's Eve"
+return 0
+}
+
+if want a; then
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+sleep 12
+shot home
+adb shell dumpsys gfxinfo "$PKG" reset > /dev/null 2>&1
+key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+sleep 1.5
+shot home-row
+sleep 2
+adb logcat -d -s NeonGlassPanes:D | tail -n 3 > "$OUT/panes-home-row.txt"
+key DPAD_DOWN
+sleep 1.5
+shot home-today
+# Where the glass panes are once the focus has settled on the tile (does the GL pane follow its scale?)
+sleep 8
+shot home-today-settled
+adb logcat -d -s NeonGlassPanes:D | tail -n 2 > "$OUT/panes-home-today.txt"
+# The sky card's panel: the day's lights and their hours (Down from the Neon Tokyo tile lands on
+# the sky card, which reaches to the tiles' edge)
+key DPAD_CENTER
+sleep 14
+shot home-sky-panel
+key BACK
+# (the panel's window takes seconds to go on the software-drawn 4K emulator: a key sent sooner was
+# lost in run 152, and the next Back left Home for the stock launcher)
+sleep 7
+# The hockey card's panel, with its ways to watch (Left of the sky card)
+# (a bare wait, no UI dump: on the 4K emulator a dump while the panel rises once held the app past
+# the five seconds Android allows, and the "isn't responding" dialog took the next keys)
+key DPAD_LEFT
+sleep 3
+key DPAD_CENTER
+# (run 146 caught only the panel's dimmed backdrop at 7 s: its first frame on the software-drawn
+# 4K emulator takes longer than that)
+sleep 14
+shot home-hockey-panel
+adb logcat -d -s HockeyCrest:I | tail -n 40 > "$OUT/crests-a.txt" 2>&1
+key BACK
+sleep 1.5
+# Home again if a lost key let Back leave it (the stock launcher stood in for Home's top in run 152)
+back_home() {
+  if ! adb shell dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp" | grep -q "NeonHomeActivity"; then
+    echo "$(date +%T) Home was not in front: started again" >> "$OUT/focus-walk.txt"
+    adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+    sleep 10
+  fi
+}
+back_home
+# Up until the focus is in the top bar (a key lost while the panel closes left it on the tiles once)
+for _ in 1 2 3 4 5 6; do
+  timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  top=$(adb shell cat /sdcard/ui.xml 2>/dev/null | grep -o 'focused="true"[^>]*bounds="\[[0-9]*,[0-9]*\]' | head -1 | sed 's/.*,\([0-9]*\)\]$/\1/')
+  echo "focus top: ${top:-none}" >> "$OUT/focus-walk.txt"
+  [ -n "$top" ] && [ "$top" -lt 200 ] && break
+  key DPAD_UP; sleep 1
+done
+sleep 1
+shot home-top
+adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-home.txt"
+adb logcat -d -s NeonGlass:* PlaneSurface:* > "$OUT/neonglass.txt" 2>&1
+grep -q "NeonGlass running" "$OUT/neonglass.txt" || fail "NeonGlass did not start in the OS app"
+grep -q "showing" "$OUT/neonglass.txt" || fail "the Deep Blue film never showed"
+# Decoder manager: the report of what the box decodes, written at the OS app's start
+adb logcat -d -s NeonDecoders:* NeonMode:* > "$OUT/decoders-log.txt" 2>&1
+grep -q "NeonDecoders: video/hevc" "$OUT/decoders-log.txt" && grep -q "NeonDecoders: hdmi owner:" "$OUT/decoders-log.txt" || fail "no decoder report"
+
+# Home's menus: the profile sheet behind the N button (the focus is on it after home-top)
+key DPAD_CENTER
+# The face in focus lifts over 220 ms, but the 4K emulator draws a frame only every second or two
+sleep 6
+shot home-profiles
+key DPAD_DOWN
+# (the face's lift going takes the emulator seconds: round 21 caught the ring half gone)
+sleep 8
+shot home-profiles-focus
+# (until the sheet says it has gone, Back again if a stalled emulator's dialog took the first:
+# run 220's tide and theme shots all showed "Who's watching?")
+n0=$(adb logcat -d -s HomeProfiles:I | grep -c "closed")
+key BACK
+for _ in $(seq 1 20); do [ "$(adb logcat -d -s HomeProfiles:I | grep -c "closed")" -gt "$n0" ] && break; sleep 0.5; done
+[ "$(adb logcat -d -s HomeProfiles:I | grep -c "closed")" -gt "$n0" ] || { echo "::warning::the profiles sheet stayed after Back"; key BACK; sleep 4; }
+sleep 2
+
+# Deep Blue through the day and the year: each look set by name (DeepBlueTide takes it within a second)
+for look in night predawn dawn golden dusk winter sakura holiday newyear aurora moon; do
+  seen0=$(adb logcat -d -s NeonHome:I | grep -c "tide still $look")
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide "$look" > /dev/null 2>&1
+  # Until Home says the look's still is read and drawn, at most 20 s (run 50379615568's slower
+  # emulator was still reading each one at 8 s, and nine shots showed the unlit painting), then
+  # the crossfade: at 4K the emulator's software GPU draws a frame every second or two
+  for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $look")" -gt "$seen0" ] && break; sleep 0.5; done
+  [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $look")" -gt "$seen0" ] || echo "::warning::the $look still never showed"
+  if [ "$look" = night ]; then sleep 8; else sleep 5; fi
+  shot "tide-$look"
+done
+# And by the clock, waiting as above for the look's still (round 30: the New Year's shot, taken
+# 7 s in, still showed the winter noon before it)
+clock_shot() {
+  seen0=$(adb logcat -d -s NeonHome:I | grep -c "tide still $2")
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide "$1" > /dev/null 2>&1
+  for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $2")" -gt "$seen0" ] && break; sleep 0.5; done
+  [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $2")" -gt "$seen0" ] || echo "::warning::the $2 still never showed for $1"
+  sleep 6
+  shot "$3"
+}
+# A winter's day at noon, with its snow
+clock_shot "12@350" winter tide-clock-winter-noon
+# New Year's Eve by the clock: half past eleven on the year's last night takes the fireworks
+clock_shot "23.5@365" newyear tide-clock-newyear
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide clock > /dev/null 2>&1
+
+# Themes: the picker over Home (the panel the Control Center can ask for), the card in focus
+# tried on Home behind it: Deep Blue following the sun, held at golden hour, then Aurora
+sleep 3
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel themes > /dev/null 2>&1
+sleep 10
+shot themes
+# Right a press at a time until the picker says it tries $1, each press waiting for the picker
+# to say what it tried before the next (run 50464032715: the system's "isn't responding" dialog
+# took three presses at once; run 50471662946: presses queued behind a lagging frame came in a
+# burst and walked past Aurora to the Aurora wallpaper)
+theme_walk() {
+  local i n0
+  for i in $(seq 1 "${2:-10}"); do
+    adb logcat -d -s OsThemes:I | grep "trying" | tail -n 1 | grep -qw "trying $1" && return 0
+    adb shell dumpsys window windows 2>/dev/null | grep -qE "Application Not Responding|isn't responding" && { sleep 4; continue; }
+    n0=$(adb logcat -d -s OsThemes:I | grep -c "trying")
+    key DPAD_RIGHT
+    for _ in $(seq 1 16); do [ "$(adb logcat -d -s OsThemes:I | grep -c "trying")" -gt "$n0" ] && break; sleep 0.5; done
+  done
+  adb logcat -d -s OsThemes:I | grep "trying" | tail -n 1 | grep -qw "trying $1" || echo "::warning::the theme picker never tried $1"
+}
+theme_walk deepblue:golden 8
+sleep 6
+shot themes-golden
+theme_walk deepblue:aurora 10
+sleep 7
+shot themes-aurora
+# The Glass tab: Up to the tabs, Right opens Glass, Down lands on the glass in use, Right tries Soft glass on Home
+key DPAD_UP DPAD_RIGHT
+sleep 4
+key DPAD_DOWN DPAD_RIGHT
+sleep 8
+shot themes-glass
+# The Icons tab: the apps' own icons, remixed into one set of colours, or neon line signs; Right tries Vivid on Home
+key DPAD_UP DPAD_RIGHT
+sleep 4
+key DPAD_DOWN DPAD_RIGHT
+sleep 7
+shot themes-icons
+# The Motion tab: the card in focus plays its motion on a little tile of liquid glass
+key DPAD_UP DPAD_RIGHT
+sleep 4
+key DPAD_DOWN DPAD_RIGHT
+sleep 2
+shot themes-motion
+# The Clock tab: each face of the quiet Home's clock drawn small on its card; Right tries Neon
+key DPAD_UP DPAD_RIGHT
+sleep 4
+key DPAD_DOWN DPAD_RIGHT
+# (the software GL's focus ring glides over seconds behind the headline: round 21 caught it mid-way)
+sleep 6
+shot themes-clock
+# The Screensaver tab: what plays when the TV rests (Home's wallpaper, the skyline, the night drive)
+key DPAD_UP DPAD_RIGHT
+sleep 4
+key DPAD_DOWN DPAD_RIGHT
+sleep 3
+shot themes-screensaver
+# The Wake tab: how the TV comes on (the neon sign, the rising tide, straight to Home); Right to the tide
+key DPAD_UP DPAD_RIGHT
+sleep 4
+key DPAD_DOWN DPAD_RIGHT
+sleep 3
+shot themes-wake
+# off the playing sample (the slow emulator drew it frame by frame) before the tabs
+key DPAD_RIGHT
+sleep 2
+# The Sound tab: the box's sounds in another voice (Soft, Warm, Light, Whisper, Off); Right tries Warm
+key DPAD_UP DPAD_RIGHT
+sleep 4
+key DPAD_DOWN DPAD_RIGHT
+sleep 3
+shot themes-sound
+# The YouTube tab: YouTube drawn small in each look (its night, the focus's light, the ambient one
+# lit by the video in focus); Right to Classic
+key DPAD_UP DPAD_RIGHT
+sleep 4
+key DPAD_DOWN DPAD_RIGHT
+sleep 3
+shot themes-youtube
+# Right along to the ambient look, its card walking the focus along the row with the light following
+quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+sleep 5
+shot themes-youtube-ambient
+# The Films tab: the film app in each look (Deep Blue's glass in other lights); Right along to Ember
+key DPAD_UP DPAD_RIGHT
+sleep 4
+key DPAD_DOWN
+quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+sleep 3
+shot themes-films
+# On to the last, the look that follows the day: in focus it walks through dawn, day, golden hour, dusk and night
+quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+sleep 5
+shot themes-films-day
+# The Looks tab, first of all: whole looks (wallpaper, glass, icons, motion, clock, screensaver, wake
+# and sounds put on together); Left along the tabs to it, Right tries Still water on Home
+key DPAD_UP
+key DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT
+sleep 5
+key DPAD_DOWN DPAD_RIGHT
+sleep 8
+shot themes-looks
+key BACK
+sleep 3
+adb logcat -d -s OsThemes:I > "$OUT/themes.txt" 2>&1
+grep -q "trying deepblue:golden" "$OUT/themes.txt" || fail "the theme picker never tried Deep Blue at golden hour"
+grep -q "trying glass:" "$OUT/themes.txt" || echo "::warning::the theme picker's Glass tab never tried a glass"
+grep -q "trying motion:" "$OUT/themes.txt" || echo "::warning::the theme picker's Motion tab never tried a motion"
+grep -q "trying clock:" "$OUT/themes.txt" || echo "::warning::the theme picker's Clock tab never showed a face"
+grep -q "trying dream:" "$OUT/themes.txt" || echo "::warning::the theme picker's Screensaver tab never showed a screensaver"
+grep -q "trying icons:" "$OUT/themes.txt" || echo "::warning::the theme picker's Icons tab never tried an icon set"
+grep -q "trying sound:" "$OUT/themes.txt" || echo "::warning::the theme picker's Sound tab never tried a voice"
+grep -q "trying wake:" "$OUT/themes.txt" || echo "::warning::the theme picker's Wake tab never showed a wake"
+grep -q "trying look:" "$OUT/themes.txt" || echo "::warning::the theme picker's Looks tab never tried a look"
+grep -q "trying youtube:" "$OUT/themes.txt" || echo "::warning::the theme picker's YouTube tab never showed a look"
+grep -q "trying films:" "$OUT/themes.txt" || echo "::warning::the theme picker's Films tab never showed a look"
+[ "$PART" = a ] && tide_checks
+
+fi
+
+if want b; then
+# (on a runner of its own, this part opens Home once first, as the box does at its start)
+want a || { adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 14; }
+# Home goes quiet: the rows, shelves and glass fade away over the film and a large clock comes in;
+# the first key only wakes it
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es ambient now > /dev/null 2>&1
+# (until Home says it went quiet, then the software-drawn glass's fade a while to catch up: round
+# 27's shot caught the GL panes still whole under the clock)
+for _ in $(seq 1 40); do adb logcat -d -s HomeAmbient:I | grep -q "quiet" && break; sleep 0.5; done
+sleep 10
+shot home-quiet
+# The clock's other faces on the quiet Home (tried, not kept), then back to the one chosen
+# (each waits for Home to say it shows that face: run 158's 4K Home was still busy after going
+# quiet, and its neon shot caught the classic face)
+for face in neon stacked centre dial; do
+  # (counted, as the picker's cards in part a say each face too)
+  seen=$(adb logcat -d -s QuietClock:I | grep -c "face $face")
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es ambient now --es clock "$face" > /dev/null 2>&1
+  for _ in $(seq 1 40); do [ "$(adb logcat -d -s QuietClock:I | grep -c "face $face")" -gt "$seen" ] && break; sleep 0.5; done
+  [ "$(adb logcat -d -s QuietClock:I | grep -c "face $face")" -gt "$seen" ] || echo "::warning::the quiet Home never showed the $face face"
+  # (the neon tube's three blurred passes take the 4K emulator's software GPU far longer a frame
+  # than the plain faces: rounds 22-30 shot the classic face still on screen 4 s after "face neon")
+  if [ "$face" = neon ]; then sleep 14; else sleep 4; fi
+  shot "home-quiet-$face"
+done
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es ambient now --es clock chosen > /dev/null 2>&1
+sleep 3
+key DPAD_DOWN
+sleep 4
+shot home-woke
+adb logcat -d -s HomeAmbient:I > "$OUT/ambient.txt" 2>&1
+grep -q "quiet" "$OUT/ambient.txt" || echo "::warning::Home never went quiet"
+grep -q "woke" "$OUT/ambient.txt" || echo "::warning::a key never woke the quiet Home"
+# The TV wakes the way a film starts: the neon tube, "Neon Tokyo" in glass letters and a greeting,
+# then the city tears open onto Home (the slow emulator plays it at about a seventh of its speed)
+# (two of its moments held, as the tide's are: the 4K emulator draws this scene at a frame every
+# second or more and never reached the title in round 30's 25 s; each hold ends after 12 s)
+neon_held() {
+  local n0 s0; n0=$(adb logcat -d -s NeonStart:I | grep -c "done held")
+  s0=$(adb logcat -d -s NeonHome:I | grep -c "os intro: neon")
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es intro "neon@$1" > /dev/null 2>&1
+  # (shot once the intro has begun, not at a fixed 7 s: run 50464032715 shot both just as it
+  # began and caught Home under it)
+  for _ in $(seq 1 25); do [ "$(adb logcat -d -s NeonHome:I | grep -c "os intro: neon")" -gt "$s0" ] && break; sleep 1; done
+  sleep 6
+  shot "$2"
+  for _ in $(seq 1 30); do [ "$(adb logcat -d -s NeonStart:I | grep -c "done held")" -gt "$n0" ] && break; sleep 1; done
+  sleep 2
+}
+# The tube lighting, then the sign lit with its greeting
+neon_held 0.5 wake-intro
+neon_held 1.5 wake-intro-title
+intro_count() { adb logcat -d -s NeonHome:I | grep -c "$1"; }
+d0=$(intro_count "os intro done")
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es intro now > /dev/null 2>&1
+# The tear onto Home: at the emulator's few frames a second the whole start takes over a minute
+# (counted from before it began: run 50456553880 took the held starts' "done" for this one's, shot
+# the sign mid-play as Home and started the tide over it)
+for i in $(seq 1 150); do [ "$(intro_count "os intro done")" -gt "$d0" ] && break; sleep 1; done
+sleep 8
+shot wake-intro-home
+# The calm way to wake, the rising tide: the night holding with its greeting, then opening in a
+# ring onto the sea (Home's rows wait under it), then Home's rows coming up as the ring goes out.
+# Each moment is held; the next starts only once the one before has gone
+tide_held() {
+  local n0 d0
+  n0=$(intro_count "os intro: tide"); d0=$(intro_count "os intro done")
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es intro "tide@$1" > /dev/null 2>&1
+  for _ in $(seq 1 20); do [ "$(intro_count "os intro: tide")" -gt "$n0" ] && break; sleep 1; done
+  sleep 4
+  shot "$2"
+  for _ in $(seq 1 30); do [ "$(intro_count "os intro done")" -gt "$d0" ] && break; sleep 1; done
+  sleep 2
+}
+tide_held 0.2 wake-tide-greeting
+tide_held 0.5 wake-tide
+tide_held 0.75 wake-tide-late
+adb logcat -d -s NeonHome:I NeonStart:I | grep -i "intro\|done\|title line\|tag line" > "$OUT/intro.txt" 2>&1
+grep -q "os intro done" "$OUT/intro.txt" || echo "::warning::the wake intro never finished"
+grep -q "os intro: tide" "$OUT/intro.txt" || echo "::warning::the rising tide wake never played"
+# (the looks by the clock were set in part a: checked there when the parts run apart)
+if [ "$PART" = all ]; then tide_checks; fi
+
+# Games (Neon Tokyo OS): the Games tab, with the owner's own controllers standing in (a DualSense
+# and an 8BitDo: the emulator has none), game mode, and the ways to play that aren't on the box yet
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo > /dev/null 2>&1
+sleep 14
+# The game played last (RetroArch stands in) on its wide card, in focus (the tab opens with the
+# focus on it: run 172's extra Down had moved on to the controllers and scrolled it away)
+sleep 2
+shot home-games
+# (the glass's panes then and the frames it drew: run 50471662946 showed Home's panes over this tab)
+adb logcat -d -s NeonGlassPanes:D NeonGlassDraw:D NeonGlass:I | tail -n 12 > "$OUT/panes-games-b.txt" 2>&1 || true
+key DPAD_DOWN; sleep 3
+key DPAD_RIGHT; sleep 2
+key DPAD_RIGHT; sleep 3
+shot home-games-mode
+key DPAD_DOWN; sleep 3
+shot home-games-ways
+# A controller's shoulder buttons step through Home's tabs: L1 back to All apps, R1 to Games again
+key BUTTON_L1; sleep 4
+shot home-shoulder-apps
+key BUTTON_R1; sleep 3
+adb logcat -d -s NeonHome:I | grep "shoulder" | tail -n 2 > "$OUT/shoulder.txt"
+grep -q "shoulder: Apps" "$OUT/shoulder.txt" || echo "::warning::L1 never stepped to the All apps tab"
+# The controller test over the tab: the DualSense mid-test (Cross and R1 held, R2 most of the way
+# down, the left stick pushed), as the emulator has no controller; Back on the remote leaves it
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es padtest 1 > /dev/null 2>&1
+for _ in $(seq 1 30); do adb logcat -d -s PadTest:I | grep -q "open" && break; sleep 0.5; done
+adb logcat -d -s PadTest:I | grep -q "open" || echo "::warning::the controller test never opened"
+sleep 4
+shot games-pad-test
+key BACK; sleep 3
+key BACK; sleep 3
+# Pairing a controller: the DualSense's steps drawn, and three controllers in pairing mode found
+# nearby (stand-ins: the emulator has no Bluetooth to find them with)
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es padpair 1 > /dev/null 2>&1
+for _ in $(seq 1 30); do adb logcat -d -s PadPair:I | grep -q "open" && break; sleep 0.5; done
+adb logcat -d -s PadPair:I | grep -q "open" || echo "::warning::the pairing sheet never opened"
+# (until the first chip has the focus, at most 20 s: the slow emulator gives the sheet's window
+# the focus late, and a Right before that only lands on the first chip)
+for _ in $(seq 1 40); do adb logcat -d -s PadPair:I | grep -q "in focus" && break; sleep 0.5; done
+adb logcat -d -s PadPair:I | grep -q "in focus" || echo "::warning::the pairing sheet never had the focus"
+sleep 4
+shot games-pair
+key DPAD_RIGHT; sleep 3
+shot games-pair-8bitdo
+key BACK; sleep 3
+key BACK; sleep 3
+# A game's own options (OK held on its card): its game mode, what the PS button does in it, the
+# time played; Home blurred into light behind
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es gameopts 1 > /dev/null 2>&1
+for _ in $(seq 1 40); do adb logcat -d -s GameOptions:I | grep -q "in focus" && break; sleep 0.5; done
+adb logcat -d -s GameOptions:I | grep -q "in focus" || echo "::warning::a game's options never had the focus"
+# (and drawn in full over Home, at most 20 s more)
+for _ in $(seq 1 40); do adb logcat -d -s GameOptions:I | grep -q "drawn" && break; sleep 0.5; done
+adb logcat -d -s GameOptions:I | grep -q "drawn" || echo "::warning::a game's options were never drawn"
+sleep 3
+shot games-options
+# (what the sheet and Home said about it, for a shot without the sheet in it)
+adb logcat -d -s GameOptions:I NeonHome:I HomeVeil:I AndroidRuntime:E | tail -n 60 > "$OUT/gameopts-log-b.txt" 2>&1
+# (the windows on screen then: round 33's shot had Home blurred and no sheet over it)
+adb shell dumpsys window windows 2>/dev/null | grep -E "Window #|mViewVisibility|isOnScreen|mHasSurface|isReadyForDisplay|blur" | head -n 80 > "$OUT/gameopts-windows-b.txt" 2>&1 || true
+key BACK; sleep 3
+key BACK; sleep 3
+# The welcome the box opens with the first time it comes up (never on its own on the emulator):
+# each step asked for in turn, shot once its first button has the focus (at most 20 s)
+welcome_step() {
+  local n0; n0=$(adb logcat -d -s OsWelcome:I | grep -c "in focus $2")
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es welcome "$1" > /dev/null 2>&1
+  for _ in $(seq 1 40); do [ "$(adb logcat -d -s OsWelcome:I | grep -c "in focus $2")" -gt "$n0" ] && break; sleep 0.5; done
+  [ "$(adb logcat -d -s OsWelcome:I | grep -c "in focus $2")" -gt "$n0" ] || echo "::warning::the welcome's $2 step never had the focus"
+}
+welcome_step 0 hello; sleep 4
+shot welcome-hello
+welcome_step 1 network; sleep 4
+shot welcome-network
+welcome_step 2 controllers; sleep 4
+shot welcome-controllers
+# (the look in focus is tried on Home behind: a moment for the film to change under it)
+welcome_step 3 look; sleep 7
+shot welcome-look
+key DPAD_RIGHT; sleep 7
+shot welcome-look-still
+# (Still Water holds the sea at night, which the small hours of the CI already are: the next look,
+# Midnight Neon, has a wallpaper of its own, so Home behind has to change)
+n0=$(adb logcat -d -s NeonHome:I | grep -c "style Neon")
+key DPAD_RIGHT
+# (until Home has put on the look: round 30's emulator did 10 s after the welcome asked)
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "style Neon")" -gt "$n0" ] && break; sleep 0.5; done
+sleep 6
+shot welcome-look-neon
+# (what Home behind was told to try, and which style it then drew)
+adb logcat -d | grep -E "OsThemes|NeonHome: style|HomeVeil" | tail -n 40 > "$OUT/welcome-veil.txt" || true
+tail -n 8 "$OUT/welcome-veil.txt" || true
+welcome_step 4 ready; sleep 4
+shot welcome-ready
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es welcome off > /dev/null 2>&1; sleep 3
+
+# Accessibility, beside how Home moves in the Motion panel: as it comes, then with Reduce motion
+# and Increase contrast on (the panel's rows for how Home moves step aside), and Home under it
+access() { adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es access "$1" > /dev/null 2>&1; sleep 2; }
+motion_panel() {
+  local n0; n0=$(adb logcat -d -s HomeMotion:I | grep -c "panel open")
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel motion > /dev/null 2>&1
+  for _ in $(seq 1 20); do [ "$(adb logcat -d -s HomeMotion:I | grep -c "panel open")" -gt "$n0" ] && break; sleep 1; done
+  sleep 5
+}
+access off
+motion_panel
+shot motion-panel
+access both
+sleep 4
+shot motion-panel-access
+# (round 34's shot stood as the one before: did the setting arrive, and did the panel redraw)
+adb logcat -d | grep -E "OsAccess|HomeMotion" | tail -n 8 > "$OUT/access.txt" || true
+# (Home itself in Increase contrast: once the panel has gone, at most 15 s; round 28 shot the panel)
+n0=$(adb logcat -d -s HomeMotion:I | grep -c "panel closed")
+key BACK
+for _ in $(seq 1 30); do [ "$(adb logcat -d -s HomeMotion:I | grep -c "panel closed")" -gt "$n0" ] && break; sleep 0.5; done
+[ "$(adb logcat -d -s HomeMotion:I | grep -c "panel closed")" -gt "$n0" ] || { key BACK; sleep 3; }
+sleep 4
+shot home-contrast
+access off; sleep 3
+
+# The OS's own Settings (the Control Center's Settings button): the main list, the row in focus
+# drawn large on the left; a page opened from it, and pages opened straight away
+settings_open() {
+  local n0; n0=$(adb logcat -d -s OsSettings:I | grep -c "in focus")
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel "$1" > /dev/null 2>&1
+  for _ in $(seq 1 20); do [ "$(adb logcat -d -s OsSettings:I | grep -c "in focus")" -gt "$n0" ] && break; sleep 1; done
+  [ "$(adb logcat -d -s OsSettings:I | grep -c "in focus")" -gt "$n0" ] || echo "::warning::Settings ($1) opened with nothing in focus"
+  sleep 7
+}
+# Back until the sheet says it closed (a Back eaten by a slow frame left Settings open on the
+# page before, run 50456553880)
+settings_close() {
+  local c0; c0=$(adb logcat -d -s OsSettings:I | grep -c "closed")
+  for _ in 1 2 3 4; do
+    key BACK; sleep 3
+    [ "$(adb logcat -d -s OsSettings:I | grep -c "closed")" -gt "$c0" ] && return 0
+  done
+  echo "::warning::Settings never closed"
+}
+settings_open settings
+shot settings-main
+key DPAD_DOWN DPAD_DOWN; sleep 4
+key DPAD_CENTER; sleep 8
+shot settings-video
+key BACK; sleep 6
+shot settings-back-on-video
+key BACK; sleep 3
+settings_open settings:remotes
+shot settings-remotes
+settings_close
+settings_open settings:system
+shot settings-system
+# Back up & restore (the fifth row): the phone's QR code over Settings, its list stepped away
+# (a press at a time until the row says it has the focus: run 50461040925's four presses at once
+# lost two to a slow frame and opened Storage)
+for _ in $(seq 1 8); do
+  adb logcat -d -s OsSettings:I | grep "in focus" | tail -n 1 | grep -q "system:backup" && break
+  key DPAD_DOWN; sleep 2
+done
+key DPAD_CENTER
+for _ in $(seq 1 30); do adb logcat -d -s OsBackup:I | grep -q "in focus" && break; sleep 0.5; done
+adb logcat -d -s OsBackup:I | grep -q "in focus" || echo "::warning::Back up & restore never had the focus"
+# (the phone's address and code come once the box's little server is up)
+for _ in $(seq 1 30); do adb logcat -d -s OsBackup:I | grep -q "ready" && break; sleep 0.5; done
+sleep 4
+shot settings-backup
+adb logcat -d -s OsBackup:* | tail -n 20 > "$OUT/backup-log-b.txt" 2>&1
+key BACK; sleep 3
+settings_close
+# Accessibility: motion, contrast, text size, YouTube captions, interface sounds, Android's own
+settings_open settings:access
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 4
+shot settings-access
+settings_close
+# (whether the system blurs behind the sheets here: a blur done by the software GPU at 4K could
+# be what holds the emulator in the sheets, where it stops answering most)
+{ adb shell getprop ro.surface_flinger.supports_background_blur; adb shell settings get global disable_window_blurs; adb logcat -d -s HomeVeil:I | tail -n 2; } > "$OUT/blur-b.txt" 2>&1
+
+fi
+
+if want c; then
+# (on a runner of its own, this part opens Home once first, as the box does at its start)
+want b || { adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 14; }
+# The Control Center over Home at 4K: the front page, the Picture page and its modes, Sound,
+# profiles. Each opened fresh by broadcast (keys from adb never reach an accessibility filter)
+adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
+adb shell settings put secure accessibility_enabled 1
+# The first page only once the service is up (a broadcast before that opens nothing)
+for i in $(seq 1 30); do adb logcat -d -s NeonOverlay:I | grep -q Connected && break; sleep 1; done
+sleep 3
+overlay() { adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show "$1" ${2:+--es devices "'$2'"} > /dev/null 2>&1; }
+# Plain screencaps here: a uiautomator dump takes Accessibility over and drops the overlay service
+cc_shot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
+# One opening first that is not shot: run 50379615568's first panel said it was drawn, yet the
+# screen 17 s later showed Home alone (the pages after it were all there)
+overlay control:main "AirPods Pro,Erika AirPods,JBL Flip 6"; sleep 8; overlay off; sleep 3
+for page in control:main control:picture control:modes "control:audio" control:profiles control:sleep; do
+  drawn0=$(adb logcat -d -s ControlCenter:I | grep -c "drawn")
+  # The same stand-in headphones on every page, so the Sound tile and the Sound page agree
+  overlay "$page" "AirPods Pro,Erika AirPods,JBL Flip 6"
+  # Until the panel says it has been drawn all the way in (the emulator's software GPU can be slow), at most 20 s
+  for _ in $(seq 1 40); do [ "$(adb logcat -d -s ControlCenter:I | grep -c "drawn")" -gt "$drawn0" ] && break; sleep 0.5; done
+  [ "$(adb logcat -d -s ControlCenter:I | grep -c "drawn")" -gt "$drawn0" ] || echo "$page: the panel never said it was drawn" >> "$OUT/cc-panes.txt"
+  # "drawn" is said when Compose records the frame; the emulator's software GPU then takes a few
+  # seconds more to put a 4K glass page on the screen
+  sleep 5
+  cc_shot "cc-${page#control:}"
+  adb logcat -d -s NeonGlassPanes:D OverlayWindow:* NeonOverlay:* ControlCenter:* | tail -n 6 >> "$OUT/cc-panes.txt"
+  adb shell dumpsys window windows 2>/dev/null | grep -c "NeonOverlay" | sed "s/^/$page overlay windows: /" >> "$OUT/cc-panes.txt"
+  overlay off
+  sleep 2
+done
+# The banner headphones show over whatever plays as they connect (top right, gone by itself)
+shown0=$(adb logcat -d -s OsBanner:I | grep -c "drawn")
+overlay banner "AirPods Pro"
+# The hook holds it 15 s: once it says it is shown, the software GPU needs a few seconds to draw it
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s OsBanner:I | grep -c "drawn")" -gt "$shown0" ] && break; sleep 0.5; done
+sleep 5
+cc_shot banner-airpods
+# The game mode banner (a game coming to the front) and a controller connecting, as the box shows them
+sleep 4
+shown0=$(adb logcat -d -s OsBanner:I | grep -c "drawn")
+overlay banner:game
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s OsBanner:I | grep -c "drawn")" -gt "$shown0" ] && break; sleep 0.5; done
+sleep 5
+cc_shot banner-game-mode
+shown0=$(adb logcat -d -s OsBanner:I | grep -c "drawn")
+overlay banner:pad
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s OsBanner:I | grep -c "drawn")" -gt "$shown0" ] && break; sleep 0.5; done
+sleep 5
+cc_shot banner-controller
+# The game bar a short press of the controller's PS button brings down over a game
+sleep 4
+overlay gamebar
+# Until the bar says it is drawn all the way in, at most 30 s: the window is up at once, but the
+# software GPU took over 10 s for its first 4K frame (run 50379615568 shot Home with no bar)
+for _ in $(seq 1 60); do adb logcat -d -s GameBar:I | grep -q "drawn" && break; sleep 0.5; done
+adb logcat -d -s GameBar:I | grep -q "drawn" || echo "::warning::the game bar never said it was drawn"
+sleep 5
+cc_shot game-bar
+# R1 in the bar: the volume a step up, said where "Hold PS: Home" was
+v0=$(adb logcat -d -s GameBar:I | grep -c "volume up")
+overlay gamebar:vol
+# (the shot once the bar has taken the step: run 50456553880 shot the bar before it, no level shown)
+for _ in $(seq 1 20); do [ "$(adb logcat -d -s GameBar:I | grep -c "volume up")" -gt "$v0" ] && break; sleep 0.5; done
+sleep 4
+cc_shot game-bar-volume
+adb logcat -d -s GameBar:I | tail -n 6 >> "$OUT/cc-panes.txt"
+overlay gamebar:off
+# The game bar's Create: the screen kept as a picture (Home, here), the banner that says so, then
+# the Games tab's Captures row with it and the picture opened over the whole screen
+sleep 3
+shown0=$(adb logcat -d -s OsBanner:I | grep -c "drawn")
+overlay capture
+for _ in $(seq 1 30); do adb logcat -d -s GameCapture:I | grep -q "kept" && break; sleep 0.5; done
+adb logcat -d -s GameCapture:I | tail -n 2 >> "$OUT/cc-panes.txt"
+adb logcat -d -s GameCapture:I | grep -q "kept RetroArch" || echo "::warning::the game bar's capture kept nothing"
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s OsBanner:I | grep -c "drawn")" -gt "$shown0" ] && break; sleep 0.5; done
+sleep 4
+cc_shot capture-banner
+sleep 3
+# Instant replay: Android's yes to recording the screen comes from the emulator's own app-op here
+# (no dialog), the sound allowed; it records at once, small, whatever shows. The Control Center
+# opens and closes in it, then the last seconds are kept as a clip and the banner says so
+adb shell pm grant "$PKG" android.permission.RECORD_AUDIO > /dev/null 2>&1 || true
+adb shell appops set "$PKG" PROJECT_MEDIA allow > /dev/null 2>&1 || true
+overlay replay:test
+for _ in $(seq 1 40); do adb logcat -d -s GameClips:I | grep -q "recording" && break; sleep 0.5; done
+adb logcat -d -s GameClips:I | grep -q "recording" || echo "::warning::Instant replay never started recording"
+sleep 3
+overlay control:main "AirPods Pro,Erika AirPods,JBL Flip 6"; sleep 7; overlay off; sleep 5
+shown0=$(adb logcat -d -s OsBanner:I | grep -c "drawn")
+overlay clip
+for _ in $(seq 1 60); do adb logcat -d -s GameClips:I | grep -qE "kept|no clip" && break; sleep 0.5; done
+adb logcat -d -s GameClips:I | grep -q " kept RetroArch" || echo "::warning::Instant replay kept no clip"
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s OsBanner:I | grep -c "drawn")" -gt "$shown0" ] && break; sleep 0.5; done
+sleep 4
+cc_shot clip-banner
+# (the recording let go for the rest of the pass: the emulator's encoder is software)
+overlay replay:off
+adb logcat -d | grep -E "GameClips|MediaProjection|ReplayService|AndroidRuntime" | tail -n 30 > "$OUT/clips.txt"
+sleep 3
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo > /dev/null 2>&1
+sleep 12
+# The wide card of the game played last now shows the screen just kept from it (in focus as the
+# tab opens); then down past the controllers to the Captures row
+sleep 3
+cc_shot home-games-resume
+key DPAD_DOWN; sleep 3
+key DPAD_DOWN; sleep 4
+cc_shot home-games-captures
+# The newest capture opened by asking (keys lost to a stalled emulator opened the controller
+# instead, round 30)
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es viewcapture 1 > /dev/null 2>&1
+# (the newest is the clip just kept: it plays in the frame; right of it the picture)
+for _ in $(seq 1 40); do adb logcat -d -s HomeCaptures:I | grep -q "clip playing" && break; sleep 0.5; done
+adb logcat -d -s HomeCaptures:I | grep -q "clip playing" || echo "::warning::the clip never played in the viewer"
+sleep 4
+cc_shot games-clip-view
+key DPAD_RIGHT
+for _ in $(seq 1 30); do adb logcat -d -s HomeCaptures:I | grep -qE "shown 2$" && break; sleep 0.5; done
+sleep 4
+cc_shot games-capture-view
+adb logcat -d | grep -E "HomeCaptures|MediaProvider" | tail -12 || true
+# OK asks before the capture goes; Back keeps it and leaves the viewer open
+key DPAD_CENTER; sleep 3
+cc_shot games-capture-delete-ask
+key BACK; sleep 3
+key BACK; sleep 3
+key BACK; sleep 3
+adb logcat -d -s OsBanner:I | tail -n 3 >> "$OUT/cc-panes.txt"
+adb logcat -d -s OsBanner:I | grep -q "shown" || echo "::warning::the connect banner never showed"
+sleep 3
+# The Control Center's notifications: every banner above left one (the headphones, game mode, the
+# controller, the capture). The front page says the newest and how many are new; its page lists
+# them, the new ones under their own heading
+for page in control:main control:notices; do
+  drawn0=$(adb logcat -d -s ControlCenter:I | grep -c "drawn")
+  overlay "$page" "AirPods Pro,Erika AirPods,JBL Flip 6"
+  for _ in $(seq 1 40); do [ "$(adb logcat -d -s ControlCenter:I | grep -c "drawn")" -gt "$drawn0" ] && break; sleep 0.5; done
+  sleep 5
+  cc_shot "cc-notices-${page#control:}"
+  overlay off
+  sleep 2
+done
+adb logcat -d | grep -E "ControlCenter|NeonOverlay|AndroidRuntime" | tail -n 30 > "$OUT/control-log.txt"
+echo "--- Control Center log ---"; cat "$OUT/cc-panes.txt" "$OUT/control-log.txt" 2>/dev/null | tail -n 80
+adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
+# (the overlay's windows take a while to leave the slow emulator: run 152 caught one as a grey
+# slab over YouTube's first frame)
+key BACK; sleep 6
+
+
+# YouTube
+yt0=$(adb logcat -d -s NeonYouTube:I | grep -c "feed rows")
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1
+sleep 8
+# (until the feed has come, or said it can't: round 29 shot the window before anything was drawn)
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonYouTube:I | grep -c "feed rows")" -gt "$yt0" ] && break; adb logcat -d | grep -q "Feed failed" && break; sleep 0.5; done
+sleep 5
+shot youtube
+key DPAD_DOWN DPAD_RIGHT; sleep 3.5
+shot youtube-focus
+adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-all.txt"
+# YouTube's looks (box-wide, from the theme picker's YouTube tab): the same screen in each, the focus
+# where it was; the ambient look lights the night with the video in focus once a card has it
+for look in classic oled tokyo_red synthwave theatre ambient; do
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es ytlook "$look" > /dev/null 2>&1
+  sleep 4
+  [ "$look" = ambient ] && { key DPAD_RIGHT DPAD_LEFT; sleep 4; }
+  shot "youtube-look-$look"
+done
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es ytlook deep_blue > /dev/null 2>&1
+sleep 2
+grep -E "Total frames|Janky|percentile" "$OUT/gfx-all.txt" | head -8
+fi
+
+
+# Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then)
+if adb logcat -d | grep -q "AndroidRuntime: Process: com.neontokyo.os"; then
+  adb logcat -d | grep -B1 -A20 "AndroidRuntime: Process: com.neontokyo.os" | head -40 > "$OUT/crash.txt"
+  fail "the OS app crashed: $(head -3 "$OUT/crash.txt" | tr '\n' ' ')"
+fi
+adb shell wm density reset
+[ -s "$OUT/FAILURES.txt" ] && exit 1 || exit 0

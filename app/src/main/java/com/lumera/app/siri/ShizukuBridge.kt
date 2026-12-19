@@ -23,7 +23,7 @@ object ShizukuBridge {
     private const val ENABLED = "enabled"
     private const val PERM = 51
 
-    private val userService = Shizuku.UserServiceArgs(ComponentName("com.neontokyo.tv", SiriRunnerService::class.java.name))
+    private val userService = Shizuku.UserServiceArgs(ComponentName(com.lumera.app.BuildConfig.APPLICATION_ID, SiriRunnerService::class.java.name))
         .daemon(false)
         .processNameSuffix("siri")
         .version(1)

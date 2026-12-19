@@ -8,7 +8,7 @@ data class ProfileEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val name: String,
 
-    val themeId: String = "neon_tokyo",
+    val themeId: String = com.lumera.app.os.NeonOs.baseThemeId,  // Deep Blue on Neon Tokyo OS, neon on Google TV
 
     val avatarRef: String = "avatar_1",
 
@@ -37,7 +37,7 @@ data class ProfileEntity(
     val tunnelingEnabled: Boolean = false,
     val mapDV7ToHevc: Boolean = false,
     val decoderPriority: Int = 1,       // 0=device only, 1=prefer device, 2=prefer app
-    val frameRateMatching: Boolean = false,
+    val frameRateMatching: Boolean = com.lumera.app.os.NeonOs.active,  // on in Neon Tokyo OS (it owns the HDMI mode)
     val playerPreference: String = "internal",  // "internal", "external", "ask"
     val autoplayNextEpisode: Boolean = false,
     val autoplayThresholdMode: String = "percentage",  // "percentage" or "time"

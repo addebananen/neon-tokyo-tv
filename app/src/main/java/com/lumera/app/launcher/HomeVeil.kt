@@ -1,0 +1,243 @@
+package com.lumera.app.launcher
+
+import android.os.Build
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * Neon Tokyo OS: the sheets that fill the screen over Home and aren't Home's own state (a game's
+ * options); Home blurs under them as it does under Settings ([homeVeil]).
+ */
+internal object HomeSheets {
+    var open by mutableIntStateOf(0)
+
+    /** Bumped when Home changes under a sheet (a look tried in the welcome): its still is taken again at once. */
+    var changed by mutableIntStateOf(0)
+        private set
+
+    fun touch() {
+        changed++
+    }
+
+    /**
+     * Sheets that want Home blurred live, not as a still, while they show (the welcome's looks:
+     * Home behind changes with every card, and run 50475872597's stills all held the first look).
+     */
+    var live by mutableIntStateOf(0)
+        internal set
+
+    /**
+     * True while a full sheet blurs Home: Home's own painting (and the hour's still) is drawn
+     * under it then, even where the film shows on the glass, as only what Home draws itself is
+     * blurred into the light (round 28/29: the film on its own surface left the light near black
+     * under the profiles and the controller test).
+     */
+    var veiled by mutableStateOf(false)
+        internal set
+}
+
+/** How far Home's own tiles and words step back under a full sheet (what is left is blurred into light). */
+internal const val UiUnderSheet = 0.86f
+
+/** Keeps Home blurred live under the sheet for as long as this is composed. */
+@Composable
+internal fun KeepsHomeLive() {
+    DisposableEffect(Unit) {
+        HomeSheets.live += 1
+        android.util.Log.i("HomeVeil", "live while it changes")
+        onDispose { HomeSheets.live -= 1 }
+    }
+}
+
+/** Marks a full-screen sheet as open over Home for as long as it is composed. */
+@Composable
+internal fun VeilsHome() {
+    DisposableEffect(Unit) {
+        HomeSheets.open += 1
+        onDispose { HomeSheets.open -= 1 }
+    }
+}
+
+/** Stills said in the log so far (the first few only). */
+private var stillsTold = 0
+
+/** How soon after a sheet has settled Home's light is kept as a still, and how often it is taken again. */
+private const val StillAfterMs = 320L
+// (Home under the blur changes little on its own: a still is not cheap to take, and a change told
+// through [HomeSheets.touch] shows at once anyway)
+private const val StillEveryMs = 4000L
+// (long enough for a look's picture to be read and Home to cross into it)
+private const val StillLiveMs = 1600L
+
+/**
+ * Neon Tokyo OS: Home under a sheet that fills the screen (Settings, the welcome, the Motion
+ * panel, a game's options), drawn as soft light: blurred well past reading, its colours kept
+ * deep, so it shines through the sheet and not a word of it competes with the sheet's own.
+ * The blur is worked at a quarter of the screen's size and drawn back up. Once the sheet has
+ * settled, Home is kept as a still at that size, taken again every [StillEveryMs] (a look picked
+ * in the welcome still comes through): the blur then has one unchanging picture to work, which
+ * the box draws once and keeps, rather than all of Home blurred again each frame under a sheet
+ * whose own focus has to move smoothly. [amount] 0..1 crosses from Home as it is to the blurred
+ * light (live while it crosses); at 0 Home is drawn untouched. Before Android 12 (no blur) Home
+ * steps back into the dark.
+ */
+@Composable
+internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifier {
+    val sharp = rememberGraphicsLayer()
+    // Home at a quarter of its size, sharp: what the blur works and what a still is taken of
+    val quarter = rememberGraphicsLayer()
+    val light = rememberGraphicsLayer()
+    val fade = rememberGraphicsLayer()
+    // Home at no strength, still in the window's own drawing while its still is shown: the box
+    // brings a drawing up to date only for what is in the window, so without it the next still
+    // would be of Home as it was when the still began
+    val keep = rememberGraphicsLayer()
+    val blurs = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val still = remember { mutableStateOf<ImageBitmap?>(null) }
+    // The still [light] holds now (it is recorded again only when a new one comes)
+    val held = remember { arrayOfNulls<ImageBitmap>(1) }
+    val now by rememberUpdatedState(amount)
+    if (blurs) {
+        LaunchedEffect(quarter) {
+            snapshotFlow { now() >= 1f }.distinctUntilChanged().collectLatest { settled ->
+                if (!settled) {
+                    still.value = null
+                    return@collectLatest
+                }
+                delay(StillAfterMs)
+                while (true) {
+                    // Home blurred live for a frame or two first: only then is the quarter in the
+                    // window's own drawing and brought up to date, so the still is of Home as it is
+                    // (run 50468350707: a look tried in the welcome changed Home, and the stills
+                    // taken after it every few seconds all held the look before)
+                    if (still.value != null) {
+                        still.value = null
+                        repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+                    }
+                    val t0 = android.os.SystemClock.uptimeMillis()
+                    runCatching { quarter.toImageBitmap() }.getOrNull()?.let {
+                        still.value = it
+                        // (the first few said, for the CI: are stills taken, and how long they take)
+                        if (stillsTold < 12) {
+                            stillsTold++
+                            android.util.Log.i("HomeVeil", "still ${it.width}x${it.height} in ${android.os.SystemClock.uptimeMillis() - t0} ms")
+                        }
+                    }
+                    // Again after a while, or soon after Home is told it changed (a look tried in
+                    // the welcome, round 27: Home behind seemed not to follow for a second or more)
+                    val seen = HomeSheets.changed
+                    val told = withTimeoutOrNull(StillEveryMs) { snapshotFlow { HomeSheets.changed }.first { it != seen } }
+                    if (told != null) {
+                        // Home blurred live again for a moment while it changes, so the change
+                        // shows as it happens (round 28: a still taken again still held the look
+                        // before), then kept as a still of the new Home
+                        still.value = null
+                        delay(StillLiveMs)
+                    }
+                }
+            }
+        }
+    }
+    return this.drawWithContent {
+        val v = amount().coerceIn(0f, 1f)
+        if (v <= 0f) {
+            drawContent()
+            return@drawWithContent
+        }
+        sharp.record { this@drawWithContent.drawContent() }
+        if (!blurs) {
+            fade.record { drawLayer(sharp) }
+            fade.alpha = 1f - 0.86f * v
+            drawLayer(fade)
+            return@drawWithContent
+        }
+        val w = size.width
+        val h = size.height
+        val sw = (w / 4f).toInt().coerceAtLeast(1)
+        val sh = (h / 4f).toInt().coerceAtLeast(1)
+        if (light.renderEffect == null) {
+            val r = radius.toPx() / 4f
+            light.renderEffect = BlurEffect(r, r, TileMode.Clamp)
+            // (a blur greys what it mixes: the light keeps its colour deeper, and leans a little
+            // toward the sea's own blue, so its brightest part never reads as grey: round 34
+            // measured the glow under Settings at saturation 0.08)
+            light.colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply {
+                setToSaturation(1.8f)
+                timesAssign(ColorMatrix().apply { setToScale(0.84f, 0.96f, 1.08f, 1f) })
+            })
+        }
+        quarter.record(IntSize(sw, sh)) {
+            scale(sw / w, sh / h, pivot = Offset.Zero) { drawLayer(sharp) }
+        }
+        // (live, never a still, while a sheet asks for it: the welcome's looks)
+        val img = if (v >= 1f && HomeSheets.live == 0) still.value else null
+        if (img != null && img.width == sw && img.height == sh) {
+            if (held[0] !== img) {
+                held[0] = img
+                light.record(IntSize(sw, sh)) { drawImage(img) }
+            }
+            keep.record(IntSize(sw, sh)) { drawLayer(quarter) }
+            keep.alpha = 0f
+            drawLayer(keep)
+        } else {
+            held[0] = null
+            light.record(IntSize(sw, sh)) { drawLayer(quarter) }
+        }
+        // The light comes in first, so the cross never shows the film through a thinned Home
+        light.alpha = (v * 1.7f).coerceAtMost(1f)
+        scale(w / sw, h / sh, pivot = Offset.Zero) { drawLayer(light) }
+        if (v < 1f) {
+            fade.record { drawLayer(sharp) }
+            fade.alpha = 1f - v
+            drawLayer(fade)
+        }
+    }
+}
+
+/**
+ * A sheet's own window over Home. The system's blur behind it is NOT asked for: under a full sheet
+ * Home draws its own picture over the film's surface ([HomeSheets.veiled]) and [homeVeil] blurs
+ * all of it already, so the system's blur only blurred that light again, at a cost every frame,
+ * over the whole 4K screen. On the CI's emulator (cross-window blur on) it also drew a checked
+ * pattern over Home (round 33's "moiré") and stood with the sheet's own words missing for
+ * seconds (run 50468350707: game options, Home in contrast, Accessibility). Said once, for the CI.
+ */
+private var blurTold = false
+
+@Suppress("UNUSED_PARAMETER")
+internal fun blurBehind(window: android.view.Window?, radius: Float) {
+    if (window == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S || blurTold) return
+    runCatching {
+        val wm = window.context.getSystemService(android.view.WindowManager::class.java) ?: return
+        blurTold = true
+        android.util.Log.i("HomeVeil", "cross-window blur ${if (wm.isCrossWindowBlurEnabled) "on" else "off"} (left to homeVeil)")
+    }
+}
+

@@ -448,6 +448,25 @@ fun SourcesContent(
                 onSelect = { filter = it }
             )
             Spacer(Modifier.height(16.dp))
+            // Neon Tokyo OS: the ranked list read in groups, so it says why #1 is first:
+            // Recommended, then English, then other languages (only when it is in that order)
+            val headers = remember(filtered, bestStream) {
+                if (!com.lumera.app.os.NeonOs.active || filtered.size < 3) emptyMap()
+                else {
+                    val tiers = filtered.map { com.lumera.app.data.stream.SourceRanker.speechTier(it, anime = false) }
+                    val startAt = if (filtered.first() === bestStream) 1 else 0
+                    val ordered = (startAt until tiers.size - 1).all { tiers[it] <= tiers[it + 1] }
+                    if (!ordered) emptyMap() else buildMap {
+                        if (startAt == 1) put(0, "Recommended")
+                        var last = -1
+                        for (i in startAt until tiers.size) {
+                            val g = if (tiers[i] == 0) 0 else 1
+                            if (g != last) { put(i, if (g == 0) "English" else "Other languages"); last = g }
+                        }
+                        if (size < 2) clear()
+                    }
+                }
+            }
             LazyColumn(
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -472,6 +491,14 @@ fun SourcesContent(
                     }
                 } else {
                     itemsIndexed(filtered, key = { index, s -> "${index}_${s.addonTransportUrl ?: s.url ?: index}" }) { index, s ->
+                        headers[index]?.let { h ->
+                            Text(
+                                h.uppercase(),
+                                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold),
+                                color = Color.White.copy(alpha = 0.55f),
+                                modifier = Modifier.padding(start = 4.dp, top = if (index == 0) 0.dp else 10.dp, bottom = 2.dp)
+                            )
+                        }
                         RawSourceItem(
                             stream = s,
                             isPlaying = index == selectedIndex && selectedStreamId != null,

@@ -1298,6 +1298,23 @@ screen_has "HDMI 6" || fail "Neon in liquid glass, asked for the consoles on Hom
 label=$(focused_label)
 [ "$label" = "YouTube" ] || fail "Neon in liquid glass does not start on YouTube ($label has the focus)"
 key BACK; sleep 2
+
+# NeonGlass, the Ugoos SK3 path: the film drawn on the graphics chip with real blurred glass over
+# it, forced on here (on a TV like the TCL it stays off). It must start, show the film, and keep
+# answering the remote
+adb logcat -c
+adb shell am start --activity-clear-task -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es style deepblue --es neonglass on >/dev/null 2>&1
+sleep 8
+shot neonglass-deepblue
+key DPAD_DOWN; sleep 1.5
+shot neonglass-deepblue-row
+adb logcat -d -s NeonGlass:* PlaneSurface:* > "$OUT/neonglass.txt" 2>&1 || true
+grep -q "NeonGlass running" "$OUT/neonglass.txt" || fail "NeonGlass did not start ($(tr '\n' ' ' < "$OUT/neonglass.txt" | tail -c 300))"
+grep -q "showing" "$OUT/neonglass.txt" || fail "with NeonGlass the film behind Home never showed"
+grep -q "shader:\|link:" "$OUT/neonglass.txt" && fail "a NeonGlass shader did not compile: $(grep -m1 'shader:\|link:' "$OUT/neonglass.txt")"
+key BACK; sleep 2
+adb shell am start --activity-clear-task -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es style deepblue --es neonglass off >/dev/null 2>&1
+sleep 3
 adb shell am start --activity-clear-task -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es style icelake --es layout down,square >/dev/null 2>&1
 sleep 6
 shot glass-icelake-square

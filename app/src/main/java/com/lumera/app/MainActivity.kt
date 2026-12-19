@@ -1,6 +1,7 @@
 package com.lumera.app
 
 import android.content.Intent
+import com.lumera.app.os.osEn
 import android.net.Uri
 import android.util.Log
 import android.os.Build
@@ -42,6 +43,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.lumera.app.ui.motion.depthEnter
+import com.lumera.app.ui.motion.sinkWithLights
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -711,6 +714,34 @@ class MainActivity : ComponentActivity() {
     private var poweringOff = false
     // A title Neon Home asked to open, until the right profile is logged in and its page shows
     private val pendingOpen = mutableStateOf<OpenRequest?>(null)
+    /** Neon Tokyo OS test files: a file to play in Neon's own player (sk3-measure.ps1), OS app only. */
+    private val ntPlay = mutableStateOf<String?>(null)
+    private fun takeNtPlay(intent: Intent?) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        intent?.getStringExtra("nt_play")?.takeIf { it.isNotBlank() }?.let { ntPlay.value = it }
+        com.lumera.app.os.OsPlayerPreview.on = intent?.getBooleanExtra("nt_preview", false) == true
+        intent?.removeExtra("nt_play")
+        // A search to open the Search page on (the CI's OS pass), as the phone remote's search does
+        intent?.getStringExtra("nt_search")?.takeIf { it.isNotBlank() }?.let { com.lumera.app.remote_input.phone.RemoteSearch.want(it) }
+        intent?.removeExtra("nt_search")
+        // A playlist and guide to open Live TV on (the CI's OS pass serves made-up channels)
+        intent?.getStringExtra("nt_iptv")?.takeIf { it.isNotBlank() }?.let { url ->
+            val epg = intent.getStringExtra("nt_epg").orEmpty()
+            val app = applicationContext
+            lifecycleScope.launch {
+                val problem = com.lumera.app.livetv.LiveTv.connect(app, com.lumera.app.livetv.IptvSource.M3u(url, epg))
+                android.util.Log.i("NeonGuide", "connect ${problem ?: "ok"}")
+                if (problem == null) {
+                    com.lumera.app.livetv.LiveTv.load(app, force = true)
+                    com.lumera.app.livetv.LiveTv.want(com.lumera.app.livetv.LiveTv.GUIDE)
+                }
+            }
+        }
+        intent?.removeExtra("nt_iptv")
+        // A look for the film app, box-wide (the CI's OS pass photographs each)
+        intent?.getStringExtra("nt_filmlook")?.let { com.lumera.app.os.OsAppLooks.chooseFilm(this, it) }
+        intent?.removeExtra("nt_filmlook")
+    }
     // When the app last went out of sight, by the clock that keeps counting while the TV sleeps
     private var stoppedAt = 0L
 
@@ -731,6 +762,37 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         if (!isFinishing) com.lumera.app.launcher.RecentApps.seen(this, packageName)
+        if (!isFinishing) keepOwnPicture()
+    }
+
+    /**
+     * Neon Tokyo OS: the switcher's card for the films gets a picture of this window the first time
+     * the app is left, if the box hasn't one yet (round 29: a card with only the icon, as no Home
+     * press had been seen over the films). The window's own drawing only: a playing film's surface
+     * isn't in it, so a picture taken as Home is pressed (the overlay's, film and all) is never replaced.
+     */
+    private fun keepOwnPicture() {
+        if (!com.lumera.app.os.NeonOs.active || android.os.Build.VERSION.SDK_INT < 26) return
+        val app = applicationContext
+        if (com.lumera.app.launcher.RecentApps.hasShot(app, packageName)) return
+        val decor = window?.decorView ?: return
+        if (decor.width <= 0 || decor.height <= 0) return
+        val w = 1280
+        val h = (w * decor.height / decor.width).coerceAtLeast(1)
+        val bitmap = runCatching { android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull() ?: return
+        runCatching {
+            android.view.PixelCopy.request(window, bitmap, { result ->
+                if (result != android.view.PixelCopy.SUCCESS) { bitmap.recycle(); return@request }
+                Thread {
+                    // (unless the overlay's picture, taken as Home was pressed, came in the meantime)
+                    if (!com.lumera.app.launcher.RecentApps.hasShot(app, packageName)) {
+                        runCatching { com.lumera.app.launcher.RecentApps.keepShot(app, packageName, bitmap) }
+                        android.util.Log.i("NeonFilms", "own picture kept for the switcher")
+                    }
+                    bitmap.recycle()
+                }.start()
+            }, android.os.Handler(android.os.Looper.getMainLooper()))
+        }.onFailure { bitmap.recycle() }
     }
 
     override fun onStop() {
@@ -748,6 +810,8 @@ class MainActivity : ComponentActivity() {
     // Back after a while away (Home pressed, the TV asleep), the app switches on with its intro
     override fun onRestart() {
         super.onRestart()
+        // A look chosen on Home's theme picker while away
+        com.lumera.app.os.OsAppLooks.load(this)
         val away = SystemClock.elapsedRealtime() - stoppedAt
         if (stoppedAt == 0L || away < INTRO_AGAIN_AFTER_MS || splashOverlay != null || poweringOff) return
         if (!NeonIntroView.animationsOn(this) || !splashOnReturn) return
@@ -834,9 +898,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
-        poweringOff || com.lumera.app.ui.motion.KeyPace.drop(event) || super.dispatchKeyEvent(event)
+        poweringOff || com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsSounds.around(event) { super.dispatchKeyEvent(it) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        com.lumera.app.os.OsSounds.init(this)
+        com.lumera.app.os.OsAppLooks.load(this)
         // Sanitize saved state: R8 can obfuscate Parcelable class names, causing
         // BadParcelableException on process-death restore. Clear the bundle if corrupt.
         val safeState = savedInstanceState?.let { bundle ->
@@ -848,7 +914,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         super.onCreate(safeState)
+        com.lumera.app.os.NeonOs.fullScreen(this)
         OpenRequest.from(intent)?.let { pendingOpen.value = it }
+        takeNtPlay(intent)
         window.setFormat(android.graphics.PixelFormat.RGBA_8888)
 
         // Fix sideload launch bug: pressing Home and returning re-creates the activity
@@ -953,7 +1021,7 @@ class MainActivity : ComponentActivity() {
                     handoffNavToken++
                     android.widget.Toast.makeText(
                         this@MainActivity,
-                        if (open.from.isNotBlank()) "Fortsätter från ${open.from}" else "Fortsätter där du slutade",
+                        if (open.from.isNotBlank()) osEn("Fortsätter från ${open.from}", "Continuing from ${open.from}") else osEn("Fortsätter där du slutade", "Picking up where you left off"),
                         android.widget.Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -981,9 +1049,11 @@ class MainActivity : ComponentActivity() {
             // Who's watching? comes in the house neon, or in the glass theme the last one to
             // watch had, so leaving a calm profile doesn't flash back to neon
             val uiPrefs = remember { getSharedPreferences("ui_look", MODE_PRIVATE) }
-            var pickerThemeId by remember { mutableStateOf(uiPrefs.getString("picker_theme", null) ?: DefaultThemes.NEON_TOKYO.id) }
+            var pickerThemeId by remember { mutableStateOf(uiPrefs.getString("picker_theme", null) ?: com.lumera.app.os.NeonOs.baseThemeId) }
             // From the profile itself, not the theme in use: that one goes back to neon on the way out
-            val profileThemeId = currentProfile?.themeId
+            // (on Neon Tokyo OS a look chosen for the whole box comes before the profile's own)
+            val boxFilm = com.lumera.app.os.OsAppLooks.filmNow()
+            val profileThemeId = boxFilm.ifEmpty { currentProfile?.themeId }
             LaunchedEffect(profileThemeId) {
                 val themeId = profileThemeId ?: return@LaunchedEffect
                 val wanted = if (com.lumera.app.ui.theme.UiStyle.of(themeId) == com.lumera.app.ui.theme.UiStyle.Glass) themeId else DefaultThemes.NEON_TOKYO.id
@@ -998,9 +1068,9 @@ class MainActivity : ComponentActivity() {
             val hubRoundCorners = currentProfile?.hubRoundCorners ?: true
             
             // Update theme when profile changes
-            LaunchedEffect(currentProfile) {
+            LaunchedEffect(currentProfile, boxFilm) {
                 currentProfile?.let { profile ->
-                    themeManager.setCurrentProfile(profile.id, profile.themeId)
+                    themeManager.setCurrentProfile(profile.id, boxFilm.ifEmpty { profile.themeId })
                 }
             }
 
@@ -1012,6 +1082,28 @@ class MainActivity : ComponentActivity() {
             val ciRun = remember { intent?.getBooleanExtra("nt_ci", false) == true }
             var updateDownloadStarted by rememberSaveable { mutableStateOf(false) }
             LaunchedEffect(Unit) { if (!ciRun) appUpdateManager.checkForUpdate() }
+            // Neon Tokyo OS test files: `--es nt_play <url>` plays one file in Neon's own player once a
+            // profile is in (tools/sk3/testfiles/sk3-measure.ps1). The Google TV app never sets it.
+            val ntPlayUrl = ntPlay.value
+            LaunchedEffect(currentProfile?.id, ntPlayUrl) {
+                val url = ntPlayUrl ?: return@LaunchedEffect
+                if (currentProfile == null) {
+                    android.util.Log.i("NeonSignal", "waiting for a profile to play $url")
+                    return@LaunchedEffect
+                }
+                ntPlay.value = null
+                android.util.Log.i("NeonSignal", "play $url")
+                selectedPlaybackId = ""
+                selectedPlaybackType = "movie"
+                selectedPlaybackTitle = android.net.Uri.decode(url.substringAfterLast('/')).substringBeforeLast('.')
+                // A loose file: nothing of the last film opened (its logo, name, poster) goes with it
+                selectedMovieTitle = ""
+                selectedMovieLogo = ""
+                selectedPlaybackPoster = ""
+                selectedTrailerAudioUrl = ""
+                selectedVideoUrl = url
+                activeView = "player"
+            }
 
             LumeraTheme(theme = currentTheme) {
                 CompositionLocalProvider(
@@ -1143,6 +1235,7 @@ class MainActivity : ComponentActivity() {
 
                             // CONDITIONAL NAVIGATION RENDERING (no animation)
                             val view = activeView
+                            Box(Modifier.fillMaxSize().depthEnter(view).sinkWithLights()) {
                             if (view == "menu") {
                                 // Double-back-to-exit: two rapid back presses exit the app
                                 var lastBackPressMs by remember { mutableStateOf(0L) }
@@ -1236,6 +1329,8 @@ class MainActivity : ComponentActivity() {
                                                             entryRequester = homeEntryRequester,
                                                             drawerRequester = drawerRequesters[currentNav]!!,
                                                             onMovieClick = { movie ->
+                                                                // Neon Tokyo OS: the title's page opens on the picture Home showed for it
+                                                                if (com.lumera.app.ui.motion.NeonMotion.enabled) com.lumera.app.ui.components.DetailsHint.put("${movie.type}:${movie.id}", movie.background, movie.poster)
                                                                 selectedMovieId = movie.id
                                                                 selectedMovieType = movie.type
                                                                 selectedMovieTitle = movie.name
@@ -1396,6 +1491,7 @@ class MainActivity : ComponentActivity() {
                                                             entryRequester = homeEntryRequester,
                                                             drawerRequester = drawerRequesters[currentNav]!!,
                                                             onMovieClick = { movie ->
+                                                                if (com.lumera.app.ui.motion.NeonMotion.enabled) com.lumera.app.ui.components.DetailsHint.put("${movie.type}:${movie.id}", movie.background, movie.poster)
                                                                 selectedMovieId = movie.id
                                                                 selectedMovieType = movie.type
                                                                 selectedMovieTitle = movie.name
@@ -1682,7 +1778,7 @@ class MainActivity : ComponentActivity() {
                                         when (currentProfile?.playerPreference) {
                                             "external" -> launchExternalPlayer(this@MainActivity, url)
                                             "ask" -> playerState.showPlayerChoiceDialog = true
-                                            else -> activeView = "player"
+                                            else -> com.lumera.app.ui.motion.NeonMotion.lightsOut { activeView = "player" }
                                         }
                                     }
                                 }
@@ -1807,12 +1903,15 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+                        }
                         // Who is watching stays in the top left corner, where the side menu has it
                         if (view == "grid" || view == "details") {
                             com.lumera.app.ui.navigation.ProfileBadge(currentProfile)
                         }
                         // A picked poster flies into its page, above everything for half a second
                         com.lumera.app.ui.components.PosterFlightLayer()
+                        // Neon Tokyo OS: the lights go down before a film
+                        com.lumera.app.ui.motion.LightsOutLayer()
                         if (view == "player") {
                             com.lumera.app.ui.motion.FreeKeys()
                             if (selectedVideoUrl.isBlank() && torrentProgress == null) {
@@ -1972,7 +2071,7 @@ class MainActivity : ComponentActivity() {
                                                 val excludeP = StreamSortingService.parseExcludePhrases(currentProfile?.sourceExcludePhrases ?: "")
                                                 val addonOrders = addonRepository.getAddonSortOrders()
                                                 val excludedF = StreamSortingService.parseExcludedFormats(currentProfile?.sourceExcludedFormats ?: "")
-                                                streamSortingService.sortAndFilter(rawStreams, enabledQ, excludeP, addonOrders, currentProfile?.sourceSortPrimary ?: StreamSortingService.SORT_SMART, currentProfile?.sourceMaxSizeGb ?: 0, excludedF)
+                                                streamSortingService.sortAndFilter(rawStreams, enabledQ, excludeP, addonOrders, currentProfile?.sourceSortPrimary ?: StreamSortingService.SORT_SMART, currentProfile?.sourceMaxSizeGb ?: 0, excludedF, isEpisode = true, anime = com.lumera.app.data.stream.SourceRanker.looksAnime(nextStreamId))
                                             } else rawStreams
 
                                             if (streams.isEmpty()) {
@@ -2126,7 +2225,7 @@ class MainActivity : ComponentActivity() {
                                                 val excludeP = StreamSortingService.parseExcludePhrases(currentProfile?.sourceExcludePhrases ?: "")
                                                 val addonOrders = addonRepository.getAddonSortOrders()
                                                 val excludedF = StreamSortingService.parseExcludedFormats(currentProfile?.sourceExcludedFormats ?: "")
-                                                streamSortingService.sortAndFilter(rawStreams2, enabledQ, excludeP, addonOrders, currentProfile?.sourceSortPrimary ?: StreamSortingService.SORT_SMART, currentProfile?.sourceMaxSizeGb ?: 0, excludedF)
+                                                streamSortingService.sortAndFilter(rawStreams2, enabledQ, excludeP, addonOrders, currentProfile?.sourceSortPrimary ?: StreamSortingService.SORT_SMART, currentProfile?.sourceMaxSizeGb ?: 0, excludedF, isEpisode = true, anime = com.lumera.app.data.stream.SourceRanker.looksAnime(epStreamId))
                                             } else rawStreams2
 
                                             if (streams.isEmpty()) {
@@ -2405,7 +2504,7 @@ class MainActivity : ComponentActivity() {
                         PlayerChoiceDialog(
                             onInternal = {
                                 playerState.showPlayerChoiceDialog = false
-                                activeView = "player"
+                                com.lumera.app.ui.motion.NeonMotion.lightsOut { activeView = "player" }
                             },
                             onExternal = {
                                 playerState.showPlayerChoiceDialog = false
@@ -2510,6 +2609,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         OpenRequest.from(intent)?.let { pendingOpen.value = it }
+        takeNtPlay(intent)
     }
 
     /** A title Neon Home asked to open: whose, and which, as its Continue watching row showed it. */

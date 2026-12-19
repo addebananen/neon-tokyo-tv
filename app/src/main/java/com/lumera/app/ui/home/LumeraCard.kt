@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxHeight
+import com.lumera.app.ui.motion.neonFocus
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -94,7 +95,14 @@ fun LumeraCard(
             .width(140.dp)
             .aspectRatio(2f / 3f)
             .zIndex(if (isFocused) 10f else 0f)
-            .then(if (glass) Modifier.glassLift(isFocused, cardShape) else Modifier.graphicsLayer { clip = false })
+            .then(
+                when {
+                    // Neon Tokyo OS: the poster tips, catches the light and breathes (NeonMotion)
+                    com.lumera.app.ui.motion.NeonMotion.enabled -> Modifier.neonFocus(isFocused, cardShape, glow = MaterialTheme.colorScheme.primary)
+                    glass -> Modifier.glassLift(isFocused, cardShape)
+                    else -> Modifier.graphicsLayer { clip = false }
+                }
+            )
             .onPlaced { flightAnchor.coordinates = it }
     ) {
         Surface(
@@ -113,7 +121,7 @@ fun LumeraCard(
                 focusedShape = focusedCardShape
             ),
             // On glass the card lifts by itself (glassLift), with no ring and no bloom
-            scale = ClickableSurfaceDefaults.scale(focusedScale = if (glass) 1f else 1.05f),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = if (glass || com.lumera.app.ui.motion.NeonMotion.enabled) 1f else 1.05f),
             colors = ClickableSurfaceDefaults.colors(
                 containerColor = MaterialTheme.colorScheme.surface,
                 focusedContainerColor = MaterialTheme.colorScheme.surface,
@@ -218,11 +226,22 @@ fun LumeraCard(
 
                 // Smart start page label: the episode that is new, or the title's place in a top list
                 if (!badge.isNullOrBlank()) {
+                    // Neon Tokyo OS: low on the left and a little see-through, off the poster's own title
+                    val os = com.lumera.app.os.NeonOs.active
+                    // The poster's foot goes to night under the chip, so the poster's own small
+                    // print (dates, credits) never runs into it
+                    if (os) Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .fillMaxHeight(0.3f)
+                            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.85f))))
+                    )
                     Box(
                         modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(5.dp)
-                            .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(7.dp))
+                            .align(if (os) Alignment.BottomStart else Alignment.TopStart)
+                            .padding(start = 5.dp, top = 5.dp, end = 5.dp, bottom = if (os && progress > 0f) 12.dp else 5.dp)
+                                                        .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(7.dp))
                             .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (isFocused) 0.95f else 0.6f), RoundedCornerShape(7.dp))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {

@@ -49,13 +49,40 @@ class HomeViewModel @Inject constructor(
     private var loadedSmartVersion = -1
 
     /** The page as shown: the profile's rows with the smart rows slotted in (Home only). */
-    private fun withSmart(base: List<HomeRowItem>): List<HomeRowItem> {
+    private fun withSmart(base: List<HomeRowItem>): List<HomeRowItem> = osPage(placeSmart(base))
+
+    private fun placeSmart(base: List<HomeRowItem>): List<HomeRowItem> {
         val smart = smartRows
         if (smart.isEmpty) return base
         // "Top this week in Sweden" stands in for the separate Netflix top 10 rows
         val hasTop = smart.top.any { it.id == SmartHome.TOP_SWEDEN_ID }
         val own = if (hasTop) base.filterNot { it is CategoryRow && smartHome.isTopSwedenCatalog(it.id) } else base
         return SmartHome.place(own, smart.top, smart.genres)
+    }
+
+    /**
+     * Neon Tokyo OS: the page reads as one programme. Content first: the folders of streaming
+     * services and genres are navigation, so they move below the first six rows. A title is new
+     * only once on the page: where it showed in a row above, or has been watched, it moves to the
+     * end of its row (kept, so paging still works). Ranked rows keep their order.
+     */
+    private fun osPage(rows: List<HomeRowItem>): List<HomeRowItem> {
+        if (!com.lumera.app.os.NeonOs.active) return rows
+        val (hubs, rest) = rows.partition { it is HubGroupRow }
+        val at = minOf(rest.size, 6)
+        val ordered = if (hubs.isEmpty() || rest.isEmpty()) rows else rest.take(at) + hubs + rest.drop(at)
+        val seen = HashSet<String>()
+        val watched = _state.value.watchedIds
+        return ordered.map { row ->
+            if (row !is CategoryRow || row.items.isEmpty()) return@map row
+            val ranked = row.id == SmartHome.TOP_SWEDEN_ID || smartHome.isTopSwedenCatalog(row.id)
+            val items = if (ranked) row.items else {
+                val (fresh, again) = row.items.partition { it.id !in seen && it.id !in watched }
+                if (again.isEmpty() || fresh.isEmpty()) row.items else fresh + again
+            }
+            row.items.forEach { seen += it.id }
+            if (items === row.items) row else row.copy(items = items)
+        }
     }
 
     /** Swaps in fresh smart rows, keeping every row's loaded items and patches. */

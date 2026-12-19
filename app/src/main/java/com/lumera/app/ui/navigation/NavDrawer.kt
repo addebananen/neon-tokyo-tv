@@ -41,6 +41,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import com.lumera.app.ui.motion.animatedWidth
@@ -346,16 +347,32 @@ fun SidebarItem(
             .height(50.dp)
             .fillMaxWidth()
     ) {
+        // Neon Tokyo OS: in the narrow menu the capsule is a round mark centred on the icon (it
+        // reached past it to the menu's edge, the icon sitting 13 px left of its middle), and it
+        // widens with the menu
+        val osNarrow = glass && com.lumera.app.os.NeonOs.active
+        val wide by animateFloatAsState(if (isMenuExpanded || !osNarrow) 1f else 0f, tween(300), label = "capsuleWide")
         Surface(
             onClick = { onNavigate(screen) },
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxHeight()
+                .then(
+                    if (osNarrow) Modifier.layout { m, c ->
+                        val full = c.maxWidth
+                        val narrow = ((iconStartPadding + screen.iconSize / 2) * 2).roundToPx().coerceAtMost(full)
+                        val w = (narrow + (full - narrow) * wide).toInt()
+                        val placeable = m.measure(c.copy(minWidth = w, maxWidth = w))
+                        layout(w, placeable.height) { placeable.place(0, 0) }
+                    } else Modifier.fillMaxWidth()
+                )
                 .padding(horizontal = inset, vertical = if (glass) 3.dp else 0.dp)
                 .onFocusChanged { isFocused = it.isFocused },
             shape = ClickableSurfaceDefaults.shape(if (glass) CircleShape else RoundedCornerShape(12.dp)),
             scale = ClickableSurfaceDefaults.scale(focusedScale = if (glass) Glass.LIFT_SMALL else 1.0f),
             colors = ClickableSurfaceDefaults.colors(
-                containerColor = Color.Transparent,
+                // Neon Tokyo OS: the page you are on keeps a faint capsule of its own, so the menu
+                // always says where you are, focus or not
+                containerColor = if (glass && isSelected && com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.10f) else Color.Transparent,
                 focusedContainerColor = if (glass) Glass.PaneFocused else Color.Transparent,
                 pressedContainerColor = if (glass) Glass.PaneFocused else Color.Transparent,
                 contentColor = contentColor,

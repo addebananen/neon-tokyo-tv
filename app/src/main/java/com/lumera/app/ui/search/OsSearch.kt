@@ -1,0 +1,611 @@
+package com.lumera.app.ui.search
+
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.lumera.app.data.model.stremio.MetaItem
+import com.lumera.app.ui.components.LumeraBackground
+import com.lumera.app.ui.components.LumeraCard
+import com.lumera.app.ui.components.NeonPalette
+import com.lumera.app.ui.theme.GlassFamily
+import com.lumera.app.ui.components.filteredFor
+import com.lumera.app.ui.motion.neonFocus
+import com.lumera.app.ui.motion.osTrailingFade
+import kotlinx.coroutines.flow.distinctUntilChanged
+
+// The letters as the name step has them (å, ä and ö too: round 22 found them missing here), and
+// behind the &123 key the digits and the marks titles use
+private val OS_KEYS = ("abcdefghijklmnopqrstuvwxyzåäö-").map { it.toString() }
+private val OS_MARKS = ("1234567890&'.:!?,()+#/").map { it.toString() }
+private const val KEY_ROWS = 5
+private const val OS_COLUMNS = 5
+private const val KEY_COLUMNS = 6
+private val KEY_GAP = 6.dp
+private val KEYS_WIDTH = 300.dp
+
+/**
+ * Search in Neon Tokyo OS: what you typed over a compact grid of keys on the left (the voice,
+ * space and delete on its last row), so every letter is a few presses away as in YouTube's TV app,
+ * and one list of results on the right, the best match large first, instead of two short rows and
+ * filter menus. Before you type, the same space shows what to watch, with the catalogs as chips.
+ */
+@Composable
+internal fun OsSearch(
+    state: SearchViewModel.SearchState,
+    viewModel: SearchViewModel,
+    entryRequester: FocusRequester,
+    drawerRequester: FocusRequester,
+    isTopNav: Boolean,
+    resultsRequester: FocusRequester,
+    discoverRequester: FocusRequester,
+    lastFocusedId: String?,
+    onFocusedIdChange: (String?) -> Unit,
+    onMovieClick: (MetaItem) -> Unit,
+    onDiscoverClick: (MetaItem) -> Unit,
+    watchedIds: Set<String>
+) {
+    val context = LocalContext.current
+    val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { viewModel.onQueryChange(it) }
+    }
+    val voiceIntent = remember {
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a film or a show")
+    }
+    val canSpeak = remember { voiceIntent.resolveActivity(context.packageManager) != null }
+
+    // The keys: the letters (or the digits and marks), then the voice (when the box has it), the
+    // key that turns the page, space and delete
+    var marks by remember { mutableStateOf(false) }
+    val page = if (marks) OS_MARKS else OS_KEYS
+    val keys = remember(canSpeak, marks) { page + (if (canSpeak) listOf(KEY_VOICE) else emptyList()) + listOf(KEY_PAGE, KEY_SPACE, KEY_DELETE) }
+    var lastKey by remember { mutableIntStateOf(0) }
+
+    val searching = state.query.length >= 3
+    val popular: List<MetaItem> = remember(state.discoverItems, state.decade, state.minRating) {
+        state.discoverItems.filteredFor(decade = state.decade, minRating = state.minRating)
+    }
+    val items: List<MetaItem> = if (searching) state.results else popular
+
+    fun press(key: String) {
+        // The keys click softly (delete lower); the voice key keeps the usual drop
+        if (key != KEY_VOICE) com.lumera.app.os.OsSounds.play(if (key == KEY_DELETE) com.lumera.app.os.OsSounds.Kind.Delete else com.lumera.app.os.OsSounds.Kind.Key, claim = true)
+        when (key) {
+            KEY_VOICE -> runCatching { voice.launch(voiceIntent) }
+            KEY_PAGE -> {
+                marks = !marks
+                // (the focus stays on the page key, which stands at another place in the list)
+                lastKey = (if (marks) OS_MARKS.size else OS_KEYS.size) + (if (canSpeak) 1 else 0)
+            }
+            KEY_SPACE -> viewModel.appendCharacter(" ")
+            KEY_DELETE -> viewModel.removeCharacter()
+            else -> viewModel.appendCharacter(key)
+        }
+    }
+
+    LumeraBackground {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(40.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = if (isTopNav) 56.dp else 96.dp, end = 56.dp, top = if (isTopNav) 64.dp else 36.dp)
+                // A real keyboard (or `adb input text`) types straight in
+                .onPreviewKeyEvent { e ->
+                    if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    val ch = e.utf16CodePoint
+                    when {
+                        e.key == Key.Backspace || e.key == Key.Delete -> { viewModel.removeCharacter(); true }
+                        ch in 'a'.code..'z'.code || ch in 'A'.code..'Z'.code || ch in '0'.code..'9'.code ||
+                            ch.toChar().lowercaseChar().toString().let { it in OS_KEYS || it in OS_MARKS } ->
+                            { viewModel.appendCharacter(ch.toChar().lowercase()); true }
+                        e.key == Key.Spacebar -> { viewModel.appendCharacter(" "); true }
+                        else -> false
+                    }
+                }
+        ) {
+            // The keyboard: what you typed over a compact grid, so no letter is more than a few
+            // presses away, and the results are one press to the right
+            Column(Modifier.width(KEYS_WIDTH)) {
+                // With a cyan caret after the words, as the name step has
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = state.query.ifEmpty { "Search" },
+                        fontFamily = GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
+                        color = if (state.query.isEmpty()) Color.White.copy(alpha = 0.32f) else Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (state.query.isNotEmpty()) Box(Modifier.padding(start = 3.dp).width(2.dp).height(30.dp).background(NeonPalette.Cyan.copy(alpha = 0.9f)))
+                }
+                Spacer(Modifier.height(16.dp))
+                // The last row: the voice, the page key, a wide space and delete, the width of the
+                // rest; the marks' page is shorter, and its empty rows keep that row where it is
+                fun span(k: String) = when (k) { KEY_SPACE -> if (canSpeak) 2 else 3; KEY_DELETE -> 2; else -> 1 }
+                val grid = page.chunked(KEY_COLUMNS)
+                val rows = grid + List(KEY_ROWS - grid.size) { emptyList<String>() } + listOf(keys.drop(page.size))
+                Column(verticalArrangement = Arrangement.spacedBy(KEY_GAP)) {
+                    rows.forEachIndexed { r, row ->
+                        if (row.isEmpty()) { Spacer(Modifier.height(42.dp)); return@forEachIndexed }
+                        Row(horizontalArrangement = Arrangement.spacedBy(KEY_GAP)) {
+                            row.forEachIndexed { c, key ->
+                                val i = keys.indexOf(key)
+                                OsKey(
+                                    key = key,
+                                    label = if (key == KEY_PAGE) (if (marks) "abc" else "&123") else null,
+                                    onClick = { press(key) },
+                                    modifier = Modifier
+                                        .weight(span(key).toFloat())
+                                        .then(if (i == lastKey) Modifier.focusRequester(entryRequester) else Modifier)
+                                        .onFocusChanged { if (it.isFocused) lastKey = i }
+                                        // Left of the first column: the side menu (a requester not on
+                                        // screen must never crash the page)
+                                        .then(if (c == 0 && !isTopNav) Modifier.onPreviewKeyEvent { e ->
+                                            if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) { runCatching { drawerRequester.requestFocus() }; true } else false
+                                        } else Modifier)
+                                )
+                            }
+                            // A short last row keeps the keys their size
+                            val used = row.sumOf { span(it) }
+                            if (used < KEY_COLUMNS) Spacer(Modifier.weight((KEY_COLUMNS - used).toFloat()))
+                        }
+                    }
+                }
+            }
+
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                // Before a search: the catalogs as chips, one line, no menus to open
+                if (!searching && state.availableCatalogs.size + state.availableTypes.size > 1) {
+                    OsChips(state, viewModel)
+                    Spacer(Modifier.height(14.dp))
+                } else {
+                    Spacer(Modifier.height(6.dp))
+                }
+
+                when {
+                    searching && state.isLoading && state.results.isEmpty() -> OsSearchNote("Searching…", null)
+                    // Nothing matched: say so in one line and offer what is popular, never an empty page
+                    searching && state.results.isEmpty() && popular.isNotEmpty() -> OsResults(
+                        items = popular,
+                        topHit = false,
+                        title = "Nothing for “${state.query.trim()}”  ·  Popular right now",
+                        entryRequester = resultsRequester,
+                        lastFocusedId = lastFocusedId,
+                        onFocusedIdChange = onFocusedIdChange,
+                        onClick = { item -> onFocusedIdChange(item.id); onDiscoverClick(item) },
+                        onNearEnd = {},
+                        watchedIds = watchedIds
+                    )
+                    searching && state.results.isEmpty() -> OsSearchNote(
+                        "Nothing found for “${state.query.trim()}”",
+                        if (canSpeak) "Try fewer letters, or say it with the mic key" else "Try fewer letters"
+                    )
+                    !searching && state.isDiscoverLoading && items.isEmpty() -> OsSearchNote("Finding something to watch…", null)
+                    items.isEmpty() -> OsSearchNote(
+                        "Type a title, an actor or a genre",
+                        if (canSpeak) "Or press the mic key and say it" else null
+                    )
+                    else -> OsResults(
+                        items = items,
+                        topHit = searching,
+                        // "Popular films", not a bare "Popular" that only repeats the chip lit above it
+                        title = if (searching) null else listOfNotNull(
+                            state.selectedCatalog?.catalogName?.let { name ->
+                                val kind = when (state.selectedType) { "movie" -> "films"; "series" -> "series"; else -> null }
+                                if (kind == null || name.contains(kind, ignoreCase = true) || name.contains("movie", ignoreCase = true)) name else "$name $kind"
+                            },
+                            state.selectedGenre
+                        ).joinToString(" · "),
+                        entryRequester = if (searching) resultsRequester else discoverRequester,
+                        lastFocusedId = lastFocusedId,
+                        onFocusedIdChange = onFocusedIdChange,
+                        onClick = { item -> onFocusedIdChange(item.id); if (searching) onMovieClick(item) else onDiscoverClick(item) },
+                        onNearEnd = { if (!searching && state.hasMoreDiscover) viewModel.loadMoreDiscover() },
+                        watchedIds = watchedIds
+                    )
+                }
+            }
+        }
+    }
+}
+
+private const val KEY_VOICE = "voice"
+private const val KEY_PAGE = "page"
+private const val KEY_SPACE = "space"
+private const val KEY_DELETE = "delete"
+
+@Composable
+private fun OsKey(key: String, onClick: () -> Unit, modifier: Modifier, label: String? = null) {
+    var focused by remember { mutableStateOf(false) }
+    val lift by animateFloatAsState(if (focused) 1.1f else 1f, tween(140), label = "key")
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .zIndex(if (focused) 1f else 0f)
+            .graphicsLayer { scaleX = lift; scaleY = lift }
+            .height(42.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.07f))
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+    ) {
+        val ink = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.82f)
+        when (key) {
+            KEY_VOICE -> Icon(Icons.Rounded.Mic, contentDescription = "Voice search", tint = if (focused) ink else NeonPalette.Cyan, modifier = Modifier.size(20.dp))
+            KEY_DELETE -> Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = "Delete", tint = ink, modifier = Modifier.size(18.dp))
+            KEY_SPACE -> Text("space", color = ink, fontSize = 13.sp)
+            KEY_PAGE -> Text(label ?: "&123", color = ink, fontSize = 13.sp)
+            else -> Text(key, color = ink, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewModel) {
+    data class Chip(val label: String, val on: Boolean, val gap: Boolean = false, val pick: () -> Unit)
+    val chips = buildList {
+        if (state.availableTypes.size > 1) state.availableTypes.forEach { t ->
+            val label = when (t) { "movie" -> "Films"; "series" -> "Shows"; else -> t.replaceFirstChar { it.uppercase() } }
+            add(Chip(label, t == state.selectedType) { viewModel.selectType(t) })
+        }
+        // The catalogs a little apart from the kinds: two choices, one of each
+        val apart = isNotEmpty()
+        state.availableCatalogs.forEachIndexed { n, c ->
+            add(Chip(c.catalogName, c == state.selectedCatalog, gap = apart && n == 0) { viewModel.selectCatalog(c) })
+        }
+    }
+    val chipRow = androidx.compose.foundation.lazy.rememberLazyListState()
+    LazyRow(
+        state = chipRow,
+        // More chips past the edge fade out there instead of stopping at a cut
+        modifier = Modifier.osTrailingFade(80.dp) { chipRow.canScrollForward },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        // room past the last chip, so it can come fully out of the fade
+        contentPadding = PaddingValues(start = 4.dp, end = 84.dp, top = 4.dp, bottom = 4.dp),
+    ) {
+        itemsIndexed(chips) { i, chip ->
+            var focused by remember { mutableStateOf(false) }
+            val shape = RoundedCornerShape(50)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .then(if (chip.gap) Modifier.padding(start = 14.dp) else Modifier)
+                    .then(if (i == chips.lastIndex) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
+                    .height(32.dp)
+                    .clip(shape)
+                    // Chosen as everywhere else in the OS: a filled grey pill, never a coloured ring
+                    // (round 24: the cyan ring here was the only one of its kind)
+                    .background(
+                        when {
+                            focused -> Color(0xFFF4FBFF)
+                            chip.on -> Color.White.copy(alpha = 0.22f)
+                            else -> Color.White.copy(alpha = 0.06f)
+                        }
+                    )
+                    .onFocusChanged { focused = it.isFocused }
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = chip.pick)
+                    .padding(horizontal = 16.dp)
+            ) {
+                Text(chip.label, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = if (chip.on) 1f else 0.75f), fontSize = 14.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun OsSearchNote(title: String, detail: String?) {
+    Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, color = Color.White.copy(alpha = 0.85f), fontFamily = GlassFamily, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+        if (detail != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(detail, color = Color.White.copy(alpha = 0.65f), fontFamily = GlassFamily, fontSize = 16.sp)
+        }
+    }
+}
+
+@Composable
+private fun OsResults(
+    items: List<MetaItem>,
+    topHit: Boolean,
+    title: String?,
+    entryRequester: FocusRequester,
+    lastFocusedId: String?,
+    onFocusedIdChange: (String?) -> Unit,
+    onClick: (MetaItem) -> Unit,
+    onNearEnd: () -> Unit,
+    watchedIds: Set<String>
+) {
+    val grid = rememberLazyGridState()
+    val hit = if (topHit) items.first() else null
+    val rest = if (topHit) items.drop(1) else items
+    // Back from a title's page, the focus lands on the card you left (or the first one)
+    val remembered = items.indexOfFirst { it.id == lastFocusedId }.takeIf { it >= 0 } ?: 0
+    LaunchedEffect(grid, rest.size) {
+        snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .distinctUntilChanged()
+            .collect { last -> if (last >= rest.size - OS_COLUMNS * 2) onNearEnd() }
+    }
+    LazyVerticalGrid(
+        state = grid,
+        columns = GridCells.Fixed(OS_COLUMNS),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+        contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 48.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        if (hit != null) {
+            item(key = "top-hit", span = { GridItemSpan(maxLineSpan) }) {
+                OsTopHit(
+                    item = hit,
+                    onClick = { onClick(hit) },
+                    modifier = Modifier
+                        .then(if (remembered == 0) Modifier.focusRequester(entryRequester) else Modifier)
+                        .onFocusChanged { if (it.isFocused) onFocusedIdChange(hit.id) }
+                )
+            }
+        } else if (!title.isNullOrBlank()) {
+            item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
+                Text(title, fontFamily = GlassFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        itemsIndexed(rest, key = { i, m -> "${m.id}#$i" }) { i, m ->
+            val index = if (hit != null) i + 1 else i
+            var focused by remember { mutableStateOf(false) }
+            // The poster in focus names itself under it (many posters of one name look alike)
+            Box(Modifier.zIndex(if (focused) 1f else 0f)) {
+                LumeraCard(
+                    title = m.name,
+                    posterUrl = m.poster,
+                    onClick = { onClick(m) },
+                    isWatched = m.id in watchedIds,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(2f / 3f)
+                        .then(if (index == remembered && !(hit != null && remembered == 0)) Modifier.focusRequester(entryRequester) else Modifier)
+                        .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocusedIdChange(m.id) }
+                )
+                if (focused) {
+                    val year = m.releaseInfo?.take(4)?.takeIf { y -> y.all { it.isDigit() } }
+                    Text(
+                        listOfNotNull(m.name, year).joinToString(" · "),
+                        fontFamily = GlassFamily, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.85f),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .offset(y = 19.dp)
+                            .widthIn(max = 220.dp)
+                            .background(Color(0xCC050B1E), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 1.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The best match, wide: its own backdrop, its logo or name, what it is and when. */
+@Composable
+private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(190.dp)
+            .neonFocus(focused, shape, lift = 1.03f, breathe = false)
+            .clip(shape)
+            .background(Color(0xFF0A1530))
+            .border(if (focused) 2.dp else 1.dp, if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.08f), shape)
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+    ) {
+        AsyncImage(
+            model = item.background ?: item.poster,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        // Dark from the left, where the words are
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.horizontalGradient(0f to Color(0xF2050B1E), 0.55f to Color(0x99050B1E), 1f to Color(0x24050B1E))
+            ).background(
+                // and a touch of night at its foot, so a pale sky never reads milky
+                Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color(0x66050B1E))
+            )
+        )
+        Column(Modifier.align(Alignment.CenterStart).padding(start = 28.dp, end = 28.dp).width(420.dp)) {
+            Text("TOP RESULT", fontFamily = GlassFamily, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, color = NeonPalette.Cyan)
+            Spacer(Modifier.height(10.dp))
+            if (!item.logo.isNullOrBlank()) {
+                AsyncImage(
+                    model = item.logo,
+                    contentDescription = item.name,
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.CenterStart,
+                    modifier = Modifier.height(64.dp).width(300.dp)
+                )
+            } else {
+                Text(item.name, fontFamily = GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(10.dp))
+            val kind = when (item.type) { "movie" -> "Film"; "series" -> "Show"; "anime" -> "Anime"; else -> item.type.replaceFirstChar { it.uppercase() } }
+            val facts = listOfNotNull(kind, item.releaseInfo?.takeIf { it.isNotBlank() }, item.imdbRating?.takeIf { it.isNotBlank() }?.let { "IMDb $it" },
+                item.genres?.take(2)?.joinToString(", ")?.takeIf { it.isNotBlank() })
+            Text(facts.joinToString("  ·  "), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+
+private val NAME_KEYS = ("abcdefghijklmnopqrstuvwxyzåäö-").map { it.toString() }
+private const val KEY_DONE = "done"
+
+/**
+ * Neon Tokyo OS: the name step of a new profile types on the same grid of keys as search, never
+ * the phone keyboard that slid up over the page (critic 2026-12-17). Letters start upper case at
+ * the start of the name and after a space or a dash; the last row is space, delete and Next.
+ */
+@Composable
+internal fun OsNameKeys(
+    nameState: androidx.compose.runtime.MutableState<String>,
+    onDone: () -> Unit,
+    entryRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    // Read and written through the state itself, never a copy from the last frame: keys typed
+    // faster than a frame (a real keyboard, `adb input text`) each add their letter
+    var name by nameState
+    fun onName(v: String) { name = v }
+    fun type(ch: String) {
+        if (name.length >= 24) return
+        val upper = name.isEmpty() || name.endsWith(" ") || name.endsWith("-")
+        onName(name + if (upper) ch.uppercase() else ch)
+    }
+    fun press(key: String) {
+        if (key != KEY_DONE) com.lumera.app.os.OsSounds.play(if (key == KEY_DELETE) com.lumera.app.os.OsSounds.Kind.Delete else com.lumera.app.os.OsSounds.Kind.Key, claim = true)
+        when (key) {
+            KEY_SPACE -> if (name.isNotEmpty() && !name.endsWith(" ")) onName("$name ")
+            KEY_DELETE -> if (name.isNotEmpty()) onName(name.dropLast(1))
+            KEY_DONE -> if (name.isNotBlank()) onDone()
+            else -> type(key)
+        }
+    }
+    val rows = NAME_KEYS.chunked(KEY_COLUMNS) + listOf(listOf(KEY_SPACE, KEY_DELETE, KEY_DONE))
+    Column(
+        modifier
+            .width(360.dp)
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val ch = e.utf16CodePoint
+                when {
+                    e.key == Key.Backspace || e.key == Key.Delete -> { press(KEY_DELETE); true }
+                    // A keyboard's Enter is Next (the remote's OK still types the key in focus)
+                    e.key == Key.Enter || e.key == Key.NumPadEnter -> { press(KEY_DONE); true }
+                    ch in 'a'.code..'z'.code || ch in 'A'.code..'Z'.code -> { type(ch.toChar().lowercase()); true }
+                    e.key == Key.Spacebar -> { press(KEY_SPACE); true }
+                    else -> false
+                }
+            },
+        verticalArrangement = Arrangement.spacedBy(KEY_GAP),
+    ) {
+        rows.forEachIndexed { r, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(KEY_GAP)) {
+                row.forEachIndexed { c, key ->
+                    val span = when (key) { KEY_SPACE -> 2f; KEY_DELETE -> 1.5f; KEY_DONE -> 2.5f; else -> 1f }
+                    if (key == KEY_DONE) {
+                        OsDoneKey(enabled = name.isNotBlank(), onClick = { press(key) }, modifier = Modifier.weight(span))
+                    } else {
+                        OsKey(
+                            key = key,
+                            onClick = { press(key) },
+                            modifier = Modifier
+                                .weight(span)
+                                .then(if (r == 0 && c == 0) Modifier.focusRequester(entryRequester) else Modifier),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OsDoneKey(enabled: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    val lift by animateFloatAsState(if (focused) 1.06f else 1f, tween(140), label = "done")
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .zIndex(if (focused) 1f else 0f)
+            .graphicsLayer { scaleX = lift; scaleY = lift }
+            .height(42.dp)
+            .clip(RoundedCornerShape(21.dp))
+            .background(
+                when {
+                    focused -> Color(0xFFF4FBFF)
+                    // a name is in: the way on fills with the OS's cyan, so it reads as the next step
+                    enabled -> NeonPalette.Cyan.copy(alpha = 0.34f)
+                    else -> Color.White.copy(alpha = 0.05f)
+                }
+            )
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+    ) {
+        Text(
+            "Next",
+            color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = if (enabled) 0.92f else 0.35f),
+            fontFamily = GlassFamily, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+        )
+    }
+}

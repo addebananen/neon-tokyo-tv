@@ -60,9 +60,23 @@ internal object HomeWeather {
     fun place(context: Context): WeatherPlace? =
         prefs(context).getString(PLACE, null)?.let { runCatching { placeFrom(JSONObject(it)) }.getOrNull() }
 
+    /** Points Deep Blue's sun at the weather's town: the one picked, else the one last fetched for. */
+    fun placeSun(context: Context) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        val p = prefs(context)
+        val picked = place(context)
+        val lat = picked?.latitude ?: p.getFloat(SUN_LA, Float.NaN).toDouble()
+        val lon = picked?.longitude ?: p.getFloat(SUN_LO, Float.NaN).toDouble()
+        com.lumera.app.launcher.glass.DeepBlueTide.place(lat, lon)
+    }
+
+    private const val SUN_LA = "weather_sun_la"
+    private const val SUN_LO = "weather_sun_lo"
+
     fun setPlace(context: Context, place: WeatherPlace?) {
         prefs(context).edit().apply {
             if (place == null) remove(PLACE) else putString(PLACE, placeJson(place).toString())
+            if (place != null) putFloat(SUN_LA, place.latitude.toFloat()).putFloat(SUN_LO, place.longitude.toFloat())
             // The weather kept is for the old place
             remove(LAST)
             remove(FORECAST)
@@ -151,7 +165,9 @@ internal object HomeWeather {
         val at = System.currentTimeMillis()
         val forecast = runCatching { parse(json, place.name, at) }.getOrNull() ?: return@withContext null
         val text = JSONObject().put("json", json).put("p", place.name).put("t", at).toString()
-        prefs(context).edit().putString(FORECAST, text).apply()
+        prefs(context).edit().putString(FORECAST, text)
+            .putFloat(SUN_LA, place.latitude.toFloat()).putFloat(SUN_LO, place.longitude.toFloat()).apply()
+        if (com.lumera.app.os.NeonOs.active) com.lumera.app.launcher.glass.DeepBlueTide.place(place.latitude, place.longitude)
         parsedKept = text to forecast
         forecast
     }

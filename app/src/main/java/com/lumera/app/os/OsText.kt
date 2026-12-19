@@ -1,0 +1,32 @@
+package com.lumera.app.os
+
+/**
+ * The OS speaks English everywhere (Adrian, 2026-12-16); the Google TV app keeps its Swedish.
+ * NeonOs.active is a build constant, so each call folds to one string; the English with its
+ * apostrophes typeset (didn’t, apps’).
+ */
+fun osEn(sv: String, en: String): String = if (NeonOs.active) en.replace('\'', '\u2019') else sv
+
+/**
+ * One clock for the whole OS (critic 2026-12-17: Home said 16:44, the player 4:44 PM, YouTube 9:24):
+ * always 24 hours, 16:44, as the Today row, the forecast and the hockey times already write it
+ * (Neon Tokyo OS is set in Sweden; an English UI with a European clock).
+ */
+@Suppress("UNUSED_PARAMETER")
+fun osClock(context: android.content.Context, millis: Long = System.currentTimeMillis()): String =
+    java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(java.util.Date(millis))
+
+/** One date for the whole OS: "Thursday 17 December", day before month, as the panels write "Thu 17 Dec". */
+fun osDate(millis: Long = System.currentTimeMillis()): String =
+    java.text.SimpleDateFormat("EEEE d MMMM", java.util.Locale.ENGLISH).format(java.util.Date(millis))
+
+/**
+ * A line of prose that never ends on one short word alone on its last line (a widow): the last
+ * two words are held together by a no-break space. Short lines and long last words are left as
+ * they are (round 32 found widows under the theme picker's names and in Settings' notes).
+ */
+fun String.noWidow(): String {
+    val at = lastIndexOf(' ')
+    if (at <= 0 || length - at > 13 || count { it == ' ' } < 4) return this
+    return substring(0, at) + '\u00A0' + substring(at + 1)
+}

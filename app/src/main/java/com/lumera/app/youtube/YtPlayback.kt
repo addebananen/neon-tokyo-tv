@@ -1,6 +1,7 @@
 package com.lumera.app.youtube
 
 import android.content.Context
+import com.lumera.app.os.osEn
 import android.media.MediaCodecList
 import android.net.Uri
 import android.os.Build
@@ -88,7 +89,9 @@ data class YtNowPlaying(
     /** What the picture plays in right now. */
     val playingQuality: YtQuality? = null,
     /** The playback speed picked in the player's settings (1 = normal). Songs always play at 1. */
-    val speed: Float = 1f
+    val speed: Float = 1f,
+    /** Neon Tokyo OS: YouTube's thumbnails along the video, for the seek bar's preview (null: none). */
+    val storyboard: YtStoryboard? = null
 ) {
     val ownQueue: Boolean get() = queued > 0
     /** Music, or a song's video on screen: plays on behind other apps, and what follows is a song too. */
@@ -96,6 +99,33 @@ data class YtNowPlaying(
 }
 
 data class YtChapter(val title: String, val startMs: Long)
+
+/**
+ * YouTube's thumbnails along a video (its storyboard): sheets of [cols] x [rows] small pictures,
+ * each [eachMs] after the last, as YouTube's own seek bar shows them.
+ */
+class YtStoryboard(val eachMs: Int, val cols: Int, val rows: Int, val w: Int, val h: Int, private val sheetUrl: (Int) -> String?) {
+    /** Where the picture for [ms] is: its sheet's address and its place on the sheet. */
+    class Spot(val url: String, val x: Int, val y: Int, val w: Int, val h: Int)
+
+    fun at(ms: Long): Spot? {
+        if (eachMs <= 0 || cols <= 0 || rows <= 0 || w <= 0 || h <= 0) return null
+        val index = (ms.coerceAtLeast(0L) / eachMs).toInt()
+        val per = cols * rows
+        val url = runCatching { sheetUrl(index / per) }.getOrNull() ?: return null
+        val within = index % per
+        return Spot(url, (within % cols) * w, (within / cols) * h, w, h)
+    }
+
+    companion object {
+        fun of(board: com.liskovsoft.mediaserviceinterfaces.data.MediaItemStoryboard?): YtStoryboard? = runCatching {
+            board ?: return null
+            // (the size first: the engine's addresses need it read)
+            val size = board.groupSize ?: return null
+            YtStoryboard(size.durationEachMS, size.colCount, size.rowCount, size.width, size.height) { n -> board.getGroupUrl(n) }
+        }.getOrNull()
+    }
+}
 
 /**
  * One picture quality, by YouTube's names: [height] is the class (2160 for 4K, 1080, 720 ...),
@@ -194,6 +224,7 @@ object YtPlayback {
         val renderers = DefaultRenderersFactory(ctx)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
             .setEnableDecoderFallback(true)
+            .apply { if (com.lumera.app.os.NeonOs.active) setMediaCodecSelector(com.lumera.app.os.DecoderManager.selector) }
         // Best picture from the first second: the guess of the line's speed starts at what it was
         // last time (or a fast line's), and the picture steps up after 3 s of room instead of 10,
         // using more of the measured speed. A slow line still steps down the moment it must.
@@ -253,7 +284,7 @@ object YtPlayback {
                 // Most stream errors heal with fresh streams; only one that does not is a problem to show
                 if (recover(error)) return
                 Log.w("NeonYouTube", "problem ${_state.value.video?.id}: player ${error.errorCodeName}", error)
-                _state.update { it.copy(loading = false, problem = "Videon gick inte att spela (${error.errorCodeName})") }
+                _state.update { it.copy(loading = false, problem = osEn("Videon gick inte att spela (${error.errorCodeName})", "The video couldn't play (${error.errorCodeName})")) }
             }
         })
         exo = player
@@ -350,7 +381,7 @@ object YtPlayback {
             val formats = takePrefetched(video.id)?.also { Log.i("NeonYouTube", "prefetched streams for ${video.id}") }
                 ?: fetchFormats(video)
             if (formats == null || formats.isUnplayable || !formats.containsMedia()) {
-                val why = formats?.playabilityReason?.takeIf { it.isNotBlank() } ?: "YouTube svarade inte"
+                val why = formats?.playabilityReason?.takeIf { it.isNotBlank() } ?: osEn("YouTube svarade inte", "YouTube didn't answer")
                 Log.w("NeonYouTube", "problem ${video.id}: $why")
                 if (demoQualities) {
                     // the picture tour on a cloud emulator, where YouTube never sends streams: the
@@ -367,9 +398,14 @@ object YtPlayback {
                 .onFailure { Log.w(TAG, "No source for ${video.id}", it) }
                 .getOrNull()
             if (source == null) {
-                _state.update { it.copy(loading = false, problem = "Den här videon går inte att spela här än") }
+                _state.update { it.copy(loading = false, problem = osEn("Den här videon går inte att spela här än", "This video can't play here yet")) }
                 applyMetadata(meta.await())
                 return@launch
+            }
+            // Neon Tokyo OS: the thumbnails along it, for the seek bar's preview
+            if (com.lumera.app.os.NeonOs.active && !video.isLive) {
+                val board = runCatching { withContext(Dispatchers.IO) { YtStoryboard.of(formats.createStoryboard()) } }.getOrNull()
+                if (board != null) _state.update { if (it.video?.id == video.id) it.copy(storyboard = board) else it }
             }
             val lengthMs = (formats.lengthSeconds?.toLongOrNull() ?: 0L) * 1000
             val startMs = resumeAt(video, lengthMs)
@@ -393,8 +429,8 @@ object YtPlayback {
                 .minByOrNull { if (captions[it].auto) 1 else 0 } ?: -1
             _state.update {
                 it.copy(
-                    title = formats.title?.takeIf { t -> t.isNotBlank() } ?: it.title,
-                    channel = formats.author?.takeIf { a -> a.isNotBlank() } ?: it.channel,
+                    title = if (it.songMode) CoverRules.keepSong(it.title, formats.title) else formats.title?.takeIf { t -> t.isNotBlank() } ?: it.title,
+                    channel = if (it.songMode) CoverRules.keepSong(it.channel, formats.author) else formats.author?.takeIf { a -> a.isNotBlank() } ?: it.channel,
                     channelId = formats.channelId ?: it.channelId,
                     captions = captions, caption = -1
                 )
@@ -476,7 +512,7 @@ object YtPlayback {
         val raw = (s.name ?: s.languageCode ?: "?").trimEnd('*').trim()
         val auto = s.type == "asr" || s.name?.endsWith("*") == true || raw.contains("auto-generated", true)
         val label = raw.replace(Regex("\\s*\\((auto-generated|automatiskt genererad|automatiskt skapad)\\)", RegexOption.IGNORE_CASE), "")
-        YtCaption(if (auto) "$label (automatisk)" else label, s.languageCode.orEmpty(), auto)
+        YtCaption(if (auto) osEn("$label (automatisk)", "$label (auto)") else label, s.languageCode.orEmpty(), auto)
     }
 
     /** Shows subtitle [index] (or none for -1) and remembers its language for the next videos. */
@@ -574,11 +610,11 @@ object YtPlayback {
      * in newer versions, only the status name; a status name is put in words rather than shown raw.
      */
     private fun shownReason(reason: String): String = when (reason.trim().uppercase()) {
-        "LOGIN_REQUIRED" -> "YouTube vill att du loggar in för att se den här videon"
-        "AGE_CHECK_REQUIRED", "CONTENT_CHECK_REQUIRED" -> "Den här videon kräver att du bekräftar din ålder på YouTube"
-        "LIVE_STREAM_OFFLINE" -> "Sändningen har inte börjat än"
-        "UNPLAYABLE" -> "Den här videon går inte att spela här"
-        "ERROR" -> "YouTube kunde inte hitta videon"
+        "LOGIN_REQUIRED" -> osEn("YouTube vill att du loggar in för att se den här videon", "YouTube wants you to sign in to watch this video")
+        "AGE_CHECK_REQUIRED", "CONTENT_CHECK_REQUIRED" -> osEn("Den här videon kräver att du bekräftar din ålder på YouTube", "This video needs you to confirm your age on YouTube")
+        "LIVE_STREAM_OFFLINE" -> osEn("Sändningen har inte börjat än", "The stream hasn't started yet")
+        "UNPLAYABLE" -> osEn("Den här videon går inte att spela här", "This video can't play here")
+        "ERROR" -> osEn("YouTube kunde inte hitta videon", "YouTube couldn't find the video")
         else -> reason
     }
 
@@ -641,7 +677,7 @@ object YtPlayback {
             val source = formats?.takeIf { !it.isUnplayable && it.containsMedia() }
                 ?.let { f -> runCatching { withContext(Dispatchers.IO) { sourceFor(f, video) } }.getOrNull() }
             if (source == null) {
-                _state.update { it.copy(loading = false, problem = "Videon gick inte att spela (${error.errorCodeName})") }
+                _state.update { it.copy(loading = false, problem = osEn("Videon gick inte att spela (${error.errorCodeName})", "The video couldn't play (${error.errorCodeName})")) }
                 return@launch
             }
             player.setMediaSource(source, if (video.isLive) C.TIME_UNSET else pos)
@@ -733,8 +769,8 @@ object YtPlayback {
             val upNext = if (s.ownQueue) (s.upNext.take(s.queued) + radio.filterNot { r -> s.upNext.take(s.queued).any { it.id == r.id } }).take(200)
             else radio
             s.copy(
-                title = meta.title?.takeIf { it.isNotBlank() } ?: s.title,
-                channel = meta.author?.takeIf { it.isNotBlank() } ?: s.channel,
+                title = if (s.songMode) CoverRules.keepSong(s.title, meta.title) else meta.title?.takeIf { it.isNotBlank() } ?: s.title,
+                channel = if (s.songMode) CoverRules.keepSong(s.channel, meta.author) else meta.author?.takeIf { it.isNotBlank() } ?: s.channel,
                 channelId = meta.channelId ?: s.channelId,
                 channelAvatar = meta.authorImageUrl,
                 views = meta.viewCount.orEmpty(),

@@ -4,6 +4,8 @@ import android.app.Activity
 import android.os.Build
 import android.util.Log
 import android.view.Display
+import com.lumera.app.os.HdmiModeOwner
+import com.lumera.app.os.NeonOs
 import kotlin.math.abs
 
 /**
@@ -36,8 +38,10 @@ class FrameRateManager(private val activity: Activity) {
      * Switches the display to the best mode for the given video frame rate.
      * Returns true if a mode switch was requested.
      */
-    fun matchDisplayToFrameRate(videoFrameRate: Float): Boolean {
+    fun matchDisplayToFrameRate(videoFrameRate: Float, dolbyVision: Boolean = false): Boolean {
         if (videoFrameRate < MIN_VALID_FPS || videoFrameRate > MAX_VALID_FPS) return false
+        // Neon Tokyo OS: one owner of the HDMI mode (never above 60 Hz for Dolby Vision)
+        if (NeonOs.active) return HdmiModeOwner.claim(activity, "film", videoFrameRate, dolbyVision)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
 
         val window = activity.window ?: return false
@@ -69,6 +73,10 @@ class FrameRateManager(private val activity: Activity) {
     }
 
     fun restoreOriginalMode() {
+        if (NeonOs.active) {
+            HdmiModeOwner.release(activity, "film")
+            return
+        }
         val targetId = originalModeId ?: return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
 
