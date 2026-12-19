@@ -130,7 +130,7 @@ internal fun allGames(pc: PcLibrary.Library, classic: RetroLibrary.Library, apps
 private val PcBlue = Color(0xFF8AB4FF)
 
 /** Where focus asked for the view to open (`--es allgames pc|classic|1`). */
-@OptIn(ExperimentalTvMaterial3Api::class)
+@OptIn(ExperimentalTvMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, onDone: () -> Unit) {
     val context = LocalContext.current
