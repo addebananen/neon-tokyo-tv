@@ -1,5 +1,6 @@
 package com.lumera.app.launcher
 
+import com.lumera.app.os.noWidow
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
@@ -609,7 +610,7 @@ internal fun Showcase(what: Pair<Glyph, String>) {
             }
             Spacer(Modifier.height(26.dp))
             BasicText(
-                line,
+                line.noWidow(),
                 style = TextStyle(
                     fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp,
                     color = if (OsAccess.contrast) Color.White.copy(alpha = 0.9f) else Faint,

@@ -158,20 +158,38 @@ internal suspend fun ambientOf(context: android.content.Context, url: String?): 
         val h = bitmap.height
         val px = IntArray(w * h)
         bitmap.getPixels(px, 0, w, 0, 0, w, h)
-        var r = 0f; var g = 0f; var b = 0f; var sum = 0f
+        // The picture's strongest colour, not the mean of all of them: a blue sky over an orange
+        // lion averaged to a grey wash (round 32's Ambient Light shot). Each pixel votes for its
+        // hue (one of twelve) by how colourful and bright it is; the winning hue and its two
+        // neighbours give the colour
+        val bins = 12
+        val vote = FloatArray(bins)
+        val hue = IntArray(px.size)
+        val weight = FloatArray(px.size)
         val hsv = FloatArray(3)
-        for (p in px) {
+        for ((i, p) in px.withIndex()) {
             android.graphics.Color.colorToHSV(p, hsv)
-            val weight = 0.15f + hsv[1] * hsv[2] * hsv[2]
-            r += android.graphics.Color.red(p) * weight
-            g += android.graphics.Color.green(p) * weight
-            b += android.graphics.Color.blue(p) * weight
-            sum += weight
+            val k = hsv[1] * hsv[2] * hsv[2]
+            val bin = ((hsv[0] / 360f) * bins).toInt().coerceIn(0, bins - 1)
+            hue[i] = bin
+            weight[i] = if (hsv[1] < 0.12f) 0f else k
+            vote[bin] += weight[i]
         }
-        if (sum <= 0f) return@withContext null
+        val best = (0 until bins).maxByOrNull { vote[(it + bins - 1) % bins] + vote[it] + vote[(it + 1) % bins] } ?: return@withContext null
+        var r = 0f; var g = 0f; var b = 0f; var sum = 0f
+        for ((i, p) in px.withIndex()) {
+            val d = (hue[i] - best + bins) % bins
+            if (d != 0 && d != 1 && d != bins - 1) continue
+            r += android.graphics.Color.red(p) * weight[i]
+            g += android.graphics.Color.green(p) * weight[i]
+            b += android.graphics.Color.blue(p) * weight[i]
+            sum += weight[i]
+        }
+        // (a picture with no colour to speak of, black and white, leaves the light as it was)
+        if (sum < 0.5f) return@withContext null
         android.graphics.Color.RGBToHSV((r / sum).toInt(), (g / sum).toInt(), (b / sum).toInt(), hsv)
-        // As a glow: the hue kept, colour a little richer, brightness held in a band
-        hsv[1] = (hsv[1] * 1.25f).coerceIn(0f, 0.85f)
+        // As a glow: the hue kept, colour rich enough never to read as grey, brightness held in a band
+        hsv[1] = (hsv[1] * 1.25f).coerceIn(0.5f, 0.85f)
         hsv[2] = hsv[2].coerceIn(0.55f, 0.9f)
         Color(android.graphics.Color.HSVToColor(hsv))
     }

@@ -184,10 +184,14 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
  * too (which [homeVeil] can't reach: it is on a surface of its own), where the box can: Android 12
  * with cross-window blur on. Elsewhere nothing changes and [homeVeil] alone is seen.
  */
+private var blurTold = false
+
 internal fun blurBehind(window: android.view.Window?, radius: Float) {
     if (window == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     runCatching {
         val wm = window.context.getSystemService(android.view.WindowManager::class.java) ?: return
+        // (said once, for the CI: whether the system blurs behind sheets on this box)
+        if (!blurTold) { blurTold = true; android.util.Log.i("HomeVeil", "cross-window blur ${if (wm.isCrossWindowBlurEnabled) "on" else "off"}") }
         if (!wm.isCrossWindowBlurEnabled) return
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
         window.attributes = window.attributes.apply { blurBehindRadius = radius.toInt().coerceAtLeast(1) }

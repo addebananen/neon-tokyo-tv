@@ -1,5 +1,6 @@
 package com.lumera.app.launcher
 
+import com.lumera.app.os.noWidow
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.animation.core.Animatable
@@ -195,7 +196,7 @@ private enum class ThemeTab(val title: String, val use: String) {
 }
 
 /** The picker's words with their apostrophes typeset (the styles' own blurbs are shared with the TV app). */
-private fun String.typeset(): String = replace('\'', '\u2019')
+private fun String.typeset(): String = replace('\'', '\u2019').noWidow()
 
 /** Words a card's name keeps small in title case ("Follows the Day"). */
 private val SMALL_WORDS = setOf("a", "an", "the", "of", "to", "in", "on", "and", "as", "at", "for", "by", "with")

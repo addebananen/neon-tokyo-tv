@@ -575,6 +575,9 @@ settings_open settings:access
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 4
 shot settings-access
 settings_close
+# (whether the system blurs behind the sheets here: a blur done by the software GPU at 4K could
+# be what holds the emulator in the sheets, where it stops answering most)
+{ adb shell getprop ro.surface_flinger.supports_background_blur; adb shell settings get global disable_window_blurs; adb logcat -d -s HomeVeil:I | tail -n 2; } > "$OUT/blur-b.txt" 2>&1
 
 fi
 

@@ -19,3 +19,14 @@ fun osClock(context: android.content.Context, millis: Long = System.currentTimeM
 /** One date for the whole OS: "Thursday 17 December", day before month, as the panels write "Thu 17 Dec". */
 fun osDate(millis: Long = System.currentTimeMillis()): String =
     java.text.SimpleDateFormat("EEEE d MMMM", java.util.Locale.ENGLISH).format(java.util.Date(millis))
+
+/**
+ * A line of prose that never ends on one short word alone on its last line (a widow): the last
+ * two words are held together by a no-break space. Short lines and long last words are left as
+ * they are (round 32 found widows under the theme picker's names and in Settings' notes).
+ */
+fun String.noWidow(): String {
+    val at = lastIndexOf(' ')
+    if (at <= 0 || length - at > 13 || count { it == ' ' } < 4) return this
+    return substring(0, at) + '\u00A0' + substring(at + 1)
+}
