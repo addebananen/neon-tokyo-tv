@@ -57,6 +57,32 @@ object BestPicture {
      */
     val PRESET: Map<String, String> = emptyMap()
 
+    /**
+     * The firmware's own Rockchip AI super resolution (and its motion smoothing off) for a film
+     * under 4K, and its plain scaler again after: prop to value for on and for off. Filled in on
+     * box day from what Ugoos' own "AI Super Resolution" switch writes (read with [report]); empty
+     * until then, so nothing is written to the box's settings.
+     */
+    val ENHANCE_ON: Map<String, String> = emptyMap()
+    val ENHANCE_OFF: Map<String, String> = emptyMap()
+
+    @Volatile private var enhanced: Boolean? = null
+
+    /** Turns the box's AI super resolution on for the film starting now, or off; only on a change. */
+    fun enhance(on: Boolean) {
+        if (!NeonOs.active || enhanced == on) return
+        enhanced = on
+        val props = if (on) ENHANCE_ON else ENHANCE_OFF
+        if (props.isEmpty()) {
+            if (on) Log.i(TAG, "AI super resolution asked: its settings are read on the box first")
+            return
+        }
+        Thread {
+            props.forEach { (key, value) -> RootShell.run("setprop $key $value") }
+            Log.i(TAG, "AI super resolution ${if (on) "on" else "off"}")
+        }.start()
+    }
+
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     fun applied(c: Context): Boolean = prefs(c).getBoolean("applied", false)

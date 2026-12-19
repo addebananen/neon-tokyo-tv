@@ -82,6 +82,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -558,11 +559,17 @@ private fun ControlDeck(
             val c1 = androidx.compose.ui.geometry.Offset(size.width * 0.2f, size.height * 0.07f)
             // (round 40: still too light, "RICK" read through the channel line: deeper where the
             // words are, the picture's middle as clear as before)
-            val r1 = size.width * 0.38f
-            drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.5f), 0.55f to Color.Black.copy(alpha = 0.22f), 1f to Color.Transparent, center = c1, radius = r1), r1, c1)
+            // (round 41: the lettering still read through: deeper where the words are, and flat, an
+            // ellipse along the lines of words rather than a disc, so the picture under it shows)
+            val r1 = size.width * 0.4f
+            scale(1f, 0.5f, pivot = c1) {
+                drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.7f), 0.45f to Color.Black.copy(alpha = 0.42f), 0.78f to Color.Black.copy(alpha = 0.1f), 1f to Color.Transparent, center = c1, radius = r1), r1, c1)
+            }
             val c2 = androidx.compose.ui.geometry.Offset(size.width * 0.08f, size.height * 0.92f)
-            val r2 = size.width * 0.19f
-            drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.46f), 0.6f to Color.Black.copy(alpha = 0.18f), 1f to Color.Transparent, center = c2, radius = r2), r2, c2)
+            val r2 = size.width * 0.22f
+            scale(1f, 0.55f, pivot = c2) {
+                drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.66f), 0.5f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent, center = c2, radius = r2), r2, c2)
+            }
         })
 
         // Top: who and what (in a layer of its own: the glowing title is blurred once, not on

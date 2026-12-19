@@ -481,6 +481,10 @@ key DPAD_DOWN; sleep 3
 shot home-games-ways
 # A controller's shoulder buttons step through Home's tabs: L1 back to All apps, R1 to Games again
 key BUTTON_L1; sleep 4
+# (the software glass draws the new tab's panes seconds later: round 41's shot had the Games
+# tab's lit capsule still standing beside All apps' and no tile's focus drawn)
+glass_caught_up 30 > /dev/null || true
+sleep 2
 shot home-shoulder-apps
 key BUTTON_R1; sleep 3
 adb logcat -d -s NeonHome:I | grep "shoulder" | tail -n 2 > "$OUT/shoulder.txt"
@@ -521,16 +525,23 @@ adb logcat -d -s AllGames:I | grep -q "in focus" || echo "::warning::the game vi
 # (Steam's art for the PC games and libretro's boxes come over the emulator's network: up to 30 s)
 for _ in $(seq 1 60); do [ "$(adb logcat -d -s SteamArt:I | grep -c " -> ")" -ge 4 ] && break; sleep 0.5; done
 sleep 6
+# (the All shelf opens on the games played last: Super Mario World's box in its console's light)
 shot games-all
+# Up to the shelves (the one shown), Right to PC, Down into its covers: a PC game's own picture
+key DPAD_UP; sleep 2
+key DPAD_RIGHT; sleep 3
+key DPAD_DOWN; sleep 6
+shot games-all-pc
 key DPAD_RIGHT; sleep 5
 shot games-all-next
+# and the Classic shelf: the consoles' games by console
 key DPAD_UP; sleep 2
-key DPAD_RIGHT; sleep 2
 key DPAD_RIGHT; sleep 3
 key DPAD_DOWN; sleep 6
 shot games-all-classic
 key DPAD_CENTER; sleep 4
-adb logcat -d -s AllGames:I PcLibrary:I SteamArt:I RetroLibrary:I | tail -n 50 > "$OUT/all-games.txt"
+adb logcat -d -s AllGames:I PcLibrary:I SteamArt:I RetroLibrary:I | tail -n 70 > "$OUT/all-games.txt"
+grep -q "shelf Pc" "$OUT/all-games.txt" || echo "::warning::the game view's PC shelf was never shown"
 grep -q "shelf Classic" "$OUT/all-games.txt" || echo "::warning::the game view's Classic shelf was never shown"
 grep -q "AllGames.*play " "$OUT/all-games.txt" || echo "::warning::OK in the game view never started a game"
 grep -q "SteamArt.* -> " "$OUT/all-games.txt" || echo "::warning::no Steam art came for the PC games"
@@ -715,9 +726,12 @@ shot motion-panel-access
 adb logcat -d | grep -E "OsAccess|HomeMotion" | tail -n 8 > "$OUT/access.txt" || true
 # (Home itself in Increase contrast: once the panel has gone, at most 15 s; round 28 shot the panel)
 n0=$(adb logcat -d -s HomeMotion:I | grep -c "panel closed")
+u0=$(adb logcat -d -s NeonHome:I | grep -c "unveiled")
 key BACK
 for _ in $(seq 1 30); do [ "$(adb logcat -d -s HomeMotion:I | grep -c "panel closed")" -gt "$n0" ] && break; sleep 0.5; done
 [ "$(adb logcat -d -s HomeMotion:I | grep -c "panel closed")" -gt "$n0" ] || { key BACK; sleep 3; }
+# (and Home out from under its blur: round 41's shot stood as an empty blur)
+for _ in $(seq 1 30); do [ "$(adb logcat -d -s NeonHome:I | grep -c "unveiled")" -gt "$u0" ] && break; sleep 0.5; done
 sleep 4
 shot home-contrast
 access off; sleep 3
@@ -726,9 +740,13 @@ access off; sleep 3
 # drawn large on the left; a page opened from it, and pages opened straight away
 settings_open() {
   local n0; n0=$(adb logcat -d -s OsSettings:I | grep -c "in focus")
+  local v0; v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel "$1" > /dev/null 2>&1
   for _ in $(seq 1 20); do [ "$(adb logcat -d -s OsSettings:I | grep -c "in focus")" -gt "$n0" ] && break; sleep 1; done
   [ "$(adb logcat -d -s OsSettings:I | grep -c "in focus")" -gt "$n0" ] || echo "::warning::Settings ($1) opened with nothing in focus"
+  # (and Home blurred under it, at most 20 s: round 41's settings-main had the sheet's words over
+  # Home still sharp, the blur a frame behind on the slow emulator)
+  for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$v0" ] && break; sleep 0.5; done
   sleep 7
 }
 # Back until the sheet says it closed (a Back eaten by a slow frame left Settings open on the

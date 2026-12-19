@@ -45,19 +45,32 @@ object HdmiModeOwner {
     }
 
     /** The film starts: switch to its rate (if Neon owns switching). Returns true if a switch was asked. */
-    fun claim(activity: Activity, tag: String, fps: Float, dolbyVision: Boolean): Boolean {
+    fun claim(activity: Activity, tag: String, fps: Float, dolbyVision: Boolean, sourceWidth: Int = 0, sourceHeight: Int = 0): Boolean {
         val display = displayOf(activity) ?: return false
         val modes = modesOf(display)
         val current = display.mode.let { Mode(it.modeId, it.physicalWidth, it.physicalHeight, it.refreshRate) }
-        val ui = uiMode(modes, DisplayPrefs.uiPick(activity)) ?: current
+        val upscale = DisplayPrefs.upscale(activity)
+        // Upscaling by the box: the firmware's own AI super resolution on for a film under 4K only
+        BestPicture.enhance(upscale == "box" && sourceHeight in 1..1100 && !dolbyVision)
+        // Upscaling by the TV: a film under 4K goes out at its own size, for the TV to bring up
+        val home = uiMode(modes, DisplayPrefs.uiPick(activity)) ?: current
+        val sized = if (upscale == "tv") sourceSized(modes, home, sourceWidth, sourceHeight) else null
+        val ui = sized ?: home
+        if (upscale != "off") Log.i(TAG, "$tag ${sourceWidth}x$sourceHeight: upscaling by $upscale, out at ${ui.width}x${ui.height}")
         holder = tag
+        // (the film's own size still goes out where the rate isn't Neon's to switch)
+        fun sizeOnly(): Boolean {
+            if (sized == null || sized.id == current.id) return false
+            prefer(activity, sized.id)
+            return true
+        }
         if (!DisplayPrefs.matchRate(activity)) {
             Log.i(TAG, "$tag ${fps}fps: frame rate matching is off in the Control Center")
-            return false
+            return sizeOnly()
         }
         if (!neonSwitches(activity)) {
             Log.i(TAG, "$tag ${fps}fps dv=$dolbyVision: Ugoos AFR owns the switch")
-            return false
+            return sizeOnly()
         }
         val target = filmMode(modes, ui, fps, dolbyVision) ?: return false
         Log.i(TAG, "$tag ${fps}fps dv=$dolbyVision: ${current.hz}Hz -> ${target.hz}Hz (${target.width}x${target.height})")
@@ -70,6 +83,7 @@ object HdmiModeOwner {
     fun release(activity: Activity, tag: String) {
         if (holder != null && holder != tag) return
         holder = null
+        BestPicture.enhance(false)
         restoreUi(activity, "release $tag")
     }
 
@@ -113,6 +127,21 @@ object HdmiModeOwner {
     /** The owner's pick from the Control Center if the TV still offers it, else [uiMode]. */
     fun uiMode(modes: List<Mode>, pick: String?): Mode? =
         pick?.takeIf { it.isNotEmpty() }?.let { p -> modes.firstOrNull { DisplayPrefs.key(it) == p } } ?: uiMode(modes)
+
+    /**
+     * For upscaling by the TV: the size the film goes out at, the smallest the TV offers that holds
+     * the film whole (720p for a 720p film where the TV takes 720p, else 1080p), at the rate
+     * closest to [ui]'s. Null where the film is 4K (or its size unknown), or the TV offers nothing
+     * smaller than [ui].
+     */
+    fun sourceSized(modes: List<Mode>, ui: Mode, sourceWidth: Int, sourceHeight: Int): Mode? {
+        if (sourceHeight <= 0 || sourceHeight > 1100) return null
+        val fits = modes.filter { it.height >= sourceHeight && it.width >= minOf(sourceWidth, it.width) && it.height < ui.height }
+            // (a TV's odd sizes, 576p and 480p, only ever for films that small)
+            .filter { it.height >= 700 }
+        val height = fits.minOfOrNull { it.height } ?: return null
+        return fits.filter { it.height == height }.minByOrNull { abs(it.hz - ui.hz) }
+    }
 
     /** The UI's mode: the biggest picture, at 60 Hz (59.94 only if there is no 60). */
     fun uiMode(modes: List<Mode>): Mode? {

@@ -380,7 +380,10 @@ private fun Button(model: CcModel, item: CcItem) {
             }
             Spacer(Modifier.width(6.dp))
             // As on Apple TV, a button that is off says only its name, over two lines if it needs them
-            val detail = detailOf(model, item)?.takeIf { it != "Off" }
+            // (Neon Tokyo OS: "Off" said too, so every button has its name and its state on two
+            // lines at one height: round 41 found Do not disturb and Sleep timer on one line beside
+            // Wi-Fi's and Sound output's two)
+            val detail = detailOf(model, item)?.takeIf { it != "Off" || com.lumera.app.os.NeonOs.active }
             Column(Modifier.weight(1f)) {
                 BasicText(
                     labelOf(item), maxLines = if (detail == null) 2 else 1, overflow = TextOverflow.Ellipsis,

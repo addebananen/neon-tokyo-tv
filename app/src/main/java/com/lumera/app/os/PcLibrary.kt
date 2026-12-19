@@ -188,6 +188,10 @@ object PcLibrary {
      */
     fun play(context: Context, game: Game): Boolean {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(game.key, System.currentTimeMillis()).apply()
+        started = game.pkg to game.title
+        if (game.pkg != DEMO_PKG) OsGames.played(context, game.pkg)
+        // (first in its row from now on)
+        now = now.copy(games = sorted(now.games, played(context)))
         if (game.pkg == DEMO_PKG) {
             Log.i(TAG, "play ${game.title} on ${game.pcName} (demo)")
             return true
@@ -205,6 +209,11 @@ object PcLibrary {
         Log.i(TAG, "play ${game.title} on ${game.pcName} started=$ok")
         return ok
     }
+
+    @Volatile private var started: Pair<String, String>? = null
+
+    /** The PC game last started from the OS in [pkg] (Moonlight), by name, for the game bar and captures. */
+    fun playingIn(pkg: String): String? = started?.takeIf { it.first == pkg }?.second
 
     /** The CI's stand-ins (`--es games demo`): one PC with games of the kind a Steam library has, and its ways in. */
     private fun demoLibrary(): Library {

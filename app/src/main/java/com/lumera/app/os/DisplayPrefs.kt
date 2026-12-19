@@ -30,6 +30,23 @@ object DisplayPrefs {
         prefs(c).edit().putBoolean("match_rate", on).apply()
     }
 
+    /**
+     * Who brings a film under 4K up to the screen: "off" (the box's plain scaler, as Ugoos ships
+     * it), "box" (the firmware's own Rockchip AI super resolution on the NPU, for films under 4K
+     * only) or "tv" (the film sent at its own size, 1080p or 720p, so the TV's own AI upscaler
+     * and motion smoothing do it). Never for 4K films, HDR from a 4K source or games.
+     */
+    fun upscale(c: Context): String = prefs(c).getString("upscale", "off") ?: "off"
+
+    fun setUpscale(c: Context, how: String) {
+        prefs(c).edit().putString("upscale", how).apply()
+    }
+
+    /** The next choice of [upscale], as the Picture page steps through them. */
+    fun nextUpscale(how: String): String = when (how) { "off" -> "box"; "box" -> "tv"; else -> "off" }
+
+    fun upscaleName(how: String): String = when (how) { "box" -> "By the box (AI)"; "tv" -> "By the TV"; else -> "Off" }
+
     fun key(m: HdmiModeOwner.Mode): String = "${m.width}x${m.height}@${String.format(Locale.US, "%.2f", m.hz)}"
 
     /** "4K", "1080p" and so on, as a TV names a size. */

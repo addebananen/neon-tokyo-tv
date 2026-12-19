@@ -237,8 +237,11 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                                 if (com.lumera.app.os.NeonOs.active && boxedLogo(ok.result.drawable)) noLogo = noLogo + shown.id
                                 if (com.lumera.app.os.NeonOs.active) trail = (ok.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { shelfTrails[it] } ?: 0f
                             },
+                            // (Neon Tokyo OS: the logo itself no taller than the space under the top
+                            // buttons, standing on the box's foot: round 41 found Breaking Bad's tall
+                            // logo running up under the search and settings buttons)
                             modifier = Modifier
-                                .heightIn(max = logoH).widthIn(max = (if (com.lumera.app.os.NeonOs.active) 420.dp else 340.dp) / (1f - trail))
+                                .heightIn(max = if (com.lumera.app.os.NeonOs.active) LogoUnderButtons else logoH).widthIn(max = (if (com.lumera.app.os.NeonOs.active) 420.dp else 340.dp) / (1f - trail))
                                 .graphicsLayer { translationX = size.width * trail }
                         )
                         }
@@ -445,6 +448,9 @@ private const val CYCLE_MS = 7_000L
 /** A shelf backdrop at screen size at most, one memory key for the fetch and the drawing. */
 private fun shelfArt(context: android.content.Context, url: String): ImageRequest =
     ImageRequest.Builder(context).data(url).size(1920, 1080).precision(coil.size.Precision.INEXACT).crossfade(false).build()
+
+/** Neon Tokyo OS: the tallest a Top Shelf logo stands, so its top stays below the round buttons. */
+private val LogoUnderButtons = 64.dp
 
 /** The share of its width that [ShelfLogo]'s trail adds to a logo picture, by picture. */
 private val shelfTrails: MutableMap<android.graphics.Bitmap, Float> =

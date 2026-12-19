@@ -33,6 +33,27 @@ class HdmiModeOwnerTest {
         assertEquals(2, film(25f, list = few))
         assertEquals(1, film(24f, list = few))
     }
+    @Test fun aFilmUnder4kGoesOutAtItsOwnSizeForTheTvToUpscale() {
+        // 1080p film: the TV's 1080p mode at the UI's rate; the frame rate then picks 24 Hz there
+        val sized = HdmiModeOwner.sourceSized(modes, ui, 1920, 1080)!!
+        assertEquals(10, sized.id)
+        assertEquals(11, HdmiModeOwner.filmMode(modes, sized, 24f, false)!!.id)
+        // a 720p film on a TV without a 720p mode goes out at 1080p; a scope film (1920x800) too
+        assertEquals(10, HdmiModeOwner.sourceSized(modes, ui, 1280, 720)!!.id)
+        assertEquals(10, HdmiModeOwner.sourceSized(modes, ui, 1920, 800)!!.id)
+        val with720 = modes + Mode(12, 1280, 720, 60f)
+        assertEquals(12, HdmiModeOwner.sourceSized(with720, ui, 1280, 720)!!.id)
+        // a 4K film, an unknown size, or a TV with 4K modes only: the UI's mode stays
+        assertEquals(null, HdmiModeOwner.sourceSized(modes, ui, 3840, 2160))
+        assertEquals(null, HdmiModeOwner.sourceSized(modes, ui, 0, 0))
+        assertEquals(null, HdmiModeOwner.sourceSized(modes.filter { it.height > 1080 }, ui, 1920, 1080))
+    }
+    @Test fun upscalingStepsThroughItsThreeChoices() {
+        assertEquals("box", DisplayPrefs.nextUpscale("off"))
+        assertEquals("tv", DisplayPrefs.nextUpscale("box"))
+        assertEquals("off", DisplayPrefs.nextUpscale("tv"))
+        assertEquals("By the TV", DisplayPrefs.upscaleName("tv"))
+    }
     @Test fun pickedModeWinsWhileOffered() {
         val pick = DisplayPrefs.key(Mode(0, 1920, 1080, 60f))
         assertEquals(10, HdmiModeOwner.uiMode(modes, pick)!!.id)

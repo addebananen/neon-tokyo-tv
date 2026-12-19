@@ -109,6 +109,8 @@ internal class GameBar(private val context: Context, private val actions: Action
         val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
         // (a classic game started from Home by its own name, not RetroArch's)
         val name = com.lumera.app.os.RetroLibrary.playingIn(pkg)
+            // (a PC's game started from the game view by its own name, not Moonlight's)
+            ?: com.lumera.app.os.PcLibrary.playingIn(pkg)
             ?: info?.let { pm.getApplicationLabel(it).toString() }
             ?: OsGames.services.firstOrNull { pkg in it.packages }?.name ?: pkg
         val icon = info?.let { runCatching { pm.getApplicationIcon(it).toBitmap(144, 144).asImageBitmap() }.getOrNull() }
@@ -427,14 +429,13 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                     PillHint(if (shown.playstation) "R2" else "RT", "Save the game here", text)
                     PillHint(if (shown.playstation) "L2" else "LT", "Load the save", text)
                     PillHint(if (shown.playstation) "Options" else "Start", "Quit the game", text)
+                    // What the last command did: a green check and a word, with no plate, so it
+                    // reads as an answer and never as one more button (round 41)
                     retro.said?.let { said ->
-                        Row(
-                            Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF86FF6A).copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            NeonGlyph(com.lumera.app.launcher.Glyph.Check, Color(0xFF86FF6A), Modifier.size(13.dp), plain = true)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            NeonGlyph(com.lumera.app.launcher.Glyph.Check, Color(0xFF86FF6A), Modifier.size(14.dp), plain = true)
                             Spacer(Modifier.width(6.dp))
-                            BasicText(said, style = text(12f, 0.95f, true), maxLines = 1)
+                            BasicText(said, style = text(12.5f, 0.95f, false).copy(color = Color(0xFF86FF6A)), maxLines = 1)
                         }
                     }
                 }

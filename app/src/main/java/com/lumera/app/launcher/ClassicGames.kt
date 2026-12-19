@@ -203,7 +203,8 @@ internal fun ClassicCard(
         Row(Modifier.fillMaxSize().padding(start = 9.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             BoxFace(game, art, RoundedCornerShape(7.dp), small = true, modifier = Modifier.size(width = 50.dp, height = 64.dp))
             Spacer(Modifier.width(11.dp))
-            Column(Modifier.weight(1f)) {
+            // (the name at the one height every card of the Games tab has it)
+            Column(Modifier.weight(1f).align(Alignment.Top).padding(top = CardNameTop)) {
                 BasicText(
                     game.name,
                     style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 14.sp, color = look.text, lineHeight = 16.sp),
@@ -274,7 +275,8 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                 // The consoles, as Settings' list: every console first
                 // (the words on the keyline, the lit plate reaching out past it into the margin, as
                 // tvOS lists do: round 38 found the words 16 dp in, at 95 px where Home's are at 73)
-                Column(Modifier.offset(x = (-16).dp).width(230.dp).fillMaxHeight()) {
+                var inList by remember { mutableStateOf(false) }
+                Column(Modifier.offset(x = (-16).dp).width(230.dp).fillMaxHeight().onFocusChanged { inList = it.hasFocus }) {
                     BasicText(
                         "Classic games",
                         style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 30.sp, color = Color.White),
@@ -307,7 +309,8 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(26.dp), modifier = Modifier.padding(start = 16.dp)) {
-                        SheetHint("OK", "Play")
+                        // (in the list OK shows a console's games; in the boxes it plays: round 41)
+                        SheetHint("OK", if (inList) "Show" else "Play")
                         SheetHint("Back", "Close")
                     }
                 }

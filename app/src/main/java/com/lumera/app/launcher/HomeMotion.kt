@@ -164,7 +164,9 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                     .padding(horizontal = 26.dp, vertical = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                PanelTitle("Motion", look)
+                // (OS: it holds Reduce motion and Increase contrast too: round 41 read "Motion" over
+                // the accessibility rows as the wrong name)
+                PanelTitle(if (os) "Motion & accessibility" else "Motion", look)
                 // Neon Tokyo OS: with Reduce motion on, one line says why the rows below are paused
                 // (round 36: said on the first paused row only, in place of what it does, it read
                 // as that row's own note)

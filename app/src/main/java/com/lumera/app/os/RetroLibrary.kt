@@ -431,6 +431,10 @@ object RetroLibrary {
         now = l.copy(recent = (listOf(game) + l.recent).distinctBy { it.path })
     }
 
+    /** When the classic game started last from Home was started, or 0. */
+    fun lastAt(context: Context): Long =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("retro_last_at", 0L)
+
     /** The classic game started last from Home, by name, for the "Continue playing" card. */
     fun lastName(context: Context): String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("retro_last_name", null)

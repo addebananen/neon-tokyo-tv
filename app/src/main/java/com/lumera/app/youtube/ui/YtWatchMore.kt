@@ -140,7 +140,7 @@ internal fun BoxScope.WatchMoreBackdrop(video: YtVideo?, shown: () -> Float) {
         )
         Box(
             Modifier.matchParentSize().background(
-                Brush.horizontalGradient(0f to Yt.Deep.copy(alpha = 0.62f), 0.36f to Yt.Deep.copy(alpha = 0.34f), 0.56f to Color.Transparent)
+                Brush.horizontalGradient(0f to Yt.Deep.copy(alpha = 0.74f), 0.4f to Yt.Deep.copy(alpha = 0.46f), 0.62f to Color.Transparent)
             )
         )
     }
@@ -148,10 +148,12 @@ internal fun BoxScope.WatchMoreBackdrop(video: YtVideo?, shown: () -> Float) {
 
 /** A picture's colours without its shapes: down to 16 x 9, then up again in steps, smoothly. */
 private object ColoursOnly : coil.transform.Transformation {
-    override val cacheKey = "colours-only-v1"
+    // (8 x 5 since round 41: at 16 x 9 a thumbnail's big white lettering still left a pale patch
+    // at the top left, over "Now playing")
+    override val cacheKey = "colours-only-v2"
     override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
-        var w = 16
-        var h = 9
+        var w = 8
+        var h = 5
         var b = android.graphics.Bitmap.createScaledBitmap(input, w, h, true)
         while (w < 256) {
             w *= 2; h *= 2

@@ -111,6 +111,26 @@ internal class AnyGame(
     val app: InstalledApp? = null
 )
 
+/** The group of the games played last, wherever they play: first on the All shelf. */
+internal const val LATELY = "Played lately"
+
+/**
+ * The games played last across every shelf, newest first, at most [most]: each with when it was
+ * played ([at]; the classic games after the last one have no time of their own and follow it in
+ * RetroArch's own order). Fewer than two is no group at all.
+ */
+internal fun playedLately(games: List<AnyGame>, classicRecent: List<String>, at: (AnyGame) -> Long, most: Int = 6): List<AnyGame> {
+    val timed = games.mapNotNull { g ->
+        val t = at(g).takeIf { it > 0L }
+            ?: g.classic?.let { c -> classicRecent.indexOf(c.path).takeIf { it >= 0 }?.let { i -> 1_000L - i } }
+            ?: return@mapNotNull null
+        g to t
+    }
+    val picked = timed.filter { !(it.first.pc?.isFrontEnd ?: false) }.sortedByDescending { it.second }.take(most).map { it.first }
+    if (picked.size < 2) return emptyList()
+    return picked.map { g -> AnyGame("lately:${g.key}", g.title, g.shelf, LATELY, g.color, g.pc, g.classic, g.app) }
+}
+
 /** The games of every shelf, in the view's order: the PCs', the classic consoles' (played lately first), the box's. */
 internal fun allGames(pc: PcLibrary.Library, classic: RetroLibrary.Library, apps: List<InstalledApp>): List<AnyGame> {
     val out = ArrayList<AnyGame>()
@@ -143,7 +163,19 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
     val classics = RetroLibrary.now
     val games = remember(pcLibrary, classics, boxGames) { allGames(pcLibrary, classics, boxGames) }
     var shelf by remember { mutableStateOf(startOn) }
-    val shown = remember(games, shelf) { if (shelf == Shelf.All) games else games.filter { it.shelf == shelf } }
+    // On the All shelf, the games played last come first, wherever they play (as a console's home has them)
+    val lately = remember(games) {
+        val lastClassic = RetroLibrary.lastGame(context)?.path
+        playedLately(games, classics.recent.map { it.path }, at = { g ->
+            when {
+                g.pc != null -> PcLibrary.playedAt(context, g.pc)
+                g.classic != null -> if (g.classic.path == lastClassic) RetroLibrary.lastAt(context) else 0L
+                g.app != null -> OsGames.playedAt(context, g.app.packageName)
+                else -> 0L
+            }
+        })
+    }
+    val shown = remember(games, shelf, lately) { if (shelf == Shelf.All) lately + games else games.filter { it.shelf == shelf } }
     val counts = remember(games) { Shelf.entries.associateWith { s -> if (s == Shelf.All) games.size else games.count { it.shelf == s } } }
     var focused by remember { mutableStateOf<AnyGame?>(null) }
 
@@ -206,6 +238,9 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                         if (!OsAccess.still) translationY = (1f - rise.value) * 18.dp.toPx()
                     }
             ) {
+                // (Up from the covers lands on the shelf that is shown, not on the first one, which
+                // would change the shelf just by passing)
+                val pillFocus = remember { Shelf.entries.associateWith { FocusRequester() } }
                 // What the game in focus is, where it plays and what OK does
                 Box(Modifier.fillMaxWidth().height(190.dp).padding(start = Side, end = Side, top = 40.dp)) {
                     hero?.let { g -> HeroWords(g, finder.found.toList(), pads) }
@@ -218,7 +253,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                     Shelf.entries.forEach { s ->
                         val n = counts[s] ?: 0
                         if (s == Shelf.All || n > 0) {
-                            ShelfPill(s.label, n, chosen = shelf == s) {
+                            ShelfPill(s.label, n, chosen = shelf == s, modifier = Modifier.focusRequester(pillFocus.getValue(s))) {
                                 if (shelf != s) Log.i(TAG, "shelf ${s.name}")
                                 shelf = s
                             }
@@ -230,6 +265,16 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                         SheetHint("OK", "Play")
                         SheetHint("Back", "Close")
                     }
+                }
+                // A PC that lists only its desktop and Big Picture so far: how its games get here
+                if (shelf != Shelf.Classic && shelf != Shelf.Box && pcLibrary.games.isNotEmpty() && pcLibrary.games.all { it.isFrontEnd }) {
+                    BasicText(
+                        "Your PC lists only its desktop so far. Add games in Apollo or Sunshine (Applications), or let Playnite's ApolloSync list them all.",
+                        style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.72f)),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = Side, end = Side, top = 4.dp)
+                    )
                 }
                 Spacer(Modifier.height(6.dp))
                 // The covers, grouped by PC and by console
@@ -251,7 +296,10 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                         .weight(1f)
                         .fillMaxWidth()
                         .fadeEdges(top = 18.dp, topOn = { grid.canScrollBackward })
-                        .focusProperties { enter = { first } }
+                        .focusProperties {
+                            enter = { first }
+                            exit = { if (it == androidx.compose.ui.focus.FocusDirection.Up) pillFocus.getValue(shelf) else FocusRequester.Default }
+                        }
                         .focusGroup()
                 ) {
                     var index = 0
@@ -300,11 +348,11 @@ private fun play(context: android.content.Context, g: AnyGame) {
 /** A shelf's name and how many games it holds: a white plate in focus, the shown one marked in cyan. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun ShelfPill(label: String, count: Int, chosen: Boolean, onFocus: () -> Unit) {
+private fun ShelfPill(label: String, count: Int, chosen: Boolean, modifier: Modifier = Modifier, onFocus: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Surface(
         onClick = onFocus,
-        modifier = Modifier.height(32.dp).onFocusChanged {
+        modifier = modifier.height(32.dp).onFocusChanged {
             focused = it.isFocused
             if (it.isFocused) onFocus()
         },
@@ -335,12 +383,14 @@ private fun ShelfPill(label: String, count: Int, chosen: Boolean, onFocus: () ->
 /** A group's name over its covers: the PC ("On Gaming PC") or the console, and how many. */
 @Composable
 private fun GroupHead(group: String, count: Int, any: AnyGame) {
-    val name = when (any.shelf) {
-        Shelf.Pc -> "On $group"
+    val name = when {
+        group == LATELY -> group
+        any.shelf == Shelf.Pc -> "On $group"
         else -> group
     }
+    val dot = if (group == LATELY) OsChosen else any.color
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
-        Box(Modifier.padding(bottom = 4.dp).size(7.dp).clip(RoundedCornerShape(4.dp)).background(any.color))
+        Box(Modifier.padding(bottom = 4.dp).size(7.dp).clip(RoundedCornerShape(4.dp)).background(dot))
         Spacer(Modifier.width(9.dp))
         BasicText(name, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = Color.White.copy(alpha = 0.92f)))
         Spacer(Modifier.width(8.dp))

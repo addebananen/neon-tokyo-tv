@@ -151,6 +151,10 @@ object OsGames {
     /** The last game played, for the Games tab's first card. */
     fun lastPlayed(context: Context): String? = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("last", null)
 
+    /** When [pkg] was last played (started from Home, or seen in front), or 0. */
+    fun playedAt(context: Context, pkg: String): Long =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("at:$pkg", 0L)
+
     fun played(context: Context, pkg: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("last", pkg).putLong("lastAt", System.currentTimeMillis())
             .putLong("at:$pkg", System.currentTimeMillis()).apply()

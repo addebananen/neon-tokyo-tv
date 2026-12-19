@@ -122,6 +122,8 @@ class CcModel {
     var matchRate by mutableStateOf(true)
     var ugoosAfr by mutableStateOf(false)
     var bestPicture by mutableStateOf(false)
+    /** Who brings films under 4K up to the screen: "off", "box" or "tv" (see [DisplayPrefs.upscale]). */
+    var upscale by mutableStateOf("off")
 
     val connected: BtDevice? get() = devices.firstOrNull { it.connected }
 
@@ -189,6 +191,12 @@ class CcModel {
         val home = homeMode
         add(CcRow("pic-format", "Resolution", (if (uiPick.isEmpty()) "Automatic · " else "") + (home?.let { DisplayPrefs.name(it) } ?: "Not reported"), CcRow.Kind.Display, opens = true))
         add(CcRow("pic-match", "Match frame rate", if (ugoosAfr) "Ugoos AFR switches the rate" else "Films play at their own 24, 25 or 50 Hz", CcRow.Kind.Film, toggle = matchRate && !ugoosAfr))
+        // Films under 4K: brought up by the box's own AI, or sent at their own size for the TV's
+        add(CcRow("pic-upscale", "Upscale films under 4K", when (upscale) {
+            "box" -> "By the box · its AI sharpens 720p and 1080p"
+            "tv" -> "By the TV · films go out at their own size"
+            else -> "Off · the box’s plain scaler"
+        }, CcRow.Kind.Display))
         // (not "PICTURE" again under the Picture page's own name: round 21)
         add(CcRow("h:picture", "SIGNAL AND COLOUR", header = true))
         add(CcRow("pic-diag", "Signal check", modeNow?.let { "Now ${DisplayPrefs.name(it)} · HDR and frame pacing" } ?: "HDR, frame rate and frame pacing", CcRow.Kind.Pulse, opens = true))
@@ -843,6 +851,11 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 model.rowPressed = row.key to SystemClock.uptimeMillis()
                 readDisplay()
             }
+            row.key == "pic-upscale" -> {
+                DisplayPrefs.setUpscale(service, DisplayPrefs.nextUpscale(model.upscale))
+                model.rowPressed = row.key to SystemClock.uptimeMillis()
+                readDisplay()
+            }
             row.key == "pic-diag" -> { closeNow(); actions.diagnostics() }
             row.key == "pic-box" -> {
                 closeNow()
@@ -1005,6 +1018,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         model.modeNow = now
         model.uiPick = DisplayPrefs.uiPick(service)
         model.matchRate = DisplayPrefs.matchRate(service)
+        model.upscale = DisplayPrefs.upscale(service)
         model.ugoosAfr = !HdmiModeOwner.neonSwitches(service)
         model.bestPicture = com.lumera.app.os.BestPicture.applied(service) && model.uiPick.isEmpty() && model.matchRate && !model.ugoosAfr
     }

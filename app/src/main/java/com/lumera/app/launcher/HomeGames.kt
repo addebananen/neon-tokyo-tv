@@ -526,7 +526,9 @@ private fun Section(title: String, content: androidx.compose.foundation.lazy.Laz
                 // screen's edge into a sliver, round 22; once the row has moved, it is gone by the
                 // gap before the keyline, not a stub in the margin, round 23)
                 // (and the cards still to come melt into the right margin, not cut by the screen, round 24)
-                modifier = Modifier.fillMaxWidth().fadeEdges(start = Side, startCut = { if (along.canScrollBackward) Side - Gap + 0.5.dp else null })
+                // (while the row is moving the card leaving fades softly across the margin, words and
+                // all: round 41 caught one mid-glide, its last letters cut flat at the gap)
+                modifier = Modifier.fillMaxWidth().fadeEdges(start = Side, startCut = { if (along.canScrollBackward && !along.isScrollInProgress) Side - Gap + 0.5.dp else null })
                     .osTrailingFade(Side + 56.dp, clear = 10.dp) { along.canScrollForward }
                     .paneTrail(trail)
                     .focusGroup(),
@@ -538,7 +540,7 @@ private fun Section(title: String, content: androidx.compose.foundation.lazy.Laz
 }
 
 /** Where a card's name starts from its top, the same on every card of the tab. */
-private val CardNameTop = 20.dp
+internal val CardNameTop = 20.dp
 
 /** How lit a tile is, from 0 at rest to 1 in focus. */
 @Composable
@@ -775,7 +777,9 @@ private fun StreamTile(
                 )
             }
             Spacer(Modifier.width(if (picture != null) 11.dp else 12.dp))
-            Column(Modifier.weight(1f)) {
+            // (the name at the one height every card of the tab has it: round 41 found "Your PCs"
+            // 4 px above the names of the cards beside it, which centred theirs)
+            Column(Modifier.weight(1f).align(Alignment.Top).padding(top = CardNameTop)) {
                 BasicText(
                     e.name,
                     style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 14.sp, color = look.text, lineHeight = 16.sp),
@@ -827,7 +831,7 @@ private fun PcGameTile(
                 modifier = Modifier.size(width = 44.dp, height = 64.dp).clip(RoundedCornerShape(7.dp))
             ) else NeonGlyph(Glyph.Gamepad, { lerp(Color.White.copy(alpha = 0.9f), brand, l) }, Modifier.size(30.dp), plain = look.glassy)
             Spacer(Modifier.width(if (cover != null) 11.dp else 12.dp))
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).align(Alignment.Top).padding(top = CardNameTop)) {
                 BasicText(
                     g.title,
                     style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 14.sp, color = look.text, lineHeight = 16.sp),

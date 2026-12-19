@@ -38,10 +38,11 @@ class FrameRateManager(private val activity: Activity) {
      * Switches the display to the best mode for the given video frame rate.
      * Returns true if a mode switch was requested.
      */
-    fun matchDisplayToFrameRate(videoFrameRate: Float, dolbyVision: Boolean = false): Boolean {
+    fun matchDisplayToFrameRate(videoFrameRate: Float, dolbyVision: Boolean = false, width: Int = 0, height: Int = 0): Boolean {
         if (videoFrameRate < MIN_VALID_FPS || videoFrameRate > MAX_VALID_FPS) return false
-        // Neon Tokyo OS: one owner of the HDMI mode (never above 60 Hz for Dolby Vision)
-        if (NeonOs.active) return HdmiModeOwner.claim(activity, "film", videoFrameRate, dolbyVision)
+        // Neon Tokyo OS: one owner of the HDMI mode (never above 60 Hz for Dolby Vision), told the
+        // film's size for the upscaling choice
+        if (NeonOs.active) return HdmiModeOwner.claim(activity, "film", videoFrameRate, dolbyVision, width, height)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
 
         val window = activity.window ?: return false

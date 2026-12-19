@@ -300,7 +300,13 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
                     driftLine("Left stick", restL, restSeen),
                     driftLine("Right stick", restR, restSeen)
                 ).firstOrNull()
-                BasicText(drift ?: " ", style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color(0xFFFFB86B)))
+                // (else how each stick rests, in words, as one line)
+                val rests = "Left stick: " + stickWord(axes.lx, axes.ly, restL, restSeen).lowercase() +
+                    "   ·   Right stick: " + stickWord(axes.rx, axes.ry, restR, restSeen).lowercase()
+                BasicText(
+                    drift ?: rests,
+                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = if (drift != null) Color(0xFFFFB86B) else Color.White.copy(alpha = 0.72f))
+                )
                 Spacer(Modifier.weight(1f))
                 val done = TESTED.count { seen[it] == true }
                 BasicText(
@@ -318,7 +324,8 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
             ) {
                 SheetHint(if (ps) "Options" else "Start", "Rumble")
                 SheetHint(if (ps) "Create" else "Select", if (ps) "Light bar colour" else "Light colour")
-                SheetHint(if (ps) "Hold \u25CB" else "Hold B", "Close")
+                // (the key in words, as every sheet names its keys: the drawn ring came out 6 px small, round 41)
+                SheetHint(if (ps) "Hold Circle" else "Hold B", "Close")
             }
         }
     }
@@ -498,12 +505,9 @@ private fun DrawScope.drawPad(
     }
     stick(KeyEvent.KEYCODE_BUTTON_THUMBL, p(290f, 252f), a.lx, a.ly)
     stick(KeyEvent.KEYCODE_BUTTON_THUMBR, p(430f, 252f), a.rx, a.ry)
-    // Under each stick, between the grips: its name and what it is doing
-    fun under(at: Float, name: String, word: String) {
-        label(name, p(at, 314f), 14f, Color.White.copy(alpha = 0.6f))
-        val warn = word.startsWith("Drifts")
-        label(word, p(at, 340f), 17f, if (warn) Color(0xFFFFB86B) else Color.White.copy(alpha = 0.86f))
-    }
-    under(290f, if (ps) "L3" else "Left stick", stickWord(a.lx, a.ly, restL, restSeen))
-    under(430f, if (ps) "R3" else "Right stick", stickWord(a.rx, a.ry, restR, restSeen))
+    // Under each stick, between the grips and clear of the body's edge: its short name (what each
+    // stick does is said in words under the drawing: round 41 found "Nearly centred" crossing the
+    // grip's outline and the names on the body's edge)
+    label(if (ps) "L3" else "LS", p(290f, 330f), 17f, Color.White.copy(alpha = 0.72f))
+    label(if (ps) "R3" else "RS", p(430f, 330f), 17f, Color.White.copy(alpha = 0.72f))
 }

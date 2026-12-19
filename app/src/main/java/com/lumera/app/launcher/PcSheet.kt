@@ -109,7 +109,7 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                 BasicText("Play from your PC", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
                 Spacer(Modifier.height(6.dp))
                 BasicText(
-                    "Your PC runs the game and the TV shows it. With a cable at both ends, about 20 to 40 ms from button to screen",
+                    "Your PC runs the game and the TV shows it. With a cable at both ends, about 20 to 40 ms from button to screen.",
                     style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft)
                 )
                 Spacer(Modifier.height(24.dp))
@@ -121,7 +121,7 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                             Step(1, "On the PC, install Apollo or Sunshine, both free")
                             Step(2, "Connect the PC and this box to the router by cable")
                             Step(3, "Choose the PC here, then type Moonlight's PIN on the PC")
-                            Step(4, "Its games then start from Games, with your own controller")
+                            Step(4, "Its games then show in Games: one press plays, with your own controller")
                         }
                         Spacer(Modifier.height(18.dp))
                         BasicText("BEST FOR THIS BOX", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
@@ -141,8 +141,8 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                         Spacer(Modifier.height(6.dp))
                         BasicText(
                             when (cable) {
-                                false -> "Set in Moonlight. This box is on Wi-Fi now: a cable gives 4K 60"
-                                true -> "Set in Moonlight. The box is on a cable, so 4K 60 holds"
+                                false -> "Set in Moonlight. This box is on Wi-Fi now: a cable gives 4K 60."
+                                true -> "Set in Moonlight. The box is on a cable, so 4K 60 holds."
                                 null -> "Set in Moonlight; on Wi-Fi, 1080p and 30 Mbps keep it smooth"
                             },
                             style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (cable == false) Warm else Faint)

@@ -451,8 +451,10 @@ class ExoPlayerBackend(
                         val format = mediaLoadData.trackFormat
                         val dolbyVision = format?.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION ||
                             format?.codecs?.let { it.startsWith("dvhe") || it.startsWith("dvh1") || it.startsWith("dav1") } == true
+                        val w = format?.width?.takeIf { it > 0 } ?: 0
+                        val h = format?.height?.takeIf { it > 0 } ?: 0
                         scope.launch(Dispatchers.Main) {
-                            frameRateManager.matchDisplayToFrameRate(snapped, dolbyVision)
+                            frameRateManager.matchDisplayToFrameRate(snapped, dolbyVision, w, h)
                         }
                     }
                 }

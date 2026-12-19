@@ -371,9 +371,11 @@ internal fun CaptureViewer(
             val w = minOf(maxWidth - 128.dp, (maxHeight - top - band) * (16f / 9f))
             val h = w * (9f / 16f)
             val shape = RoundedCornerShape(16.dp)
+            // (the picture, its words and the keys all on the sheets' left keyline: round 41 found
+            // the keys there and the picture and words centred, two keylines on one screen)
             Column(
-                Modifier.fillMaxSize().padding(top = top),
-                horizontalAlignment = Alignment.CenterHorizontally
+                Modifier.fillMaxSize().padding(top = top, start = Side),
+                horizontalAlignment = Alignment.Start
             ) {
                 Box(
                     Modifier

@@ -133,7 +133,7 @@ internal fun GameDropSheet(onClose: () -> Unit) {
             }
             if (result != null && result.first > 0) RetroLibrary.dropped(context)
             usbNote = when {
-                found == null -> "The box couldn't open it. Send them from a phone or computer instead"
+                found == null -> "The box couldn't open it. Send them from a phone or computer instead."
                 found.isEmpty() -> "No games on it"
                 result == null -> null
                 result.first > 0 && result.second > 0 -> "${result.first} added from $label, ${result.second} already here"
@@ -208,7 +208,7 @@ internal fun GameDropSheet(onClose: () -> Unit) {
                 BasicText("Add games", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
                 Spacer(Modifier.height(6.dp))
                 BasicText(
-                    "Send them from your phone or computer, or a USB stick. Each goes to its console in Games, with its box art",
+                    "Send them from your phone or computer, or a USB stick. Each goes to its console in Games, with its box art.",
                     style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft)
                 )
                 Spacer(Modifier.height(24.dp))
@@ -225,8 +225,8 @@ internal fun GameDropSheet(onClose: () -> Unit) {
                             }
                             Spacer(Modifier.width(20.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Step(1, "Scan the code with a phone, or open the address below")
-                                Step(2, "Drop your games on the page, a whole folder if you like")
+                                Step(1, "Scan the code, or open the address below")
+                                Step(2, "Drop your games on the page, a\u00A0whole folder if you like")
                                 Step(3, "Play them here as they arrive")
                             }
                         }
@@ -281,7 +281,7 @@ internal fun GameDropSheet(onClose: () -> Unit) {
                         val shownRows = arrivals + usbRows
                         if (shownRows.isEmpty()) {
                             BasicText(
-                                if (opened) "The page is open. Drop a game on it" else "Waiting for the first game",
+                                if (opened) "The page is open. Drop a game on it." else "Waiting for the first game",
                                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft)
                             )
                         } else {
