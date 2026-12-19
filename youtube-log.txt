@@ -1,0 +1,7 @@
+12-19 10:15:00.672 I/NeonYouTube( 2461): chunk groups=3 kept=2 items=14
+12-19 10:15:00.920 I/NeonYouTube( 2461): feed rows=10
+12-19 10:15:18.194 I/NeonYouTube( 2461): asking again as another client for JS4tu7oXQbg (Sign in to confirm you’re not a bot)
+12-19 10:15:20.023 I/NeonYouTube( 2461): asking again as another client for JS4tu7oXQbg (Sign in to confirm you’re not a bot)
+12-19 10:15:21.859 W/NeonYouTube( 2461): problem JS4tu7oXQbg: Sign in to confirm you’re not a bot
+12-19 10:15:31.325 I/NeonYouTube( 2461): chunk groups=3 kept=2 items=14
+12-19 10:15:31.733 I/NeonYouTube( 2461): music rows=10

@@ -1,0 +1,2 @@
+Starting: Intent { cmp=com.neontokyo.tv/com.lumera.app.tvtune.TvTuneActivity }
+Starting: Intent { cmp=com.neontokyo.tv/com.lumera.app.tvtune.TvTuneActivity (has extras) }

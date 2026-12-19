@@ -1,0 +1,3 @@
+--------- beginning of main
+--------- beginning of system
+12-19 10:08:24.523  2461 32246 I NeonIntro: played 6 frames in 1491 ms, 0 ms of them waiting for the window

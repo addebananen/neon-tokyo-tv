@@ -1,0 +1,4 @@
+--------- beginning of main
+--------- beginning of system
+12-19 09:34:39.376  2461  7685 I VodLibrary: 30002 films from the service
+12-19 09:34:39.376  2461  7685 I VodLibrary: 1 films on the service for "Dune" (2021)
