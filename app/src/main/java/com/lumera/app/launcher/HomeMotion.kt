@@ -143,7 +143,10 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
         // Neon Tokyo OS: the focus once the panel's own window has it (critic round 32: on a slow box
         // the panel opened with nothing lit, the request made before its window could take it)
         var has by remember { mutableStateOf(false) }
-        if (os) FocusOnceShown(first) { has }
+        // (until the choice itself has had the focus: the window first gives it to the first
+        // button there is, and round 34's panel stood with "Off" lit instead of the choice)
+        var landed by remember { mutableStateOf(false) }
+        if (os) FocusOnceShown(first) { landed }
         Box(Modifier.fillMaxSize().onFocusChanged { has = it.hasFocus }, contentAlignment = Alignment.Center) {
             Column(
                 modifier = Modifier
@@ -157,7 +160,7 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                 else Row(Modifier.height(IntrinsicSize.Min)) {
                     Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         // With Reduce motion on, Home holds still whatever these say, so they step aside
-                        MotionRows(context, first, still = com.lumera.app.os.OsAccess.still, waiting = !has)
+                        MotionRows(context, first, still = com.lumera.app.os.OsAccess.still, waiting = !landed, onLanded = { landed = true })
                     }
                     Box(Modifier.padding(horizontal = 24.dp).width(1.dp).fillMaxHeight().background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f)))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -199,10 +202,11 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
  * intro is left to choose (round 25: rows that vanished made the panel jump and lost the focus).
  */
 @Composable
-private fun MotionRows(context: Context, first: FocusRequester, still: Boolean, waiting: Boolean) {
+private fun MotionRows(context: Context, first: FocusRequester, still: Boolean, waiting: Boolean, onLanded: () -> Unit = {}) {
     val look = LocalHomeLook.current
     // (a paused row's buttons can't take the focus)
     val held = Modifier.focusProperties { canFocus = !still }
+    val lands = Modifier.onFocusChanged { if (it.isFocused) onLanded() }
     MotionRow("BACKGROUND", "How far the picture moves as you go from app to app", paused = still) {
         HomeMotion.Lean.values().forEachIndexed { i, lean ->
             // (the focus starts on the choice made, Neon Tokyo OS; the first of the row elsewhere)
@@ -211,7 +215,7 @@ private fun MotionRows(context: Context, first: FocusRequester, still: Boolean, 
                 lean.title,
                 look,
                 primary = lean == HomeMotion.lean,
-                modifier = if (starts && !still) held.focusRequester(first) else held,
+                modifier = if (starts && !still) held.focusRequester(first).then(lands) else held,
                 // (lit before the panel's window has the focus to give it: round 33)
                 waiting = waiting && starts && !still
             ) { HomeMotion.set(context, lean = lean) }
@@ -230,7 +234,7 @@ private fun MotionRows(context: Context, first: FocusRequester, still: Boolean, 
     MotionRow("TV SWITCHED ON", "The neon intro as the TV comes on") {
         PanelButton(
             "Off", look, primary = !HomeMotion.wakeIntro,
-            modifier = if (still) Modifier.focusRequester(first) else Modifier,
+            modifier = if (still) Modifier.focusRequester(first).then(lands) else Modifier,
             waiting = waiting && still
         ) { HomeMotion.set(context, wakeIntro = false) }
         PanelButton("On", look, primary = HomeMotion.wakeIntro) { HomeMotion.set(context, wakeIntro = true) }

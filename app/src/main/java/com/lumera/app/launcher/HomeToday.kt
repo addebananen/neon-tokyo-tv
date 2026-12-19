@@ -904,7 +904,7 @@ private fun WeatherPanel(forecast: Forecast, onDismiss: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             PanelButton("Done", look, primary = true, modifier = Modifier.focusRequester(first), onClick = onDismiss)
             Spacer(Modifier.weight(1f))
-            PanelNote(if (com.lumera.app.os.NeonOs.active) "Source: Open-Meteo  ·  Change town in Profile › Today" else "Open-Meteo · the town is set in the profile menu, Today", look)
+            PanelNote(if (com.lumera.app.os.NeonOs.active) "Source: Open-Meteo  ·  Change town in Settings › General" else "Open-Meteo · the town is set in the profile menu, Today", look)
         }
     }
     LaunchedEffect(Unit) { withFrameNanos { }; runCatching { first.requestFocus() } }
@@ -1261,7 +1261,7 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
                 PanelButton("Done", look, primary = true, modifier = Modifier.focusRequester(first), onClick = onDismiss)
             }
             Spacer(Modifier.weight(1f))
-            PanelNote(if (com.lumera.app.os.NeonOs.active) "Source: SHL  ·  Change team in Profile › Today" else "From shl.se · the team is set in the profile menu, Today", look)
+            PanelNote(if (com.lumera.app.os.NeonOs.active) "Source: SHL  ·  Change team in Settings › General" else "From shl.se · the team is set in the profile menu, Today", look)
         }
     }
     LaunchedEffect(Unit) { withFrameNanos { }; runCatching { first.requestFocus() } }

@@ -411,7 +411,15 @@ internal fun QuietClockSample(face: String) {
                 }
         ) {
             // Today's own day and time, as the face will show them (round 32: every sample said Friday)
-            QuietClockFace(face, rememberOsClock(), com.lumera.app.os.osDate(), "\u22124° Snow")
+            // (and the weather Home has now, as the face shows it: round 34 read "−4° Snow" here
+            // beside Home's 8° Rain)
+            val context = LocalContext.current
+            val line = remember {
+                HomeWeather.last(context)?.let { w ->
+                    (if (w.celsius < 0) "\u2212${-w.celsius}°" else "${w.celsius}°") + " " + HomeWeather.words(w.kind, w.day)
+                }
+            }
+            QuietClockFace(face, rememberOsClock(), com.lumera.app.os.osDate(), line)
         }
     }
 }

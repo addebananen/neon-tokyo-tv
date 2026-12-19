@@ -526,6 +526,8 @@ shot motion-panel
 access both
 sleep 4
 shot motion-panel-access
+# (round 34's shot stood as the one before: did the setting arrive, and did the panel redraw)
+adb logcat -d | grep -E "OsAccess|HomeMotion" | tail -n 8 > "$OUT/access.txt" || true
 # (Home itself in Increase contrast: once the panel has gone, at most 15 s; round 28 shot the panel)
 n0=$(adb logcat -d -s HomeMotion:I | grep -c "panel closed")
 key BACK

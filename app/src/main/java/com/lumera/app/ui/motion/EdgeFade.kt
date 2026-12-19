@@ -79,7 +79,9 @@ fun Modifier.osTopFade(height: Dp, clear: Float = 0.3f, on: () -> Boolean): Modi
  */
 fun Modifier.osTrailingFade(width: Dp, clear: Dp = 0.dp, on: () -> Boolean = { true }): Modifier =
     if (!NeonOs.active) this else drawWithContent {
-        if (!on()) { drawContent(); return@drawWithContent }
+        // (none with Increase contrast on: a card half faded at the edge is a card half unreadable,
+        // round 34 read "Pai…" there at almost the night's own colour)
+        if (!on() || com.lumera.app.os.OsAccess.contrast) { drawContent(); return@drawWithContent }
         val w = width.toPx().coerceAtMost(size.width)
         val from = size.width - w
         val end = (size.width - clear.toPx()).coerceAtLeast(from + 1f)

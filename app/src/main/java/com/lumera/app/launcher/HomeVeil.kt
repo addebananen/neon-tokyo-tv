@@ -64,7 +64,7 @@ internal object HomeSheets {
 }
 
 /** How far Home's own tiles and words step back under a full sheet (what is left is blurred into light). */
-internal const val UiUnderSheet = 0.6f
+internal const val UiUnderSheet = 0.86f
 
 /** Keeps Home blurred live under the sheet for as long as this is composed. */
 @Composable
@@ -185,8 +185,13 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
         if (light.renderEffect == null) {
             val r = radius.toPx() / 4f
             light.renderEffect = BlurEffect(r, r, TileMode.Clamp)
-            // (a blur greys what it mixes: the light keeps its colour a little deeper)
-            light.colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.35f) })
+            // (a blur greys what it mixes: the light keeps its colour deeper, and leans a little
+            // toward the sea's own blue, so its brightest part never reads as grey: round 34
+            // measured the glow under Settings at saturation 0.08)
+            light.colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply {
+                setToSaturation(1.8f)
+                timesAssign(ColorMatrix().apply { setToScale(0.84f, 0.96f, 1.08f, 1f) })
+            })
         }
         quarter.record(IntSize(sw, sh)) {
             scale(sw / w, sh / h, pivot = Offset.Zero) { drawLayer(sharp) }

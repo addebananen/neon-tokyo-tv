@@ -106,7 +106,8 @@ internal class GameBar(private val context: Context, private val actions: Action
         // (no controller known, as from the CI: the first connected, else a DualSense's marks)
         val ps = (padKind ?: OsGames.pads(context).firstOrNull()?.kind ?: OsGames.PadKind.PlayStation) == OsGames.PadKind.PlayStation
         // (the game's own colour, as the controller's light bar wears it)
-        shown.value = Shown(pkg, name, icon, ps, OsGames.since, if (info != null) OsGames.gameLight(context, pkg) else OsGames.LIGHT_BAR_GAME)
+        // (a service the box knows wears its own colour even when it isn't installed, as its card does)
+        shown.value = Shown(pkg, name, icon, ps, OsGames.since, if (info != null || OsGames.serviceOf(pkg) != null) OsGames.gameLight(context, pkg) else OsGames.LIGHT_BAR_GAME)
         pads.value = OsGames.pads(context)
         mode.value = OsGames.modeFor(context, pkg)
         volume.value = null
@@ -283,7 +284,9 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                     contentAlignment = Alignment.Center
                 ) {
                     if (shown.icon != null) Image(shown.icon, contentDescription = null, modifier = Modifier.size(56.dp))
-                    else NeonGlyph(com.lumera.app.launcher.Glyph.Gamepad, Color.White, Modifier.size(28.dp), plain = true)
+                    // (no icon: the mark and colour its card on the Games tab wears, round 34 saw
+                    // RetroArch three ways: a white pad here, a lavender joystick there)
+                    else NeonGlyph(OsGames.serviceOf(shown.pkg)?.glyph ?: com.lumera.app.launcher.Glyph.Gamepad, Color(shown.colour), Modifier.size(30.dp), plain = true)
                 }
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.widthIn(max = 300.dp)) {

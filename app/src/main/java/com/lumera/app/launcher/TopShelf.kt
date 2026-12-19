@@ -246,7 +246,19 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                         )
                     }
                 }
-                Spacer(Modifier.height(10.dp))
+                // Neon Tokyo OS: beside a poster, the title in the OS's own type over the words
+                // (round 34: the poster's own lettering was all there was to say what it is)
+                if (posterBeside) BasicText(
+                    shown.name,
+                    modifier = Modifier.widthIn(max = 420.dp).riseIn(120, shown.id),
+                    style = TextStyle(
+                        fontFamily = OutfitFamily, fontSize = 26.sp, fontWeight = FontWeight.Medium, color = Color.White,
+                        shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 18f)
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(if (posterBeside) 6.dp else 10.dp))
                 if (com.lumera.app.os.NeonOs.active) {
                     // Neon Tokyo OS: what it is on one line, how far and how long left on the next
                     val where = episodeLabel(shown)
@@ -329,7 +341,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                         // as clear of the tiles as the wide pictures' words (round 18: 4 px above them);
                         // a little smaller, so it stands clear of the top buttons too (round 24: 22 px
                         // under the settings button), the whole block 10 dp higher off the tiles
-                        .size(if (com.lumera.app.os.NeonOs.active) 100.dp else 112.dp, if (com.lumera.app.os.NeonOs.active) 150.dp else 168.dp)
+                        .size(if (com.lumera.app.os.NeonOs.active) 92.dp else 112.dp, if (com.lumera.app.os.NeonOs.active) 138.dp else 168.dp)
                         .drawBehind {
                             // The light fades out inside what is drawn, so it has no edge
                             val c = Offset(size.width / 2, size.height * 0.6f)

@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -354,7 +355,7 @@ private fun rowsOf(
             OsSetRow("page:${p.name}", p.title, value, glyph = p.glyph, note = p.blurb, act = { open(p) })
         }
         OsSetPage.General -> listOf(
-            OsSetRow("general:name", "Name", deviceName(context), note = "What phones and speakers call this box. Changed in Android’s About page") {
+            OsSetRow("general:name", "Name", deviceName(context), note = "What phones and speakers call this box, changed in Android’s About page") {
                 openAndroid(Settings.ACTION_DEVICE_INFO_SETTINGS)
             },
             OsSetRow("general:language", "Language", Locale.getDefault().getDisplayLanguage(Locale.ENGLISH), note = "The box’s own words are English; this sets Android’s and the apps'") {
@@ -372,7 +373,7 @@ private fun rowsOf(
             OsSetRow("look:motion", "Motion", null, glyph = Glyph.Pulse, note = "How far Home’s picture leans, how tiles grow, the apps' own icons, the intro") { panel("motion") }
         )
         OsSetPage.Video -> listOf(
-            OsSetRow("video:picture", "Resolution", picture, glyph = Glyph.TvScreen, note = "What the box sends the TV for Home and the menus. Films switch to their own") { control(CcPage.Picture) },
+            OsSetRow("video:picture", "Resolution", picture, glyph = Glyph.TvScreen, note = "What the box sends the TV for Home and the menus; films switch to their own") { control(CcPage.Picture) },
             OsSetRow("video:rate", "Match frame rate", if (DisplayPrefs.matchRate(context)) "On" else "Off", kind = RowKind.Toggle, on = DisplayPrefs.matchRate(context), glyph = Glyph.Play,
                 note = "Films play at the rate they were shot (24, 25 or 30 a second), no judder") {
                 DisplayPrefs.setMatchRate(context, !DisplayPrefs.matchRate(context)); changed()
@@ -380,7 +381,7 @@ private fun rowsOf(
             OsSetRow("video:modes", "Picture modes", null, glyph = Glyph.Picture, note = "The TV’s own picture settings for films, games and the rest") { control(CcPage.Modes) },
             OsSetRow("video:sound", "Sound output", null, glyph = Glyph.Speaker, note = "The TV, a soundbar, or headphones over Bluetooth") { control(CcPage.Audio) },
             OsSetRow("video:eq", "Equaliser", null, glyph = Glyph.Equaliser, note = "A sound for every output: the TV, a soundbar, your headphones") { control(CcPage.Eq) },
-            OsSetRow("video:sounds", "Interface sounds", OsSounds.voice.title, glyph = Glyph.Note, note = "The faint sounds as you move and choose. OK tries the next") {
+            OsSetRow("video:sounds", "Interface sounds", OsSounds.voice.title, glyph = Glyph.Note, note = "The faint sounds as you move and choose; OK tries the next voice") {
                 val all = OsSounds.Voice.entries
                 val next = all[(all.indexOf(OsSounds.voice) + 1) % all.size]
                 OsSounds.choose(context, next)
@@ -419,7 +420,7 @@ private fun rowsOf(
                 OsGames.setMode(context, if (gameMode == OsGames.Mode.Auto) OsGames.Mode.Off else OsGames.Mode.Auto); changed()
             },
             OsSetRow("games:guide", "Guide button", "Game bar", kind = RowKind.Info, glyph = Glyph.Gamepad,
-                note = "PS, Xbox or Home on a controller: in a game the game bar, held Home. Streaming apps keep it for their own")
+                note = "PS, Xbox or Home on a controller: in a game the game bar, held Home; streaming apps keep it")
         )
         OsSetPage.Access -> listOf(
             OsSetRow("access:still", "Reduce motion", if (still) "On" else "Off", kind = RowKind.Toggle, on = still, glyph = Glyph.Motion,
@@ -447,8 +448,10 @@ private fun rowsOf(
             },
             run {
                 val quiet = com.lumera.app.os.OsSounds.voice == com.lumera.app.os.OsSounds.Voice.Off
-                OsSetRow("access:sounds", "Interface sounds", if (quiet) "Off" else "On", kind = RowKind.Toggle, on = !quiet, glyph = Glyph.Speaker,
-                    note = if (quiet) "Silent as you move. Their voice is chosen in Themes › Sound" else "A soft sound as you move and choose, in the voice chosen in Themes › Sound") {
+                // (the same row as Video & audio's: the voice by name, the same mark; here OK
+                // turns them off and back on, round 34 read "Soft" there and "On" here)
+                OsSetRow("access:sounds", "Interface sounds", com.lumera.app.os.OsSounds.voice.title, glyph = Glyph.Note,
+                    note = if (quiet) "Silent as you move; OK brings the voice back" else "The faint sounds as you move and choose; OK turns them off") {
                     val prefs = context.getSharedPreferences("neon_os_sounds", Context.MODE_PRIVATE)
                     if (quiet) {
                         com.lumera.app.os.OsSounds.choose(context, com.lumera.app.os.OsSounds.Voice.of(prefs.getString("voice_before_off", null)))
@@ -621,7 +624,9 @@ internal fun Showcase(what: Pair<Glyph, String>) {
                     color = if (OsAccess.contrast) Color.White.copy(alpha = 0.9f) else Faint,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 ),
-                modifier = Modifier.width(320.dp)
+                // (room for three lines whatever this one takes, so the picture above never moves:
+                // round 34 saw it jump 13 px between a one-line note and a two-line one)
+                modifier = Modifier.width(320.dp).heightIn(min = 64.dp)
             )
         }
     }

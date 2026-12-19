@@ -221,9 +221,9 @@ class NeonOverlayService : AccessibilityService() {
                 "capture" -> if (com.lumera.app.os.NeonOs.active) captureGame(intent.getStringExtra("game") ?: "RetroArch", holdMs = 25_000L)
                 // Instant replay for the CI: Android's yes (the emulator's app-op says it without a
                 // dialog), recorded at once whatever is in front; then the last seconds kept as a clip
-                "replay:test" -> if (com.lumera.app.os.NeonOs.active) GameClips.turnOn(this, quiet = true, test = true)
+                "replay:test" -> if (com.lumera.app.os.NeonOs.active) GameClips.turnOn(this@NeonOverlayService, quiet = true, test = true)
                 "clip" -> if (com.lumera.app.os.NeonOs.active) clipGame(intent.getStringExtra("game") ?: "RetroArch", holdMs = 25_000L)
-                "replay:off" -> if (com.lumera.app.os.NeonOs.active) GameClips.setSeconds(this, 0)
+                "replay:off" -> if (com.lumera.app.os.NeonOs.active) GameClips.setSeconds(this@NeonOverlayService, 0)
                 "gamebar:off" -> gameBar?.close()
                 // The bar's R1, for the CI: the volume a step up, said in the bar
                 "gamebar:vol" -> gameBar?.takeIf { it.isOpen }?.key(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_R1))
