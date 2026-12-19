@@ -754,6 +754,7 @@ class ExoPlayerBackend(
             existing.close()
         }
         val hdr = PlaybackSignal.current?.hdr != null
+        if (testFile) android.util.Log.i("SeekThumbnailer", "on for the test file")
         return SeekThumbnailer(url, mapOf("User-Agent" to PlaybackWarmup.USER_AGENT), hdr).also {
             thumbnailer = it
             thumbnailerUrl = url

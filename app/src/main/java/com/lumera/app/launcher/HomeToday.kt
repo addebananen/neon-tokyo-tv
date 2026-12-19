@@ -1154,6 +1154,9 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
     val look = LocalHomeLook.current
     val now = System.currentTimeMillis()
     val first = remember { FocusRequester() }
+    // (OS: whether the focus has reached it, for FocusOnceShown below)
+    var firstIn by remember { mutableStateOf(false) }
+    val firstAt = Modifier.focusRequester(first).onFocusChanged { if (it.isFocused) firstIn = true }
     val mine = games.firstOrNull()?.side(team)
     val liveTv = remember { LiveTv.source(context) != null }
     val current = HomeHockey.pick(games, team, now)
@@ -1190,12 +1193,12 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
                     PanelButton(
                         if (!liveTv) "Set up Live TV" else if (live) "Watch on Live TV" else "Live TV",
                         look, primary = live && liveTv,
-                        modifier = if (liveTv) Modifier.focusRequester(first) else Modifier
+                        modifier = if (liveTv) firstAt else Modifier
                     ) {
                         watchGame(context, game)
                         onDismiss()
                     }
-                    if (tv4) PanelButton("TV4 Play", look, modifier = if (!liveTv) Modifier.focusRequester(first) else Modifier) {
+                    if (tv4) PanelButton("TV4 Play", look, modifier = if (!liveTv) firstAt else Modifier) {
                         HomeApps.open(context, HomeCatalog.Tv4Play)
                         onDismiss()
                     }
@@ -1258,21 +1261,24 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (os && upNext != null) {
                 val doneFirst = !liveTv && !remember { HomeApps.isInstalled(context, HomeCatalog.Tv4Play) }
-                PanelButton("Done", look, primary = doneFirst, modifier = if (doneFirst) Modifier.focusRequester(first) else Modifier, onClick = onDismiss)
+                PanelButton("Done", look, primary = doneFirst, modifier = if (doneFirst) firstAt else Modifier, onClick = onDismiss)
             } else if (liveTv && current != null) {
-                PanelButton(if (current.mode == HockeyNow.Mode.Live) "● Watch now" else "Find it on Live TV", look, primary = true, modifier = Modifier.focusRequester(first)) {
+                PanelButton(if (current.mode == HockeyNow.Mode.Live) "● Watch now" else "Find it on Live TV", look, primary = true, modifier = firstAt) {
                     watchGame(context, current.game)
                     onDismiss()
                 }
                 PanelButton("Done", look, onClick = onDismiss)
             } else {
-                PanelButton("Done", look, primary = true, modifier = Modifier.focusRequester(first), onClick = onDismiss)
+                PanelButton("Done", look, primary = true, modifier = firstAt, onClick = onDismiss)
             }
             Spacer(Modifier.weight(1f))
             PanelNote(if (com.lumera.app.os.NeonOs.active) "Source: SHL  ·  Change team in Settings › General" else "From shl.se · the team is set in the profile menu, Today", look)
         }
     }
-    LaunchedEffect(Unit) { withFrameNanos { }; runCatching { first.requestFocus() } }
+    // Neon Tokyo OS: once the panel's own window has the focus (round 38's emulator opened it with
+    // the window's own first choice, "Set up Live TV", lit instead of Done)
+    if (com.lumera.app.os.NeonOs.active) FocusOnceShown(first) { firstIn }
+    else LaunchedEffect(Unit) { withFrameNanos { }; runCatching { first.requestFocus() } }
 }
 
 /** Opens Live TV on the channel whose guide has [game], or on the hockey channels when none says so. */

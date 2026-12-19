@@ -175,7 +175,13 @@ internal fun OsSearch(
             horizontalArrangement = Arrangement.spacedBy(40.dp),
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = if (isTopNav) 56.dp else 96.dp, end = 56.dp, top = if (isTopNav) 64.dp else 36.dp)
+                .padding(
+                    // (standing alone, asked from Home: no menu at the left, so the keys come to the
+                    // OS's keyline, as every sheet of it starts)
+                    start = if (isTopNav || com.lumera.app.remote_input.phone.RemoteSearch.alone) 56.dp else 96.dp,
+                    end = 56.dp,
+                    top = if (isTopNav) 64.dp else 36.dp
+                )
                 // A real keyboard (or `adb input text`) types straight in
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false

@@ -192,7 +192,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                     // round 19 found them 12 px over the focused tile, on the row's title line, and
                     // round 31 on the row's name line: the block stands 9 dp higher for them; round
                     // 37 wanted air between it and the tabs: 30 dp more, the dots level with the tabs)
-                    .padding(end = Side, top = (tabsTop - (if (shown.background.isNullOrBlank()) (if (com.lumera.app.os.NeonOs.active) 230.dp else 196.dp) else if (com.lumera.app.os.NeonOs.active) 228.dp else 132.dp)).coerceAtLeast(if (com.lumera.app.os.NeonOs.active) 75.dp else 84.dp)),
+                    .padding(end = Side, top = (tabsTop - (if (shown.background.isNullOrBlank()) (if (com.lumera.app.os.NeonOs.active) 230.dp else 196.dp) else if (com.lumera.app.os.NeonOs.active) 228.dp else 132.dp)).coerceAtLeast(if (com.lumera.app.os.NeonOs.active) 45.dp else 84.dp)),
                 verticalAlignment = Alignment.Bottom
             ) {
             Column(Modifier.widthIn(max = 560.dp), horizontalAlignment = Alignment.End) {
