@@ -91,7 +91,8 @@ fun TitleLogo(
 internal object LogoTransformation : Transformation {
     private val lit = NeonPalette.Text.toArgb()
 
-    override val cacheKey = "neon-logo-1"
+    // (Neon Tokyo OS judges dim, colourless logos dark too: its own key so the two never share)
+    override val cacheKey: String get() = if (com.lumera.app.os.NeonOs.active) "neon-logo-os-2" else "neon-logo-1"
 
     override suspend fun transform(input: Bitmap, size: Size): Bitmap {
         val width = input.width
@@ -99,7 +100,7 @@ internal object LogoTransformation : Transformation {
         val pixels = IntArray(width * height)
         input.getPixels(pixels, 0, width, 0, 0, width, height)
         val box = visibleBounds(pixels, width, height) ?: return input
-        val dark = isDarkLogo(sample(pixels, width, box))
+        val dark = isDarkLogo(sample(pixels, width, box), os = com.lumera.app.os.NeonOs.active)
         if (!dark && box.width == width && box.height == height) return input
         val output = Bitmap.createBitmap(box.width, box.height, Bitmap.Config.ARGB_8888)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -145,15 +146,21 @@ internal fun visibleBounds(argb: IntArray, width: Int, height: Int, minAlpha: In
     return if (right < 0) null else PixelBounds(left, top, right + 1, bottom + 1)
 }
 
-/** Dark when the visible pixels are dark on average and even the bright ones stay dim. */
-internal fun isDarkLogo(argb: IntArray): Boolean {
+/**
+ * Dark when the visible pixels are dark on average and even the bright ones stay dim. With [os]
+ * (Neon Tokyo OS) a dim logo without colour of its own counts too: slate or grey lettering stands
+ * at about 1.3:1 on the deep blue (round 37: The Odyssey), while a coloured one keeps its colour.
+ */
+internal fun isDarkLogo(argb: IntArray, os: Boolean = false): Boolean {
     val luminance = FloatArray(argb.size)
+    var chroma = 0f
     var count = 0
     for (pixel in argb) {
         if ((pixel ushr 24) < 128) continue
         val r = pixel shr 16 and 0xFF
         val g = pixel shr 8 and 0xFF
         val b = pixel and 0xFF
+        chroma += (maxOf(r, g, b) - minOf(r, g, b)) / 255f
         luminance[count++] = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f
     }
     // Too little to judge, or a solid block (a logo on its own background) a tint would flatten
@@ -161,7 +168,8 @@ internal fun isDarkLogo(argb: IntArray): Boolean {
     val values = luminance.copyOf(count).also { it.sort() }
     val mean = values.average()
     val bright = values[(count * 0.9f).toInt().coerceAtMost(count - 1)]
-    return mean < 0.3 && bright < 0.5f
+    if (mean < 0.3 && bright < 0.5f) return true
+    return os && mean < 0.42 && bright < 0.62f && chroma / count < 0.18f
 }
 
 /**

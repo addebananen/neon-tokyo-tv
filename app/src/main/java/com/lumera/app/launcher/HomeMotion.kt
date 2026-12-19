@@ -158,7 +158,8 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
         Box(Modifier.fillMaxSize().onFocusChanged { has = it.hasFocus }, contentAlignment = Alignment.Center) {
             Column(
                 modifier = Modifier
-                    .width(if (os) 900.dp else 640.dp)
+                    // (OS: inside the title-safe keylines, 75 to 1205 of a 1280 frame: round 37)
+                    .width(if (os) 848.dp else 640.dp)
                     .panelIn().homePanel(look, RoundedCornerShape(16.dp))
                     .padding(horizontal = 26.dp, vertical = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -180,6 +181,9 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                 if (!os) MotionRows(context, first, still = false, waiting = false)
                 else Row(Modifier.height(IntrinsicSize.Min)) {
                     Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        // Each column under a heading of the same kind, so their rows start level
+                        // (round 37: "Accessibility" stood alone, its rows a line below the left's)
+                        BasicText("Home", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 15.sp, color = look.text))
                         // With Reduce motion on, Home holds still whatever these say, so they step aside
                         MotionRows(context, first, still = com.lumera.app.os.OsAccess.still, waiting = !landed, onLanded = { landed = true })
                     }
@@ -198,7 +202,7 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                             wasStill[0] = access.still
                         }
                         BasicText("Accessibility", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 15.sp, color = look.text))
-                        MotionRow("REDUCE MOTION", "Fades, not zooms or slides; Home held still; no flicker as a film starts") {
+                        MotionRow("REDUCE MOTION", "Fades in place of zooms; Home and film starts held still") {
                             // (Off before On, as every row of the panel goes from less to more: round 31)
                             PanelButton("Off", look, primary = !access.reduceMotion, modifier = waitOut) { access.set(context, reduceMotion = false) }
                             PanelButton("On", look, primary = access.reduceMotion, modifier = Modifier.focusRequester(reduceOn).then(waitOut)) { access.set(context, reduceMotion = true) }

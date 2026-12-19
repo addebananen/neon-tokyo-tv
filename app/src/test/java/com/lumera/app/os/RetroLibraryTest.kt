@@ -14,6 +14,15 @@ class RetroLibraryTest {
     }
 
     @Test
+    fun regionsAreReadFromTheName() {
+        assertEquals("USA", RetroLibrary.region("Super Mario World (USA)"))
+        assertEquals("USA, Europe", RetroLibrary.region("Tetris (USA, Europe) (Rev A)"))
+        assertEquals("Japan", RetroLibrary.region("Ys I & II (Proto) (Japan)"))
+        assertEquals(null, RetroLibrary.region("Super Boss Gaiden"))
+        assertEquals(null, RetroLibrary.region("Micro Mages (Demo)"))
+    }
+
+    @Test
     fun artIsNamedAsRetroArchNamesIt() {
         assertEquals("Q_bert's Qubes (USA)", RetroLibrary.artName("Q*bert's Qubes (USA)"))
         assertEquals("Ys I _ II (Japan)", RetroLibrary.artName("Ys I & II (Japan)"))

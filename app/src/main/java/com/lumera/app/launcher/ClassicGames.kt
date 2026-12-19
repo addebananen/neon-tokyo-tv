@@ -171,12 +171,17 @@ internal fun ClassicCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(3.dp))
-                BasicText(
-                    game.console.short,
-                    style = TextStyle(fontFamily = look.font, fontSize = 10.5.sp, color = look.text.copy(alpha = 0.68f)),
-                    maxLines = 1
-                )
+                // The console under a box of art; a plain cover already names it, so there the
+                // dump's region instead, or nothing (round 37: "SNES" under an SNES cover)
+                val line = if (art != null) game.console.short else RetroLibrary.region(game.label)
+                if (line != null) {
+                    Spacer(Modifier.height(3.dp))
+                    BasicText(
+                        line,
+                        style = TextStyle(fontFamily = look.font, fontSize = 11.5.sp, color = look.text.copy(alpha = 0.72f)),
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -357,6 +362,10 @@ private fun ConsoleRow(title: String, count: Int, color: Color, chosen: Boolean,
         }
     }
 }
+
+/** [game]'s box art where RetroArch has some (brought from the cache, or read behind), else null. */
+@Composable
+internal fun rememberClassicArt(game: RetroLibrary.Game): ImageBitmap? = rememberArt(game)
 
 /** [game]'s box, small (the Games tab's "Continue playing" card shows the classic game left in it). */
 @Composable

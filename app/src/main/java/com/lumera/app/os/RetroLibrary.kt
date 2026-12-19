@@ -107,6 +107,13 @@ object RetroLibrary {
         return cut.ifBlank { label.trim() }
     }
 
+    private val REGIONS = setOf("USA", "Europe", "Japan", "World", "Asia", "Australia", "Brazil", "Canada", "China", "France", "Germany", "Italy", "Korea", "Netherlands", "Spain", "Sweden", "UK")
+
+    /** Where the dump is from, as its name says ("USA", "USA, Europe"), or null. */
+    fun region(label: String): String? =
+        Regex("""\(([^)]*)\)""").findAll(label).map { it.groupValues[1] }
+            .firstOrNull { g -> g.split(",").map { it.trim() }.all { it in REGIONS } }
+
     /** The art's file name: RetroArch puts an underscore for each of & * / : ` < > ? \ | in the game's name. */
     fun artName(label: String): String = label.map { if (it in "&*/:`<>?\\|") '_' else it }.joinToString("")
 

@@ -358,7 +358,9 @@ private fun HowChip(how: PairHow, chosen: Boolean, focus: FocusRequester?, onCho
     // while the focus is over in the list on the right; the focus on a chip brings it forward
     // (critic round 32: on a slow box DualSense stood grey with nothing lit; round 33: the white
     // pill stayed on DualSense while the 8BitDo's steps showed)
-    val lit by animateFloatAsState(if (chosen) 1f else 0f, tween(140), label = "HowChipLit")
+    // (at once, not eased: round 37's shot had the white plate still on DualSense seconds after
+    // the 8BitDo's steps came, the ease held by a stalled frame clock; a segment switches flat)
+    val lit = if (chosen) 1f else 0f
     val shape = RoundedCornerShape(50)
     Surface(
         onClick = onChosen,

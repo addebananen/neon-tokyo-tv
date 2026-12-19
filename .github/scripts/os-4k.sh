@@ -119,11 +119,16 @@ shot home-today-settled
 adb logcat -d -s NeonGlassPanes:D | tail -n 2 > "$OUT/panes-home-today.txt"
 # The sky card's panel: the day's lights and their hours (Down from the Neon Tokyo tile lands on
 # the sky card, which reaches to the tiles' edge)
+s0=$(adb logcat -d -s HomeVeil:I | grep -c "still ")
 key DPAD_CENTER
 sleep 14
 # (Home blurred out under it: round 36 shot both panels over a sharp Home, cause not known, so the
 # veil's state is kept for the log)
 for _ in $(seq 1 20); do adb logcat -d -s NeonHome:I | grep -q "veiled$" && break; sleep 0.5; done
+# (and its first still kept, at most 20 s: run 50492835614 logged "veiled" and still shot Home
+# sharp, the first blur of the pass not yet drawn on the software-drawn 4K emulator)
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s HomeVeil:I | grep -c "still ")" -gt "$s0" ] && break; sleep 0.5; done
+sleep 2
 adb logcat -d -s NeonHome:I HomeVeil:I | grep -E "sheet over|veiled|HomeVeil" | tail -n 8 > "$OUT/panel-veil-a.txt"
 shot home-sky-panel
 key BACK
@@ -626,9 +631,21 @@ settings_close() {
 settings_open settings
 shot settings-main
 key DPAD_DOWN DPAD_DOWN; sleep 4
-key DPAD_CENTER; sleep 8
+# (OK again if the page never came: run 50492835614's press was lost on the slow emulator, and the
+# Back after it closed Settings)
+p0=$(adb logcat -d -s OsSettings:I | grep -c "page video")
+for attempt in 1 2; do
+  key DPAD_CENTER
+  for _ in $(seq 1 24); do [ "$(adb logcat -d -s OsSettings:I | grep -c "page video")" -gt "$p0" ] && break; sleep 0.5; done
+  [ "$(adb logcat -d -s OsSettings:I | grep -c "page video")" -gt "$p0" ] && break
+done
+[ "$(adb logcat -d -s OsSettings:I | grep -c "page video")" -gt "$p0" ] || echo "::warning::Settings never opened the Video & audio page"
+sleep 6
 shot settings-video
-key BACK; sleep 6
+m0=$(adb logcat -d -s OsSettings:I | grep -c "page main")
+key BACK
+for _ in $(seq 1 24); do [ "$(adb logcat -d -s OsSettings:I | grep -c "page main")" -gt "$m0" ] && break; sleep 0.5; done
+sleep 4
 shot settings-back-on-video
 key BACK; sleep 3
 settings_open settings:remotes

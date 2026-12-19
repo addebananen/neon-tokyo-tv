@@ -107,12 +107,16 @@ fun SearchScreen(
     if (com.lumera.app.os.NeonOs.active) {
         val isTopNavOs = currentProfile?.navPosition == "top"
         var osContentFocused by remember { mutableStateOf(false) }
+        // Each search asked from outside starts the keys over at "a" (round 37: the focus came
+        // back to the key last used, "l", from the search before)
+        var freshKeys by remember { mutableIntStateOf(0) }
         BackHandler(enabled = !isTopNavOs || osContentFocused) { runCatching { drawerRequester.requestFocus() } }
         LaunchedEffect(Unit) {
             com.lumera.app.remote_input.phone.RemoteSearch.wanted.collect { wanted ->
                 if (wanted != null) {
                     viewModel.onQueryChange(wanted)
                     com.lumera.app.remote_input.phone.RemoteSearch.taken(wanted)
+                    freshKeys++
                     // Asked from Home (its search button, Y or the remote's search key): the focus
                     // lands on the keys, not in the side menu, which a fresh start gives it first
                     // (run 50488202118 stood on the menu's Search). Asked a few times as the page
@@ -134,6 +138,7 @@ fun SearchScreen(
         Box(Modifier.fillMaxSize().onFocusChanged { osContentFocused = it.hasFocus }) {
             OsSearch(
                 state = state, viewModel = viewModel, entryRequester = entryRequester, drawerRequester = drawerRequester,
+                freshKeys = freshKeys,
                 isTopNav = isTopNavOs, resultsRequester = resultsRequester, discoverRequester = discoverRequester,
                 lastFocusedId = lastFocusedId, onFocusedIdChange = onFocusedIdChange,
                 onMovieClick = onMovieClick, onDiscoverClick = onDiscoverClick, watchedIds = watchedIds

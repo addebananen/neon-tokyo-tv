@@ -1184,15 +1184,22 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
                     look
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PanelButton(if (live) (if (com.lumera.app.os.NeonOs.active) "Watch on Live TV" else "● Watch on Live TV") else "Live TV", look, primary = live, modifier = Modifier.focusRequester(first)) {
+                    // Without a TV service in Live TV the button says it sets one up, and the focus
+                    // starts on a way that plays (TV4 Play), else on Done (round 37: the panel opened
+                    // on a "Live TV" that could show no game)
+                    PanelButton(
+                        if (!liveTv) "Set up Live TV" else if (live) "Watch on Live TV" else "Live TV",
+                        look, primary = live && liveTv,
+                        modifier = if (liveTv) Modifier.focusRequester(first) else Modifier
+                    ) {
                         watchGame(context, game)
                         onDismiss()
                     }
-                    if (tv4) PanelButton("TV4 Play", look) {
+                    if (tv4) PanelButton("TV4 Play", look, modifier = if (!liveTv) Modifier.focusRequester(first) else Modifier) {
                         HomeApps.open(context, HomeCatalog.Tv4Play)
                         onDismiss()
                     }
-                    if (!liveTv) PanelNote(com.lumera.app.os.osEn("Live TV opens its setup until your TV service is added", "Add your TV service in Live TV to watch here"), look)
+                    if (!liveTv) PanelNote("Games play here once your TV service is added", look)
                 }
             }
         }
@@ -1250,7 +1257,8 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (os && upNext != null) {
-                PanelButton("Done", look, onClick = onDismiss)
+                val doneFirst = !liveTv && !remember { HomeApps.isInstalled(context, HomeCatalog.Tv4Play) }
+                PanelButton("Done", look, primary = doneFirst, modifier = if (doneFirst) Modifier.focusRequester(first) else Modifier, onClick = onDismiss)
             } else if (liveTv && current != null) {
                 PanelButton(if (current.mode == HockeyNow.Mode.Live) "● Watch now" else "Find it on Live TV", look, primary = true, modifier = Modifier.focusRequester(first)) {
                     watchGame(context, current.game)

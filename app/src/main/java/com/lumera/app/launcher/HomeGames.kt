@@ -468,6 +468,14 @@ private fun GameTile(
                 com.lumera.app.os.RetroLibrary.playingIn(app.packageName)?.let { lastCapture(context, it) } ?: lastCapture(context, app.name)
             }
     }.value
+    // RetroArch says the classic game started last in it from Home: its box in place of
+    // RetroArch's mark, and RetroArch under its name (round 36: the card showed RetroArch's mark
+    // and week over a game just started)
+    val retro = wide && service?.name == "RetroArch"
+    val classicGame = if (retro) remember(app.packageName, com.lumera.app.os.RetroLibrary.now) {
+        com.lumera.app.os.RetroLibrary.lastGame(context)
+    } else null
+    val classicArt = classicGame?.let { rememberClassicArt(it) }
     NeonTile(
         width = if (wide) BigTile.first * 2 + Gap else BigTile.first,
         height = BigTile.second,
@@ -486,6 +494,49 @@ private fun GameTile(
         // the card with square corners)
         onGlass = { focused ->
             val pic = picture
+            if (pic == null && classicGame != null) {
+                // No screen kept from it yet: the right of the card takes the game's own box art,
+                // wide and soft, fading in from under the words, else its console's colour (round
+                // 37: the wide card stood half empty)
+                val l by lit(focused)
+                val tone = classicGame.console.color
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .clip(shape)
+                        .background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                0f to Color.Transparent,
+                                0.42f to Color.Transparent,
+                                1f to tone.copy(alpha = 0.34f)
+                            )
+                        )
+                )
+                if (classicArt != null) {
+                    androidx.compose.foundation.Image(
+                        classicArt, null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(0.58f)
+                            .align(Alignment.CenterEnd)
+                            .clip(shape)
+                            .graphicsLayer {
+                                alpha = 0.5f + 0.4f * l
+                                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                            }
+                            .drawWithContent {
+                                drawContent()
+                                drawRect(
+                                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                        0f to Color.Transparent, 0.55f to Color.Black.copy(alpha = 0.7f), 1f to Color.Black
+                                    ),
+                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                                )
+                            }
+                    )
+                }
+            }
             if (pic != null) {
                 val l by lit(focused)
                 androidx.compose.foundation.Image(
@@ -523,17 +574,10 @@ private fun GameTile(
             // "Played ..." was hard to read over a busy capture)
             val small = if (picture != null) 0.9f else 0.72f
             val shade = if (picture != null) androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 1f), 6f) else null
-            // RetroArch says the classic game started last in it from Home: its box in place of
-            // RetroArch's mark, its console above its name, and RetroArch under it (round 36: the
-            // card showed RetroArch's mark and week over a game just started)
-            val retro = service?.name == "RetroArch"
-            val classicGame = if (retro) remember(app.packageName, com.lumera.app.os.RetroLibrary.now) {
-                com.lumera.app.os.RetroLibrary.lastGame(context)
-            } else null
             val classic = if (retro) classicGame?.name ?: remember(app.packageName) { com.lumera.app.os.RetroLibrary.lastName(context) } else null
             Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
-                    if (classicGame != null) ClassicBox(classicGame, Modifier.size(width = 44.dp, height = 56.dp))
+                Box(Modifier.size(width = 56.dp, height = 68.dp), contentAlignment = Alignment.Center) {
+                    if (classicGame != null) ClassicBox(classicGame, Modifier.size(width = 52.dp, height = 68.dp))
                     else GlassFace(pack, listOf(app.packageName), app.name, shape, brand, 40.dp, lit = { l }) { ink ->
                         NeonGlyph(service?.glyph ?: Glyph.Gamepad, ink, Modifier.align(Alignment.Center).size(34.dp), plain = true)
                     }
@@ -542,6 +586,8 @@ private fun GameTile(
                 Column {
                     BasicText(
                         when {
+                            // (a plain cover already names the console)
+                            classicGame != null && classicArt == null -> "Continue playing"
                             classicGame != null -> "Continue playing · ${classicGame.console.name}"
                             classic != null -> "Continue playing · ${app.name}"
                             else -> "Continue playing"
@@ -560,7 +606,7 @@ private fun GameTile(
                     val line = remember(app.packageName, classic) {
                         if (classic != null) com.lumera.app.os.RetroLibrary.lastLine(context) else OsGames.playLine(context, app.packageName)
                     }
-                    if (line != null) BasicText(line, style = TextStyle(fontFamily = look.font, fontSize = 11.sp, color = words.copy(alpha = small - 0.06f), shadow = shade), maxLines = 1)
+                    if (line != null) BasicText(line, style = TextStyle(fontFamily = look.font, fontSize = 11.5.sp, color = words.copy(alpha = small - 0.02f), shadow = shade), maxLines = 1)
                 }
             }
         } else {
@@ -639,7 +685,7 @@ private fun StreamTile(
                 val app = e.service?.name ?: "Moonlight"
                 BasicText(
                     if (e.pinned) e.host?.let { "On $it" } ?: app else app,
-                    style = TextStyle(fontFamily = look.font, fontSize = 10.5.sp, color = look.text.copy(alpha = 0.68f)),
+                    style = TextStyle(fontFamily = look.font, fontSize = 11.5.sp, color = look.text.copy(alpha = 0.72f)),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -751,7 +797,7 @@ private fun InfoTile(
         // (a word, not a shout: round 31 found the capitals louder than the card's name)
         if (dim) BasicText(
             "Get",
-            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 10.sp, letterSpacing = 0.2.sp, color = look.text.copy(alpha = 0.85f)),
+            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 11.sp, letterSpacing = 0.2.sp, color = look.text.copy(alpha = 0.85f)),
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 9.dp, end = 10.dp)
@@ -768,7 +814,7 @@ private fun InfoTile(
                 Spacer(Modifier.height(3.dp))
                 BasicText(
                     detail,
-                    style = TextStyle(fontFamily = look.font, fontSize = 10.5.sp, color = look.text.copy(alpha = 0.68f)),
+                    style = TextStyle(fontFamily = look.font, fontSize = 11.5.sp, color = look.text.copy(alpha = 0.72f)),
                     // (one line on every card, so the names and their lines stand at one height)
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

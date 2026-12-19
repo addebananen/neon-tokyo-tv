@@ -203,10 +203,12 @@ internal fun OsSettingsSheet(
                         alpha = rise.value * under
                         if (!OsAccess.still) translationY = (1f - rise.value) * 18.dp.toPx()
                     }
-                    .padding(start = Side, end = Side, top = 44.dp, bottom = 24.dp)
+                    // (no foot under the list: its next row peeks out at the screen's foot, melting,
+                    // so the list says it goes on; round 37 found the 8th row hidden without a sign)
+                    .padding(start = Side, end = Side, top = 44.dp)
             ) {
                 // The picture of what is in focus
-                Box(Modifier.weight(0.4f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(0.4f).fillMaxHeight().padding(bottom = 24.dp), contentAlignment = Alignment.Center) {
                     val showing = shownRows.firstOrNull { it.first == focusedKey } ?: shownRows.getOrNull(shownFirst)
                     Showcase(showing?.let { it.second to it.third } ?: ((page?.glyph ?: Glyph.Gear) to (page?.blurb ?: "Neon Tokyo OS")))
                     // The keys at the foot on the left, where every sheet of the OS says them

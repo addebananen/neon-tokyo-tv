@@ -812,7 +812,13 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                 // leaving a sliver and a stray letter of their names at the screen's
                                 // edges (round 23: "V", "R" and "S" at the right edge)
                                 .osLeadingFade(clearUntil = 14.dp, opaqueAt = 46.dp)
-                                .osTrailingFade(76.dp, clear = 12.dp) { row.canScrollForward }
+                                // (only while a card stands past the right keyline: the row's end room
+                                // below can still scroll with the last card whole in view)
+                                .osTrailingFade(76.dp, clear = 12.dp) {
+                                    val info = row.layoutInfo
+                                    val keyline = 56f * density.density
+                                    info.visibleItemsInfo.any { it.offset + it.size > info.viewportSize.width - 2f * keyline + 1f }
+                                }
                                 // Up from any card goes back to its own tab (a search up from a card far to the
                                 // right would land on whichever tab is nearest and open that one instead)
                                 .onPreviewKeyEvent { e ->
@@ -821,7 +827,10 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                         true
                                     } else false
                                 },
-                            contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 8.dp, bottom = 8.dp),
+                            // A card's pitch of room after the last card, so that the row's end too
+                            // stops with a whole card on the left keyline (round 37: the last step
+                            // was held by the row's end and left a cut card at the left)
+                            contentPadding = PaddingValues(start = 56.dp, end = 56.dp + (164 + 16).dp, top = 8.dp, bottom = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(30.dp)
                         ) {
                             items(groups, key = { it.first }) { (group, list) ->
@@ -829,7 +838,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                 Column {
                                     BasicText(
                                         group.uppercase(),
-                                        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 10.sp, letterSpacing = 1.6.sp, color = Color.White.copy(alpha = 0.5f)),
+                                        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Color.White.copy(alpha = 0.7f)),
                                         modifier = Modifier
                                             .padding(bottom = 10.dp)
                                             .onSizeChanged { labelWide = it.width }
@@ -1098,7 +1107,7 @@ private fun ThemeCard(label: String, inUse: Boolean, modifier: Modifier, waiting
         Spacer(Modifier.height(9.dp))
         BasicText(
             label,
-            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.55f + 0.45f * k)),
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.7f + 0.3f * k)),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.width(164.dp).graphicsLayer { alpha = ((left - 8.dp.toPx()) / 32.dp.toPx()).coerceIn(0f, 1f) }

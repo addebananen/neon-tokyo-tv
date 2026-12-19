@@ -471,12 +471,14 @@ private fun ControlDeck(
         // top is at most 0.62, the middle of the picture 0.15 or less, the night deepest at the foot)
         // (round 35: the title sat on a video's own big lettering: a little deeper under the words
         // themselves, still clear by the picture's middle)
-        if (com.lumera.app.os.NeonOs.active) Box(Modifier.fillMaxWidth().height(236.dp).background(Brush.verticalGradient(0f to Color(0xB3000000), 0.45f to Color(0x80000000), 0.75f to Color(0x26000000), 1f to Color.Transparent)))
+        // (deeper in the OS since round 37: the title's line stood at luma 105 over a bright video)
+        if (com.lumera.app.os.NeonOs.active) Box(Modifier.fillMaxWidth().height(236.dp).background(Brush.verticalGradient(0f to Color(0xCC000000), 0.45f to Color(0x99000000), 0.75f to Color(0x33000000), 1f to Color.Transparent)))
         else if (com.lumera.app.ui.motion.NeonMotion.enabled) Box(Modifier.fillMaxWidth().height(260.dp).background(Brush.verticalGradient(0f to Color(0xEB000000), 0.45f to Color(0xB3000000), 1f to Color.Transparent)))
         else Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.verticalGradient(listOf(Color(0xD9000000), Color.Transparent))))
         // (OS: the night reaches the buttons' row, so they and the times hold over a bright picture,
         // round 18's m-37)
-        if (com.lumera.app.os.NeonOs.active) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(300.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color(0x26000000), 0.62f to Color(0x80000000), 1f to Color(0xC7000000))))
+        // (round 37: Subscribe and the buttons stood on video of luma 108: the night reaches higher)
+        if (com.lumera.app.os.NeonOs.active) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(320.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color(0x40000000), 0.48f to Color(0xA6000000), 1f to Color(0xDE000000))))
         else Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(340.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))))
 
         // Top: who and what (in a layer of its own: the glowing title is blurred once, not on
@@ -825,7 +827,14 @@ fun DeckButton(
                     }
                 }
                 .clip(CircleShape)
-                .drawBehind { drawCircle(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.12f), Yt.GlowCore, f)) }
+                .drawBehind {
+                    // (in the OS a dark disc with a fine light edge at rest, so it stands out on a
+                    // bright video as well as on a dark one: round 37 lost the faint white one)
+                    if (com.lumera.app.os.NeonOs.active) {
+                        drawCircle(androidx.compose.ui.graphics.lerp(Color(0x99101318), Yt.GlowCore, f))
+                        if (f < 0.99f) drawCircle(Color.White.copy(alpha = 0.18f * (1f - f)), this.size.minDimension / 2f - 0.5.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                    } else drawCircle(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.12f), Yt.GlowCore, f))
+                }
                 .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
@@ -865,7 +874,9 @@ fun TextChip(text: String, lit: Boolean = false, modifier: Modifier = Modifier, 
             .padding(bottom = 18.dp)
             .graphicsLayer { val s = 1f + 0.06f * f; scaleX = s; scaleY = s }
             .clip(RoundedCornerShape(26.dp))
-            .background(if (focused) Yt.GlowCore else if (lit) Yt.Glow.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.12f))
+            .background(if (focused) Yt.GlowCore else if (lit) Yt.Glow.copy(alpha = 0.30f) else if (com.lumera.app.os.NeonOs.active) Color(0x99101318) else Color.White.copy(alpha = 0.12f))
+            // (in the OS a fine light edge at rest, as the buttons have)
+            .then(if (com.lumera.app.os.NeonOs.active && !focused) Modifier.border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(26.dp)) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 12.dp)

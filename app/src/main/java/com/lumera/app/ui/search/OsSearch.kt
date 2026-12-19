@@ -103,6 +103,7 @@ internal fun OsSearch(
     viewModel: SearchViewModel,
     entryRequester: FocusRequester,
     drawerRequester: FocusRequester,
+    freshKeys: Int = 0,
     isTopNav: Boolean,
     resultsRequester: FocusRequester,
     discoverRequester: FocusRequester,
@@ -129,6 +130,12 @@ internal fun OsSearch(
     val page = if (marks) OS_MARKS else OS_KEYS
     val keys = remember(canSpeak, marks) { page + (if (canSpeak) listOf(KEY_VOICE) else emptyList()) + listOf(KEY_PAGE, KEY_SPACE, KEY_DELETE) }
     var lastKey by remember { mutableIntStateOf(0) }
+    LaunchedEffect(freshKeys) {
+        if (freshKeys > 0) {
+            marks = false
+            lastKey = 0
+        }
+    }
 
     val searching = state.query.length >= 3
     val popular: List<MetaItem> = remember(state.discoverItems, state.decade, state.minRating) {
@@ -418,9 +425,22 @@ private fun OsAppHits(apps: List<com.lumera.app.launcher.InstalledApp>, onOpen: 
                         .background(if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.1f))
                         .onFocusChanged { focused = it.isFocused }
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onOpen(app) }
-                        .padding(horizontal = 16.dp)
+                        .padding(start = 6.dp, end = 16.dp)
                 ) {
-                    Text(app.name, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 1)
+                    // The app's own icon at the pill's start, as Home shows it (round 37: a pill of
+                    // words alone read as one more filter chip)
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    val icon = androidx.compose.runtime.produceState(com.lumera.app.launcher.AppArt.cached(app.packageName, false), app.packageName) {
+                        if (value == null) value = com.lumera.app.launcher.AppArt.load(context, app.packageName, banner = false)
+                    }.value
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (icon != null) androidx.compose.foundation.Image(
+                            icon, null,
+                            modifier = Modifier.size(22.dp).clip(RoundedCornerShape(6.dp))
+                        ) else Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(app.name, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 1)
+                    }
                 }
             }
         }

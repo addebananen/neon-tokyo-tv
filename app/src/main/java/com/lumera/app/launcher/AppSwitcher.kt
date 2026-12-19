@@ -488,8 +488,9 @@ internal fun AppSwitcher(
                         if (apps.size > 1) SheetHint("Hold Up", "Close all")
                         SheetHint("OK", "Open")
                     }
-                    // (what Down opens, the headphones and speakers, said plainly: round 19)
-                    SheetHint("Down", "Sound devices")
+                    // (what Down opens, the headphones and speakers, by the name Settings gives it:
+                    // round 19, round 37)
+                    SheetHint("Down", "Sound output")
                 } else {
                     if (apps.isNotEmpty()) {
                         Hint(up = true, "Close app")

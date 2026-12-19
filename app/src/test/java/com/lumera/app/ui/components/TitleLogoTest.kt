@@ -46,6 +46,20 @@ class TitleLogoTest {
     }
 
     @Test
+    fun slateLetteringIsDarkOnlyInTheOs() {
+        // (grey-blue lettering of mean light ~0.37: 1.3:1 on the OS's deep blue)
+        val slate = logo(0xFF5A6470.toInt(), 0.4f)
+        assertFalse(isDarkLogo(slate))
+        assertTrue(isDarkLogo(slate, os = true))
+    }
+
+    @Test
+    fun aDimColouredLogoKeepsItsColourInTheOs() {
+        // (teal lettering as dim as the slate, but with colour of its own)
+        assertFalse(isDarkLogo(logo(0xFF15705F.toInt(), 0.4f), os = true))
+    }
+
+    @Test
     fun anEmptyImageIsLeftAlone() {
         assertFalse(isDarkLogo(IntArray(48 * 16) { transparent }))
     }

@@ -51,10 +51,11 @@ LOOKS={
  #  round 22: the middle still read khaki, so the highlight and sun went to candle amber, about 2700 K;
  #  round 23: still mustard-grey where the amber met the violet bridge: a wine-red bridge, red and gold)
  # (round 36: olive-ochre/khaki: gold-white core, gold neon, blue shadows; neon wash .1 so the corners stay blue)
- 'holiday':dict(S='#04060F',M='#0E1E52',X='#2C3E8E',Hh='#FFF0CC',sun='#FFCF70',rim='#FFD27A',far='#2E4CC0',neon=.1,sil=.62,sunAmt=.48,rimAmt=.18,deep=.45,expo=.86,gamma=1.3,keep=.0,plankton=1.55,lights=1.0,snow=.95,burn=.06,sat=1.1,rays=1.8),
+ # (round 37: the core read sand-ochre at value .82: now a warm white core over a gold falloff)
+ 'holiday':dict(S='#04060F',M='#0E1E52',X='#2C3E8E',Hh='#FFFBF0',sun='#FFD98A',rim='#FFD27A',far='#2E4CC0',neon=.1,sil=.62,sunAmt=.62,rimAmt=.18,deep=.45,expo=1.0,gamma=1.15,keep=.0,plankton=1.55,lights=1.0,snow=.95,burn=.06,sat=1.15,rays=1.8),
  # New Year's Eve (31 Dec evening to 03:00 on 1 Jan): midnight water lit by fireworks above the surface,
  # champagne-gold plankton rising, magenta and gold neon at the edges
- 'newyear':dict(S='#020512',M='#0A1C46',X='#2C3E94',Hh='#FFF1C8',sun='#FFC24A',rim='#FFD98A',far='#7A4CFF',neon=.1,sil=.62,sunAmt=.5,rimAmt=.22,deep=.45,expo=.88,gamma=1.34,keep=.0,plankton=.8,lights=.55,burn=.06,sat=1.2,rays=2.0,bursts=1.0),
+ 'newyear':dict(S='#020512',M='#0A1C46',X='#2C3E94',Hh='#FFFBF0',sun='#FFDD96',rim='#FFC860',far='#7A4CFF',neon=.1,sil=.62,sunAmt=.7,rimAmt=.22,deep=.45,expo=1.05,gamma=1.12,keep=.0,plankton=.8,lights=.55,burn=.12,sat=1.2,rays=2.0,bursts=1.0),
  # Clear winter nights (Dec-Feb, a clear sky by the weather): northern lights folding over the surface,
  # their green running down the shafts, violet in the far water, the plankton thinned so the sky leads
  'aurora': dict(S='#010814',M='#04213F',X='#1A5A72',Hh='#7FF2C8',sun='#B8FFE0',rim='#3DFFB0',far='#9A5CFF',neon=.3,sil=.6,sunAmt=.45,rimAmt=.6,deep=.45,expo=.82,gamma=1.3,keep=.0,plankton=.45,snow=.3,burn=.05,sat=1.12,rays=2.0,aurora=1.0),
@@ -262,6 +263,11 @@ def tide(c,p,t=0.0,center=(.53,.33),depth=None,quiet=None):
         pl=(motes(u,v,t,a,14,.04,-.1,1.1,.3,sway=.05,hz=.3,pulse=4.0,flash=3.0,vary=1.0,clus=1.0)
             +motes(u,v,t,a,14,.16,-.1,.4,.3,sway=.05,hz=.3,pulse=4.0,tail=0.0,flash=3.0,vary=1.0,clus=1.0)
             +motes(u,v,t,a,26,.035,-.06,.45,.12,sway=.1,hz=.2,pulse=5.0,vary=1.0,clus=1.0))
+        # Christmas: out at the sides, a few larger fairy lights as soft bokeh discs (round 37: the
+        # pinpoints alone read as a camera's noise)
+        xs=smooth(.8,1.0,p['lights'])
+        if xs>0:
+            pl=pl+smooth(.30,.40,np.abs(u-.5))*xs*motes(u,v,t,a,6,.05,-.04,.55,.5,sway=.05,hz=.2,size_var=.3,pulse=6.0,tail=0.0,vary=.6,bokeh=True)
         where=np.maximum(smooth(.45,.8,v),smooth(.22,.42,np.abs(u-.53)))
         pl=pl*where*(1-.85*sunMask)*p['plankton']
         if quiet is not None: pl=pl*quiet

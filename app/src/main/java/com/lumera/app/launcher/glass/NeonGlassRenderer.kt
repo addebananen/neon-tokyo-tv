@@ -1064,6 +1064,13 @@ void main() {
         pl = motes(uv, t, 14.0, 0.04, -0.1, 1.1, 0.3, 0.05, 0.3, 0.0, 0.0, 4.0, 0.0, 0.0, 0.4, 0.0, 0.25, 3.0, 1.0, 1.0, tip)
            + motes(uv, t, 14.0, 0.16, -0.1, 0.4, 0.3, 0.05, 0.3, 0.0, 0.0, 4.0, 0.0, 0.0, 0.4, 0.0, 0.0, 3.0, 1.0, 1.0, tip)
            + motes(uv, t, 26.0, 0.035, -0.06, 0.45, 0.12, 0.1, 0.2, 0.0, 0.0, 5.0, 0.0, 0.0, 0.4, 0.0, 0.25, 0.0, 1.0, 1.0, tip);
+        // Christmas: out at the sides, a few larger fairy lights as soft bokeh discs (round 37: the
+        // pinpoints alone read as a camera's noise)
+        float xs = sm(0.8, 1.0, uN[16]);
+        if (xs > 0.0) {
+            pl += sm(0.30, 0.40, abs(uv.x - 0.5)) * xs
+                * motes(uv, t, 6.0, 0.05, -0.04, 0.55, 0.5, 0.05, 0.2, 0.3, 0.0, 6.0, 2.0, 0.0, 0.4, 0.0, 0.0, 0.0, 0.6, 0.0, tip);
+        }
     }
     float sn = 0.0;
     if (uN[9] > 0.0 && uN[10] <= 0.0) {

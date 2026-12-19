@@ -174,10 +174,10 @@ private fun ProfileList(
     onAdd: () -> Unit
 ) {
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        withFrameNanos { }
-        runCatching { first.requestFocus() }
-    }
+    // The face of the profile that is home takes the focus once the sheet's window has it (asked
+    // sooner, a slow box opened the sheet with nothing in focus: round 37's face never lifted)
+    var landed by remember { mutableStateOf(false) }
+    FocusOnceShown(first) { landed }
     Column(
         modifier = Modifier
             .panelIn().then(if (OsPicker) Modifier else Modifier.homePanel(look, RoundedCornerShape(18.dp)))
@@ -195,7 +195,7 @@ private fun ProfileList(
                     look = look,
                     onClick = { onPick(profile) },
                     onLongClick = { onEdit(profile) },
-                    modifier = if (profile.id == activeId) Modifier.focusRequester(first) else Modifier
+                    modifier = if (profile.id == activeId) Modifier.focusRequester(first).onFocusChanged { if (it.isFocused) landed = true } else Modifier
                 )
             }
             if (list.size < MaxProfiles) AddCard(look, onAdd)
