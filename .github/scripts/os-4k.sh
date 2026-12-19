@@ -425,6 +425,12 @@ sleep 2
 shot home-games
 # (the glass's panes then and the frames it drew: run 50471662946 showed Home's panes over this tab)
 adb logcat -d -s NeonGlassPanes:D NeonGlassDraw:D NeonGlass:I | tail -n 12 > "$OUT/panes-games-b.txt" 2>&1 || true
+# The classic games one by one (RetroArch's playlists; free home-made games stand in), the
+# first in focus
+key DPAD_DOWN; sleep 4
+shot home-games-classic
+adb logcat -d -s RetroLibrary:I | tail -n 6 > "$OUT/classic.txt"
+grep -q "demo .* games" "$OUT/classic.txt" || echo "::warning::the classic games were never read"
 key DPAD_DOWN; sleep 3
 key DPAD_RIGHT; sleep 2
 key DPAD_RIGHT; sleep 3
@@ -437,6 +443,26 @@ shot home-shoulder-apps
 key BUTTON_R1; sleep 3
 adb logcat -d -s NeonHome:I | grep "shoulder" | tail -n 2 > "$OUT/shoulder.txt"
 grep -q "shoulder: Apps" "$OUT/shoulder.txt" || echo "::warning::L1 never stepped to the All apps tab"
+# The whole classic library over Home: every console's games as boxes, then one console alone
+# (Left onto the list, Down twice), then OK on a game starts it and the sheet goes (the stand-in
+# only says so); the wide card then names the game
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es classic 1 > /dev/null 2>&1
+for _ in $(seq 1 40); do adb logcat -d -s ClassicGames:I | grep -q "in focus" && break; sleep 0.5; done
+adb logcat -d -s ClassicGames:I | grep -q "in focus" || echo "::warning::the classic library never had the focus"
+for _ in $(seq 1 40); do adb logcat -d -s ClassicGames:I | grep -q "drawn" && break; sleep 0.5; done
+sleep 4
+shot games-classic-library
+key DPAD_LEFT; sleep 2
+key DPAD_DOWN; sleep 2
+key DPAD_DOWN; sleep 4
+shot games-classic-console
+key DPAD_RIGHT; sleep 3
+key DPAD_CENTER; sleep 4
+adb logcat -d -s ClassicGames:I RetroLibrary:I | tail -n 12 > "$OUT/classic-library.txt"
+grep -q "play .*demo" "$OUT/classic-library.txt" || echo "::warning::OK on a classic game never started it"
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo > /dev/null 2>&1
+sleep 6
+shot home-games-classic-continue
 # The controller test over the tab: the DualSense mid-test (Cross and R1 held, R2 most of the way
 # down, the left stick pushed), as the emulator has no controller; Back on the remote leaves it
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es padtest 1 > /dev/null 2>&1
@@ -455,7 +481,9 @@ adb logcat -d -s PadPair:I | grep -q "open" || echo "::warning::the pairing shee
 # the focus late, and a Right before that only lands on the first chip)
 for _ in $(seq 1 40); do adb logcat -d -s PadPair:I | grep -q "in focus" && break; sleep 0.5; done
 adb logcat -d -s PadPair:I | grep -q "in focus" || echo "::warning::the pairing sheet never had the focus"
-sleep 4
+# (Home's own words take a while to step back on the slow emulator after the controller test
+# closed: round 35's shot caught them half way)
+sleep 7
 shot games-pair
 key DPAD_RIGHT; sleep 3
 shot games-pair-8bitdo
@@ -705,6 +733,7 @@ sleep 12
 # tab opens); then down past the controllers to the Captures row
 sleep 3
 cc_shot home-games-resume
+key DPAD_DOWN; sleep 3
 key DPAD_DOWN; sleep 3
 key DPAD_DOWN; sleep 4
 cc_shot home-games-captures

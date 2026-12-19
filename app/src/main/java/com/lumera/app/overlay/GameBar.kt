@@ -100,7 +100,9 @@ internal class GameBar(private val context: Context, private val actions: Action
     fun open(pkg: String, padKind: OsGames.PadKind?, idleMs: Long = IDLE_MS) {
         val pm = context.packageManager
         val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
-        val name = info?.let { pm.getApplicationLabel(it).toString() }
+        // (a classic game started from Home by its own name, not RetroArch's)
+        val name = com.lumera.app.os.RetroLibrary.playingIn(pkg)
+            ?: info?.let { pm.getApplicationLabel(it).toString() }
             ?: OsGames.services.firstOrNull { pkg in it.packages }?.name ?: pkg
         val icon = info?.let { runCatching { pm.getApplicationIcon(it).toBitmap(144, 144).asImageBitmap() }.getOrNull() }
         // (no controller known, as from the CI: the first connected, else a DualSense's marks)

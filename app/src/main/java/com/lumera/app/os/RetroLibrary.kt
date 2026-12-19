@@ -1,0 +1,501 @@
+package com.lumera.app.os
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.util.Log
+import android.util.LruCache
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Neon Tokyo OS: the classic games on the box, each on its own, as a console lists them, rather
+ * than one RetroArch card. RetroArch's own playlists are read (it writes one per console when it
+ * scans a folder of games, and one of the games played last), with its box art where it has
+ * fetched some, and a game is started straight in RetroArch with its core, as the well-known
+ * front ends do.
+ *
+ * RetroArch keeps its playlists in the box's shared storage or in its own folder, where an
+ * ordinary app can't read them; on the SK3 they are read as root (Magisk asks once on the TV, and
+ * Adrian answers that himself), and without it the row is simply not shown. OS app only.
+ */
+object RetroLibrary {
+    private const val TAG = "RetroLibrary"
+    private const val ACTIVITY = "com.retroarch.browser.retroactivity.RetroActivityFuture"
+    private const val STORAGE = "/storage/emulated/0"
+    private const val PREFS = "neon_os_games"
+
+    data class Game(
+        /** RetroArch's name for it, region and all ("Super Mario World (USA)"), as its art is named. */
+        val label: String,
+        val path: String,
+        /** The core to play it with, or null where RetroArch is left to choose. */
+        val core: String?,
+        /** The console's playlist name ("Nintendo - Super Nintendo Entertainment System"). */
+        val db: String,
+        val pkg: String
+    ) {
+        /** The name as shown: without the region and the dump's marks in brackets. */
+        val name: String get() = shortName(label)
+        val console: Console get() = consoleOf(db)
+    }
+
+    data class Console(val short: String, val name: String, val color: Color)
+
+    data class Library(val games: List<Game>, val recent: List<Game>, val consoles: List<Console>) {
+        val isEmpty get() = games.isEmpty()
+    }
+
+    /** The library as last read (the Games tab shows it at once and reads it again behind). */
+    var now by mutableStateOf(Library(emptyList(), emptyList(), emptyList()))
+        private set
+
+    private val SYSTEMS = listOf(
+        // (the Super Nintendo before the NES: its playlist's name has the NES's in it)
+        "Super Nintendo" to Console("SNES", "Super Nintendo", Color(0xFFB58CFF)),
+        "Nintendo Entertainment System" to Console("NES", "Nintendo Entertainment System", Color(0xFFFF5A5A)),
+        "Family Computer Disk System" to Console("Famicom Disk", "Famicom Disk System", Color(0xFFFF5A5A)),
+        "Nintendo 64" to Console("N64", "Nintendo 64", Color(0xFF52D8FF)),
+        "GameCube" to Console("GameCube", "GameCube", Color(0xFF8A7DFF)),
+        "Game Boy Advance" to Console("GBA", "Game Boy Advance", Color(0xFF7C6BFF)),
+        "Game Boy Color" to Console("GB Color", "Game Boy Color", Color(0xFFFFC84D)),
+        "Game Boy" to Console("Game Boy", "Game Boy", Color(0xFF9ED86A)),
+        "Nintendo DS" to Console("DS", "Nintendo DS", Color(0xFFDDE6F0)),
+        "Virtual Boy" to Console("Virtual Boy", "Virtual Boy", Color(0xFFFF4D4D)),
+        "Mega Drive" to Console("Mega Drive", "Mega Drive", Color(0xFF4D8BFF)),
+        "Genesis" to Console("Mega Drive", "Mega Drive", Color(0xFF4D8BFF)),
+        "Master System" to Console("Master System", "Master System", Color(0xFFFF6A48)),
+        "Game Gear" to Console("Game Gear", "Game Gear", Color(0xFF45CCFF)),
+        "Mega-CD" to Console("Mega-CD", "Mega-CD", Color(0xFF4D8BFF)),
+        "32X" to Console("32X", "32X", Color(0xFFFFB84D)),
+        "Saturn" to Console("Saturn", "Saturn", Color(0xFFB0B8C8)),
+        "Dreamcast" to Console("Dreamcast", "Dreamcast", Color(0xFFFF8A3D)),
+        "PlayStation Portable" to Console("PSP", "PlayStation Portable", Color(0xFFB0B8C8)),
+        "PlayStation 2" to Console("PS2", "PlayStation 2", Color(0xFF3E6BFF)),
+        "PlayStation" to Console("PlayStation", "PlayStation", Color(0xFF8AB4FF)),
+        "PC Engine" to Console("PC Engine", "PC Engine", Color(0xFFFF8AD8)),
+        "Neo Geo Pocket" to Console("Neo Geo Pocket", "Neo Geo Pocket", Color(0xFFFFB84D)),
+        "Neo Geo" to Console("Neo Geo", "Neo Geo", Color(0xFFFFD84D)),
+        "Arcade" to Console("Arcade", "Arcade", Color(0xFFFF3D9A)),
+        "MAME" to Console("Arcade", "Arcade", Color(0xFFFF3D9A)),
+        "FBNeo" to Console("Arcade", "Arcade", Color(0xFFFF3D9A)),
+        "Atari - 2600" to Console("Atari 2600", "Atari 2600", Color(0xFFFF8A3D)),
+        "Atari - 7800" to Console("Atari 7800", "Atari 7800", Color(0xFFFF8A3D)),
+        "Lynx" to Console("Lynx", "Atari Lynx", Color(0xFFFFB84D)),
+        "WonderSwan" to Console("WonderSwan", "WonderSwan", Color(0xFF86FF6A)),
+        "- DOS" to Console("DOS", "DOS", Color(0xFF9EB0C8))
+    )
+
+    /** The console of a playlist named [db] ("Nintendo - Game Boy.lpl"), by its well-known name. */
+    fun consoleOf(db: String): Console {
+        val name = db.removeSuffix(".lpl")
+        SYSTEMS.firstOrNull { (key, _) -> name.contains(key, ignoreCase = true) }?.let { return it.second }
+        val tail = name.substringAfterLast(" - ").ifBlank { "Classic" }
+        return Console(tail, tail, Color(0xFFB58CFF))
+    }
+
+    /** "Super Mario World (USA) [!]" → "Super Mario World"; a name that is all brackets stays as it is. */
+    fun shortName(label: String): String {
+        val cut = label.replace(Regex("""\s*[(\[][^)\]]*[)\]]"""), "").trim()
+        return cut.ifBlank { label.trim() }
+    }
+
+    /** The art's file name: RetroArch puts an underscore for each of & * / : ` < > ? \ | in the game's name. */
+    fun artName(label: String): String = label.map { if (it in "&*/:`<>?\\|") '_' else it }.joinToString("")
+
+    // ── Reading RetroArch's files ──
+    //
+    // Straight from the folder where the box lets it (all-files access), else as root in as few
+    // calls as can be: Magisk may say so on the TV for each one, so a whole folder is read in one.
+
+    private fun installed(context: Context): List<String> =
+        OsGames.services.first { it.name == "RetroArch" }.packages.filter { pkg ->
+            runCatching { context.packageManager.getPackageInfo(pkg, 0) }.isSuccess
+        }
+
+    /** A shell script as root, `§` standing for the shell's `$`; its output, or null without root. */
+    private fun sh(script: String, timeoutMs: Long = 8_000): String? =
+        RootShell.run(script.replace("§", "$") + "; true", timeoutMs)
+
+    private fun words(paths: List<String>) = paths.joinToString(" ") { RootShell.quote(it) }
+
+    private fun keys(body: String): Map<String, String> {
+        val keys = HashMap<String, String>()
+        for (line in body.lineSequence()) {
+            val eq = line.indexOf('=')
+            if (eq > 0) keys[line.substring(0, eq).trim()] = line.substring(eq + 1).trim().trim('"')
+        }
+        return keys
+    }
+
+    /** RetroArch's own settings file for [pkg], where it says where its playlists and art are. */
+    private fun config(pkg: String): Pair<String, Map<String, String>>? {
+        val places = listOf(
+            "$STORAGE/Android/data/$pkg/files/retroarch.cfg",
+            "/data/data/$pkg/retroarch.cfg",
+            "$STORAGE/RetroArch/retroarch.cfg"
+        )
+        for (place in places) {
+            val f = File(place)
+            runCatching { if (f.canRead()) return place to keys(f.readText()) }
+        }
+        val out = sh("for f in ${words(places)}; do if [ -f \"§f\" ]; then echo \"§f\"; cat \"§f\"; break; fi; done") ?: return null
+        val first = out.lineSequence().firstOrNull()?.trim()?.takeIf { it.startsWith("/") } ?: return null
+        return first to keys(out.substringAfter('\n', ""))
+    }
+
+    /** A folder as RetroArch writes it: "default" or empty for its own, `~` for the home folder. */
+    private fun folder(value: String?, pkg: String): String? {
+        if (value.isNullOrBlank() || value == "default") return null
+        return when {
+            value.startsWith("~/") -> STORAGE + value.substring(1)
+            value.startsWith(":/") -> "/data/data/$pkg" + value.substring(1)
+            else -> value
+        }.trimEnd('/')
+    }
+
+    /** The first of [dirs] that holds playlists, with each playlist's text by its file name. */
+    private fun playlists(dirs: List<String>): Pair<String, Map<String, String>>? {
+        for (d in dirs) {
+            val files = File(d).listFiles { f -> f.name.endsWith(".lpl") }
+            if (!files.isNullOrEmpty()) return d to files.associate { f -> f.name to runCatching { f.readText() }.getOrDefault("") }
+        }
+        val out = sh(
+            "for d in ${words(dirs)}; do if [ -d \"§d\" ]; then echo \"@@DIR §d\"; " +
+                "for f in \"§d\"/*.lpl; do [ -f \"§f\" ] || continue; echo \"@@LPL §{f##*/}\"; cat \"§f\"; echo; done; break; fi; done",
+            15_000
+        ) ?: return null
+        var dir: String? = null
+        val bodies = LinkedHashMap<String, StringBuilder>()
+        var into: StringBuilder? = null
+        for (line in out.lineSequence()) {
+            if (line.startsWith("@@DIR ")) {
+                dir = line.removePrefix("@@DIR ").trim()
+            } else if (line.startsWith("@@LPL ")) {
+                val body = StringBuilder()
+                bodies[line.removePrefix("@@LPL ").trim()] = body
+                into = body
+            } else {
+                into?.appendLine(line)
+            }
+        }
+        return (dir ?: return null) to bodies.mapValues { it.value.toString() }
+    }
+
+    private class Where(val pkg: String, val config: String?, val playlists: String, val thumbnails: String, val cores: String)
+
+    @Volatile private var places: List<Where> = emptyList()
+    private val coreLists = HashMap<String, List<String>>()
+
+    /** One playlist's games; DETECT or a missing core falls back to the playlist's own. */
+    private fun playlist(body: String, db: String, pkg: String): List<Game> = runCatching {
+        val json = JSONObject(body)
+        val fallback = json.optString("default_core_path").takeIf { it.isNotBlank() && it != "DETECT" }
+        val items = json.optJSONArray("items") ?: return@runCatching emptyList()
+        (0 until items.length()).mapNotNull { i ->
+            val o = items.optJSONObject(i) ?: return@mapNotNull null
+            val path = o.optString("path").takeIf { p -> p.isNotBlank() } ?: return@mapNotNull null
+            val label = o.optString("label").ifBlank { path.substringAfterLast('/').substringBeforeLast('.') }
+            val core = o.optString("core_path").takeIf { c -> c.isNotBlank() && c != "DETECT" } ?: fallback
+            val own = o.optString("db_name").takeIf { d -> d.isNotBlank() && d != "DETECT" }
+            Game(label, path, core, (own ?: db).removeSuffix(".lpl"), pkg)
+        }
+    }.getOrElse { e -> Log.w(TAG, "playlist $db: ${e.message}"); emptyList() }
+
+    @Volatile private var readAt = 0L
+
+    /**
+     * Reads every console's playlist and the games played last, unless read in the last
+     * [freshMs]. Never on the main thread.
+     */
+    fun load(context: Context, freshMs: Long = 10 * 60_000L): Library {
+        if (!NeonOs.active) return now
+        val at = android.os.SystemClock.elapsedRealtime()
+        if (readAt != 0L && at - readAt < freshMs) return now
+        readAt = at
+        if (OsGames.demo && installed(context).isEmpty()) {
+            now = demoLibrary()
+            Log.i(TAG, "demo ${now.games.size} games, ${now.consoles.size} consoles")
+            return now
+        }
+        val found = ArrayList<Where>()
+        val games = ArrayList<Game>()
+        val recent = ArrayList<Game>()
+        for (pkg in installed(context)) {
+            val cfg = config(pkg)
+            val keys = cfg?.second.orEmpty()
+            val dirs = listOfNotNull(
+                folder(keys["playlist_directory"], pkg),
+                "$STORAGE/RetroArch/playlists",
+                "$STORAGE/Android/data/$pkg/files/RetroArch/playlists",
+                "$STORAGE/Android/data/$pkg/files/playlists",
+                "/data/data/$pkg/playlists"
+            ).distinct()
+            val (dir, bodies) = playlists(dirs) ?: continue
+            val thumbs = folder(keys["thumbnails_directory"], pkg) ?: (dir.substringBeforeLast('/') + "/thumbnails")
+            val cores = folder(keys["libretro_directory"], pkg) ?: "/data/data/$pkg/cores"
+            found += Where(pkg, cfg?.first, dir, thumbs, cores)
+            for ((file, body) in bodies) {
+                when (val db = file.removeSuffix(".lpl")) {
+                    "content_history" -> recent += playlist(body, "", pkg).filter { it.db.isNotBlank() }
+                    "content_favorites", "content_music_history", "content_video_history", "content_image_history",
+                    "images_history", "music_history", "video_history" -> Unit
+                    else -> games += playlist(body, db, pkg)
+                }
+            }
+        }
+        places = found
+        val all = games.distinctBy { it.path }.sortedWith(compareBy({ it.console.name }, { it.name.lowercase() }))
+        // (the games played last first, with the core their own playlist gives where history said none)
+        val byPath = all.associateBy { it.path }
+        val last = recent.distinctBy { it.path }.map { r -> byPath[r.path]?.let { g -> if (r.core != null) g.copy(core = r.core) else g } ?: r }
+        val consoles = all.map { it.console }.distinctBy { it.short }
+        now = Library(all, last, consoles)
+        Log.i(TAG, "read ${all.size} games, ${consoles.size} consoles, ${last.size} played last (${found.joinToString { it.pkg }})")
+        return now
+    }
+
+    /** The games for the Games tab's row: the ones played last, then the rest, A to Z by console. */
+    fun row(library: Library, most: Int = 24): List<Game> =
+        (library.recent + library.games).distinctBy { it.path }.take(most)
+
+    // ── Playing ──
+
+    /** Cores the box has, by file name, read once for a game RetroArch was left to choose for. */
+    private fun cores(w: Where): List<String> = synchronized(coreLists) {
+        coreLists.getOrPut(w.pkg) {
+            File(w.cores).list()?.toList()
+                ?: sh("ls -1 ${RootShell.quote(w.cores)} 2>/dev/null")?.lines()?.map { it.trim() }.orEmpty()
+        }.filter { it.endsWith(".so") }
+    }
+
+    private val PREFERRED = mapOf(
+        "NES" to listOf("mesen", "nestopia", "fceumm"),
+        "SNES" to listOf("snes9x", "bsnes", "mesen-s"),
+        "N64" to listOf("mupen64plus_next", "parallel_n64"),
+        "Game Boy" to listOf("gambatte", "sameboy", "mgba"),
+        "GB Color" to listOf("gambatte", "sameboy", "mgba"),
+        "GBA" to listOf("mgba", "vba_next", "gpsp"),
+        "DS" to listOf("melonds", "desmume"),
+        "Mega Drive" to listOf("genesis_plus_gx", "picodrive"),
+        "Master System" to listOf("genesis_plus_gx", "picodrive"),
+        "Game Gear" to listOf("genesis_plus_gx"),
+        "Mega-CD" to listOf("genesis_plus_gx", "picodrive"),
+        "PlayStation" to listOf("swanstation", "pcsx_rearmed", "mednafen_psx_hw", "mednafen_psx"),
+        "PSP" to listOf("ppsspp"),
+        "PC Engine" to listOf("mednafen_pce_fast", "mednafen_pce"),
+        "Arcade" to listOf("fbneo", "mame2003_plus", "mame"),
+        "Neo Geo" to listOf("fbneo"),
+        "Dreamcast" to listOf("flycast"),
+        "Saturn" to listOf("yabasanshiro", "mednafen_saturn"),
+        "Atari 2600" to listOf("stella")
+    )
+
+    private fun coreFor(game: Game, w: Where): String? {
+        game.core?.let { return it }
+        val have = cores(w)
+        val wanted = PREFERRED[game.console.short].orEmpty()
+        val file = wanted.firstNotNullOfOrNull { want -> have.firstOrNull { it.startsWith(want + "_libretro") } } ?: return null
+        return "${w.cores}/$file"
+    }
+
+    /**
+     * Starts [game] in RetroArch with its core, as front ends do; without a core it opens
+     * RetroArch on its own for the game to be chosen there. The core is looked for behind the
+     * main thread (as root where RetroArch's folder is its own).
+     */
+    fun play(context: Context, game: Game) {
+        val app = context.applicationContext
+        if (game.pkg == DEMO_PKG) {
+            Log.i(TAG, "play ${game.name} (${game.console.short}, demo)")
+            remember(app, game)
+            return
+        }
+        kotlin.concurrent.thread(name = "retro-play") { start(app, game) }
+    }
+
+    private fun start(context: Context, game: Game): Boolean {
+        val w = places.firstOrNull { it.pkg == game.pkg }
+        val core = w?.let { coreFor(game, it) } ?: game.core
+        val intent = Intent(Intent.ACTION_MAIN).apply {
+            component = ComponentName(game.pkg, ACTIVITY)
+            putExtra("ROM", game.path)
+            if (core != null) putExtra("LIBRETRO", core)
+            putExtra("CONFIGFILE", w?.config ?: "$STORAGE/Android/data/${game.pkg}/files/retroarch.cfg")
+            android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)
+                ?.let { putExtra("IME", it) }
+            putExtra("DATADIR", "/data/data/${game.pkg}")
+            putExtra("SDCARD", STORAGE)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        val started = if (core != null) runCatching { context.startActivity(intent) }.isSuccess else false
+        if (!started) {
+            // (RetroArch itself, the game to be chosen in its own menu)
+            context.packageManager.getLaunchIntentForPackage(game.pkg)?.let { open ->
+                runCatching { context.startActivity(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+        }
+        Log.i(TAG, "play ${game.name} (${game.console.short}) core=${core?.substringAfterLast('/') ?: "none"} started=$started")
+        remember(context, game)
+        return started
+    }
+
+    /** The classic game last started from Home and the RetroArch it runs in, while nothing else was started there since. */
+    @Volatile private var started: Pair<String, String>? = null
+
+    /**
+     * The name of the classic game playing in [pkg] (RetroArch), when it was started from Home:
+     * the game bar says it, and captures and clips are kept under it, as a console's would be.
+     */
+    fun playingIn(pkg: String): String? = started?.takeIf { it.first == pkg }?.second
+
+    private fun remember(context: Context, game: Game) {
+        started = (if (game.pkg == DEMO_PKG) OsGames.DEMO_GAME else game.pkg) to game.name
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("retro_last", game.path)
+            .putString("retro_last_name", game.name)
+            .apply()
+        OsGames.played(context, if (game.pkg == DEMO_PKG) OsGames.DEMO_GAME else game.pkg)
+        // (first in the row from now on, as RetroArch's own history will say once it has run)
+        val l = now
+        now = l.copy(recent = (listOf(game) + l.recent).distinctBy { it.path })
+    }
+
+    /** The classic game started last from Home, by name, for the "Continue playing" card. */
+    fun lastName(context: Context): String? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("retro_last_name", null)
+
+    // ── Box art ──
+
+    private val arts by lazy {
+        object : LruCache<String, ImageBitmap>(12 shl 20) {
+            override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+        }
+    }
+    private val missing = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+
+    /** Bumped as more art comes in, for the cards waiting on it. */
+    var artCame by mutableStateOf(0)
+        private set
+
+    private const val ART_PX = 360
+
+    private fun artFile(context: Context, game: Game) = File(context.cacheDir, "retro-art/${game.path.hashCode().toUInt()}.png")
+
+    fun cachedArt(game: Game): ImageBitmap? = arts.get(game.path)
+
+    /**
+     * [game]'s box art as kept in the app's own cache by [fetchArt], or null (the card draws the
+     * console's mark instead). Never on the main thread.
+     */
+    fun art(context: Context, game: Game): ImageBitmap? {
+        arts.get(game.path)?.let { return it }
+        val own = artFile(context, game)
+        if (!own.exists()) return null
+        val image = runCatching { BitmapFactory.decodeFile(own.path) }.getOrNull()?.asImageBitmap() ?: return null
+        arts.put(game.path, image)
+        return image
+    }
+
+    /** Where [game]'s art may be: its box, else its title screen, else a moment from it; by each name RetroArch tries. */
+    private fun artPlaces(w: Where, game: Game): List<String> {
+        val names = listOf(artName(game.label), artName(game.name), artName(game.path.substringAfterLast('/').substringBeforeLast('.'))).distinct()
+        return listOf("Named_Boxarts", "Named_Titles", "Named_Snaps").flatMap { kind -> names.map { n -> "${w.thumbnails}/${game.db}/$kind/$n.png" } }
+    }
+
+    /**
+     * Brings [games]' art into the app's own cache, small, so RetroArch's folder is read once for
+     * each: straight where the box lets it, else as root six games to a call. Never on the main thread.
+     */
+    fun fetchArt(context: Context, games: List<Game>) {
+        val wanted = games.filter { g -> g.pkg != DEMO_PKG && g.path !in missing && !artFile(context, g).exists() }
+        if (wanted.isEmpty()) return
+        var came = 0
+        fun keep(game: Game, raw: ByteArray?) {
+            val small = raw?.let { scaled(it, ART_PX) }
+            if (small == null) { missing += game.path; return }
+            val own = artFile(context, game)
+            runCatching {
+                own.parentFile?.mkdirs()
+                own.outputStream().use { small.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            arts.put(game.path, small.asImageBitmap())
+            came++
+        }
+        val rooted = ArrayList<Pair<Game, List<String>>>()
+        for (g in wanted) {
+            val w = places.firstOrNull { it.pkg == g.pkg } ?: continue
+            val where = artPlaces(w, g)
+            val direct = where.firstNotNullOfOrNull { p -> runCatching { File(p).takeIf { it.canRead() }?.readBytes() }.getOrNull() }
+            if (direct != null) keep(g, direct) else rooted += g to where
+        }
+        if (rooted.isNotEmpty() && RootShell.possible) {
+            rooted.chunked(6).forEach { batch ->
+                val script = batch.mapIndexed { i, (_, where) ->
+                    "for f in ${words(where)}; do if [ -f \"§f\" ]; then echo \"@@ART $i\"; base64 \"§f\" | tr -d '\\n'; echo; break; fi; done"
+                }.joinToString("; ")
+                val out = sh(script, 15_000)
+                val got = HashMap<Int, String>()
+                var at = -1
+                for (line in out?.lineSequence().orEmpty()) {
+                    if (line.startsWith("@@ART ")) {
+                        at = line.removePrefix("@@ART ").trim().toIntOrNull() ?: -1
+                    } else if (at >= 0 && line.isNotBlank()) {
+                        got[at] = line.trim()
+                        at = -1
+                    }
+                }
+                batch.forEachIndexed { i, (g, _) ->
+                    keep(g, got[i]?.let { runCatching { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }.getOrNull() })
+                }
+            }
+        } else rooted.forEach { (g, _) -> missing += g.path }
+        Log.i(TAG, "art for $came of ${wanted.size}")
+        if (came > 0) android.os.Handler(android.os.Looper.getMainLooper()).post { artCame++ }
+    }
+
+    private fun scaled(raw: ByteArray, heightPx: Int): android.graphics.Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
+        if (bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outHeight / (sample * 2) >= heightPx) sample *= 2
+        val bitmap = BitmapFactory.decodeByteArray(raw, 0, raw.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        if (bitmap.height <= heightPx) return bitmap
+        val w = (bitmap.width * heightPx.toFloat() / bitmap.height).toInt().coerceAtLeast(1)
+        return android.graphics.Bitmap.createScaledBitmap(bitmap, w, heightPx, true)
+    }
+
+    // ── The CI's stand-in ──
+
+    private const val DEMO_PKG = "demo.retro"
+
+    /**
+     * The CI's stand-ins (`--es games demo`), where RetroArch isn't installed: free home-made
+     * games, and a few made-up names for the consoles that have none here.
+     */
+    private fun demoLibrary(): Library {
+        fun g(label: String, db: String) = Game(label, "/demo/${label.hashCode()}", null, db, DEMO_PKG)
+        val games = listOf(
+            g("Tobu Tobu Girl (World)", "Nintendo - Game Boy Color"),
+            g("uCity (World)", "Nintendo - Game Boy Color"),
+            g("Nova the Squirrel (World)", "Nintendo - Nintendo Entertainment System"),
+            g("Alter Ego (World)", "Nintendo - Nintendo Entertainment System"),
+            g("Blade Buster (Japan)", "Nintendo - Nintendo Entertainment System"),
+            g("Super Boss Gaiden (World)", "Nintendo - Super Nintendo Entertainment System"),
+            g("Starlight Arcade (World)", "Nintendo - Super Nintendo Entertainment System"),
+            g("Midnight Expressway (Europe)", "Sega - Mega Drive - Genesis"),
+            g("Harbor Lights (Japan)", "Sony - PlayStation"),
+            g("Sky Garden 64 (USA)", "Nintendo - Nintendo 64")
+        ).sortedWith(compareBy({ it.console.name }, { it.name.lowercase() }))
+        val recent = listOf(games.first { it.name == "Super Boss Gaiden" }, games.first { it.name == "Tobu Tobu Girl" })
+        return Library(games, recent, games.map { it.console }.distinctBy { it.short })
+    }
+}

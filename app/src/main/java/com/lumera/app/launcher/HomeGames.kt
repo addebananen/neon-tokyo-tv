@@ -71,6 +71,8 @@ internal object HomeGamesHook {
     var gameOptions by mutableStateOf(false)
     /** The CI opens the newest capture in the viewer (`--es viewcapture 1`): keys lost by a stalled emulator opened a controller instead. */
     var viewCapture by mutableStateOf(false)
+    /** The CI opens the classic games' library over the tab (`--es classic 1`). */
+    var classic by mutableStateOf(false)
 }
 
 /**
@@ -117,6 +119,18 @@ internal fun GamesTab(
                 .sortedByDescending { it.at }.take(12)
         }
     }
+    // The classic games one by one (RetroArch's playlists), read behind as the tab opens; their
+    // boxes brought into the cache for the row
+    val classics = com.lumera.app.os.RetroLibrary.now
+    val classicRow = remember(classics) { com.lumera.app.os.RetroLibrary.row(classics) }
+    LaunchedEffect(demo) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val l = com.lumera.app.os.RetroLibrary.load(context, freshMs = if (demo) 0L else 10 * 60_000L)
+            com.lumera.app.os.RetroLibrary.fetchArt(context, com.lumera.app.os.RetroLibrary.row(l))
+        }
+    }
+    var library by remember { mutableStateOf(false) }
+    if (library || (HomeGamesHook.classic && !classics.isEmpty)) ClassicLibrary(onDone = { library = false; HomeGamesHook.classic = false })
     var viewing by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(HomeGamesHook.viewCapture, captures.isNotEmpty()) {
         if (HomeGamesHook.viewCapture && captures.isNotEmpty()) {
@@ -180,6 +194,31 @@ internal fun GamesTab(
                     }
                     itemsIndexed(others, key = { _, g -> g.packageName }) { i, g ->
                         GameTile(g, pack, shape, focus = if (last == null && i == 0) lead else null, onFocusColor = onFocusColor, onSpot = onSpot, onHold = { options = g })
+                    }
+                }
+            }
+        }
+
+        if (classicRow.isNotEmpty()) {
+            val lead = takeFirst()
+            item(key = "classic") {
+                Section("Classic games") {
+                    itemsIndexed(classicRow, key = { _, g -> "classic:${g.path}" }) { i, g ->
+                        ClassicCard(g, shape, focus = if (i == 0) lead else null, onFocusColor = onFocusColor, onSpot = onSpot) {
+                            com.lumera.app.os.RetroLibrary.play(context, g)
+                        }
+                    }
+                    item(key = "classic:all") {
+                        InfoTile(
+                            glyph = Glyph.Arcade,
+                            title = "All classic games",
+                            detail = "${classics.games.size} games · ${classics.consoles.size} consoles",
+                            brand = Color(0xFFB58CFF),
+                            shape = shape,
+                            onFocusColor = onFocusColor,
+                            onSpot = onSpot,
+                            onClick = { library = true }
+                        )
                     }
                 }
             }
@@ -405,7 +444,10 @@ private fun GameTile(
     // from it (the game bar's Create), filling the card behind the words, as on a console
     val picture = if (!wide) null else androidx.compose.runtime.produceState(RecentApps.cachedShot(app.packageName), app.packageName) {
         if (value == null) value = RecentApps.shot(context, app.packageName)
-            ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { lastCapture(context, app.name) }
+            ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                // (a classic game's screens are kept under its own name)
+                com.lumera.app.os.RetroLibrary.playingIn(app.packageName)?.let { lastCapture(context, it) } ?: lastCapture(context, app.name)
+            }
     }.value
     NeonTile(
         width = if (wide) BigTile.first * 2 + Gap else BigTile.first,
@@ -465,10 +507,18 @@ private fun GameTile(
                     }
                 }
                 Spacer(Modifier.width(14.dp))
+                // RetroArch says the classic game started last in it from Home, and where
+                val classic = if (service?.name == "RetroArch") remember(app.packageName, com.lumera.app.os.RetroLibrary.now) {
+                    com.lumera.app.os.RetroLibrary.lastName(context)
+                } else null
                 Column {
-                    BasicText("Continue playing", style = TextStyle(fontFamily = look.font, fontSize = 11.sp, color = words.copy(alpha = 0.72f)))
                     BasicText(
-                        app.name,
+                        if (classic != null) "Continue playing · ${app.name}" else "Continue playing",
+                        style = TextStyle(fontFamily = look.font, fontSize = 11.sp, color = words.copy(alpha = 0.72f)),
+                        maxLines = 1
+                    )
+                    BasicText(
+                        classic ?: app.name,
                         style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 17.sp, color = words),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

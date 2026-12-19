@@ -47,4 +47,7 @@ object RootShell {
             null
         }
     }
+
+    /** [s] in single quotes for the shell, its own quotes closed and reopened round an escaped one. */
+    fun quote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
 }
