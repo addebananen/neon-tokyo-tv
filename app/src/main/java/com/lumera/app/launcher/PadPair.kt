@@ -307,7 +307,7 @@ internal fun PadPair(over: Boolean = false, onClose: () -> Unit) {
                 Spacer(Modifier.height(10.dp))
                 // (keys told in caps as on every other sheet, round 22)
                 // (at the foot on the left, where every other sheet says its keys)
-                SheetHint("Back", "Done")
+                SheetHint("Back", "Close")
             }
         }
     }

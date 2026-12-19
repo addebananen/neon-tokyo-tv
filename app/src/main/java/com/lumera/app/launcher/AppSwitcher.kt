@@ -469,21 +469,27 @@ internal fun AppSwitcher(
         if (apps != null) {
             Row(
                 Modifier
-                    .align(Alignment.TopCenter)
-                    .offset(y = cardTop + cardH + 34.dp)
+                    // Neon Tokyo OS: at the foot on the left, where every sheet of the OS says its
+                    // keys (round 28: centred under the cards here alone)
+                    .then(
+                        if (NeonOs.active) Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 24.dp)
+                        else Modifier.align(Alignment.TopCenter).offset(y = cardTop + cardH + 34.dp)
+                    )
                     .graphicsLayer { alpha = shown.value * (1f - zoom.value) * 0.85f * (if (NeonOs.active) 1f - (sweep.value * 4f).coerceAtMost(1f) else 1f) },
-                horizontalArrangement = Arrangement.spacedBy(30.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (NeonOs.active) 26.dp else 30.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (NeonOs.active) {
-                    // Neon Tokyo OS: the one hint style of its sheets (two chevrons for the held Up)
+                    // Neon Tokyo OS: the one hint style of its sheets, the keys named in their caps
+                    // and a hold said in the cap as "Hold B" is on the controller test (round 28:
+                    // drawn marks here, words in caps elsewhere, "Hold:" in the words)
                     if (apps.isNotEmpty()) {
-                        SheetHint(HintMark.Up, "Close app")
-                        if (apps.size > 1) SheetHint(HintMark.UpHeld, "Hold: close all")
-                        SheetHint(HintMark.Ok, "Open")
+                        SheetHint("Up", "Close app")
+                        if (apps.size > 1) SheetHint("Hold Up", "Close all")
+                        SheetHint("OK", "Open")
                     }
                     // (what Down opens, the headphones and speakers, said plainly: round 19)
-                    SheetHint(HintMark.Down, "Sound devices")
+                    SheetHint("Down", "Sound devices")
                 } else {
                     if (apps.isNotEmpty()) {
                         Hint(up = true, "Close app")

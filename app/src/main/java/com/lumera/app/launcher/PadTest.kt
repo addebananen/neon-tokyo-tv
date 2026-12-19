@@ -318,7 +318,7 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
             ) {
                 SheetHint(if (ps) "Options" else "Start", "Rumble")
                 SheetHint(if (ps) "Create" else "Select", if (ps) "Light bar colour" else "Light colour")
-                SheetHint(if (ps) "Hold \u25CB" else "Hold B", "Leave")
+                SheetHint(if (ps) "Hold \u25CB" else "Hold B", "Close")
             }
         }
     }

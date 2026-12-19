@@ -318,7 +318,7 @@ private fun rowsOf(
                 OsSetPage.Video -> picture
                 OsSetPage.Network -> if (link.link != BoxLink.None && !link.online) "$linkName · no internet" else linkName
                 OsSetPage.Remotes -> when (pads.size) { 0 -> "None connected"; 1 -> "1 controller"; else -> "${pads.size} controllers" }
-                OsSetPage.Games -> if (gameMode == OsGames.Mode.Auto) "Game mode on" else "Game mode off"
+                OsSetPage.Games -> if (gameMode == OsGames.Mode.Auto) "Game mode on · low latency" else "Game mode off"
                 OsSetPage.Access -> when {
                     still && contrast -> "Less motion, more contrast"
                     still -> "Reduce motion on"

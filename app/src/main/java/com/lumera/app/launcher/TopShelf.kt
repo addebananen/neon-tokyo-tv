@@ -351,7 +351,8 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
         if (com.lumera.app.os.NeonOs.active && list.size > 1) Row(
             Modifier
                 .align(Alignment.TopEnd)
-                .padding(end = Side, top = tabsTop + 46.dp)
+                // (a little over the row's name line: round 28 found them crowding the focused tile)
+                .padding(end = Side, top = tabsTop + 41.dp)
                 .graphicsLayer { alpha = ready },
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -501,12 +502,15 @@ private fun trailed(b: android.graphics.Bitmap): android.graphics.Bitmap? {
     // The letters in a band may be cut out of it rather than printed dark on it (run 50379615568:
     // Interstellar's are, dark 0.000): then the band itself says so, solid ink right across the
     // last eighth of the width above and below them, where letters always leave a gap between two
+    // (a row counts when nearly all of that stretch is inked: the streak is dust, part clear here
+    // and there, and run 50425684647 logged solid 0.00 for Interstellar's when every pixel had to be)
     var solid = 0
     val span = (w * 0.12f).toInt().coerceAtLeast(8)
+    val from = maxOf(0, edge - span)
     for (y in 0 until h) {
-        var whole = true
-        for (x in maxOf(0, edge - span)..edge) if ((px[y * w + x] ushr 24) <= 40) { whole = false; break }
-        if (whole) solid++
+        var inked = 0
+        for (x in from..edge) if ((px[y * w + x] ushr 24) > 40) inked++
+        if (inked >= (edge - from + 1) * 0.8f) solid++
     }
     val solidShare = solid.toFloat() / h
     val dust = share in 0.25f..0.9f && rough >= 3f

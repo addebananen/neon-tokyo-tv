@@ -272,7 +272,7 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                 ) {
                     NeonGlyph(com.lumera.app.launcher.Glyph.Pulse, if (modeOn) Color(shown.colour) else Color.White.copy(alpha = 0.4f), Modifier.size(16.dp), plain = true)
                     Spacer(Modifier.width(8.dp))
-                    BasicText(if (modeOn) "Game mode · low latency" else "Game mode off", style = text(12.5f, if (modeOn) 0.95f else 0.6f, false), maxLines = 1)
+                    BasicText(if (modeOn) "Game mode on · low latency" else "Game mode off", style = text(12.5f, if (modeOn) 0.95f else 0.6f, false), maxLines = 1)
                 }
                 Spacer(Modifier.weight(1f))
                 // The controllers: each with its battery as a short bar

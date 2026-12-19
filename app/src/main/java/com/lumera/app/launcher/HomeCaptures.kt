@@ -228,7 +228,7 @@ internal fun CaptureViewer(captures: List<GameCapture.Capture>, start: Int, onCl
                         SheetHint("\u25C0 \u25B6", "Browse")
                         Spacer(Modifier.width(18.dp))
                     }
-                    SheetHint("Back", "Done")
+                    SheetHint("Back", "Close")
                 }
             }
         }

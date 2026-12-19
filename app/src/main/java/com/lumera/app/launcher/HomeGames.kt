@@ -339,6 +339,9 @@ private fun Section(title: String, content: androidx.compose.foundation.lazy.Laz
     }
 }
 
+/** Where a card's name starts from its top, the same on every card of the tab. */
+private val CardNameTop = 20.dp
+
 /** How lit a tile is, from 0 at rest to 1 in focus. */
 @Composable
 private fun lit(focused: Boolean) = animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 220 else 120, easing = FastOutSlowInEasing), label = "GameLit")
@@ -482,10 +485,11 @@ private fun PadTile(
         focusRequester = focus
     ) { focused ->
         val l by lit(focused)
-        Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            NeonGlyph(OsGames.glyphOf(pad.kind), { lerp(Color.White.copy(alpha = 0.94f), brand, l) }, Modifier.size(28.dp), plain = look.glassy)
+        // (the name at the same height as the other cards' names in the row)
+        Row(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+            NeonGlyph(OsGames.glyphOf(pad.kind), { lerp(Color.White.copy(alpha = 0.94f), brand, l) }, Modifier.align(Alignment.CenterVertically).size(28.dp), plain = look.glassy)
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).padding(top = CardNameTop)) {
                 // (a long name, "8BitDo Ultimate 2C", wraps onto a second line at the size the
                 // other cards' names have: run 161 cut it, round 21 found it set smaller)
                 BasicText(
@@ -551,10 +555,12 @@ private fun InfoTile(
                 .background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
                 .padding(horizontal = 6.dp, vertical = 2.dp)
         )
-        Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            NeonGlyph(glyph, { lerp(Color.White.copy(alpha = 0.9f), brand, l) }, Modifier.size(30.dp), plain = look.glassy)
+        // The name sits at one height on every card, whether its line under it takes one line or
+        // two (round 28: centred, Moonlight's and GeForce NOW's names rode higher than Steam Link's)
+        Row(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+            NeonGlyph(glyph, { lerp(Color.White.copy(alpha = 0.9f), brand, l) }, Modifier.align(Alignment.CenterVertically).size(30.dp), plain = look.glassy)
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).padding(top = CardNameTop)) {
                 TileName(title, 14.sp)
                 Spacer(Modifier.height(3.dp))
                 BasicText(
