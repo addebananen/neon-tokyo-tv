@@ -709,7 +709,7 @@ class NeonOverlayService : AccessibilityService() {
         }
         GameClips.save(this, game, endUs) { uri, secs ->
             showBanner(
-                if (uri != null) BannerNote(com.lumera.app.launcher.Glyph.Replay, "Clip kept", "Last ${kotlin.math.round(secs).toInt()} seconds · Games › Captures")
+                if (uri != null) BannerNote(com.lumera.app.launcher.Glyph.Replay, "Clip kept", "${((secs * 1000f).toLong() + 500L) / 1000L} seconds · Games › Captures")
                 else BannerNote(com.lumera.app.launcher.Glyph.Replay, "No clip", "Couldn\u2019t keep this one"),
                 holdMs = holdMs
             )

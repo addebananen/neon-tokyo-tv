@@ -42,6 +42,10 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.Crossfade
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -161,6 +165,16 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
         LaunchedEffect(Unit) { rise.animateTo(1f, tween(650, easing = FastOutSlowInEasing)) }
         // (the pairing sheet over a step: the step's words step away under it)
         val under by animateFloatAsState(if (SubSheet.on) 0f else 1f, tween(240), label = "WelcomeUnder")
+        Box(Modifier.fillMaxSize()) {
+        // On the look step, the look in focus as soft light behind it, from its own picture: Home
+        // behind puts a look on seconds later (and the emulator's never showed it: rounds 33-35
+        // found the same light behind every look)
+        val tried = WelcomeLookShown.theme
+        if (clear > 0f && tried != null) {
+            Crossfade(targetState = tried, animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 200 else 520), label = "WelcomeLookLight") { t ->
+                LookLight(t) { clear * rise.value }
+            }
+        }
         Box(
             Modifier
                 .fillMaxSize()
@@ -221,7 +235,46 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
                 }
             }
         }
+        }
     }
+}
+
+/** The look in focus on the welcome's look step, for its light behind the step. */
+internal object WelcomeLookShown {
+    var theme by mutableStateOf<OsTheme?>(null)
+}
+
+/**
+ * A look's own picture as soft light over the whole screen: drawn at an eighth of the screen's
+ * size, blurred there and drawn back up (one small blur, not the whole 4K screen's), under the
+ * welcome's night. [alpha] fades it with the look step.
+ */
+@Composable
+private fun LookLight(theme: OsTheme, alpha: () -> Float) {
+    val small = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val soft = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    Box(
+        Modifier
+            .fillMaxSize()
+            .drawWithContent {
+                val a = alpha().coerceIn(0f, 1f)
+                if (a <= 0f) return@drawWithContent
+                val w = size.width
+                val h = size.height
+                val sw = (w / 8f).toInt().coerceAtLeast(1)
+                val sh = (h / 8f).toInt().coerceAtLeast(1)
+                small.record(androidx.compose.ui.unit.IntSize(sw, sh)) {
+                    scale(sw / w, sh / h, pivot = androidx.compose.ui.geometry.Offset.Zero) { this@drawWithContent.drawContent() }
+                }
+                if (android.os.Build.VERSION.SDK_INT >= 31 && soft.renderEffect == null) {
+                    soft.renderEffect = androidx.compose.ui.graphics.BlurEffect(5f, 5f, androidx.compose.ui.graphics.TileMode.Clamp)
+                }
+                soft.record(androidx.compose.ui.unit.IntSize(sw, sh)) { drawLayer(small) }
+                // (a little under full strength, so the night drawn over it keeps the words clear)
+                soft.alpha = a * 0.92f
+                scale(w / sw, h / sh, pivot = androidx.compose.ui.geometry.Offset.Zero) { drawLayer(soft) }
+            }
+    ) { ThemePicture(theme) }
 }
 
 /** Where the welcome is: a pill for each step, the one shown drawn out in cyan, and its name. */
@@ -346,7 +399,7 @@ private fun NetworkStep(onNext: () -> Unit) {
                 NeonGlyph(Glyph.Sun, Faint, Modifier.size(16.dp), plain = true)
                 Spacer(Modifier.width(8.dp))
                 BasicText(
-                    "The weather and Deep Blue\u2019s sunlight follow $it. Another town is chosen in Settings \u203a General.",
+                    "The weather and Deep Blue\u2019s sunlight follow $it. Change town in Settings \u203a General.",
                     style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Faint),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -461,7 +514,7 @@ private fun LookStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () ->
         BasicText("Pick a look", style = TitleStyle)
         Spacer(Modifier.height(8.dp))
         BasicText(
-            "Each one dresses all of it: Home, the glass, the icons, the clock, the sounds, YouTube and the films. Try them on Home behind.",
+            "Each one dresses all of it: Home, the glass, the icons, the clock, the sounds, YouTube and the films. Move along the row to see each.",
             style = SubStyle,
             modifier = Modifier.widthIn(max = 560.dp)
         )
@@ -483,7 +536,8 @@ private fun LookStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () ->
             WelcomeLooks(
                 profiles, profile, first,
                 onFocused = { n, b -> name = n; blurb = b },
-                onChosen = { onNext() }
+                onChosen = { onNext() },
+                onTried = { WelcomeLookShown.theme = it }
             )
         }
         Spacer(Modifier.height(8.dp))

@@ -474,6 +474,7 @@ key BACK; sleep 3
 key BACK; sleep 3
 # Pairing a controller: the DualSense's steps drawn, and three controllers in pairing mode found
 # nearby (stand-ins: the emulator has no Bluetooth to find them with)
+v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es padpair 1 > /dev/null 2>&1
 for _ in $(seq 1 30); do adb logcat -d -s PadPair:I | grep -q "open" && break; sleep 0.5; done
 adb logcat -d -s PadPair:I | grep -q "open" || echo "::warning::the pairing sheet never opened"
@@ -481,9 +482,11 @@ adb logcat -d -s PadPair:I | grep -q "open" || echo "::warning::the pairing shee
 # the focus late, and a Right before that only lands on the first chip)
 for _ in $(seq 1 40); do adb logcat -d -s PadPair:I | grep -q "in focus" && break; sleep 0.5; done
 adb logcat -d -s PadPair:I | grep -q "in focus" || echo "::warning::the pairing sheet never had the focus"
-# (Home's own words take a while to step back on the slow emulator after the controller test
-# closed: round 35's shot caught them half way)
-sleep 7
+# (and Home stepped back under it in full: rounds 34-35's shots caught Home's words half way, the
+# controller test having closed just before)
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$v0" ] && break; sleep 0.5; done
+adb logcat -d -s NeonHome:I | grep -E "sheet over Home|veiled" | tail -n 6 > "$OUT/veil-pair.txt"
+sleep 4
 shot games-pair
 key DPAD_RIGHT; sleep 3
 shot games-pair-8bitdo
@@ -491,12 +494,15 @@ key BACK; sleep 3
 key BACK; sleep 3
 # A game's own options (OK held on its card): its game mode, what the PS button does in it, the
 # time played; Home blurred into light behind
+v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es gameopts 1 > /dev/null 2>&1
 for _ in $(seq 1 40); do adb logcat -d -s GameOptions:I | grep -q "in focus" && break; sleep 0.5; done
 adb logcat -d -s GameOptions:I | grep -q "in focus" || echo "::warning::a game's options never had the focus"
 # (and drawn in full over Home, at most 20 s more)
 for _ in $(seq 1 40); do adb logcat -d -s GameOptions:I | grep -q "drawn" && break; sleep 0.5; done
 adb logcat -d -s GameOptions:I | grep -q "drawn" || echo "::warning::a game's options were never drawn"
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$v0" ] && break; sleep 0.5; done
+adb logcat -d -s NeonHome:I | grep -E "sheet over Home|veiled" | tail -n 6 > "$OUT/veil-options.txt"
 sleep 3
 shot games-options
 # (what the sheet and Home said about it, for a shot without the sheet in it)
@@ -723,8 +729,6 @@ adb logcat -d -s GameClips:I | grep -q " kept RetroArch" || echo "::warning::Ins
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s OsBanner:I | grep -c "drawn")" -gt "$shown0" ] && break; sleep 0.5; done
 sleep 4
 cc_shot clip-banner
-# (the recording let go for the rest of the pass: the emulator's encoder is software)
-overlay replay:off
 adb logcat -d | grep -E "GameClips|MediaProjection|ReplayService|AndroidRuntime" | tail -n 30 > "$OUT/clips.txt"
 sleep 3
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo > /dev/null 2>&1
@@ -745,6 +749,9 @@ for _ in $(seq 1 40); do adb logcat -d -s HomeCaptures:I | grep -q "clip playing
 adb logcat -d -s HomeCaptures:I | grep -q "clip playing" || echo "::warning::the clip never played in the viewer"
 sleep 4
 cc_shot games-clip-view
+# OK pauses it: the pause mark over it, the line at its foot where it stopped
+key DPAD_CENTER; sleep 3
+cc_shot games-clip-paused
 key DPAD_RIGHT
 for _ in $(seq 1 30); do adb logcat -d -s HomeCaptures:I | grep -qE "shown 2$" && break; sleep 0.5; done
 sleep 4
@@ -756,6 +763,10 @@ cc_shot games-capture-delete-ask
 key BACK; sleep 3
 key BACK; sleep 3
 key BACK; sleep 3
+# (the recording let go for the rest of the pass, once the Games tab has shown it on: the
+# emulator's encoder is software)
+overlay replay:off
+sleep 2
 adb logcat -d -s OsBanner:I | tail -n 3 >> "$OUT/cc-panes.txt"
 adb logcat -d -s OsBanner:I | grep -q "shown" || echo "::warning::the connect banner never showed"
 sleep 3

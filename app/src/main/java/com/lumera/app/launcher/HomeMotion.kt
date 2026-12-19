@@ -147,6 +147,11 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
         // button there is, and round 34's panel stood with "Off" lit instead of the choice)
         var landed by remember { mutableStateOf(false) }
         if (os) FocusOnceShown(first) { landed }
+        // Until then no other button can take the focus at all, so the window's own first choice
+        // never lights one on the way (round 35: "Off" and the choice both lit in one frame); after
+        // a few seconds the rest open up whatever happened
+        if (os) LaunchedEffect(Unit) { kotlinx.coroutines.delay(3_000); landed = true }
+        val waitOut = Modifier.focusProperties { canFocus = !os || landed }
         Box(Modifier.fillMaxSize().onFocusChanged { has = it.hasFocus }, contentAlignment = Alignment.Center) {
             Column(
                 modifier = Modifier
@@ -179,17 +184,17 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                         BasicText("Accessibility", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 15.sp, color = look.text))
                         MotionRow("REDUCE MOTION", "Fades, not zooms or slides; Home held still; no flicker as a film starts") {
                             // (Off before On, as every row of the panel goes from less to more: round 31)
-                            PanelButton("Off", look, primary = !access.reduceMotion) { access.set(context, reduceMotion = false) }
-                            PanelButton("On", look, primary = access.reduceMotion, modifier = Modifier.focusRequester(reduceOn)) { access.set(context, reduceMotion = true) }
+                            PanelButton("Off", look, primary = !access.reduceMotion, modifier = waitOut) { access.set(context, reduceMotion = false) }
+                            PanelButton("On", look, primary = access.reduceMotion, modifier = Modifier.focusRequester(reduceOn).then(waitOut)) { access.set(context, reduceMotion = true) }
                         }
                         MotionRow("INCREASE CONTRAST", "Solid menus behind the words, and small writing brighter") {
-                            PanelButton("Off", look, primary = !access.moreContrast) { access.set(context, moreContrast = false) }
-                            PanelButton("On", look, primary = access.moreContrast) { access.set(context, moreContrast = true) }
+                            PanelButton("Off", look, primary = !access.moreContrast, modifier = waitOut) { access.set(context, moreContrast = false) }
+                            PanelButton("On", look, primary = access.moreContrast, modifier = waitOut) { access.set(context, moreContrast = true) }
                         }
                     }
                 }
                 Row {
-                    PanelButton("Done", look, primary = true, onClick = onDismiss)
+                    PanelButton("Done", look, primary = true, modifier = waitOut, onClick = onDismiss)
                 }
             }
         }
@@ -206,6 +211,8 @@ private fun MotionRows(context: Context, first: FocusRequester, still: Boolean, 
     val look = LocalHomeLook.current
     // (a paused row's buttons can't take the focus)
     val held = Modifier.focusProperties { canFocus = !still }
+    // (the rest wait until the choice has had the focus)
+    val after = Modifier.focusProperties { canFocus = !still && !waiting }
     val lands = Modifier.onFocusChanged { if (it.isFocused) onLanded() }
     MotionRow("BACKGROUND", "How far the picture moves as you go from app to app", paused = still) {
         HomeMotion.Lean.values().forEachIndexed { i, lean ->
@@ -215,34 +222,34 @@ private fun MotionRows(context: Context, first: FocusRequester, still: Boolean, 
                 lean.title,
                 look,
                 primary = lean == HomeMotion.lean,
-                modifier = if (starts && !still) held.focusRequester(first).then(lands) else held,
+                modifier = if (starts && !still) held.focusRequester(first).then(lands) else after,
                 // (lit before the panel's window has the focus to give it: round 33)
                 waiting = waiting && starts && !still
             ) { HomeMotion.set(context, lean = lean) }
         }
     }
-    MotionRow("TILES", "How a tile grows when you land on it", paused = still) {
+    MotionRow("TILES", "How a tile grows when you land on it", paused = still, sayPaused = false) {
         HomeMotion.Pop.values().forEach { pop ->
-            PanelButton(pop.title, look, primary = pop == HomeMotion.pop, modifier = held) { HomeMotion.set(context, pop = pop) }
+            PanelButton(pop.title, look, primary = pop == HomeMotion.pop, modifier = after) { HomeMotion.set(context, pop = pop) }
         }
     }
-    MotionRow("APP ICONS", "The little animation each app's own icon does", paused = still) {
+    MotionRow("APP ICONS", "The little animation each app's own icon does", paused = still, sayPaused = false) {
         HomeMotion.Icons.values().forEach { icons ->
-            PanelButton(icons.title, look, primary = icons == HomeMotion.icons, modifier = held) { HomeMotion.set(context, icons = icons) }
+            PanelButton(icons.title, look, primary = icons == HomeMotion.icons, modifier = after) { HomeMotion.set(context, icons = icons) }
         }
     }
     MotionRow("TV SWITCHED ON", "The neon intro as the TV comes on") {
         PanelButton(
             "Off", look, primary = !HomeMotion.wakeIntro,
-            modifier = if (still) Modifier.focusRequester(first).then(lands) else Modifier,
+            modifier = if (still) Modifier.focusRequester(first).then(lands) else Modifier.focusProperties { canFocus = !waiting },
             waiting = waiting && still
         ) { HomeMotion.set(context, wakeIntro = false) }
-        PanelButton("On", look, primary = HomeMotion.wakeIntro) { HomeMotion.set(context, wakeIntro = true) }
+        PanelButton("On", look, primary = HomeMotion.wakeIntro, modifier = Modifier.focusProperties { canFocus = !waiting }) { HomeMotion.set(context, wakeIntro = true) }
     }
 }
 
 @Composable
-private fun MotionRow(title: String, note: String, paused: Boolean = false, buttons: @Composable () -> Unit) {
+private fun MotionRow(title: String, note: String, paused: Boolean = false, sayPaused: Boolean = true, buttons: @Composable () -> Unit) {
     val look = LocalHomeLook.current
     Column(Modifier.graphicsLayer { alpha = if (paused) 0.38f else 1f }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // (Neon Tokyo OS: the note under the name, as the panel's two columns are narrower)
@@ -250,7 +257,8 @@ private fun MotionRow(title: String, note: String, paused: Boolean = false, butt
             PanelNote(title, look)
             // (white at three quarters and a size up: round 32 found the look's pale tint at 11 sp
             // hard to read on the blue glass)
-            BasicText(if (paused) "Paused while Reduce motion is on" else note, style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 12.sp, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.75f)))
+            // (said once, on the first of the paused rows: round 35 read it three times over)
+            BasicText(if (paused && sayPaused) "Paused while Reduce motion is on" else note, style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 12.sp, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.75f)))
         } else Row(verticalAlignment = Alignment.CenterVertically) {
             PanelNote(title, look)
             BasicText(

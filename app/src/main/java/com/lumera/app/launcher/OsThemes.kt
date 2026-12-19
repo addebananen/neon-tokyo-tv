@@ -540,7 +540,8 @@ internal fun WelcomeLooks(
     profile: HomeProfile,
     first: FocusRequester,
     onFocused: (name: String, blurb: String) -> Unit,
-    onChosen: (name: String) -> Unit
+    onChosen: (name: String) -> Unit,
+    onTried: (OsTheme?) -> Unit = {}
 ) {
     val context = LocalContext.current
     remember { DeepBlueTide.load(context.applicationContext) }
@@ -553,6 +554,8 @@ internal fun WelcomeLooks(
     LaunchedEffect(focused) {
         val pick = focused ?: return@LaunchedEffect
         onFocused(pick.name, pick.blurb)
+        // (its own picture behind the welcome at once: Home takes seconds to put a look on)
+        onTried(pick.theme)
         delay(350)
         tryOn(pick)
         // (Home's blurred still behind the welcome is taken again at once, not at its next turn)
@@ -1601,7 +1604,7 @@ private fun DreamPicture(dream: String, wallpaper: OsTheme) {
 
 /** The card's picture: Deep Blue's relit still for its light, a style's own painting, or the neon skyline drawn small. */
 @Composable
-private fun ThemePicture(theme: OsTheme) {
+internal fun ThemePicture(theme: OsTheme) {
     val context = LocalContext.current
     if (theme.style == HomeStyle.Neon) {
         NeonThumb()

@@ -1,5 +1,6 @@
 package com.lumera.app.overlay
 
+import com.lumera.app.launcher.clipClock
 import com.lumera.app.launcher.clipLength
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,5 +42,12 @@ class GameClipsTest {
         assertEquals("0:30", clipLength(29_600L))
         assertEquals("1:05", clipLength(65_000L))
         assertEquals("0:01", clipLength(200L))
+    }
+
+    @Test
+    fun aClipSaysWhereItIsToTheSecondReached() {
+        assertEquals("0:00", clipClock(0))
+        assertEquals("0:05", clipClock(5_900))
+        assertEquals("1:02", clipClock(62_100))
     }
 }

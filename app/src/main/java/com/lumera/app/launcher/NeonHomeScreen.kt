@@ -638,7 +638,15 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         if (fullSheet) 1f else 0f,
         tween(if (fullSheet) 280 else 420, easing = FastOutSlowInEasing), label = "fullHush"
     )
-    LaunchedEffect(fullSheet) { HomeSheets.veiled = fullSheet }
+    LaunchedEffect(fullSheet) {
+        HomeSheets.veiled = fullSheet
+        if (com.lumera.app.os.NeonOs.active) android.util.Log.i("NeonHome", "sheet over Home: $fullSheet")
+    }
+    // (said for the CI as Home has stepped back in full under a sheet: rounds 34-35 shot the
+    // pairing sheet and a game's options over Home's words still half there)
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) {
+        snapshotFlow { fullHush >= 1f }.collect { if (it) android.util.Log.i("NeonHome", "veiled") }
+    }
     // (for the CI: the style Home draws, a look tried in the welcome or the picker included)
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(style) {
         android.util.Log.i("NeonHome", "style ${style.name}")

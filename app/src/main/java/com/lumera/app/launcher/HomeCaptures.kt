@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -135,6 +136,12 @@ internal fun CaptureCard(
 }
 
 /** "0:30": a clip's length. */
+/** Where a clip is as it plays, "0:05" (counted down to the second it has reached). */
+internal fun clipClock(ms: Long): String {
+    val s = (ms / 1000L).coerceAtLeast(0L)
+    return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+}
+
 internal fun clipLength(ms: Long): String {
     val s = ((ms + 500L) / 1000L).coerceAtLeast(1L)
     return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
@@ -162,7 +169,12 @@ private fun ClipMark(ms: Long, modifier: Modifier = Modifier) {
  * picture the card's small copy shows under it.
  */
 @Composable
-private fun ClipPlayer(uri: android.net.Uri, modifier: Modifier = Modifier) {
+private fun ClipPlayer(
+    uri: android.net.Uri,
+    playing: Boolean,
+    modifier: Modifier = Modifier,
+    onProgress: (atMs: Long, ofMs: Long) -> Unit = { _, _ -> }
+) {
     val context = LocalContext.current
     val player = remember(uri) {
         androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
@@ -181,6 +193,16 @@ private fun ClipPlayer(uri: android.net.Uri, modifier: Modifier = Modifier) {
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener); player.release() }
+    }
+    // OK pauses and plays it again
+    LaunchedEffect(player, playing) { player.playWhenReady = playing }
+    // Where it is, for the line under it and the time in its words
+    LaunchedEffect(player) {
+        while (true) {
+            val of = player.duration
+            onProgress(player.currentPosition.coerceAtLeast(0L), if (of > 0L) of else 0L)
+            kotlinx.coroutines.delay(200)
+        }
     }
     androidx.compose.ui.viewinterop.AndroidView(
         factory = { ctx -> android.view.TextureView(ctx).also { player.setVideoTextureView(it) } },
@@ -214,6 +236,11 @@ internal fun CaptureViewer(
     // (critic round 33: Delete was lit and OK said Delete); Left and Right choose
     var deleteLit by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    // A clip: paused by OK, and where it is in its length
+    var paused by remember { mutableStateOf(false) }
+    var clipAt by remember { mutableStateOf(0L) }
+    var clipOf by remember { mutableStateOf(0L) }
+    LaunchedEffect(at) { paused = false; clipAt = 0L; clipOf = 0L }
     val focus = remember { FocusRequester() }
     // Every picture starts as the small copy its card already drew, so the frame is never empty
     // while the whole one is read (runs 50430717427 and 50434394743: the viewer stood an empty
@@ -305,8 +332,18 @@ internal fun CaptureViewer(
                             true
                         }
                         Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                            val clip = captures.getOrNull(at)?.clip == true
                             if (asking) { if (deleteLit) delete() else asking = false }
+                            // (a clip: OK pauses and plays, as a player's does; Down asks to delete it)
+                            else if (clip) {
+                                paused = !paused
+                                android.util.Log.i("HomeCaptures", if (paused) "clip paused" else "clip played")
+                            }
                             else { asking = true; deleteLit = false; failed = false }
+                            true
+                        }
+                        Key.DirectionDown -> {
+                            if (!asking) { asking = true; deleteLit = false; failed = false }
                             true
                         }
                         else -> false
@@ -342,7 +379,28 @@ internal fun CaptureViewer(
                             Image(pic, contentDescription = c?.game, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         }
                         if (c != null && c.clip) {
-                            ClipPlayer(c.uri, Modifier.fillMaxSize())
+                            ClipPlayer(c.uri, playing = !paused, modifier = Modifier.fillMaxSize()) { a, of -> clipAt = a; clipOf = of }
+                            Box(Modifier.fillMaxSize()) {
+                            // How far it has played: a thin line at the frame's foot, on a faint track
+                            Box(
+                                Modifier
+                                    .align(Alignment.BottomStart)
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .background(Color.White.copy(alpha = 0.18f))
+                            ) {
+                                val f = if (clipOf > 0L) (clipAt.toFloat() / clipOf).coerceIn(0f, 1f) else 0f
+                                Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(Color(0xFF39C4FF)))
+                            }
+                            if (paused) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Box(
+                                    Modifier.size(72.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF050A1A).copy(alpha = 0.6f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    NeonGlyph(Glyph.Pause, { Color.White }, Modifier.size(30.dp), plain = true)
+                                }
+                            }
+                            }
                         } else if (pic == null && c != null && c.uri in unread) {
                             // Said, never an empty frame: the file was moved or can't be read
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -366,7 +424,10 @@ internal fun CaptureViewer(
                             when {
                                 asking -> if (c.clip) "Delete this clip? It can\u2019t be brought back." else "Delete this capture? It can\u2019t be brought back."
                                 failed -> if (c.clip) "Couldn\u2019t delete this clip" else "Couldn\u2019t delete this capture"
-                                else -> captureWhen(context, c.at) + (if (c.clip) "   \u00B7   Clip, ${clipLength(c.videoMs)}" else "") + "   \u00B7   ${at + 1} of ${captures.size}"
+                                // (a clip's time as it plays, out of its length: one way of saying a length everywhere)
+                                else -> captureWhen(context, c.at) +
+                                    (if (c.clip) "   \u00B7   " + (if (paused) "Paused " else "Clip ") + "${clipClock(clipAt)} / ${clipLength(c.videoMs.takeIf { it > 0L } ?: clipOf)}" else "") +
+                                    "   \u00B7   ${at + 1} of ${captures.size}"
                             },
                             style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White.copy(alpha = if (asking) 0.85f else 0.62f)),
                             maxLines = 1
@@ -404,10 +465,15 @@ internal fun CaptureViewer(
                 if (asking) {
                     SheetHint("\u25C0 \u25B6", "Choose")
                     SheetHint("OK", if (deleteLit) "Delete" else "Keep")
-                    SheetHint("Back", "Keep")
+                    SheetHint("Back", "Cancel")
                 } else {
                     if (captures.size > 1) SheetHint("\u25C0 \u25B6", "Browse")
-                    SheetHint("OK", "Delete")
+                    if (captures.getOrNull(at)?.clip == true) {
+                        SheetHint("OK", if (paused) "Play" else "Pause")
+                        SheetHint("\u25BC", "Delete")
+                    } else {
+                        SheetHint("OK", "Delete")
+                    }
                     SheetHint("Back", "Close")
                 }
             }
