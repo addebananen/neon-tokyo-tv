@@ -138,6 +138,30 @@ private fun tiltNeon(): FontFamily {
 }
 
 /**
+ * How far, in px, the tube face's first digit's ink starts right of where its text starts: its
+ * side bearing at 92 sp, and the half of the 1 sp letter spacing Android puts before a glyph.
+ */
+@Composable
+private fun tubeLead(time: String): Int {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val face = remember {
+        runCatching { android.graphics.Typeface.createFromAsset(context.assets, "fonts/tiltneon.ttf") }.getOrNull()
+    }
+    return remember(time.take(1), density) {
+        if (time.isEmpty()) return@remember 0
+        val size = with(density) { 92.sp.toPx() }
+        val paint = android.graphics.Paint().apply {
+            typeface = face ?: android.graphics.Typeface.DEFAULT
+            textSize = size
+        }
+        val ink = android.graphics.Rect()
+        paint.getTextBounds(time, 0, 1, ink)
+        (ink.left + with(density) { 1.sp.toPx() } / 2f).toInt().coerceAtLeast(0)
+    }
+}
+
+/**
  * One face of the quiet clock over the whole screen: [time] "16:44", [date] "Thursday 17
  * December", [line] the day at a glance (or null). [layer] fades it in and out with Home's hush.
  */
@@ -292,10 +316,11 @@ private fun BoxScope.NeonFace(time: String, date: String, line: String?, layer: 
         })
     }
     Column(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = LINE_FOOT).graphicsLayer(layer).then(calmsMotes())) {
-        // (the tube face's digits carry a wide side bearing at this size: drawn 10 dp to the left
-        // so their light starts on Home's margin, as every other face's does; round 25 read x=88
-        // against the 74 of the rest, at 1280)
-        Box(Modifier.offset(x = (-10).dp).graphicsLayer { alpha = 0.55f + 0.45f * flicker.value }) {
+        // (drawn left by the first digit's own side bearing, measured, so its light starts on
+        // Home's margin as every other face's does, whatever the digit: a fixed 10 dp put a "1"
+        // at x 60 of 1280 against the 75 of the rest, round 38)
+        val lead = tubeLead(time)
+        Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(-lead, 0) }.graphicsLayer { alpha = 0.55f + 0.45f * flicker.value }) {
             val base = TextStyle(fontFamily = tube, fontSize = 92.sp, letterSpacing = 1.sp)
             // The light the tube throws on the air round it: a wide soft bloom, drawn as the glyphs'
             // own shadow (a blurred copy of the whole face took the 4K screen's renderer seconds a

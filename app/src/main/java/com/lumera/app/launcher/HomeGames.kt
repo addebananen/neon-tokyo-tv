@@ -507,11 +507,25 @@ private fun GameTile(
                         .background(
                             androidx.compose.ui.graphics.Brush.horizontalGradient(
                                 0f to Color.Transparent,
-                                0.42f to Color.Transparent,
-                                1f to tone.copy(alpha = 0.34f)
+                                0.34f to tone.copy(alpha = 0.06f),
+                                1f to tone.copy(alpha = 0.44f)
                             )
                         )
                 )
+                if (classicArt == null) {
+                    // (round 38: the console's colour alone still read as plain: its mark, large
+                    // and faint, as printed on the side of a cartridge)
+                    BasicText(
+                        cartridgeTag(classicGame.console),
+                        style = TextStyle(
+                            fontFamily = OutfitFamily,
+                            fontSize = 54.sp, letterSpacing = 2.sp, color = Color.White.copy(alpha = 0.13f + 0.07f * l)
+                        ),
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.align(Alignment.CenterEnd).padding(end = 26.dp)
+                    )
+                }
                 if (classicArt != null) {
                     androidx.compose.foundation.Image(
                         classicArt, null,

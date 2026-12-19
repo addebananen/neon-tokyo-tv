@@ -180,7 +180,8 @@ class YouTubeActivity : ComponentActivity() {
                             YtScreen.Player -> YtPlayerScreen(
                                 onBack = { onBackPressedDispatcher.onBackPressed() },
                                 onListen = { listen() },
-                                onChannel = { id, name -> model.push(YtScreen.Channel(id, name)) }
+                                onChannel = { id, name -> model.push(YtScreen.Channel(id, name)) },
+                                homeRows = { model.home.value.rows }
                             )
                             YtScreen.NowPlaying -> YtMusicScreen(
                                 active = arriving,

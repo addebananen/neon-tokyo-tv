@@ -136,7 +136,12 @@ private data class Clock(val pos: Long = 0, val dur: Long = 0, val buffered: Lon
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String, String) -> Unit) {
+fun YtPlayerScreen(
+    onBack: () -> Unit,
+    onListen: () -> Unit,
+    onChannel: (String, String) -> Unit,
+    homeRows: () -> List<com.lumera.app.youtube.YtRow> = { emptyList() }
+) {
     com.lumera.app.ui.motion.FreeKeys()
     val context = LocalContext.current
     val player = remember { YtPlayback.player(context) }
@@ -144,6 +149,13 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
 
     var controls by remember { mutableStateOf(true) }
     var upNext by remember { mutableStateOf(false) }
+    // Neon Tokyo OS: more videos to browse while this one plays on in a frame ([WatchMore])
+    val os = com.lumera.app.os.NeonOs.active
+    var browse by remember { mutableStateOf(false) }
+    var browseDeep by remember { mutableStateOf(false) }
+    val browseIn = remember { androidx.compose.animation.core.Animatable(0f) }
+    val deepIn = remember { androidx.compose.animation.core.Animatable(0f) }
+    val browseShown by remember { derivedStateOf { browse || browseIn.value > 0f } }
     // The panel open over the video, and whether it was reached through the gear's settings
     // (Back then steps up to them) or straight from a button (Back goes to the controls)
     var menu by remember { mutableStateOf<Menu?>(null) }
@@ -213,6 +225,20 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
     }
     LaunchedEffect(seekAt) { if (seekAt > 0) { delay(1100); seekBubble = null } }
     LaunchedEffect(Unit) { runCatching { root.requestFocus() } }
+    LaunchedEffect(browse) {
+        if (!browse) browseDeep = false
+        // (the screen holds the keys while the deck's buttons go and the rows' cards come, and
+        // again when a card that had them goes)
+        if (os) runCatching { root.requestFocus() }
+        val to = if (browse) 1f else 0f
+        if (com.lumera.app.os.OsAccess.still) browseIn.snapTo(to)
+        else browseIn.animateTo(to, androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 260f))
+    }
+    LaunchedEffect(browseDeep) {
+        val to = if (browseDeep) 1f else 0f
+        if (com.lumera.app.os.OsAccess.still) deepIn.snapTo(to)
+        else deepIn.animateTo(to, androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 300f))
+    }
     LaunchedEffect(controls) {
         // tried again until it lands: a sheet closing or the deck sliding in can swallow the first ask
         if (controls) {
@@ -269,7 +295,7 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
                 // Any button first shows how far the video has come (the bar and the controls);
                 // Down from the controls opens Härnäst, and Up from Härnäst comes back to them.
                 // (Home is never ours: it always goes to the home screen.)
-                val sheet = upNext || menu != null
+                val sheet = upNext || menu != null || browse
                 val canShow = now.problem == null
                 fun show(onBar: Boolean = false) { if (!controls) { toBar[0] = onBar; controls = true } }
                 when (e.key) {
@@ -288,6 +314,7 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
                             true
                         }
                         upNext -> { if (repeat == 0) { upNext = false; controls = true }; true }
+                        browse -> { if (repeat == 0) { browse = false; controls = true; android.util.Log.i("YtPlayer", "browse: back to the video") }; true }
                         // (still loading, Back leaves at once: nothing there yet to put away)
                         controls && canShow && !now.loading -> { if (repeat == 0) { controls = false; runCatching { root.requestFocus() } }; true }
                         seekBubble != null -> { if (repeat == 0) seekBubble = null; true }
@@ -301,6 +328,14 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
                     }
                     Key.DirectionUp -> when {
                         upNext -> { upNext = false; controls = true; true }
+                        // from the first row of more videos, the video is the whole screen again
+                        browse -> {
+                            if (!focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)) {
+                                browse = false; controls = true
+                                android.util.Log.i("YtPlayer", "browse: back to the video")
+                            }
+                            true
+                        }
                         !controls && !sheet -> { show(); true }
                         else -> false
                     }
@@ -311,7 +346,8 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
                         !deckFocus -> { runCatching { playButton.requestFocus() }; true }
                         // from the bottom row of the controls, Härnäst
                         !focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) -> {
-                            if (now.upNext.isNotEmpty()) { upNext = true; controls = false }
+                            if (os) { browse = true; controls = false; android.util.Log.i("YtPlayer", "browse: more videos while it plays") }
+                            else if (now.upNext.isNotEmpty()) { upNext = true; controls = false }
                             true
                         }
                         else -> true
@@ -328,6 +364,8 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
             }
             .focusable()
     ) {
+        // (Neon Tokyo OS: the video's own colours round its frame while browsing)
+        if (os && browseShown) WatchMoreBackdrop(now.video) { browseIn.value }
         AndroidView(
             factory = { ctx ->
                 // From a layout with only the picture and the subtitles: building media3's own
@@ -349,7 +387,9 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
                 }
             },
             onRelease = { it.player = null },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().then(
+                if (os) Modifier.graphicsLayer { intoWatchFrame(browseIn.value, deepIn.value) } else Modifier
+            )
         )
 
         // Loading: the video's own picture, dim, with the neon ring running over it
@@ -397,7 +437,7 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
                 onSeek = { seekBy(it) },
                 onListen = onListen,
                 onChannel = { now.channelId?.let { id -> onChannel(id, now.channel) } },
-                onUpNext = { upNext = true; controls = false },
+                onUpNext = { if (os) browse = true else upNext = true; controls = false },
                 onCaptions = { openMenu(Menu.Captions) },
                 onSettings = { openMenu(Menu.Settings) }
             )
@@ -428,6 +468,24 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
                 if (now.songMode) YtPlayback.playInMode(context, v, now.upNext.dropWhile { it != v }.drop(1))
                 else YtPlayback.play(context, v, emptyList(), false)
             }
+        }
+
+        if (os && browseShown) {
+            WatchMore(
+                now, homeRows,
+                pos = { player.currentPosition },
+                dur = { player.duration.takeIf { it > 0 } ?: 0L },
+                shown = { browseIn.value },
+                deep = deepIn,
+                onDeep = { browseDeep = it },
+                onPick = { v, rest ->
+                    browse = false
+                    controls = false
+                    android.util.Log.i("YtPlayer", "browse: picked ${v.id}")
+                    if (now.songMode) YtPlayback.playInMode(context, v, rest)
+                    else YtPlayback.play(context, v, emptyList(), false)
+                }
+            )
         }
 
         now.problem?.let { why -> ProblemPanel(why, now.video, onRetry = { now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) }) }
@@ -472,13 +530,15 @@ private fun ControlDeck(
         // (round 35: the title sat on a video's own big lettering: a little deeper under the words
         // themselves, still clear by the picture's middle)
         // (deeper in the OS since round 37: the title's line stood at luma 105 over a bright video)
-        if (com.lumera.app.os.NeonOs.active) Box(Modifier.fillMaxWidth().height(236.dp).background(Brush.verticalGradient(0f to Color(0xCC000000), 0.45f to Color(0x99000000), 0.75f to Color(0x33000000), 1f to Color.Transparent)))
+        // (lighter again in the OS, 2026-12-19: Adrian found the player too dark and wanted more
+        // of the video seen; the words carry their own soft shadow instead)
+        if (com.lumera.app.os.NeonOs.active) Box(Modifier.fillMaxWidth().height(170.dp).background(Brush.verticalGradient(0f to Color(0x6B000000), 0.5f to Color(0x2E000000), 1f to Color.Transparent)))
         else if (com.lumera.app.ui.motion.NeonMotion.enabled) Box(Modifier.fillMaxWidth().height(260.dp).background(Brush.verticalGradient(0f to Color(0xEB000000), 0.45f to Color(0xB3000000), 1f to Color.Transparent)))
         else Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.verticalGradient(listOf(Color(0xD9000000), Color.Transparent))))
         // (OS: the night reaches the buttons' row, so they and the times hold over a bright picture,
         // round 18's m-37)
         // (round 37: Subscribe and the buttons stood on video of luma 108: the night reaches higher)
-        if (com.lumera.app.os.NeonOs.active) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(320.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color(0x40000000), 0.48f to Color(0xA6000000), 1f to Color(0xDE000000))))
+        if (com.lumera.app.os.NeonOs.active) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(230.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.4f to Color(0x24000000), 1f to Color(0x8C000000))))
         else Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(340.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))))
 
         // Top: who and what (in a layer of its own: the glowing title is blurred once, not on
@@ -523,10 +583,10 @@ private fun ControlDeck(
                     }
                 }
                 if (!os || titleIn > 0f) Column {
-                    Text(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 2f), 14f)) else it }, maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
+                    Text(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 18f)) else it }, maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
                     val meta = listOf(now.channel, now.views, if (os) osDate(now.published) else now.published).filter { it.isNotBlank() }.joinToString(if (os) "  ·  " else "  •  ")
                     // the channel alone is already worth reading: dimmed only a little until the views and date come
-                    Text(meta, style = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.86f) else Yt.Muted).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.7f), androidx.compose.ui.geometry.Offset(0f, 1f), 10f)) else it }, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.8f + 0.2f * metaIn else 1f })
+                    Text(meta, style = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.86f) else Yt.Muted).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 1f), 12f)) else it }, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.8f + 0.2f * metaIn else 1f })
                 }
             }
             // Neon Tokyo OS: the title ends well clear of the clock
@@ -1077,7 +1137,7 @@ private fun UpNextShelf(items: List<YtVideo>, onPick: (YtVideo) -> Unit) {
             .onFocusChanged { inside = it.hasFocus }
             .fillMaxWidth()
             .background(
-                if (os) Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color(0xB3000000), 1f to Color(0xF2000000))
+                if (os) Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color(0x40000000), 1f to Color(0x99000000))
                 else Brush.verticalGradient(listOf(Color.Transparent, Color(0xF2000000)))
             )
             .padding(top = 60.dp, bottom = 30.dp)
@@ -1166,10 +1226,10 @@ internal fun loadingBreath(): androidx.compose.runtime.State<Float> =
  */
 private val bracketTag = Regex("""\s*[\(\[][^\)\]]*(official|video|audio|4k|hd|hq|remaster|lyric|visuali[sz]er|music video|mv)[^\)\]]*[\)\]]""", RegexOption.IGNORE_CASE)
 
-private fun playerTitle(raw: String): String = raw.replace(bracketTag, "").trim().ifEmpty { raw }
+internal fun playerTitle(raw: String): String = raw.replace(bracketTag, "").trim().ifEmpty { raw }
 
 /** Neon Tokyo OS: YouTube's "Published on Oct 25, 2009" as "25 Oct 2009", the way dates read in the OS. */
-private fun osDate(published: String): String {
+internal fun osDate(published: String): String {
     val bare = published.removePrefix("Published on ").removePrefix("Premiered ").trim()
     val m = Regex("^([A-Z][a-z]{2}) (\\d{1,2}), (\\d{4})$").find(bare) ?: return bare
     return "${m.groupValues[2]} ${m.groupValues[1]} ${m.groupValues[3]}"

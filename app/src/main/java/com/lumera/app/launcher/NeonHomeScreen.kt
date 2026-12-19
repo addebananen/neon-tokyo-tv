@@ -1907,7 +1907,9 @@ private fun ContinueRow(
     }
 }
 
-internal val WatchTileHeight = 92.dp
+// (Neon Tokyo OS: 12 dp lower, so the Today row under it ends inside the title-safe line;
+// round 38 measured its foot at y 690 of 720)
+internal val WatchTileHeight get() = if (com.lumera.app.os.NeonOs.active) 80.dp else 92.dp
 
 /**
  * Källor, the consoles and the PC by their HDMI numbers, as big tiles three to a row. One that

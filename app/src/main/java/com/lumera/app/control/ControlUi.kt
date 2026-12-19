@@ -428,7 +428,7 @@ private fun labelOf(item: CcItem): String = when (item) {
     CcItem.Power -> com.lumera.app.os.osEn("Power Off", "Power off")
     CcItem.Wifi -> "Wi-Fi"
     CcItem.Quiet -> com.lumera.app.os.osEn("Do Not Disturb", "Do not disturb")
-    CcItem.Audio -> "Sound"
+    CcItem.Audio -> com.lumera.app.os.osEn("Sound", "Sound output")
     CcItem.Sleep -> com.lumera.app.os.osEn("Sleep Timer", "Sleep timer")
     CcItem.Screensaver -> "Screensaver"
     CcItem.Diagnostics -> "Picture"
@@ -507,7 +507,7 @@ private fun ListPage(model: CcModel, page: CcPage) {
             }
             BasicText(
                 when (page) {
-                    CcPage.Audio -> "Sound"
+                    CcPage.Audio -> com.lumera.app.os.osEn("Sound", "Sound output")
                     CcPage.Wifi -> "Wi-Fi"
                     CcPage.Profiles -> if (Os) "Who\u2019s watching?" else "Who's watching?"
                     CcPage.Sleep -> com.lumera.app.os.osEn("Sleep Timer", "Sleep timer")

@@ -536,6 +536,20 @@ shot yt-mini-browse
 key DPAD_UP DPAD_UP DPAD_UP DPAD_UP
 sleep 3
 shot yt-grown
+# More videos while it plays (Adrian 2026-12-19): Down past the controls, the video glides into a
+# frame at the top right and the rows to browse come under it; further down the frame grows smaller
+for i in 1 2 3 4 5; do
+  adb logcat -d -s YtPlayer:I | grep -q "browse: more videos" && break
+  key DPAD_DOWN; sleep 1.2
+done
+sleep 2.5
+adb logcat -d -s YtPlayer:I | grep -q "browse: more videos" || echo "::warning::Down from the player's controls never opened the rows to browse"
+shot yt-browse
+key DPAD_DOWN; sleep 2.5
+shot yt-browse-deep
+key BACK; sleep 2.5
+shot yt-browse-back
+adb logcat -d -s YtPlayer:I | grep "browse" > "$OUT/yt-browse.txt" 2>&1 || true
 record_end yt-motion
 
 # YouTube Music: the music tab, then a song in Now Playing (CI has no video servers, so the

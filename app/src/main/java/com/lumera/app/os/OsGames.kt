@@ -35,14 +35,14 @@ object OsGames {
     )
 
     val services = listOf(
-        Service("Steam Link", listOf("com.valvesoftware.steamlink"), Glyph.Pc, Color(0xFF66C0F4), Kind.Stream, "Your Steam PC on the TV"),
+        Service("Steam Link", listOf("com.valvesoftware.steamlink"), Glyph.Pc, Color(0xFF66C0F4), Kind.Stream, "Play from your PC"),
         Service("Moonlight", listOf("com.limelight", "com.limelight.root", "com.limelight.debug"), Glyph.Moon, Color(0xFF8AB4FF), Kind.Stream, "Your PC, low lag"),
-        Service("GeForce NOW", listOf("com.nvidia.geforcenow"), Glyph.Cloud, Color(0xFF86FF6A), Kind.Cloud, "PC games from the cloud"),
-        Service("RetroArch", listOf("com.retroarch", "com.retroarch.aarch64", "com.retroarch.ra32"), Glyph.Arcade, Color(0xFFB58CFF), Kind.Retro, "Every classic console"),
+        Service("GeForce NOW", listOf("com.nvidia.geforcenow"), Glyph.Cloud, Color(0xFF86FF6A), Kind.Cloud, "Cloud gaming"),
+        Service("RetroArch", listOf("com.retroarch", "com.retroarch.aarch64", "com.retroarch.ra32"), Glyph.Arcade, Color(0xFFB58CFF), Kind.Retro, "Classic consoles"),
         Service("Dolphin", listOf("org.dolphinemu.dolphinemu"), Glyph.Fish, Color(0xFF3EB8FF), Kind.Retro, "GameCube and Wii"),
         Service("PPSSPP", listOf("org.ppsspp.ppsspp", "org.ppsspp.ppssppgold"), Glyph.Gamepad, Color(0xFFFFB84D), Kind.Retro, "PSP games in 4K"),
         Service("Lemuroid", listOf("com.swordfish.lemuroid"), Glyph.Star, Color(0xFFFF8AD8), Kind.Retro, "Retro, ready to play"),
-        Service("Play Games", listOf("com.google.android.play.games"), Glyph.Gamepad, Color(0xFF86FF6A), Kind.Store, "Games from Google Play")
+        Service("Play Games", listOf("com.google.android.play.games"), Glyph.Gamepad, Color(0xFF86FF6A), Kind.Store, "From Google Play")
     )
 
     fun serviceOf(pkg: String): Service? = services.firstOrNull { pkg in it.packages }

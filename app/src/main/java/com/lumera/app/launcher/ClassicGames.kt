@@ -90,6 +90,34 @@ private fun rememberArt(game: RetroLibrary.Game): ImageBitmap? {
 }
 
 /**
+ * A console's mark for a small plain cover, short enough for one line in 50 dp at 11 sp: its own
+ * short name where that is short, else the mark retro players know it by.
+ */
+internal fun cartridgeTag(console: RetroLibrary.Console): String {
+    val short = console.short
+    if (short.length <= 6 && ' ' !in short) return short.uppercase()
+    return when (short) {
+        "Famicom Disk" -> "FDS"
+        "GameCube" -> "GC"
+        "GB Color" -> "GBC"
+        "Game Boy" -> "GB"
+        "Virtual Boy" -> "VB"
+        "Mega Drive" -> "MD"
+        "Master System" -> "SMS"
+        "Game Gear" -> "GG"
+        "Mega-CD" -> "MCD"
+        "Dreamcast" -> "DC"
+        "PlayStation" -> "PS1"
+        "PC Engine" -> "PCE"
+        "Neo Geo Pocket" -> "NGP"
+        "Neo Geo" -> "NEO"
+        "Atari 2600" -> "2600"
+        "Atari 7800" -> "7800"
+        else -> short.split(' ', '-').filter { it.isNotEmpty() }.joinToString("") { it.take(1) }.uppercase().take(4)
+    }
+}
+
+/**
  * A game's box: its art where RetroArch has some, else a box of the game's own drawn in its
  * console's colour, the console's name at the top and the game's at the foot, as a plain cover.
  */
@@ -110,13 +138,17 @@ private fun BoxFace(game: RetroLibrary.Game, art: ImageBitmap?, shape: RoundedCo
         if (art != null) {
             Image(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else if (small) {
-            // (in a card's small slot: the console's short name alone, as a cartridge's label)
+            // (in a card's small slot: the console's mark alone, as a cartridge's label: always one
+            // line in the middle; round 38 saw "SNES" on one line and "MEGA / DRIVE" on two)
             BasicText(
-                console.short.uppercase(),
-                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 9.5.sp, letterSpacing = 0.6.sp, color = Color.White.copy(alpha = 0.92f), lineHeight = 11.sp),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.Center).padding(horizontal = 4.dp)
+                cartridgeTag(console),
+                style = TextStyle(
+                    fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 0.5.sp,
+                    color = Color.White.copy(alpha = 0.92f), textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                ),
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.align(Alignment.Center)
             )
         } else {
             // A thin line of the console's colour across the top, as a box's spine

@@ -186,12 +186,13 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
         if (light.renderEffect == null) {
             val r = radius.toPx() / 4f
             light.renderEffect = BlurEffect(r, r, TileMode.Clamp)
-            // (a blur greys what it mixes: the light keeps its colour deeper, and leans a little
-            // toward the sea's own blue, so its brightest part never reads as grey: round 34
-            // measured the glow under Settings at saturation 0.08)
+            // (a blur greys what it mixes: the light keeps its colour a little deeper and leans a
+            // touch toward the sea's own blue, so its brightest part never reads as grey: round 34
+            // measured the glow under Settings at saturation 0.08. Only a touch: at 1.8 and a
+            // strong blue lean Home's navy (35,80,119) came through as cobalt (2,44,152), round 38)
             light.colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply {
-                setToSaturation(1.8f)
-                timesAssign(ColorMatrix().apply { setToScale(0.84f, 0.96f, 1.08f, 1f) })
+                setToSaturation(1.2f)
+                timesAssign(ColorMatrix().apply { setToScale(0.95f, 0.98f, 1.03f, 1f) })
             })
         }
         quarter.record(IntSize(sw, sh)) {

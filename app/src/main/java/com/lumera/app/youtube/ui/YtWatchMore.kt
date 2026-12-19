@@ -1,0 +1,338 @@
+package com.lumera.app.youtube.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.lumera.app.os.osEn
+import com.lumera.app.ui.motion.osLeadingFade
+import com.lumera.app.ui.motion.osTrailingFade
+import com.lumera.app.youtube.YtEngine
+import com.lumera.app.youtube.YtNowPlaying
+import com.lumera.app.youtube.YtRow
+import com.lumera.app.youtube.YtVideo
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+
+/*
+ * Neon Tokyo OS: more videos while one plays (Adrian, 2026-12-19: "scroll down and look for more
+ * videos while watching"). Down from the player's controls: the video glides up into a frame at the
+ * top right and keeps playing there, what it is stands on the left, and under it the rows to browse:
+ * Up next, more from the channel, then Home's own rows. Going down the rows the frame grows smaller
+ * so more of them show; Up from the first row (or Back) and the video is the whole screen again.
+ * Picking a card plays it there.
+ */
+
+/** The frame's width, of the screen's, on the first row and further down. */
+private const val FRAME_BIG = 0.46f
+private const val FRAME_SMALL = 0.30f
+private val FRAME_RIGHT = 56.dp
+private val FRAME_TOP_BIG = 36.dp
+private val FRAME_TOP_SMALL = 28.dp
+private val FRAME_CORNER = 16.dp
+private val GUTTER = 56.dp
+
+private fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
+
+/** Where the playing video stands while browsing, in px of the screen ([shown] 0: the whole screen). */
+internal class WatchFrame(val left: Float, val top: Float, val width: Float, val height: Float, val scale: Float)
+
+internal fun watchFrame(w: Float, h: Float, density: Float, shown: Float, deep: Float): WatchFrame {
+    val target = mix(FRAME_BIG, FRAME_SMALL, deep)
+    val s = 1f + (target - 1f) * shown
+    val right = FRAME_RIGHT.value * density * shown
+    val top = mix(FRAME_TOP_BIG.value, FRAME_TOP_SMALL.value, deep) * density * shown
+    return WatchFrame(w - right - w * s, top, w * s, h * s, s)
+}
+
+/** The player's picture moved into the frame: scaled from the top right, rounded, still playing. */
+internal fun GraphicsLayerScope.intoWatchFrame(shown: Float, deep: Float) {
+    if (shown <= 0f) return
+    val f = watchFrame(size.width, size.height, density, shown, deep)
+    scaleX = f.scale
+    scaleY = f.scale
+    transformOrigin = TransformOrigin(1f, 0f)
+    translationX = -FRAME_RIGHT.toPx() * shown
+    translationY = f.top
+    // (the layer is scaled after its shape is cut: the corner is drawn larger so it lands at 16 dp)
+    shape = RoundedCornerShape(FRAME_CORNER.toPx() * shown / f.scale)
+    clip = true
+}
+
+/**
+ * Under the frame: the video's own picture, blurred into its colours, as YouTube's ambient light
+ * (Adrian: never the dark of a black page behind it). Drawn under the player's surface.
+ */
+@Composable
+internal fun BoxScope.WatchMoreBackdrop(video: YtVideo?, shown: () -> Float) {
+    Box(Modifier.matchParentSize().graphicsLayer { alpha = shown() }) {
+        Box(Modifier.matchParentSize().background(Yt.Deep))
+        video?.let { v ->
+            AsyncImage(
+                v.wideThumb, null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize().blur(64.dp).graphicsLayer { alpha = 0.78f }
+            )
+        }
+        // A light veil only, deeper at the foot where the rows' words stand
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.12f), 0.55f to Color.Black.copy(alpha = 0.28f), 1f to Color.Black.copy(alpha = 0.5f))
+            )
+        )
+    }
+}
+
+/**
+ * Over the frame: its glass rim, what plays on the left, and the rows to browse under it.
+ * [deep] is told when a row past the first has the focus (the frame then grows smaller).
+ */
+@Composable
+internal fun BoxScope.WatchMore(
+    now: YtNowPlaying,
+    homeRows: () -> List<YtRow>,
+    pos: () -> Long,
+    dur: () -> Long,
+    shown: () -> Float,
+    deep: Animatable<Float, *>,
+    onDeep: (Boolean) -> Unit,
+    onPick: (YtVideo, List<YtVideo>) -> Unit
+) {
+    // The rim on the frame, light along its top as the OS's glass
+    Canvas(Modifier.matchParentSize()) {
+        val v = shown()
+        if (v <= 0.02f) return@Canvas
+        val f = watchFrame(size.width, size.height, this.density, v, deep.value)
+        val r = FRAME_CORNER.toPx()
+        val line = 1.5.dp.toPx()
+        drawRoundRect(
+            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f * v), Color.White.copy(alpha = 0.16f * v)), startY = f.top, endY = f.top + f.height),
+            topLeft = Offset(f.left + line / 2, f.top + line / 2),
+            size = Size(f.width - line, f.height - line),
+            cornerRadius = CornerRadius(r - line / 2),
+            style = Stroke(line)
+        )
+    }
+    BoxWithConstraints(Modifier.matchParentSize().graphicsLayer { alpha = shown() }) {
+        val w = maxWidth
+        val d = deep.value
+        // What plays, left of the frame and as tall as it
+        val frameW = w * mix(FRAME_BIG, FRAME_SMALL, d)
+        val frameH = maxHeight * mix(FRAME_BIG, FRAME_SMALL, d)
+        val top = mix(FRAME_TOP_BIG.value, FRAME_TOP_SMALL.value, d).dp
+        NowPlayingInfo(
+            now, pos, dur, compact = d > 0.5f,
+            modifier = Modifier
+                .padding(start = GUTTER, top = top)
+                .width(w - GUTTER - FRAME_RIGHT - frameW - 32.dp)
+                .height(frameH)
+        )
+        val rowsTop = top + frameH + 14.dp
+        WatchRows(now, homeRows, onDeep, onPick, Modifier.padding(top = rowsTop).fillMaxSize())
+    }
+}
+
+@Composable
+private fun NowPlayingInfo(now: YtNowPlaying, pos: () -> Long, dur: () -> Long, compact: Boolean, modifier: Modifier) {
+    val soft = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1f), 12f)
+    Column(modifier, verticalArrangement = Arrangement.Bottom) {
+        Text(osEn("SPELAS NU", "NOW PLAYING"), style = YtType.eyebrow(11.sp).copy(color = Color.White.copy(alpha = 0.72f), shadow = soft))
+        Spacer(Modifier.height(6.dp))
+        Text(
+            playerTitle(now.title),
+            style = YtType.headline(if (compact) 18.sp else 24.sp).copy(shadow = soft),
+            maxLines = if (compact) 2 else 3,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(6.dp))
+        val meta = listOf(now.channel, now.views, osDate(now.published)).filter { it.isNotBlank() }.joinToString("  ·  ")
+        Text(meta, style = Yt.body(14.sp, Color.White.copy(alpha = 0.84f)).copy(shadow = soft), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(14.dp))
+        WatchProgress(pos, dur)
+        if (!compact) {
+            Spacer(Modifier.height(14.dp))
+            Text(osEn("▲  HELA SKÄRMEN", "▲  FULL SCREEN"), style = YtType.eyebrow(10.sp).copy(color = Color.White.copy(alpha = 0.6f), shadow = soft))
+        }
+    }
+}
+
+/** How far the video has come: a thin line in the look's glow and the time, read four times a second. */
+@Composable
+private fun WatchProgress(pos: () -> Long, dur: () -> Long) {
+    var tick by remember { mutableStateOf(0L) }
+    LaunchedEffect(Unit) { while (true) { tick = pos(); delay(500) } }
+    val total = dur().coerceAtLeast(0L)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.width(150.dp).height(3.dp)) {
+            val r = CornerRadius(size.height / 2)
+            drawRoundRect(Color.White.copy(alpha = 0.26f), cornerRadius = r)
+            val part = if (total > 0) (tick.toFloat() / total).coerceIn(0f, 1f) else 0f
+            if (part > 0f) drawRoundRect(Yt.Glow, size = Size(size.width * part, size.height), cornerRadius = r)
+        }
+        Spacer(Modifier.width(12.dp))
+        val said = if (total > 0) "${formatDuration(tick.coerceAtLeast(0))} / ${formatDuration(total)}" else formatDuration(tick.coerceAtLeast(0))
+        Text(said, style = Yt.body(13.sp, Color.White.copy(alpha = 0.8f)))
+    }
+}
+
+/** One row to browse: its name and its cards. */
+private data class MoreRow(val key: String, val title: String, val items: List<YtVideo>)
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun WatchRows(
+    now: YtNowPlaying,
+    homeRows: () -> List<YtRow>,
+    onDeep: (Boolean) -> Unit,
+    onPick: (YtVideo, List<YtVideo>) -> Unit,
+    modifier: Modifier
+) {
+    val playingId = now.video?.id
+    // More from the channel, read once per channel (the first row of its page that has videos)
+    val fromChannel by produceState<List<YtVideo>>(emptyList(), now.channelId) {
+        val id = now.channelId ?: return@produceState
+        value = runCatching {
+            withTimeoutOrNull(8_000) { YtEngine.channel(id).first { rows -> rows.any { r -> r.items.count { it.playable } >= 3 } } }
+                ?.firstOrNull { r -> r.items.count { it.playable } >= 3 }?.items?.filter { it.playable }
+        }.getOrNull().orEmpty()
+    }
+    val rows = remember(now.upNext, fromChannel, playingId) {
+        buildList {
+            val next = now.upNext.filter { it.id != playingId }.take(20)
+            if (next.isNotEmpty()) add(MoreRow("next", osEn("Härnäst", "Up next"), next))
+            val channel = fromChannel.filter { it.id != playingId }.take(20)
+            if (channel.isNotEmpty()) add(MoreRow("channel", osEn("Mer från ${now.channel}", "More from ${now.channel}"), channel))
+            homeRows()
+                .filter { r -> r.title.isNotBlank() && r.items.count { it.playable && it.kind == YtVideo.Kind.Video } >= 3 }
+                .take(6)
+                .forEachIndexed { i, r -> add(MoreRow("home$i", r.title, r.items.filter { it.playable && it.id != playingId }.take(20))) }
+        }
+    }
+    val list = rememberLazyListState()
+    val first = remember { FocusRequester() }
+    var inside by remember { mutableStateOf(false) }
+    LaunchedEffect(rows.isNotEmpty()) {
+        if (rows.isEmpty()) return@LaunchedEffect
+        repeat(25) {
+            if (inside) return@LaunchedEffect
+            runCatching { first.requestFocus() }
+            delay(80)
+        }
+    }
+    val density = LocalDensity.current
+    // The row in focus comes to the top of the rows, as Home's rows do
+    val pivot = remember(density) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { 4.dp.toPx() }) }
+    val across = remember(density) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { GUTTER.toPx() }) }
+    if (rows.isEmpty()) {
+        Box(modifier, contentAlignment = Alignment.TopStart) {
+            Text(osEn("Hämtar fler videor…", "Finding more videos…"), style = Yt.body(15.sp, Color.White.copy(alpha = 0.7f)), modifier = Modifier.padding(start = GUTTER, top = 8.dp))
+        }
+        return
+    }
+    CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot) {
+        LazyColumn(
+            state = list,
+            modifier = modifier.onFocusChanged { inside = it.hasFocus },
+            contentPadding = PaddingValues(top = 4.dp, bottom = 140.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            itemsIndexed(rows, key = { _, r -> r.key }) { index, row ->
+                CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides across) {
+                    MoreRowView(
+                        row,
+                        firstRequester = if (index == 0) first else null,
+                        onFocused = { onDeep(index > 0) },
+                        onPick = { v -> onPick(v, row.items.dropWhile { it != v }.drop(1)) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun MoreRowView(row: MoreRow, firstRequester: FocusRequester?, onFocused: () -> Unit, onPick: (YtVideo) -> Unit) {
+    val state = rememberLazyListState()
+    var here by remember { mutableStateOf(false) }
+    val lit by animateFloatAsState(if (here) 1f else 0.72f, spring(stiffness = 400f), label = "rowLit")
+    Column(Modifier.fillMaxWidth().onFocusChanged { here = it.hasFocus; if (it.hasFocus) onFocused() }) {
+        Text(
+            row.title,
+            style = YtType.rowTitle(17.sp).copy(color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.5f), Offset(0f, 1f), 10f)),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = GUTTER, end = GUTTER, bottom = 2.dp).graphicsLayer { alpha = lit }
+        )
+        LazyRow(
+            state = state,
+            contentPadding = PaddingValues(horizontal = GUTTER, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(Yt.CardGap),
+            modifier = Modifier
+                .focusRestorer()
+                .osLeadingFade(clearUntil = GUTTER - Yt.CardGap, opaqueAt = GUTTER - 5.dp)
+                .osTrailingFade(GUTTER + 72.dp, clear = 14.dp) { state.canScrollForward }
+        ) {
+            itemsIndexed(row.items, key = { i, v -> "${v.key}#$i" }) { i, v ->
+                YtCard(
+                    v,
+                    onClick = { onPick(v) },
+                    onFocused = {},
+                    modifier = if (i == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier
+                )
+            }
+        }
+    }
+}
