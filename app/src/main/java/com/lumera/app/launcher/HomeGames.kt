@@ -101,7 +101,16 @@ internal fun GamesTab(
         // The CI's stand-in (`--es games demo`): RetroArch, the game the game bar's test plays
         if (real.isEmpty() && demo) listOf(InstalledApp(OsGames.DEMO_GAME, "RetroArch", null)) else real
     }
-    val installed = remember(apps, games) { (apps + games).map { it.packageName }.toSet() }
+    // The games kept from the apps that stream a PC (Moonlight's "Create shortcut") and the PCs
+    // themselves, read as the tab opens and again as they change
+    val shortcutsChanged = com.lumera.app.os.OsShortcuts.changed
+    var streamed by remember { mutableStateOf(emptyList<com.lumera.app.os.OsShortcuts.Entry>()) }
+    LaunchedEffect(demo, shortcutsChanged) {
+        com.lumera.app.os.OsShortcuts.watch(context.applicationContext)
+        streamed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.os.OsShortcuts.load(context) }
+    }
+    // (an app that gave the tab its shortcuts is on the box, so it isn't offered to get)
+    val installed = remember(apps, games, streamed) { ((apps + games).map { it.packageName } + streamed.map { it.pkg }).toSet() }
     val last = remember(games) {
         OsGames.lastPlayed(context)?.let { p -> games.firstOrNull { it.packageName == p } }
             ?: games.firstOrNull { demo && it.packageName == OsGames.DEMO_GAME }
@@ -133,14 +142,6 @@ internal fun GamesTab(
             val l = com.lumera.app.os.RetroLibrary.load(context, freshMs = if (demo) 0L else 10 * 60_000L)
             com.lumera.app.os.RetroLibrary.fetchArt(context, com.lumera.app.os.RetroLibrary.row(l))
         }
-    }
-    // The games kept from the apps that stream a PC (Moonlight's "Create shortcut") and the PCs
-    // themselves, read as the tab opens and again as they change
-    val shortcutsChanged = com.lumera.app.os.OsShortcuts.changed
-    var streamed by remember { mutableStateOf(emptyList<com.lumera.app.os.OsShortcuts.Entry>()) }
-    LaunchedEffect(demo, shortcutsChanged) {
-        com.lumera.app.os.OsShortcuts.watch(context.applicationContext)
-        streamed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.os.OsShortcuts.load(context) }
     }
     var library by remember { mutableStateOf(false) }
     if (library || (HomeGamesHook.classic && !classics.isEmpty)) ClassicLibrary(onDone = { library = false; HomeGamesHook.classic = false })
