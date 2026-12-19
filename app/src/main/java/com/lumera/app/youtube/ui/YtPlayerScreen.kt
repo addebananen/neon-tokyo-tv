@@ -1068,20 +1068,27 @@ private fun UpNextShelf(items: List<YtVideo>, onPick: (YtVideo) -> Unit) {
     val first = remember { FocusRequester() }
     var inside by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { while (true) { delay(if (inside) 400 else 80); if (!inside) runCatching { first.requestFocus() } } }
+    // Neon Tokyo OS: on the OS's keylines, the night under the row reaching up behind its name
+    // (round 37: the cards' lines stood on the bright video's lavender)
+    val os = com.lumera.app.os.NeonOs.active
+    val gutter = if (os) 56.dp else Yt.Gutter
     Column(
         Modifier
             .onFocusChanged { inside = it.hasFocus }
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF2000000))))
+            .background(
+                if (os) Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color(0xB3000000), 1f to Color(0xF2000000))
+                else Brush.verticalGradient(listOf(Color.Transparent, Color(0xF2000000)))
+            )
             .padding(top = 60.dp, bottom = 30.dp)
     ) {
-        Text(osEn("Härnäst", "Up next"), style = YtType.rowTitle(20.sp).copy(color = Yt.Text), modifier = Modifier.padding(start = Yt.Gutter, bottom = 6.dp))
+        Text(osEn("Härnäst", "Up next"), style = YtType.rowTitle(20.sp).copy(color = Yt.Text), modifier = Modifier.padding(start = gutter, bottom = 6.dp))
         val shelf = androidx.compose.foundation.lazy.rememberLazyListState()
         LazyRow(
             state = shelf,
-            contentPadding = PaddingValues(horizontal = Yt.Gutter, vertical = 12.dp),
+            contentPadding = PaddingValues(horizontal = gutter, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(20.dp),
-            modifier = Modifier.osTrailingFade(Yt.Gutter + 72.dp, clear = 14.dp) { shelf.canScrollForward }
+            modifier = Modifier.osTrailingFade(gutter + 72.dp, clear = 14.dp) { shelf.canScrollForward }
         ) {
             itemsIndexed(items.take(20), key = { i, v -> "${v.key}#$i" }) { i, v ->
                 YtCard(v, onClick = { onPick(v) }, onFocused = {}, modifier = if (i == 0) Modifier.focusRequester(first) else Modifier)
