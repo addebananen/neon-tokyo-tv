@@ -64,6 +64,7 @@ internal class NeonGlassRenderer private constructor() {
     private var dirty = true
     private var hasFrame = false
     private var drawnAt = 0L
+    private var stillEvery = STILL_REDRAW_MS
     @Volatile private var drawnOnSurface = false
 
     /**
@@ -148,6 +149,11 @@ internal class NeonGlassRenderer private constructor() {
         if (context == EGL14.EGL_NO_CONTEXT) return false
         pbuffer = EGL14.eglCreatePbufferSurface(egl, config, intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
         if (!EGL14.eglMakeCurrent(egl, pbuffer, pbuffer, context)) return false
+        // A chip drawn in software (the emulator's) redraws a still frame every two seconds, not ten
+        // times a second: the CI stalled Home ("isn't responding") twice as often at ten, and the wake intro never ended
+        val chip = GLES20.glGetString(GLES20.GL_RENDERER).orEmpty()
+        stillEvery = if (chip.contains("SwiftShader", true) || chip.contains("llvmpipe", true) || chip.contains("Emulator", true)) 2_000L else STILL_REDRAW_MS
+        Log.i(TAG, "drawn by $chip (a still redrawn every $stillEvery ms)")
 
         val t = IntArray(1)
         GLES20.glGenTextures(1, t, 0)
@@ -356,7 +362,7 @@ internal class NeonGlassRenderer private constructor() {
             runCatching { texture.updateTexImage(); texture.getTransformMatrix(texMatrix) }
             hasFrame = true
             dirty = true
-        } else if (tideWanted && hasFrame && now - drawnAt > STILL_REDRAW_MS) {
+        } else if (tideWanted && hasFrame && now - drawnAt > stillEvery) {
             // A frame that stays (a film's painting standing in for it, a film held) is drawn again
             // now and then, so the hour's light, a look tried and the drifting motes still change
             // on it (round 29: the eleven looks of the tide shots came out as one)

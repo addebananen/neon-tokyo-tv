@@ -600,7 +600,9 @@ cc_shot home-games-resume
 key DPAD_DOWN; sleep 3
 key DPAD_DOWN; sleep 4
 cc_shot home-games-captures
-key DPAD_CENTER
+# The newest capture opened by asking (keys lost to a stalled emulator opened the controller
+# instead, round 30)
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es viewcapture 1 > /dev/null 2>&1
 for _ in $(seq 1 30); do adb logcat -d -s HomeCaptures:I | grep -q "shown" && break; sleep 0.5; done
 sleep 4
 cc_shot games-capture-view
@@ -631,8 +633,12 @@ key BACK; sleep 6
 
 
 # YouTube
+yt0=$(adb logcat -d -s NeonYouTube:I | grep -c "feed rows")
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1
-sleep 12
+sleep 8
+# (until the feed has come, or said it can't: round 29 shot the window before anything was drawn)
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonYouTube:I | grep -c "feed rows")" -gt "$yt0" ] && break; adb logcat -d | grep -q "Feed failed" && break; sleep 0.5; done
+sleep 5
 shot youtube
 key DPAD_DOWN DPAD_RIGHT; sleep 3.5
 shot youtube-focus

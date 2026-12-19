@@ -109,6 +109,9 @@ fun NeonFilmStart(
                 if (!askedFrame && t >= rv + scene.pre - 2f / 30f) { askedFrame = true; grabFilm(root, scene, frame = true) }
                 sound.tick(t, scene.revealAt(liftedAt), scene.pre)
                 if (scene.finished(t, liftedAt)) done = true
+                // never longer than this in real time, however slowly frames come: a chip held up
+                // by something else played the wake's sign for minutes and Home never came (CI)
+                else if (now - first > START_MOST_NANOS) done = true
             }
         }
         Log.i("NeonStart", "done scene %.2f s in %.2f s real, %d frames".format(t, (last - first) / 1e9f, frames))
@@ -1119,3 +1122,6 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
         }
     }
 }
+
+/** The longest a start may take in real time, frames dropped or not. */
+private const val START_MOST_NANOS = 25_000_000_000L

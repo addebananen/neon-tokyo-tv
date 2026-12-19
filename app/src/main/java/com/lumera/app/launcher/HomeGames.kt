@@ -69,6 +69,8 @@ internal object HomeGamesHook {
     var padPair by mutableStateOf(false)
     /** The CI opens the last game's options over the tab (`--es gameopts 1`). */
     var gameOptions by mutableStateOf(false)
+    /** The CI opens the newest capture in the viewer (`--es viewcapture 1`): keys lost by a stalled emulator opened a controller instead. */
+    var viewCapture by mutableStateOf(false)
 }
 
 /**
@@ -111,6 +113,13 @@ internal fun GamesTab(
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.overlay.GameCapture.list(context) }
     }
     var viewing by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(HomeGamesHook.viewCapture, captures.isNotEmpty()) {
+        if (HomeGamesHook.viewCapture && captures.isNotEmpty()) {
+            HomeGamesHook.viewCapture = false
+            android.util.Log.i("HomeCaptures", "open 1 (asked)")
+            viewing = 0
+        }
+    }
     viewing?.let { i -> CaptureViewer(captures, i) { viewing = null } }
     if (testing || HomeGamesHook.padTest) PadTest(onClose = { testing = false; HomeGamesHook.padTest = false })
     if (pairing || HomeGamesHook.padPair) PadPair(onClose = { pairing = false; HomeGamesHook.padPair = false })
