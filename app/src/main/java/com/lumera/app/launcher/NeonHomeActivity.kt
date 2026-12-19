@@ -281,7 +281,7 @@ class NeonHomeActivity : ComponentActivity() {
             if (com.lumera.app.os.NeonOs.active) HomePress.take(lastHomeAt)
         }
         // Neon Tokyo OS: started by Home over an app, it shows that app first and zooms out of it
-        if (!preview && com.lumera.app.os.NeonOs.active) AppLeave.arrive()
+        if (!preview && com.lumera.app.os.NeonOs.active && AppLeave.arrive()) AppLeave.stillWindow(this)
         if (intent.hasExtra(EXTRA_SWITCHER)) {
             previewSwitcher = intent.getStringExtra(EXTRA_SWITCHER)
             switcherOpens.intValue++
@@ -426,7 +426,9 @@ class NeonHomeActivity : ComponentActivity() {
             // Neon Tokyo OS: back from an app, Home's first frame is that app as it was left, which
             // then zooms out of the screen (into its card, if this press is the first of two).
             // Set before Home draws again, so not one frame of Home shows ahead of it
-            if (com.lumera.app.os.NeonOs.active && !twice) AppLeave.arrive()
+            // (and the system's own animation left out, which played over the zoom: the second of
+            // two presses, run 50456553880, began a second transition that showed a black screen)
+            if (com.lumera.app.os.NeonOs.active && ((!twice && AppLeave.arrive()) || twice)) AppLeave.stillWindow(this)
             homePresses.intValue++
             previewSwitcher = null
             if (twice) switcherOpens.intValue++

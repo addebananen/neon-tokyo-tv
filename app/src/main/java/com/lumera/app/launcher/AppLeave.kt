@@ -81,9 +81,20 @@ object AppLeave {
         frame
     }
 
-    /** A Home press brought Home in: the app it was pressed over, if any, is what Home shows first. */
-    fun arrive() {
+    /**
+     * A Home press brought Home in: the app it was pressed over, if any, is what Home shows first.
+     * True when Home has that picture to zoom out of.
+     */
+    fun arrive(): Boolean {
         shown.value = take()
+        return shown.value != null
+    }
+
+    /** Home's own zoom is the way in or out: the system's own window animation would play over it. */
+    @Suppress("DEPRECATION")
+    fun stillWindow(activity: android.app.Activity) {
+        runCatching { activity.overridePendingTransition(0, 0) }
+        Log.i(TAG, "no system transition")
     }
 
     /** The zoom is over (or Home went away): the picture goes. */

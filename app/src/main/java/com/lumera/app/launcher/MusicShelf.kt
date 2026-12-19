@@ -126,7 +126,10 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                             .drawBehind {
                                 val c = Offset(size.width * 0.62f, size.height * 0.55f)
                                 val r = maxOf(size.width, size.height) * 0.95f
-                                drawCircle(Brush.radialGradient(listOf(Color(0x5C020814), Color(0x24020814), Color.Transparent), center = c, radius = r), r, c)
+                                // (deeper in Neon Tokyo OS: round 31 found the title over the sea's
+                                // brightest light still thin)
+                                val os = com.lumera.app.os.NeonOs.active
+                                drawCircle(Brush.radialGradient(listOf(Color(if (os) 0x85020814 else 0x5C020814), Color(if (os) 0x38020814 else 0x24020814), Color.Transparent), center = c, radius = r), r, c)
                             },
                         horizontalAlignment = Alignment.End
                     ) {

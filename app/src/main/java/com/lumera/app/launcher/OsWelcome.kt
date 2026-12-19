@@ -191,7 +191,7 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
                         alpha = rise.value * under
                         translationY = (1f - rise.value) * 22.dp.toPx()
                     }
-                    .padding(start = Side, end = Side, top = 52.dp, bottom = 26.dp)
+                    .padding(start = Side, end = Side, top = 52.dp, bottom = 24.dp)
             ) {
                 StepPills(at)
                 Spacer(Modifier.height(28.dp))

@@ -876,22 +876,34 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
         // your own there, a button the focus can reach (round 24: the note and a loading list's
         // ghost rows together read as both empty and loading; round 18: a note alone in the middle
         // read as mostly empty glass)
-        if (NeonOs.active) Column(Modifier.fillMaxSize().padding(start = 6.dp, top = 6.dp, end = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.size(22.dp))
-                Spacer(Modifier.width(10.dp))
-                Text("YouTube picks the next song for you", style = Yt.body(15.sp, Color.White.copy(alpha = 0.86f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // (round 31: centred in the pane, as one composed empty state with its mark, its words and
+        // the way out under them, the way tvOS draws an empty list)
+        if (NeonOs.active) Column(
+            Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(bottom = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Box(
+                Modifier.size(64.dp).drawBehind { drawCircle(Color.White.copy(alpha = 0.08f)) },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(30.dp))
             }
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "YouTube picks the next song for you", style = Yt.body(16.sp, Color.White.copy(alpha = 0.9f), FontWeight.Medium),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
             Text(
                 "Or choose them yourself while this one plays", style = Yt.body(12.5.sp, Yt.Muted),
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 32.dp, top = 4.dp, bottom = 16.dp)
+                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp, bottom = 20.dp)
             )
             var focused by remember { mutableStateOf(false) }
             val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "queueSearch")
             Row(
                 Modifier
-                    .padding(start = 26.dp)
-                    .graphicsLayer { val k = 1f + 0.05f * f; scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }
+                    .graphicsLayer { val k = 1f + 0.05f * f; scaleX = k; scaleY = k }
                     .drawBehind {
                         val r = CornerRadius(size.height / 2f)
                         if (f > 0.01f) drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.22f * f, style = Stroke(5.dp.toPx()))

@@ -229,7 +229,7 @@ internal fun PadPair(over: Boolean = false, onClose: () -> Unit) {
                     )
                 }
         ) {
-            Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 40.dp, bottom = 26.dp)) {
+            Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 40.dp, bottom = 24.dp)) {
                 BasicText("Pair a controller", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
                 Spacer(Modifier.height(6.dp))
                 BasicText(

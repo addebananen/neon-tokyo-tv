@@ -209,9 +209,12 @@ internal fun OsSettingsSheet(
                 }
                 Spacer(Modifier.width(40.dp))
                 Column(Modifier.weight(0.6f).fillMaxHeight()) {
+                    // (on the rows' own keyline, where their marks start: round 31 found the title
+                    // 26 px left of them)
                     BasicText(
                         page?.title ?: "Settings",
-                        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 30.sp, color = Color.White)
+                        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 30.sp, color = Color.White),
+                        modifier = Modifier.padding(start = 18.dp)
                     )
                     Spacer(Modifier.height(18.dp))
                     AnimatedContent(
@@ -328,7 +331,9 @@ private fun rowsOf(
                     still && contrast -> "Less motion, more contrast"
                     still -> "Reduce motion on"
                     contrast -> "Increase contrast on"
-                    else -> "Off"
+                    // (nothing said when nothing is on, as tvOS: round 31 read "Off" as the whole
+                    // page switched off)
+                    else -> null
                 }
                 OsSetPage.Notices -> if (unread > 0) "$unread new" else "Nothing new"
                 OsSetPage.System -> "Neon Tokyo OS ${BuildConfig.VERSION_NAME}"

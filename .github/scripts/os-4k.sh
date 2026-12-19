@@ -355,27 +355,31 @@ neon_held() {
 # The tube lighting, then the sign lit with its greeting
 neon_held 0.5 wake-intro
 neon_held 1.5 wake-intro-title
+intro_count() { adb logcat -d -s NeonHome:I | grep -c "$1"; }
+d0=$(intro_count "os intro done")
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es intro now > /dev/null 2>&1
 # The tear onto Home: at the emulator's few frames a second the whole start takes over a minute
-for i in $(seq 1 150); do adb logcat -d -s NeonHome:I | grep -q "os intro done" && break; sleep 1; done
-sleep 3
+# (counted from before it began: run 50456553880 took the held starts' "done" for this one's, shot
+# the sign mid-play as Home and started the tide over it)
+for i in $(seq 1 150); do [ "$(intro_count "os intro done")" -gt "$d0" ] && break; sleep 1; done
+sleep 8
 shot wake-intro-home
 # The calm way to wake, the rising tide: the night holding with its greeting, then opening in a
 # ring onto the sea (Home's rows wait under it), then Home's rows coming up as the ring goes out.
-# Each moment is held 8 s; the next can only start once the one before has gone
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es intro tide@0.2 > /dev/null 2>&1
-sleep 4
-shot wake-tide-greeting
-sleep 8
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es intro tide@0.5 > /dev/null 2>&1
-sleep 4
-shot wake-tide
-sleep 8
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es intro tide@0.75 > /dev/null 2>&1
-sleep 4
-shot wake-tide-late
-for i in $(seq 1 30); do adb logcat -d -s NeonHome:I | grep -q "os intro: tide" && break; sleep 1; done
-sleep 9
+# Each moment is held; the next starts only once the one before has gone
+tide_held() {
+  local n0 d0
+  n0=$(intro_count "os intro: tide"); d0=$(intro_count "os intro done")
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es intro "tide@$1" > /dev/null 2>&1
+  for _ in $(seq 1 20); do [ "$(intro_count "os intro: tide")" -gt "$n0" ] && break; sleep 1; done
+  sleep 4
+  shot "$2"
+  for _ in $(seq 1 30); do [ "$(intro_count "os intro done")" -gt "$d0" ] && break; sleep 1; done
+  sleep 2
+}
+tide_held 0.2 wake-tide-greeting
+tide_held 0.5 wake-tide
+tide_held 0.75 wake-tide-late
 adb logcat -d -s NeonHome:I NeonStart:I | grep -i "intro\|done\|title line" > "$OUT/intro.txt" 2>&1
 grep -q "os intro done" "$OUT/intro.txt" || echo "::warning::the wake intro never finished"
 grep -q "os intro: tide" "$OUT/intro.txt" || echo "::warning::the rising tide wake never played"

@@ -114,7 +114,9 @@ internal fun GameOptions(app: InstalledApp, onDone: () -> Unit) {
                         app.name,
                         style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 30.sp, color = Color.White),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        // (on the rows' keyline, as Settings' title)
+                        modifier = Modifier.padding(start = 18.dp)
                     )
                     Spacer(Modifier.height(18.dp))
                     val rows = gameRows(context, app, tick) { tick++ }
