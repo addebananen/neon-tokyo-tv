@@ -361,6 +361,7 @@ object RetroLibrary {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("retro_last", game.path)
             .putString("retro_last_name", game.name)
+            .putLong("retro_last_at", System.currentTimeMillis())
             .apply()
         OsGames.played(context, if (game.pkg == DEMO_PKG) OsGames.DEMO_GAME else game.pkg)
         // (first in the row from now on, as RetroArch's own history will say once it has run)
@@ -371,6 +372,25 @@ object RetroLibrary {
     /** The classic game started last from Home, by name, for the "Continue playing" card. */
     fun lastName(context: Context): String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("retro_last_name", null)
+
+    /** The classic game started last from Home, where the library as read has it. */
+    fun lastGame(context: Context): Game? {
+        val path = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("retro_last", null) ?: return null
+        return now.games.firstOrNull { it.path == path } ?: now.recent.firstOrNull { it.path == path }
+    }
+
+    /** Where the last classic game runs and when it was started: "In RetroArch · started today". */
+    fun lastLine(context: Context, at: Long = System.currentTimeMillis()): String {
+        val started = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("retro_last_at", 0L)
+        val days = if (started > 0L) ((at - started) / 86_400_000L).toInt() else -1
+        return "In RetroArch" + when {
+            started <= 0L -> ""
+            days <= 0 -> " \u00b7 started today"
+            days == 1 -> " \u00b7 started yesterday"
+            days < 7 -> " \u00b7 started $days days ago"
+            else -> ""
+        }
+    }
 
     // ── Box art ──
 

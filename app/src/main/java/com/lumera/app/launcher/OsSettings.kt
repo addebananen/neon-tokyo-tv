@@ -102,13 +102,13 @@ import java.util.TimeZone
 internal enum class OsSetPage(val title: String, val glyph: Glyph, val blurb: String) {
     General("General", Glyph.Sliders, "The box’s name, its language, the date and time"),
     Look("Look & feel", Glyph.Sparkle, "Whole looks, wallpapers, glass, icons, clock faces and how Home moves"),
-    Video("Video & audio", Glyph.TvScreen, "Resolution, frame rate, and where the sound goes"),
+    Video("Video & audio", Glyph.TvScreen, "Resolution, frame rate and where the sound goes"),
     Network("Network", Glyph.Wifi, "How the box is connected, and to which network"),
     Remotes("Remotes & controllers", Glyph.Gamepad, "Pair, test and look after your controllers"),
     Games("Games", Glyph.Arcade, "Game mode and what the Guide button does"),
     Access("Accessibility", Glyph.Access, "Motion, contrast, captions and sounds, box-wide"),
     Notices("Notifications", Glyph.Bell, "What the box has told you this week"),
-    System("System", Glyph.Chip, "About this box, updates, and Android’s own settings");
+    System("System", Glyph.Chip, "About this box, updates and Android’s own settings");
 
     companion object {
         fun of(name: String?): OsSetPage? = entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
@@ -379,8 +379,8 @@ private fun rowsOf(
                 DisplayPrefs.setMatchRate(context, !DisplayPrefs.matchRate(context)); changed()
             },
             OsSetRow("video:modes", "Picture modes", null, glyph = Glyph.Picture, note = "The TV’s own picture settings for films, games and the rest") { control(CcPage.Modes) },
-            OsSetRow("video:sound", "Sound output", null, glyph = Glyph.Speaker, note = "The TV, a soundbar, or headphones over Bluetooth") { control(CcPage.Audio) },
-            OsSetRow("video:eq", "Equaliser", null, glyph = Glyph.Equaliser, note = "A sound for every output: the TV, a soundbar, your headphones") { control(CcPage.Eq) },
+            OsSetRow("video:sound", "Sound output", soundOut(context), glyph = Glyph.Speaker, note = "The TV, a soundbar or headphones over Bluetooth") { control(CcPage.Audio) },
+            OsSetRow("video:eq", "Equaliser", com.lumera.app.control.NeonEq.presetIn(context).title, glyph = Glyph.Equaliser, note = "A sound for every output: the TV, a soundbar, your headphones") { control(CcPage.Eq) },
             OsSetRow("video:sounds", "Interface sounds", OsSounds.voice.title, glyph = Glyph.Note, note = "The faint sounds as you move and choose; OK tries the next voice") {
                 val all = OsSounds.Voice.entries
                 val next = all[(all.indexOf(OsSounds.voice) + 1) % all.size]
@@ -392,7 +392,14 @@ private fun rowsOf(
         OsSetPage.Network -> listOf(
             OsSetRow("network:link", "Connection", if (link.link != BoxLink.None && !link.online) "$linkName · no internet" else linkName, kind = RowKind.Info,
                 glyph = when (link.link) { BoxLink.Cable -> Glyph.Ethernet; BoxLink.Wifi -> Glyph.Wifi; BoxLink.None -> Glyph.Offline; else -> Glyph.Globe },
-                note = if (link.link == BoxLink.None) "Not connected: choose a Wi-Fi network below, or plug in a cable" else "Connected"),
+                note = when {
+                    link.link == BoxLink.None -> "Not connected: choose a Wi-Fi network below, or plug in a cable"
+                    // (the same words as the value beside it: round 36 read "Connected" against "Wi-Fi")
+                    !link.online -> "On the network, but no internet: the router may be down"
+                    link.link == BoxLink.Cable -> "Online over a network cable"
+                    link.link == BoxLink.Wifi -> "Online over Wi-Fi"
+                    else -> "Online"
+                }),
             OsSetRow("network:ip", "IP address", ipOf(context) ?: "None", kind = RowKind.Info, glyph = Glyph.Server, note = "The box’s address on your home network"),
             OsSetRow("network:wifi", "Wi-Fi", null, glyph = Glyph.Wifi, note = "The networks the box can see") { control(CcPage.Wifi) },
             OsSetRow("network:android", "Network settings", null, glyph = Glyph.Gear, note = "Android’s own page: proxies, static addresses, private DNS") {
@@ -425,7 +432,7 @@ private fun rowsOf(
         )
         OsSetPage.Access -> listOf(
             OsSetRow("access:still", "Reduce motion", if (still) "On" else "Off", kind = RowKind.Toggle, on = still, glyph = Glyph.Motion,
-                note = "Fades instead of zooms and slides, Home held still, and no flicker as a film starts") {
+                note = "Fades instead of zooms and slides, Home held still and no flicker as a film starts") {
                 OsAccess.set(context, reduceMotion = !still)
             },
             OsSetRow("access:contrast", "Increase contrast", if (contrast) "On" else "Off", kind = RowKind.Toggle, on = contrast, glyph = Glyph.Contrast,
@@ -632,6 +639,20 @@ internal fun Showcase(what: Pair<Glyph, String>) {
         }
     }
 }
+
+/** Where the sound plays now: a Bluetooth device by its name, else the output the equaliser goes by. */
+private fun soundOut(context: Context): String = runCatching {
+    val am = context.getSystemService(android.media.AudioManager::class.java) ?: return@runCatching "TV"
+    val outs = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).toList()
+    val bt = outs.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == 26 || it.type == 27 }
+    if (bt != null) return@runCatching bt.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Bluetooth"
+    when (com.lumera.app.control.EqRules.output(outs.map { it.type })) {
+        com.lumera.app.control.EqOutput.Receiver -> "Receiver (ARC)"
+        com.lumera.app.control.EqOutput.Usb -> "USB audio"
+        com.lumera.app.control.EqOutput.Line -> "Line out"
+        else -> "TV"
+    }
+}.getOrDefault("TV")
 
 /** The picture Home and the menus are sent at, as the Control Center's Picture page names it. */
 private fun pictureName(context: Context): String = runCatching {

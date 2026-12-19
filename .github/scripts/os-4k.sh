@@ -121,6 +121,10 @@ adb logcat -d -s NeonGlassPanes:D | tail -n 2 > "$OUT/panes-home-today.txt"
 # the sky card, which reaches to the tiles' edge)
 key DPAD_CENTER
 sleep 14
+# (Home blurred out under it: round 36 shot both panels over a sharp Home, cause not known, so the
+# veil's state is kept for the log)
+for _ in $(seq 1 20); do adb logcat -d -s NeonHome:I | grep -q "veiled$" && break; sleep 0.5; done
+adb logcat -d -s NeonHome:I HomeVeil:I | grep -E "sheet over|veiled|HomeVeil" | tail -n 8 > "$OUT/panel-veil-a.txt"
 shot home-sky-panel
 key BACK
 # (the panel's window takes seconds to go on the software-drawn 4K emulator: a key sent sooner was
@@ -135,6 +139,7 @@ key DPAD_CENTER
 # (run 146 caught only the panel's dimmed backdrop at 7 s: its first frame on the software-drawn
 # 4K emulator takes longer than that)
 sleep 14
+adb logcat -d -s NeonHome:I HomeVeil:I | grep -E "sheet over|veiled|HomeVeil" | tail -n 8 >> "$OUT/panel-veil-a.txt"
 shot home-hockey-panel
 adb logcat -d -s HockeyCrest:I | tail -n 40 > "$OUT/crests-a.txt" 2>&1
 key BACK
@@ -425,6 +430,10 @@ sleep 2
 shot home-games
 # (the glass's panes then and the frames it drew: run 50471662946 showed Home's panes over this tab)
 adb logcat -d -s NeonGlassPanes:D NeonGlassDraw:D NeonGlass:I | tail -n 12 > "$OUT/panes-games-b.txt" 2>&1 || true
+# The Play row goes on with the ways to play to get (round 36: one card, then an empty row)
+key DPAD_RIGHT; sleep 3
+shot home-games-play-get
+key DPAD_LEFT; sleep 2
 # The classic games one by one (RetroArch's playlists; free home-made games stand in), the
 # first in focus
 key DPAD_DOWN; sleep 4
@@ -468,9 +477,12 @@ sleep 6
 shot home-games-classic-continue
 # The controller test over the tab: the DualSense mid-test (Cross and R1 held, R2 most of the way
 # down, the left stick pushed), as the emulator has no controller; Back on the remote leaves it
+v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es padtest 1 > /dev/null 2>&1
 for _ in $(seq 1 30); do adb logcat -d -s PadTest:I | grep -q "open" && break; sleep 0.5; done
 adb logcat -d -s PadTest:I | grep -q "open" || echo "::warning::the controller test never opened"
+# (Home faded right out under it first, at most 20 s: round 36 shot it over Home's words mid-fade)
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$v0" ] && break; sleep 0.5; done
 sleep 4
 shot games-pad-test
 key BACK; sleep 3
@@ -760,8 +772,12 @@ for _ in $(seq 1 30); do adb logcat -d -s HomeCaptures:I | grep -qE "shown 2$" &
 sleep 4
 cc_shot games-capture-view
 adb logcat -d | grep -E "HomeCaptures|MediaProvider" | tail -12 || true
-# OK asks before the capture goes; Back keeps it and leaves the viewer open
+# OK shows a still on the whole screen, Back frames it again
 key DPAD_CENTER; sleep 3
+cc_shot games-capture-full
+key BACK; sleep 3
+# Down asks before the capture goes; Back keeps it and leaves the viewer open
+key DPAD_DOWN; sleep 3
 cc_shot games-capture-delete-ask
 key BACK; sleep 3
 key BACK; sleep 3

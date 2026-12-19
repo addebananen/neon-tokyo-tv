@@ -106,6 +106,9 @@ internal fun GamesTab(
     }
     val others = remember(games, last) { games.filter { it != last } }
     val missing = remember(installed) { OsGames.services.filter { s -> s.packages.none { it in installed } } }
+    // With few games of its own the Play row goes on with the ways to play there are to get, rather
+    // than one card and an empty row (round 36), and the row of them below is left out
+    val fill = if (last != null && others.size < 3) missing else emptyList()
     val pads = rememberPads()
     var mode by remember { mutableStateOf(OsGames.mode(context)) }
     var testing by remember { mutableStateOf(false) }
@@ -195,6 +198,7 @@ internal fun GamesTab(
                     itemsIndexed(others, key = { _, g -> g.packageName }) { i, g ->
                         GameTile(g, pack, shape, focus = if (last == null && i == 0) lead else null, onFocusColor = onFocusColor, onSpot = onSpot, onHold = { options = g })
                     }
+                    items(fill, key = { "get:${it.name}" }) { s -> WayTile(s, shape, onFocusColor, onSpot) }
                 }
             }
         }
@@ -307,21 +311,9 @@ internal fun GamesTab(
             }
         }
 
-        if (missing.isNotEmpty()) item(key = "ways") {
+        if (missing.isNotEmpty() && fill.isEmpty()) item(key = "ways") {
             Section("Ways to play") {
-                items(missing, key = { "way:${it.name}" }) { s ->
-                    InfoTile(
-                        glyph = s.glyph,
-                        title = s.name,
-                        detail = s.blurb,
-                        brand = s.color,
-                        shape = shape,
-                        dim = true,
-                        onFocusColor = onFocusColor,
-                        onSpot = onSpot,
-                        onClick = { openStore(context, s.packages.first()) }
-                    )
-                }
+                items(missing, key = { "way:${it.name}" }) { s -> WayTile(s, shape, onFocusColor, onSpot) }
             }
         }
     }
@@ -504,20 +496,29 @@ private fun GameTile(
             // "Played ..." was hard to read over a busy capture)
             val small = if (picture != null) 0.9f else 0.72f
             val shade = if (picture != null) androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 1f), 6f) else null
+            // RetroArch says the classic game started last in it from Home: its box in place of
+            // RetroArch's mark, its console above its name, and RetroArch under it (round 36: the
+            // card showed RetroArch's mark and week over a game just started)
+            val retro = service?.name == "RetroArch"
+            val classicGame = if (retro) remember(app.packageName, com.lumera.app.os.RetroLibrary.now) {
+                com.lumera.app.os.RetroLibrary.lastGame(context)
+            } else null
+            val classic = if (retro) classicGame?.name ?: remember(app.packageName) { com.lumera.app.os.RetroLibrary.lastName(context) } else null
             Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(56.dp)) {
-                    GlassFace(pack, listOf(app.packageName), app.name, shape, brand, 40.dp, lit = { l }) { ink ->
+                Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+                    if (classicGame != null) ClassicBox(classicGame, Modifier.size(width = 44.dp, height = 56.dp))
+                    else GlassFace(pack, listOf(app.packageName), app.name, shape, brand, 40.dp, lit = { l }) { ink ->
                         NeonGlyph(service?.glyph ?: Glyph.Gamepad, ink, Modifier.align(Alignment.Center).size(34.dp), plain = true)
                     }
                 }
                 Spacer(Modifier.width(14.dp))
-                // RetroArch says the classic game started last in it from Home, and where
-                val classic = if (service?.name == "RetroArch") remember(app.packageName, com.lumera.app.os.RetroLibrary.now) {
-                    com.lumera.app.os.RetroLibrary.lastName(context)
-                } else null
                 Column {
                     BasicText(
-                        if (classic != null) "Continue playing · ${app.name}" else "Continue playing",
+                        when {
+                            classicGame != null -> "Continue playing · ${classicGame.console.name}"
+                            classic != null -> "Continue playing · ${app.name}"
+                            else -> "Continue playing"
+                        },
                         style = TextStyle(fontFamily = look.font, fontSize = 11.sp, color = words.copy(alpha = small), shadow = shade),
                         maxLines = 1
                     )
@@ -527,8 +528,11 @@ private fun GameTile(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    // How much it has been played this week, or when it last was
-                    val line = remember(app.packageName) { OsGames.playLine(context, app.packageName) }
+                    // How much it has been played this week, or when it last was (a classic game:
+                    // where it runs and when it was started)
+                    val line = remember(app.packageName, classic) {
+                        if (classic != null) com.lumera.app.os.RetroLibrary.lastLine(context) else OsGames.playLine(context, app.packageName)
+                    }
                     if (line != null) BasicText(line, style = TextStyle(fontFamily = look.font, fontSize = 11.sp, color = words.copy(alpha = small - 0.06f), shadow = shade), maxLines = 1)
                 }
             }
@@ -698,6 +702,23 @@ internal fun rememberPads(): List<OsGames.Pad> {
 internal fun openPairing(context: Context) {
     val intent = Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { context.startActivity(intent) }
+}
+
+/** A way to play that isn't on the box yet, dimmed: OK opens its page in the store. */
+@Composable
+private fun WayTile(s: OsGames.Service, shape: RoundedCornerShape, onFocusColor: (String?, String, Color) -> Unit, onSpot: (Spot) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    InfoTile(
+        glyph = s.glyph,
+        title = s.name,
+        detail = s.blurb,
+        brand = s.color,
+        shape = shape,
+        dim = true,
+        onFocusColor = onFocusColor,
+        onSpot = onSpot,
+        onClick = { openStore(context, s.packages.first()) }
+    )
 }
 
 /** [pkg]'s page in the store, to get it. */

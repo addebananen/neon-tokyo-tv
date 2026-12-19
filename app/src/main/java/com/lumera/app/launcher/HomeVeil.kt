@@ -81,6 +81,7 @@ internal fun KeepsHomeLive() {
 internal fun VeilsHome() {
     DisposableEffect(Unit) {
         HomeSheets.open += 1
+        android.util.Log.i("HomeVeil", "sheets open: ${HomeSheets.open}")
         onDispose { HomeSheets.open -= 1 }
     }
 }

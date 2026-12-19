@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -161,6 +164,19 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 PanelTitle("Motion", look)
+                // Neon Tokyo OS: with Reduce motion on, one line says why the rows below are paused
+                // (round 36: said on the first paused row only, in place of what it does, it read
+                // as that row's own note)
+                if (os) AnimatedVisibility(com.lumera.app.os.OsAccess.still) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        NeonGlyph(Glyph.Pause, { androidx.compose.ui.graphics.Color(0xFF9FE3FF) }, Modifier.size(14.dp), plain = true)
+                        Spacer(Modifier.width(8.dp))
+                        BasicText(
+                            "Reduce motion is on, so the background, the tiles and the icons hold still",
+                            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 12.sp, color = androidx.compose.ui.graphics.Color(0xFF9FE3FF))
+                        )
+                    }
+                }
                 if (!os) MotionRows(context, first, still = false, waiting = false)
                 else Row(Modifier.height(IntrinsicSize.Min)) {
                     Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -214,7 +230,7 @@ private fun MotionRows(context: Context, first: FocusRequester, still: Boolean, 
     // (the rest wait until the choice has had the focus)
     val after = Modifier.focusProperties { canFocus = !still && !waiting }
     val lands = Modifier.onFocusChanged { if (it.isFocused) onLanded() }
-    MotionRow("BACKGROUND", "How far the picture moves as you go from app to app", paused = still) {
+    MotionRow("BACKGROUND", "How far the picture moves as you go from app to app", paused = still, sayPaused = false) {
         HomeMotion.Lean.values().forEachIndexed { i, lean ->
             // (the focus starts on the choice made, Neon Tokyo OS; the first of the row elsewhere)
             val starts = if (com.lumera.app.os.NeonOs.active) lean == HomeMotion.lean else i == 0

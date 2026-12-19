@@ -358,6 +358,12 @@ private fun ConsoleRow(title: String, count: Int, color: Color, chosen: Boolean,
     }
 }
 
+/** [game]'s box, small (the Games tab's "Continue playing" card shows the classic game left in it). */
+@Composable
+internal fun ClassicBox(game: RetroLibrary.Game, modifier: Modifier = Modifier) {
+    BoxFace(game, rememberArt(game), RoundedCornerShape(7.dp), small = true, modifier = modifier)
+}
+
 /** A game's box in the sheet's grid: lifted with a white rim in focus, its name under it. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable

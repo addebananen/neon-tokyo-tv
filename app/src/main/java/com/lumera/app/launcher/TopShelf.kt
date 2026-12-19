@@ -214,7 +214,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                             // Neon Tokyo OS: read in software so its ink can be looked at (its own
                             // cache key, or the hardware copy read ahead for the shelf comes back)
                             model = if (com.lumera.app.os.NeonOs.active) remember(shown.logo) {
-                                ImageRequest.Builder(logoContext).data(shown.logo).allowHardware(false).memoryCacheKey("soft9:${shown.logo}")
+                                ImageRequest.Builder(logoContext).data(shown.logo).allowHardware(false).memoryCacheKey("soft10:${shown.logo}")
                                     .transformations(ShelfLogo).build()
                             } else shown.logo,
                             contentDescription = shown.name,
@@ -613,7 +613,10 @@ private fun trailed(b: android.graphics.Bitmap): android.graphics.Bitmap? {
                 a = (c ushr 24) / 255f
                 rgb = c and 0xFFFFFF
             }
-            val alpha = (a * fall * 255f).toInt().coerceIn(0, 255)
+            // (light grains only: the streak's dark haze carried past the cut stood as a dark box
+            // round the trail over the night sky, round 36)
+            val light = ((lum(rgb) - 70f) / 90f).coerceIn(0f, 1f)
+            val alpha = (a * fall * light * 255f).toInt().coerceIn(0, 255)
             if (alpha > 0) out[y * wide + keep + j] = (alpha shl 24) or rgb
         }
     }
@@ -629,7 +632,17 @@ private fun boxedLogo(d: android.graphics.drawable.Drawable): Boolean = runCatch
     if (b.config == android.graphics.Bitmap.Config.HARDWARE) return false
     if (!b.hasAlpha()) return true
     val w = b.width - 1; val h = b.height - 1
-    listOf(0 to 0, w to 0, 0 to h, w to h).all { (x, y) -> android.graphics.Color.alpha(b.getPixel(x, y)) > 250 }
+    if (w < 8 || h < 8) return false
+    // A ring two pixels in from the edge: a cut-out logo cropped to its ink touches the edge only
+    // where a letter does, a picture with its own box is solid nearly all the way round (round 36:
+    // a box with soft or rounded corners passed the four-corner test)
+    var solid = 0; var all = 0
+    fun at(x: Int, y: Int) { all++; if (android.graphics.Color.alpha(b.getPixel(x, y)) > 235) solid++ }
+    for (x in 2..w - 2 step 3) { at(x, 2); at(x, h - 2) }
+    for (y in 2..h - 2 step 3) { at(2, y); at(w - 2, y) }
+    val boxed = solid >= all * 0.8f
+    shelfLog(if (boxed) "boxed ($solid of $all solid round the edge): the name in type" else "cut out ($solid of $all solid round the edge)", b.width, b.height)
+    boxed
 }.getOrDefault(false)
 
 /**
@@ -641,7 +654,7 @@ private fun boxedLogo(d: android.graphics.drawable.Drawable): Boolean = runCatch
  * came out dark.)
  */
 private object ShelfLogo : coil.transform.Transformation {
-    override val cacheKey = "neon-shelf-logo-9"
+    override val cacheKey = "neon-shelf-logo-10"
 
     override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
         val cropped = com.lumera.app.ui.components.LogoTransformation.transform(input, size)

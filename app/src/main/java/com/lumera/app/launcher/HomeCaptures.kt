@@ -240,7 +240,11 @@ internal fun CaptureViewer(
     var paused by remember { mutableStateOf(false) }
     var clipAt by remember { mutableStateOf(0L) }
     var clipOf by remember { mutableStateOf(0L) }
-    LaunchedEffect(at) { paused = false; clipAt = 0L; clipOf = 0L }
+    // A still: OK shows it on the whole screen, without its words, and OK or Back again brings
+    // them back (round 36: OK deleted a still while ▼ deleted a clip; now ▼ deletes both)
+    var full by remember { mutableStateOf(false) }
+    val fullShown by androidx.compose.animation.core.animateFloatAsState(if (full) 1f else 0f, tween(if (full) 280 else 220), label = "captureFull")
+    LaunchedEffect(at) { paused = false; clipAt = 0L; clipOf = 0L; full = false }
     val focus = remember { FocusRequester() }
     // Every picture starts as the small copy its card already drew, so the frame is never empty
     // while the whole one is read (runs 50430717427 and 50434394743: the viewer stood an empty
@@ -319,6 +323,11 @@ internal fun CaptureViewer(
                         if (e.type == KeyEventType.KeyUp) asking = false
                         return@onPreviewKeyEvent true
                     }
+                    // (Back on a still shown whole goes back to it framed, the viewer stays)
+                    if (e.key == Key.Back && full) {
+                        if (e.type == KeyEventType.KeyUp) full = false
+                        return@onPreviewKeyEvent true
+                    }
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (e.key) {
                         Key.DirectionLeft -> {
@@ -339,11 +348,14 @@ internal fun CaptureViewer(
                                 paused = !paused
                                 android.util.Log.i("HomeCaptures", if (paused) "clip paused" else "clip played")
                             }
-                            else { asking = true; deleteLit = false; failed = false }
+                            else {
+                                full = !full
+                                android.util.Log.i("HomeCaptures", if (full) "still full screen" else "still framed")
+                            }
                             true
                         }
                         Key.DirectionDown -> {
-                            if (!asking) { asking = true; deleteLit = false; failed = false }
+                            if (!asking) { full = false; asking = true; deleteLit = false; failed = false }
                             true
                         }
                         else -> false
@@ -397,7 +409,8 @@ internal fun CaptureViewer(
                                     Modifier.size(72.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF050A1A).copy(alpha = 0.6f)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    NeonGlyph(Glyph.Pause, { Color.White }, Modifier.size(30.dp), plain = true)
+                                    // (paused: the play mark, what OK does next, as the film player shows it)
+                                    NeonGlyph(Glyph.Play, { Color.White }, Modifier.size(30.dp).padding(start = 3.dp), plain = true)
                                 }
                             }
                             }
@@ -468,13 +481,29 @@ internal fun CaptureViewer(
                     SheetHint("Back", "Cancel")
                 } else {
                     if (captures.size > 1) SheetHint("\u25C0 \u25B6", "Browse")
-                    if (captures.getOrNull(at)?.clip == true) {
-                        SheetHint("OK", if (paused) "Play" else "Pause")
-                        SheetHint("\u25BC", "Delete")
-                    } else {
-                        SheetHint("OK", "Delete")
-                    }
+                    if (captures.getOrNull(at)?.clip == true) SheetHint("OK", if (paused) "Play" else "Pause")
+                    else SheetHint("OK", "Full screen")
+                    SheetHint("\u25BC", "Delete")
                     SheetHint("Back", "Close")
+                }
+            }
+            // A still on the whole screen, over its frame and words
+            if (fullShown > 0f) {
+                val c = captures.getOrNull(at)
+                val pic = c?.let { pictures[it.uri] }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = fullShown }
+                        .background(Color.Black)
+                ) {
+                    if (pic != null) Image(
+                        pic, contentDescription = c?.game, contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            val k = 0.94f + 0.06f * fullShown
+                            scaleX = k; scaleY = k
+                        }
+                    )
                 }
             }
         }

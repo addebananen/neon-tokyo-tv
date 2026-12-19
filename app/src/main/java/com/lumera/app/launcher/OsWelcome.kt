@@ -565,8 +565,9 @@ private fun ReadyStep(onDone: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
                 Tip(listOf("Home"), "twice", "Every app you have open, side by side")
                 Tip(listOf("OK"), "held", "On an app: swap it for another, or keep holding to move it")
-                // (round 28: two caps read as one press; each says what it does)
-                Tip(listOf("Y", "Start"), null, "On a controller: Y searches, Start opens the Control Center")
+                // (one press a line: round 36 still read "Y  Start" as a combination)
+                Tip(listOf("Y"), null, "On a controller: search")
+                Tip(listOf("Start"), null, "On a controller: the Control Center")
                 Tip(listOf("PS", "Guide"), null, "In a game: the game bar, for screenshots and clips of the last 30 seconds", either = true)
             }
             Spacer(Modifier.height(32.dp))
