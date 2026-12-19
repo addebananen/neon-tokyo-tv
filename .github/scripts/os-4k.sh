@@ -506,6 +506,16 @@ settings_open() {
   [ "$(adb logcat -d -s OsSettings:I | grep -c "in focus")" -gt "$n0" ] || echo "::warning::Settings ($1) opened with nothing in focus"
   sleep 7
 }
+# Back until the sheet says it closed (a Back eaten by a slow frame left Settings open on the
+# page before, run 50456553880)
+settings_close() {
+  local c0; c0=$(adb logcat -d -s OsSettings:I | grep -c "closed")
+  for _ in 1 2 3 4; do
+    key BACK; sleep 3
+    [ "$(adb logcat -d -s OsSettings:I | grep -c "closed")" -gt "$c0" ] && return 0
+  done
+  echo "::warning::Settings never closed"
+}
 settings_open settings
 shot settings-main
 key DPAD_DOWN DPAD_DOWN; sleep 4
@@ -516,7 +526,7 @@ shot settings-back-on-video
 key BACK; sleep 3
 settings_open settings:remotes
 shot settings-remotes
-key BACK; sleep 2; key BACK; sleep 3
+settings_close
 settings_open settings:system
 shot settings-system
 # Back up & restore (the fifth row): the phone's QR code over Settings, its list stepped away
@@ -530,12 +540,12 @@ sleep 4
 shot settings-backup
 adb logcat -d -s OsBackup:* | tail -n 20 > "$OUT/backup-log-b.txt" 2>&1
 key BACK; sleep 3
-key BACK; sleep 2; key BACK; sleep 3
+settings_close
 # Accessibility: motion, contrast, text size, YouTube captions, interface sounds, Android's own
 settings_open settings:access
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 4
 shot settings-access
-key BACK; sleep 2; key BACK; sleep 3
+settings_close
 
 fi
 
@@ -600,8 +610,11 @@ adb logcat -d -s GameBar:I | grep -q "drawn" || echo "::warning::the game bar ne
 sleep 5
 cc_shot game-bar
 # R1 in the bar: the volume a step up, said where "Hold PS: Home" was
+v0=$(adb logcat -d -s GameBar:I | grep -c "volume up")
 overlay gamebar:vol
-sleep 3
+# (the shot once the bar has taken the step: run 50456553880 shot the bar before it, no level shown)
+for _ in $(seq 1 20); do [ "$(adb logcat -d -s GameBar:I | grep -c "volume up")" -gt "$v0" ] && break; sleep 0.5; done
+sleep 4
 cc_shot game-bar-volume
 adb logcat -d -s GameBar:I | tail -n 6 >> "$OUT/cc-panes.txt"
 overlay gamebar:off
@@ -633,6 +646,10 @@ for _ in $(seq 1 30); do adb logcat -d -s HomeCaptures:I | grep -q "shown" && br
 sleep 4
 cc_shot games-capture-view
 adb logcat -d | grep -E "HomeCaptures|MediaProvider" | tail -12 || true
+# OK asks before the capture goes; Back keeps it and leaves the viewer open
+key DPAD_CENTER; sleep 3
+cc_shot games-capture-delete-ask
+key BACK; sleep 3
 key BACK; sleep 3
 key BACK; sleep 3
 adb logcat -d -s OsBanner:I | tail -n 3 >> "$OUT/cc-panes.txt"

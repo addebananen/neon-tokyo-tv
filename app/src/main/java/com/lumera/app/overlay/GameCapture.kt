@@ -105,6 +105,12 @@ internal object GameCapture {
         }
     }
 
+    /** Deletes a picture kept here (the box's own file: no permission asked); true when it went. */
+    fun delete(context: Context, uri: Uri): Boolean =
+        runCatching { context.contentResolver.delete(uri, null, null) > 0 }
+            .onFailure { Log.w(TAG, "Not deleted: ${it.javaClass.simpleName}") }
+            .getOrDefault(false)
+
     /** The newest pictures kept here, newest first (the box's own: they need no permission to read). */
     fun list(context: Context, max: Int = 12): List<Capture> {
         if (Build.VERSION.SDK_INT < 30) return emptyList()

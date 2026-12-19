@@ -269,7 +269,7 @@ class CcModel {
         add("HEADPHONES", phones)
         add(if (com.lumera.app.os.NeonOs.active) "BLUETOOTH SPEAKERS" else "SPEAKERS", speakers)
         if (!btReady) list += CcRow("note", "Bluetooth is off, or Neon Home hasn't asked for it yet", kind = CcRow.Kind.Note, header = true)
-        list += CcRow("bt-settings", if (com.lumera.app.os.NeonOs.active) "Pair a new device" else "Pair a new device…", kind = CcRow.Kind.Settings)
+        list += CcRow("bt-settings", if (com.lumera.app.os.NeonOs.active) "Pair new device" else "Pair a new device…", kind = CcRow.Kind.Settings)
         // The sound's shape under its own name, so it never reads as one of the speakers
         // (not "SOUND" again under the Sound page's own name: round 21)
         list += CcRow("h:sound", "TONE", header = true)

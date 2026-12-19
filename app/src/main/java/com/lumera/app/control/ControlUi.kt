@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -215,8 +216,15 @@ private fun MainPage(model: CcModel) {
     Column(Modifier.width(PANEL_W.dp)) {
         Header(model, Modifier)
         Spacer(Modifier.height(10.dp))
-        // (as tall as the lowest button's foot: Neon Tokyo OS's notices lie a little below the rest)
-        val tall = CcLayout.CELLS.filter { it.y >= 0f }.maxOf { it.y * (UNIT_H + GAP) + it.h * UNIT_H + (it.h - 1f) * GAP }
+        // Neon Tokyo OS: the name under a round button in focus needs room. Under the lowest row of
+        // round buttons the notices then step down out of its way (critic round 31: the notices sat
+        // 33 px under the round buttons at rest, against 10-14 between every other pair of tiles)
+        val roundRow = if (Os) CcLayout.CELLS.filter { round(it.item) && it.w == 1f }.maxOfOrNull { it.y } else null
+        val roundFocused = Os && model.page == CcPage.Main && round(model.focus) && CcLayout.cell(model.focus).y == roundRow
+        val room by animateFloatAsState(if (roundFocused) 18f else 0f, spring(dampingRatio = 1f, stiffness = 520f), label = "CcRoom")
+        val under = roundRow != null && CcLayout.CELLS.any { it.y > roundRow }
+        // (as tall as the lowest button's foot)
+        val tall = CcLayout.CELLS.filter { it.y >= 0f }.maxOf { it.y * (UNIT_H + GAP) + it.h * UNIT_H + (it.h - 1f) * GAP } + if (under) room else 0f
         Box(Modifier.fillMaxWidth().height(tall.dp)) {
             CcLayout.CELLS.filter { it.y >= 0f }.forEach { cell ->
                 // Neon Tokyo OS: a row of round buttons spans the panel, the first and last flush with
@@ -224,12 +232,12 @@ private fun MainPage(model: CcModel) {
                 val flush = Os && round(cell.item) && cell.w == 1f
                 // (the cell keeps its width, centred on the button, so the name under it has its room)
                 val x = if (flush) cell.x * (PANEL_W - UNIT_H) / 3f + (UNIT_H - UNIT_W) / 2f else cell.x * (UNIT_W + GAP)
-                val y = cell.y * (UNIT_H + GAP)
+                val stepped = roundRow != null && cell.y > roundRow
                 val w = cell.w * UNIT_W + (cell.w - 1f) * GAP
                 val h = cell.h * UNIT_H + (cell.h - 1f) * GAP
                 Box(
                     Modifier
-                        .offset(x.dp, y.dp)
+                        .offset { androidx.compose.ui.unit.IntOffset(x.dp.roundToPx(), (cell.y * (UNIT_H + GAP) + if (stepped) room else 0f).dp.roundToPx()) }
                         .size(w.dp, h.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -237,14 +245,10 @@ private fun MainPage(model: CcModel) {
                 }
             }
         }
-        // Room for the name under a round button in focus (Neon Tokyo OS: only while one has it,
-        // so the panel ends close under the buttons at rest)
-        if (Os) {
-            val lowest = CcLayout.CELLS.maxOf { it.y }
-            val roundFocused = model.page == CcPage.Main && round(model.focus) && CcLayout.cell(model.focus).y >= lowest
-            val room by animateFloatAsState(if (roundFocused) 18f else 4f, spring(dampingRatio = 1f, stiffness = 520f), label = "CcRoom")
-            Spacer(Modifier.height(room.dp))
-        } else Spacer(Modifier.height(18.dp))
+        // Room for the name under a round button in focus at the panel's foot (Neon Tokyo OS: only
+        // while one has it, so the panel ends close under the buttons at rest)
+        if (Os) Spacer(Modifier.height(if (under) 4.dp else (4f + room * 14f / 18f).dp))
+        else Spacer(Modifier.height(18.dp))
     }
 }
 
@@ -576,7 +580,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp)
-            .height(if (row.detail != null || row.battery != null) 48.dp else 42.dp)
+            .height(if ((row.detail != null && !(Os && row.key in OsValueRows)) || row.battery != null) 48.dp else 42.dp)
             .graphicsLayer { val s = scale * (1f - 0.05f * pulse.value); scaleX = s; scaleY = s }
             .then(if (Os) Modifier.osRow(shape) { lit } else Modifier.ccPane(shape) { lit })
             .padding(start = 8.dp, end = 10.dp),
@@ -658,9 +662,21 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                     Battery(row.battery, small)
                     row.detail?.let { BasicText((if (Os) " · " else "  ·  ") + it, style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = small)) }
                 }
-            } else {
+            } else if (!(Os && row.key in OsValueRows)) {
                 row.detail?.let { BasicText(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = small)) }
             }
+        }
+        if (Os && row.key in OsValueRows && row.detail != null) {
+            // tvOS writes a setting's value on the right, before the arrow (critic round 31: the
+            // equaliser's "Off" sat under its name like a line about it)
+            BasicText(
+                row.detail,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 8.dp).widthIn(max = 150.dp),
+                style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit))
+            )
+            Spacer(Modifier.width(6.dp))
         }
         if (row.secure) {
             NeonGlyph(Glyph.Lock, { ink.copy(alpha = 0.7f) }, Modifier.size(12.dp), plain = true)
@@ -685,6 +701,9 @@ private fun Modifier.osRow(shape: Shape, lit: () -> Float): Modifier = drawBehin
 }
 
 private val OsMarkedSettings = setOf("bt-settings", "wifi-settings", "allow-names", "eth")
+
+/** Rows whose line is a setting's value, written on the right before the arrow in the OS. */
+private val OsValueRows = setOf("eq-open", "themes", "pic-format")
 private val OsPlainKinds = setOf(CcRow.Kind.Timer, CcRow.Kind.Eq, CcRow.Kind.Display, CcRow.Kind.Film, CcRow.Kind.Pulse, CcRow.Kind.Plain, CcRow.Kind.Settings)
 
 /** A row that opens a page of its own ends in a small arrow, not a ring to tick. */

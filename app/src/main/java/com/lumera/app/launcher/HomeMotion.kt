@@ -170,12 +170,13 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                         }
                         BasicText("Accessibility", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 15.sp, color = look.text))
                         MotionRow("REDUCE MOTION", "Fades, not zooms or slides; Home held still; no flicker as a film starts") {
-                            PanelButton("On", look, primary = access.reduceMotion, modifier = Modifier.focusRequester(reduceOn)) { access.set(context, reduceMotion = true) }
+                            // (Off before On, as every row of the panel goes from less to more: round 31)
                             PanelButton("Off", look, primary = !access.reduceMotion) { access.set(context, reduceMotion = false) }
+                            PanelButton("On", look, primary = access.reduceMotion, modifier = Modifier.focusRequester(reduceOn)) { access.set(context, reduceMotion = true) }
                         }
                         MotionRow("INCREASE CONTRAST", "Menus of solid night, and the small writing brighter") {
-                            PanelButton("On", look, primary = access.moreContrast) { access.set(context, moreContrast = true) }
                             PanelButton("Off", look, primary = !access.moreContrast) { access.set(context, moreContrast = false) }
+                            PanelButton("On", look, primary = access.moreContrast) { access.set(context, moreContrast = true) }
                         }
                     }
                 }
@@ -219,10 +220,10 @@ private fun MotionRows(context: Context, first: FocusRequester, still: Boolean) 
     }
     MotionRow("TV SWITCHED ON", "The neon intro as the TV comes on") {
         PanelButton(
-            "On", look, primary = HomeMotion.wakeIntro,
+            "Off", look, primary = !HomeMotion.wakeIntro,
             modifier = if (still) Modifier.focusRequester(first) else Modifier
-        ) { HomeMotion.set(context, wakeIntro = true) }
-        PanelButton("Off", look, primary = !HomeMotion.wakeIntro) { HomeMotion.set(context, wakeIntro = false) }
+        ) { HomeMotion.set(context, wakeIntro = false) }
+        PanelButton("On", look, primary = HomeMotion.wakeIntro) { HomeMotion.set(context, wakeIntro = true) }
     }
 }
 

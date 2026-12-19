@@ -94,9 +94,9 @@ object CcLayout {
         CcCell(CcItem.Inputs, 1f, 4f, 1f, 1f),
         CcCell(CcItem.Bluetooth, 2f, 4f, 1f, 1f),
         CcCell(CcItem.Motion, 3f, 4f, 1f, 1f),
-        // what happened that may have been missed, across the foot of the panel (a little lower, so
-        // the name under a round button in focus above it has its room)
-        CcCell(CcItem.Notices, 0f, 5.3f, 4f, 1f)
+        // what happened that may have been missed, across the foot of the panel (the page steps it
+        // down while a round button above it has the focus, so the button's name has its room)
+        CcCell(CcItem.Notices, 0f, 5f, 4f, 1f)
     )
 
     private val BASE = listOf(

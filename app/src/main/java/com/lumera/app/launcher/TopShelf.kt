@@ -184,8 +184,9 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                 Modifier
                     .align(Alignment.TopEnd)
                     // (Neon Tokyo OS: a little higher, so the dots under it keep clear of the tiles;
-                    // round 19 found them 12 px over the focused tile, on the row's title line)
-                    .padding(end = Side, top = (tabsTop - (if (shown.background.isNullOrBlank()) (if (com.lumera.app.os.NeonOs.active) 200.dp else 196.dp) else if (com.lumera.app.os.NeonOs.active) 198.dp else 132.dp)).coerceAtLeast(84.dp)),
+                    // round 19 found them 12 px over the focused tile, on the row's title line, and
+                    // round 31 on the row's name line: the block stands 9 dp higher for them)
+                    .padding(end = Side, top = (tabsTop - (if (shown.background.isNullOrBlank()) (if (com.lumera.app.os.NeonOs.active) 200.dp else 196.dp) else if (com.lumera.app.os.NeonOs.active) 198.dp else 132.dp)).coerceAtLeast(if (com.lumera.app.os.NeonOs.active) 75.dp else 84.dp)),
                 verticalAlignment = Alignment.Bottom
             ) {
             Column(Modifier.widthIn(max = 560.dp), horizontalAlignment = Alignment.End) {
@@ -351,8 +352,9 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
         if (com.lumera.app.os.NeonOs.active && list.size > 1) Row(
             Modifier
                 .align(Alignment.TopEnd)
-                // (a little over the row's name line: round 28 found them crowding the focused tile)
-                .padding(end = Side, top = tabsTop + 41.dp)
+                // (over the row's name line: round 28 found them crowding the focused tile, round 31
+                // standing on the "Watch & listen" line itself)
+                .padding(end = Side, top = tabsTop + 33.dp)
                 .graphicsLayer { alpha = ready },
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {

@@ -160,6 +160,10 @@ internal fun OsSettingsSheet(
     }
 
     LaunchedEffect(page) { Log.i("OsSettings", "page ${page?.name?.lowercase() ?: "main"}") }
+    // Asked for another page while open (the Control Center's Settings pages): that page, not the
+    // one still shown (run 50456553880: Settings stayed on Remotes when System was asked for)
+    LaunchedEffect(start) { if (page != start) { cameFrom = null; page = start } }
+    DisposableEffect(Unit) { onDispose { Log.i("OsSettings", "closed") } }
 
     Dialog(
         onDismissRequest = { back() },
@@ -255,6 +259,7 @@ internal fun OsSettingsSheet(
                                 SetRowView(
                                     r,
                                     modifier = if (i == target) Modifier.focusRequester(first) else Modifier,
+                                    waiting = i == target && rows.none { it.key == focusedKey },
                                     onFocus = {
                                         focusedKey = r.key
                                         focusedNote = (r.glyph ?: p?.glyph ?: Glyph.Gear) to (r.note ?: p?.blurb ?: "")
@@ -399,7 +404,7 @@ private fun rowsOf(
                 note = "PS, Xbox or Home on a controller: in a game the game bar, held Home. Streaming apps keep it for their own")
         )
         OsSetPage.Access -> listOf(
-            OsSetRow("access:still", "Reduce motion", if (still) "On" else "Off", kind = RowKind.Toggle, on = still, glyph = Glyph.Access,
+            OsSetRow("access:still", "Reduce motion", if (still) "On" else "Off", kind = RowKind.Toggle, on = still, glyph = Glyph.Motion,
                 note = "Fades instead of zooms and slides, Home held still, and no flicker as a film starts") {
                 OsAccess.set(context, reduceMotion = !still)
             },
@@ -407,7 +412,7 @@ private fun rowsOf(
                 note = "Menus of solid night instead of glass, and the small writing brighter") {
                 OsAccess.set(context, moreContrast = !contrast)
             },
-            OsSetRow("access:text", "Text size", textSize(context), glyph = Glyph.Book,
+            OsSetRow("access:text", "Text size", textSize(context), glyph = Glyph.TextSize,
                 note = "Android’s own text size, which every word of the box follows too") {
                 openAndroid(Settings.ACTION_ACCESSIBILITY_SETTINGS, Settings.ACTION_DISPLAY_SETTINGS)
             },
@@ -463,9 +468,12 @@ private fun rowsOf(
 /** One row: bare at rest, a white plate with dark writing in focus (as Apple TV's lists). */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-internal fun SetRowView(row: OsSetRow, modifier: Modifier, onFocus: () -> Unit) {
+internal fun SetRowView(row: OsSetRow, modifier: Modifier, waiting: Boolean = false, onFocus: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 150 else 220), label = "OsSetRowLit")
+    // [waiting]: the row the focus is on its way to is drawn in focus from the sheet's first frame
+    // (critic round 31: on a slow box the sheet stood seconds with no row lit until its window had
+    // the focus)
+    val lit by animateFloatAsState(if (focused || waiting) 1f else 0f, tween(if (focused || waiting) 150 else 220), label = "OsSetRowLit")
     val ink = lerp(Color.White, Ink, lit)
     val dim = lerp(Color.White.copy(alpha = if (OsAccess.contrast) 0.85f else 0.6f), Ink.copy(alpha = 0.66f), lit)
     Surface(
@@ -500,7 +508,8 @@ internal fun SetRowView(row: OsSetRow, modifier: Modifier, onFocus: () -> Unit) 
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (row.glyph != null) {
-                NeonGlyph(row.glyph, { ink }, Modifier.size(22.dp), plain = true)
+                // (all line icons in the list: a filled monitor or speaker among them read heavier, round 31)
+                NeonGlyph(row.glyph, { ink }, Modifier.size(22.dp), plain = true, lines = true)
                 Spacer(Modifier.width(14.dp))
             }
             BasicText(

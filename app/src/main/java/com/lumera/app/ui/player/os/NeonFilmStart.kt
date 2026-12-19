@@ -853,16 +853,24 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
         if (cut >= 0f) on2 = if (post >= 0f) (if (post < 2f / 30f) 1f else .55f) else if (cut < .04f) on2 else if (cut < .08f) .15f else if (cut < .12f) .8f else 0f
         if (on2 <= .01f) return
         reset(true); p.typeface = jp; p.textSize = 24f
-        val parts = listOf("ネオン東京" to .15f, "  ·  " to .15f, tag to .4f)
-        var tw = 0f
-        for ((s, em) in parts) for (ch in s) tw += p.measureText(ch.toString()) + 24f * em
-        var tx: Float
+        // Each part set whole with the font's own spacing and tracking, placed by its ink, and the
+        // dot exactly halfway between them (round 31: set a letter at a time, the narrow I left
+        // "MORN ING", and the dot sat 22 px from the Japanese but 15 from the Latin)
+        val parts = listOf("ネオン東京" to .15f, "\u00B7" to 0f, tag to .4f)
+        val inks = parts.map { (s, em) -> p.letterSpacing = em; android.graphics.Rect().also { r -> p.getTextBounds(s, 0, s.length, r) } }
+        val gap = 30f
+        val tw = inks.sumOf { it.width() } + gap * (parts.size - 1)
         for (pass in 0..1) {
             p.maskFilter = if (pass == 0) blur(16f) else null
             p.color = if (pass == 0) argb(look.tagGlow, on2) else argb(look.tag, .95f * on2)
-            tx = CX - tw / 2f
-            for ((s, em) in parts) for (ch in s) { c.drawText(ch.toString(), tx, tagY, p); tx += p.measureText(ch.toString()) + 24f * em }
+            var tx = CX - tw / 2f
+            for ((i, part) in parts.withIndex()) {
+                p.letterSpacing = part.second
+                c.drawText(part.first, tx - inks[i].left, tagY, p)
+                tx += inks[i].width() + gap
+            }
         }
+        p.letterSpacing = 0f
     }
 
     // ---------- the lower half: the wet street ----------

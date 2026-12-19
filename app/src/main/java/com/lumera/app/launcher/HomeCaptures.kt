@@ -1,6 +1,8 @@
 package com.lumera.app.launcher
 
 import androidx.compose.animation.Crossfade
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.graphicsLayer
@@ -132,47 +134,78 @@ internal fun CaptureCard(
 
 /**
  * A capture over the whole screen: the picture as it was kept, the game and when at its foot.
- * Left and right go through the others, Back leaves.
+ * Left and right go through the others, OK asks to delete the one shown (OK again deletes it),
+ * Back leaves.
  */
 @Composable
-internal fun CaptureViewer(captures: List<GameCapture.Capture>, start: Int, onClose: () -> Unit) {
+internal fun CaptureViewer(
+    captures: List<GameCapture.Capture>,
+    start: Int,
+    onDeleted: (GameCapture.Capture) -> Unit = {},
+    onClose: () -> Unit
+) {
     if (captures.isEmpty()) {
         LaunchedEffect(Unit) { onClose() }
         return
     }
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var at by remember { mutableIntStateOf(start.coerceIn(0, captures.size - 1)) }
+    if (at > captures.size - 1) at = captures.size - 1
+    // OK pressed once: the foot asks before the picture goes (OK again deletes, Back keeps it)
+    var asking by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     // Every picture starts as the small copy its card already drew, so the frame is never empty
     // while the whole one is read (runs 50430717427 and 50434394743: the viewer stood an empty
-    // frame under its caption, the card beside it showing the picture)
+    // frame under its caption, the card beside it showing the picture). Kept by the file, not its
+    // place in the list, so a delete never shows one picture under another's words.
     val pictures = remember {
-        androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.graphics.ImageBitmap>().apply {
-            captures.forEachIndexed { i, c -> CaptureThumbs.small[c.uri]?.let { put(i, it) } }
+        androidx.compose.runtime.mutableStateMapOf<android.net.Uri, androidx.compose.ui.graphics.ImageBitmap>().apply {
+            captures.forEach { c -> CaptureThumbs.small[c.uri]?.let { put(c.uri, it) } }
         }
     }
-    val whole = remember { mutableSetOf<Int>() }
-    val unread = remember { androidx.compose.runtime.mutableStateListOf<Int>() }
-    LaunchedEffect(at) {
+    val whole = remember { mutableSetOf<android.net.Uri>() }
+    val unread = remember { androidx.compose.runtime.mutableStateListOf<android.net.Uri>() }
+    LaunchedEffect(at, captures) {
         // The one asked for first as the system's own small copy, at once, then whole (run 181: the
         // whole 4K picture took the slow emulator longer than the CI waited, and the frame stood empty)
-        if (at in captures.indices && !pictures.containsKey(at)) {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { captureThumb(context, captures[at].uri) }?.let {
-                if (!pictures.containsKey(at)) pictures[at] = it
+        val now = captures.getOrNull(at) ?: return@LaunchedEffect
+        if (!pictures.containsKey(now.uri)) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { captureThumb(context, now.uri) }?.let {
+                if (!pictures.containsKey(now.uri)) pictures[now.uri] = it
                 android.util.Log.i("HomeCaptures", "shown ${at + 1} (small)")
             }
         }
         for (i in listOf(at, at + 1, at - 1)) {
-            if (i !in captures.indices || i in whole) continue
-            val pic = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { decodeCapture(context, captures[i].uri) }
+            val c = captures.getOrNull(i) ?: continue
+            if (c.uri in whole) continue
+            val pic = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { decodeCapture(context, c.uri) }
             if (pic == null) {
                 android.util.Log.w("HomeCaptures", "couldn't read ${i + 1}")
-                if (i !in unread) unread += i
+                if (c.uri !in unread) unread += c.uri
                 continue
             }
-            pictures[i] = pic
-            whole += i
+            pictures[c.uri] = pic
+            whole += c.uri
             if (i == at) android.util.Log.i("HomeCaptures", "shown ${i + 1}")
+        }
+    }
+    fun delete() {
+        val c = captures.getOrNull(at) ?: return
+        scope.launch {
+            val gone = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { GameCapture.delete(context, c.uri) }
+            asking = false
+            if (gone) {
+                android.util.Log.i("HomeCaptures", "deleted ${at + 1} of ${captures.size}")
+                CaptureThumbs.small.remove(c.uri)
+                pictures.remove(c.uri)
+                failed = false
+                onDeleted(c)
+            } else {
+                android.util.Log.w("HomeCaptures", "couldn't delete ${at + 1}")
+                failed = true
+            }
         }
     }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -187,18 +220,29 @@ internal fun CaptureViewer(captures: List<GameCapture.Capture>, start: Int, onCl
                 .onFocusChanged { hasFocus = it.isFocused }
                 .focusable()
                 .onPreviewKeyEvent { e ->
+                    // Back while the foot asks keeps the picture and leaves the viewer open (both
+                    // halves of the press, or the dialog's own Back would still close it)
+                    if (e.key == Key.Back && asking) {
+                        if (e.type == KeyEventType.KeyUp) asking = false
+                        return@onPreviewKeyEvent true
+                    }
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (e.key) {
-                        Key.DirectionLeft -> { if (at > 0) at--; true }
-                        Key.DirectionRight -> { if (at < captures.size - 1) at++; true }
+                        Key.DirectionLeft -> { if (at > 0) { at--; asking = false; failed = false }; true }
+                        Key.DirectionRight -> { if (at < captures.size - 1) { at++; asking = false; failed = false }; true }
+                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                            if (asking) delete() else { asking = true; failed = false }
+                            true
+                        }
                         else -> false
                     }
                 }
         ) {
-            // The picture framed on night, its words and keys under it, so it reads as a kept
-            // picture and never as the live screen (run 50362687991: full screen, a capture of Home
-            // looked like Home, and its caption sat on the picture's own words)
-            val band = 78.dp
+            // The picture framed on night, its words under it, so it reads as a kept picture and
+            // never as the live screen (run 50362687991: full screen, a capture of Home looked like
+            // Home, and its caption sat on the picture's own words); the keys at the foot on the
+            // left, where every sheet of the OS says them (critic round 31: at the foot's right here)
+            val band = 104.dp
             val top = 34.dp
             val w = minOf(maxWidth - 128.dp, (maxHeight - top - band) * (16f / 9f))
             val h = w * (9f / 16f)
@@ -217,11 +261,11 @@ internal fun CaptureViewer(captures: List<GameCapture.Capture>, start: Int, onCl
                     // Each picture decoded whole at the screen's width, off the main thread; the one
                     // beside it is read ahead so browsing never waits (run 164: the viewer stood black
                     // while the image loader was still busy with a 4K picture)
-                    Crossfade(targetState = at, animationSpec = tween(260), label = "capture") { i ->
-                        val pic = pictures[i]
+                    Crossfade(targetState = captures.getOrNull(at), animationSpec = tween(260), label = "capture") { c ->
+                        val pic = c?.let { pictures[it.uri] }
                         if (pic != null) {
-                            Image(pic, contentDescription = captures[i].game, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                        } else if (i in unread) {
+                            Image(pic, contentDescription = c?.game, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        } else if (c != null && c.uri in unread) {
                             // Said, never an empty frame: the file was moved or can't be read
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 BasicText(
@@ -232,24 +276,38 @@ internal fun CaptureViewer(captures: List<GameCapture.Capture>, start: Int, onCl
                         }
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
                 // The game and when, and where this one is among them (always: run 50379615568 showed
                 // the picture but never the words that were to fade in with it)
-                Row(Modifier.width(w), verticalAlignment = Alignment.CenterVertically) {
-                    val c = captures[at]
-                    Column(Modifier.weight(1f)) {
-                        BasicText(c.game, style = TextStyle(fontFamily = OutfitFamily, fontSize = 18.sp, color = Color.White), maxLines = 1)
-                        Spacer(Modifier.height(2.dp))
-                        BasicText(
-                            captureWhen(context, c.at) + "   \u00B7   ${at + 1} of ${captures.size}",
-                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White.copy(alpha = 0.62f)),
-                            maxLines = 1
-                        )
-                    }
-                    if (captures.size > 1) {
-                        SheetHint("\u25C0 \u25B6", "Browse")
-                        Spacer(Modifier.width(18.dp))
-                    }
+                val c = captures[at.coerceIn(0, captures.size - 1)]
+                Column(Modifier.width(w)) {
+                    BasicText(c.game, style = TextStyle(fontFamily = OutfitFamily, fontSize = 18.sp, color = Color.White), maxLines = 1)
+                    Spacer(Modifier.height(2.dp))
+                    BasicText(
+                        when {
+                            asking -> "Delete this capture? It can\u2019t be brought back."
+                            failed -> "Couldn\u2019t delete this capture"
+                            else -> captureWhen(context, c.at) + "   \u00B7   ${at + 1} of ${captures.size}"
+                        },
+                        style = TextStyle(
+                            fontFamily = OutfitFamily,
+                            fontSize = 12.sp,
+                            color = if (asking) Color(0xFFFF8A8A) else Color.White.copy(alpha = 0.62f)
+                        ),
+                        maxLines = 1
+                    )
+                }
+            }
+            Row(
+                Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(26.dp)
+            ) {
+                if (asking) {
+                    SheetHint("OK", "Delete")
+                    SheetHint("Back", "Keep")
+                } else {
+                    if (captures.size > 1) SheetHint("\u25C0 \u25B6", "Browse")
+                    SheetHint("OK", "Delete")
                     SheetHint("Back", "Close")
                 }
             }

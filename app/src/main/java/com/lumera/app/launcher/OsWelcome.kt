@@ -282,7 +282,7 @@ private fun HelloStep(onBegin: () -> Unit, onSkip: () -> Unit) {
             )
             Spacer(Modifier.height(32.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                WelcomeButton("Begin", Modifier.focusRequester(begin), primary = true, onFocus = { has = it }, onClick = onBegin)
+                WelcomeButton("Begin", Modifier.focusRequester(begin), primary = true, first = true, onFocus = { has = it }, onClick = onBegin)
                 WelcomeButton("Skip for now", onClick = onSkip)
             }
         }
@@ -356,7 +356,7 @@ private fun NetworkStep(onNext: () -> Unit) {
         }
         Spacer(Modifier.height(30.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            WelcomeButton(if (link.link == BoxLink.None) "Skip for now" else "Continue", Modifier.focusRequester(next), primary = true, onFocus = { has = it }, onClick = onNext)
+            WelcomeButton(if (link.link == BoxLink.None) "Skip for now" else "Continue", Modifier.focusRequester(next), primary = true, first = true, onFocus = { has = it }, onClick = onNext)
             WelcomeButton("Network settings") {
                 val wifi = Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 runCatching { context.startActivity(wifi) }.onFailure {
@@ -409,7 +409,7 @@ private fun ControllersStep(onNext: () -> Unit) {
         }
         Spacer(Modifier.height(30.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            WelcomeButton("Continue", Modifier.focusRequester(next), primary = true, onFocus = { has = it }, onClick = onNext)
+            WelcomeButton("Continue", Modifier.focusRequester(next), primary = true, first = true, onFocus = { has = it }, onClick = onNext)
             WelcomeButton("Pair a controller", Modifier.focusRequester(pair), onFocus = { pairHas = it }) { pairing = true }
         }
     }
@@ -489,7 +489,9 @@ private fun LookStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () ->
             "Every part of a look, and many more, waits in Themes.",
             style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Faint)
         )
-        Spacer(Modifier.height(12.dp))
+        // (the looks a little higher, clear of the keys at the foot: round 31 found an empty band
+        // under the words above them and the line here crowding the keys)
+        Spacer(Modifier.height(40.dp))
     }
 }
 
@@ -512,7 +514,7 @@ private fun ReadyStep(onDone: () -> Unit) {
                 Tip(listOf("PS", "Guide"), null, "In a game: the game bar, with time played and screenshots", either = true)
             }
             Spacer(Modifier.height(32.dp))
-            WelcomeButton("Start watching", Modifier.focusRequester(done), primary = true, onFocus = { has = it }, onClick = onDone)
+            WelcomeButton("Start watching", Modifier.focusRequester(done), primary = true, first = true, onFocus = { has = it }, onClick = onDone)
         }
     }
 }
@@ -554,15 +556,19 @@ private fun WelcomeButton(
     label: String,
     modifier: Modifier = Modifier,
     primary: Boolean = false,
+    first: Boolean = false,
     onFocus: (Boolean) -> Unit = {},
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
-    val lit by animateFloatAsState(if (focused) 1f else 0f, tween(150), label = "WelcomeButtonLit")
+    // [first]: the button the focus is on its way to is the white pill from the step's first frame
+    // (critic round 31: on a slow box Begin stood grey beside Skip until the window had the focus)
+    var reached by remember { mutableStateOf(!first) }
+    val lit by animateFloatAsState(if (focused || !reached) 1f else 0f, tween(150), label = "WelcomeButtonLit")
     val shape = RoundedCornerShape(50)
     Surface(
         onClick = onClick,
-        modifier = modifier.height(44.dp).onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) },
+        modifier = modifier.height(44.dp).onFocusChanged { focused = it.isFocused; if (it.isFocused) reached = true; onFocus(it.isFocused) },
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f, pressedScale = 0.97f),
         colors = ClickableSurfaceDefaults.colors(

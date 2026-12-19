@@ -125,6 +125,7 @@ internal fun GameOptions(app: InstalledApp, onDone: () -> Unit) {
                             SetRowView(
                                 r,
                                 modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
+                                waiting = i == 0 && rows.none { it.key == focusedKey },
                                 onFocus = {
                                     focusedKey = r.key
                                     focusedNote = (r.glyph ?: glyph) to (r.note ?: app.name)

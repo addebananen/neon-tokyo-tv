@@ -194,6 +194,10 @@ internal fun Modifier.glassPane(
     val wide = Stroke(16.dp.toPx())
     val mid = Stroke(9.dp.toPx())
     val near = Stroke(4.dp.toPx())
+    // Neon Tokyo OS, Increase contrast: the focus is a solid white ring round an opaque pane, with
+    // no flare or shine (critic round 31: the focused card kept its glossy flare and a hairline)
+    val bold = os && contrast
+    val ring = Stroke(5.dp.toPx())
     onDrawBehind {
         val l = lit().coerceIn(0f, 1f)
         when (glass) {
@@ -203,6 +207,7 @@ internal fun Modifier.glassPane(
                 drawPath(path, frost, alpha = 1f - l)
                 if (l > 0f) drawPath(path, focused, alpha = l)
                 clipPath(path) {
+                    if (bold && l > 0f) drawPath(path, Color.White, style = ring, alpha = l)
                     drawPath(path, edge, style = hair, alpha = 1f - l)
                     if (l > 0f && !white) drawPath(path, edgeLit, style = hair, alpha = l)
                     if (glass == HomeGlass.Soft) drawPath(path, rimBrush, style = rim, alpha = 0.3f + 0.15f * l)
@@ -211,9 +216,10 @@ internal fun Modifier.glassPane(
             }
             HomeGlass.Liquid -> {
                 if (smoke.alpha > 0f) drawPath(path, smoke)
+                if (bold && !panel && l > 0f) drawPath(path, Color(0xFF0A1A3A), alpha = l)
                 // OS panels keep their deep blue: only a breath of the white body over it, not slate
                 drawPath(path, body, alpha = (1f - l) * (if (os && panel) 0.35f else 1f))
-                if (l > 0f) drawPath(path, bodyLit, alpha = l * (if (osReal) 0.15f else 1f))
+                if (l > 0f && !bold) drawPath(path, bodyLit, alpha = l * (if (osReal) 0.15f else 1f))
                 clipPath(path) {
                     // The glass's thickness glowing at its edges, the same in focus as at rest
                     // (real glass draws its own, lit from one side, under this)
@@ -224,8 +230,11 @@ internal fun Modifier.glassPane(
                     }
                     drawRect(foot)
                     val g = glow?.invoke()?.coerceIn(0f, 1f) ?: l
-                    if (g > 0f) drawRect(shine, alpha = g * (if (osReal) 0.3f else 1f))
-                    if (osReal) {
+                    if (g > 0f && !bold) drawRect(shine, alpha = g * (if (osReal) 0.3f else 1f))
+                    if (bold) {
+                        drawPath(path, Color.White, style = hair, alpha = 0.28f * (1f - l))
+                        if (l > 0f) drawPath(path, Color.White, style = ring, alpha = l)
+                    } else if (osReal) {
                         // The pane in focus says so with a clear white rim (critic: a lighter pane alone was too shy)
                         drawPath(path, Color.White, style = hair, alpha = 0.16f + 0.46f * l)
                     } else if (os) {
@@ -236,7 +245,7 @@ internal fun Modifier.glassPane(
                         drawPath(path, rimBrush, style = rim, alpha = if (real) 0.22f + 0.12f * l else 0.55f)
                     }
                 }
-                if (!osReal) drawPath(path, gloss, alpha = if (os && panel) 0.5f else 1f)
+                if (!osReal && !bold) drawPath(path, gloss, alpha = if (os && panel) 0.5f else 1f)
                 // Neon Tokyo OS: a button in focus is a white plate with dark writing, in liquid glass
                 // too (critic round 17: the hockey panel's Live TV and Done read the same grey)
                 if (os && white && l > 0f) drawPath(path, focused, alpha = l)

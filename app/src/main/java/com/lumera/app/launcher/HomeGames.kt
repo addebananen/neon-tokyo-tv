@@ -109,8 +109,9 @@ internal fun GamesTab(
     var testing by remember { mutableStateOf(false) }
     var pairing by remember { mutableStateOf(false) }
     // The screens kept from games (the game bar's Create), newest first; read as the tab opens
-    val captures by androidx.compose.runtime.produceState(emptyList<com.lumera.app.overlay.GameCapture.Capture>()) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.overlay.GameCapture.list(context) }
+    var captures by remember { mutableStateOf(emptyList<com.lumera.app.overlay.GameCapture.Capture>()) }
+    LaunchedEffect(Unit) {
+        captures = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.overlay.GameCapture.list(context) }
     }
     var viewing by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(HomeGamesHook.viewCapture, captures.isNotEmpty()) {
@@ -120,7 +121,7 @@ internal fun GamesTab(
             viewing = 0
         }
     }
-    viewing?.let { i -> CaptureViewer(captures, i) { viewing = null } }
+    viewing?.let { i -> CaptureViewer(captures, i, onDeleted = { c -> captures = captures - c }) { viewing = null } }
     if (testing || HomeGamesHook.padTest) PadTest(onClose = { testing = false; HomeGamesHook.padTest = false })
     if (pairing || HomeGamesHook.padPair) PadPair(onClose = { pairing = false; HomeGamesHook.padPair = false })
     // A game's own options: OK held on its card
@@ -206,7 +207,7 @@ internal fun GamesTab(
                     InfoTile(
                         glyph = Glyph.Gamepad,
                         title = "Test a controller",
-                        detail = "Every button and stick, live, and a check for drift",
+                        detail = "Buttons, sticks and drift",
                         brand = Color(0xFF39C6FF),
                         shape = shape,
                         onFocusColor = onFocusColor,
@@ -218,7 +219,7 @@ internal fun GamesTab(
                     InfoTile(
                         glyph = Glyph.Bluetooth,
                         title = "Pair a controller",
-                        detail = "DualSense, 8BitDo, Xbox: step by step",
+                        detail = "DualSense, 8BitDo or Xbox",
                         brand = Color(0xFF3EB8FF),
                         shape = shape,
                         onFocusColor = onFocusColor,
@@ -555,9 +556,10 @@ private fun InfoTile(
         val l by lit(focused)
         // Not on the box yet: said by a small "Get" at the corner rather than by greying the card
         // out (round 21: the row read as switched off)
+        // (a word, not a shout: round 31 found the capitals louder than the card's name)
         if (dim) BasicText(
-            "GET",
-            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 9.sp, letterSpacing = 0.8.sp, color = look.text.copy(alpha = 0.8f)),
+            "Get",
+            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 10.sp, letterSpacing = 0.2.sp, color = look.text.copy(alpha = 0.85f)),
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 9.dp, end = 10.dp)
@@ -575,7 +577,8 @@ private fun InfoTile(
                 BasicText(
                     detail,
                     style = TextStyle(fontFamily = look.font, fontSize = 10.5.sp, color = look.text.copy(alpha = 0.68f)),
-                    maxLines = 2,
+                    // (one line on every card, so the names and their lines stand at one height)
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
