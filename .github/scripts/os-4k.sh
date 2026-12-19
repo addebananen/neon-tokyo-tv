@@ -441,6 +441,8 @@ shot welcome-look-still
 # Midnight Neon, has a wallpaper of its own, so Home behind has to change)
 key DPAD_RIGHT; sleep 8
 shot welcome-look-neon
+# (what Home behind was told to try, and which style it then drew)
+adb logcat -d | grep -E "OsThemes|NeonHome: style|HomeVeil" | tail -n 8 || true
 welcome_step 4 ready; sleep 4
 shot welcome-ready
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es welcome off > /dev/null 2>&1; sleep 3
@@ -502,6 +504,11 @@ sleep 4
 shot settings-backup
 adb logcat -d -s OsBackup:* | tail -n 20 > "$OUT/backup-log-b.txt" 2>&1
 key BACK; sleep 3
+key BACK; sleep 2; key BACK; sleep 3
+# Accessibility: motion, contrast, text size, YouTube captions, interface sounds, Android's own
+settings_open settings:access
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 4
+shot settings-access
 key BACK; sleep 2; key BACK; sleep 3
 
 fi

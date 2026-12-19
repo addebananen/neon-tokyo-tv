@@ -159,7 +159,26 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
             // (drawn as a plain rectangle read while drawing: no full-screen layer, no recomposition)
             val scrim = remember { androidx.compose.animation.core.Animatable(0f) }
             LaunchedEffect(railOpen) { scrim.animateTo(if (railOpen) 1f else 0f, tween(if (railOpen) 220 else 160)) }
-            Box(Modifier.fillMaxSize().drawBehind { val a = scrim.value; if (a > 0.005f) drawRect(Color.Black, alpha = 0.62f * a) })
+            val os = com.lumera.app.os.NeonOs.active
+            Box(Modifier.fillMaxSize().drawBehind {
+                val a = scrim.value
+                if (a <= 0.005f) return@drawBehind
+                drawRect(Color.Black, alpha = 0.62f * a)
+                // Neon Tokyo OS: deeper still along the open menu's edge, so a page title the menu
+                // cuts in half there sinks away instead of showing its last letters (round 29)
+                if (os) {
+                    val edge = RailOpen.toPx()
+                    val reach = 200.dp.toPx()
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.horizontalGradient(
+                            0f to Color.Black.copy(alpha = 0.32f * a), 1f to Color.Transparent,
+                            startX = edge, endX = edge + reach
+                        ),
+                        topLeft = androidx.compose.ui.geometry.Offset(edge, 0f),
+                        size = androidx.compose.ui.geometry.Size(reach, size.height)
+                    )
+                }
+            })
             YtRail(tab, account, onOpen = { railOpen = it }, onPick = { model.tab.value = it }, onSearchClick = { model.openSearch() })
         }
         MiniPlayer(Modifier.align(Alignment.BottomEnd).padding(28.dp), onOpen = { model.push(it) })

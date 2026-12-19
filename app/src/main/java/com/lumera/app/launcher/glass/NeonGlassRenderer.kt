@@ -64,7 +64,14 @@ internal class NeonGlassRenderer private constructor() {
     private var dirty = true
     private var hasFrame = false
     private var drawnAt = 0L
-    private var drawnOnSurface = false
+    @Volatile private var drawnOnSurface = false
+
+    /**
+     * Whether a frame is on the present screen surface: a new glass (back from an app, the
+     * screensaver) takes a few seconds on a slow chip to draw its first one, and what covers it
+     * has to stay till then (round 29, m-zoom-once-b: Home over a black sea as the app zoomed away).
+     */
+    val onScreen: Boolean get() = drawnOnSurface
     private var lastPanes: FloatArray? = null
 
     private var progOes = 0
@@ -193,6 +200,7 @@ internal class NeonGlassRenderer private constructor() {
                 EGL14.eglDestroySurface(egl, window)
                 window = EGL14.EGL_NO_SURFACE
             }
+            drawnOnSurface = false
             if (surface != null && surface.isValid && !released) {
                 window = EGL14.eglCreateWindowSurface(egl, config, surface, intArrayOf(EGL14.EGL_NONE), 0)
                 if (window == EGL14.EGL_NO_SURFACE) Log.w(TAG, "can't draw on the screen surface")

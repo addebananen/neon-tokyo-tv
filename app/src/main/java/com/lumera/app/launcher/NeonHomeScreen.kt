@@ -637,6 +637,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         tween(if (fullSheet) 280 else 420, easing = FastOutSlowInEasing), label = "fullHush"
     )
     LaunchedEffect(fullSheet) { HomeSheets.veiled = fullSheet }
+    // (for the CI: the style Home draws, a look tried in the welcome or the picker included)
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(style) { android.util.Log.i("NeonHome", "style ${style.name}") }
     LaunchedEffect(Unit) { snapshotFlow { maxOf(hush, TideVeil.amount.floatValue, switchBack, fullHush) }.collect { com.lumera.app.launcher.glass.NeonGlass.fade(1f - it) } }
     DisposableEffect(Unit) { onDispose { com.lumera.app.launcher.glass.NeonGlass.fade(1f) } }
     // Neon Tokyo OS: under the theme picker the rows step away, so the theme being tried shows
@@ -1102,7 +1104,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         .padding(start = Side, top = tabsTop)
                         .offset { IntOffset(0, drop.value.roundToInt()) }
                         .graphicsLayer {
-                            alpha = shown() * (1f - maxOf(0.72f * ccHush, 0.9f * switchBack))
+                            alpha = shown() * (1f - maxOf(0.72f * ccHush, SwitchHush * switchBack))
                             translationY = (1f - shown()) * 14.dp.toPx()
                         }
                         .onFocusChanged { onTabs = it.hasFocus }
@@ -1164,7 +1166,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         .fillMaxSize()
                         // Rising by layout rather than by layer, so the light under the focused tile rises with it
                         .offset { IntOffset(0, ((1f - shown()) * 26.dp.toPx() + drop.value).roundToInt()) }
-                        .graphicsLayer { alpha = shown() * (1f - maxOf(0.72f * ccHush, 0.9f * switchBack)) }
+                        .graphicsLayer { alpha = shown() * (1f - maxOf(0.72f * ccHush, SwitchHush * switchBack)) }
                 ) { shown ->
                     when (shown) {
                         HomeTab.Home -> HomeRows(
@@ -3786,6 +3788,11 @@ private fun HomeBackdrop(style: HomeStyle, picture: String?, wallpaper: NeonWall
 }
 
 private const val LEAN_SCALE = 1.035f
+
+// How much of Home's tabs and rows fade under the app switcher: in the OS all of them, so only
+// Home's picture shows round the cards (round 29: "Home" and "Watch & listen" read faintly beside
+// the stack on the left, muddling it)
+private val SwitchHush get() = if (com.lumera.app.os.NeonOs.active) 1f else 0.9f
 
 /**
  * How long the home screen has to itself on coming back from an app, before the slow things

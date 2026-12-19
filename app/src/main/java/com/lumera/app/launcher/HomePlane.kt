@@ -47,6 +47,7 @@ import com.lumera.app.launcher.glass.NeonGlass
 import com.lumera.app.launcher.glass.NeonGlassRenderer
 import com.lumera.app.os.NeonOs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.File
 
 /*
@@ -146,15 +147,44 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?, glass: Boolean = fal
         player.stop()
     }
 
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    /**
+     * [uri] counts as shown, so what covers the plane may fade, only once the glass (when there is
+     * one) has put a frame on the screen: a new glass takes seconds on a slow chip to draw its first,
+     * and Home stood over a black sea meanwhile (round 29, m-zoom-once-b). [still] says whether it
+     * is still wanted once that frame is there.
+     */
+    fun showOnceDrawn(uri: Uri?, said: String, still: () -> Boolean) {
+        val r = view.renderer
+        if (r == null || r.onScreen) {
+            plane.shown = uri
+            android.util.Log.i("PlaneSurface", said)
+            return
+        }
+        scope.launch {
+            var waited = 0L
+            while (!r.onScreen && waited < GLASS_FIRST_DRAW_MS) {
+                delay(50)
+                waited += 50
+            }
+            if (!view.live || !still()) return@launch
+            plane.shown = uri
+            android.util.Log.i("PlaneSurface", "$said (the glass drew it after $waited ms)")
+        }
+    }
+
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 // Only a frame on our own surface on the screen counts: the player also reports
                 // one drawn to its stand-in surface while the window is gone
                 if (!startedNow[0] || !view.live) return
-                plane.shown = player.currentMediaItem?.localConfiguration?.uri
+                val uri = player.currentMediaItem?.localConfiguration?.uri
                 renewals[0] = 0
-                android.util.Log.i("PlaneSurface", "showing ${plane.shown?.lastPathSegment}")
+                showOnceDrawn(uri, "showing ${uri?.lastPathSegment}") {
+                    player.currentMediaItem?.localConfiguration?.uri == uri && player.playbackState != Player.STATE_IDLE
+                }
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -283,8 +313,7 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?, glass: Boolean = fal
                 }
             }
             if (painted) {
-                plane.shown = media.uri
-                android.util.Log.i("PlaneSurface", "showing its painting on the glass")
+                showOnceDrawn(media.uri, "showing its painting on the glass") { media.uri in plane.onGlass }
             } else {
                 plane.shown = null
                 plane.failed = plane.failed + media.uri
@@ -315,7 +344,8 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?, glass: Boolean = fal
             player.playWhenReady = front
             // Its first frame has to reach the screen, or the painting would fade out over black
             var waited = 0L
-            while (plane.shown != media.uri && waited < PLANE_FIRST_FRAME_MS) {
+            val allowed = PLANE_FIRST_FRAME_MS + if (view.renderer != null) GLASS_FIRST_DRAW_MS else 0L
+            while (plane.shown != media.uri && waited < allowed) {
                 delay(100)
                 waited += 100
             }
@@ -416,6 +446,9 @@ private const val PLANE_SWITCH_MS = 700L
 
 // How long a film may take to put its first frame on the screen before it counts as stuck
 private const val PLANE_FIRST_FRAME_MS = 6_000L
+
+// How long a new glass may take to draw its first frame before what it shows counts as shown anyway
+private const val GLASS_FIRST_DRAW_MS = 4_000L
 
 // How often a playing film is checked, and how many checks in a row it may stand still
 private const val PLANE_CHECK_MS = 2_000L

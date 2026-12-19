@@ -103,7 +103,7 @@ internal enum class OsSetPage(val title: String, val glyph: Glyph, val blurb: St
     Network("Network", Glyph.Wifi, "How the box is connected, and to which network"),
     Remotes("Remotes & controllers", Glyph.Gamepad, "Pair, test and look after your controllers"),
     Games("Games", Glyph.Arcade, "Game mode and what the Guide button does"),
-    Access("Accessibility", Glyph.Access, "Less motion and more contrast, box-wide"),
+    Access("Accessibility", Glyph.Access, "Motion, contrast, captions and sounds, box-wide"),
     Notices("Notifications", Glyph.Bell, "What the box has told you this week"),
     System("System", Glyph.Chip, "About this box, updates, and Android’s own settings");
 
@@ -410,6 +410,35 @@ private fun rowsOf(
             OsSetRow("access:text", "Text size", textSize(context), glyph = Glyph.Book,
                 note = "Android’s own text size, which every word of the box follows too") {
                 openAndroid(Settings.ACTION_ACCESSIBILITY_SETTINGS, Settings.ACTION_DISPLAY_SETTINGS)
+            },
+            // (round 29: two switches and a link read as a thin page; these two are the box's own)
+            run {
+                val yt = remember { com.lumera.app.youtube.YtSettings.get(context) }
+                val lang = yt.captionLang
+                val name = when (lang.lowercase()) { "" -> "Off"; "en" -> "English"; "sv" -> "Swedish"; else -> Locale(lang).getDisplayLanguage(Locale.ENGLISH) }
+                OsSetRow("access:captions", "Captions on YouTube", name, glyph = Glyph.YouTube,
+                    note = "Shown on every video that has them in this language, made ones before automatic") {
+                    yt.captionLang = when (lang.lowercase()) { "" -> "en"; "en" -> "sv"; else -> "" }
+                    changed()
+                }
+            },
+            run {
+                val quiet = com.lumera.app.os.OsSounds.voice == com.lumera.app.os.OsSounds.Voice.Off
+                OsSetRow("access:sounds", "Interface sounds", if (quiet) "Off" else "On", kind = RowKind.Toggle, on = !quiet, glyph = Glyph.Speaker,
+                    note = if (quiet) "Silent as you move. Their voice is chosen in Themes › Sound" else "A soft sound as you move and choose, in the voice chosen in Themes › Sound") {
+                    val prefs = context.getSharedPreferences("neon_os_sounds", Context.MODE_PRIVATE)
+                    if (quiet) {
+                        com.lumera.app.os.OsSounds.choose(context, com.lumera.app.os.OsSounds.Voice.of(prefs.getString("voice_before_off", null)))
+                    } else {
+                        prefs.edit().putString("voice_before_off", com.lumera.app.os.OsSounds.voice.key).apply()
+                        com.lumera.app.os.OsSounds.choose(context, com.lumera.app.os.OsSounds.Voice.Off)
+                    }
+                    changed()
+                }
+            },
+            OsSetRow("access:android", "Screen reader and more", null, glyph = Glyph.Access,
+                note = "Android’s own accessibility: TalkBack, magnification, colour correction") {
+                openAndroid(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             }
         )
         OsSetPage.Notices -> listOf(
