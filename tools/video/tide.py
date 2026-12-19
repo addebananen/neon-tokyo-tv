@@ -269,6 +269,17 @@ def tide(c,p,t=0.0,center=(.53,.33),depth=None,quiet=None):
         col=hexc('#1A8CFF')+(hexc('#3CFFD8')-hexc('#1A8CFF'))*smooth(.12,.5,pl)[...,None]
         # or warm fairy lights: amber blooms with near-white gold cores
         fairy=hexc('#FF7A1A')+(hexc('#FFE6A8')-hexc('#FF7A1A'))*smooth(.12,.5,pl)[...,None]
+        # Christmas only (lights at full; New Year's are at .55): out at the sides the blooms turn
+        # red or green, cell by cell, round the same gold-white cores (round 36: the gold core in
+        # the middle, red and green bokeh at the edges only)
+        xmas=smooth(.8,1.0,p['lights'])
+        if xmas>0:
+            cell=np.floor(u*9.0)*12.9898+np.floor(v*5.0)*78.233
+            red=(np.sin(cell)*43758.5453)%1.0>0.5
+            tint=np.where(red[...,None],hexc('#FF3B3B'),hexc('#3BE07A'))
+            edge=smooth(.24,.44,np.abs(u-.53))*xmas
+            bloom=tint+(hexc('#FFE6A8')-tint)*smooth(.25,.6,pl)[...,None]
+            fairy=fairy+(bloom-fairy)*edge[...,None]
         col=col+(fairy-col)*p['lights']
         out=1-(1-out)*(1-np.clip(col*pl[...,None],0,1))
     if p['snow']>0:

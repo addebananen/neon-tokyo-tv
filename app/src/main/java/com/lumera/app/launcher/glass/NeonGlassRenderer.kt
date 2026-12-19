@@ -1329,7 +1329,17 @@ void main() {
         // Cyan cores, a blue bloom round them; or at Christmas warm fairy lights, amber round a gold-white core
         float core = smoothstep(0.12, 0.5, pl);
         vec3 pc = mix(vec3(0.102, 0.549, 1.0), vec3(0.235, 1.0, 0.847), core);
-        pc = mix(pc, mix(vec3(1.0, 0.478, 0.102), vec3(1.0, 0.902, 0.659), core), uN[16]);
+        vec3 fairy = mix(vec3(1.0, 0.478, 0.102), vec3(1.0, 0.902, 0.659), core);
+        // Christmas only (lights at full, New Year's at .55): out at the sides the blooms turn red
+        // or green, cell by cell, round the same gold-white cores (tide.py's twin)
+        float xmas = smoothstep(0.8, 1.0, uN[16]);
+        if (xmas > 0.0) {
+            float xcell = floor(uv.x * 9.0) * 12.9898 + floor(uv.y * 5.0) * 78.233;
+            vec3 xtint = fract(sin(xcell) * 43758.5453) > 0.5 ? vec3(1.0, 0.231, 0.231) : vec3(0.231, 0.878, 0.478);
+            float xside = smoothstep(0.24, 0.44, abs(uv.x - 0.53)) * xmas;
+            fairy = mix(fairy, mix(xtint, vec3(1.0, 0.902, 0.659), smoothstep(0.25, 0.6, pl)), xside);
+        }
+        pc = mix(pc, fairy, uN[16]);
         o = 1.0 - (1.0 - o) * (1.0 - clamp(pc * pl, 0.0, 1.0));
     }
     if (uN[9] > 0.0 && uN[10] <= 0.0) {
