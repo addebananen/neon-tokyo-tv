@@ -23,7 +23,7 @@ import androidx.compose.runtime.setValue
  */
 class PcFinder(private val context: Context) {
     /** A PC found on the network. */
-    data class Pc(val name: String, val address: String, val state: State, val game: String? = null, val host: String? = null) {
+    data class Pc(val name: String, val address: String, val state: State, val game: String? = null, val host: String? = null, val ms: Int? = null) {
         enum class State { Ready, Playing, Seen }
     }
 
@@ -38,8 +38,8 @@ class PcFinder(private val context: Context) {
     fun start() {
         if (OsGames.demo) {
             found.clear()
-            found += Pc("Gaming PC", "192.168.1.20", Pc.State.Ready, host = "Apollo")
-            found += Pc("Studio PC", "192.168.1.31", Pc.State.Playing, game = "Steam Big Picture", host = "Sunshine")
+            found += Pc("Gaming PC", "192.168.1.20", Pc.State.Ready, host = "Apollo", ms = 1)
+            found += Pc("Studio PC", "192.168.1.31", Pc.State.Playing, game = "Steam Big Picture", host = "Sunshine", ms = 6)
             looking = true
             Log.i(TAG, "demo: 2 PCs")
             return
@@ -94,8 +94,9 @@ class PcFinder(private val context: Context) {
     /** Reads the PC's own page and lists it (once, by address). */
     private fun read(fallbackName: String, address: String) {
         val xml = serverInfo(address)
-        val pc = if (xml == null) Pc(fallbackName, address, Pc.State.Seen) else parse(xml, fallbackName, address)
-        Log.i(TAG, "found ${pc.name} at $address: ${pc.state}")
+        val pc = (if (xml == null) Pc(fallbackName, address, Pc.State.Seen) else parse(xml, fallbackName, address))
+            .copy(ms = if (xml == null) null else away(address))
+        Log.i(TAG, "found ${pc.name} at $address: ${pc.state}, ${pc.ms ?: "?"} ms")
         main.post {
             val i = found.indexOfFirst { it.address == address }
             if (i >= 0) found[i] = pc else found += pc
@@ -113,6 +114,39 @@ class PcFinder(private val context: Context) {
             c.connectTimeout = 2_500
             c.readTimeout = 3_000
             try { if (c.responseCode == 200) c.inputStream.bufferedReader().use { it.readText() } else null } finally { c.disconnect() }
+        }.getOrNull()
+
+        /**
+         * How far the PC is on the network, in ms: the middle of five connections to its streaming
+         * port (each one there and back). A cable says 1 or 2; Wi-Fi in the next room 5 to 15.
+         */
+        fun away(address: String): Int? {
+            val times = (1..5).mapNotNull {
+                runCatching {
+                    java.net.Socket().use { s ->
+                        val t0 = System.nanoTime()
+                        s.connect(java.net.InetSocketAddress(address, 47989), 1_500)
+                        System.nanoTime() - t0
+                    }
+                }.getOrNull()
+            }
+            return middleMs(times)
+        }
+
+        /** The middle of [nanos], in whole ms (at least 1), or null with none. */
+        internal fun middleMs(nanos: List<Long>): Int? =
+            nanos.sorted().getOrNull(nanos.size / 2)?.let { ((it + 500_000L) / 1_000_000L).toInt().coerceAtLeast(1) }
+
+        /** Whether the box itself is on a cable (true), on Wi-Fi (false), or neither is known (null). */
+        fun boxOnCable(context: Context): Boolean? = runCatching {
+            if (OsGames.demo) return@runCatching true
+            val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+            val caps = cm?.getNetworkCapabilities(cm.activeNetwork) ?: return@runCatching null
+            when {
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> true
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> false
+                else -> null
+            }
         }.getOrNull()
 
         /** One PC from its page's XML. */

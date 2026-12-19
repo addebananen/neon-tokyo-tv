@@ -70,6 +70,8 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
         onDispose { finder.stop(); android.util.Log.i("PcSheet", "closed") }
     }
     val moonlight = remember { com.lumera.app.os.OsGames.demo || PcFinder.moonlight(context) != null }
+    // The box on a cable or on Wi-Fi: what to set in Moonlight follows it
+    val cable = remember { PcFinder.boxOnCable(context) }
 
     VeilsHome()
     Dialog(
@@ -124,15 +126,26 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                         Spacer(Modifier.height(18.dp))
                         BasicText("BEST FOR THIS BOX", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
                         Spacer(Modifier.height(8.dp))
+                        // (said for the network the box is on now: on Wi-Fi a 4K stream stutters)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Tag("4K 60")
-                            Tag("HEVC or AV1")
-                            Tag("60–80 Mbps on a cable")
+                            if (cable == false) {
+                                Tag("1080p 60")
+                                Tag("HEVC")
+                                Tag("30 Mbps on Wi-Fi")
+                            } else {
+                                Tag("4K 60")
+                                Tag("HEVC or AV1")
+                                Tag("60–80 Mbps on a cable")
+                            }
                         }
                         Spacer(Modifier.height(6.dp))
                         BasicText(
-                            "In Moonlight's settings; on Wi-Fi, 1080p and 30 Mbps keep it smooth",
-                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Faint)
+                            when (cable) {
+                                false -> "Set in Moonlight. This box is on Wi-Fi now: a cable gives 4K 60"
+                                true -> "Set in Moonlight. The box is on a cable, so 4K 60 holds"
+                                null -> "Set in Moonlight; on Wi-Fi, 1080p and 30 Mbps keep it smooth"
+                            },
+                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (cable == false) Warm else Faint)
                         )
                     }
                     Spacer(Modifier.width(44.dp))
@@ -243,7 +256,8 @@ private fun PcRow(pc: PcFinder.Pc, paired: Boolean, focus: FocusRequester?, onCl
                         PcFinder.Pc.State.Playing -> "Streaming ${pc.game ?: "a game"}"
                         PcFinder.Pc.State.Seen -> null
                     },
-                    pc.address
+                    // how far it is answers more than its address does (a PC 10 ms away is on Wi-Fi)
+                    pc.ms?.let { "$it ms away" } ?: pc.address
                 ).filter { it.isNotBlank() }.joinToString(" · ")
                 BasicText(about, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (onPlate) ink.copy(alpha = 0.7f) else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
