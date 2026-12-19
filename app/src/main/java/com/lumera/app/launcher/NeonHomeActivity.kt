@@ -216,7 +216,9 @@ class NeonHomeActivity : ComponentActivity() {
             if (tide) TideWake(
                 tag = greeting,
                 skip = osIntroSkip,
-                night = androidx.compose.ui.graphics.Color(0xFF0D0721),
+                // (the deep sea's own night the tide rises out of: the neon sign's violet-black
+                // read as another look's in round 33)
+                night = androidx.compose.ui.graphics.Color(0xFF030B1F),
                 onRing = { x, y -> com.lumera.app.launcher.glass.NeonGlass.ripple(x, y) },
                 onDone = done,
                 held = held,

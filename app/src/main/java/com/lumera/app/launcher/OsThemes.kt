@@ -1275,7 +1275,7 @@ private fun TideSample(progress: () -> Float) {
         val u = ((p - 0.25f) / 0.6f).coerceIn(0f, 1f)
         val open = u * u * (3f - 2f * u)
         val r = open * (far + feather)
-        val night = Color(0xFF0D0721)
+        val night = Color(0xFF030B1F)
         if (open < 1f) {
             val inner = ((r - feather) / (far + feather)).coerceIn(0f, 1f)
             val outer = (r / (far + feather)).coerceIn(inner + 0.0001f, 1f)

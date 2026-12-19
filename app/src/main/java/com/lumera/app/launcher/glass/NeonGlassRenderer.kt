@@ -396,7 +396,15 @@ internal class NeonGlassRenderer private constructor() {
         draw(p)
         filmFresh = false
         EGL14.eglSwapBuffers(egl, window)
+        // (for the CI, on its software chip: how many panes the glass last drew and how long a
+        // frame took, at most every 2 s; run 50471662946's Games tab showed panes from a frame
+        // half way through the tab's change, long after it)
+        if (softChip && now - drewToldAt > 2_000L) {
+            drewToldAt = now
+            Log.d("NeonGlassDraw", "drew ${p.size / PANE_FLOATS} panes in ${SystemClock.elapsedRealtime() - now} ms")
+        }
     }
+    private var drewToldAt = 0L
 
     private fun makeTargets() {
         GLES20.glDeleteFramebuffers(3, fbo, 0)

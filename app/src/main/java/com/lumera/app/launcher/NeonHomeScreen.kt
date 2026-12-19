@@ -1176,6 +1176,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         .offset { IntOffset(0, ((1f - shown()) * 26.dp.toPx() + drop.value).roundToInt()) }
                         .graphicsLayer { alpha = shown() * (1f - maxOf(0.72f * ccHush, SwitchHush * switchBack)) }
                 ) { shown ->
+                    // The glass of a tab on its way out is gone at once: only the tab asked for has
+                    // panes of glass (run 50471662946: Home's tiles and Today stood as empty panes
+                    // over the Games tab)
+                    androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.launcher.glass.LocalPanesLive provides (shown == tab)) {
                     when (shown) {
                         HomeTab.Home -> HomeRows(
                             slots = slots,
@@ -1284,6 +1288,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             hiddenCount = hiddenList.size,
                             onHidden = { showHidden = true }
                         )
+                    }
                     }
                 }
 

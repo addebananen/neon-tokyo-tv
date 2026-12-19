@@ -155,7 +155,7 @@ object NeonGlass {
         var n = 0
         for (node in nodes) {
             val c = node.coords ?: continue
-            if (!c.isAttached) continue
+            if (!c.isAttached || !node.live()) continue
             val host = node.hostView ?: continue
             // Only this window's panes: an overlay's glass (the Control Center over Home) would be
             // drawn under Home's own buttons and stay behind after its window went
@@ -218,6 +218,9 @@ object NeonGlass {
     }
 }
 
+/** False over content on its way out (a Home tab being left): its panes are not drawn. */
+internal val LocalPanesLive = androidx.compose.runtime.compositionLocalOf { true }
+
 /** Marks a pane of glass for NeonGlass to fill with the blurred film behind it. */
 internal fun Modifier.neonGlassPane(shape: Shape, kind: Float): Modifier = this then PaneElement(shape, kind)
 
@@ -247,6 +250,9 @@ internal class PaneNode(var shape: Shape, var kind: Float) :
         coords = null
         hostView = null
     }
+
+    /** Whether the content the pane is in is still the one shown ([LocalPanesLive]). */
+    fun live(): Boolean = isAttached && runCatching { currentValueOf(LocalPanesLive) }.getOrDefault(true)
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
         coords = coordinates

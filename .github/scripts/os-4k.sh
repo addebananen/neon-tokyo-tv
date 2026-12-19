@@ -423,6 +423,8 @@ sleep 14
 # focus on it: run 172's extra Down had moved on to the controllers and scrolled it away)
 sleep 2
 shot home-games
+# (the glass's panes then and the frames it drew: run 50471662946 showed Home's panes over this tab)
+adb logcat -d -s NeonGlassPanes:D NeonGlassDraw:D NeonGlass:I | tail -n 12 > "$OUT/panes-games-b.txt" 2>&1 || true
 key DPAD_DOWN; sleep 3
 key DPAD_RIGHT; sleep 2
 key DPAD_RIGHT; sleep 3
