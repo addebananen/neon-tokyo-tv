@@ -479,8 +479,9 @@ internal class NeonGlassRenderer private constructor() {
         val uInv = GLES20.glGetUniformLocation(progPane, "uInv")
         val uLocal = GLES20.glGetUniformLocation(progPane, "uLocal")
         GLES20.glUniform1f(GLES20.glGetUniformLocation(progPane, "uFade"), paneFade)
-        // Neon Tokyo OS: glass that runs on past Home's right margin (a row's next card) melts into
-        // the screen's edge, as the card's own words do, never a crisp rim cut by the frame (round 26)
+        // Neon Tokyo OS: glass that runs on past Home's margins (a row's next card, a theme card
+        // scrolled past) melts into the screen's edge, as the card's own words do, never a crisp
+        // rim cut by the frame (round 26); all that stands inside the margins is untouched
         GLES20.glUniform1f(GLES20.glGetUniformLocation(progPane, "uEdge"), if (com.lumera.app.os.NeonOs.active) outW * 0.05f else 0f)
         // Every shadow first, then every pane, so no shadow falls across a neighbour's glass
         for (pass in 0..1) {
@@ -1357,7 +1358,7 @@ uniform float uLift;
 uniform sampler2D uLight;
 uniform float uSlot;
 uniform float uFade;
-// How far in from the right edge of the screen the glass melts away (0: it doesn't)
+// How far in from either edge of the screen the glass melts away (0: it doesn't)
 uniform float uEdge;
 // Screen pixel -> the pane's own pixel, and the pane's own size + its scale on the screen
 uniform mat3 uInv;
@@ -1411,7 +1412,7 @@ void main() {
         float sd = box(p + lt.xy * m * (0.35 + 0.5 * uLift) / s, hs, r) * s;
         float k = (kind > 1.5 ? 0.26 : 0.16) * (0.55 + 0.6 * lt.z) * (1.0 + 0.4 * uLift);
         float a = k * exp(-max(sd, 0.0) / (m * 0.42)) * clamp(d + 1.0, 0.0, 1.0);
-        if (uEdge > 0.0) a *= 1.0 - smoothstep(uOut.x - uEdge, uOut.x - uEdge * 0.2, px.x);
+        if (uEdge > 0.0) a *= smoothstep(uEdge * 0.2, uEdge, px.x) * (1.0 - smoothstep(uOut.x - uEdge, uOut.x - uEdge * 0.2, px.x));
         if (a < 0.003) discard;
         gl_FragColor = vec4(0.0, 0.0, 0.0, a * uFade);
         return;
@@ -1472,7 +1473,7 @@ void main() {
         col += lightCol * (0.05 + 0.10 * bright) * glow;
         col += lightCol * (0.018 * bright * (0.5 + 0.5 * facing));
     }
-    if (uEdge > 0.0) alpha *= 1.0 - smoothstep(uOut.x - uEdge, uOut.x - uEdge * 0.2, px.x);
+    if (uEdge > 0.0) alpha *= smoothstep(uEdge * 0.2, uEdge, px.x) * (1.0 - smoothstep(uOut.x - uEdge, uOut.x - uEdge * 0.2, px.x));
     gl_FragColor = vec4(clamp(col, 0.0, 1.0), alpha * uFade);
 }"""
     }

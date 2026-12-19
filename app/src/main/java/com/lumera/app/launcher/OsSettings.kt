@@ -152,7 +152,7 @@ internal fun OsSettingsSheet(
     var testing by remember { mutableStateOf(false) }
     var backingUp by remember { mutableStateOf(false) }
     // (the list steps away while Back up & restore is laid over it)
-    val under by androidx.compose.animation.core.animateFloatAsState(if (backingUp) 0f else 1f, tween(240), label = "OsSettingsUnder")
+    val under by androidx.compose.animation.core.animateFloatAsState(if (backingUp || PadPairOpen.on) 0f else 1f, tween(240), label = "OsSettingsUnder")
 
     fun back() {
         val p = page
@@ -267,7 +267,7 @@ internal fun OsSettingsSheet(
             }
         }
     }
-    if (pairing) PadPair(onClose = { pairing = false })
+    if (pairing) PadPair(over = true, onClose = { pairing = false })
     if (testing) PadTest(onClose = { testing = false })
     if (backingUp) OsBackupSheet(onClose = { backingUp = false })
 }

@@ -1124,8 +1124,17 @@ private fun TeamBadge(team: HockeyTeam, modifier: Modifier) {
                 contentDescription = team.long,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
-                onSuccess = { shown = true },
-                onError = { failed = true }
+                onSuccess = {
+                    shown = true
+                    // (round 26: crests drawn blank in the panel on the test emulator: what came)
+                    if (com.lumera.app.os.NeonOs.active) android.util.Log.i(
+                        "HockeyCrest", "${team.code} ${it.result.drawable.intrinsicWidth}x${it.result.drawable.intrinsicHeight} from ${it.result.dataSource}"
+                    )
+                },
+                onError = {
+                    failed = true
+                    if (com.lumera.app.os.NeonOs.active) android.util.Log.i("HockeyCrest", "${team.code} failed: ${it.result.throwable.message}")
+                }
             )
         } else if (com.lumera.app.os.NeonOs.active) {
             TeamMark(team, Modifier.fillMaxSize())
@@ -1670,12 +1679,22 @@ private fun HuePairPanel(ip: String, onDone: () -> Unit) {
 @Composable
 private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, content: @Composable () -> Unit) {
     val look = LocalHomeLook.current
+    // Neon Tokyo OS: Home blurs into light behind the panel, as behind Settings (round 26: a
+    // panel over Home dimmed to near black read as a different, heavier way of opening something)
+    if (com.lumera.app.os.NeonOs.active) VeilsHome()
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             // Neon Tokyo OS: a dialog is a window of its own, which NeonGlass doesn't draw under,
-            // so it brings its own night: the home behind steps back and the panel is dark smoked glass
+            // so it brings its own night: the blurred home behind steps back and the panel is dark smoked glass
             val os = com.lumera.app.os.NeonOs.active
-            if (os) Box(Modifier.fillMaxSize().background(Color(0xFF050B1E).copy(alpha = 0.78f)))
+            if (os) {
+                val view = androidx.compose.ui.platform.LocalView.current
+                androidx.compose.runtime.DisposableEffect(view) {
+                    (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.setDimAmount(0f)
+                    onDispose { }
+                }
+                Box(Modifier.fillMaxSize().background(Color(0xFF050B1E).copy(alpha = if (com.lumera.app.os.OsAccess.contrast) 0.66f else 0.46f)))
+            }
             Column(
                 Modifier
                     .widthIn(max = width)

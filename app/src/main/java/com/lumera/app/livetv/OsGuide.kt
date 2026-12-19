@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -228,6 +229,17 @@ internal fun OsGuideRow(
         shows.minByOrNull { it.start }?.takeIf { it.start > start + 60_000L && guideX(it.start, start) < 70.dp }
     }
     fun opens(p: Programme) = if (p === lead) start else p.start
+    // A programme that begins just before the line's end shows only as a sliver there (under
+    // 40 dp): it is left to the row's end cell, which reaches back over it, so the row never ends
+    // on a thin empty box before its chevron (round 26). [tailOf] is that sliver's width in px.
+    var lineW by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    fun tailOf(w: Float, half: Float, most: Float): Float {
+        if (w <= 0f) return 0f
+        val ends = start + (w / half * HALF_HOUR).toLong()
+        val p = shows.filter { opens(it) < ends && it.stop > ends }.maxByOrNull { opens(it) } ?: return 0f
+        val seen = w - (opens(p) - start).toFloat() / HALF_HOUR * half
+        return if (seen in 0.5f..most) seen else 0f
+    }
     val cellShape = RoundedCornerShape(12.dp)
     // With nothing on now to light, the channel cell is the ice-white plate itself
     val solid = remember(shows, now) { shows.none { it.isOn(now) } }
@@ -309,10 +321,12 @@ internal fun OsGuideRow(
             Modifier
                 .weight(1f)
                 .fillMaxHeight()
+                .onSizeChanged { lineW = it.width }
                 .drawBehind {
                     val w = size.width
                     val h = size.height
                     val half = GUIDE_HALF_HOUR.toPx()
+                    val tail = tailOf(w, half, 40.dp.toPx())
                     val gap = 3.dp.toPx()
                     val r = CornerRadius(10.dp.toPx())
                     fun x(time: Long) = (time - start).toFloat() / HALF_HOUR * half
@@ -343,6 +357,8 @@ internal fun OsGuideRow(
                         val x1 = x(p.stop).coerceAtMost(w)
                         // A sliver too thin for a title (a programme cut by the start of the line) is left out
                         if (x1 - x0 < 14.dp.toPx()) continue
+                        // (and one cut by the end: the end cell reaches back over it)
+                        if (tail > 0f && x1 >= w - 0.5f && x1 - x0 <= tail + 0.5f) continue
                         val onNow = p.isOn(now)
                         val plate = if (onNow) lit else 0f
                         // a block too narrow for its name (the tail of one that began before the line)
@@ -451,7 +467,14 @@ internal fun OsGuideRow(
                     .width(28.dp)
                     .fillMaxHeight()
                     .drawBehind {
-                        drawRoundRect(Color.White.copy(alpha = 0.05f + 0.04f * lit), size = size, cornerRadius = CornerRadius(10.dp.toPx()))
+                        // (back over a sliver of a programme that begins just before the line's end)
+                        val tail = tailOf(lineW.toFloat(), GUIDE_HALF_HOUR.toPx(), 40.dp.toPx())
+                        val back = if (tail > 0f) tail + 3.dp.toPx() - 1.5.dp.toPx() else 0f
+                        drawRoundRect(
+                            Color.White.copy(alpha = 0.05f + 0.04f * lit),
+                            topLeft = Offset(-back, 0f), size = Size(size.width + back, size.height),
+                            cornerRadius = CornerRadius(10.dp.toPx())
+                        )
                         val cx = size.width / 2f + 1.dp.toPx()
                         val cy = size.height / 2f
                         val k = 4.5.dp.toPx()

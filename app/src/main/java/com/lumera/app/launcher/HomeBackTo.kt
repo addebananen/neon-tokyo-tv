@@ -17,6 +17,7 @@ internal object HomeBackTo {
     private var openedAt = 0L
     private var covered = false
     private var backAt = 0L
+    private var coveredAt = 0L
 
     /** A tile opened its app. */
     fun opened(key: String) {
@@ -28,6 +29,7 @@ internal object HomeBackTo {
     /** Home stopped: an app came over it, that tile's own if it was opened only a moment ago. */
     fun covered() {
         covered = last != null && SystemClock.uptimeMillis() - openedAt < COVER_MS
+        coveredAt = SystemClock.uptimeMillis()
     }
 
     /** Home is on the screen again after an app. */
@@ -37,11 +39,16 @@ internal object HomeBackTo {
 
     /** For a Home press: the tile to land on, if Home has only just come back over its app. */
     fun take(): String? {
-        val key = if (covered && SystemClock.uptimeMillis() - backAt < FRESH_MS) last else null
+        // The press that brings Home back may be read before Home has started again (a stopped
+        // activity is handed its new intent first): then it is this very press, and fresh
+        val fresh = backAt < coveredAt || SystemClock.uptimeMillis() - backAt < FRESH_MS
+        val key = if (covered && fresh) last else null
+        android.util.Log.i("NeonHome", "back to ${key ?: "the start"} (covered $covered, fresh $fresh, last $last)")
         covered = false
         return key
     }
 
-    private const val COVER_MS = 4_000L
+    // (an app may take a while to cover Home on a slow box: the film app on the test emulator)
+    private const val COVER_MS = 12_000L
     private const val FRESH_MS = 2_500L
 }

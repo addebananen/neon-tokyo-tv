@@ -125,16 +125,22 @@ private val Faint = Color.White.copy(alpha = 0.5f)
 private val Warm = Color(0xFFFFB86B)
 private val Good = Color(0xFF86FF6A)
 
+/** Neon Tokyo OS: the pairing sheet is up (a sheet it was opened over steps its own words away). */
+internal object PadPairOpen {
+    var on by mutableStateOf(false)
+}
+
 /**
  * Neon Tokyo OS: pairing a controller, from the Games tab. On the left, how the controller in
  * hand goes into pairing mode (DualSense, 8BitDo, Xbox, Switch Pro), drawn with the buttons to
  * hold pulsing and its lights doing what they will; on the right, the controllers the box finds
  * in pairing mode as they turn up, each paired with OK and followed until it is connected. The
- * TV's own Bluetooth page stays a press away.
+ * TV's own Bluetooth page stays a press away. [over] a sheet that already draws its night over
+ * Home (Settings, the welcome), that sheet steps its own words away and this draws no second night.
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-internal fun PadPair(onClose: () -> Unit) {
+internal fun PadPair(over: Boolean = false, onClose: () -> Unit) {
     val context = LocalContext.current
     val demo = OsGames.demo
     val finder = remember { PadFinder(context.applicationContext) }
@@ -168,6 +174,12 @@ internal fun PadPair(onClose: () -> Unit) {
         }
     }
 
+    // Home blurs into light under it, as under Settings
+    VeilsHome()
+    DisposableEffect(Unit) {
+        PadPairOpen.on = true
+        onDispose { PadPairOpen.on = false }
+    }
     Dialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = false)
@@ -179,10 +191,33 @@ internal fun PadPair(onClose: () -> Unit) {
         // (once the window has the focus: run 50379615568's 4K emulator took over 6 s to give it)
         FocusOnceShown(first) { howFocused }
         LaunchedEffect(howFocused) { if (howFocused) android.util.Log.i("PadPair", "in focus") }
+        // Over Home as Settings is: Home blurred into light behind, a deep blue night between
+        // (round 26: an opaque slab of its own, unlike every other full sheet)
+        val view = androidx.compose.ui.platform.LocalView.current
+        val blur = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx() }
+        DisposableEffect(view) {
+            val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            window?.setDimAmount(0f)
+            blurBehind(window, blur)
+            onDispose { }
+        }
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Brush.radialGradient(listOf(Color(0xFC101A38), Color(0xFE050914)), radius = 1600f))
+                .drawBehind {
+                    if (over) return@drawBehind
+                    val more = if (com.lumera.app.os.OsAccess.contrast) 0.2f else 0f
+                    val night = Color(0xFF050A1A)
+                    drawRect(
+                        Brush.horizontalGradient(
+                            0f to night.copy(alpha = 0.52f + more),
+                            0.06f to night.copy(alpha = 0.64f + more),
+                            0.5f to night.copy(alpha = 0.66f + more),
+                            0.94f to night.copy(alpha = 0.6f + more),
+                            1f to night.copy(alpha = 0.46f + more)
+                        )
+                    )
+                }
         ) {
             Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 40.dp, bottom = 26.dp)) {
                 BasicText("Pair a controller", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
@@ -261,7 +296,8 @@ internal fun PadPair(onClose: () -> Unit) {
                 }
                 Spacer(Modifier.height(10.dp))
                 // (keys told in caps as on every other sheet, round 22)
-                Box(Modifier.align(Alignment.CenterHorizontally)) { SheetHint("Back", "Done") }
+                // (at the foot on the left, where every other sheet says its keys)
+                SheetHint("Back", "Done")
             }
         }
     }

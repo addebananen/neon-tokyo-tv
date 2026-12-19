@@ -126,6 +126,7 @@ key DPAD_CENTER
 # 4K emulator takes longer than that)
 sleep 14
 shot home-hockey-panel
+adb logcat -d -s HockeyCrest:I | tail -n 40 > "$OUT/crests-a.txt" 2>&1
 key BACK
 sleep 1.5
 # Home again if a lost key let Back leave it (the stock launcher stood in for Home's top in run 152)

@@ -159,6 +159,8 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
         val clear by animateFloatAsState(if (step == WelcomeStep.Look) 1f else 0f, tween(700, easing = FastOutSlowInEasing), label = "WelcomeClear")
         val rise = remember { Animatable(0f) }
         LaunchedEffect(Unit) { rise.animateTo(1f, tween(650, easing = FastOutSlowInEasing)) }
+        // (the pairing sheet over a step: the step's words step away under it)
+        val under by animateFloatAsState(if (PadPairOpen.on) 0f else 1f, tween(240), label = "WelcomeUnder")
         Box(
             Modifier
                 .fillMaxSize()
@@ -186,7 +188,7 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        alpha = rise.value
+                        alpha = rise.value * under
                         translationY = (1f - rise.value) * 22.dp.toPx()
                     }
                     .padding(start = Side, end = Side, top = 52.dp, bottom = 26.dp)
@@ -388,7 +390,7 @@ private fun ControllersStep(onNext: () -> Unit) {
     TakeFocus(next, "controllers") { has || pairHas }
     var pairing by remember { mutableStateOf(false) }
     var paired by remember { mutableStateOf(false) }
-    if (pairing) PadPair(onClose = { pairing = false; paired = true })
+    if (pairing) PadPair(over = true, onClose = { pairing = false; paired = true })
     // Back from the pairing sheet: the focus where it was, once this window has it again
     val window = LocalWindowInfo.current
     LaunchedEffect(pairing, paired) {
