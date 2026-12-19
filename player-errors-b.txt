@@ -1,0 +1,15 @@
+12-19 10:37:58.996  2725  2725 I NeonSignal: play http://localhost:8090/Tokyo%20Nights.mp4
+12-19 10:38:00.805  2725  2725 I ExoPlayerImpl: Init cdbba76 [AndroidXMedia3/1.10.0-beta01] [generic_x86, AOSP TV on x86, Google, 30]
+12-19 10:38:01.732  2725  6439 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleLoadingPeriodPrepared(Unknown Source:18)
+12-19 10:38:01.732  2725  6439 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handlePeriodPrepared(Unknown Source:17)
+12-19 10:38:01.732  2725  6439 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(Unknown Source:333)
+12-19 10:38:01.733  2725  6439 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleLoadingPeriodPrepared(Unknown Source:18)
+12-19 10:38:01.733  2725  6439 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handlePeriodPrepared(Unknown Source:17)
+12-19 10:38:01.733  2725  6439 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(Unknown Source:333)
+12-19 10:38:01.734  2725  6439 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleLoadingPeriodPrepared(Unknown Source:18)
+12-19 10:38:01.734  2725  6439 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handlePeriodPrepared(Unknown Source:17)
+12-19 10:38:01.734  2725  6439 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(Unknown Source:333)
+12-19 10:38:02.924  2725  2725 I NeonSignal: format video=null 0x0 fps=0.0 hdr=sdr bits=null decoder=OMX.google.h264.decoder tunneled=false audio=null ch=0 passthrough=null
+12-19 10:38:02.925  2725  2725 I NeonSignal: format video=H.264 960x540 fps=24.0 hdr=sdr bits=8 decoder=OMX.google.h264.decoder tunneled=false audio=null ch=0 passthrough=null
+12-19 10:38:02.925  2725  2725 I NeonSignal: format video=H.264 960x540 fps=24.0 hdr=sdr bits=8 decoder=OMX.google.h264.decoder tunneled=false audio=AAC ch=1 passthrough=null
+12-19 10:38:02.925  2725  2725 I NeonSignal: format video=H.264 960x540 fps=24.0 hdr=sdr bits=8 decoder=OMX.google.h264.decoder tunneled=false audio=AAC ch=1 passthrough=false
