@@ -60,6 +60,25 @@ class TitleLogoTest {
     }
 
     @Test
+    fun halfClearLightLetteringIsDarkOnlyInTheOs() {
+        // A light grey at about 35 % reads as dim slate over the night
+        val haze = logo(0x5AA0A8B0, 0.4f)
+        assertFalse(isDarkLogo(haze))
+        assertTrue(isDarkLogo(haze, os = true))
+        assertTrue(logoAlphaGain(haze) > 2f)
+    }
+
+    @Test
+    fun aSolidLogoKeepsItsOpacity() {
+        assertEquals(1f, logoAlphaGain(logo(0xFF5A6470.toInt(), 0.4f)), 0f)
+    }
+
+    @Test
+    fun halfClearWhiteStaysAsItIs() {
+        assertFalse(isDarkLogo(logo(0x99FFFFFF.toInt(), 0.4f), os = true))
+    }
+
+    @Test
     fun anEmptyImageIsLeftAlone() {
         assertFalse(isDarkLogo(IntArray(48 * 16) { transparent }))
     }

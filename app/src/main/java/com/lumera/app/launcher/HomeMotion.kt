@@ -193,11 +193,20 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                         // Reduce motion turned on pauses the rows on the left: a focus left on one of
                         // them would sit on a faint, unchoosable chip (round 26), so it comes here
                         val reduceOn = remember { FocusRequester() }
+                        var reduceOnIn by remember { mutableStateOf(false) }
                         val wasStill = remember { booleanArrayOf(access.still) }
                         LaunchedEffect(access.still) {
                             if (access.still && !wasStill[0]) {
-                                withFrameNanos { }
-                                runCatching { reduceOn.requestFocus() }
+                                // (asked again until it lands: turned on from outside, as the box's
+                                // accessibility shortcut or the CI does, the panel's window may not
+                                // have the focus at that moment, and round 38's panel stood with the
+                                // paused "Subtle" still holding it, grey, and nothing else lit)
+                                for (i in 0 until 25) {
+                                    withFrameNanos { }
+                                    if (reduceOnIn) break
+                                    runCatching { reduceOn.requestFocus() }
+                                    kotlinx.coroutines.delay(80)
+                                }
                             }
                             wasStill[0] = access.still
                         }
@@ -205,7 +214,7 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                         MotionRow("REDUCE MOTION", "Fades in place of zooms; Home and film starts held still") {
                             // (Off before On, as every row of the panel goes from less to more: round 31)
                             PanelButton("Off", look, primary = !access.reduceMotion, modifier = waitOut) { access.set(context, reduceMotion = false) }
-                            PanelButton("On", look, primary = access.reduceMotion, modifier = Modifier.focusRequester(reduceOn).then(waitOut)) { access.set(context, reduceMotion = true) }
+                            PanelButton("On", look, primary = access.reduceMotion, modifier = Modifier.focusRequester(reduceOn).onFocusChanged { reduceOnIn = it.isFocused }.then(waitOut)) { access.set(context, reduceMotion = true) }
                         }
                         MotionRow("INCREASE CONTRAST", "Solid menus behind the words, and small writing brighter") {
                             PanelButton("Off", look, primary = !access.moreContrast, modifier = waitOut) { access.set(context, moreContrast = false) }

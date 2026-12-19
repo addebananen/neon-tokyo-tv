@@ -92,7 +92,7 @@ internal object LogoTransformation : Transformation {
     private val lit = NeonPalette.Text.toArgb()
 
     // (Neon Tokyo OS judges dim, colourless logos dark too: its own key so the two never share)
-    override val cacheKey: String get() = if (com.lumera.app.os.NeonOs.active) "neon-logo-os-2" else "neon-logo-1"
+    override val cacheKey: String get() = if (com.lumera.app.os.NeonOs.active) "neon-logo-os-3" else "neon-logo-1"
 
     override suspend fun transform(input: Bitmap, size: Size): Bitmap {
         val width = input.width
@@ -100,11 +100,29 @@ internal object LogoTransformation : Transformation {
         val pixels = IntArray(width * height)
         input.getPixels(pixels, 0, width, 0, 0, width, height)
         val box = visibleBounds(pixels, width, height) ?: return input
-        val dark = isDarkLogo(sample(pixels, width, box), os = com.lumera.app.os.NeonOs.active)
+        val sampled = sample(pixels, width, box)
+        val os = com.lumera.app.os.NeonOs.active
+        val dark = isDarkLogo(sampled, os = os)
         if (!dark && box.width == width && box.height == height) return input
         val output = Bitmap.createBitmap(box.width, box.height, Bitmap.Config.ARGB_8888)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-        if (dark) paint.colorFilter = PorterDuffColorFilter(lit, PorterDuff.Mode.SRC_IN)
+        val gain = if (dark && os) logoAlphaGain(sampled) else 1f
+        if (dark && gain > 1f) {
+            // (lit, and its half-clear lettering made nearly whole: Neon Tokyo OS)
+            val r = (lit shr 16 and 0xFF).toFloat()
+            val g = (lit shr 8 and 0xFF).toFloat()
+            val b = (lit and 0xFF).toFloat()
+            paint.colorFilter = android.graphics.ColorMatrixColorFilter(
+                android.graphics.ColorMatrix(
+                    floatArrayOf(
+                        0f, 0f, 0f, 0f, r,
+                        0f, 0f, 0f, 0f, g,
+                        0f, 0f, 0f, 0f, b,
+                        0f, 0f, 0f, gain, 0f
+                    )
+                )
+            )
+        } else if (dark) paint.colorFilter = PorterDuffColorFilter(lit, PorterDuff.Mode.SRC_IN)
         Canvas(output).drawBitmap(input, -box.left.toFloat(), -box.top.toFloat(), paint)
         return output
     }
@@ -164,12 +182,63 @@ internal fun isDarkLogo(argb: IntArray, os: Boolean = false): Boolean {
         luminance[count++] = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f
     }
     // Too little to judge, or a solid block (a logo on its own background) a tint would flatten
-    if (count < 24 || count > argb.size * 0.95f) return false
+    if (count < 24 || count > argb.size * 0.95f) return os && seenDim(argb)
     val values = luminance.copyOf(count).also { it.sort() }
     val mean = values.average()
     val bright = values[(count * 0.9f).toInt().coerceAtMost(count - 1)]
     if (mean < 0.3 && bright < 0.5f) return true
-    return os && mean < 0.42 && bright < 0.62f && chroma / count < 0.18f
+    if (os && mean < 0.42 && bright < 0.62f && chroma / count < 0.18f) return true
+    return os && seenDim(argb)
+}
+
+/** The night the hero's logo stands on, as a luminance (about #0B1A30). */
+private const val NIGHT_LUMA = 0.06f
+
+/**
+ * Neon Tokyo OS: the logo as it is seen over the night, each pixel at its own opacity: lettering
+ * drawn half clear (a light grey at 40 %) reads as dim slate there although its colour is light
+ * (round 38: The Odyssey still stood at about 1.6:1 in the film home's hero). Dim and without
+ * colour of its own, it is lit.
+ */
+private fun seenDim(argb: IntArray): Boolean {
+    val seen = FloatArray(argb.size)
+    var n = 0
+    var chroma = 0f
+    var cover = 0f
+    for (pixel in argb) {
+        val a = (pixel ushr 24) / 255f
+        if (a < 16f / 255f) continue
+        val r = pixel shr 16 and 0xFF
+        val g = pixel shr 8 and 0xFF
+        val b = pixel and 0xFF
+        val l = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f
+        seen[n++] = a * l + (1f - a) * NIGHT_LUMA
+        chroma += a * (maxOf(r, g, b) - minOf(r, g, b)) / 255f
+        cover += a
+    }
+    if (n < 24 || n > argb.size * 0.95f || cover <= 0f) return false
+    val values = seen.copyOf(n).also { it.sort() }
+    val mean = values.average()
+    val bright = values[(n * 0.9f).toInt().coerceAtMost(n - 1)]
+    return mean < 0.42 && bright < 0.62f && chroma / cover < 0.2f
+}
+
+/**
+ * How much a lit logo's opacity is raised: lettering drawn half clear is brought up to nearly
+ * whole, so the light it is lit in reads as the other titles' words do (1 for a solid logo).
+ */
+internal fun logoAlphaGain(argb: IntArray): Float {
+    var n = 0
+    var cover = 0f
+    for (pixel in argb) {
+        val a = (pixel ushr 24) / 255f
+        if (a < 16f / 255f) continue
+        n++
+        cover += a
+    }
+    if (n == 0) return 1f
+    val mean = cover / n
+    return if (mean >= 0.85f) 1f else (0.95f / mean).coerceIn(1f, 3f)
 }
 
 /**
