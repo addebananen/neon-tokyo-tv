@@ -69,6 +69,8 @@ internal object HomeGamesHook {
     var padPair by mutableStateOf(false)
     /** The CI opens the last game's options over the tab (`--es gameopts 1`). */
     var gameOptions by mutableStateOf(false)
+    /** The CI opens the first kept game's options over the tab (`--es pcopts 1`). */
+    var pcOptions by mutableStateOf(false)
     /** The CI opens the newest capture in the viewer (`--es viewcapture 1`): keys lost by a stalled emulator opened a controller instead. */
     var viewCapture by mutableStateOf(false)
     /** The CI opens the classic games' library over the tab (`--es classic 1`). */
@@ -153,6 +155,11 @@ internal fun GamesTab(
     viewing?.let { i -> CaptureViewer(captures, i, onDeleted = { c -> captures = captures - c }) { viewing = null } }
     if (testing || HomeGamesHook.padTest) PadTest(onClose = { testing = false; HomeGamesHook.padTest = false })
     if (pairing || HomeGamesHook.padPair) PadPair(onClose = { pairing = false; HomeGamesHook.padPair = false })
+    // A kept game's or a PC's options: OK held on its card
+    var kept by remember { mutableStateOf<com.lumera.app.os.OsShortcuts.Entry?>(null) }
+    (kept ?: streamed.firstOrNull()?.takeIf { HomeGamesHook.pcOptions })?.let { e ->
+        ShortcutOptions(e, onDone = { kept = null; HomeGamesHook.pcOptions = false })
+    }
     // A game's own options: OK held on its card
     var options by remember { mutableStateOf<InstalledApp?>(null) }
     (options ?: last?.takeIf { HomeGamesHook.gameOptions })?.let { app ->
@@ -216,7 +223,7 @@ internal fun GamesTab(
             item(key = "streamed") {
                 Section("From your PC") {
                     itemsIndexed(streamed, key = { _, e -> "pc:${e.key}" }) { i, e ->
-                        StreamTile(e, shape, focus = if (i == 0) lead else null, onFocusColor = onFocusColor, onSpot = onSpot)
+                        StreamTile(e, shape, focus = if (i == 0) lead else null, onFocusColor = onFocusColor, onSpot = onSpot, onHold = { kept = e })
                     }
                 }
             }
@@ -573,7 +580,8 @@ private fun StreamTile(
     shape: RoundedCornerShape,
     focus: FocusRequester?,
     onFocusColor: (String?, String, Color) -> Unit,
-    onSpot: (Spot) -> Unit
+    onSpot: (Spot) -> Unit,
+    onHold: () -> Unit
 ) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
@@ -592,7 +600,9 @@ private fun StreamTile(
         onClick = { com.lumera.app.os.OsShortcuts.open(context, e) },
         onFocus = { onFocusColor(null, e.name, brand) },
         onFocusRect = { onSpot(Spot(it, brand)) },
-        focusRequester = focus
+        focusRequester = focus,
+        // OK held: play, where it plays, its app, and taking it off the tab
+        onLongClick = onHold
     ) { focused ->
         val l by lit(focused)
         Row(Modifier.fillMaxSize().padding(start = if (picture != null) 9.dp else 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {

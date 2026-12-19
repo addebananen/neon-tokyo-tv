@@ -532,6 +532,18 @@ adb logcat -d -s GameOptions:I NeonHome:I HomeVeil:I AndroidRuntime:E | tail -n 
 adb shell dumpsys window windows 2>/dev/null | grep -E "Window #|mViewVisibility|isOnScreen|mHasSurface|isReadyForDisplay|blur" | head -n 80 > "$OUT/gameopts-windows-b.txt" 2>&1 || true
 key BACK; sleep 3
 key BACK; sleep 3
+# A game kept from Moonlight, its own options (OK held on its card): play it, where it plays,
+# Moonlight, and taking it off the tab
+v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
+g0=$(adb logcat -d -s GameOptions:I | grep -c "drawn")
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es pcopts 1 > /dev/null 2>&1
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s GameOptions:I | grep -c "drawn")" -gt "$g0" ] && break; sleep 0.5; done
+adb logcat -d -s GameOptions:I | grep -q "open shortcut" || echo "::warning::a kept game's options never opened"
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$v0" ] && break; sleep 0.5; done
+sleep 3
+shot games-pc-options
+key BACK; sleep 3
+key BACK; sleep 3
 # The welcome the box opens with the first time it comes up (never on its own on the emulator):
 # each step asked for in turn, shot once its first button has the focus (at most 20 s)
 welcome_step() {

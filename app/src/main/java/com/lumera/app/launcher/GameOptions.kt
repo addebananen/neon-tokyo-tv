@@ -57,11 +57,36 @@ import com.lumera.app.os.OsGames
 internal fun GameOptions(app: InstalledApp, onDone: () -> Unit) {
     val context = LocalContext.current
     val pkg = app.packageName
-    val glyph = OsGames.serviceOf(pkg)?.glyph ?: Glyph.Gamepad
+    OptionsSheet(app.name, OsGames.serviceOf(pkg)?.glyph ?: Glyph.Gamepad, "open $pkg", onDone) { tick, changed ->
+        gameRows(context, app, tick, changed)
+    }
+}
+
+/**
+ * A game kept from an app that streams it (Moonlight), or a PC, as OK held on its card opens it:
+ * play it, where it plays, its app, and taking it off the Games tab.
+ */
+@Composable
+internal fun ShortcutOptions(e: com.lumera.app.os.OsShortcuts.Entry, onDone: () -> Unit) {
+    val context = LocalContext.current
+    OptionsSheet(e.name, if (e.pinned) Glyph.Gamepad else Glyph.Pc, "open shortcut ${e.name}", onDone) { _, _ ->
+        shortcutRows(context, e, onDone)
+    }
+}
+
+/** The options sheet: the thing's mark large on the left, its rows on the right, Home blurred behind. */
+@Composable
+private fun OptionsSheet(
+    title: String,
+    glyph: Glyph,
+    said: String,
+    onDone: () -> Unit,
+    rowsOf: (tick: Int, changed: () -> Unit) -> List<OsSetRow>
+) {
     var tick by remember { mutableIntStateOf(0) }
     var focusedKey by remember { mutableStateOf<String?>(null) }
     var focusedNote by remember { mutableStateOf<Pair<Glyph, String>?>(null) }
-    LaunchedEffect(Unit) { Log.i("GameOptions", "open $pkg") }
+    LaunchedEffect(Unit) { Log.i("GameOptions", said) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Log.i("GameOptions", "closed") } }
     // Home blurs into light under it, as under Settings
     VeilsHome()
@@ -102,7 +127,7 @@ internal fun GameOptions(app: InstalledApp, onDone: () -> Unit) {
                     .padding(start = Side, end = Side, top = 44.dp, bottom = 24.dp)
             ) {
                 Box(Modifier.weight(0.4f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                    Showcase(focusedNote ?: (glyph to app.name))
+                    Showcase(focusedNote ?: (glyph to title))
                     // The keys at the foot on the left, as on every sheet
                     Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                         SheetHint("OK", "Choose")
@@ -112,7 +137,7 @@ internal fun GameOptions(app: InstalledApp, onDone: () -> Unit) {
                 Spacer(Modifier.width(40.dp))
                 Column(Modifier.weight(0.6f).fillMaxHeight()) {
                     BasicText(
-                        app.name,
+                        title,
                         style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 30.sp, color = Color.White),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -120,7 +145,7 @@ internal fun GameOptions(app: InstalledApp, onDone: () -> Unit) {
                         modifier = Modifier.padding(start = 18.dp)
                     )
                     Spacer(Modifier.height(18.dp))
-                    val rows = gameRows(context, app, tick) { tick++ }
+                    val rows = rowsOf(tick) { tick++ }
                     val first = remember { FocusRequester() }
                     FocusOnceShown(first) { rows.any { it.key == focusedKey } }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -131,7 +156,7 @@ internal fun GameOptions(app: InstalledApp, onDone: () -> Unit) {
                                 waiting = i == 0 && rows.none { it.key == focusedKey },
                                 onFocus = {
                                     focusedKey = r.key
-                                    focusedNote = (r.glyph ?: glyph) to (r.note ?: app.name)
+                                    focusedNote = (r.glyph ?: glyph) to (r.note ?: title)
                                     Log.i("GameOptions", "in focus ${r.key}")
                                 }
                             )
@@ -184,4 +209,27 @@ private fun gameRows(context: Context, app: InstalledApp, tick: Int, changed: ()
             openAndroid(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")))
         }
     )
+}
+
+/** A kept game's or a PC's rows. */
+private fun shortcutRows(context: Context, e: com.lumera.app.os.OsShortcuts.Entry, done: () -> Unit): List<OsSetRow> {
+    val app = e.service?.name ?: "Moonlight"
+    return buildList {
+        add(OsSetRow("pc:play", if (e.pinned) "Play" else "Open", null, kind = RowKind.Act, glyph = Glyph.Play,
+            note = if (e.pinned) "Starts it in $app; a sleeping PC is woken first" else "$app wakes the PC and lists its games") {
+            com.lumera.app.os.OsShortcuts.open(context, e)
+            done()
+        })
+        if (e.host != null) add(OsSetRow("pc:where", "Plays on", e.host, kind = RowKind.Info, glyph = Glyph.Pc,
+            note = "Streamed from ${e.host} by $app"))
+        add(OsSetRow("pc:app", "Open $app", null, glyph = e.service?.glyph ?: Glyph.Moon, note = "Its PCs, its settings and every game on them") {
+            context.packageManager.getLeanbackLaunchIntentForPackage(e.pkg)
+                ?.let { runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+        })
+        if (e.pinned) add(OsSetRow("pc:remove", "Remove from Games", null, kind = RowKind.Act, glyph = Glyph.Bin,
+            note = "$app can add it again: Create shortcut on the game") {
+            com.lumera.app.os.OsShortcuts.remove(context, e)
+            done()
+        })
+    }
 }

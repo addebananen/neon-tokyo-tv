@@ -406,6 +406,7 @@ class NeonHomeActivity : ComponentActivity() {
             HomeGamesHook.padTest = intent.hasExtra("padtest")
             HomeGamesHook.padPair = intent.hasExtra("padpair")
             HomeGamesHook.gameOptions = intent.hasExtra("gameopts")
+            HomeGamesHook.pcOptions = intent.hasExtra("pcopts")
             HomeGamesHook.viewCapture = intent.hasExtra("viewcapture")
             HomeGamesHook.classic = intent.hasExtra("classic")
             return

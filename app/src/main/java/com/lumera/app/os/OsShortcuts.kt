@@ -130,6 +130,26 @@ object OsShortcuts {
             }
     }
 
+    /** Takes a kept game [e] off the Games tab: the Home stops keeping it (its app can ask again). */
+    fun remove(context: Context, e: Entry) {
+        val info = e.info
+        if (info == null || !e.pinned) {
+            Log.i(TAG, "removed ${e.name} (stand-in)")
+            return
+        }
+        val la = context.getSystemService(LauncherApps::class.java) ?: return
+        val user = Process.myUserHandle()
+        val kept = runCatching {
+            la.getShortcuts(
+                LauncherApps.ShortcutQuery().setPackage(info.`package`).setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED),
+                user
+            )
+        }.getOrNull().orEmpty().map { it.id }.filter { it != info.id }
+        runCatching { la.pinShortcuts(info.`package`, kept, user) }
+            .onSuccess { Log.i(TAG, "removed ${e.name}"); changed++ }
+            .onFailure { Log.w(TAG, "removing ${e.name} failed: ${it.message}") }
+    }
+
     private val icons by lazy { LruCache<String, ImageBitmap>(24) }
 
     fun cachedIcon(e: Entry): ImageBitmap? = icons.get(e.key)
