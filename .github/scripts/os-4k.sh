@@ -217,21 +217,25 @@ sleep 3
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel themes > /dev/null 2>&1
 sleep 10
 shot themes
-# (a press at a time until the picker says it tries golden hour: in run 50464032715 the system's
-# "isn't responding" dialog took all three presses at once and the shot showed the dialog)
-for _ in $(seq 1 8); do
-  adb logcat -d -s OsThemes:I | grep "trying" | tail -n 1 | grep -q "deepblue:golden" && break
-  adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding" && { sleep 4; continue; }
-  key DPAD_RIGHT; sleep 2
-done
+# Right a press at a time until the picker says it tries $1, each press waiting for the picker
+# to say what it tried before the next (run 50464032715: the system's "isn't responding" dialog
+# took three presses at once; run 50471662946: presses queued behind a lagging frame came in a
+# burst and walked past Aurora to the Aurora wallpaper)
+theme_walk() {
+  local i n0
+  for i in $(seq 1 "${2:-10}"); do
+    adb logcat -d -s OsThemes:I | grep "trying" | tail -n 1 | grep -qw "trying $1" && return 0
+    adb shell dumpsys window windows 2>/dev/null | grep -qE "Application Not Responding|isn't responding" && { sleep 4; continue; }
+    n0=$(adb logcat -d -s OsThemes:I | grep -c "trying")
+    key DPAD_RIGHT
+    for _ in $(seq 1 16); do [ "$(adb logcat -d -s OsThemes:I | grep -c "trying")" -gt "$n0" ] && break; sleep 0.5; done
+  done
+  adb logcat -d -s OsThemes:I | grep "trying" | tail -n 1 | grep -qw "trying $1" || echo "::warning::the theme picker never tried $1"
+}
+theme_walk deepblue:golden 8
 sleep 6
 shot themes-golden
-# (a press at a time here too: run 50468350707's six quick presses went one past, to Full Moon)
-for _ in $(seq 1 10); do
-  adb logcat -d -s OsThemes:I | grep "trying" | tail -n 1 | grep -q "deepblue:aurora" && break
-  adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding" && { sleep 4; continue; }
-  key DPAD_RIGHT; sleep 1.5
-done
+theme_walk deepblue:aurora 10
 sleep 7
 shot themes-aurora
 # The Glass tab: Up to the tabs, Right opens Glass, Down lands on the glass in use, Right tries Soft glass on Home
