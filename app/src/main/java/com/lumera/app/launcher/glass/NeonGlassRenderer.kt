@@ -113,10 +113,12 @@ internal class NeonGlassRenderer private constructor() {
     private var motesW = 1
     private var motesH = 1
     private var motesFrame = 0
-    // This draw has a new film frame under it (else a still is drawn again: its motes are drawn
-    // anew too, or a look changed on a still kept the motes of the look before, round 31: the
-    // sakura petals stood white and huge over the holiday look as its "snow")
+    // This draw has a new film frame under it; else the motes are drawn again only when the
+    // still is redrawn for its light ([motesDue]): a look changed on a still kept the motes of the
+    // look before (the sakura petals stood white and huge over the holiday look as its "snow"),
+    // and drawn on every glass move over a still they stalled the 4K emulator (62 ANRs)
     private var filmFresh = false
+    private var motesDue = true
     private val rawFbo = IntArray(4)
     private val rawTex = IntArray(4)
     private val rawW = IntArray(4)
@@ -380,7 +382,7 @@ internal class NeonGlassRenderer private constructor() {
             // only when the light has changed (redrawn on a timer, the CI's Home stalled and the
             // wake's sign drew 8 frames in 27 s)
             checkedAt = now
-            if (!softChip || tideMoved()) dirty = true
+            if (!softChip || tideMoved()) { dirty = true; motesDue = true }
         }
         val p = panes.get()
         if (p !== lastPanes) {
@@ -444,6 +446,7 @@ internal class NeonGlassRenderer private constructor() {
         motesH = maxOf(1, outH / 2)
         target(motesFbo[0], motesTex[0], motesW, motesH)
         motesFrame = 0
+        motesDue = true
     }
 
     private fun target(fb: Int, tex: Int, w: Int, h: Int) {
@@ -499,7 +502,10 @@ internal class NeonGlassRenderer private constructor() {
             film(rawFbo[0], rawW[0], rawH[0], r, progOes)
             for (i in 0..2) pass(progDown, rawTex[i], rawW[i], rawH[i], rawFbo[i + 1], rawW[i + 1], rawH[i + 1])
             // The motes move slowly: half size, every other frame, is plenty
-            if (motesFrame++ % 2 == 0 || !filmFresh) film(motesFbo[0], motesW, motesH, r, progMotes)
+            if (motesDue || (filmFresh && motesFrame++ % 2 == 0)) {
+                motesDue = false
+                film(motesFbo[0], motesW, motesH, r, progMotes)
+            }
         }
         // 1. The film into the quarter-size target, then the blur chain: 1/4 -> 1/8 -> 1/16 -> 1/8 -> 1/4
         film(fbo[0], fboW[0], fboH[0], r)
@@ -685,6 +691,8 @@ internal class NeonGlassRenderer private constructor() {
         if (tideAt == 0L || now - tideAt > 1000L) {
             tideAt = now
             if (!DeepBlueTide.now(tideU)) tideU[DeepBlueTide.MIX] = 0f
+            // (a new look's motes are drawn with it, whichever draw first brings the look)
+            for (i in tideU.indices) if (kotlin.math.abs(tideU[i] - lastTide[i]) > 0.002f) { motesDue = true; break }
             System.arraycopy(tideU, 0, lastTide, 0, lastTide.size)
             expoBase = tideU[DeepBlueTide.COLOURS * 3 + 4]
         }
