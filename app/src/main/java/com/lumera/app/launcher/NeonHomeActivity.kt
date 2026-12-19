@@ -82,7 +82,15 @@ class NeonHomeActivity : ComponentActivity() {
         super.onWindowFocusChanged(hasFocus)
         // Neon Tokyo OS: the system's bars kept away whenever Home has the screen again (round 28:
         // the first shot still had the emulator's status bar over the clock)
-        if (hasFocus) com.lumera.app.os.NeonOs.fullScreen(this)
+        // Only when a bar actually shows: asked again each time a panel or sheet closed, it laid the
+        // whole of Home out again each time, and the software-drawn 4K emulator stalled ("isn't
+        // responding") at every panel from the run after
+        if (hasFocus && com.lumera.app.os.NeonOs.active) {
+            val insets = androidx.core.view.ViewCompat.getRootWindowInsets(window.decorView)
+            val status = androidx.core.view.WindowInsetsCompat.Type.statusBars()
+            val nav = androidx.core.view.WindowInsetsCompat.Type.navigationBars()
+            if (insets == null || insets.isVisible(status) || insets.isVisible(nav)) com.lumera.app.os.NeonOs.fullScreen(this)
+        }
     }
 
     override fun onResume() {

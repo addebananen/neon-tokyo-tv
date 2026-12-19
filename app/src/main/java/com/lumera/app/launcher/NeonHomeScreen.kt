@@ -636,6 +636,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         if (fullSheet) 1f else 0f,
         tween(if (fullSheet) 280 else 420, easing = FastOutSlowInEasing), label = "fullHush"
     )
+    LaunchedEffect(fullSheet) { HomeSheets.veiled = fullSheet }
     LaunchedEffect(Unit) { snapshotFlow { maxOf(hush, TideVeil.amount.floatValue, switchBack, fullHush) }.collect { com.lumera.app.launcher.glass.NeonGlass.fade(1f - it) } }
     DisposableEffect(Unit) { onDispose { com.lumera.app.launcher.glass.NeonGlass.fade(1f) } }
     // Neon Tokyo OS: under the theme picker the rows step away, so the theme being tried shows
@@ -3800,8 +3801,10 @@ internal const val RETURN_SETTLE_MS = 600L
 internal fun StyleCover(plane: Plane, media: PlaneMedia?, style: HomeStyle, picture: String?, wallpaper: NeonWallpaper?) {
     val cover by rememberCover(plane, media)
     val drawn = plane.drawn(media)
-    val coverAlpha = { if (drawn) 1f else cover }
-    val showCover = drawn || cover > 0f
+    // (Neon Tokyo OS: whole under a full sheet, so the light Home blurs into has its picture in it)
+    val veiled = HomeSheets.veiled
+    val coverAlpha = { if (drawn || HomeSheets.veiled) 1f else cover }
+    val showCover = drawn || cover > 0f || veiled
     Box(Modifier.fillMaxSize()) {
         when {
             // A frame of the film stands in until the video chip shows it, so a return from an

@@ -45,6 +45,15 @@ internal object HomeSheets {
     fun touch() {
         changed++
     }
+
+    /**
+     * True while a full sheet blurs Home: Home's own painting (and the hour's still) is drawn
+     * under it then, even where the film shows on the glass, as only what Home draws itself is
+     * blurred into the light (round 28/29: the film on its own surface left the light near black
+     * under the profiles and the controller test).
+     */
+    var veiled by mutableStateOf(false)
+        internal set
 }
 
 /** How far Home's own tiles and words step back under a full sheet (what is left is blurred into light). */
