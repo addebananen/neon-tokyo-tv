@@ -132,6 +132,14 @@ internal fun GamesTab(
             com.lumera.app.os.RetroLibrary.fetchArt(context, com.lumera.app.os.RetroLibrary.row(l))
         }
     }
+    // The games kept from the apps that stream a PC (Moonlight's "Create shortcut") and the PCs
+    // themselves, read as the tab opens and again as they change
+    val shortcutsChanged = com.lumera.app.os.OsShortcuts.changed
+    var streamed by remember { mutableStateOf(emptyList<com.lumera.app.os.OsShortcuts.Entry>()) }
+    LaunchedEffect(demo, shortcutsChanged) {
+        com.lumera.app.os.OsShortcuts.watch(context.applicationContext)
+        streamed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.os.OsShortcuts.load(context) }
+    }
     var library by remember { mutableStateOf(false) }
     if (library || (HomeGamesHook.classic && !classics.isEmpty)) ClassicLibrary(onDone = { library = false; HomeGamesHook.classic = false })
     var viewing by remember { mutableStateOf<Int?>(null) }
@@ -199,6 +207,17 @@ internal fun GamesTab(
                         GameTile(g, pack, shape, focus = if (last == null && i == 0) lead else null, onFocusColor = onFocusColor, onSpot = onSpot, onHold = { options = g })
                     }
                     items(fill, key = { "get:${it.name}" }) { s -> WayTile(s, shape, onFocusColor, onSpot) }
+                }
+            }
+        }
+
+        if (streamed.isNotEmpty()) {
+            val lead = takeFirst()
+            item(key = "streamed") {
+                Section("From your PC") {
+                    itemsIndexed(streamed, key = { _, e -> "pc:${e.key}" }) { i, e ->
+                        StreamTile(e, shape, focus = if (i == 0) lead else null, onFocusColor = onFocusColor, onSpot = onSpot)
+                    }
                 }
             }
         }
@@ -539,6 +558,80 @@ private fun GameTile(
         } else {
             GlassFace(pack, listOf(app.packageName), app.name, shape, brand, 34.dp, lit = { l }) { ink ->
                 NeonGlyph(service?.glyph ?: Glyph.Gamepad, ink, Modifier.align(Alignment.Center).size(30.dp), plain = true)
+            }
+        }
+    }
+}
+
+/**
+ * A game kept from an app that streams it from a PC (its box art where the app gave it, as
+ * Moonlight does), or a PC itself: OK starts it in that app (Moonlight wakes the PC first).
+ */
+@Composable
+private fun StreamTile(
+    e: com.lumera.app.os.OsShortcuts.Entry,
+    shape: RoundedCornerShape,
+    focus: FocusRequester?,
+    onFocusColor: (String?, String, Color) -> Unit,
+    onSpot: (Spot) -> Unit
+) {
+    val context = LocalContext.current
+    val look = LocalHomeLook.current
+    val brand = e.service?.color ?: Color(0xFF8AB4FF)
+    val art = androidx.compose.runtime.produceState(com.lumera.app.os.OsShortcuts.cachedIcon(e), e.key) {
+        if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.os.OsShortcuts.icon(context, e) }
+    }.value
+    // (a PC's own icon is the app's drawing of a computer: the OS's own mark stands in for it)
+    val picture = art?.takeIf { e.pinned }
+    val box = picture != null && com.lumera.app.os.OsShortcuts.isBox(picture)
+    NeonTile(
+        width = BigTile.first,
+        height = BigTile.second,
+        shape = shape,
+        color = look.tint(brand),
+        onClick = { com.lumera.app.os.OsShortcuts.open(context, e) },
+        onFocus = { onFocusColor(null, e.name, brand) },
+        onFocusRect = { onSpot(Spot(it, brand)) },
+        focusRequester = focus
+    ) { focused ->
+        val l by lit(focused)
+        Row(Modifier.fillMaxSize().padding(start = if (picture != null) 9.dp else 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            when {
+                // The game's box, as the classic games' cards show theirs
+                box -> androidx.compose.foundation.Image(
+                    picture!!, null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.size(width = 50.dp, height = 64.dp).clip(RoundedCornerShape(7.dp))
+                )
+                picture != null -> androidx.compose.foundation.Image(
+                    picture, null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.size(52.dp).clip(RoundedCornerShape(11.dp))
+                )
+                else -> NeonGlyph(
+                    if (e.pinned) Glyph.Gamepad else Glyph.Pc,
+                    { lerp(Color.White.copy(alpha = 0.9f), brand, l) },
+                    Modifier.size(30.dp),
+                    plain = look.glassy
+                )
+            }
+            Spacer(Modifier.width(if (picture != null) 11.dp else 12.dp))
+            Column(Modifier.weight(1f)) {
+                BasicText(
+                    e.name,
+                    style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 14.sp, color = look.text, lineHeight = 16.sp),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(3.dp))
+                // Where a game plays (the PC), or by what a PC is reached
+                val app = e.service?.name ?: "Moonlight"
+                BasicText(
+                    if (e.pinned) e.host?.let { "On $it" } ?: app else app,
+                    style = TextStyle(fontFamily = look.font, fontSize = 10.5.sp, color = look.text.copy(alpha = 0.68f)),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

@@ -207,6 +207,21 @@ abstract class OsManifestPermissions : DefaultTask() {
 """
         if ("ReplayService" !in out) out = out.replaceFirst("</application>", "$replay    </application>")
         check("com.lumera.app.overlay.ReplayService" in out) { "the OS manifest has no </application> to put Instant replay's service in" }
+        // As the box's Home, the OS keeps the shortcuts apps ask for (Moonlight's games), for the Games tab
+        val pin = """
+        <activity
+            android:name="com.lumera.app.launcher.PinConfirmActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
+            </intent-filter>
+        </activity>
+"""
+        if ("PinConfirmActivity" !in out) out = out.replaceFirst("</application>", "$pin    </application>")
         updatedManifest.get().asFile.writeText(out)
     }
 }

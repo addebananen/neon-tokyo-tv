@@ -434,6 +434,12 @@ adb logcat -d -s NeonGlassPanes:D NeonGlassDraw:D NeonGlass:I | tail -n 12 > "$O
 key DPAD_RIGHT; sleep 3
 shot home-games-play-get
 key DPAD_LEFT; sleep 2
+# The games and the PC from Moonlight's shortcuts (stand-ins: a game kept from it and the PC it
+# plays on; the emulator's Home isn't the OS, so Android shows it no shortcuts)
+key DPAD_DOWN; sleep 4
+shot home-games-pc
+adb logcat -d -s OsShortcuts:I | tail -n 4 > "$OUT/shortcuts.txt"
+grep -q "games 1 · PCs 1 (demo)" "$OUT/shortcuts.txt" || echo "::warning::the PC row's stand-ins never came"
 # The classic games one by one (RetroArch's playlists; free home-made games stand in), the
 # first in focus
 key DPAD_DOWN; sleep 4
@@ -752,6 +758,8 @@ sleep 12
 # tab opens); then down past the controllers to the Captures row
 sleep 3
 cc_shot home-games-resume
+# (past the PC's row, the classic games and the controllers)
+key DPAD_DOWN; sleep 3
 key DPAD_DOWN; sleep 3
 key DPAD_DOWN; sleep 3
 key DPAD_DOWN; sleep 4
