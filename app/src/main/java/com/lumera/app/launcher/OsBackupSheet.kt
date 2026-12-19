@@ -138,7 +138,9 @@ internal fun OsBackupSheet(onClose: () -> Unit) {
             }
             }
             Spacer(Modifier.width(40.dp))
-            Column(Modifier.weight(0.6f).fillMaxHeight()) {
+            // (on the keyline of the Settings page it was opened from, its title where Settings'
+            // title stood: round 33 found it 18 dp left of it)
+            Column(Modifier.weight(0.6f).fillMaxHeight().padding(start = 18.dp)) {
                 BasicText(
                     "Back up & restore",
                     style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 30.sp, color = Color.White)
