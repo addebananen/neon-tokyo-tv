@@ -366,6 +366,7 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
     private val titleHalf: Float
     // (the tag line's placing said once, for the CI)
     private var tagTold = false
+    private var tagInk: List<android.graphics.RectF>? = null
     private val tagY: Float
     private val titleTop: Float
     private val titleBottom: Float
@@ -863,12 +864,20 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
         // letter's spacing before the first letter and after the last: left out of the gaps)
         val parts = listOf("ネオン東京" to .15f, "\u00B7" to 0f, tag to .4f)
         val gap = 30f
-        val pad = parts.map { (_, em) -> em * p.textSize / 2f }
-        val inkW = parts.mapIndexed { i, (s, em) -> p.letterSpacing = em; p.measureText(s) - 2f * pad[i] }
-        val tw = inkW.sum() + gap * (parts.size - 1)
+        // (by the outlines of the glyphs as they are laid out to be drawn: round 33's sign still set
+        // the Latin over the last kanji with widths from measureText, so neither Android's ink
+        // bounds nor its advance can be taken for where the letters really fall here)
+        // (laid out once: the line never changes while the sign burns)
+        val ink = tagInk ?: parts.map { (str, em) ->
+            p.letterSpacing = em
+            val path = android.graphics.Path()
+            p.getTextPath(str, 0, str.length, 0f, 0f, path)
+            android.graphics.RectF().also { path.computeBounds(it, true) }
+        }.also { tagInk = it }
+        val tw = ink.sumOf { it.width().toDouble() }.toFloat() + gap * (parts.size - 1)
         if (!tagTold) {
             tagTold = true
-            Log.i("NeonStart", "tag line ${parts.joinToString(" | ") { it.first }} widths ${inkW.joinToString { "%.0f".format(it) }} total %.0f".format(tw))
+            Log.i("NeonStart", "tag line ${parts.joinToString(" | ") { it.first }} ink ${ink.joinToString { "%.0f..%.0f".format(it.left, it.right) }} total %.0f".format(tw))
         }
         for (pass in 0..1) {
             p.maskFilter = if (pass == 0) blur(16f) else null
@@ -876,8 +885,8 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
             var tx = CX - tw / 2f
             for ((i, part) in parts.withIndex()) {
                 p.letterSpacing = part.second
-                c.drawText(part.first, tx - pad[i], tagY, p)
-                tx += inkW[i] + gap
+                c.drawText(part.first, tx - ink[i].left, tagY, p)
+                tx += ink[i].width() + gap
             }
         }
         p.letterSpacing = 0f

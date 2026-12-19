@@ -226,8 +226,13 @@ for _ in $(seq 1 8); do
 done
 sleep 6
 shot themes-golden
-quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
-sleep 9
+# (a press at a time here too: run 50468350707's six quick presses went one past, to Full Moon)
+for _ in $(seq 1 10); do
+  adb logcat -d -s OsThemes:I | grep "trying" | tail -n 1 | grep -q "deepblue:aurora" && break
+  adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding" && { sleep 4; continue; }
+  key DPAD_RIGHT; sleep 1.5
+done
+sleep 7
 shot themes-aurora
 # The Glass tab: Up to the tabs, Right opens Glass, Down lands on the glass in use, Right tries Soft glass on Home
 key DPAD_UP DPAD_RIGHT
@@ -400,7 +405,7 @@ tide_held() {
 tide_held 0.2 wake-tide-greeting
 tide_held 0.5 wake-tide
 tide_held 0.75 wake-tide-late
-adb logcat -d -s NeonHome:I NeonStart:I | grep -i "intro\|done\|title line" > "$OUT/intro.txt" 2>&1
+adb logcat -d -s NeonHome:I NeonStart:I | grep -i "intro\|done\|title line\|tag line" > "$OUT/intro.txt" 2>&1
 grep -q "os intro done" "$OUT/intro.txt" || echo "::warning::the wake intro never finished"
 grep -q "os intro: tide" "$OUT/intro.txt" || echo "::warning::the rising tide wake never played"
 # (the looks by the clock were set in part a: checked there when the parts run apart)
