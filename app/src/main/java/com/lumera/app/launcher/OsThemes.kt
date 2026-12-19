@@ -593,7 +593,7 @@ internal fun WelcomeLooks(
  * It opens on the wallpaper. The card in focus is tried on Home itself after 350 ms at rest (a fast run along the row doesn't swap films under it at every card); a motion plays on
  * its own card. OK keeps it, Back leaves everything as it was.
  */
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -795,95 +795,106 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                 }
                 Spacer(Modifier.height(14.dp))
                 androidx.compose.runtime.key(tab) {
-                    LazyRow(
-                        state = row,
-                        modifier = Modifier
-                            // Cards that have scrolled past either edge melt away there, rather than
-                            // leaving a sliver and a stray letter of their names at the screen's
-                            // edges (round 23: "V", "R" and "S" at the right edge)
-                            .osLeadingFade(clearUntil = 14.dp, opaqueAt = 46.dp)
-                            .osTrailingFade(76.dp, clear = 12.dp) { row.canScrollForward }
-                            // Up from any card goes back to its own tab (a search up from a card far to the
-                            // right would land on whichever tab is nearest and open that one instead)
-                            .onPreviewKeyEvent { e ->
-                                if (e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP) {
-                                    if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) runCatching { tabFocus[tab.ordinal].requestFocus() }
-                                    true
-                                } else false
-                            },
-                        contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 8.dp, bottom = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(30.dp)
-                    ) {
-                        items(groups, key = { it.first }) { (group, list) ->
-                            var labelWide by remember { mutableStateOf(0) }
-                            Column {
-                                BasicText(
-                                    group.uppercase(),
-                                    style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 10.sp, letterSpacing = 1.6.sp, color = Color.White.copy(alpha = 0.5f)),
-                                    modifier = Modifier
-                                        .padding(bottom = 10.dp)
-                                        .onSizeChanged { labelWide = it.width }
-                                        // A group's name stays on the keyline while its cards pass under
-                                        // it, and leaves with the last of them (round 30: "VING LIGHT" cut
-                                        // at the screen's edge once the row had scrolled)
-                                        .graphicsLayer {
-                                            val at = row.layoutInfo.visibleItemsInfo.firstOrNull { it.key == group }
-                                            translationX = if (at == null || at.offset >= 0) 0f
-                                            else (-at.offset).coerceAtMost((at.size - labelWide).coerceAtLeast(0)).toFloat()
-                                            // ...and fades as it is pushed off it: run 50468350707 read the
-                                            // one leaving and the next as one phrase ("CALM  COLOUR")
-                                            alpha = if (at == null || at.offset >= 0) 1f
-                                            else (((at.size - labelWide) + at.offset) / 56.dp.toPx()).coerceIn(0f, 1f)
-                                        }
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                    list.forEach { pick ->
-                                        val here = pick === inUsePick
-                                        ThemeCard(
-                                            pick.label,
-                                            inUse = here && lookWorn,
-                                            modifier = if (here) Modifier.focusRequester(first) else Modifier,
-                                            waiting = here && !reached,
-                                            onFocus = { reached = true; focused = pick },
-                                            onPick = { choose(pick) }
-                                        ) { k ->
-                                            when {
-                                                pick.look && pick.theme != null -> {
-                                                    ThemePicture(pick.theme)
-                                                    IconSample(pick.icons ?: IconPack.Original, pick.tint ?: IconTint.Own)
+                    // Sideways a card at a time to a card's edge: what the row shows always starts with a
+                    // whole card on the keyline, never the stub of one (round 35: the Films tab's
+                    // group name stood 70 px right of the keyline over a cut card)
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val step = remember(row, groups, density) {
+                        with(density) {
+                            CardStepSpec(row, 56.dp.toPx(), (164 + 16).dp.toPx()) { key -> groups.firstOrNull { it.first == key }?.second?.size ?: 0 }
+                        }
+                    }
+                    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides step) {
+                        LazyRow(
+                            state = row,
+                            modifier = Modifier
+                                // Cards that have scrolled past either edge melt away there, rather than
+                                // leaving a sliver and a stray letter of their names at the screen's
+                                // edges (round 23: "V", "R" and "S" at the right edge)
+                                .osLeadingFade(clearUntil = 14.dp, opaqueAt = 46.dp)
+                                .osTrailingFade(76.dp, clear = 12.dp) { row.canScrollForward }
+                                // Up from any card goes back to its own tab (a search up from a card far to the
+                                // right would land on whichever tab is nearest and open that one instead)
+                                .onPreviewKeyEvent { e ->
+                                    if (e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP) {
+                                        if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) runCatching { tabFocus[tab.ordinal].requestFocus() }
+                                        true
+                                    } else false
+                                },
+                            contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 8.dp, bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(30.dp)
+                        ) {
+                            items(groups, key = { it.first }) { (group, list) ->
+                                var labelWide by remember { mutableStateOf(0) }
+                                Column {
+                                    BasicText(
+                                        group.uppercase(),
+                                        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 10.sp, letterSpacing = 1.6.sp, color = Color.White.copy(alpha = 0.5f)),
+                                        modifier = Modifier
+                                            .padding(bottom = 10.dp)
+                                            .onSizeChanged { labelWide = it.width }
+                                            // A group's name stays on the keyline while its cards pass under
+                                            // it, and leaves with the last of them (round 30: "VING LIGHT" cut
+                                            // at the screen's edge once the row had scrolled)
+                                            .graphicsLayer {
+                                                val at = row.layoutInfo.visibleItemsInfo.firstOrNull { it.key == group }
+                                                translationX = if (at == null || at.offset >= 0) 0f
+                                                else (-at.offset).coerceAtMost((at.size - labelWide).coerceAtLeast(0)).toFloat()
+                                                // ...and fades as it is pushed off it: run 50468350707 read the
+                                                // one leaving and the next as one phrase ("CALM  COLOUR")
+                                                alpha = if (at == null || at.offset >= 0) 1f
+                                                else (((at.size - labelWide) + at.offset) / 56.dp.toPx()).coerceIn(0f, 1f)
+                                            }
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                        list.forEach { pick ->
+                                            val here = pick === inUsePick
+                                            ThemeCard(
+                                                pick.label,
+                                                inUse = here && lookWorn,
+                                                modifier = if (here) Modifier.focusRequester(first) else Modifier,
+                                                waiting = here && !reached,
+                                                onFocus = { reached = true; focused = pick },
+                                                onPick = { choose(pick) }
+                                            ) { k ->
+                                                when {
+                                                    pick.look && pick.theme != null -> {
+                                                        ThemePicture(pick.theme)
+                                                        IconSample(pick.icons ?: IconPack.Original, pick.tint ?: IconTint.Own)
+                                                    }
+                                                    pick.theme != null -> ThemePicture(pick.theme)
+                                                    pick.glass != null -> {
+                                                        ThemePicture(inUse)
+                                                        GlassSample(pick.glass)
+                                                    }
+                                                    pick.motion != null -> {
+                                                        ThemePicture(inUse)
+                                                        MotionSample(pick.motion, playing = k > 0.5f)
+                                                    }
+                                                    pick.clock != null -> {
+                                                        ThemePicture(inUse)
+                                                        QuietClockSample(pick.clock)
+                                                    }
+                                                    pick.dream != null -> DreamPicture(pick.dream, inUse)
+                                                    pick.sound != null -> {
+                                                        ThemePicture(inUse)
+                                                        SoundSample(pick.sound, playing = k > 0.5f)
+                                                    }
+                                                    pick.wake != null -> WakeSample(pick.wake, inUse, playing = k > 0.5f)
+                                                    pick.yt == com.lumera.app.os.OsAppLooks.FOLLOW_DAY -> DayLookSample(playing = k > 0.5f) { phase ->
+                                                        YtLookSample(com.lumera.app.youtube.ui.YtLooks.of(com.lumera.app.os.OsAppLooks.youTubeFor(phase)), playing = false)
+                                                    }
+                                                    pick.yt != null -> YtLookSample(com.lumera.app.youtube.ui.YtLooks.of(pick.yt), playing = k > 0.5f)
+                                                    pick.film == com.lumera.app.os.OsAppLooks.FOLLOW_DAY -> DayLookSample(playing = k > 0.5f) { phase ->
+                                                        FilmLookSample(com.lumera.app.ui.theme.DefaultThemes.getById(com.lumera.app.os.OsAppLooks.filmFor(phase)))
+                                                    }
+                                                    pick.film != null -> FilmLookSample(com.lumera.app.ui.theme.DefaultThemes.getById(pick.film))
+                                                    pick.icons != null -> {
+                                                        ThemePicture(inUse)
+                                                        IconSample(pick.icons, pick.tint ?: IconTint.Own)
+                                                    }
+                                                    else -> {}
                                                 }
-                                                pick.theme != null -> ThemePicture(pick.theme)
-                                                pick.glass != null -> {
-                                                    ThemePicture(inUse)
-                                                    GlassSample(pick.glass)
-                                                }
-                                                pick.motion != null -> {
-                                                    ThemePicture(inUse)
-                                                    MotionSample(pick.motion, playing = k > 0.5f)
-                                                }
-                                                pick.clock != null -> {
-                                                    ThemePicture(inUse)
-                                                    QuietClockSample(pick.clock)
-                                                }
-                                                pick.dream != null -> DreamPicture(pick.dream, inUse)
-                                                pick.sound != null -> {
-                                                    ThemePicture(inUse)
-                                                    SoundSample(pick.sound, playing = k > 0.5f)
-                                                }
-                                                pick.wake != null -> WakeSample(pick.wake, inUse, playing = k > 0.5f)
-                                                pick.yt == com.lumera.app.os.OsAppLooks.FOLLOW_DAY -> DayLookSample(playing = k > 0.5f) { phase ->
-                                                    YtLookSample(com.lumera.app.youtube.ui.YtLooks.of(com.lumera.app.os.OsAppLooks.youTubeFor(phase)), playing = false)
-                                                }
-                                                pick.yt != null -> YtLookSample(com.lumera.app.youtube.ui.YtLooks.of(pick.yt), playing = k > 0.5f)
-                                                pick.film == com.lumera.app.os.OsAppLooks.FOLLOW_DAY -> DayLookSample(playing = k > 0.5f) { phase ->
-                                                    FilmLookSample(com.lumera.app.ui.theme.DefaultThemes.getById(com.lumera.app.os.OsAppLooks.filmFor(phase)))
-                                                }
-                                                pick.film != null -> FilmLookSample(com.lumera.app.ui.theme.DefaultThemes.getById(pick.film))
-                                                pick.icons != null -> {
-                                                    ThemePicture(inUse)
-                                                    IconSample(pick.icons, pick.tint ?: IconTint.Own)
-                                                }
-                                                else -> {}
                                             }
                                         }
                                     }
@@ -1696,5 +1707,44 @@ private object ThemeThumbs {
         var s = 1
         while (width / (s * 2) >= 400) s *= 2
         return s
+    }
+}
+
+/**
+ * The theme row's way along: a card that is past the right edge comes in by as few cards as
+ * bring it whole into view, the row then starting with a whole card on the keyline (its group's
+ * name held there over it); one left of the keyline comes back to it. The cards stand in groups,
+ * so a card's edge is read from where its group stands, a card's pitch apart within it.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private class CardStepSpec(
+    private val row: androidx.compose.foundation.lazy.LazyListState,
+    private val keyline: Float,
+    private val pitch: Float,
+    private val cardsIn: (Any) -> Int
+) : androidx.compose.foundation.gestures.BringIntoViewSpec {
+    @Deprecated("", level = DeprecationLevel.HIDDEN)
+    override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float>
+        get() = androidx.compose.animation.core.spring(
+            stiffness = com.lumera.app.ui.motion.Glide.stiffness(),
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy
+        )
+
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val from = offset - keyline
+        val room = containerSize - 2f * keyline
+        if (from < -1f) return from
+        if (from + size <= room + 1f) return 0f
+        // The nearest card edge at or past what would just bring the card in (the card's own edge
+        // at the latest); an item's offset is counted from the keyline
+        val need = from + size - room
+        var best = from
+        for (item in row.layoutInfo.visibleItemsInfo) {
+            for (i in 0 until cardsIn(item.key)) {
+                val x = item.offset + i * pitch
+                if (x >= need - 0.5f && x < best) best = x
+            }
+        }
+        return best
     }
 }
