@@ -56,7 +56,9 @@ LOOKS={
  'holiday':dict(S='#050A14',M='#12304E',X='#365682',Hh='#FFFBF0',sun='#FFD98A',rim='#FFD27A',far='#2E5A8C',neon=.1,sil=.62,sunAmt=.62,rimAmt=.3,deep=.45,expo=1.0,gamma=1.15,keep=.0,plankton=.9,lights=1.0,snow=.95,burn=.06,sat=.95,rays=1.8),
  # New Year's Eve (31 Dec evening to 03:00 on 1 Jan): midnight water lit by fireworks above the surface,
  # champagne-gold plankton rising, magenta and gold neon at the edges
- 'newyear':dict(S='#03080F',M='#0E2A4A',X='#34527E',Hh='#FFFBF0',sun='#FFDD96',rim='#FFC860',far='#5A4CC8',neon=.1,sil=.62,sunAmt=.7,rimAmt=.32,deep=.45,expo=1.05,gamma=1.12,keep=.0,plankton=.8,lights=.55,burn=.12,sat=1.0,rays=2.0,bursts=1.0),
+ # (round 39: read as Winter's mid-blue and as Holiday's twin: a deeper navy now, silver light and
+ #  cool plankton, so Holiday keeps the gold and the red and green)
+ 'newyear':dict(S='#02040A',M='#081430',X='#1C3666',Hh='#F2F2FF',sun='#E6E0FF',rim='#D0C8F4',far='#6A5CE0',neon=.16,sil=.62,sunAmt=.55,rimAmt=.3,deep=.6,expo=.86,gamma=1.22,keep=.0,plankton=.8,lights=.0,burn=.1,sat=.9,rays=1.5,bursts=1.0),
  # Clear winter nights (Dec-Feb, a clear sky by the weather): northern lights folding over the surface,
  # their green running down the shafts, violet in the far water, the plankton thinned so the sky leads
  'aurora': dict(S='#010814',M='#04213F',X='#1A5A72',Hh='#7FF2C8',sun='#B8FFE0',rim='#3DFFB0',far='#9A5CFF',neon=.3,sil=.6,sunAmt=.45,rimAmt=.6,deep=.45,expo=.82,gamma=1.3,keep=.0,plankton=.45,snow=.3,burn=.05,sat=1.12,rays=2.0,aurora=1.0),

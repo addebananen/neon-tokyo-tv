@@ -154,11 +154,17 @@ private fun BoxFace(game: RetroLibrary.Game, art: ImageBitmap?, shape: RoundedCo
         } else {
             // A thin line of the console's colour across the top, as a box's spine
             Box(Modifier.fillMaxWidth().height(4.dp).background(console.color.copy(alpha = 0.9f)))
+            // (the console's mark as Home's small covers say it, one short line in the middle: round
+            // 39 found "GB COLOR" and "PLAYSTATION" eyebrows here beside Home's centred "GBC")
             BasicText(
-                console.short.uppercase(),
-                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 10.sp, letterSpacing = 1.2.sp, color = Color.White.copy(alpha = 0.78f)),
+                cartridgeTag(console),
+                style = TextStyle(
+                    fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 1.sp,
+                    color = Color.White.copy(alpha = 0.86f), textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                ),
                 maxLines = 1,
-                modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 14.dp)
+                softWrap = false,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 18.dp)
             )
             BasicText(
                 game.name,

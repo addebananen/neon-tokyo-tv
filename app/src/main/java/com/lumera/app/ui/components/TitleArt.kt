@@ -92,7 +92,7 @@ internal object LogoTransformation : Transformation {
     private val lit = NeonPalette.Text.toArgb()
 
     // (Neon Tokyo OS judges dim, colourless logos dark too: its own key so the two never share)
-    override val cacheKey: String get() = if (com.lumera.app.os.NeonOs.active) "neon-logo-os-3" else "neon-logo-1"
+    override val cacheKey: String get() = if (com.lumera.app.os.NeonOs.active) "neon-logo-os-4" else "neon-logo-1"
 
     override suspend fun transform(input: Bitmap, size: Size): Bitmap {
         val width = input.width
@@ -102,7 +102,12 @@ internal object LogoTransformation : Transformation {
         val box = visibleBounds(pixels, width, height) ?: return input
         val sampled = sample(pixels, width, box)
         val os = com.lumera.app.os.NeonOs.active
-        val dark = isDarkLogo(sampled, os = os)
+        // Neon Tokyo OS: lettering drawn half clear and without colour of its own is lit and made
+        // whole whatever its shade, as the backdrop behind it is never the night it was judged on
+        // (round 39: The Odyssey still half clear in the film home's hero over a teal sky)
+        val halfClear = os && halfClearLettering(sampled) && colourless(sampled)
+        val dark = isDarkLogo(sampled, os = os) || halfClear
+        if (os) android.util.Log.i("TitleLogo", "${width}x$height: dark $dark, half clear $halfClear, gain ${"%.2f".format(logoAlphaGain(sampled))}")
         if (!dark && box.width == width && box.height == height) return input
         val output = Bitmap.createBitmap(box.width, box.height, Bitmap.Config.ARGB_8888)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -221,6 +226,38 @@ private fun seenDim(argb: IntArray): Boolean {
     val mean = values.average()
     val bright = values[(n * 0.9f).toInt().coerceAtMost(n - 1)]
     return mean < 0.42 && bright < 0.62f && chroma / cover < 0.2f
+}
+
+/**
+ * Lettering drawn half clear: even its most solid pixels (the 90th of a hundred) are under 80 %
+ * opaque. A solid logo's soft edges alone never count, its body being whole.
+ */
+internal fun halfClearLettering(argb: IntArray): Boolean {
+    val alphas = FloatArray(argb.size)
+    var n = 0
+    for (pixel in argb) {
+        val a = (pixel ushr 24) / 255f
+        if (a >= 16f / 255f) alphas[n++] = a
+    }
+    if (n < 24) return false
+    val sorted = alphas.copyOf(n).also { it.sort() }
+    return sorted[(n * 0.9f).toInt().coerceAtMost(n - 1)] < 0.8f
+}
+
+/** No colour of its own to speak of: its pixels' chroma, by their opacity, under a fifth. */
+internal fun colourless(argb: IntArray): Boolean {
+    var chroma = 0f
+    var cover = 0f
+    for (pixel in argb) {
+        val a = (pixel ushr 24) / 255f
+        if (a < 16f / 255f) continue
+        val r = pixel shr 16 and 0xFF
+        val g = pixel shr 8 and 0xFF
+        val b = pixel and 0xFF
+        chroma += a * (maxOf(r, g, b) - minOf(r, g, b)) / 255f
+        cover += a
+    }
+    return cover > 0f && chroma / cover < 0.2f
 }
 
 /**

@@ -674,8 +674,11 @@ motion_panel() {
 access off
 motion_panel
 shot motion-panel
+a0=$(adb logcat -d -s OsAccess:I | grep -c "reduce motion on, contrast on" || true)
 access both
-sleep 4
+# (until the panel has both on: round 39's shot still showed them off on the stalled emulator)
+for _ in $(seq 1 30); do [ "$(adb logcat -d -s OsAccess:I | grep -c "reduce motion on, contrast on")" -gt "$a0" ] && break; sleep 0.5; done
+sleep 6
 shot motion-panel-access
 # (round 34's shot stood as the one before: did the setting arrive, and did the panel redraw)
 adb logcat -d | grep -E "OsAccess|HomeMotion" | tail -n 8 > "$OUT/access.txt" || true
@@ -775,17 +778,31 @@ overlay() { adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show "$1" ${
 cc_shot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
 # One opening first that is not shot: run 50379615568's first panel said it was drawn, yet the
 # screen 17 s later showed Home alone (the pages after it were all there)
-overlay control:main "AirPods Pro,Erika AirPods,JBL Flip 6"; sleep 8; overlay off; sleep 3
+# (until that first opening has been drawn: round 39's service was still binding again and again
+# as it came, and the front page then never opened)
+drawn0=$(adb logcat -d -s ControlCenter:I | grep -c "drawn")
+overlay control:main "AirPods Pro,Erika AirPods,JBL Flip 6"
+for _ in $(seq 1 50); do [ "$(adb logcat -d -s ControlCenter:I | grep -c "drawn")" -gt "$drawn0" ] && break; sleep 0.5; done
+sleep 4; overlay off; sleep 3
 for page in control:main control:picture control:modes "control:audio" control:profiles control:sleep; do
   drawn0=$(adb logcat -d -s ControlCenter:I | grep -c "drawn")
   # The same stand-in headphones on every page, so the Sound tile and the Sound page agree
   overlay "$page" "AirPods Pro,Erika AirPods,JBL Flip 6"
   # Until the panel says it has been drawn all the way in (the emulator's software GPU can be slow), at most 20 s
   for _ in $(seq 1 40); do [ "$(adb logcat -d -s ControlCenter:I | grep -c "drawn")" -gt "$drawn0" ] && break; sleep 0.5; done
+  # (asked once more if it never came: a broadcast while the service binds again opens nothing)
+  if [ "$(adb logcat -d -s ControlCenter:I | grep -c "drawn")" -le "$drawn0" ]; then
+    overlay "$page" "AirPods Pro,Erika AirPods,JBL Flip 6"
+    for _ in $(seq 1 40); do [ "$(adb logcat -d -s ControlCenter:I | grep -c "drawn")" -gt "$drawn0" ] && break; sleep 0.5; done
+  fi
   [ "$(adb logcat -d -s ControlCenter:I | grep -c "drawn")" -gt "$drawn0" ] || echo "$page: the panel never said it was drawn" >> "$OUT/cc-panes.txt"
   # "drawn" is said when Compose records the frame; the emulator's software GPU then takes a few
-  # seconds more to put a 4K glass page on the screen
+  # seconds more to put a 4K glass page on the screen (and Home's glass under it, dimmed, more)
   sleep 5
+  # (the front page longer: in rounds 32 and 39 it said "drawn" yet stood off the screen 5 s on,
+  # its glass blurring the 4K still under it in software)
+  [ "$page" = control:main ] && sleep 8
+  glass_caught_up 20 > /dev/null || true
   cc_shot "cc-${page#control:}"
   adb logcat -d -s NeonGlassPanes:D OverlayWindow:* NeonOverlay:* ControlCenter:* | tail -n 6 >> "$OUT/cc-panes.txt"
   adb shell dumpsys window windows 2>/dev/null | grep -c "NeonOverlay" | sed "s/^/$page overlay windows: /" >> "$OUT/cc-panes.txt"
@@ -918,7 +935,8 @@ for page in control:main control:notices; do
   drawn0=$(adb logcat -d -s ControlCenter:I | grep -c "drawn")
   overlay "$page" "AirPods Pro,Erika AirPods,JBL Flip 6"
   for _ in $(seq 1 40); do [ "$(adb logcat -d -s ControlCenter:I | grep -c "drawn")" -gt "$drawn0" ] && break; sleep 0.5; done
-  sleep 5
+  sleep 13
+  glass_caught_up 20 > /dev/null || true
   cc_shot "cc-notices-${page#control:}"
   overlay off
   sleep 2

@@ -107,4 +107,18 @@ class TitleLogoTest {
     fun anEmptyImageHasNoBounds() {
         assertNull(visibleBounds(IntArray(16) { transparent }, 4, 4))
     }
+
+    @Test
+    fun halfClearLetteringIsToldFromSoftEdges() {
+        // light grey drawn at 40 %: even its most solid pixels are half clear
+        assertTrue(halfClearLettering(logo(0x66D0D4DA, 0.4f)))
+        // white lettering whose soft edges are half clear but whose body is whole
+        assertFalse(halfClearLettering(logo(0xFFFFFFFF.toInt(), 0.3f, 0x66FFFFFF, 0.1f)))
+    }
+
+    @Test
+    fun colourlessIsByOpacity() {
+        assertTrue(colourless(logo(0x66D0D4DA, 0.4f)))
+        assertFalse(colourless(logo(0xFFE0402A.toInt(), 0.4f)))
+    }
 }

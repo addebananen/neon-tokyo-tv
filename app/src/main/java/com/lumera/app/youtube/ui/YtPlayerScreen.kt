@@ -551,6 +551,17 @@ private fun ControlDeck(
         // (round 37: Subscribe and the buttons stood on video of luma 108: the night reaches higher)
         if (com.lumera.app.os.NeonOs.active) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(230.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.4f to Color(0x24000000), 1f to Color(0x8C000000))))
         else Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(340.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))))
+        // Neon Tokyo OS: a soft pool of night only where the words are, under the title and channel
+        // at the top left and the time at the foot, so the middle of the picture stays clear
+        // (round 39: the channel's line sat on the video's own grey lettering)
+        if (com.lumera.app.os.NeonOs.active) Box(Modifier.fillMaxSize().drawBehind {
+            val c1 = androidx.compose.ui.geometry.Offset(size.width * 0.2f, size.height * 0.07f)
+            val r1 = size.width * 0.36f
+            drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.34f), 0.6f to Color.Black.copy(alpha = 0.14f), 1f to Color.Transparent, center = c1, radius = r1), r1, c1)
+            val c2 = androidx.compose.ui.geometry.Offset(size.width * 0.08f, size.height * 0.92f)
+            val r2 = size.width * 0.16f
+            drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.28f), 1f to Color.Transparent, center = c2, radius = r2), r2, c2)
+        })
 
         // Top: who and what (in a layer of its own: the glowing title is blurred once, not on
         // every frame the seek bar moves)
@@ -597,7 +608,7 @@ private fun ControlDeck(
                     Text(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 18f)) else it }, maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
                     val meta = listOf(now.channel, now.views, if (os) osDate(now.published) else now.published).filter { it.isNotBlank() }.joinToString(if (os) "  ·  " else "  •  ")
                     // the channel alone is already worth reading: dimmed only a little until the views and date come
-                    Text(meta, style = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.86f) else Yt.Muted).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 1f), 12f)) else it }, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.8f + 0.2f * metaIn else 1f })
+                    Text(meta, style = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.92f) else Yt.Muted).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 1f), 12f)) else it }, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.8f + 0.2f * metaIn else 1f })
                 }
             }
             // Neon Tokyo OS: the title ends well clear of the clock

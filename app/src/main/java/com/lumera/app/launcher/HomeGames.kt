@@ -282,7 +282,7 @@ internal fun GamesTab(
                         InfoTile(
                             glyph = Glyph.Download,
                             title = "Add games",
-                            detail = "From your phone or computer",
+                            detail = "Phone or computer",
                             brand = Color(0xFF39C4FF),
                             shape = shape,
                             focus = if (classicRow.isEmpty()) lead else null,
@@ -640,9 +640,9 @@ private fun GameTile(
                 Column {
                     BasicText(
                         when {
-                            // (a plain cover already names the console)
-                            classicGame != null && classicArt == null -> "Continue playing"
-                            classicGame != null -> "Continue playing · ${classicGame.console.name}"
+                            // (the cover, or the cartridge mark beside it, already names the
+                            // console: round 39 read "GBC" twice on the card)
+                            classicGame != null -> "Continue playing"
                             classic != null -> "Continue playing · ${app.name}"
                             else -> "Continue playing"
                         },
@@ -849,19 +849,26 @@ private fun InfoTile(
         // Not on the box yet: said by a small "Get" at the corner rather than by greying the card
         // out (round 21: the row read as switched off)
         // (a word, not a shout: round 31 found the capitals louder than the card's name)
-        if (dim) BasicText(
-            "Get",
-            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 11.sp, letterSpacing = 0.2.sp, color = look.text.copy(alpha = 0.85f)),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 9.dp, end = 10.dp)
-                .background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
-                .padding(horizontal = 6.dp, vertical = 2.dp)
-        )
+        // (under the service's mark, not in the corner: round 39 found the corner's chip touching
+        // "GeForce NOW", the names running right up to it)
         // The name sits at one height on every card, whether its line under it takes one line or
         // two (round 28: centred, Moonlight's and GeForce NOW's names rode higher than Steam Link's)
         Row(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
-            NeonGlyph(glyph, { lerp(Color.White.copy(alpha = 0.9f), brand, l) }, Modifier.align(Alignment.CenterVertically).size(30.dp), plain = look.glassy)
+            Column(Modifier.align(Alignment.CenterVertically).width(30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                NeonGlyph(glyph, { lerp(Color.White.copy(alpha = 0.9f), brand, l) }, Modifier.size(if (dim) 26.dp else 30.dp), plain = look.glassy)
+                if (dim) {
+                    Spacer(Modifier.height(5.dp))
+                    BasicText(
+                        "Get",
+                        style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 10.sp, letterSpacing = 0.2.sp, color = look.text.copy(alpha = 0.9f)),
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    )
+                }
+            }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f).padding(top = CardNameTop)) {
                 TileName(title, 14.sp)

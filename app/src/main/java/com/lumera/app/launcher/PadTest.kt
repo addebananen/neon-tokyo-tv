@@ -328,7 +328,7 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
 private fun driftLine(name: String, rest: Offset, seen: Boolean): String? {
     if (!seen) return null
     val off = hypot(rest.x, rest.y)
-    return if (off < 0.15f) null else "$name drifts (${"%.2f".format(off)}): a dead zone in the game helps"
+    return if (off < 0.15f) null else "$name drifts${if (off < 0.25f) " a little" else ""}: a dead zone in the game helps"
 }
 
 /** What a stick is doing, in a word or two under it: moving, or how it rests (the drift check). */
@@ -338,8 +338,10 @@ private fun stickWord(x: Float, y: Float, rest: Offset, seen: Boolean): String {
     val off = hypot(rest.x, rest.y)
     return when {
         off < 0.06f -> "Centred"
-        off < 0.15f -> "${"%.2f".format(off)} off centre"
-        else -> "Drifts ${"%.2f".format(off)}"
+        // (in words, not a number: round 39 read "0.14 off centre" as raw data)
+        off < 0.15f -> "Nearly centred"
+        off < 0.25f -> "Drifts a little"
+        else -> "Drifts"
     }
 }
 
@@ -386,7 +388,8 @@ private fun DrawScope.drawPad(
         drawRoundRect(Idle, rect.topLeft, rect.size, cr)
         if (v > 0.01f) drawRoundRect(Lit.copy(alpha = 0.35f + 0.65f * v), rect.topLeft, Size(rect.width * v.coerceIn(0f, 1f), rect.height), cr)
         drawRoundRect(edgeOf(code), rect.topLeft, rect.size, cr, style = Stroke(1.2f * u))
-        label(name, rect.center, 11f, Color.White.copy(alpha = 0.85f))
+        // (a size the room can read: round 39 measured the trigger and shoulder names at 7-8 px)
+        label(name, rect.center, 16f, Color.White.copy(alpha = 0.9f))
     }
     trigger(KeyEvent.KEYCODE_BUTTON_L2, a.l2, r(160f, 4f, 252f, 28f), if (nintendo) "ZL" else if (ps) "L2" else "LT")
     trigger(KeyEvent.KEYCODE_BUTTON_R2, a.r2, r(468f, 4f, 560f, 28f), if (nintendo) "ZR" else if (ps) "R2" else "RT")
@@ -396,7 +399,7 @@ private fun DrawScope.drawPad(
         if (isDown(code)) drawRoundRect(Lit.copy(alpha = 0.3f), Offset(rect.left - 4f * u, rect.top - 4f * u), Size(rect.width + 8f * u, rect.height + 8f * u), CornerRadius(12f * u))
         drawRoundRect(fillOf(code), rect.topLeft, rect.size, cr)
         drawRoundRect(edgeOf(code), rect.topLeft, rect.size, cr, style = Stroke(1.2f * u))
-        label(name, rect.center, 10f, Color.White.copy(alpha = 0.8f))
+        label(name, rect.center, 14f, Color.White.copy(alpha = 0.88f))
     }
     shoulder(KeyEvent.KEYCODE_BUTTON_L1, r(150f, 34f, 262f, 52f), if (nintendo) "L" else if (ps) "L1" else "LB")
     shoulder(KeyEvent.KEYCODE_BUTTON_R1, r(458f, 34f, 570f, 52f), if (nintendo) "R" else if (ps) "R1" else "RB")
@@ -497,9 +500,9 @@ private fun DrawScope.drawPad(
     stick(KeyEvent.KEYCODE_BUTTON_THUMBR, p(430f, 252f), a.rx, a.ry)
     // Under each stick, between the grips: its name and what it is doing
     fun under(at: Float, name: String, word: String) {
-        label(name, p(at, 314f), 10f, Color.White.copy(alpha = 0.45f))
+        label(name, p(at, 314f), 14f, Color.White.copy(alpha = 0.6f))
         val warn = word.startsWith("Drifts")
-        label(word, p(at, 334f), 12.5f, if (warn) Color(0xFFFFB86B) else Color.White.copy(alpha = 0.82f))
+        label(word, p(at, 340f), 17f, if (warn) Color(0xFFFFB86B) else Color.White.copy(alpha = 0.86f))
     }
     under(290f, if (ps) "L3" else "Left stick", stickWord(a.lx, a.ly, restL, restSeen))
     under(430f, if (ps) "R3" else "Right stick", stickWord(a.rx, a.ry, restR, restSeen))

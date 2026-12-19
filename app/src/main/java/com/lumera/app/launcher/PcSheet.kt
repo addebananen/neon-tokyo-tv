@@ -116,10 +116,10 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                         BasicText("SET UP ONCE", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
                         Spacer(Modifier.height(10.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Step(1, "On the PC, install Apollo (github.com/ClassicOldSong/Apollo) or Sunshine")
-                            Step(2, "Plug the PC and this box into the router with a cable, if you can")
-                            Step(3, "Choose the PC here. Moonlight shows a PIN: type it on Apollo's page on the PC")
-                            Step(4, "Its games then start from Games, with your controller as it is")
+                            Step(1, "On the PC, install Apollo or Sunshine, both free")
+                            Step(2, "Connect the PC and this box to the router by cable")
+                            Step(3, "Choose the PC here, then type Moonlight's PIN on the PC")
+                            Step(4, "Its games then start from Games, with your own controller")
                         }
                         Spacer(Modifier.height(18.dp))
                         BasicText("BEST FOR THIS BOX", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))

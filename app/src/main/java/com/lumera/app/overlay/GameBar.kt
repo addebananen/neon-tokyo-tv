@@ -300,7 +300,8 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
     }
     // The clock and the time played, a minute at a time
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { delay(15_000); now = System.currentTimeMillis() } }
+    // (on the minute itself, as Home's clock turns: round 39 found the bar a minute behind Home)
+    LaunchedEffect(Unit) { while (true) { delay(60_050L - System.currentTimeMillis() % 60_000L); now = System.currentTimeMillis() } }
     val shape = RoundedCornerShape(30.dp)
     val text = { size: Float, alpha: Float, bold: Boolean ->
         TextStyle(fontFamily = OutfitFamily, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Medium, fontSize = size.sp, color = Color.White.copy(alpha = alpha))

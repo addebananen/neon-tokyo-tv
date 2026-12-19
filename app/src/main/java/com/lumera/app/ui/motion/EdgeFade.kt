@@ -91,9 +91,13 @@ fun Modifier.osTrailingFade(width: Dp, clear: Dp = 0.dp, on: () -> Boolean = { t
         clipRect(from, -reach, end, size.height + reach) { this@drawWithContent.drawContent() }
         drawRect(
             Brush.horizontalGradient(
+                // Gone well before the end of the stretch (round 39 still saw a step at x 1248:
+                // a tenth of the card was left where the layer stopped), easing out to nothing
                 0f to Color.Black,
-                0.3f to Color.Black.copy(alpha = 0.78f),
-                0.65f to Color.Black.copy(alpha = 0.3f),
+                0.25f to Color.Black.copy(alpha = 0.64f),
+                0.5f to Color.Black.copy(alpha = 0.24f),
+                0.7f to Color.Black.copy(alpha = 0.05f),
+                0.82f to Color.Transparent,
                 1f to Color.Transparent,
                 startX = from, endX = end
             ),

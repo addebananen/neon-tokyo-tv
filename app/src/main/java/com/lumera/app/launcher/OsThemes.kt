@@ -816,7 +816,9 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                 // Cards that have scrolled past either edge melt away there, rather than
                                 // leaving a sliver and a stray letter of their names at the screen's
                                 // edges (round 23: "V", "R" and "S" at the right edge)
-                                .osLeadingFade(clearUntil = 14.dp, opaqueAt = 46.dp)
+                                // (the card before the keyline wholly gone by the gap before it: round 39 found its
+                                // stub and check mark still half there in the margin)
+                                .osLeadingFade(clearUntil = 40.dp, opaqueAt = 50.dp)
                                 // (only while a card stands past the right keyline: the row's end room
                                 // below can still scroll with the last card whole in view)
                                 .osTrailingFade(76.dp, clear = 12.dp) {

@@ -786,6 +786,18 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         val panel = askedPanel ?: return@LaunchedEffect
         HomePanelAsk.want = null
         reopen = profilePill
+        // Neon Tokyo OS: one panel at a time; the one asked for takes the place of any other open
+        // (round 39: Settings asked for over an open Motion panel stood with the panel drawn under it)
+        if (com.lumera.app.os.NeonOs.active) {
+            if (panel != "themes") showThemes = false
+            if (panel != "inputs") showInputs = false
+            if (panel != "bluetooth") showBluetooth = false
+            if (panel != "motion") showMotion = false
+            if (panel != "updates") showUpdates = false
+            if (!panel.startsWith("settings")) showSettings = false
+            showToday = false
+            showProfiles = false
+        }
         when (panel) {
             "themes" -> if (com.lumera.app.os.NeonOs.active) showThemes = true
             "inputs" -> showInputs = true
