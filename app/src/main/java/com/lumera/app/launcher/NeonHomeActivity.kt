@@ -176,6 +176,7 @@ class NeonHomeActivity : ComponentActivity() {
         HomeMotion.load(this)
         val tide = (style ?: HomeMotion.wakeStyle) == "tide"
         osIntroSkip = false
+        HomeAmbient.woken()
         val view = androidx.compose.ui.platform.ComposeView(this)
         // A few days of the year the TV greets the day itself, not the hour (one greeting for the
         // wake and the welcome after it: com.lumera.app.os.OsGreeting)
@@ -204,6 +205,7 @@ class NeonHomeActivity : ComponentActivity() {
             }
             val done = {
                 if (osIntro === view) osIntro = null
+                HomeAmbient.woken()
                 android.util.Log.i("NeonHome", "os intro done")
                 // The first time the box comes up, the welcome follows the intro
                 if (OsWelcome.afterIntro) { OsWelcome.afterIntro = false; OsWelcome.step = 0 }
@@ -224,7 +226,9 @@ class NeonHomeActivity : ComponentActivity() {
                 lifted = true,
                 skip = osIntroSkip,
                 tag = greeting,
-                onDone = done
+                onDone = done,
+                // (neon@1.5: the scene at a second and a half, held; tide@0.5 is a share of the tide's)
+                held = held
             )
         }
         addContentView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))

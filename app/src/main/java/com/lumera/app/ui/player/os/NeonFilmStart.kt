@@ -73,7 +73,13 @@ fun NeonFilmStart(
     skip: Boolean = false,
     mood: String? = null,
     /** The Latin half of the line under the title, after ネオン東京. */
-    tag: String = "NEON TOKYO"
+    tag: String = "NEON TOKYO",
+    /**
+     * The CI's picture: the scene held at this many seconds for a while, then done (the 4K
+     * emulator draws this scene at a frame every second or more, so a moment of it played through
+     * is never caught: round 30's wake shots were black, then Home).
+     */
+    held: Float? = null
 ) {
     val context = LocalContext.current
     val root = LocalView.current
@@ -91,6 +97,14 @@ fun NeonFilmStart(
     // a key once the film is ready: tear now, the title has had its moment (never before it is lit)
     LaunchedEffect(skip) { if (skip) scene.skipAt(t) }
     LaunchedEffect(Unit) {
+        if (held != null) {
+            t = held
+            kotlinx.coroutines.delay(HELD_MS)
+            Log.i("NeonStart", "done held at %.2f s".format(held))
+            done = true
+            doneNow()
+            return@LaunchedEffect
+        }
         // scene time moves at most a 30 fps frame per drawn frame: a GPU too slow for the effects plays
         // the tear in slow motion instead of skipping it (the CI emulator drew ~4 fps and jumped straight to the film)
         var last = withFrameNanos { it }
@@ -1125,3 +1139,4 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
 
 /** The longest a start may take in real time, frames dropped or not. */
 private const val START_MOST_NANOS = 25_000_000_000L
+private const val HELD_MS = 12_000L

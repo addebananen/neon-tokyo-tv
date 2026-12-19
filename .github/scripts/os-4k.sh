@@ -337,11 +337,20 @@ grep -q "quiet" "$OUT/ambient.txt" || echo "::warning::Home never went quiet"
 grep -q "woke" "$OUT/ambient.txt" || echo "::warning::a key never woke the quiet Home"
 # The TV wakes the way a film starts: the neon tube, "Neon Tokyo" in glass letters and a greeting,
 # then the city tears open onto Home (the slow emulator plays it at about a seventh of its speed)
+# (two of its moments held, as the tide's are: the 4K emulator draws this scene at a frame every
+# second or more and never reached the title in round 30's 25 s; each hold ends after 12 s)
+neon_held() {
+  local n0; n0=$(adb logcat -d -s NeonStart:I | grep -c "done held")
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es intro "neon@$1" > /dev/null 2>&1
+  sleep 7
+  shot "$2"
+  for _ in $(seq 1 30); do [ "$(adb logcat -d -s NeonStart:I | grep -c "done held")" -gt "$n0" ] && break; sleep 1; done
+  sleep 2
+}
+# The tube lighting, then the sign lit with its greeting
+neon_held 0.5 wake-intro
+neon_held 1.5 wake-intro-title
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es intro now > /dev/null 2>&1
-sleep 11
-shot wake-intro
-sleep 30
-shot wake-intro-title
 # The tear onto Home: at the emulator's few frames a second the whole start takes over a minute
 for i in $(seq 1 150); do adb logcat -d -s NeonHome:I | grep -q "os intro done" && break; sleep 1; done
 sleep 3

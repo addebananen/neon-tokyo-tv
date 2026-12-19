@@ -49,6 +49,19 @@ internal object HomeAmbient {
         return true
     }
 
+    /**
+     * The TV has just come on (the wake intro plays): Home wakes with it, and its 90 s start from
+     * the intro's end (round 30: the tide wake's last moments showed the quiet clock, Home having
+     * gone quiet under the intro).
+     */
+    fun woken() {
+        lastKey = SystemClock.uptimeMillis()
+        if (on) Log.i("HomeAmbient", "woke with the TV")
+        on = false
+        force = false
+        waking = -1
+    }
+
     /** Quiet within a second (the 4K pass's hook). */
     fun soon() {
         force = true
