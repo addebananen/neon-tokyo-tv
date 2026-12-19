@@ -3761,7 +3761,8 @@ private fun HomeBackdrop(style: HomeStyle, picture: String?, wallpaper: NeonWall
         }
     }
     Box(Modifier.fillMaxSize()) {
-    if (glass) PlaneSurface(plane, media, glass = true)
+    // (a style's film has its painting, which stands on the glass in its place if the box can't play it)
+    if (glass) PlaneSurface(plane, media, glass = true, poster = if (picture == null && style.video != null) style.backdrop else null)
     Box(
         Modifier
             .fillMaxSize()
@@ -4086,7 +4087,7 @@ private object TideStills {
 }
 
 /** The paintings last shown; full screen pictures, so only two are kept. */
-private object PaintingCache {
+internal object PaintingCache {
     private val pictures = object : LinkedHashMap<Int, ImageBitmap>(3, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, ImageBitmap>?): Boolean = size > 2
     }

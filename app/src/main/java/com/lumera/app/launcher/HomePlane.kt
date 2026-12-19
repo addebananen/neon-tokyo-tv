@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -76,6 +77,12 @@ internal class Plane {
     var shown by mutableStateOf<Uri?>(null)
     var failed by mutableStateOf<Set<Uri>>(emptySet())
 
+    /**
+     * Neon Tokyo OS: films the decoder can't play whose painting stands on the glass in their
+     * place, relit by the hour as the film would be, under real glass (not drawn over it).
+     */
+    var onGlass by mutableStateOf<Set<Uri>>(emptySet())
+
     /** Whether [media] has to be drawn instead: there is none, or the TV can't play it. */
     fun drawn(media: PlaneMedia?) = media == null || media.uri in failed
 }
@@ -95,7 +102,7 @@ internal class Plane {
  */
 @OptIn(UnstableApi::class)
 @Composable
-internal fun PlaneSurface(plane: Plane, media: PlaneMedia?, glass: Boolean = false) {
+internal fun PlaneSurface(plane: Plane, media: PlaneMedia?, glass: Boolean = false, poster: Int? = null) {
     val context = LocalContext.current
     val view = remember { PlaneView(context, glass && NeonGlass.wanted(context)) }
     // Declared before the player's effect, so it lets go after the player has (effects end in reverse)
@@ -165,9 +172,20 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?, glass: Boolean = fal
                         it.rendererFormatSupport == androidx.media3.common.C.FORMAT_EXCEEDS_CAPABILITIES
                 } == true
                 if (beyond) {
-                    android.util.Log.i("PlaneSurface", "beyond the decoder: drawn instead")
+                    val uri = player.currentMediaItem?.localConfiguration?.uri
                     player.stop()
-                    player.currentMediaItem?.localConfiguration?.uri?.let { plane.failed = plane.failed + it }
+                    if (uri == null) return
+                    // Neon Tokyo OS: on the glass, the film's painting takes its place there, relit
+                    // as the film would be, so the glass stays real glass over it (round 29's run:
+                    // drawn over the glass instead, every pane blurred Home again each frame and
+                    // the 4K emulator stalled under the panels and sheets)
+                    if (view.renderer != null && poster != null) {
+                        android.util.Log.i("PlaneSurface", "beyond the decoder: its painting on the glass")
+                        plane.onGlass = plane.onGlass + uri
+                    } else {
+                        android.util.Log.i("PlaneSurface", "beyond the decoder: drawn instead")
+                        plane.failed = plane.failed + uri
+                    }
                     return
                 }
                 // Away, the TV may take the decoder back for the app in front: load again on return
@@ -234,11 +252,43 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?, glass: Boolean = fal
         onDispose { lifecycle.removeObserver(observer) }
     }
     val surfaces = view.surfaces
-    LaunchedEffect(media, started, reload, claims, surfaces, player) {
+    val onGlass = plane.onGlass
+    LaunchedEffect(media, started, reload, claims, surfaces, player, onGlass) {
         if (media == null || media.uri in plane.failed) {
             player.stop()
             player.clearMediaItems()
             plane.shown = null
+            return@LaunchedEffect
+        }
+        if (media.uri in onGlass) {
+            player.stop()
+            player.clearMediaItems()
+            if (!started || !view.live) {
+                plane.shown = null
+                return@LaunchedEffect
+            }
+            // The painting put on the film's own surface, where the glass relights it; again on
+            // each return, as the glass may be new (the player lets go of the surface a moment
+            // after its stop, so a few tries)
+            val renderer = view.renderer
+            val picture = poster?.let { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PaintingCache.load(context, it) } }
+            var painted = false
+            if (renderer != null && picture != null) {
+                val bitmap = picture.asAndroidBitmap()
+                view.fit(bitmap.width.toFloat() / bitmap.height)
+                for (i in 0 until 8) {
+                    painted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { renderer.paint(bitmap) }
+                    if (painted) break
+                    delay(200)
+                }
+            }
+            if (painted) {
+                plane.shown = media.uri
+                android.util.Log.i("PlaneSurface", "showing its painting on the glass")
+            } else {
+                plane.shown = null
+                plane.failed = plane.failed + media.uri
+            }
             return@LaunchedEffect
         }
         if (!started || claims != mine[0] || !view.live) {
@@ -389,7 +439,10 @@ internal fun rememberCover(plane: Plane, media: PlaneMedia?): State<Float> {
     // from the painting, so it takes over quickly
     val fade = if (media?.loop == true) 280 else 600
     LaunchedEffect(onPlane) { if (onPlane) cover.animateTo(0f, tween(fade)) else cover.snapTo(1f) }
-    return cover.asState()
+    // Whole in the very frame the chip lets go, not a frame or more later once the effect above
+    // has run: back from an app the first frames of Home are the slowest, and the zoom out of
+    // the app showed Home over a black sea for them (round 28, m-zoom-once-b)
+    return remember(onPlane) { androidx.compose.runtime.derivedStateOf { if (onPlane) cover.value else 1f } }
 }
 
 /**

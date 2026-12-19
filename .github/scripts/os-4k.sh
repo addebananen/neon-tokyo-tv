@@ -437,6 +437,10 @@ welcome_step 3 look; sleep 7
 shot welcome-look
 key DPAD_RIGHT; sleep 7
 shot welcome-look-still
+# (Still Water holds the sea at night, which the small hours of the CI already are: the next look,
+# Midnight Neon, has a wallpaper of its own, so Home behind has to change)
+key DPAD_RIGHT; sleep 8
+shot welcome-look-neon
 welcome_step 4 ready; sleep 4
 shot welcome-ready
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es welcome off > /dev/null 2>&1; sleep 3

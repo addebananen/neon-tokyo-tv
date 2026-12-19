@@ -161,6 +161,25 @@ internal class NeonGlassRenderer private constructor() {
         return true
     }
 
+    /**
+     * Puts [bitmap] on the film's own surface as its one frame, relit and under the panes as the
+     * film would be: a film the box's decoder can't play shows its painting this way. False while
+     * the player still holds the surface (or it can't be drawn on).
+     */
+    fun paint(bitmap: android.graphics.Bitmap): Boolean = runCatching {
+        texture.setDefaultBufferSize(bitmap.width, bitmap.height)
+        val canvas = input.lockHardwareCanvas()
+        try {
+            canvas.drawBitmap(bitmap, null, android.graphics.Rect(0, 0, bitmap.width, bitmap.height), null)
+        } finally {
+            input.unlockCanvasAndPost(canvas)
+        }
+        true
+    }.getOrElse {
+        Log.w(TAG, "can't paint the film's surface yet: ${it.message}")
+        false
+    }
+
     /** The screen to draw on, from the SurfaceView under the window; null when it goes. */
     fun attach(surface: Surface?, width: Int, height: Int) {
         val done = CountDownLatch(1)
