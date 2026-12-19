@@ -282,7 +282,7 @@ internal fun GamesTab(
                         InfoTile(
                             glyph = Glyph.Download,
                             title = "Add games",
-                            detail = "Phone or computer",
+                            detail = "Phone, PC or USB stick",
                             brand = Color(0xFF39C4FF),
                             shape = shape,
                             focus = if (classicRow.isEmpty()) lead else null,

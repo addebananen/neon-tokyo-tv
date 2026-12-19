@@ -410,6 +410,8 @@ class NeonHomeActivity : ComponentActivity() {
             HomeGamesHook.viewCapture = intent.hasExtra("viewcapture")
             HomeGamesHook.classic = intent.hasExtra("classic")
             HomeGamesHook.gameDrop = intent.hasExtra("gamedrop")
+            // (a USB stick stand-in for Add games: the emulator has no USB)
+            com.lumera.app.os.GameUsb.demo = com.lumera.app.os.OsGames.demo
             HomeGamesHook.pcSetup = intent.hasExtra("pcsetup")
             return
         }

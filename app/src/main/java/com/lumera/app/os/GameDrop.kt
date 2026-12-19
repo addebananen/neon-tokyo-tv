@@ -29,6 +29,8 @@ object GameDrop {
     const val BIOS_FOLDER = "BIOS"
     /** The largest file taken: a PlayStation 2 DVD would be bigger, and isn't for RetroArch here. */
     const val MOST_BYTES = 4L * 1024 * 1024 * 1024
+    /** What [keep] says of a file it can't tell as any game (a USB stick's other files are left out on it). */
+    const val NOT_A_GAME = "Not a game this box plays"
 
     /** A kind of game: the folder it is kept in, and RetroArch's name for its console (its playlists' and art's). */
     data class Kind(val folder: String, val db: String)
@@ -181,7 +183,7 @@ object GameDrop {
             got += n
         }
         if (got < head.size) { why("The file stopped arriving"); return null }
-        val kind = kindOf(clean, head) ?: run { why("Not a game this box plays"); return null }
+        val kind = kindOf(clean, head) ?: run { why(NOT_A_GAME); return null }
         val resolver = context.contentResolver
         val relative = "${Environment.DIRECTORY_DOWNLOADS}/$ROOT/${kind.folder}/"
         // (one of the same name sent again takes the place of the first)
