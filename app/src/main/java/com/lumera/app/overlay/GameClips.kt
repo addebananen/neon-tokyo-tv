@@ -259,6 +259,10 @@ internal object GameClips {
         }
         val resolver = context.contentResolver
         val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return null to 0f
+        // The clip's length as the file will tell it (its sound can run a little past the last
+        // picture, and the last picture lasts a frame): round 35 saw "16 seconds" on the banner over
+        // a clip the viewer called 0:17
+        var endUs = 0L
         return try {
             resolver.openFileDescriptor(uri, "rw")!!.use { fd ->
                 val muxer = MediaMuxer(fd.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
@@ -274,12 +278,13 @@ internal object GameClips {
                     if (s.track == Sample.AUDIO) { if (s.ptsUs <= lastAudio) continue; lastAudio = s.ptsUs }
                     info.set(0, s.data.size, s.ptsUs - t0, if (s.key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
                     muxer.writeSampleData(track, ByteBuffer.wrap(s.data), info)
+                    endUs = maxOf(endUs, s.ptsUs - t0)
                 }
                 muxer.stop()
                 muxer.release()
             }
             resolver.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
-            uri to secs
+            uri to maxOf(secs, (endUs + 33_333L) / 1_000_000f)
         } catch (e: Throwable) {
             runCatching { resolver.delete(uri, null, null) }
             throw e

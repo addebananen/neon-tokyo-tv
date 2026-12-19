@@ -446,8 +446,11 @@ grep -q "shoulder: Apps" "$OUT/shoulder.txt" || echo "::warning::L1 never steppe
 # The whole classic library over Home: every console's games as boxes, then one console alone
 # (Left onto the list, Down twice), then OK on a game starts it and the sheet goes (the stand-in
 # only says so); the wide card then names the game
+v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es classic 1 > /dev/null 2>&1
 for _ in $(seq 1 40); do adb logcat -d -s ClassicGames:I | grep -q "in focus" && break; sleep 0.5; done
+# (and Home faded right out under it, at most 20 s: round 36's shot caught Home's words still there)
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$v0" ] && break; sleep 0.5; done
 adb logcat -d -s ClassicGames:I | grep -q "in focus" || echo "::warning::the classic library never had the focus"
 for _ in $(seq 1 40); do adb logcat -d -s ClassicGames:I | grep -q "drawn" && break; sleep 0.5; done
 sleep 4

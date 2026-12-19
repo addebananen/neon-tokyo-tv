@@ -60,7 +60,7 @@ object RetroLibrary {
     private val SYSTEMS = listOf(
         // (the Super Nintendo before the NES: its playlist's name has the NES's in it)
         "Super Nintendo" to Console("SNES", "Super Nintendo", Color(0xFFB58CFF)),
-        "Nintendo Entertainment System" to Console("NES", "Nintendo Entertainment System", Color(0xFFFF5A5A)),
+        "Nintendo Entertainment System" to Console("NES", "NES", Color(0xFFFF5A5A)),
         "Family Computer Disk System" to Console("Famicom Disk", "Famicom Disk System", Color(0xFFFF5A5A)),
         "Nintendo 64" to Console("N64", "Nintendo 64", Color(0xFF52D8FF)),
         "GameCube" to Console("GameCube", "GameCube", Color(0xFF8A7DFF)),
