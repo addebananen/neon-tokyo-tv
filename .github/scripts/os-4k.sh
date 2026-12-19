@@ -508,6 +508,32 @@ grep -q "play .*demo" "$OUT/classic-library.txt" || echo "::warning::OK on a cla
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo > /dev/null 2>&1
 sleep 6
 shot home-games-classic-continue
+# The game view: every game in one place, the PC's (Steam's art found by name), the classic games
+# (libretro's boxes by name, Super Mario World among the stand-ins) and the box's own; the game in
+# focus fills the top. Right to the next PC game, then up to the shelves, over to Classic and down
+# into its boxes; OK plays the game there (the stand-in only says so)
+v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es allgames all > /dev/null 2>&1
+for _ in $(seq 1 40); do adb logcat -d -s AllGames:I | grep -q "in focus" && break; sleep 0.5; done
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$v0" ] && break; sleep 0.5; done
+for _ in $(seq 1 40); do adb logcat -d -s AllGames:I | grep -q "drawn" && break; sleep 0.5; done
+adb logcat -d -s AllGames:I | grep -q "in focus" || echo "::warning::the game view never had the focus"
+# (Steam's art for the PC games and libretro's boxes come over the emulator's network: up to 30 s)
+for _ in $(seq 1 60); do [ "$(adb logcat -d -s SteamArt:I | grep -c " -> ")" -ge 4 ] && break; sleep 0.5; done
+sleep 6
+shot games-all
+key DPAD_RIGHT; sleep 5
+shot games-all-next
+key DPAD_UP; sleep 2
+key DPAD_RIGHT; sleep 2
+key DPAD_RIGHT; sleep 3
+key DPAD_DOWN; sleep 6
+shot games-all-classic
+key DPAD_CENTER; sleep 4
+adb logcat -d -s AllGames:I PcLibrary:I SteamArt:I RetroLibrary:I | tail -n 50 > "$OUT/all-games.txt"
+grep -q "shelf Classic" "$OUT/all-games.txt" || echo "::warning::the game view's Classic shelf was never shown"
+grep -q "AllGames.*play " "$OUT/all-games.txt" || echo "::warning::OK in the game view never started a game"
+grep -q "SteamArt.* -> " "$OUT/all-games.txt" || echo "::warning::no Steam art came for the PC games"
 # Add games: the sheet's page on the box's network, then three files sent to it as a phone's page
 # would (a SNES cartridge, a zip holding a GBA game, a PlayStation BIOS), each told apart by what
 # it is; the row then has the new game first

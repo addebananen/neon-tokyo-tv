@@ -1,0 +1,219 @@
+package com.lumera.app.os
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.database.sqlite.SQLiteDatabase
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.io.File
+
+/**
+ * Neon Tokyo OS: every game the owner's PCs offer to stream, read from what Moonlight already
+ * knows, so the OS can list them as its own and start one straight away.
+ *
+ * Moonlight keeps, for each PC it has paired with, the PC's list of games exactly as Sunshine or
+ * Apollo gave it (`cache/applist/<pc uuid>`, the GameStream XML) and each game's box art
+ * (`cache/boxart/<pc uuid>/<app id>.png`), and its PCs in `databases/computers4.db`. That is
+ * Moonlight's own folder, so it is copied into the OS's cache in ONE root call (Magisk asks the
+ * owner once; a refusal leaves the games kept as Moonlight shortcuts, see [OsShortcuts]).
+ *
+ * A game starts through Moonlight's ShortcutTrampoline with the PC's UUID and the game's id:
+ * Moonlight wakes the PC if it sleeps (Wake-on-LAN), connects, starts the game and streams it, the
+ * box's controllers passed through to the PC as they are. Moonlight refreshes its lists whenever
+ * its own PC list is open; a game added on the PC (Playnite's ApolloSync puts every game there)
+ * shows here after that.
+ */
+object PcLibrary {
+    private const val TAG = "PcLibrary"
+    private const val TRAMPOLINE = "com.limelight.ShortcutTrampoline"
+    private const val PREFS = "neon_os_pc_library"
+    private const val DEMO_PKG = "demo.moonlight"
+
+    data class Game(
+        /** Moonlight's package that knows this PC. */
+        val pkg: String,
+        val pcUuid: String,
+        val pcName: String,
+        val appId: String,
+        val title: String,
+        /** The box art Moonlight keeps for it (Sunshine's, often the launcher's cover), or null. */
+        val boxArt: File?,
+        val hdr: Boolean = false
+    ) {
+        val key: String get() = "$pcUuid/$appId"
+
+        /** A PC's own way in rather than a game: its desktop, or Steam's Big Picture with all of Steam in it. */
+        val isFrontEnd: Boolean get() = frontEnd(title)
+    }
+
+    data class Library(val games: List<Game>, val pcs: List<String>, val at: Long) {
+        val isEmpty get() = games.isEmpty()
+    }
+
+    /** The library as last read (the Games tab and the game view show it at once and read it again behind). */
+    var now by mutableStateOf(Library(emptyList(), emptyList(), 0L))
+        private set
+
+    /** Whether the last read needed root and was refused or had none (then only Moonlight's shortcuts are listed). */
+    var rootless by mutableStateOf(false)
+        private set
+
+    @Volatile private var lastRead = 0L
+
+    /**
+     * Reads the PCs' games again where the last read is older than [freshMs]. Never on the main
+     * thread. With no Moonlight there is nothing to read.
+     */
+    fun load(context: Context, freshMs: Long = 10 * 60_000L): Library {
+        if (OsGames.demo) {
+            val l = demoLibrary()
+            now = l
+            Log.i(TAG, "games ${l.games.size} on ${l.pcs.size} PC (demo)")
+            return l
+        }
+        val t = System.currentTimeMillis()
+        if (t - lastRead < freshMs && lastRead > 0L) return now
+        lastRead = t
+        val pkgs = OsGames.services.first { it.name == "Moonlight" }.packages.filter { p ->
+            runCatching { context.packageManager.getPackageInfo(p, 0) }.isSuccess
+        }
+        if (pkgs.isEmpty()) {
+            now = Library(emptyList(), emptyList(), t)
+            Log.i(TAG, "no Moonlight")
+            return now
+        }
+        val into = File(context.cacheDir, "pc-library")
+        val copied = copyAsRoot(context, pkgs, into)
+        rootless = !copied
+        val games = ArrayList<Game>()
+        val pcs = LinkedHashSet<String>()
+        if (copied) for (pkg in pkgs) {
+            val own = File(into, pkg)
+            if (!own.isDirectory) continue
+            val names = pcNames(File(own, "computers4.db"))
+            for (list in File(own, "applist").listFiles().orEmpty().sortedBy { it.name }) {
+                val uuid = list.name
+                val pc = names[uuid] ?: continue // a PC Moonlight no longer keeps
+                val apps = runCatching { parseApps(list.readText()) }.getOrDefault(emptyList())
+                if (apps.isNotEmpty()) pcs += pc
+                for (a in apps) {
+                    val art = File(own, "boxart/$uuid/${a.id}.png").takeIf { it.isFile && it.length() > 0 }
+                    games += Game(pkg, uuid, pc, a.id, a.title, art, a.hdr)
+                }
+            }
+        }
+        val l = Library(sorted(games, played(context)), pcs.toList(), t)
+        now = l
+        Log.i(TAG, "games ${l.games.size} on ${l.pcs.size} PCs" + if (!copied) " (no root: Moonlight's shortcuts only)" else "")
+        return l
+    }
+
+    /**
+     * Copies each Moonlight's lists, box art and PC list into [into] (the OS's own cache), made the
+     * OS's own (owner and SELinux label of its cache folder), in one su call. False without root.
+     */
+    private fun copyAsRoot(context: Context, pkgs: List<String>, into: File): Boolean {
+        if (!RootShell.possible) return false
+        val cache = context.cacheDir.absolutePath
+        val d = RootShell.quote(into.absolutePath)
+        val script = buildString {
+            append("d=$d; rm -rf \"\$d\"; mkdir -p \"\$d\"; ")
+            for (p in pkgs) {
+                val s = RootShell.quote("/data/data/$p")
+                append("s=$s; if [ -d \"\$s\" ]; then mkdir -p \"\$d/$p\"; ")
+                append("cp -r \"\$s/cache/applist\" \"\$s/cache/boxart\" \"\$d/$p/\" 2>/dev/null; ")
+                append("cp \"\$s\"/databases/computers4.db* \"\$d/$p/\" 2>/dev/null; fi; ")
+            }
+            append("u=\$(stat -c %u ${RootShell.quote(cache)}); chown -R \$u:\$u \"\$d\"; chmod -R u+rwX \"\$d\"; ")
+            append("c=\$(ls -Zd ${RootShell.quote(cache)} | awk '{print \$1}'); chcon -R \"\$c\" \"\$d\" 2>/dev/null || restorecon -R \"\$d\" 2>/dev/null; ")
+            append("echo copied")
+        }
+        val out = RootShell.run(script, 20_000) ?: return false
+        return out.contains("copied") && into.canRead()
+    }
+
+    /** Moonlight's PCs, UUID to name, from its own database (read from the copy). */
+    private fun pcNames(db: File): Map<String, String> {
+        if (!db.isFile) return emptyMap()
+        return runCatching {
+            SQLiteDatabase.openDatabase(db.path, null, SQLiteDatabase.OPEN_READONLY).use { sql ->
+                sql.rawQuery("SELECT UUID, ComputerName FROM Computers", null).use { c ->
+                    buildMap { while (c.moveToNext()) put(c.getString(0), c.getString(1)) }
+                }
+            }
+        }.onFailure { Log.w(TAG, "PC list: ${it.message}") }.getOrDefault(emptyMap())
+    }
+
+    internal data class App(val title: String, val id: String, val hdr: Boolean)
+
+    /** The games in a PC's GameStream list (`<App><AppTitle>…</AppTitle><ID>…</ID>…</App>`). */
+    internal fun parseApps(xml: String): List<App> =
+        Regex("<App>(.*?)</App>", RegexOption.DOT_MATCHES_ALL).findAll(xml).mapNotNull { m ->
+            val body = m.groupValues[1]
+            fun tag(t: String) = Regex("<$t>([^<]*)</$t>").find(body)?.groupValues?.get(1)?.trim()
+            val title = tag("AppTitle")?.let(::unescape)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val id = tag("ID")?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            App(title, id, tag("IsHdrSupported") == "1")
+        }.distinctBy { it.id }.toList()
+
+    private fun unescape(s: String) = s
+        .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&#39;", "'").replace("&amp;", "&")
+
+    internal fun frontEnd(title: String): Boolean {
+        val t = title.lowercase().trim()
+        return t == "desktop" || t == "steam big picture" || t == "big picture" || t == "virtual desktop" || t == "playnite"
+    }
+
+    /** Played last first, then by name; a PC's desktop and Big Picture at the end. */
+    internal fun sorted(games: List<Game>, played: Map<String, Long>): List<Game> =
+        games.sortedWith(
+            compareBy<Game> { it.isFrontEnd }
+                .thenByDescending { played[it.key] ?: 0L }
+                .thenBy { it.title.lowercase() }
+        )
+
+    private fun played(context: Context): Map<String, Long> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all.mapNotNull { (k, v) -> (v as? Long)?.let { k to it } }.toMap()
+
+    /** When [game] was last started from the OS, or 0. */
+    fun playedAt(context: Context, game: Game): Long =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(game.key, 0L)
+
+    /**
+     * Starts [game] on its PC through Moonlight: it wakes the PC, connects and streams the game.
+     * False where Moonlight could not be started.
+     */
+    fun play(context: Context, game: Game): Boolean {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(game.key, System.currentTimeMillis()).apply()
+        if (game.pkg == DEMO_PKG) {
+            Log.i(TAG, "play ${game.title} on ${game.pcName} (demo)")
+            return true
+        }
+        val intent = Intent().apply {
+            component = ComponentName(game.pkg, TRAMPOLINE)
+            putExtra("UUID", game.pcUuid)
+            putExtra("Name", game.pcName)
+            putExtra("AppId", game.appId)
+            putExtra("AppName", game.title)
+            if (game.hdr) putExtra("HDR", true)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val ok = runCatching { context.startActivity(intent) }.isSuccess
+        Log.i(TAG, "play ${game.title} on ${game.pcName} started=$ok")
+        return ok
+    }
+
+    /** The CI's stand-ins (`--es games demo`): one PC with games of the kind a Steam library has, and its ways in. */
+    private fun demoLibrary(): Library {
+        val pc = "Gaming PC"
+        val titles = listOf(
+            "Forza Horizon 5", "Elden Ring", "Hades II", "Cyberpunk 2077", "It Takes Two",
+            "Rocket League", "Hollow Knight", "Baldur's Gate 3", "Desktop", "Steam Big Picture"
+        )
+        val games = titles.mapIndexed { i, t -> Game(DEMO_PKG, "DEMO-PC-UUID", pc, (1000 + i).toString(), t, null) }
+        return Library(sorted(games, emptyMap()), listOf(pc), System.currentTimeMillis())
+    }
+}

@@ -497,7 +497,8 @@ object RetroLibrary {
      * each: straight where the box lets it, else as root six games to a call. Never on the main thread.
      */
     fun fetchArt(context: Context, games: List<Game>) {
-        val wanted = games.filter { g -> g.pkg != DEMO_PKG && g.path !in missing && !artFile(context, g).exists() }
+        // (the CI's stand-ins too: they have no RetroArch folder, so theirs come from libretro by name)
+        val wanted = games.filter { g -> g.path !in missing && !artFile(context, g).exists() }
         if (wanted.isEmpty()) return
         var came = 0
         fun keep(game: Game, raw: ByteArray?) {
@@ -513,7 +514,8 @@ object RetroLibrary {
         }
         val rooted = ArrayList<Pair<Game, List<String>>>()
         for (g in wanted) {
-            val w = places.firstOrNull { it.pkg == g.pkg } ?: continue
+            val w = places.firstOrNull { it.pkg == g.pkg }
+            if (w == null) { missing += g.path; continue }
             val where = artPlaces(w, g)
             val direct = where.firstNotNullOfOrNull { p -> runCatching { File(p).takeIf { it.canRead() }?.readBytes() }.getOrNull() }
             if (direct != null) keep(g, direct) else rooted += g to where
@@ -541,7 +543,7 @@ object RetroLibrary {
         } else rooted.forEach { (g, _) -> missing += g.path }
         // Not on the box: libretro's own thumbnails, by the game's name (the names RetroArch's
         // scanner gives are the ones they are kept under), for a game sent to the box above all
-        val online = wanted.filter { g -> g.path in missing && g.db.isNotBlank() && !g.pkg.startsWith("demo") }.take(24)
+        val online = wanted.filter { g -> g.path in missing && g.db.isNotBlank() }.take(24)
         for (g in online) {
             val raw = libretroArt(g) ?: continue
             missing -= g.path
@@ -592,6 +594,9 @@ object RetroLibrary {
     private fun demoLibrary(): Library {
         fun g(label: String, db: String) = Game(label, "/demo/${label.hashCode()}", null, db, DEMO_PKG)
         val games = listOf(
+            // (the owner's own example: his library is mostly Nintendo's)
+            g("Super Mario World (USA)", "Nintendo - Super Nintendo Entertainment System"),
+            g("Mario Kart 64 (USA)", "Nintendo - Nintendo 64"),
             g("Tobu Tobu Girl (World)", "Nintendo - Game Boy Color"),
             g("uCity (World)", "Nintendo - Game Boy Color"),
             g("Nova the Squirrel (World)", "Nintendo - Nintendo Entertainment System"),
@@ -603,7 +608,7 @@ object RetroLibrary {
             g("Harbor Lights (Japan)", "Sony - PlayStation"),
             g("Sky Garden 64 (USA)", "Nintendo - Nintendo 64")
         ).sortedWith(compareBy({ it.console.name }, { it.name.lowercase() }))
-        val recent = listOf(games.first { it.name == "Super Boss Gaiden" }, games.first { it.name == "Tobu Tobu Girl" })
+        val recent = listOf(games.first { it.name == "Super Mario World" }, games.first { it.name == "Super Boss Gaiden" }, games.first { it.name == "Tobu Tobu Girl" })
         return Library(games, recent, games.map { it.console }.distinctBy { it.short })
     }
 }
