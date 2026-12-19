@@ -486,6 +486,56 @@ grep -q "play .*demo" "$OUT/classic-library.txt" || echo "::warning::OK on a cla
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo > /dev/null 2>&1
 sleep 6
 shot home-games-classic-continue
+# Add games: the sheet's page on the box's network, then three files sent to it as a phone's page
+# would (a SNES cartridge, a zip holding a GBA game, a PlayStation BIOS), each told apart by what
+# it is; the row then has the new game first
+v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es gamedrop 1 > /dev/null 2>&1
+for _ in $(seq 1 40); do adb logcat -d -s GameDrop:I | grep -q "open " && break; sleep 0.5; done
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$v0" ] && break; sleep 0.5; done
+sleep 3
+shot games-add
+drop_url=$(adb logcat -d -s GameDrop:I | grep -o "open http://[^ ]*" | tail -n 1 | sed 's/^open //')
+if [ -n "$drop_url" ]; then
+  drop_port=$(echo "$drop_url" | sed -E 's#http://[^:]+:([0-9]+)/.*#\1#')
+  drop_token=$(echo "$drop_url" | sed -E 's#http://[^/]+/##')
+  adb forward "tcp:$drop_port" "tcp:$drop_port" > /dev/null
+  mkdir -p /tmp/drop
+  python3 - <<'PY'
+import os, zipfile
+os.makedirs('/tmp/drop', exist_ok=True)
+open('/tmp/drop/Neon Test Cart (World).sfc', 'wb').write(os.urandom(512 * 1024))
+with zipfile.ZipFile('/tmp/drop/Pocket Demo (World).zip', 'w') as z:
+    z.writestr('Pocket Demo (World).gba', os.urandom(256 * 1024))
+open('/tmp/drop/scph5501.bin', 'wb').write(os.urandom(512 * 1024))
+PY
+  curl -s "http://127.0.0.1:$drop_port/$drop_token" -o /dev/null || true
+  for f in "/tmp/drop/Pocket Demo (World).zip" "/tmp/drop/scph5501.bin" "/tmp/drop/Neon Test Cart (World).sfc"; do
+    name=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1].split("/")[-1]))' "$f")
+    curl -s -X POST -H "x-name: $name" --data-binary "@$f" "http://127.0.0.1:$drop_port/$drop_token/game" >> "$OUT/game-drop.txt"
+    echo >> "$OUT/game-drop.txt"
+  done
+  sleep 3
+  shot games-add-arrived
+  adb logcat -d -s GameDrop:I RetroLibrary:I | tail -n 12 >> "$OUT/game-drop.txt"
+  grep -q '"console":"SNES"' "$OUT/game-drop.txt" || echo "::warning::the SNES game sent to Add games was not kept as SNES"
+  grep -q '"console":"GBA"' "$OUT/game-drop.txt" || echo "::warning::the zipped GBA game was not told apart"
+  grep -q '"console":"BIOS"' "$OUT/game-drop.txt" || echo "::warning::the PlayStation BIOS was not kept as BIOS"
+else
+  echo "::warning::Add games never said where its page is"
+fi
+key BACK; sleep 4
+shot home-games-classic-sent
+# Play from your PC: the setup and the PCs found on the network (stand-ins: an Apollo PC Moonlight
+# already knows, a Sunshine PC streaming), the first in focus
+v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es pcsetup 1 > /dev/null 2>&1
+for _ in $(seq 1 40); do adb logcat -d -s PcSheet:I | grep -q "in focus" && break; sleep 0.5; done
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$v0" ] && break; sleep 0.5; done
+adb logcat -d -s PcSheet:I | grep -q "in focus" || echo "::warning::Play from your PC never had the focus"
+sleep 4
+shot games-pc-setup
+key BACK; sleep 3
 # The controller test over the tab: the DualSense mid-test (Cross and R1 held, R2 most of the way
 # down, the left stick pushed), as the emulator has no controller; Back on the remote leaves it
 v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
@@ -748,6 +798,12 @@ overlay gamebar:vol
 for _ in $(seq 1 20); do [ "$(adb logcat -d -s GameBar:I | grep -c "volume up")" -gt "$v0" ] && break; sleep 0.5; done
 sleep 4
 cc_shot game-bar-volume
+# R2 over a classic game: saved where it is (RetroArch takes the bar's commands; the stand-in says so)
+overlay gamebar:save
+for _ in $(seq 1 20); do adb logcat -d -s GameBar:I | grep -q "classic: SAVE_STATE" && break; sleep 0.5; done
+adb logcat -d -s GameBar:I | grep -q "classic: SAVE_STATE" || echo "::warning::R2 in the game bar never saved the classic game"
+sleep 4
+cc_shot game-bar-saved
 adb logcat -d -s GameBar:I | tail -n 6 >> "$OUT/cc-panes.txt"
 overlay gamebar:off
 # The game bar's Create: the screen kept as a picture (Home, here), the banner that says so, then

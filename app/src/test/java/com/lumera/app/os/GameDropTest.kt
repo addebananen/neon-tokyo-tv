@@ -1,0 +1,78 @@
+package com.lumera.app.os
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class GameDropTest {
+    private fun folder(name: String, head: ByteArray? = null) = GameDrop.kindOf(name, head)?.folder
+
+    @Test
+    fun cartridgesAreToldByTheirEnding() {
+        assertEquals("SNES", folder("Super Mario World (USA).sfc"))
+        assertEquals("NES", folder("Zelda.NES"))
+        assertEquals("GBA", folder("Pokemon Emerald.gba"))
+        assertEquals("N64", folder("Mario Kart 64 (USA).z64"))
+        assertEquals("Mega Drive", folder("Sonic.md"))
+        assertEquals("PSP", folder("Lumines.cso"))
+    }
+
+    @Test
+    fun aZipIsWhatItsFirstFileIs() {
+        val head = zipHead("Metroid Fusion (USA).gba")
+        assertEquals("GBA", folder("Metroid Fusion (USA).zip", head))
+        // a zip of chips is an arcade board
+        assertEquals("Arcade", folder("sf2.zip", zipHead("sf2-30a.11e")))
+    }
+
+    @Test
+    fun startUpFilesGoToBios() {
+        assertEquals("BIOS", folder("scph5501.bin"))
+        assertEquals("BIOS", folder("SCPH1001.BIN"))
+        assertEquals("BIOS", folder("gba_bios.bin"))
+    }
+
+    @Test
+    fun discsAreToldByTheirOwnName() {
+        val psp = ByteArray(0x8010).also { "PSP GAME".toByteArray().copyInto(it, 0x8008) }
+        assertEquals("PSP", folder("Game.iso", psp))
+        val cd = ByteArray(2352).also { it.fill(0xFF.toByte(), 1, 11) }
+        assertEquals("PlayStation", folder("Game (Track 1).bin", cd))
+        val sega = ByteArray(0x200).also { "SEGA".toByteArray().copyInto(it, 0x100) }
+        assertEquals("Mega Drive", folder("Sonic.bin", sega))
+        assertEquals("PlayStation", folder("Game.cue"))
+    }
+
+    @Test
+    fun otherFilesAreLeftOut() {
+        assertNull(folder("notes.txt"))
+        assertNull(folder("cover.jpg"))
+    }
+
+    @Test
+    fun namesAreKeptSafe() {
+        assertEquals("Game_ One.sfc", GameDrop.safeName("folder/Game: One.sfc"))
+        assertEquals("game", GameDrop.safeName("..."))
+    }
+
+    @Test
+    fun aDiscSheetStandsForItsTracks() {
+        fun k(name: String, folder: String) = GameDrop.Kept(name, GameDrop.kindOfFolder(folder)!!, "/x/$name", 1, 0)
+        val kept = listOf(
+            k("Crash (USA).cue", "PlayStation"),
+            k("Crash (USA) (Track 1).bin", "PlayStation"),
+            k("Crash (USA) (Track 2).bin", "PlayStation"),
+            k("Sonic.md", "Mega Drive")
+        )
+        assertEquals(listOf("Crash (USA).cue", "Sonic.md"), GameDrop.playable(kept).map { it.name })
+    }
+
+    private fun zipHead(inner: String): ByteArray {
+        val name = inner.toByteArray()
+        val h = ByteArray(30 + name.size)
+        h[0] = 'P'.code.toByte(); h[1] = 'K'.code.toByte(); h[2] = 3; h[3] = 4
+        h[26] = (name.size and 0xFF).toByte(); h[27] = (name.size shr 8).toByte()
+        name.copyInto(h, 30)
+        return h
+    }
+}

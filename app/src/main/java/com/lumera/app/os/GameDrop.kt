@@ -1,0 +1,273 @@
+package com.lumera.app.os
+
+import android.content.ContentValues
+import android.content.Context
+import android.os.Environment
+import android.os.StatFs
+import android.provider.MediaStore
+import android.util.Log
+import java.io.InputStream
+import java.io.OutputStream
+
+/**
+ * Neon Tokyo OS: games sent to the box from a phone or a computer (the Games tab's "Add games"
+ * page). Each file is told apart by what it is (its ending, and where that says too little, its
+ * first bytes: a zip's first file, a disc's own name for its system) and kept in the box's shared
+ * Download folder under "Neon Tokyo Games/<console>", where RetroArch (which has the box's
+ * all-files access) can open it and the library lists it at once, its box art fetched from
+ * libretro's own thumbnails by its name. A console's start-up files (a PlayStation's BIOS) go in
+ * "Neon Tokyo Games/BIOS", which the OS's RetroArch settings name as its system folder.
+ *
+ * Kept with the OS app's own MediaStore entries: no storage permission is asked for.
+ */
+object GameDrop {
+    private const val TAG = "GameDrop"
+    const val ROOT = "Neon Tokyo Games"
+    const val STORAGE = "/storage/emulated/0"
+    /** Where the games go, as the box's files app and RetroArch see it. */
+    const val ROOT_PATH = "$STORAGE/Download/$ROOT"
+    const val BIOS_FOLDER = "BIOS"
+    /** The largest file taken: a PlayStation 2 DVD would be bigger, and isn't for RetroArch here. */
+    const val MOST_BYTES = 4L * 1024 * 1024 * 1024
+
+    /** A kind of game: the folder it is kept in, and RetroArch's name for its console (its playlists' and art's). */
+    data class Kind(val folder: String, val db: String)
+
+    private val NES = Kind("NES", "Nintendo - Nintendo Entertainment System")
+    private val FDS = Kind("Famicom Disk", "Nintendo - Family Computer Disk System")
+    private val SNES = Kind("SNES", "Nintendo - Super Nintendo Entertainment System")
+    private val N64 = Kind("N64", "Nintendo - Nintendo 64")
+    private val GB = Kind("Game Boy", "Nintendo - Game Boy")
+    private val GBC = Kind("Game Boy Color", "Nintendo - Game Boy Color")
+    private val GBA = Kind("GBA", "Nintendo - Game Boy Advance")
+    private val NDS = Kind("DS", "Nintendo - Nintendo DS")
+    private val VB = Kind("Virtual Boy", "Nintendo - Virtual Boy")
+    private val GC = Kind("GameCube", "Nintendo - GameCube")
+    private val MD = Kind("Mega Drive", "Sega - Mega Drive - Genesis")
+    private val SMS = Kind("Master System", "Sega - Master System - Mark III")
+    private val GG = Kind("Game Gear", "Sega - Game Gear")
+    private val S32X = Kind("32X", "Sega - 32X")
+    private val PS1 = Kind("PlayStation", "Sony - PlayStation")
+    private val PSP = Kind("PSP", "Sony - PlayStation Portable")
+    private val PCE = Kind("PC Engine", "NEC - PC Engine - TurboGrafx 16")
+    private val NGP = Kind("Neo Geo Pocket", "SNK - Neo Geo Pocket Color")
+    private val A2600 = Kind("Atari 2600", "Atari - 2600")
+    private val A7800 = Kind("Atari 7800", "Atari - 7800")
+    private val LYNX = Kind("Lynx", "Atari - Lynx")
+    private val ARCADE = Kind("Arcade", "FBNeo - Arcade Games")
+    val BIOS = Kind(BIOS_FOLDER, "")
+
+    /** Every kind, by folder: what the library reads the folders back as. */
+    val KINDS: List<Kind> = listOf(NES, FDS, SNES, N64, GB, GBC, GBA, NDS, VB, GC, MD, SMS, GG, S32X, PS1, PSP, PCE, NGP, A2600, A7800, LYNX, ARCADE)
+
+    fun kindOfFolder(folder: String): Kind? = KINDS.firstOrNull { it.folder.equals(folder, ignoreCase = true) }
+
+    private val BY_ENDING: Map<String, Kind> = mapOf(
+        "nes" to NES, "unf" to NES, "unif" to NES, "fds" to FDS,
+        "sfc" to SNES, "smc" to SNES, "swc" to SNES, "fig" to SNES,
+        "n64" to N64, "z64" to N64, "v64" to N64,
+        "gb" to GB, "gbc" to GBC, "gba" to GBA, "nds" to NDS, "vb" to VB,
+        "rvz" to GC, "gcm" to GC, "gcz" to GC,
+        "md" to MD, "gen" to MD, "smd" to MD, "sms" to SMS, "gg" to GG, "32x" to S32X,
+        "pbp" to PS1, "ccd" to PS1,
+        "cso" to PSP,
+        "pce" to PCE, "ngp" to NGP, "ngc" to NGP,
+        "a26" to A2600, "a78" to A7800, "lnx" to LYNX
+    )
+
+    /** Endings that say a disc, a dump or an archive, read further by their first bytes. */
+    private val LOOKED_AT = setOf("iso", "bin", "img", "cue", "chd", "m3u", "zip")
+
+    /** A console's start-up files by name, as RetroArch's cores look for them. */
+    private val BIOS_NAMES = Regex(
+        """^(scph\d+[a-z]?|psxonpsp660|ps1_rom|gba_bios|gb_bios|gbc_bios|sgb_bios|disksys|bios7|bios9|firmware|syscard\d|neogeo|bios_cd_[eju]|dc_boot|dc_flash|sega_101|mpr-\d+|7800 bios.*)\.(bin|rom|zip)$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** The endings a game's page may send, for its picker (and what this box can play of them). */
+    val ENDINGS: List<String> = (BY_ENDING.keys + LOOKED_AT).sorted()
+
+    /**
+     * What [name] is, by its ending, else by [head] (its first 64 KB or so): a zip's first file, a
+     * disc's system name, a raw CD sector, a Mega Drive's "SEGA". Null for a file the box can't play.
+     */
+    fun kindOf(name: String, head: ByteArray? = null): Kind? {
+        val base = name.substringAfterLast('/').substringAfterLast('\\')
+        if (BIOS_NAMES.matches(base)) return BIOS
+        val ending = base.substringAfterLast('.', "").lowercase()
+        BY_ENDING[ending]?.let { return it }
+        if (ending !in LOOKED_AT) return null
+        val h = head ?: ByteArray(0)
+        return when (ending) {
+            "zip" -> {
+                // A zip's first file names what it holds; a zip of chips is an arcade board
+                val inner = zipFirstName(h) ?: return ARCADE
+                val innerEnding = inner.substringAfterLast('.', "").lowercase()
+                BY_ENDING[innerEnding] ?: if (innerEnding in setOf("iso", "bin", "cue", "img")) PS1 else ARCADE
+            }
+            "iso" -> when {
+                ascii(h, 0x8008, 8) == "PSP GAME" -> PSP
+                u32be(h, 0x1C) == 0xC2339F3DL -> GC
+                else -> PS1
+            }
+            "bin" -> when {
+                isRawCdSector(h) -> PS1
+                ascii(h, 0x100, 4) == "SEGA" -> MD
+                // (a cartridge dump with no header said: the Mega Drive's, where .bin is most common)
+                else -> MD
+            }
+            "cue", "chd", "img", "m3u" -> PS1
+            else -> null
+        }
+    }
+
+    private fun ascii(h: ByteArray, at: Int, n: Int): String? =
+        if (h.size >= at + n) String(h, at, n, Charsets.US_ASCII) else null
+
+    private fun u32be(h: ByteArray, at: Int): Long? =
+        if (h.size >= at + 4) ((h[at].toLong() and 0xFF) shl 24) or ((h[at + 1].toLong() and 0xFF) shl 16) or
+            ((h[at + 2].toLong() and 0xFF) shl 8) or (h[at + 3].toLong() and 0xFF) else null
+
+    /** A raw CD image starts with a sector's sync: 00, ten FF, 00. */
+    private fun isRawCdSector(h: ByteArray): Boolean {
+        if (h.size < 12) return false
+        if (h[0] != 0.toByte() || h[11] != 0.toByte()) return false
+        return (1..10).all { h[it] == 0xFF.toByte() }
+    }
+
+    /** The first file's name in a zip, from its local header ("PK\u0003\u0004"). */
+    fun zipFirstName(h: ByteArray): String? {
+        if (h.size < 30 || h[0] != 'P'.code.toByte() || h[1] != 'K'.code.toByte() || h[2] != 3.toByte() || h[3] != 4.toByte()) return null
+        val len = (h[26].toInt() and 0xFF) or ((h[27].toInt() and 0xFF) shl 8)
+        if (len <= 0 || h.size < 30 + len) return null
+        return String(h, 30, len, Charsets.UTF_8)
+    }
+
+    /** A name safe to keep: no folders, nothing the box's storage refuses. */
+    fun safeName(name: String): String =
+        name.substringAfterLast('/').substringAfterLast('\\')
+            .map { if (it < ' ' || it in "\"*:<>?|") '_' else it }.joinToString("")
+            .trim().trimStart('.').take(180).ifBlank { "game" }
+
+    /** Room left in the box's shared storage, in bytes. */
+    fun room(): Long = runCatching { StatFs(Environment.getExternalStorageDirectory().path).availableBytes }.getOrDefault(0L)
+
+    /** A game kept: its name, its kind and where RetroArch opens it. */
+    data class Kept(val name: String, val kind: Kind, val path: String, val bytes: Long, val at: Long)
+
+    /**
+     * Keeps a game arriving on [input] ([total] bytes, [name] as sent): its first bytes are read
+     * to tell what it is, then the whole file is written into its console's folder. [progress] is
+     * told the bytes so far. Null with [why] said, for a file the box can't play or has no room for.
+     */
+    fun keep(
+        context: Context,
+        name: String,
+        total: Long,
+        input: InputStream,
+        progress: (Long) -> Unit,
+        why: (String) -> Unit
+    ): Kept? {
+        val clean = safeName(name)
+        if (total <= 0L) { why("Nothing arrived"); return null }
+        if (total > MOST_BYTES) { why("Over 4 GB, too big for the games here"); return null }
+        if (room() < total + 200L * 1024 * 1024) { why("Not enough room on the box"); return null }
+        // The first bytes, to tell a disc or a zip by
+        val head = ByteArray(minOf(total, 64L * 1024).toInt())
+        var got = 0
+        while (got < head.size) {
+            val n = input.read(head, got, head.size - got)
+            if (n < 0) break
+            got += n
+        }
+        if (got < head.size) { why("The file stopped arriving"); return null }
+        val kind = kindOf(clean, head) ?: run { why("Not a game this box plays"); return null }
+        val resolver = context.contentResolver
+        val relative = "${Environment.DIRECTORY_DOWNLOADS}/$ROOT/${kind.folder}/"
+        // (one of the same name sent again takes the place of the first)
+        forget(context, kind.folder, clean)
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, clean)
+            put(MediaStore.Downloads.RELATIVE_PATH, relative)
+            put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val uri = runCatching { resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) }.getOrNull()
+            ?: run { why("The box couldn't make room for it"); return null }
+        var written = 0L
+        val ok = runCatching {
+            resolver.openOutputStream(uri)?.use { out: OutputStream ->
+                out.write(head, 0, got)
+                written = got.toLong()
+                progress(written)
+                val buffer = ByteArray(256 * 1024)
+                var last = 0L
+                while (written < total) {
+                    val n = input.read(buffer, 0, minOf(buffer.size.toLong(), total - written).toInt())
+                    if (n < 0) break
+                    out.write(buffer, 0, n)
+                    written += n
+                    if (written - last >= 1_000_000L) { last = written; progress(written) }
+                }
+            } ?: error("no stream")
+            written == total
+        }.getOrElse { e -> Log.w(TAG, "keep $clean: ${e.message}"); false }
+        if (!ok) {
+            runCatching { resolver.delete(uri, null, null) }
+            why("The file stopped arriving")
+            return null
+        }
+        resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+        progress(total)
+        val path = "$ROOT_PATH/${kind.folder}/$clean"
+        Log.i(TAG, "kept $clean as ${kind.folder} (${total / 1024} KB)")
+        return Kept(clean, kind, path, total, System.currentTimeMillis())
+    }
+
+    /** Takes away a game of this name in [folder] that was sent before. */
+    private fun forget(context: Context, folder: String, name: String) {
+        runCatching {
+            context.contentResolver.delete(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                "${MediaStore.Downloads.RELATIVE_PATH} = ? AND ${MediaStore.Downloads.DISPLAY_NAME} = ?",
+                arrayOf("${Environment.DIRECTORY_DOWNLOADS}/$ROOT/$folder/", name)
+            )
+        }
+    }
+
+    /** Every game sent to the box, newest first (the OS app's own files: no permission needed). */
+    fun list(context: Context): List<Kept> {
+        val out = ArrayList<Kept>()
+        runCatching {
+            context.contentResolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Downloads.DISPLAY_NAME, MediaStore.Downloads.RELATIVE_PATH, MediaStore.Downloads.SIZE, MediaStore.Downloads.DATE_ADDED),
+                "${MediaStore.Downloads.RELATIVE_PATH} LIKE ?",
+                arrayOf("${Environment.DIRECTORY_DOWNLOADS}/$ROOT/%"),
+                "${MediaStore.Downloads.DATE_ADDED} DESC"
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val name = c.getString(0) ?: continue
+                    val folder = c.getString(1)?.trimEnd('/')?.substringAfterLast('/') ?: continue
+                    val kind = if (folder == BIOS_FOLDER) BIOS else kindOfFolder(folder) ?: continue
+                    out += Kept(name, kind, "$ROOT_PATH/$folder/$name", c.getLong(2), c.getLong(3) * 1000L)
+                }
+            }
+        }.onFailure { Log.w(TAG, "list: ${it.message}") }
+        return out
+    }
+
+    /**
+     * The games to list, one for each game: a disc's .cue or .m3u stands for its tracks, so a
+     * PlayStation game sent as a .cue and its .bin is one game, not two.
+     */
+    fun playable(kept: List<Kept>): List<Kept> {
+        val games = kept.filter { it.kind != BIOS }
+        val sheets = games.filter { it.name.endsWith(".cue", true) || it.name.endsWith(".m3u", true) }
+        val covered = sheets.map { it.name.substringBeforeLast('.').lowercase() }.toSet()
+        return games.filter { g ->
+            val ending = g.name.substringAfterLast('.', "").lowercase()
+            !(ending == "bin" && g.kind == PS1 && covered.any { c -> g.name.lowercase().startsWith(c) })
+        }
+    }
+}

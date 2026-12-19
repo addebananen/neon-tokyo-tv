@@ -227,9 +227,12 @@ object RetroLibrary {
         val at = android.os.SystemClock.elapsedRealtime()
         if (readAt != 0L && at - readAt < freshMs) return now
         readAt = at
+        // The games sent to the box from a phone or a computer ("Add games"), RetroArch's to play
+        val sent = sentGames(context)
         if (OsGames.demo && installed(context).isEmpty()) {
-            now = demoLibrary()
-            Log.i(TAG, "demo ${now.games.size} games, ${now.consoles.size} consoles")
+            val demo = demoLibrary()
+            now = if (sent.isEmpty()) demo else withSent(demo, sent)
+            Log.i(TAG, "demo ${now.games.size} games, ${now.consoles.size} consoles, ${sent.size} sent")
             return now
         }
         val found = ArrayList<Where>()
@@ -245,9 +248,14 @@ object RetroLibrary {
                 "$STORAGE/Android/data/$pkg/files/playlists",
                 "/data/data/$pkg/playlists"
             ).distinct()
-            val (dir, bodies) = playlists(dirs) ?: continue
-            val thumbs = folder(keys["thumbnails_directory"], pkg) ?: (dir.substringBeforeLast('/') + "/thumbnails")
             val cores = folder(keys["libretro_directory"], pkg) ?: "/data/data/$pkg/cores"
+            // (no playlists yet: still where its cores are, for the games sent to the box)
+            val (dir, bodies) = playlists(dirs) ?: run {
+                val thumbs = folder(keys["thumbnails_directory"], pkg) ?: "$STORAGE/RetroArch/thumbnails"
+                found += Where(pkg, cfg?.first, "", thumbs, cores)
+                null
+            } ?: continue
+            val thumbs = folder(keys["thumbnails_directory"], pkg) ?: (dir.substringBeforeLast('/') + "/thumbnails")
             found += Where(pkg, cfg?.first, dir, thumbs, cores)
             for ((file, body) in bodies) {
                 when (val db = file.removeSuffix(".lpl")) {
@@ -259,6 +267,8 @@ object RetroLibrary {
             }
         }
         places = found
+        val pkg = found.firstOrNull()?.pkg ?: installed(context).firstOrNull() ?: ""
+        games += sent.map { it.copy(pkg = pkg) }
         val all = games.distinctBy { it.path }.sortedWith(compareBy({ it.console.name }, { it.name.lowercase() }))
         // (the games played last first, with the core their own playlist gives where history said none)
         val byPath = all.associateBy { it.path }
@@ -267,6 +277,40 @@ object RetroLibrary {
         now = Library(all, last, consoles)
         Log.i(TAG, "read ${all.size} games, ${consoles.size} consoles, ${last.size} played last (${found.joinToString { it.pkg }})")
         return now
+    }
+
+    /** The games sent to the box ([GameDrop]), as games of the library (their RetroArch filled in by [load]). */
+    private fun sentGames(context: Context): List<Game> =
+        GameDrop.playable(GameDrop.list(context)).map { k ->
+            Game(k.name.substringBeforeLast('.'), k.path, null, k.kind.db, if (OsGames.demo) DEMO_PKG else "")
+        }
+
+    private fun withSent(l: Library, sent: List<Game>): Library {
+        val all = (sent + l.games).distinctBy { it.path }.sortedWith(compareBy({ it.console.name }, { it.name.lowercase() }))
+        // (a game just sent comes first in the row: it is what was sent it to play)
+        val recent = (sent.take(1) + l.recent).distinctBy { it.path }
+        return Library(all, recent, all.map { it.console }.distinctBy { it.short })
+    }
+
+    /** How many games were sent to the box last time the library was read. */
+    @Volatile private var sentSeen = -1
+
+    /**
+     * A game has just arrived from a phone or a computer: the library is read again behind, and the
+     * new game's art fetched, so it shows on the Games tab while the page is still open.
+     */
+    fun dropped(context: Context) {
+        val app = context.applicationContext
+        kotlin.concurrent.thread(name = "retro-sent") {
+            readAt = 0L
+            val l = load(app, freshMs = 0L)
+            val sent = l.games.filter { it.path.startsWith(GameDrop.ROOT_PATH) }
+            if (sent.size != sentSeen) {
+                sentSeen = sent.size
+                Log.i(TAG, "sent games now ${sent.size}")
+            }
+            fetchArt(app, sent.take(24))
+        }
     }
 
     /** The games for the Games tab's row: the ones played last, then the rest, A to Z by console. */
@@ -325,6 +369,14 @@ object RetroLibrary {
             remember(app, game)
             return
         }
+        if (game.pkg.isEmpty()) {
+            // (sent to the box before RetroArch was on it: RetroArch's page in the store first)
+            Log.i(TAG, "play ${game.name}: no RetroArch yet, to its store page")
+            runCatching {
+                app.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=com.retroarch.aarch64")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            return
+        }
         kotlin.concurrent.thread(name = "retro-play") { start(app, game) }
     }
 
@@ -335,7 +387,10 @@ object RetroLibrary {
             component = ComponentName(game.pkg, ACTIVITY)
             putExtra("ROM", game.path)
             if (core != null) putExtra("LIBRETRO", core)
-            putExtra("CONFIGFILE", w?.config ?: "$STORAGE/Android/data/${game.pkg}/files/retroarch.cfg")
+            // The OS's settings on top of RetroArch's own: pads set up by themselves, the game
+            // saved as it is left, the game bar's commands ([RetroCommand])
+            val own = w?.config ?: "$STORAGE/Android/data/${game.pkg}/files/retroarch.cfg"
+            putExtra("CONFIGFILE", RetroCommand.settings(context, own) ?: own)
             android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)
                 ?.let { putExtra("IME", it) }
             putExtra("DATADIR", "/data/data/${game.pkg}")
@@ -484,8 +539,34 @@ object RetroLibrary {
                 }
             }
         } else rooted.forEach { (g, _) -> missing += g.path }
+        // Not on the box: libretro's own thumbnails, by the game's name (the names RetroArch's
+        // scanner gives are the ones they are kept under), for a game sent to the box above all
+        val online = wanted.filter { g -> g.path in missing && g.db.isNotBlank() && !g.pkg.startsWith("demo") }.take(24)
+        for (g in online) {
+            val raw = libretroArt(g) ?: continue
+            missing -= g.path
+            keep(g, raw)
+        }
         Log.i(TAG, "art for $came of ${wanted.size}")
         if (came > 0) android.os.Handler(android.os.Looper.getMainLooper()).post { artCame++ }
+    }
+
+    /** [game]'s box (else its title screen) from thumbnails.libretro.com, or null. */
+    private fun libretroArt(game: Game): ByteArray? {
+        fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+        val names = listOf(artName(game.label), artName(game.name)).distinct()
+        for (kind in listOf("Named_Boxarts", "Named_Titles")) for (n in names) {
+            val url = "https://thumbnails.libretro.com/${enc(game.db)}/$kind/${enc(n)}.png"
+            val bytes = runCatching {
+                val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 5_000
+                c.readTimeout = 8_000
+                c.instanceFollowRedirects = true
+                try { if (c.responseCode == 200) c.inputStream.use { it.readBytes() } else null } finally { c.disconnect() }
+            }.getOrNull()
+            if (bytes != null && bytes.size > 64) return bytes
+        }
+        return null
     }
 
     private fun scaled(raw: ByteArray, heightPx: Int): android.graphics.Bitmap? {

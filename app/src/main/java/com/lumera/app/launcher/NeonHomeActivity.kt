@@ -409,6 +409,8 @@ class NeonHomeActivity : ComponentActivity() {
             HomeGamesHook.pcOptions = intent.hasExtra("pcopts")
             HomeGamesHook.viewCapture = intent.hasExtra("viewcapture")
             HomeGamesHook.classic = intent.hasExtra("classic")
+            HomeGamesHook.gameDrop = intent.hasExtra("gamedrop")
+            HomeGamesHook.pcSetup = intent.hasExtra("pcsetup")
             return
         }
         // Home pressed again while the home screen shows, or a preview that became the home screen

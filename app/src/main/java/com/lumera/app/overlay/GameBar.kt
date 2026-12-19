@@ -86,6 +86,13 @@ internal class GameBar(private val context: Context, private val actions: Action
     private val idle = mutableLongStateOf(IDLE_MS)
     /** The volume just changed with the shoulder buttons, in words, or null. */
     private val volume = mutableStateOf<String?>(null)
+    /**
+     * A classic game in RetroArch that answers the OS (its network commands, on for every game
+     * started from Games): paused under the bar, saved and loaded from it. Null for any other game.
+     */
+    private val retro = mutableStateOf<RetroRow?>(null)
+    /** The bar paused the classic game as it came down, so it carries on as the bar goes. */
+    @Volatile private var pausedByBar = false
     private var window: OverlayWindow? = null
 
     /** Up (read from the keys' own thread, which hands the bar every press while it is). */
@@ -113,11 +120,13 @@ internal class GameBar(private val context: Context, private val actions: Action
         pads.value = OsGames.pads(context)
         mode.value = OsGames.modeFor(context, pkg)
         volume.value = null
+        retro.value = null
+        askRetro(pkg)
         touched.longValue = SystemClock.uptimeMillis()
         idle.longValue = idleMs
         if (window?.isShowing == true) return
         val w = OverlayWindow(context, OverlayWindow.TOP_RIGHT, exitMs = 240L) { on ->
-            shown.value?.let { GameBarUi(it, pads.value, mode.value, volume.value, on, touched.longValue, idle.longValue) { close() } }
+            shown.value?.let { GameBarUi(it, pads.value, mode.value, volume.value, retro.value, on, touched.longValue, idle.longValue) { close() } }
         }
         window = w
         if (!w.show()) { window = null; return }
@@ -131,6 +140,11 @@ internal class GameBar(private val context: Context, private val actions: Action
 
     fun close() {
         if (isOpen) android.util.Log.i("GameBar", "closed")
+        // (the classic game carries on as the bar goes, if it was the bar that paused it)
+        if (pausedByBar) {
+            pausedByBar = false
+            if (!OsGames.demo) kotlin.concurrent.thread(name = "retro-resume") { com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE") }
+        }
         main.removeCallbacks(createHeld)
         createDown = 0L
         isOpen = false
@@ -168,6 +182,20 @@ internal class GameBar(private val context: Context, private val actions: Action
         val shoulder = event.keyCode == KeyEvent.KEYCODE_BUTTON_L1 || event.keyCode == KeyEvent.KEYCODE_BUTTON_R1
         if (event.repeatCount > 0 && !shoulder) return true
         touched.longValue = SystemClock.uptimeMillis()
+        val classic = retro.value
+        if (classic != null) when (event.keyCode) {
+            // R2 saves the game where it is, L2 goes back to that save, Options/Start quits it
+            KeyEvent.KEYCODE_BUTTON_R2 -> { retroDo("SAVE_STATE"); retro.value = classic.copy(said = "Saved"); return true }
+            KeyEvent.KEYCODE_BUTTON_L2 -> { retroDo("LOAD_STATE"); close(); return true }
+            KeyEvent.KEYCODE_BUTTON_START -> {
+                // (no resume first: the game goes, saved as it is left, and Home comes)
+                pausedByBar = false
+                retroDo("QUIT")
+                close()
+                actions.home()
+                return true
+            }
+        }
         when (event.keyCode) {
             KeyEvent.KEYCODE_BUTTON_L1 -> nudgeVolume(up = false)
             KeyEvent.KEYCODE_BUTTON_R1 -> nudgeVolume(up = true)
@@ -192,6 +220,33 @@ internal class GameBar(private val context: Context, private val actions: Action
             else -> Unit
         }
         return true
+    }
+
+    /**
+     * Whether the game in front is a classic game RetroArch will take the bar's commands for: asked
+     * behind (RetroArch answers on the box itself in a few ms); paused under the bar if it plays.
+     */
+    private fun askRetro(pkg: String) {
+        if (OsGames.serviceOf(pkg)?.name != "RetroArch") return
+        if (OsGames.demo) {
+            // (the CI has no RetroArch: the row as a paused game would show it)
+            retro.value = RetroRow(paused = true)
+            return
+        }
+        kotlin.concurrent.thread(name = "retro-status") {
+            val status = com.lumera.app.os.RetroCommand.status() ?: return@thread
+            if (!status.paused) {
+                com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE")
+                pausedByBar = true
+            }
+            main.post { if (isOpen) retro.value = RetroRow(paused = true) }
+            android.util.Log.i("GameBar", "classic game answers: ${status.game ?: "?"}")
+        }
+    }
+
+    private fun retroDo(command: String) {
+        android.util.Log.i("GameBar", "classic: $command")
+        if (!OsGames.demo) kotlin.concurrent.thread(name = "retro-command") { com.lumera.app.os.RetroCommand.send(command) }
     }
 
     /**
@@ -226,15 +281,20 @@ internal class GameBar(private val context: Context, private val actions: Action
     }
 }
 
+/** A classic game under the bar: paused there, and what the last command did ("Saved"). */
+internal data class RetroRow(val paused: Boolean, val said: String? = null)
+
 /** The bar itself: a wide pane of night glass hanging from the top of the screen. */
 @Composable
-private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGames.Mode, volume: String?, on: Boolean, touched: Long, idleMs: Long, idle: () -> Unit) {
+private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGames.Mode, volume: String?, retro: RetroRow?, on: Boolean, touched: Long, idleMs: Long, idle: () -> Unit) {
     val enter by animateFloatAsState(
         if (on) 1f else 0f,
         if (on) spring(dampingRatio = 0.8f, stiffness = 340f) else tween(200),
         label = "gameBar"
     )
-    LaunchedEffect(touched, idleMs) {
+    LaunchedEffect(touched, idleMs, retro != null) {
+        // (a classic game paused under the bar waits for the player: the bar stays)
+        if (retro != null) return@LaunchedEffect
         delay(idleMs)
         idle()
     }
@@ -300,7 +360,7 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                         minutes < 60L -> "Playing · $minutes min"
                         else -> "Playing · ${minutes / 60} h ${minutes % 60} min"
                     }
-                    BasicText(played, style = text(13f, 0.62f, false), maxLines = 1)
+                    BasicText(if (retro?.paused == true) "$played · paused" else played, style = text(13f, 0.62f, false), maxLines = 1)
                 }
                 Spacer(Modifier.width(28.dp))
                 // Game mode, as the TV has it now
@@ -358,6 +418,25 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                 }
                 // (no "Hold PS: Home" beside them: the first hint already says Home, round 26 read
                 // two ways to the same place; the welcome and the controller pages tell the hold)
+            }
+            if (retro != null) {
+                Spacer(Modifier.height(10.dp))
+                // The classic game's own: kept and taken back as a console's resume does
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PillHint(if (shown.playstation) "R2" else "RT", "Save the game here", text)
+                    PillHint(if (shown.playstation) "L2" else "LT", "Back to the save", text)
+                    PillHint(if (shown.playstation) "Options" else "Start", "Quit the game", text)
+                    retro.said?.let { said ->
+                        Row(
+                            Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF86FF6A).copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            NeonGlyph(com.lumera.app.launcher.Glyph.Check, Color(0xFF86FF6A), Modifier.size(13.dp), plain = true)
+                            Spacer(Modifier.width(6.dp))
+                            BasicText(said, style = text(12f, 0.95f, true), maxLines = 1)
+                        }
+                    }
+                }
             }
         }
     }

@@ -344,7 +344,7 @@ private fun Looking() {
 
 /** The small dot by NEARBY that breathes while the box looks. */
 @Composable
-private fun LookingDot() {
+internal fun LookingDot() {
     val clock = rememberInfiniteTransition(label = "PairDot")
     val a by clock.animateFloat(0.25f, 1f, infiniteRepeatable(tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "PairDotA")
     Box(Modifier.size(6.dp).background(Color(0xFF39C6FF).copy(alpha = a), CircleShape))
@@ -402,7 +402,7 @@ private fun HowChip(how: PairHow, chosen: Boolean, focus: FocusRequester?, onCho
 /** A plain glass button of the sheet's. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun SheetButton(label: String, primary: Boolean = false, onClick: () -> Unit) {
+internal fun SheetButton(label: String, primary: Boolean = false, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(140), label = "SheetButtonLit")
     val shape = RoundedCornerShape(50)

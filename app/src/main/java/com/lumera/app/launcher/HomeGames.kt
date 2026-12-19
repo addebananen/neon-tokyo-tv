@@ -75,6 +75,10 @@ internal object HomeGamesHook {
     var viewCapture by mutableStateOf(false)
     /** The CI opens the classic games' library over the tab (`--es classic 1`). */
     var classic by mutableStateOf(false)
+    /** The CI opens "Add games" over the tab (`--es gamedrop 1`). */
+    var gameDrop by mutableStateOf(false)
+    /** The CI opens "Play from your PC" over the tab (`--es pcsetup 1`). */
+    var pcSetup by mutableStateOf(false)
 }
 
 /**
@@ -145,6 +149,14 @@ internal fun GamesTab(
     }
     var library by remember { mutableStateOf(false) }
     if (library || (HomeGamesHook.classic && !classics.isEmpty)) ClassicLibrary(onDone = { library = false; HomeGamesHook.classic = false })
+    var adding by remember { mutableStateOf(false) }
+    if (adding || HomeGamesHook.gameDrop) GameDropSheet(onClose = { adding = false; HomeGamesHook.gameDrop = false })
+    var pcSetup by remember { mutableStateOf(false) }
+    if (pcSetup || HomeGamesHook.pcSetup) {
+        // (the PCs Moonlight already knows: it keeps a launcher shortcut for each)
+        val known = remember(streamed) { (streamed.filter { !it.pinned }.map { it.name } + streamed.mapNotNull { it.host }).toSet() }
+        PcSheet(known, onClose = { pcSetup = false; HomeGamesHook.pcSetup = false })
+    }
     var viewing by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(HomeGamesHook.viewCapture, captures.isNotEmpty()) {
         if (HomeGamesHook.viewCapture && captures.isNotEmpty()) {
@@ -219,18 +231,33 @@ internal fun GamesTab(
             }
         }
 
-        if (streamed.isNotEmpty()) {
+        run {
+            // (always there: with nothing streamed yet, the way to set a PC up)
             val lead = takeFirst()
             item(key = "streamed") {
                 Section("From your PC") {
                     itemsIndexed(streamed, key = { _, e -> "pc:${e.key}" }) { i, e ->
                         StreamTile(e, shape, focus = if (i == 0) lead else null, onFocusColor = onFocusColor, onSpot = onSpot, onHold = { kept = e })
                     }
+                    item(key = "pc:setup") {
+                        InfoTile(
+                            glyph = Glyph.Pc,
+                            title = if (streamed.isEmpty()) "Play from your PC" else "Your PCs",
+                            detail = if (streamed.isEmpty()) "Set up in four steps" else "Find, pair and play",
+                            brand = Color(0xFF8AB4FF),
+                            shape = shape,
+                            focus = if (streamed.isEmpty()) lead else null,
+                            onFocusColor = onFocusColor,
+                            onSpot = onSpot,
+                            onClick = { pcSetup = true }
+                        )
+                    }
                 }
             }
         }
 
-        if (classicRow.isNotEmpty()) {
+        run {
+            // (always there: with no classic games yet, "Add games" alone, the way to send some)
             val lead = takeFirst()
             item(key = "classic") {
                 Section("Classic games") {
@@ -239,7 +266,7 @@ internal fun GamesTab(
                             com.lumera.app.os.RetroLibrary.play(context, g)
                         }
                     }
-                    item(key = "classic:all") {
+                    if (classicRow.isNotEmpty()) item(key = "classic:all") {
                         InfoTile(
                             glyph = Glyph.Arcade,
                             title = "All classic games",
@@ -249,6 +276,19 @@ internal fun GamesTab(
                             onFocusColor = onFocusColor,
                             onSpot = onSpot,
                             onClick = { library = true }
+                        )
+                    }
+                    item(key = "classic:add") {
+                        InfoTile(
+                            glyph = Glyph.Download,
+                            title = "Add games",
+                            detail = "From your phone or computer",
+                            brand = Color(0xFF39C4FF),
+                            shape = shape,
+                            focus = if (classicRow.isEmpty()) lead else null,
+                            onFocusColor = onFocusColor,
+                            onSpot = onSpot,
+                            onClick = { adding = true }
                         )
                     }
                 }
