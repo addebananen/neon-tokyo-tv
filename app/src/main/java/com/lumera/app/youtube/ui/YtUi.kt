@@ -404,7 +404,9 @@ fun YtCard(
                         }
                     }
             )
-            CardBadges(video)
+            // (OS music covers wear no pill: the line under the card says what the list is, round
+            // 31's PLAYLIST chips still sat on the charts' lettering)
+            CardBadges(video, quiet = com.lumera.app.os.NeonOs.active && square && video.kind == YtVideo.Kind.Playlist)
         }
         Spacer(Modifier.height(8.dp))
         Text(
@@ -429,6 +431,8 @@ fun YtCard(
                     // and the views as a bare number ("218K"), which reads as views only with the word
                     else sub.split(Regex("\\s*[•·]\\s*|\\s{2,}|\\n")).map { it.trim() }.filter { it.isNotEmpty() }
                         .mapIndexed { i, part -> if (i > 0 && Regex("[\\d.,]+\\s?[KMB]?").matches(part)) "$part views" else com.lumera.app.youtube.HomeRows.shortAge(part) }
+                        // a music list says what it is first, as its cover no longer does
+                        .let { p -> if (square && video.kind == YtVideo.Kind.Playlist && !saysItsKind(video)) listOf(playlistWord(video).lowercase().replaceFirstChar { it.uppercaseChar() }.replace("Ep", "EP")) + p else p }
                 )
             }
             Text(
@@ -466,8 +470,9 @@ private fun saysItsKind(video: YtVideo): Boolean =
     video.subtitle.split('·', '•').any { it.trim().lowercase() in setOf("playlist", "album", "single", "ep", "mix") }
 
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.CardBadges(video: YtVideo) {
+private fun androidx.compose.foundation.layout.BoxScope.CardBadges(video: YtVideo, quiet: Boolean = false) {
     when {
+        quiet -> {}
         video.isLive -> Pill("LIVE", Yt.Red, Modifier.align(Alignment.BottomEnd).padding(8.dp))
         video.isUpcoming -> Pill(com.lumera.app.os.osEn("SNART", "UPCOMING"), Yt.Sun.copy(alpha = 0.9f), Modifier.align(Alignment.BottomEnd).padding(8.dp), dark = true)
         // (in the OS a list whose own line already names it wears no badge over its art: round 30's
