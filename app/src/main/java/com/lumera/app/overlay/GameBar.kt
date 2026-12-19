@@ -313,10 +313,8 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                         BasicText("$pct%", style = text(12.5f, 0.95f, true), maxLines = 1)
                     } else BasicText(volume, style = text(12.5f, 0.95f, true), maxLines = 1)
                 }
-                Spacer(Modifier.weight(1f))
-                // How to get Home from anywhere, in the row's own caps (not while the volume shows:
-                // the row has no room)
-                if (volume == null) PillHint(if (shown.playstation) "Hold PS" else "Hold Guide", "Home anywhere", text)
+                // (no "Hold PS: Home" beside them: the first hint already says Home, round 26 read
+                // two ways to the same place; the welcome and the controller pages tell the hold)
             }
         }
     }

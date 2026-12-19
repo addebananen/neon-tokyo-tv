@@ -1045,7 +1045,7 @@ private fun UpNextShelf(items: List<YtVideo>, onPick: (YtVideo) -> Unit) {
             state = shelf,
             contentPadding = PaddingValues(horizontal = Yt.Gutter, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(20.dp),
-            modifier = Modifier.osTrailingFade(Yt.Gutter + 48.dp, clear = 14.dp) { shelf.canScrollForward }
+            modifier = Modifier.osTrailingFade(Yt.Gutter + 72.dp, clear = 14.dp) { shelf.canScrollForward }
         ) {
             itemsIndexed(items.take(20), key = { i, v -> "${v.key}#$i" }) { i, v ->
                 YtCard(v, onClick = { onPick(v) }, onFocused = {}, modifier = if (i == 0) Modifier.focusRequester(first) else Modifier)

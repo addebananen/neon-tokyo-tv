@@ -535,7 +535,7 @@ fun YtRowView(
             // ones still to come melt into the right margin instead of being cut by the screen
             modifier = Modifier.focusRestorer()
                 .osLeadingFade(clearUntil = Yt.Gutter - Yt.CardGap, opaqueAt = Yt.Gutter - 5.dp)
-                .osTrailingFade(Yt.Gutter + 48.dp, clear = 14.dp) { state.canScrollForward },
+                .osTrailingFade(Yt.Gutter + 72.dp, clear = 14.dp) { state.canScrollForward },
             contentPadding = PaddingValues(start = Yt.Gutter, end = Yt.Gutter, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(if (vertical) 12.dp else Yt.CardGap)
         ) {

@@ -156,9 +156,20 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                     Box(Modifier.padding(horizontal = 24.dp).width(1.dp).fillMaxHeight().background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f)))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         val access = com.lumera.app.os.OsAccess
+                        // Reduce motion turned on pauses the rows on the left: a focus left on one of
+                        // them would sit on a faint, unchoosable chip (round 26), so it comes here
+                        val reduceOn = remember { FocusRequester() }
+                        val wasStill = remember { booleanArrayOf(access.still) }
+                        LaunchedEffect(access.still) {
+                            if (access.still && !wasStill[0]) {
+                                withFrameNanos { }
+                                runCatching { reduceOn.requestFocus() }
+                            }
+                            wasStill[0] = access.still
+                        }
                         BasicText("Accessibility", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 15.sp, color = look.text))
                         MotionRow("REDUCE MOTION", "Fades instead of zooms and slides, Home held still, and no flicker as a film starts") {
-                            PanelButton("On", look, primary = access.reduceMotion) { access.set(context, reduceMotion = true) }
+                            PanelButton("On", look, primary = access.reduceMotion, modifier = Modifier.focusRequester(reduceOn)) { access.set(context, reduceMotion = true) }
                             PanelButton("Off", look, primary = !access.reduceMotion) { access.set(context, reduceMotion = false) }
                         }
                         MotionRow("INCREASE CONTRAST", "Menus of solid night, and the small writing brighter") {

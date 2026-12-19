@@ -195,7 +195,7 @@ internal fun OsSettingsSheet(
             ) {
                 // The picture of what is in focus
                 Box(Modifier.weight(0.4f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                    Showcase(focusedNote ?: ((page?.glyph ?: Glyph.Gear) to (page?.blurb ?: "Settings")))
+                    Showcase(focusedNote ?: ((page?.glyph ?: Glyph.Gear) to (page?.blurb ?: "Neon Tokyo OS")))
                 }
                 Spacer(Modifier.width(40.dp))
                 Column(Modifier.weight(0.6f).fillMaxHeight()) {
@@ -377,12 +377,12 @@ private fun rowsOf(
         OsSetPage.Remotes -> pads.map { pad ->
             OsSetRow(
                 "pad:${pad.id}", OsGames.shortName(pad),
-                pad.battery?.let { if (pad.charging) "$it % · charging" else "$it %" } ?: "Connected",
+                pad.battery?.let { if (pad.charging) "$it% · charging" else "$it%" } ?: "Connected",
                 kind = RowKind.Info, glyph = OsGames.glyphOf(pad.kind), note = pad.name
             )
         } + listOf(
             OsSetRow("remotes:pair", "Pair a controller", null, glyph = Glyph.Bluetooth, note = "A DualSense, 8BitDo, Xbox or Switch Pro, step by step") { pair() },
-            OsSetRow("remotes:test", "Test a controller", null, glyph = Glyph.Gamepad, note = "Every button, the sticks and triggers, rumble and the light bar") { test() },
+            OsSetRow("remotes:test", "Test a controller", null, glyph = Glyph.Stick, note = "Every button, the sticks and triggers, rumble and the light bar") { test() },
             OsSetRow("remotes:tick", "Rumble as you choose", if (OsGames.tickNow) "On" else "Off", kind = RowKind.Toggle, on = OsGames.tickNow, glyph = Glyph.Rumble,
                 note = "A short, faint rumble in the controller as A or Cross chooses on Home, as a console's does") {
                 OsGames.setTicks(context, !OsGames.ticks(context)); changed()
@@ -423,8 +423,8 @@ private fun rowsOf(
             OsSetRow("system:model", "Model", "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}", kind = RowKind.Info, glyph = Glyph.Tv, note = "Android ${Build.VERSION.RELEASE}"),
             OsSetRow("system:storage", "Storage", storageOf(), kind = RowKind.Info, glyph = Glyph.Folder, note = "Room left for apps, films kept for later and captures"),
             OsSetRow("system:updates", "Updates", null, glyph = Glyph.Update, note = "New versions of Neon Tokyo, and what each brings") { panel("updates") },
-            OsSetRow("system:backup", "Back up & restore", null, glyph = Glyph.Download, note = "This box's settings as one file on your phone, and back again") { backup() },
-            OsSetRow("system:welcome", "Show the welcome again", null, kind = RowKind.Act, glyph = Glyph.Sparkle, note = "The first-start steps: network, controllers, a look") { welcome() },
+            OsSetRow("system:backup", "Back up & restore", null, glyph = Glyph.Phone, note = "This box's settings as one file on your phone, and back again") { backup() },
+            OsSetRow("system:welcome", "Show the welcome again", null, kind = RowKind.Act, glyph = Glyph.Lantern, note = "The first-start steps: network, controllers, a look") { welcome() },
             OsSetRow("system:android", "All Android settings", null, glyph = Glyph.Gear, note = "Android's own pages, for anything not here") { openAndroid(Settings.ACTION_SETTINGS) }
         )
     }

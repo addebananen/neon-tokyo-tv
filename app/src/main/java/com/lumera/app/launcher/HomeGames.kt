@@ -332,7 +332,7 @@ private fun Section(title: String, content: androidx.compose.foundation.lazy.Laz
                 // gap before the keyline, not a stub in the margin, round 23)
                 // (and the cards still to come melt into the right margin, not cut by the screen, round 24)
                 modifier = Modifier.fillMaxWidth().fadeEdges(start = Side, startCut = { if (along.canScrollBackward) Side - Gap + 0.5.dp else null })
-                    .osTrailingFade(Side + 24.dp, clear = 10.dp) { along.canScrollForward }.focusGroup(),
+                    .osTrailingFade(Side + 56.dp, clear = 10.dp) { along.canScrollForward }.focusGroup(),
                 content = content
             )
         }

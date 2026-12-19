@@ -164,11 +164,16 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
                 .fillMaxSize()
                 .drawBehind {
                     val a = rise.value
+                    // Settings' night turned round: deepest under the words (here on the left), open
+                    // at both sides so Home shines through as blurred light, never black
+                    val more = if (com.lumera.app.os.OsAccess.contrast) 0.2f else 0f
                     drawRect(
                         Brush.horizontalGradient(
-                            0f to Night.copy(alpha = a * (0.95f - 0.12f * clear)),
-                            0.55f to Night.copy(alpha = a * (0.88f - 0.5f * clear)),
-                            1f to Night.copy(alpha = a * (0.74f - 0.66f * clear))
+                            0f to Night.copy(alpha = a * (0.5f - 0.1f * clear + more)),
+                            0.06f to Night.copy(alpha = a * (0.6f - 0.14f * clear + more)),
+                            0.46f to Night.copy(alpha = a * (0.6f - 0.3f * clear + more)),
+                            0.74f to Night.copy(alpha = a * (0.4f - 0.3f * clear + more)),
+                            1f to Night.copy(alpha = a * (0.3f - 0.26f * clear + more))
                         )
                     )
                     // On the look step, night again under the foot, where its cards lie

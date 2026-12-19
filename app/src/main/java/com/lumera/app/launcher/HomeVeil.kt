@@ -3,15 +3,21 @@ package com.lumera.app.launcher
 import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -19,6 +25,9 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * Neon Tokyo OS: the sheets that fill the screen over Home and aren't Home's own state (a game's
@@ -40,20 +49,49 @@ internal fun VeilsHome() {
     }
 }
 
+/** How soon after a sheet has settled Home's light is kept as a still, and how often it is taken again. */
+private const val StillAfterMs = 320L
+private const val StillEveryMs = 1200L
+
 /**
  * Neon Tokyo OS: Home under a sheet that fills the screen (Settings, the welcome, the Motion
  * panel, a game's options), drawn as soft light: blurred well past reading, its colours kept
  * deep, so it shines through the sheet and not a word of it competes with the sheet's own.
- * The blur is worked at a quarter of the screen's size and drawn back up, which costs the box
- * less than Home drawn sharp. [amount] 0..1 crosses from Home as it is to the blurred light;
- * at 0 Home is drawn untouched. Before Android 12 (no blur) Home steps back into the dark.
+ * The blur is worked at a quarter of the screen's size and drawn back up. Once the sheet has
+ * settled, Home is kept as a still at that size, taken again every [StillEveryMs] (a look picked
+ * in the welcome still comes through): the blur then has one unchanging picture to work, which
+ * the box draws once and keeps, rather than all of Home blurred again each frame under a sheet
+ * whose own focus has to move smoothly. [amount] 0..1 crosses from Home as it is to the blurred
+ * light (live while it crosses); at 0 Home is drawn untouched. Before Android 12 (no blur) Home
+ * steps back into the dark.
  */
 @Composable
 internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifier {
     val sharp = rememberGraphicsLayer()
-    val small = rememberGraphicsLayer()
+    // Home at a quarter of its size, sharp: what the blur works and what a still is taken of
+    val quarter = rememberGraphicsLayer()
+    val light = rememberGraphicsLayer()
     val fade = rememberGraphicsLayer()
     val blurs = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val still = remember { mutableStateOf<ImageBitmap?>(null) }
+    // The still [light] holds now (it is recorded again only when a new one comes)
+    val held = remember { arrayOfNulls<ImageBitmap>(1) }
+    val now by rememberUpdatedState(amount)
+    if (blurs) {
+        LaunchedEffect(quarter) {
+            snapshotFlow { now() >= 1f }.distinctUntilChanged().collectLatest { settled ->
+                if (!settled) {
+                    still.value = null
+                    return@collectLatest
+                }
+                delay(StillAfterMs)
+                while (true) {
+                    runCatching { quarter.toImageBitmap() }.getOrNull()?.let { still.value = it }
+                    delay(StillEveryMs)
+                }
+            }
+        }
+    }
     return this.drawWithContent {
         val v = amount().coerceIn(0f, 1f)
         if (v <= 0f) {
@@ -71,18 +109,28 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
         val h = size.height
         val sw = (w / 4f).toInt().coerceAtLeast(1)
         val sh = (h / 4f).toInt().coerceAtLeast(1)
-        if (small.renderEffect == null) {
+        if (light.renderEffect == null) {
             val r = radius.toPx() / 4f
-            small.renderEffect = BlurEffect(r, r, TileMode.Clamp)
+            light.renderEffect = BlurEffect(r, r, TileMode.Clamp)
             // (a blur greys what it mixes: the light keeps its colour a little deeper)
-            small.colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.35f) })
+            light.colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.35f) })
         }
-        small.record(IntSize(sw, sh)) {
+        quarter.record(IntSize(sw, sh)) {
             scale(sw / w, sh / h, pivot = Offset.Zero) { drawLayer(sharp) }
         }
+        val img = if (v >= 1f) still.value else null
+        if (img != null && img.width == sw && img.height == sh) {
+            if (held[0] !== img) {
+                held[0] = img
+                light.record(IntSize(sw, sh)) { drawImage(img) }
+            }
+        } else {
+            held[0] = null
+            light.record(IntSize(sw, sh)) { drawLayer(quarter) }
+        }
         // The light comes in first, so the cross never shows the film through a thinned Home
-        small.alpha = (v * 1.7f).coerceAtMost(1f)
-        scale(w / sw, h / sh, pivot = Offset.Zero) { drawLayer(small) }
+        light.alpha = (v * 1.7f).coerceAtMost(1f)
+        scale(w / sw, h / sh, pivot = Offset.Zero) { drawLayer(light) }
         if (v < 1f) {
             fade.record { drawLayer(sharp) }
             fade.alpha = 1f - v

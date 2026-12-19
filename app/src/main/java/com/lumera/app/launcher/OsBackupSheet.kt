@@ -78,6 +78,7 @@ internal fun OsBackupSheet(onClose: () -> Unit) {
         else {
             url = info.url
             qr = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.lumera.app.ui.profiles.qrCode(info.url) }?.asImageBitmap()
+            Log.i("OsBackup", "ready")
         }
     }
     DisposableEffect(Unit) { onDispose { manager.stop() } }
@@ -115,12 +116,15 @@ internal fun OsBackupSheet(onClose: () -> Unit) {
                     contentAlignment = Alignment.Center
                 ) {
                     qr?.let { Image(it, contentDescription = "QR code", modifier = Modifier.fillMaxSize()) }
-                        ?: BasicText(if (failed) "No network" else "…", style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color(0xFF0A1222)))
+                        ?: BasicText(
+                            if (failed) "No network" else "Making the code",
+                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color(0xFF0A1222).copy(alpha = 0.6f))
+                        )
                 }
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(18.dp))
                 BasicText(
-                    url ?: " ",
-                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f)),
+                    if (qr != null) "Scan with your phone's camera" else " ",
+                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = if (OsAccess.contrast) 0.85f else 0.6f)),
                     maxLines = 1
                 )
             }
@@ -143,11 +147,25 @@ internal fun OsBackupSheet(onClose: () -> Unit) {
                     style = line.copy(color = Color.White.copy(alpha = if (OsAccess.contrast) 0.8f else 0.55f), fontSize = 14.sp)
                 )
                 Spacer(Modifier.height(22.dp))
-                BasicText(
-                    said ?: if (failed) "The box has no network: connect it first" else "Waiting for your phone",
-                    style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 17.sp, color = if (said != null) Color(0xFF9FE3FF) else Color.White.copy(alpha = 0.6f))
+                // Where the phone is: the address for a phone without a camera, and what it has done
+                BackupStatus(
+                    said = said,
+                    waiting = url != null && said == null,
+                    text = said ?: when {
+                        failed -> "The box has no network: connect it first"
+                        url == null -> "Starting"
+                        else -> "Waiting for your phone"
+                    }
                 )
-                Spacer(Modifier.weight(1f))
+                if (url != null && said == null) {
+                    Spacer(Modifier.height(8.dp))
+                    BasicText(
+                        "Or open ${url!!.removePrefix("http://")} in your phone's browser",
+                        style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color.White.copy(alpha = if (OsAccess.contrast) 0.8f else 0.55f)),
+                        maxLines = 1
+                    )
+                }
+                Spacer(Modifier.height(26.dp))
                 val done = remember { FocusRequester() }
                 var landed by remember { mutableStateOf(false) }
                 FocusOnceShown(done) { landed }
@@ -156,13 +174,45 @@ internal fun OsBackupSheet(onClose: () -> Unit) {
                     modifier = Modifier.focusRequester(done),
                     onFocus = { landed = true; Log.i("OsBackup", "in focus done") }
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.weight(1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                     SheetHint("OK", "Done")
                     SheetHint("Back", "Settings")
                 }
             }
         }
+    }
+}
+
+/** The sheet's state line: a dot that breathes while the box waits for the phone, a tick once it has acted. */
+@Composable
+private fun BackupStatus(said: String?, waiting: Boolean, text: String) {
+    val breath = if (waiting && !OsAccess.still) {
+        val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "BackupWait")
+        t.animateFloat(
+            0.35f, 1f,
+            androidx.compose.animation.core.infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse),
+            label = "BackupDot"
+        )
+    } else null
+    val lit = Color(0xFF9FE3FF)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (said != null) {
+            NeonGlyph(Glyph.Check, lit, Modifier.size(18.dp), plain = true)
+            Spacer(Modifier.width(10.dp))
+        } else if (waiting) {
+            Box(
+                Modifier
+                    .size(9.dp)
+                    .graphicsLayer { alpha = breath?.value ?: 1f }
+                    .background(lit, androidx.compose.foundation.shape.CircleShape)
+            )
+            Spacer(Modifier.width(12.dp))
+        }
+        BasicText(
+            text,
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 17.sp, color = if (said != null) lit else Color.White.copy(alpha = 0.72f))
+        )
     }
 }
 

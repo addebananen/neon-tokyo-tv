@@ -407,6 +407,8 @@ for _ in $(seq 1 40); do adb logcat -d -s GameOptions:I | grep -q "in focus" && 
 adb logcat -d -s GameOptions:I | grep -q "in focus" || echo "::warning::a game's options never had the focus"
 sleep 5
 shot games-options
+# (what the sheet and Home said about it, for a shot without the sheet in it)
+adb logcat -d -s GameOptions:I NeonHome:I AndroidRuntime:E | tail -n 60 > "$OUT/gameopts-log-b.txt" 2>&1
 key BACK; sleep 3
 key BACK; sleep 3
 # The welcome the box opens with the first time it comes up (never on its own on the emulator):
@@ -478,8 +480,11 @@ key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 3
 key DPAD_CENTER
 for _ in $(seq 1 30); do adb logcat -d -s OsBackup:I | grep -q "in focus" && break; sleep 0.5; done
 adb logcat -d -s OsBackup:I | grep -q "in focus" || echo "::warning::Back up & restore never had the focus"
+# (the phone's address and code come once the box's little server is up)
+for _ in $(seq 1 30); do adb logcat -d -s OsBackup:I | grep -q "ready" && break; sleep 0.5; done
 sleep 4
 shot settings-backup
+adb logcat -d -s OsBackup:* | tail -n 20 > "$OUT/backup-log-b.txt" 2>&1
 key BACK; sleep 3
 key BACK; sleep 2; key BACK; sleep 3
 
