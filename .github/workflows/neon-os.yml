@@ -175,7 +175,8 @@ jobs:
   four-k:
     needs: apk
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # (part b, with Games' new sheets, ran past 40 minutes on 2026-12-19 and lost its last logs)
+    timeout-minutes: 52
     strategy:
       fail-fast: false
       matrix:

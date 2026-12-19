@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,6 +95,10 @@ internal fun GameDropSheet(onClose: () -> Unit) {
     val done = arrivals.count { it.done }
     LaunchedEffect(done) {
         onBox = withContext(Dispatchers.IO) { GameDrop.playable(GameDrop.list(context)).size }
+    }
+    // (said once drawn, for the CI: round 39's shot came while two of three rows were still to draw)
+    LaunchedEffect(arrivals.size, done) {
+        if (arrivals.isNotEmpty()) { withFrameNanos { }; android.util.Log.i("GameDrop", "sheet: ${arrivals.size} arriving, $done in") }
     }
     val qr = remember(address) { address?.let { com.lumera.app.ui.profiles.qrCode(it, 360) } }
     val retroArch = remember { OsGamesRetro.installed(context) }

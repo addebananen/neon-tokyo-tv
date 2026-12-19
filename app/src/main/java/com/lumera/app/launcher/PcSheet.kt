@@ -34,7 +34,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -223,13 +223,17 @@ private fun PcRow(pc: PcFinder.Pc, paired: Boolean, focus: FocusRequester?, onCl
             pressedContainerColor = Color.White.copy(alpha = 0.85f), pressedContentColor = Color(0xFF0A1222)
         )
     ) {
+        // (the ink follows the plate the Surface itself draws, in the same frame: round 39's shot
+        // caught the plate lit white with the words still white on it, an animation behind)
+        val onPlate = androidx.tv.material3.LocalContentColor.current.luminance() < 0.5f || lit > 0.99f
+        val ink = if (onPlate) Color(0xFF0A1222) else Color.White
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            NeonGlyph(Glyph.Pc, lerp(Moon, Color(0xFF0A1222), lit), Modifier.size(26.dp), plain = true)
+            NeonGlyph(Glyph.Pc, if (onPlate) ink else Moon, Modifier.size(26.dp), plain = true)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 BasicText(
                     pc.name,
-                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 16.sp, color = lerp(Color.White, Color(0xFF0A1222), lit)),
+                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 16.sp, color = ink),
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 val about = listOfNotNull(
@@ -240,13 +244,13 @@ private fun PcRow(pc: PcFinder.Pc, paired: Boolean, focus: FocusRequester?, onCl
                         PcFinder.Pc.State.Seen -> null
                     },
                     pc.address
-                ).joinToString(" · ")
-                BasicText(about, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = lerp(Faint, Color(0xFF0A1222).copy(alpha = 0.7f), lit)), maxLines = 1)
+                ).filter { it.isNotBlank() }.joinToString(" · ")
+                BasicText(about, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (onPlate) ink.copy(alpha = 0.7f) else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(12.dp))
             BasicText(
                 if (paired) "Play" else "Pair once",
-                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = lerp(if (paired) Good else Warm, Color(0xFF0A1222), lit))
+                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = if (onPlate) ink else if (paired) Good else Warm)
             )
         }
     }

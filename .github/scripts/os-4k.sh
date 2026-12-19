@@ -537,7 +537,9 @@ PY
     curl -s -X POST -H "x-name: $name" --data-binary "@$f" "http://127.0.0.1:$drop_port/$drop_token/game" >> "$OUT/game-drop.txt"
     echo >> "$OUT/game-drop.txt"
   done
-  sleep 3
+  # (until the sheet has drawn all three: round 39 shot one row of three)
+  for _ in $(seq 1 40); do adb logcat -d -s GameDrop:I | grep -q "sheet: 3 arriving, 3 in" && break; sleep 0.5; done
+  sleep 2
   shot games-add-arrived
   adb logcat -d -s GameDrop:I RetroLibrary:I | tail -n 12 >> "$OUT/game-drop.txt"
   grep -q '"console":"SNES"' "$OUT/game-drop.txt" || echo "::warning::the SNES game sent to Add games was not kept as SNES"
@@ -546,7 +548,12 @@ PY
 else
   echo "::warning::Add games never said where its page is"
 fi
-key BACK; sleep 4
+u0=$(adb logcat -d -s NeonHome:I | grep -c "unveiled$" || true)
+key BACK; sleep 2
+# (until Home has come back in full from under the sheet, and the glass with it: round 39 shot a blur)
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "unveiled$")" -gt "$u0" ] && break; sleep 0.5; done
+glass_caught_up 30 || true
+sleep 2
 shot home-games-classic-sent
 # Play from your PC: the setup and the PCs found on the network (stand-ins: an Apollo PC Moonlight
 # already knows, a Sunshine PC streaming), the first in focus
