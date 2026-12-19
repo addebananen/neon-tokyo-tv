@@ -718,7 +718,10 @@ class MainActivity : ComponentActivity() {
     private val ntPlay = mutableStateOf<String?>(null)
     private fun takeNtPlay(intent: Intent?) {
         if (!com.lumera.app.os.NeonOs.active) return
-        intent?.getStringExtra("nt_play")?.takeIf { it.isNotBlank() }?.let { ntPlay.value = it }
+        intent?.getStringExtra("nt_play")?.takeIf { it.isNotBlank() }?.let {
+            ntPlay.value = it
+            com.lumera.app.os.OsPlayerPreview.testFile = it
+        }
         com.lumera.app.os.OsPlayerPreview.on = intent?.getBooleanExtra("nt_preview", false) == true
         intent?.removeExtra("nt_play")
         // A search to open the Search page on (the CI's OS pass), as the phone remote's search does

@@ -747,7 +747,8 @@ class ExoPlayerBackend(
         val url = playingUrl ?: return null
         val source = _sourceOptions.value.firstOrNull { it.id == currentSourceId }
         if (source?.singleConnection == true) return null
-        if (!PlaybackWarmup.eligible(url)) return null
+        val testFile = com.lumera.app.os.NeonOs.active && url == com.lumera.app.os.OsPlayerPreview.testFile
+        if (!PlaybackWarmup.eligible(url) && !testFile) return null
         thumbnailer?.let { existing ->
             if (thumbnailerUrl == url) return existing.takeUnless { it.broken }
             existing.close()

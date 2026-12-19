@@ -466,7 +466,11 @@ PY
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent DPAD_DOWN; sleep 1.5
   for k in 1 2 3 4; do adb shell input keyevent DPAD_RIGHT; sleep 0.3; done
-  sleep 1
+  # (the seek picture of that spot is decoded on the side meanwhile; a step back and forth
+  # keeps the scrub open past its 1.4 s and lands on the picture already made)
+  sleep 0.9
+  adb shell input keyevent DPAD_LEFT; sleep 0.6
+  adb shell input keyevent DPAD_RIGHT; sleep 0.5
   pshot player-scrub
   # Playing again (OK on the line), then left alone: the controls go, and Right alone brings
   # only the bar

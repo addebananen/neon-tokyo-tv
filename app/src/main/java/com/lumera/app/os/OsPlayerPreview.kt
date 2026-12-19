@@ -11,4 +11,11 @@ import androidx.compose.runtime.setValue
  */
 object OsPlayerPreview {
     var on by mutableStateOf(false)
+
+    /**
+     * The test file the OS's measuring tools asked the player for (nt_play): served from the
+     * machine itself (localhost), it gets its seek pictures as any film from a server does, which
+     * other local sources (a torrent engine's one connection) don't.
+     */
+    @Volatile var testFile: String? = null
 }
