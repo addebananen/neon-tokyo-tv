@@ -28,6 +28,23 @@ shot() {
   echo "step $name"
 }
 key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.8; done; }
+# Waits until the glass has drawn a frame it began after the panes last moved (the emulator's
+# software GL takes 10-20 s a frame at 4K: rounds 37 and 38 shot the Games tab under the Home
+# tab's panes, drawn long after the tab had changed; the box's own GPU draws one in ms). Only a
+# change in how many panes there are counts as a move: a focused card's glide nudges them a pixel)
+glass_caught_up() {
+  local i
+  for i in $(seq 1 "${1:-45}"); do
+    adb logcat -d -s NeonGlassPanes:D NeonGlassDraw:D | awk '
+      function t(s,  a) { split(s, a, ":"); return a[1] * 3600 + a[2] * 60 + a[3] }
+      /NeonGlassPanes/ { if ($8 != n) { n = $8; p = t($2); ok = 0 } }
+      /NeonGlassDraw/ { ms = 0; for (j = 1; j <= NF; j++) if ($j == "in") ms = $(j + 1); if (p > 0 && t($2) - ms / 1000.0 > p) ok = 1 }
+      END { exit !(ok && p > 0) }' && return 0
+    sleep 1
+  done
+  echo "::warning::the glass never caught up with its panes"
+  return 1
+}
 quick() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.45; done; }
 screen_has() { timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "$1"; }
 wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 1; done; return 1; }
@@ -224,8 +241,12 @@ adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide 
 # Themes: the picker over Home (the panel the Control Center can ask for), the card in focus
 # tried on Home behind it: Deep Blue following the sun, held at golden hour, then Aurora
 sleep 3
+themes_n0=$(adb logcat -d -s OsThemes:I | grep -c "shown" || true)
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel themes > /dev/null 2>&1
-sleep 10
+sleep 6
+# (waits for the picker to stand: round 38's shot came with Home hushed and nothing risen yet)
+for i in $(seq 1 30); do [ "$(adb logcat -d -s OsThemes:I | grep -c "shown")" -gt "$themes_n0" ] && break; sleep 1; done
+sleep 3
 shot themes
 # Right a press at a time until the picker says it tries $1, each press waiting for the picker
 # to say what it tried before the next (run 50464032715: the system's "isn't responding" dialog
@@ -432,6 +453,7 @@ sleep 14
 # The game played last (RetroArch stands in) on its wide card, in focus (the tab opens with the
 # focus on it: run 172's extra Down had moved on to the controllers and scrolled it away)
 sleep 2
+glass_caught_up 50 || true
 shot home-games
 # (the glass's panes then and the frames it drew: run 50471662946 showed Home's panes over this tab)
 adb logcat -d -s NeonGlassPanes:D NeonGlassDraw:D NeonGlass:I | tail -n 12 > "$OUT/panes-games-b.txt" 2>&1 || true

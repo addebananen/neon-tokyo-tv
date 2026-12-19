@@ -1572,15 +1572,22 @@ private fun SkipIntroButton(
     // While the controls are up the remote is busy there: the pill shows without taking the focus
     takeFocus: Boolean = true
 ) {
-    // Neon Tokyo OS: the pill's right edge on the controls' right edge (60 dp in), as the Up next card's
+    // Neon Tokyo OS: the pill's right edge on the controls' right edge (PlayerEdge in), as the Up next card's
     if (com.lumera.app.os.NeonOs.active) {
         PlayerPillButton(
             label = label, onClick = onSkip, focusRequester = focusRequester, requestFocusOnShow = takeFocus,
-            modifier = Modifier.padding(end = 28.dp),
+            modifier = Modifier.padding(end = PlayerEdge - 32.dp),
             growFrom = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)
         )
     } else PlayerPillButton(label = label, onClick = onSkip, focusRequester = focusRequester, requestFocusOnShow = takeFocus)
 }
+
+/**
+ * How far in from the screen's sides the player's words and buttons stand: in Neon Tokyo OS on
+ * the OS's own keyline (Home's 55 dp; round 38 found the player at 80/1200 px against 73/1207).
+ */
+internal val PlayerEdge: androidx.compose.ui.unit.Dp
+    get() = if (com.lumera.app.os.NeonOs.active) 55.dp else 60.dp
 
 @Composable
 private fun PlayerControlsOverlay(
@@ -1830,7 +1837,7 @@ private fun OsPlayerControls(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
-                .padding(start = 60.dp, end = 60.dp, bottom = 40.dp)
+                .padding(start = PlayerEdge, end = PlayerEdge, bottom = 40.dp)
         ) {
             Box(Modifier.fillMaxWidth().height(if (barSeekPreviewMs != null) 150.dp else 0.dp)) {
                 // One time while seeking: the pill over the playhead says it, so only the frame rides
@@ -2024,7 +2031,7 @@ private fun BoxScope.OsTrackPopover(
             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.85f, 1f)
         ),
         exit = fadeOut(tween(180)),
-        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 60.dp, bottom = 166.dp)
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = PlayerEdge, bottom = 166.dp)
     ) {
         val rows = remember(tracks, audio) {
             if (audio) tracks.map { OsChoice(it.id, it.label.ifBlank { it.language ?: "Track" }, it.audioFormat) }
@@ -2402,7 +2409,7 @@ private fun SeekOverlay(
                         1f to Color.Black.copy(alpha = 0.56f)
                     )
                 )
-                .padding(start = 60.dp, end = 60.dp, top = 48.dp, bottom = 40.dp)
+                .padding(start = PlayerEdge, end = PlayerEdge, top = 48.dp, bottom = 40.dp)
         ) {
             if (previewing) {
                 SeekPreviewBubble(

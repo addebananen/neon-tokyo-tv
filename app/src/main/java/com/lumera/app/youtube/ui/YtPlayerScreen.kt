@@ -341,6 +341,16 @@ fun YtPlayerScreen(
                     }
                     Key.DirectionDown -> when {
                         sheet -> false
+                        // Neon Tokyo OS: on a video that can't play, Down past its buttons goes on to
+                        // more videos to pick another (the controls aren't there to show; Down did
+                        // nothing at all on the problem page)
+                        os && !canShow -> {
+                            if (!focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)) {
+                                browse = true; controls = false
+                                android.util.Log.i("YtPlayer", "browse: more videos while it plays (from the problem page)")
+                            }
+                            true
+                        }
                         !controls -> { show(); true }
                         // controls up but focus lost somewhere: back on the play button first
                         !deckFocus -> { runCatching { playButton.requestFocus() }; true }
@@ -488,7 +498,8 @@ fun YtPlayerScreen(
             )
         }
 
-        now.problem?.let { why -> ProblemPanel(why, now.video, onRetry = { now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) }) }
+        // (Neon Tokyo OS: put away while more videos are shown over it, back when they go)
+        if (!(os && browseShown)) now.problem?.let { why -> ProblemPanel(why, now.video, onRetry = { now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) }) }
     }
 }
 
@@ -623,11 +634,16 @@ private fun ControlDeck(
                     // With no subtitles yet the button shows, quiet and out of reach, so the row has no hole
                     // (laid out as the buttons are, its unseen name under it, so it sits on their line)
                     if (osDeck && now.captions.isEmpty()) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        // (the buttons' own dark disc and fine edge, only fainter: round 38 read a
+                        // grey wash disc as a button of another kind)
                         Box(
-                            Modifier.size(52.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.06f)),
+                            Modifier.size(52.dp).graphicsLayer { alpha = 0.5f }.clip(CircleShape).drawBehind {
+                                drawCircle(Color(0x99101318))
+                                drawCircle(Color.White.copy(alpha = 0.18f), size.minDimension / 2f - 0.5.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                            },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.ClosedCaptionOff, null, tint = Color.White.copy(alpha = 0.32f), modifier = Modifier.size(26.dp))
+                            Icon(Icons.Rounded.ClosedCaptionOff, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(26.dp))
                         }
                         Text(
                             osEn("Undertexter", "Captions"),

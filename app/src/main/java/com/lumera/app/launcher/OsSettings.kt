@@ -511,6 +511,9 @@ internal fun SetRowView(row: OsSetRow, modifier: Modifier, waiting: Boolean = fa
         onClick = { if (row.kind != RowKind.Info) row.act() },
         modifier = modifier
             .fillMaxWidth()
+            // (the lit row grows 2.5 %, about 6 dp each side: it stands that far in from the
+            // keyline at rest, so in focus its pill ends on the keyline, not past it; round 38)
+            .padding(end = if (OsAccess.still) 0.dp else 6.dp)
             .height(50.dp)
             .onFocusChanged {
                 focused = it.isFocused

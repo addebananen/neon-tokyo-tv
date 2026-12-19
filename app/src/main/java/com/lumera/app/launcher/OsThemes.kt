@@ -695,7 +695,9 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
             }
         }
         val rise = remember { Animatable(0f) }
-        LaunchedEffect(Unit) { rise.animateTo(1f, tween(420)) }
+        // (said once it stands, for the CI: round 38's first shot of it came with Home hushed and
+        // the picker not yet risen on the slow emulator)
+        LaunchedEffect(Unit) { rise.animateTo(1f, tween(420)); withFrameNanos { }; android.util.Log.i("OsThemes", "shown") }
         Box(
             Modifier
                 .fillMaxSize()
@@ -732,17 +734,20 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                     }
                     .padding(bottom = 26.dp)
             ) {
-                Column(Modifier.padding(start = 56.dp)) {
+                // (52 dp at the end: the capsule, 4 dp left of the keyline to hold its tabs' words on
+                // it, runs to the right keyline too; round 38 found it stopping at 1138 px)
+                Column(Modifier.padding(start = 56.dp, end = 52.dp)) {
                     // The tabs: the focus on one opens it, as tvOS tab bars do; Down goes to its card in use.
                     // They lie on a capsule of night glass, as tvOS's tab bar does, so they read on any look
                     Row(
                         Modifier
                             .offset(x = (-4).dp)
+                            .fillMaxWidth()
                             .clip(RoundedCornerShape(50))
                             .background(Color(0x7A060C1C))
                             .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
                             .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         ThemeTab.entries.forEachIndexed { i, t ->

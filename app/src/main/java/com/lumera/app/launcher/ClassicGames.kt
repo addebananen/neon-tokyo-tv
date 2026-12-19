@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -265,7 +266,9 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                     .padding(start = Side, end = Side, top = 44.dp, bottom = 24.dp)
             ) {
                 // The consoles, as Settings' list: every console first
-                Column(Modifier.width(230.dp).fillMaxHeight()) {
+                // (the words on the keyline, the lit plate reaching out past it into the margin, as
+                // tvOS lists do: round 38 found the words 16 dp in, at 95 px where Home's are at 73)
+                Column(Modifier.offset(x = (-16).dp).width(230.dp).fillMaxHeight()) {
                     BasicText(
                         "Classic games",
                         style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 30.sp, color = Color.White),
@@ -302,7 +305,7 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                         SheetHint("Back", "Close")
                     }
                 }
-                Spacer(Modifier.width(30.dp))
+                Spacer(Modifier.width(22.dp))
                 // The boxes
                 val first = remember { FocusRequester() }
                 var landed by remember { mutableStateOf(false) }
@@ -313,7 +316,8 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                     state = grid,
                     horizontalArrangement = Arrangement.spacedBy(22.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
-                    contentPadding = PaddingValues(top = 12.dp, bottom = 40.dp, start = 8.dp, end = 8.dp),
+                    // (the last column ends on the right keyline; a box in focus grows past it, as tvOS's do)
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 40.dp, start = 0.dp, end = 0.dp),
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 ) {
                     itemsIndexed(shown, key = { _, g -> g.path }) { i, g ->

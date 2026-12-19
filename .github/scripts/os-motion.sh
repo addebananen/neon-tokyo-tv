@@ -93,12 +93,18 @@ if want a; then
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es shelf demo > /dev/null 2>&1
 sleep 15
 record top-shelf 40
+shelf_base=$(adb logcat -d -s TopShelf:I | grep -c showing || true)
 for k in DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; do adb shell input keyevent $k; sleep 1.2; done
-sleep 4
+# Each shot waits for its title to stand still (the shelf turns every 7 s; round 38 caught
+# Inception's logo half faded in and read it as grey)
+shelf_wait() { local i; for i in $(seq 1 40); do adb logcat -d -s TopShelf:I | grep showing | tail -n +$((shelf_base + 1)) | grep -q "showing $1" && { sleep 1.5; return 0; }; sleep 0.5; done; echo "::warning::the Top Shelf never showed $1"; }
+shelf_wait Interstellar
 shot top-shelf
 # The second title has only a poster: it stands beside the words over the home picture
-sleep 7
+shelf_wait "The Shawshank"
 shot top-shelf-poster
+shelf_wait Inception
+shot top-shelf-inception
 # What the Top Shelf made of each logo's right edge (the logos can't be fetched outside the CI)
 adb logcat -d -s ShelfLogo:I | tail -12 || true
 sleep 15

@@ -575,7 +575,9 @@ private val HEADER_H = 70.dp
 @Composable
 private fun Header(title: String, onSearch: () -> Unit, onParty: (() -> Unit)? = null, onNowPlaying: (() -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().height(HEADER_H).padding(start = Yt.Gutter, top = 20.dp, end = 40.dp),
+        // (Neon Tokyo OS: the search ends on the OS's right keyline, 55 dp in, as Home's buttons
+        // do; round 38 found it at 1226 px, past every other right edge)
+        Modifier.fillMaxWidth().height(HEADER_H).padding(start = Yt.Gutter, top = 20.dp, end = if (com.lumera.app.os.NeonOs.active) 55.dp else 40.dp),
         verticalAlignment = Alignment.Top
     ) {
         Text(title, style = YtType.headline(22.sp), maxLines = 1, modifier = Modifier.weight(1f).padding(top = 6.dp))

@@ -546,7 +546,7 @@ internal fun NextUpCard(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
             // Neon Tokyo OS: inside the title-safe edge like the rest of the player, and smaller
-            .padding(if (osCard) PaddingValues(start = 32.dp, top = 32.dp, end = 60.dp, bottom = 32.dp) else PaddingValues(32.dp))
+            .padding(if (osCard) PaddingValues(start = 32.dp, top = 32.dp, end = PlayerEdge, bottom = 32.dp) else PaddingValues(32.dp))
             .graphicsLayer {
                 val t = rise.value
                 alpha = t.coerceIn(0f, 1f)

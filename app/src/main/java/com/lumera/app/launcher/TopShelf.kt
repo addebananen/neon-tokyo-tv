@@ -117,6 +117,11 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
         }
     }
     val entry = list.getOrNull(index.coerceAtMost(list.lastIndex.coerceAtLeast(0))) ?: return
+    // (said once a title is in front, so the CI's shots wait for one title standing still and
+    // never catch two mid-change: round 38 read a half-faded Inception logo as grey)
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(entry.id, wanted) {
+        if (wanted) { delay(900); android.util.Log.i("TopShelf", "showing ${entry.name}") }
+    }
     val ready by animateFloatAsState(if (entry.id in loaded) 1f else 0f, tween(400, delayMillis = 250), label = "shelfReady")
     // A title with only a standing poster keeps the home picture behind it: a poster blown up to
     // the whole screen would be soft. Its poster stands sharp beside the words instead.
