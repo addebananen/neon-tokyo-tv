@@ -78,6 +78,13 @@ class NeonHomeActivity : ComponentActivity() {
 
     private var stoppedAt = 0L
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Neon Tokyo OS: the system's bars kept away whenever Home has the screen again (round 28:
+        // the first shot still had the emulator's status bar over the clock)
+        if (hasFocus) com.lumera.app.os.NeonOs.fullScreen(this)
+    }
+
     override fun onResume() {
         super.onResume()
         // Neon Tokyo OS: back on Home means back to the UI's 4K60, whatever a film or app left behind
