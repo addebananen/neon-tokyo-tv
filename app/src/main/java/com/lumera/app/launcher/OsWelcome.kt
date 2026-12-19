@@ -519,10 +519,10 @@ private fun ReadyStep(onDone: () -> Unit) {
             BasicText("A few presses worth knowing", style = SubStyle)
             Spacer(Modifier.height(24.dp))
             Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
-                Tip("Home \u00d72", "Every app you have open, side by side")
-                Tip("Hold OK", "On an app: swap it for another, or keep holding to move it")
-                Tip("Y \u00b7 Start", "On a controller: search, and the Control Center")
-                Tip("PS \u00b7 Guide", "In a game: the game bar, with time played and screenshots")
+                Tip(listOf("Home"), "twice", "Every app you have open, side by side")
+                Tip(listOf("OK"), "held", "On an app: swap it for another, or keep holding to move it")
+                Tip(listOf("Y", "Start"), null, "On a controller: search, and the Control Center")
+                Tip(listOf("PS", "Guide"), null, "In a game: the game bar, with time played and screenshots")
             }
             Spacer(Modifier.height(32.dp))
             WelcomeButton("Start watching", Modifier.focusRequester(done), primary = true, onFocus = { has = it }, onClick = onDone)
@@ -530,26 +530,30 @@ private fun ReadyStep(onDone: () -> Unit) {
     }
 }
 
-/** A key, in a cap as wide as the others, and what it does. */
+/**
+ * The keys, each in the cap every sheet's key hints wear (a little larger here, as a list to
+ * read rather than a reminder at the foot; round 26: the welcome's own wide outlined boxes were a
+ * third hint style), a word for how they are pressed, and what they do.
+ */
 @Composable
-private fun Tip(key: String, what: String) {
+private fun Tip(keys: List<String>, how: String?, what: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        val cap = RoundedCornerShape(7.dp)
-        Box(
-            Modifier
-                .width(104.dp)
-                .height(28.dp)
-                .clip(cap)
-                .background(Color.White.copy(alpha = 0.1f))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), cap),
-            contentAlignment = Alignment.Center
-        ) {
-            BasicText(
-                key.uppercase(),
-                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 1.2.sp, color = Color.White.copy(alpha = 0.88f))
-            )
+        Row(Modifier.width(118.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            keys.forEach { key ->
+                Box(
+                    Modifier
+                        .height(26.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .padding(horizontal = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    BasicText(key, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color.White.copy(alpha = 0.9f)))
+                }
+            }
+            if (how != null) BasicText(how, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color.White.copy(alpha = if (com.lumera.app.os.OsAccess.contrast) 0.85f else 0.62f)))
         }
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(14.dp))
         BasicText(what, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = Color.White.copy(alpha = 0.86f)))
     }
 }

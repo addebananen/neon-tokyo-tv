@@ -181,7 +181,7 @@ internal fun GamesTab(
                     InfoTile(
                         glyph = Glyph.Pulse,
                         title = "Game mode",
-                        detail = if (mode == OsGames.Mode.Auto) "Auto · low latency in games" else "Off",
+                        detail = if (mode == OsGames.Mode.Auto) "On · low latency in games" else "Off",
                         brand = Color(0xFFFF3D9A),
                         shape = shape,
                         focus = if (pads.isEmpty()) padsFirst else null,
