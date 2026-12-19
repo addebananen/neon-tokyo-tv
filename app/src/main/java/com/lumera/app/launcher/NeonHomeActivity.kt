@@ -177,32 +177,9 @@ class NeonHomeActivity : ComponentActivity() {
         val tide = (style ?: HomeMotion.wakeStyle) == "tide"
         osIntroSkip = false
         val view = androidx.compose.ui.platform.ComposeView(this)
-        val now = java.util.Calendar.getInstance()
-        val hour = now.get(java.util.Calendar.HOUR_OF_DAY)
-        val month = now.get(java.util.Calendar.MONTH)
-        val day = now.get(java.util.Calendar.DAY_OF_MONTH)
-        // A few days of the year the TV greets the day itself, not the hour
-        val greeting = when {
-            month == java.util.Calendar.DECEMBER && day in 24..26 -> "MERRY CHRISTMAS"
-            month == java.util.Calendar.DECEMBER && day == 31 && hour >= 18 -> "NEW YEAR\u2019S EVE"
-            month == java.util.Calendar.JANUARY && day == 1 -> "HAPPY NEW YEAR"
-            // Midsummer Eve: the Friday from 19 to 25 June
-            month == java.util.Calendar.JUNE && day in 19..25 &&
-                now.get(java.util.Calendar.DAY_OF_WEEK) == java.util.Calendar.FRIDAY -> "HAPPY MIDSUMMER"
-            hour in 5..11 -> "GOOD MORNING"
-            // (once the sun has set, a winter afternoon from four is an evening: round 22 read
-            // "Good afternoon" over "Clear night" at 17:25)
-            hour in 16..17 && runCatching {
-                // (a look held for a test has no sunset: 0)
-                val set = com.lumera.app.launcher.glass.DeepBlueTide.turn().set
-                set > 12.0 && hour + now.get(java.util.Calendar.MINUTE) / 60.0 > set
-            }.getOrDefault(false) -> "GOOD EVENING"
-            hour in 12..17 -> "GOOD AFTERNOON"
-            hour in 18..23 -> "GOOD EVENING"
-            // (after midnight still the evening's greeting: "good night" says goodbye, and the
-            // TV has just come on, round 28)
-            else -> "GOOD EVENING"
-        }
+        // A few days of the year the TV greets the day itself, not the hour (one greeting for the
+        // wake and the welcome after it: com.lumera.app.os.OsGreeting)
+        val greeting = com.lumera.app.os.OsGreeting.say().uppercase()
         // The tide's quieter second line: the weather outside, when the Today card knows it from the last few hours
         val outside = if (!tide) null else HomeWeather.last(this)
             ?.takeIf { System.currentTimeMillis() - it.at in 0..3 * 3_600_000L }

@@ -176,7 +176,7 @@ private fun gameRows(context: Context, app: InstalledApp, tick: Int, changed: ()
         OsSetRow("game:info", "App info", null, glyph = Glyph.Gear, note = "Android’s page for it: storage, permissions, force stop") {
             openAndroid(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
         },
-        OsSetRow("game:uninstall", "Uninstall", null, kind = RowKind.Act, glyph = Glyph.Cross, note = "Android asks first") {
+        OsSetRow("game:uninstall", "Uninstall", null, kind = RowKind.Act, glyph = Glyph.Bin, note = "Android asks first") {
             openAndroid(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")))
         }
     )

@@ -180,14 +180,20 @@ for look in night predawn dawn golden dusk winter sakura holiday newyear aurora 
   if [ "$look" = night ]; then sleep 8; else sleep 5; fi
   shot "tide-$look"
 done
-# And by the clock: a winter's day at noon, with its snow
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide "12@350" > /dev/null 2>&1
-sleep 7
-shot tide-clock-winter-noon
+# And by the clock, waiting as above for the look's still (round 30: the New Year's shot, taken
+# 7 s in, still showed the winter noon before it)
+clock_shot() {
+  seen0=$(adb logcat -d -s NeonHome:I | grep -c "tide still $2")
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide "$1" > /dev/null 2>&1
+  for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $2")" -gt "$seen0" ] && break; sleep 0.5; done
+  [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $2")" -gt "$seen0" ] || echo "::warning::the $2 still never showed for $1"
+  sleep 6
+  shot "$3"
+}
+# A winter's day at noon, with its snow
+clock_shot "12@350" winter tide-clock-winter-noon
 # New Year's Eve by the clock: half past eleven on the year's last night takes the fireworks
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide "23.5@365" > /dev/null 2>&1
-sleep 7
-shot tide-clock-newyear
+clock_shot "23.5@365" newyear tide-clock-newyear
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide clock > /dev/null 2>&1
 
 # Themes: the picker over Home (the panel the Control Center can ask for), the card in focus
@@ -316,7 +322,9 @@ for face in neon stacked centre dial; do
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es ambient now --es clock "$face" > /dev/null 2>&1
   for _ in $(seq 1 40); do [ "$(adb logcat -d -s QuietClock:I | grep -c "face $face")" -gt "$seen" ] && break; sleep 0.5; done
   [ "$(adb logcat -d -s QuietClock:I | grep -c "face $face")" -gt "$seen" ] || echo "::warning::the quiet Home never showed the $face face"
-  sleep 4
+  # (the neon tube's three blurred passes take the 4K emulator's software GPU far longer a frame
+  # than the plain faces: rounds 22-30 shot the classic face still on screen 4 s after "face neon")
+  if [ "$face" = neon ]; then sleep 14; else sleep 4; fi
   shot "home-quiet-$face"
 done
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es ambient now --es clock chosen > /dev/null 2>&1

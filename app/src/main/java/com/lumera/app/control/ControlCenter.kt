@@ -287,6 +287,7 @@ class CcModel {
                 "wifi:${here.orEmpty()}", here ?: "Wi-Fi", listOfNotNull(if (n.internet) "Connected" else "No internet", n.band, n.mbps?.let { "$it Mbit/s" }, n.ip).joinToString(" · "),
                 CcRow.Kind.Wifi, checked = true, bars = n.bars
             )
+            NetInfo.Kind.Other -> list += CcRow("other", "Network", listOfNotNull(if (n.internet) "Internet" else "No internet", n.ip).joinToString(" · "), CcRow.Kind.Settings, checked = true)
             NetInfo.Kind.Offline -> list += CcRow("offline", "Not connected", "Pick a network below", CcRow.Kind.Note, header = true)
         }
         val others = networks.filter { it.ssid != here }

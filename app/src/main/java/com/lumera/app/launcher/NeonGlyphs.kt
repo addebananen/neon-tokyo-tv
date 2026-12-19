@@ -51,6 +51,8 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     Gamepad("M27 34 H73 A16 16 0 0 1 88 52 L85 70 A10 10 0 0 1 67 74 L61 64 H39 L33 74 A10 10 0 0 1 15 70 L12 52 A16 16 0 0 1 27 34 Z M30 46 V58 M24 52 H36" + circle(66, 48, 3) + circle(74, 56, 3)),
     Ball(circle(58, 52, 24) + "M48 58 Q58 66 68 58" + circle(50, 46, 2) + circle(64, 46, 2) + "M10 40 H24 M8 52 H22 M12 64 H26"),
     Download("M50 14 V60 M32 44 L50 62 L68 44 M18 66 V84 H82 V66"),
+    // A bin with its lid: taking an app off the box (the cross is for clearing a list, round 30)
+    Bin("M16 28 H84 M40 28 V18 H60 V28 M24 28 L29 86 H71 L76 28 M42 42 V72 M58 42 V72"),
     LiveTv(rect(12, 22, 76, 50, 6) + "M38 86 H62 M50 72 V86" + circle(50, 47, 5) + "M39 36 A15 15 0 0 0 39 58 M61 36 A15 15 0 0 1 61 58"),
     Globe(circle(50, 50, 34) + "M16 50 H84 M50 16 A17 34 0 0 1 50 84 A17 34 0 0 1 50 16 M22 32 H78 M22 68 H78"),
     Sliders("M16 30 H84 M16 50 H84 M16 70 H84" + circle(36, 30, 6) + circle(64, 50, 6) + circle(44, 70, 6)),

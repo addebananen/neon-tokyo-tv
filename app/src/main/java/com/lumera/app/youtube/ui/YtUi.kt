@@ -461,11 +461,18 @@ private fun playlistWord(video: YtVideo): String {
     return com.lumera.app.os.osEn("SPELLISTA", "PLAYLIST")
 }
 
+/** The card's own line under it says what list it is ("Playlist", "Album", "Single", "EP"). */
+private fun saysItsKind(video: YtVideo): Boolean =
+    video.subtitle.split('·', '•').any { it.trim().lowercase() in setOf("playlist", "album", "single", "ep", "mix") }
+
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.CardBadges(video: YtVideo) {
     when {
         video.isLive -> Pill("LIVE", Yt.Red, Modifier.align(Alignment.BottomEnd).padding(8.dp))
         video.isUpcoming -> Pill(com.lumera.app.os.osEn("SNART", "UPCOMING"), Yt.Sun.copy(alpha = 0.9f), Modifier.align(Alignment.BottomEnd).padding(8.dp), dark = true)
+        // (in the OS a list whose own line already names it wears no badge over its art: round 30's
+        // PLAYLIST chips sat on the covers' lettering, under "YouTube Music · Playlist")
+        video.kind == YtVideo.Kind.Playlist && com.lumera.app.os.NeonOs.active && saysItsKind(video) -> {}
         video.kind == YtVideo.Kind.Playlist -> Pill(video.badge ?: playlistWord(video), Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
         video.durationMs > 0 -> Pill(formatDuration(video.durationMs), Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
         video.badge != null && video.kind != YtVideo.Kind.Channel -> Pill(video.badge, Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))

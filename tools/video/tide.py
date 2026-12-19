@@ -324,7 +324,8 @@ def moon_beam(H,W,t,sun):
     return np.asarray(sun,np.float32)*((core+soft)*fall*bands*.72+top+pool)[...,None]
 
 # The fireworks frozen for the New Year still: x, y (top-down), age in s, colour + seed
-STILL_BURSTS=[(.5,.24,.6,0.31),(.68,.29,.9,1.62),(.43,.27,1.5,2.47)]
+# (caught young, near their brightest: round 30 found the still's three bursts, at 0.6-1.5 s, faint)
+STILL_BURSTS=[(.5,.24,.32,0.31),(.68,.29,.5,1.62),(.43,.27,.85,2.47)]
 
 def fireworks(H,W,t,bursts):
     """The GPU's fireworks (NeonGlassRenderer FS_TIDE fireworks()) in numpy, for the stills."""

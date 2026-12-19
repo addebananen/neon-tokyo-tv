@@ -275,6 +275,7 @@ private fun Header(model: CcModel, modifier: Modifier) {
             when (model.net.kind) {
                 NetInfo.Kind.Wifi -> Glyph.Wifi
                 NetInfo.Kind.Ethernet -> Glyph.Ethernet
+                NetInfo.Kind.Other -> Glyph.Globe
                 NetInfo.Kind.Offline -> Glyph.Offline
             },
             Color.White.copy(alpha = if (model.net.internet) 1f else 0.5f), Modifier.size(15.dp), plain = true
@@ -452,6 +453,7 @@ private fun detailOf(model: CcModel, item: CcItem): String? = when (item) {
     CcItem.Wifi -> when (model.net.kind) {
         NetInfo.Kind.Ethernet -> "Ethernet"
         NetInfo.Kind.Wifi -> model.net.ssid ?: if (model.net.internet) "Connected" else "No internet"
+        NetInfo.Kind.Other -> if (model.net.internet) "Connected" else "No internet"
         NetInfo.Kind.Offline -> "Not connected"
     }
     CcItem.Quiet -> if (model.quiet) "On" else "Off"

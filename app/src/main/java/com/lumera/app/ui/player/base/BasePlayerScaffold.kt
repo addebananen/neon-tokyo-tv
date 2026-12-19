@@ -1893,7 +1893,9 @@ private fun OsPlayerControls(
                     if (showSourceControl) Box(Modifier.osRise(enter, 0.21f)) { ControlButton(Icons.Default.SwapHoriz, "More sources", onShowSourcesPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true) }
                 }
             }
-            Spacer(modifier = Modifier.height(22.dp))
+            // (room over the line for the time pill a skip raises over the playhead: round 30 found
+            // it touching the title's foot at 22 dp)
+            Spacer(modifier = Modifier.height(32.dp))
             FocusableSeekBar(
                 currentPosition = currentPositionMs,
                 duration = durationMs,

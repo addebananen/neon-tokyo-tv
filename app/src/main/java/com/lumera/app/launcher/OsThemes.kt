@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -806,11 +807,22 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                         horizontalArrangement = Arrangement.spacedBy(30.dp)
                     ) {
                         items(groups, key = { it.first }) { (group, list) ->
+                            var labelWide by remember { mutableStateOf(0) }
                             Column {
                                 BasicText(
                                     group.uppercase(),
                                     style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 10.sp, letterSpacing = 1.6.sp, color = Color.White.copy(alpha = 0.5f)),
-                                    modifier = Modifier.padding(bottom = 10.dp)
+                                    modifier = Modifier
+                                        .padding(bottom = 10.dp)
+                                        .onSizeChanged { labelWide = it.width }
+                                        // A group's name stays on the keyline while its cards pass under
+                                        // it, and leaves with the last of them (round 30: "VING LIGHT" cut
+                                        // at the screen's edge once the row had scrolled)
+                                        .graphicsLayer {
+                                            val at = row.layoutInfo.visibleItemsInfo.firstOrNull { it.key == group }
+                                            translationX = if (at == null || at.offset >= 0) 0f
+                                            else (-at.offset).coerceAtMost((at.size - labelWide).coerceAtLeast(0)).toFloat()
+                                        }
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                     list.forEach { pick ->

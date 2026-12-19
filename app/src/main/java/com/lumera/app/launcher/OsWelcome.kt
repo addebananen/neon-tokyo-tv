@@ -258,10 +258,12 @@ private fun HelloStep(onBegin: () -> Unit, onSkip: () -> Unit) {
     val begin = remember { FocusRequester() }
     var has by remember { mutableStateOf(false) }
     TakeFocus(begin, "hello") { has }
+    // (the wake's own words when it has just said them: one greeting, round 30)
+    val greeting = remember { com.lumera.app.os.OsGreeting.again().uppercase() }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
         Column(Modifier.padding(bottom = 40.dp)) {
             BasicText(
-                greeting().uppercase(),
+                greeting,
                 style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, letterSpacing = 2.4.sp, color = Faint)
             )
             Spacer(Modifier.height(10.dp))
@@ -284,22 +286,6 @@ private fun HelloStep(onBegin: () -> Unit, onSkip: () -> Unit) {
                 WelcomeButton("Skip for now", onClick = onSkip)
             }
         }
-    }
-}
-
-/** "Good evening": by the hour, and after sunset in the late afternoon, as the wake intro says it. */
-private fun greeting(): String {
-    val now = java.util.Calendar.getInstance()
-    val hour = now.get(java.util.Calendar.HOUR_OF_DAY)
-    return when {
-        hour in 5..11 -> "Good morning"
-        hour in 16..17 && runCatching {
-            val set = com.lumera.app.launcher.glass.DeepBlueTide.turn().set
-            set > 12.0 && hour + now.get(java.util.Calendar.MINUTE) / 60.0 > set
-        }.getOrDefault(false) -> "Good evening"
-        hour in 12..17 -> "Good afternoon"
-        // (after midnight still evening: "Good night" is a goodbye, round 27)
-        else -> "Good evening"
     }
 }
 

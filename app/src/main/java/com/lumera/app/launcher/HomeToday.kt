@@ -619,7 +619,9 @@ private fun BoxScope.SkyCard(sky: SkyDay, color: Color, focused: Boolean, wide: 
     // "Sunrise 07:40" said the same time twice)
     val toSunrise = next.look == "dawn" && kotlin.math.abs(next.at % 24 - sky.rise) < 0.02
     // (times said one way on every line, as "Sunset 15:28" is: round 24 read "Sunrise at" over "Sunset")
-    val nextLine = if (toSunrise) "Sunrise ${OsSky.clock(sky.rise)}" else "${OsSky.name(next.look)} ${OsSky.clock(next.at)}"
+    // ("Next:" so the coming light isn't read as the one now: round 30 read "Holiday lights" over
+    // "Before dawn 06:59" as two lights at once)
+    val nextLine = if (toSunrise) "Sunrise ${OsSky.clock(sky.rise)}" else "Next: ${OsSky.name(next.look)} ${OsSky.clock(next.at)}"
     val sunLine = when {
         toSunrise -> listOfNotNull("Sunset ${OsSky.clock(sky.set)}", moon.takeIf { !wide }).joinToString("  ·  ")
         sky.up || sky.hour > sky.set -> "Sunrise ${OsSky.clock(sky.rise)}  ·  Sunset ${OsSky.clock(sky.set)}"
@@ -1706,7 +1708,9 @@ private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, content: @Com
                     .widthIn(max = width)
                     .fillMaxWidth()
                     .panelIn()
-                    .then(if (os) Modifier.background(Color(0xD90B1A33), RoundedCornerShape(18.dp)) else Modifier)
+                    // (deep enough that Home's tabs and tiles, kept dim behind, don't read through
+                    // the panel's own words: round 30, "Home / All apps / Games" over the sky's arc)
+                    .then(if (os) Modifier.background(Color(0xEB0B1A33), RoundedCornerShape(18.dp)) else Modifier)
                     .homePanel(look, RoundedCornerShape(18.dp))
                     .padding(horizontal = 30.dp, vertical = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
