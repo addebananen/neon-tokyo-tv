@@ -100,6 +100,8 @@ fun HomeProfilesDialog(profiles: HomeProfiles, onDismiss: () -> Unit, onThemes: 
     // Neon Tokyo OS: Home blurs into light behind the picker, as behind Settings (round 27: Home
     // dimmed to near black here read as the grey-black wash every other sheet has left behind)
     if (OsPicker) VeilsHome()
+    // (for the CI, which waits for the sheet to go before it shoots Home again)
+    if (OsPicker) DisposableEffect(Unit) { onDispose { android.util.Log.i("HomeProfiles", "closed") } }
     Dialog(onDismissRequest = { if (editing != null) editing = null else onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         if (OsPicker) PickerBlur()
         // Neon Tokyo OS: the picker takes the whole screen over that light, a night deepest under

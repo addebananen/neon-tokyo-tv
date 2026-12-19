@@ -165,7 +165,12 @@ key DPAD_DOWN
 # (the face's lift going takes the emulator seconds: round 21 caught the ring half gone)
 sleep 8
 shot home-profiles-focus
+# (until the sheet says it has gone, Back again if a stalled emulator's dialog took the first:
+# run 220's tide and theme shots all showed "Who's watching?")
+n0=$(adb logcat -d -s HomeProfiles:I | grep -c "closed")
 key BACK
+for _ in $(seq 1 20); do [ "$(adb logcat -d -s HomeProfiles:I | grep -c "closed")" -gt "$n0" ] && break; sleep 0.5; done
+[ "$(adb logcat -d -s HomeProfiles:I | grep -c "closed")" -gt "$n0" ] || { echo "::warning::the profiles sheet stayed after Back"; key BACK; sleep 4; }
 sleep 2
 
 # Deep Blue through the day and the year: each look set by name (DeepBlueTide takes it within a second)
