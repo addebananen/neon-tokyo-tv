@@ -500,6 +500,10 @@ private fun GameTile(
         val l by lit(focused)
         if (wide) {
             val words = if (picture != null) Color.White else look.text
+            // Over a picture the small lines stand brighter and carry a soft shadow (round 35:
+            // "Played ..." was hard to read over a busy capture)
+            val small = if (picture != null) 0.9f else 0.72f
+            val shade = if (picture != null) androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 1f), 6f) else null
             Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(56.dp)) {
                     GlassFace(pack, listOf(app.packageName), app.name, shape, brand, 40.dp, lit = { l }) { ink ->
@@ -514,18 +518,18 @@ private fun GameTile(
                 Column {
                     BasicText(
                         if (classic != null) "Continue playing · ${app.name}" else "Continue playing",
-                        style = TextStyle(fontFamily = look.font, fontSize = 11.sp, color = words.copy(alpha = 0.72f)),
+                        style = TextStyle(fontFamily = look.font, fontSize = 11.sp, color = words.copy(alpha = small), shadow = shade),
                         maxLines = 1
                     )
                     BasicText(
                         classic ?: app.name,
-                        style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 17.sp, color = words),
+                        style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 17.sp, color = words, shadow = shade),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     // How much it has been played this week, or when it last was
                     val line = remember(app.packageName) { OsGames.playLine(context, app.packageName) }
-                    if (line != null) BasicText(line, style = TextStyle(fontFamily = look.font, fontSize = 11.sp, color = words.copy(alpha = 0.62f)), maxLines = 1)
+                    if (line != null) BasicText(line, style = TextStyle(fontFamily = look.font, fontSize = 11.sp, color = words.copy(alpha = small - 0.06f), shadow = shade), maxLines = 1)
                 }
             }
         } else {

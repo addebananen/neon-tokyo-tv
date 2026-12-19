@@ -347,8 +347,9 @@ private fun BoxScope.StackedFace(time: String, date: String, line: String?, laye
         }
         BasicText(hour, style = big, modifier = digits)
         Spacer(Modifier.height(12.dp))
-        // The minutes a shade softer, so the two read as one time and not two numbers
-        BasicText(minutes, style = big.copy(color = Color.White.copy(alpha = 0.78f)), modifier = digits)
+        // The minutes the faintest shade softer, so the two read as one time and not two numbers
+        // (round 35: at 0.78 they read grey, as if switched off)
+        BasicText(minutes, style = big.copy(color = Color.White.copy(alpha = 0.92f)), modifier = digits)
         if (line != null) DayLine(line, Modifier.padding(end = 1.dp, top = 14.dp), align = TextAlign.End)
     }
 }

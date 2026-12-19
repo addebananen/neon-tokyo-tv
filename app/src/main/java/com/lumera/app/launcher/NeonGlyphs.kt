@@ -149,6 +149,8 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
 
     // The Today cards on Neon Home
     Bulb("M50 12 A24 24 0 0 1 64 55 Q60 59 60 66 H40 Q40 59 36 55 A24 24 0 0 1 50 12 Z M40 74 H60 M42 82 H58 M46 90 H54"),
+    // Increase contrast: a disc half dark, half lit (lines across its lit half)
+    Contrast(circle(50, 50, 34) + "M50 16 V84 M50 28 H76 M50 39 H82 M50 50 H84 M50 61 H82 M50 72 H76"),
     Stick("M28 10 L50 68 Q54 78 64 78 H86 V88 H60 Q46 88 41 74 L18 14 Z M14 84 A12 5 0 1 0 38 84 A12 5 0 1 0 14 84 Z"),
     Play("M34 22 L76 50 L34 78 Z"),
     Pause("M32 22 V78 M68 22 V78"),

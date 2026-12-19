@@ -469,7 +469,9 @@ private fun ControlDeck(
         // (round 22: still faint over a light picture; deeper for longer, in Neon Tokyo OS)
         // (round 27: the two nights met in the middle and the picture sat under ~85 % black; now the
         // top is at most 0.62, the middle of the picture 0.15 or less, the night deepest at the foot)
-        if (com.lumera.app.os.NeonOs.active) Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.verticalGradient(0f to Color(0x9E000000), 0.5f to Color(0x66000000), 1f to Color.Transparent)))
+        // (round 35: the title sat on a video's own big lettering: a little deeper under the words
+        // themselves, still clear by the picture's middle)
+        if (com.lumera.app.os.NeonOs.active) Box(Modifier.fillMaxWidth().height(236.dp).background(Brush.verticalGradient(0f to Color(0xB3000000), 0.45f to Color(0x80000000), 0.75f to Color(0x26000000), 1f to Color.Transparent)))
         else if (com.lumera.app.ui.motion.NeonMotion.enabled) Box(Modifier.fillMaxWidth().height(260.dp).background(Brush.verticalGradient(0f to Color(0xEB000000), 0.45f to Color(0xB3000000), 1f to Color.Transparent)))
         else Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.verticalGradient(listOf(Color(0xD9000000), Color.Transparent))))
         // (OS: the night reaches the buttons' row, so they and the times hold over a bright picture,

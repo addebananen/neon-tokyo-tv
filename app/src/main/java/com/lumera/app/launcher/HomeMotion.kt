@@ -238,7 +238,7 @@ private fun MotionRows(context: Context, first: FocusRequester, still: Boolean, 
             PanelButton(icons.title, look, primary = icons == HomeMotion.icons, modifier = after) { HomeMotion.set(context, icons = icons) }
         }
     }
-    MotionRow("TV SWITCHED ON", "The neon intro as the TV comes on") {
+    MotionRow("TV SWITCHED ON", "Its intro as the TV comes on, chosen in Themes › Wake") {
         PanelButton(
             "Off", look, primary = !HomeMotion.wakeIntro,
             modifier = if (still) Modifier.focusRequester(first).then(lands) else Modifier.focusProperties { canFocus = !waiting },

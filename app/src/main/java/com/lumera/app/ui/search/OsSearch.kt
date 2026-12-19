@@ -136,6 +136,17 @@ internal fun OsSearch(
     }
     val items: List<MetaItem> = if (searching) state.results else popular
 
+    // The box's apps, read once behind the page; matched by the start of a word of their name
+    var apps by remember { mutableStateOf(emptyList<com.lumera.app.launcher.InstalledApp>()) }
+    LaunchedEffect(Unit) {
+        apps = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.lumera.app.launcher.HomeApps.load(context) }.getOrDefault(emptyList())
+                .filter { it.packageName != context.packageName }
+        }
+    }
+    val appHits = remember(apps, state.query) { appMatches(apps, state.query) }
+    LaunchedEffect(appHits) { if (appHits.isNotEmpty()) android.util.Log.i("OsSearch", "apps: ${appHits.joinToString { it.name }}") }
+
     fun press(key: String) {
         // The keys click softly (delete lower); the voice key keeps the usual drop
         if (key != KEY_VOICE) com.lumera.app.os.OsSounds.play(if (key == KEY_DELETE) com.lumera.app.os.OsSounds.Kind.Delete else com.lumera.app.os.OsSounds.Kind.Key, claim = true)
@@ -223,6 +234,15 @@ internal fun OsSearch(
             }
 
             Column(Modifier.weight(1f).fillMaxHeight()) {
+                // The apps on the box whose name fits what was typed, one line over the titles, so
+                // the one search finds apps too (as tvOS's does): "you" finds YouTube
+                if (appHits.isNotEmpty()) {
+                    OsAppHits(appHits) { app ->
+                        android.util.Log.i("OsSearch", "open app ${app.packageName}")
+                        com.lumera.app.launcher.HomeApps.open(context, app.packageName)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
                 // Before a search: the catalogs as chips, one line, no menus to open
                 if (!searching && state.availableCatalogs.size + state.availableTypes.size > 1) {
                     OsChips(state, viewModel)
@@ -356,6 +376,52 @@ private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewMod
                     .padding(horizontal = 16.dp)
             ) {
                 Text(chip.label, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = if (chip.on) 1f else 0.75f), fontSize = 14.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Apps whose name, or a word of it, starts with [query] (two letters at least), best first, four at most. */
+internal fun appMatches(apps: List<com.lumera.app.launcher.InstalledApp>, query: String): List<com.lumera.app.launcher.InstalledApp> {
+    val q = query.trim()
+    if (q.length < 2) return emptyList()
+    fun words(name: String) = name.split(' ', '-', '.', ':', '&').filter { it.isNotBlank() }
+    return apps
+        .mapNotNull { a ->
+            when {
+                a.name.startsWith(q, ignoreCase = true) -> 0 to a
+                words(a.name).any { it.startsWith(q, ignoreCase = true) } -> 1 to a
+                else -> null
+            }
+        }
+        .sortedWith(compareBy({ it.first }, { it.second.name.length }))
+        .map { it.second }
+        .distinctBy { it.name.lowercase() }
+        .take(4)
+}
+
+/** The apps that fit the search: "Apps" and their names as pills, white in focus, as the chips. */
+@Composable
+private fun OsAppHits(apps: List<com.lumera.app.launcher.InstalledApp>, onOpen: (com.lumera.app.launcher.InstalledApp) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
+        Text("APPS", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp)
+        Spacer(Modifier.width(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            apps.forEachIndexed { i, app ->
+                var focused by remember { mutableStateOf(false) }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .then(if (i == apps.lastIndex) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.1f))
+                        .onFocusChanged { focused = it.isFocused }
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onOpen(app) }
+                        .padding(horizontal = 16.dp)
+                ) {
+                    Text(app.name, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 1)
+                }
             }
         }
     }

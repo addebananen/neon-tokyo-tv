@@ -200,7 +200,7 @@ class NeonHomeActivity : ComponentActivity() {
                     WeatherKind.Snow -> "SNOW"
                     WeatherKind.Storm -> "THUNDER"
                 }
-                "$degrees  ·  $sky"
+                "$degrees · $sky"
             }
         view.setContent {
             androidx.compose.runtime.LaunchedEffect(Unit) {

@@ -403,8 +403,9 @@ private fun rowsOf(
             OsSetRow(
                 "pad:${pad.id}", OsGames.shortName(pad),
                 pad.battery?.let { if (pad.charging) "$it% · charging" else "$it%" } ?: "Connected",
-                kind = RowKind.Info, glyph = OsGames.glyphOf(pad.kind), note = pad.name
-            )
+                // (OK finds it, as its card on the Games tab does)
+                kind = RowKind.Act, glyph = OsGames.glyphOf(pad.kind), note = "${pad.name}. OK rumbles it and flashes its light"
+            ) { OsGames.find(context, pad.id) }
         } + listOf(
             OsSetRow("remotes:pair", "Pair a controller", null, glyph = Glyph.Bluetooth, note = "A DualSense, 8BitDo, Xbox or Switch Pro, step by step") { pair() },
             OsSetRow("remotes:test", "Test a controller", null, glyph = Glyph.PadCheck, note = "Every button, the sticks and triggers, rumble and the light bar") { test() },
@@ -427,7 +428,7 @@ private fun rowsOf(
                 note = "Fades instead of zooms and slides, Home held still, and no flicker as a film starts") {
                 OsAccess.set(context, reduceMotion = !still)
             },
-            OsSetRow("access:contrast", "Increase contrast", if (contrast) "On" else "Off", kind = RowKind.Toggle, on = contrast, glyph = Glyph.Bulb,
+            OsSetRow("access:contrast", "Increase contrast", if (contrast) "On" else "Off", kind = RowKind.Toggle, on = contrast, glyph = Glyph.Contrast,
                 note = "Solid menus instead of glass, and small writing brighter") {
                 OsAccess.set(context, moreContrast = !contrast)
             },

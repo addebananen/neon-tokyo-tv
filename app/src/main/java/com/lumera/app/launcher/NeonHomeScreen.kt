@@ -933,10 +933,11 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 .onPreviewKeyEvent { event ->
                     if (!com.lumera.app.os.NeonOs.active || lifted != null || switcher) return@onPreviewKeyEvent false
                     val code = event.nativeKeyEvent.keyCode
-                    if (code != KeyEvent.KEYCODE_BUTTON_Y && code != KeyEvent.KEYCODE_BUTTON_START) return@onPreviewKeyEvent false
+                    // (and the remote's own search key, to the same search)
+                    if (code != KeyEvent.KEYCODE_BUTTON_Y && code != KeyEvent.KEYCODE_BUTTON_START && code != KeyEvent.KEYCODE_SEARCH) return@onPreviewKeyEvent false
                     if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
                         sounds.select()
-                        if (code == KeyEvent.KEYCODE_BUTTON_Y) {
+                        if (code == KeyEvent.KEYCODE_BUTTON_Y || code == KeyEvent.KEYCODE_SEARCH) {
                             android.util.Log.i("NeonHome", "pad: search")
                             openSearch(context)
                         } else {
@@ -4548,8 +4549,18 @@ private fun startAirPlay(context: Context) {
     HomeApps.open(context, HomeCatalog.AirPlay)
 }
 
-/** Google's search where the TV has it, otherwise the assistant. */
+/**
+ * Neon Tokyo OS: the OS's own search (films and series, the keys and the mic), opened on what was
+ * searched last, as tvOS keeps it; never a way out to another company's search.
+ * Elsewhere: Google's search where the TV has it, otherwise the assistant.
+ */
 private fun openSearch(context: Context) {
+    if (com.lumera.app.os.NeonOs.active) {
+        val search = com.lumera.app.remote_input.phone.RemoteSearch
+        search.want(search.query)
+        android.util.Log.i("NeonHome", "search: OS search")
+        if (HomeApps.start(context, Intent(context, com.lumera.app.MainActivity::class.java))) return
+    }
     val tries = listOf(
         Intent(SearchManager.INTENT_ACTION_GLOBAL_SEARCH),
         Intent(Intent.ACTION_ASSIST),

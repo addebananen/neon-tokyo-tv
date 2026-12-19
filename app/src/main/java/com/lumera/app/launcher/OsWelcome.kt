@@ -567,7 +567,7 @@ private fun ReadyStep(onDone: () -> Unit) {
                 Tip(listOf("OK"), "held", "On an app: swap it for another, or keep holding to move it")
                 // (round 28: two caps read as one press; each says what it does)
                 Tip(listOf("Y", "Start"), null, "On a controller: Y searches, Start opens the Control Center")
-                Tip(listOf("PS", "Guide"), null, "In a game: the game bar, with time played and screenshots", either = true)
+                Tip(listOf("PS", "Guide"), null, "In a game: the game bar, for screenshots and clips of the last 30 seconds", either = true)
             }
             Spacer(Modifier.height(32.dp))
             WelcomeButton("Start watching", Modifier.focusRequester(done), primary = true, first = true, onFocus = { has = it }, onClick = onDone)

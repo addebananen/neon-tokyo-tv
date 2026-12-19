@@ -221,11 +221,19 @@ private fun linePath(text: String, cx: Float, y: Float, px: Float, face: android
     val out = android.graphics.Path()
     val one = android.graphics.Path()
     var x = 0f
-    for (ch in text) {
+    for ((i, ch) in text.withIndex()) {
         val str = ch.toString()
         p.getTextPath(str, 0, str.length, x, y, one)
         out.addPath(one)
-        x += p.measureText(str) + px * 0.3f
+        // (the capitals tracked wide; a number kept with its degree sign and its own figures, and
+        // a space only a little wider: round 35 read "8 °  ·  DRIZZLE" spread apart)
+        val next = text.getOrNull(i + 1)
+        val track = when {
+            ch == ' ' -> px * 0.1f
+            next == '\u00B0' || (ch.isDigit() && next?.isDigit() == true) -> px * 0.04f
+            else -> px * 0.3f
+        }
+        x += p.measureText(str) + track
     }
     val box = android.graphics.RectF()
     @Suppress("DEPRECATION") out.computeBounds(box, true)

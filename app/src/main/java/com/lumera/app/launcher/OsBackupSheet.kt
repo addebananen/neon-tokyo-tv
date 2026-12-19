@@ -194,7 +194,8 @@ private fun DonePill(modifier: Modifier, onFocus: () -> Unit, onClick: () -> Uni
     androidx.tv.material3.Surface(
         onClick = onClick,
         modifier = modifier
-            .height(44.dp)
+            // (a panel's Done in size: round 35 found three Done buttons of three sizes)
+            .height(36.dp)
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() },
         shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
         scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
@@ -205,10 +206,10 @@ private fun DonePill(modifier: Modifier, onFocus: () -> Unit, onClick: () -> Uni
             focusedContentColor = Color(0xFF0A1222)
         )
     ) {
-        Box(Modifier.fillMaxHeight().padding(horizontal = 30.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxHeight().padding(horizontal = 22.dp), contentAlignment = Alignment.Center) {
             BasicText(
                 "Done",
-                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = androidx.compose.ui.graphics.lerp(Color.White, Color(0xFF0A1222), lit))
+                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = androidx.compose.ui.graphics.lerp(Color.White, Color(0xFF0A1222), lit))
             )
         }
     }

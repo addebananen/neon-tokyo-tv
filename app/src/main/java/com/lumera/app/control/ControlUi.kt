@@ -467,10 +467,11 @@ private fun detailOf(model: CcModel, item: CcItem): String? = when (item) {
     CcItem.Audio -> model.connected?.name
         ?: if (model.wired?.inUse == WiredOutput.Hdmi) model.wired?.hdmiName ?: "Sound system" else "TV Speakers"
     CcItem.Sleep -> if (model.sleepLeft > 0) SleepRules.left(model.sleepLeft) else "Off"
-    // The newest, and how many came since the list was last opened
+    // The newest, and how many came since the list was last opened; the time only when
+    // nothing is new, so the line fits the button (it was cut at "2 min a...")
     CcItem.Notices -> com.lumera.app.os.OsNotices.list.firstOrNull()?.let { n ->
         val new = com.lumera.app.os.OsNotices.unread
-        (if (new > 0) "$new new \u00b7 " else "") + n.title + " \u00b7 " + com.lumera.app.os.OsNotices.ago(n.at)
+        if (new > 0) "$new new \u00b7 " + n.title else n.title + " \u00b7 " + com.lumera.app.os.OsNotices.ago(n.at)
     } ?: "Nothing new"
     else -> null
 }
@@ -481,7 +482,13 @@ private fun ListPage(model: CcModel, page: CcPage) {
     val rows = model.rows
     val list = rememberLazyListState()
     LaunchedEffect(model.row, page) {
-        val target = (model.row - 2).coerceAtLeast(0)
+        var target = (model.row - 2).coerceAtLeast(0)
+        // Neon Tokyo OS: a group's header stays with its rows: when one is at most two rows above
+        // the top row, the list starts there (round 35 saw the soundbar with its header and
+        // TV Speakers scrolled away)
+        if (Os) for (k in target downTo (target - 2).coerceAtLeast(0)) {
+            if (rows.getOrNull(k)?.header == true) { target = k; break }
+        }
         list.animateScrollToItem(target)
     }
     Column(Modifier.width(LIST_W.dp)) {

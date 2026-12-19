@@ -324,6 +324,21 @@ for k in z q x j; do adb shell input text "$k"; sleep 0.4; done
 sleep 4
 shot search-nothing
 for i in 1 2 3 4; do adb shell input keyevent DEL; sleep 0.3; done
+# The apps on the box are found too, on one line over the titles
+for k in y o u; do adb shell input text "$k"; sleep 0.4; done
+sleep 5
+shot search-apps
+adb logcat -d -s OsSearch:I | grep "apps:" | tail -n 3 > "$OUT/search-apps.txt"
+for i in 1 2 3; do adb shell input keyevent DEL; sleep 0.3; done
+key BACK; sleep 1
+# The remote's search key on Home opens this same search (the OS's own, not Google's)
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+sleep 5
+adb shell input keyevent SEARCH
+sleep 7
+shot search-from-home
+adb logcat -d -s NeonHome:I | grep "search: OS search" | tail -n 2 > "$OUT/search-home.txt"
+[ -s "$OUT/search-home.txt" ] || echo "::warning::the search key on Home never opened the OS search"
 key BACK; sleep 1
 
 # Live TV as a guide: made-up channels and programmes around now, served from the runner

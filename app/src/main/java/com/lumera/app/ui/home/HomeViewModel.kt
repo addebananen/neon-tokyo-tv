@@ -75,7 +75,8 @@ class HomeViewModel @Inject constructor(
         val watched = _state.value.watchedIds
         return ordered.map { row ->
             if (row !is CategoryRow || row.items.isEmpty()) return@map row
-            val ranked = row.id == SmartHome.TOP_SWEDEN_ID || smartHome.isTopSwedenCatalog(row.id)
+            val ranked = row.id == SmartHome.TOP_SWEDEN_ID || row.id == SmartHome.TOP_SWEDEN_FILMS_ID ||
+                smartHome.isTopSwedenCatalog(row.id)
             val items = if (ranked) row.items else {
                 val (fresh, again) = row.items.partition { it.id !in seen && it.id !in watched }
                 if (again.isEmpty() || fresh.isEmpty()) row.items else fresh + again
