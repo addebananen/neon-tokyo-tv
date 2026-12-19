@@ -638,7 +638,13 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     )
     LaunchedEffect(fullSheet) { HomeSheets.veiled = fullSheet }
     // (for the CI: the style Home draws, a look tried in the welcome or the picker included)
-    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(style) { android.util.Log.i("NeonHome", "style ${style.name}") }
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(style) {
+        android.util.Log.i("NeonHome", "style ${style.name}")
+        // A sheet over Home blurs it live again now that it has really changed, not only when the
+        // look was asked for (round 30: the slow emulator changed Home 10 s after the welcome
+        // asked, and the sheet kept a still of the look before)
+        HomeSheets.touch()
+    }
     LaunchedEffect(Unit) { snapshotFlow { maxOf(hush, TideVeil.amount.floatValue, switchBack, fullHush) }.collect { com.lumera.app.launcher.glass.NeonGlass.fade(1f - it) } }
     DisposableEffect(Unit) { onDispose { com.lumera.app.launcher.glass.NeonGlass.fade(1f) } }
     // Neon Tokyo OS: under the theme picker the rows step away, so the theme being tried shows

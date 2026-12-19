@@ -65,6 +65,11 @@ internal class NeonGlassRenderer private constructor() {
     private var hasFrame = false
     private var drawnAt = 0L
     private var stillEvery = STILL_REDRAW_MS
+    // A chip drawing in software redraws a still only when the hour's light on it has changed
+    private var softChip = false
+    private var checkedAt = 0L
+    private val lastTide = FloatArray(DeepBlueTide.FLOATS)
+    private val probeTide = FloatArray(DeepBlueTide.FLOATS)
     @Volatile private var drawnOnSurface = false
 
     /**
@@ -152,8 +157,9 @@ internal class NeonGlassRenderer private constructor() {
         // A chip drawn in software (the emulator's) redraws a still frame every two seconds, not ten
         // times a second: the CI stalled Home ("isn't responding") twice as often at ten, and the wake intro never ended
         val chip = GLES20.glGetString(GLES20.GL_RENDERER).orEmpty()
-        stillEvery = if (chip.contains("SwiftShader", true) || chip.contains("llvmpipe", true) || chip.contains("Emulator", true)) 2_000L else STILL_REDRAW_MS
-        Log.i(TAG, "drawn by $chip (a still redrawn every $stillEvery ms)")
+        softChip = chip.contains("SwiftShader", true) || chip.contains("llvmpipe", true) || chip.contains("Emulator", true)
+        stillEvery = if (softChip) 2_000L else STILL_REDRAW_MS
+        Log.i(TAG, "drawn by $chip (a still redrawn ${if (softChip) "when its light changes" else "every $stillEvery ms"})")
 
         val t = IntArray(1)
         GLES20.glGenTextures(1, t, 0)
@@ -362,11 +368,14 @@ internal class NeonGlassRenderer private constructor() {
             runCatching { texture.updateTexImage(); texture.getTransformMatrix(texMatrix) }
             hasFrame = true
             dirty = true
-        } else if (tideWanted && hasFrame && now - drawnAt > stillEvery) {
+        } else if (tideWanted && hasFrame && now - drawnAt > stillEvery && now - checkedAt > stillEvery) {
             // A frame that stays (a film's painting standing in for it, a film held) is drawn again
             // now and then, so the hour's light, a look tried and the drifting motes still change
-            // on it (round 29: the eleven looks of the tide shots came out as one)
-            dirty = true
+            // on it (round 29: the eleven looks of the tide shots came out as one); in software
+            // only when the light has changed (redrawn on a timer, the CI's Home stalled and the
+            // wake's sign drew 8 frames in 27 s)
+            checkedAt = now
+            if (!softChip || tideMoved()) dirty = true
         }
         val p = panes.get()
         if (p !== lastPanes) {
@@ -670,12 +679,20 @@ internal class NeonGlassRenderer private constructor() {
         if (tideAt == 0L || now - tideAt > 1000L) {
             tideAt = now
             if (!DeepBlueTide.now(tideU)) tideU[DeepBlueTide.MIX] = 0f
+            System.arraycopy(tideU, 0, lastTide, 0, lastTide.size)
             expoBase = tideU[DeepBlueTide.COLOURS * 3 + 4]
         }
         // Lightning in a storm outside: the whole sea lit from above for a moment (exposure)
         tideU[DeepBlueTide.COLOURS * 3 + 4] = expoBase * (1f + DeepBlueTide.lightning(System.currentTimeMillis()))
         // Full day is the film exactly as it was made
         return tideU[DeepBlueTide.MIX] > 0.001f
+    }
+
+    /** Whether the hour's light differs from the one last drawn (a look set, the sun moved on). */
+    private fun tideMoved(): Boolean {
+        if (!DeepBlueTide.now(probeTide)) probeTide[DeepBlueTide.MIX] = 0f
+        for (i in probeTide.indices) if (kotlin.math.abs(probeTide[i] - lastTide[i]) > 0.002f) return true
+        return false
     }
 
     /** The depth texture, made once its bytes have been read (on their own thread, asked for once). */

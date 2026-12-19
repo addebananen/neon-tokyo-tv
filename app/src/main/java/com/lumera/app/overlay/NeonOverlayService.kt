@@ -668,7 +668,18 @@ class NeonOverlayService : AccessibilityService() {
     }
 
     /** The screen kept as a picture of [game], and a banner that says where it went (or that it couldn't be). */
-    private fun captureGame(game: String, holdMs: Long = OsBanners.SHOW_MS) {
+    private fun captureGame(game: String, holdMs: Long = OsBanners.SHOW_MS, waited: Long = 0L) {
+        // Never with the bar itself in the picture: taken once its window has gone and a frame
+        // without it is on the screen (round 30: the CI's capture showed the bar over Home)
+        if (gameBar?.gone == false && waited < 2_000L) {
+            gameBar?.close()
+            handler.postDelayed({ captureGame(game, holdMs, waited + 100L) }, 100L)
+            return
+        }
+        if (waited > 0L && waited < 10_000L) {
+            handler.postDelayed({ captureGame(game, holdMs, 10_000L) }, 120L)
+            return
+        }
         GameCapture.take(this, game) { uri ->
             showBanner(
                 if (uri != null) BannerNote(com.lumera.app.launcher.Glyph.Picture, "Capture kept", "Games › Captures")

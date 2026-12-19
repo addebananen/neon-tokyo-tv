@@ -121,6 +121,9 @@ internal class GameBar(private val context: Context, private val actions: Action
         android.util.Log.i("GameBar", "open over $pkg")
     }
 
+    /** Its window is off the screen (it leaves over 240 ms after [close], longer on a slow chip). */
+    val gone: Boolean get() = window == null
+
     fun close() {
         if (isOpen) android.util.Log.i("GameBar", "closed")
         isOpen = false

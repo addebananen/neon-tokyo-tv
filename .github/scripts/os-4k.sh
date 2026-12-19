@@ -439,7 +439,11 @@ key DPAD_RIGHT; sleep 7
 shot welcome-look-still
 # (Still Water holds the sea at night, which the small hours of the CI already are: the next look,
 # Midnight Neon, has a wallpaper of its own, so Home behind has to change)
-key DPAD_RIGHT; sleep 8
+n0=$(adb logcat -d -s NeonHome:I | grep -c "style Neon")
+key DPAD_RIGHT
+# (until Home has put on the look: round 30's emulator did 10 s after the welcome asked)
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "style Neon")" -gt "$n0" ] && break; sleep 0.5; done
+sleep 6
 shot welcome-look-neon
 # (what Home behind was told to try, and which style it then drew)
 adb logcat -d | grep -E "OsThemes|NeonHome: style|HomeVeil" | tail -n 8 || true

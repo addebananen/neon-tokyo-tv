@@ -762,6 +762,37 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         if (!isFinishing) com.lumera.app.launcher.RecentApps.seen(this, packageName)
+        if (!isFinishing) keepOwnPicture()
+    }
+
+    /**
+     * Neon Tokyo OS: the switcher's card for the films gets a picture of this window the first time
+     * the app is left, if the box hasn't one yet (round 29: a card with only the icon, as no Home
+     * press had been seen over the films). The window's own drawing only: a playing film's surface
+     * isn't in it, so a picture taken as Home is pressed (the overlay's, film and all) is never replaced.
+     */
+    private fun keepOwnPicture() {
+        if (!com.lumera.app.os.NeonOs.active || android.os.Build.VERSION.SDK_INT < 26) return
+        val app = applicationContext
+        if (com.lumera.app.launcher.RecentApps.hasShot(app, packageName)) return
+        val decor = window?.decorView ?: return
+        if (decor.width <= 0 || decor.height <= 0) return
+        val w = 1280
+        val h = (w * decor.height / decor.width).coerceAtLeast(1)
+        val bitmap = runCatching { android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull() ?: return
+        runCatching {
+            android.view.PixelCopy.request(window, bitmap, { result ->
+                if (result != android.view.PixelCopy.SUCCESS) { bitmap.recycle(); return@request }
+                Thread {
+                    // (unless the overlay's picture, taken as Home was pressed, came in the meantime)
+                    if (!com.lumera.app.launcher.RecentApps.hasShot(app, packageName)) {
+                        runCatching { com.lumera.app.launcher.RecentApps.keepShot(app, packageName, bitmap) }
+                        android.util.Log.i("NeonFilms", "own picture kept for the switcher")
+                    }
+                    bitmap.recycle()
+                }.start()
+            }, android.os.Handler(android.os.Looper.getMainLooper()))
+        }.onFailure { bitmap.recycle() }
     }
 
     override fun onStop() {
