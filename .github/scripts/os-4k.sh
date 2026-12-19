@@ -593,7 +593,12 @@ for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" 
 adb logcat -d -s NeonHome:I | grep -E "sheet over Home|veiled" | tail -n 6 > "$OUT/veil-pair.txt"
 sleep 4
 shot games-pair
-key DPAD_RIGHT; sleep 3
+# (round 39: the Right was lost and the 8BitDo shot showed the DualSense again: wait for the
+# sheet's own word that the chip changed, press once more if it never came)
+key DPAD_RIGHT
+for _ in $(seq 1 16); do adb logcat -d -s PadPair:I | grep -q "showing 8BitDo" && break; sleep 0.5; done
+adb logcat -d -s PadPair:I | grep -q "showing 8BitDo" || { echo "::warning::Right never reached the 8BitDo chip; again"; key DPAD_RIGHT; sleep 3; }
+sleep 3
 shot games-pair-8bitdo
 key BACK; sleep 3
 key BACK; sleep 3
@@ -903,8 +908,16 @@ for _ in $(seq 1 40); do adb logcat -d -s HomeCaptures:I | grep -q "clip playing
 adb logcat -d -s HomeCaptures:I | grep -q "clip playing" || echo "::warning::the clip never played in the viewer"
 sleep 4
 cc_shot games-clip-view
-# OK pauses it: the pause mark over it, the line at its foot where it stopped
-key DPAD_CENTER; sleep 3
+# OK pauses it: the pause mark over it, the line at its foot where it stopped (round 39: the
+# press was lost to a stalled emulator and the shot showed it playing: wait for the log, press again)
+paused_before=$(adb logcat -d -s HomeCaptures:I | grep -c "clip paused")
+key DPAD_CENTER
+for _ in $(seq 1 16); do [ "$(adb logcat -d -s HomeCaptures:I | grep -c "clip paused")" -gt "$paused_before" ] && break; sleep 0.5; done
+if [ "$(adb logcat -d -s HomeCaptures:I | grep -c "clip paused")" -le "$paused_before" ]; then
+  echo "::warning::OK never paused the clip; pressing again"
+  key DPAD_CENTER; sleep 3
+fi
+sleep 3
 cc_shot games-clip-paused
 key DPAD_RIGHT
 for _ in $(seq 1 30); do adb logcat -d -s HomeCaptures:I | grep -qE "shown 2$" && break; sleep 0.5; done

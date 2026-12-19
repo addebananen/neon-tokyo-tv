@@ -291,10 +291,18 @@ private fun StepPills(at: Int) {
             Box(Modifier.padding(end = 6.dp).size(w, 4.dp).clip(RoundedCornerShape(50)).background(c))
         }
         Spacer(Modifier.width(10.dp))
-        BasicText(
-            WelcomeStep.entries[at].caption.uppercase(),
-            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 1.8.sp, color = Faint)
-        )
+        // The step's name goes and comes with the step itself, on the same beat (round 39: the
+        // new name stood there before the old step had left)
+        AnimatedContent(
+            targetState = at,
+            transitionSpec = { fadeIn(tween(360, delayMillis = 90)) togetherWith fadeOut(tween(170)) },
+            label = "WelcomeCaption"
+        ) { s ->
+            BasicText(
+                WelcomeStep.entries[s].caption.uppercase(),
+                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 1.8.sp, color = Faint)
+            )
+        }
     }
 }
 

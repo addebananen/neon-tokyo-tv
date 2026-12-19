@@ -163,6 +163,11 @@ internal fun PadPair(over: Boolean = false, onClose: () -> Unit) {
     }
     var how by remember { mutableStateOf(PairHow.DualSense) }
     var howFocused by remember { mutableStateOf(false) }
+    // (said once its steps are drawn, for the CI to wait on)
+    LaunchedEffect(how) {
+        androidx.compose.runtime.withFrameNanos { }
+        android.util.Log.i("PadPair", "showing ${how.label}")
+    }
     val first = remember { FocusRequester() }
 
     // The CI's picture (the emulator has no Bluetooth): a DualSense pairing, an 8BitDo just
@@ -238,8 +243,10 @@ internal fun PadPair(over: Boolean = false, onClose: () -> Unit) {
                 )
                 Spacer(Modifier.height(22.dp))
                 Row(Modifier.weight(1f).fillMaxWidth()) {
-                    // How: the controller in hand, drawn, and its steps
-                    Column(Modifier.width(440.dp)) {
+                    // How: the controller in hand, drawn, and its steps (as wide as the PC and Add
+                    // games sheets' left column, so "Nearby" starts where their right side does:
+                    // round 39 saw 719 here against 666 there)
+                    Column(Modifier.width(400.dp)) {
                         Row(Modifier.onFocusChanged { howFocused = it.hasFocus }.focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             PairHow.entries.forEach { h ->
                                 HowChip(h, chosen = h == how, focus = if (h == PairHow.DualSense) first else null) { how = h }
@@ -249,7 +256,7 @@ internal fun PadPair(over: Boolean = false, onClose: () -> Unit) {
                         val measurer = rememberTextMeasurer()
                         val clock = rememberInfiniteTransition(label = "PairClock")
                         val t by clock.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "PairT")
-                        Canvas(Modifier.width(440.dp).height(176.dp)) { drawHow(how, t, measurer) }
+                        Canvas(Modifier.width(400.dp).height(176.dp)) { drawHow(how, t, measurer) }
                         Spacer(Modifier.height(12.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                             how.steps.forEachIndexed { i, s ->

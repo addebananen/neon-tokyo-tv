@@ -244,10 +244,13 @@ private fun YtRail(selected: YtTab, account: YtAccount?, onOpen: (Boolean) -> Un
             .padding(top = 34.dp, bottom = 28.dp, start = 14.dp, end = 14.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
+        // Neon Tokyo OS: on the Music tab (where YouTube Music opens) the mark and name are YouTube
+        // Music's, as its own TV app shows them (round 39: "YT Music under YouTube's logo")
+        val music = com.lumera.app.os.NeonOs.active && selected == YtTab.Music
         Row(Modifier.height(40.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            YtLogo()
+            YtLogo(music = music)
             Text(
-                "YouTube", style = Yt.body(18.sp, Yt.Text, FontWeight.Bold), maxLines = 1,
+                if (music) "Music" else "YouTube", style = Yt.body(18.sp, Yt.Text, FontWeight.Bold), maxLines = 1,
                 modifier = Modifier.padding(start = 12.dp).graphicsLayer { alpha = labels() }
             )
         }
@@ -270,7 +273,9 @@ private fun YtRail(selected: YtTab, account: YtAccount?, onOpen: (Boolean) -> Un
  * the screen 60 times a second all the time YouTube was open, under videos too.
  */
 @Composable
-private fun YtLogo(size: androidx.compose.ui.unit.Dp = 30.dp) {
+private fun YtLogo(size: androidx.compose.ui.unit.Dp = 30.dp, music: Boolean = false) {
+    // (one mark turns into the other: the round one is YouTube Music's)
+    val round by animateFloatAsState(if (music) 1f else 0f, tween(260), label = "ytmMark")
     val power = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) {
         power.animateTo(1f, androidx.compose.animation.core.keyframes {
@@ -280,14 +285,24 @@ private fun YtLogo(size: androidx.compose.ui.unit.Dp = 30.dp) {
     }
     androidx.compose.foundation.Canvas(Modifier.size(size, size * 0.72f)) {
         val g = power.value
-        val r = androidx.compose.ui.geometry.CornerRadius(this.size.height * 0.28f)
+        val m = round
+        // The red shape: YouTube's rounded box, closing into YouTube Music's disc
+        val boxW = this.size.width + (this.size.height - this.size.width) * m
+        val left = (this.size.width - boxW) / 2f
+        val r = androidx.compose.ui.geometry.CornerRadius(this.size.height * (0.28f + 0.22f * m))
+        val at = androidx.compose.ui.geometry.Offset(left, 0f)
+        val box = androidx.compose.ui.geometry.Size(boxW, this.size.height)
         // the glow round the mark, widest and faintest first
-        drawRoundRect(Yt.RedDeep, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(9.dp.toPx()), alpha = 0.12f * g)
-        drawRoundRect(Yt.RedGlow, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx()), alpha = 0.30f * g)
+        drawRoundRect(Yt.RedDeep, at, box, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(9.dp.toPx()), alpha = 0.12f * g)
+        drawRoundRect(Yt.RedGlow, at, box, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx()), alpha = 0.30f * g)
         // YouTube's mark as it is
-        drawRoundRect(Yt.Red, cornerRadius = r)
-        val h = this.size.height * 0.40f
-        val cx = this.size.width * 0.52f
+        drawRoundRect(Yt.Red, at, box, cornerRadius = r)
+        if (m > 0.01f) {
+            // YouTube Music's white ring round the play mark
+            drawCircle(Color.White, radius = this.size.height * 0.3f, center = center, alpha = m, style = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx()))
+        }
+        val h = this.size.height * (0.40f - 0.12f * m)
+        val cx = this.size.width * (0.52f - 0.01f * m)
         val cy = this.size.height / 2f
         val tri = androidx.compose.ui.graphics.Path().apply {
             moveTo(cx - h * 0.45f, cy - h / 2f); lineTo(cx + h * 0.55f, cy); lineTo(cx - h * 0.45f, cy + h / 2f); close()

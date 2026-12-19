@@ -483,7 +483,7 @@ internal fun CaptureViewer(
                     if (captures.size > 1) SheetHint("\u25C0 \u25B6", "Browse")
                     if (captures.getOrNull(at)?.clip == true) SheetHint("OK", if (paused) "Play" else "Pause")
                     else SheetHint("OK", "Full screen")
-                    SheetHint("\u25BC", "Delete")
+                    SheetHint("Down", "Delete")
                     SheetHint("Back", "Close")
                 }
             }
