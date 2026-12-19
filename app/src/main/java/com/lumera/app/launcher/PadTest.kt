@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -93,7 +94,7 @@ private val BAR_COLOURS = intArrayOf(0xFFFF3D9A.toInt(), 0xFF39C6FF.toInt(), 0xF
  * holding Circle (B) leaves, as does Back on the remote.
  */
 @Composable
-internal fun PadTest(onClose: () -> Unit) {
+internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
     val context = LocalContext.current
     val demo = OsGames.demo
     val down = remember { mutableStateMapOf<Int, Boolean>() }
@@ -131,10 +132,21 @@ internal fun PadTest(onClose: () -> Unit) {
         if (isDown) { down[code] = true; seen[code] = true } else down.remove(code)
     }
 
+    // Home blurs into light under it, as under Settings and pairing (round 27: an opaque slab)
+    VeilsHome()
+    OverASheet()
     Dialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false)
     ) {
+        val sheetView = androidx.compose.ui.platform.LocalView.current
+        val blur = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx() }
+        androidx.compose.runtime.DisposableEffect(sheetView) {
+            val window = (sheetView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            window?.setDimAmount(0f)
+            blurBehind(window, blur)
+            onDispose { }
+        }
         // The sticks, triggers and a D-pad that comes as a hat: read straight from the window, so
         // nothing turns them into arrow keys first
         LaunchedEffect(Unit) {
@@ -199,8 +211,23 @@ internal fun PadTest(onClose: () -> Unit) {
         Box(
             Modifier
                 .fillMaxSize()
-                // (all but solid: round 21 read the Games tab's clock and cards through it)
-                .background(Brush.radialGradient(listOf(Color(0xFC101A38), Color(0xFE050914)), radius = 1600f))
+                // A night over Home's blurred light, deepest under the controller in the middle
+                // (Home no longer reads through it as words: round 21 read the Games tab's clock
+                // and cards through a thinner wash, before Home blurred under sheets)
+                .drawBehind {
+                    // (over Settings, whose own night is already there, none of its own)
+                    if (over) return@drawBehind
+                    val more = if (com.lumera.app.os.OsAccess.contrast) 0.2f else 0f
+                    val night = Color(0xFF050A1A)
+                    drawRect(
+                        Brush.radialGradient(
+                            0f to night.copy(alpha = 0.7f + more),
+                            0.6f to night.copy(alpha = 0.58f + more),
+                            1f to night.copy(alpha = 0.42f + more),
+                            center = center, radius = size.maxDimension * 0.6f
+                        )
+                    )
+                }
                 .focusRequester(focus)
                 .focusable()
                 .onPreviewKeyEvent { k ->
@@ -280,13 +307,18 @@ internal fun PadTest(onClose: () -> Unit) {
                     if (done == TESTED.size) "Every button works" else "$done of ${TESTED.size} buttons tested",
                     style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = if (done == TESTED.size) Color(0xFF86FF6A) else Color.White.copy(alpha = 0.8f))
                 )
-                Spacer(Modifier.height(8.dp))
-                // (keys told in caps as on every other sheet, round 22)
-                androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(22.dp)) {
-                    SheetHint(if (ps) "Options" else "Start", "Rumble")
-                    SheetHint(if (ps) "Create" else "Select", if (ps) "Light bar colour" else "Light colour")
-                    SheetHint(if (ps) "Hold \u25CB" else "Hold B", "Leave")
-                }
+                // (room under it for the keys at the foot)
+                Spacer(Modifier.height(30.dp))
+            }
+            // The keys in caps as on every other sheet (round 22), at the foot on the left where
+            // every other sheet says them (round 27: centred here alone)
+            androidx.compose.foundation.layout.Row(
+                Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 26.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(22.dp)
+            ) {
+                SheetHint(if (ps) "Options" else "Start", "Rumble")
+                SheetHint(if (ps) "Create" else "Select", if (ps) "Light bar colour" else "Light colour")
+                SheetHint(if (ps) "Hold \u25CB" else "Hold B", "Leave")
             }
         }
     }

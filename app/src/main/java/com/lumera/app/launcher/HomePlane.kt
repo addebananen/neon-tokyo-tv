@@ -100,8 +100,11 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?, glass: Boolean = fal
     val view = remember { PlaneView(context, glass && NeonGlass.wanted(context)) }
     // Declared before the player's effect, so it lets go after the player has (effects end in reverse)
     DisposableEffect(view) { onDispose { view.release() } }
-    // The relight only once the chip shows that film, so a style switching away never flashes
-    val tide = media?.tide == true && plane.shown == media.uri
+    // The relight only once the chip shows that film, so a style switching away never flashes;
+    // but kept on while nothing is shown yet (the film loading again after an app, a wake, a
+    // panel), so its first frames come back in the hour's light, never as filmed for a moment
+    // (round 27: Home came back cyan after the profiles, a wake, the Home-once zoom)
+    val tide = media?.tide == true && (plane.shown == null || plane.shown == media.uri)
     LaunchedEffect(view, tide) {
         if (tide) DeepBlueTide.load(context)
         view.renderer?.setTide(tide)

@@ -225,8 +225,12 @@ private val LiveGreen = Color(0xFF34D27B)
 /** The light across glass: quick off the mark, gliding out. */
 private val SheenEasing = CubicBezierEasing(0.3f, 0.6f, 0.3f, 1f)
 
-/** Neon Tokyo OS: how far Home steps back under the app switcher (of its size). */
-private const val SWITCH_BACK = 0.06f
+/**
+ * Neon Tokyo OS: how far Home steps back under the app switcher (of its size). None: Home's window
+ * is see-through, so a smaller Home left a black margin round a square-cornered box (round 27);
+ * it stays edge to edge and only its rows step away.
+ */
+private const val SWITCH_BACK = 0f
 
 /** The made-up device a preview's Bluetooth card shows. */
 private const val PREVIEW_DEVICE = "preview"
@@ -286,7 +290,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // (Neon Tokyo OS, Increase contrast: the small writing brighter)
     val contrast = com.lumera.app.os.OsAccess.contrast
     val look = remember(style, glass, focusMotion, contrast) {
-        style.look.inGlass(glass).copy(focusMotion = focusMotion).let { if (contrast) it.copy(dim = lerp(it.dim, it.text, 0.55f)) else it }
+        style.look.inGlass(glass).copy(focusMotion = focusMotion).let { if (contrast) it.copy(dim = lerp(it.dim, it.text, 0.8f)) else it }
     }
     val inputs = remember { TvInputs(appContext) }
     val links = remember { ConsoleLinks(appContext) }
@@ -984,6 +988,13 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     val bright = rememberTideBrightness(style == HomeStyle.DeepBlue)
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }.drawBehind {
                         val k = bright()
+                        // Increase contrast: the film steps back under all of Home, most under the
+                        // clock, the tabs and the row names, so no word sits straight on a bright sea
+                        // (round 27: on, it changed almost nothing on Home)
+                        if (com.lumera.app.os.OsAccess.contrast) {
+                            drawRect(Color(0x0A1430).copy(alpha = 0.36f))
+                            drawRect(Brush.verticalGradient(0f to Color(0x0A1430).copy(alpha = 0.32f), 0.55f to Color(0x0A1430).copy(alpha = 0.18f), 1f to Color.Transparent))
+                        }
                         // and a breath of it from the tabs down, which a golden sky otherwise washes out
                         drawRect(Brush.verticalGradient(0.34f to Color.Transparent, 0.46f to Color(0x0A1430).copy(alpha = 0.06f + 0.2f * k), 0.74f to Color(0x0A1430).copy(alpha = 0.30f + 0.22f * k), 1f to Color(0x0A1430).copy(alpha = 0.60f + 0.2f * k)))
                     })

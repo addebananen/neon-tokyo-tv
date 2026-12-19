@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -124,7 +125,7 @@ internal fun OsBackupSheet(onClose: () -> Unit) {
                 }
                 Spacer(Modifier.height(18.dp))
                 BasicText(
-                    if (qr != null) "Scan with your phone's camera" else " ",
+                    if (qr != null) "Scan with your phone, on the same Wi-Fi" else " ",
                     style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = if (OsAccess.contrast) 0.85f else 0.6f)),
                     maxLines = 1
                 )
@@ -137,8 +138,6 @@ internal fun OsBackupSheet(onClose: () -> Unit) {
                 )
                 Spacer(Modifier.height(18.dp))
                 val line = TextStyle(fontFamily = OutfitFamily, fontSize = 16.sp, color = Color.White.copy(alpha = if (OsAccess.contrast) 0.92f else 0.78f), lineHeight = 23.sp)
-                BasicText("Scan the code with your phone, on the same Wi-Fi as the box.", style = line)
-                Spacer(Modifier.height(10.dp))
                 BasicText("Download keeps this box's settings on the phone as one file: the looks, Home, clock faces, sounds, games and accessibility.", style = line)
                 Spacer(Modifier.height(10.dp))
                 BasicText("Restore sends a file back. The box starts again after it.", style = line)
@@ -170,17 +169,43 @@ internal fun OsBackupSheet(onClose: () -> Unit) {
                 val done = remember { FocusRequester() }
                 var landed by remember { mutableStateOf(false) }
                 FocusOnceShown(done) { landed }
-                SetRowView(
-                    OsSetRow("backup:done", "Done", null, kind = RowKind.Act, glyph = Glyph.Check, act = onClose),
-                    modifier = Modifier.focusRequester(done),
-                    onFocus = { landed = true; Log.i("OsBackup", "in focus done") }
-                )
+                // A button, not a row: a row with a tick read as a choice made (round 27)
+                DonePill(Modifier.focusRequester(done), onFocus = { landed = true; Log.i("OsBackup", "in focus done") }, onClick = onClose)
                 Spacer(Modifier.weight(1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                     SheetHint("OK", "Done")
                     SheetHint("Back", "Settings")
                 }
             }
+        }
+    }
+}
+
+/** The sheet's one button: a capsule of glass at rest, the white plate with dark words in focus. */
+@OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class)
+@Composable
+private fun DonePill(modifier: Modifier, onFocus: () -> Unit, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val lit by androidx.compose.animation.core.animateFloatAsState(if (focused) 1f else 0f, tween(160), label = "BackupDone")
+    androidx.tv.material3.Surface(
+        onClick = onClick,
+        modifier = modifier
+            .height(44.dp)
+            .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() },
+        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
+        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+            containerColor = Color.White.copy(alpha = if (OsAccess.contrast) 0.22f else 0.12f),
+            contentColor = Color.White,
+            focusedContainerColor = Color.White,
+            focusedContentColor = Color(0xFF0A1222)
+        )
+    ) {
+        Box(Modifier.fillMaxHeight().padding(horizontal = 30.dp), contentAlignment = Alignment.Center) {
+            BasicText(
+                "Done",
+                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = androidx.compose.ui.graphics.lerp(Color.White, Color(0xFF0A1222), lit))
+            )
         }
     }
 }

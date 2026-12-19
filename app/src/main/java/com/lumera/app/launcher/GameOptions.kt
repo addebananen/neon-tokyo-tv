@@ -136,7 +136,8 @@ private fun gameRows(context: Context, app: InstalledApp, tick: Int, changed: ()
     val pkg = app.packageName
     val mode = OsGames.modeFor(context, pkg)
     val bar = OsGames.barFor(context, pkg)
-    val played = OsGames.playLine(context, pkg)
+    // The row is already called Played: its value is the time alone ("3 h 20 min this week", "Yesterday")
+    val played = OsGames.playLine(context, pkg)?.removePrefix("Played ")?.replaceFirstChar { it.uppercase() }
     fun openAndroid(intent: Intent) {
         runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             .onFailure { Log.w("GameOptions", "no page for ${intent.action}") }

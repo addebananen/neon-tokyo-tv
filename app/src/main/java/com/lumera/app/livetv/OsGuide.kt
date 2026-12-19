@@ -230,16 +230,20 @@ internal fun OsGuideRow(
     }
     fun opens(p: Programme) = if (p === lead) start else p.start
     // A programme that begins just before the line's end shows only as a sliver there (under
-    // 40 dp): it is left to the row's end cell, which reaches back over it, so the row never ends
-    // on a thin empty box before its chevron (round 26). [tailOf] is that sliver's width in px.
-    var lineW by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    fun tailOf(w: Float, half: Float, most: Float): Float {
-        if (w <= 0f) return 0f
+    // 40 dp): it is left out, and the programme before it runs on to the line's end, so the row
+    // never ends on a thin empty box before its chevron (round 26) and every row's end cell stands
+    // in one straight column (round 27: the end cell reaching back made a ragged edge).
+    // [tailOf] is that sliver's programme for a line [w] px wide.
+    fun tailOf(w: Float, half: Float, most: Float): Programme? {
+        if (w <= 0f) return null
         val ends = start + (w / half * HALF_HOUR).toLong()
-        val p = shows.filter { opens(it) < ends && it.stop > ends }.maxByOrNull { opens(it) } ?: return 0f
+        val p = shows.filter { opens(it) < ends && it.stop > ends }.maxByOrNull { opens(it) } ?: return null
         val seen = w - (opens(p) - start).toFloat() / HALF_HOUR * half
-        return if (seen in 0.5f..most) seen else 0f
+        return if (seen in 0.5f..most) p else null
     }
+    /** Whether [p] is the programme just before the sliver [tail], and so runs on to the line's end. */
+    fun runsOn(p: Programme, tail: Programme?) =
+        tail != null && p !== tail && kotlin.math.abs(p.stop - opens(tail)) <= 60_000L
     val cellShape = RoundedCornerShape(12.dp)
     // With nothing on now to light, the channel cell is the ice-white plate itself
     val solid = remember(shows, now) { shows.none { it.isOn(now) } }
@@ -321,7 +325,6 @@ internal fun OsGuideRow(
             Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .onSizeChanged { lineW = it.width }
                 .drawBehind {
                     val w = size.width
                     val h = size.height
@@ -354,11 +357,11 @@ internal fun OsGuideRow(
                     }
                     for (p in shows) {
                         val x0 = x(opens(p)).coerceAtLeast(0f)
-                        val x1 = x(p.stop).coerceAtMost(w)
+                        val x1 = if (runsOn(p, tail)) w else x(p.stop).coerceAtMost(w)
                         // A sliver too thin for a title (a programme cut by the start of the line) is left out
                         if (x1 - x0 < 14.dp.toPx()) continue
-                        // (and one cut by the end: the end cell reaches back over it)
-                        if (tail > 0f && x1 >= w - 0.5f && x1 - x0 <= tail + 0.5f) continue
+                        // (and one cut by the end: the programme before it runs on over its place)
+                        if (p === tail) continue
                         val onNow = p.isOn(now)
                         val plate = if (onNow) lit else 0f
                         // a block too narrow for its name (the tail of one that began before the line)
@@ -413,9 +416,12 @@ internal fun OsGuideRow(
         ) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val w = maxWidth
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val tail = with(density) { tailOf(constraints.maxWidth.toFloat(), GUIDE_HALF_HOUR.toPx(), 40.dp.toPx()) }
                 for (p in shows) {
+                    if (p === tail) continue
                     val x0 = guideX(opens(p), start).coerceAtLeast(0.dp)
-                    val x1 = guideX(p.stop, start).coerceAtMost(w)
+                    val x1 = if (runsOn(p, tail)) w else guideX(p.stop, start).coerceAtMost(w)
                     val bw = x1 - x0
                     // too narrow for more than a letter and its dots: the block alone says something is on
                     if (bw < 70.dp) continue
@@ -467,12 +473,9 @@ internal fun OsGuideRow(
                     .width(28.dp)
                     .fillMaxHeight()
                     .drawBehind {
-                        // (back over a sliver of a programme that begins just before the line's end)
-                        val tail = tailOf(lineW.toFloat(), GUIDE_HALF_HOUR.toPx(), 40.dp.toPx())
-                        val back = if (tail > 0f) tail + 3.dp.toPx() - 1.5.dp.toPx() else 0f
                         drawRoundRect(
                             Color.White.copy(alpha = 0.05f + 0.04f * lit),
-                            topLeft = Offset(-back, 0f), size = Size(size.width + back, size.height),
+                            size = Size(size.width, size.height),
                             cornerRadius = CornerRadius(10.dp.toPx())
                         )
                         val cx = size.width / 2f + 1.dp.toPx()

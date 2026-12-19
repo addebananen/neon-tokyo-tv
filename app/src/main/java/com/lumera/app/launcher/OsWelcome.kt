@@ -160,7 +160,7 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
         val rise = remember { Animatable(0f) }
         LaunchedEffect(Unit) { rise.animateTo(1f, tween(650, easing = FastOutSlowInEasing)) }
         // (the pairing sheet over a step: the step's words step away under it)
-        val under by animateFloatAsState(if (PadPairOpen.on) 0f else 1f, tween(240), label = "WelcomeUnder")
+        val under by animateFloatAsState(if (SubSheet.on) 0f else 1f, tween(240), label = "WelcomeUnder")
         Box(
             Modifier
                 .fillMaxSize()
@@ -298,8 +298,8 @@ private fun greeting(): String {
             set > 12.0 && hour + now.get(java.util.Calendar.MINUTE) / 60.0 > set
         }.getOrDefault(false) -> "Good evening"
         hour in 12..17 -> "Good afternoon"
-        hour in 18..23 -> "Good evening"
-        else -> "Good night"
+        // (after midnight still evening: "Good night" is a goodbye, round 27)
+        else -> "Good evening"
     }
 }
 

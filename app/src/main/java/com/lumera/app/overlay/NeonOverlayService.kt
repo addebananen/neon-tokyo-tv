@@ -205,7 +205,7 @@ class NeonOverlayService : AccessibilityService() {
                     if (intent.getStringExtra("show") == "home:twice") handler.postDelayed({ com.lumera.app.launcher.HomePress.pressed(at + 300L); performGlobalAction(GLOBAL_ACTION_HOME) }, 300L)
                 }
                 // Neon Tokyo OS: the game mode and controller banners, for the CI's screenshots
-                "banner:game" -> showBanner(BannerNote(com.lumera.app.launcher.Glyph.Gamepad, "Game mode", "Low latency on the TV"), holdMs = 25_000L)
+                "banner:game" -> showBanner(BannerNote(com.lumera.app.launcher.Glyph.Pulse, "Game mode", "On · low latency"), holdMs = 25_000L)
                 "banner:pad" -> showBanner(BannerNote(com.lumera.app.launcher.Glyph.Gamepad, "DualSense", "Connected", 80), holdMs = 25_000L)
                 // Neon Tokyo OS: the game bar over a game, for the CI's screenshots (no game there:
                 // RetroArch by name, 42 minutes in, a DualSense's marks)

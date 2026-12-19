@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Neon Tokyo OS: the sheets that fill the screen over Home and aren't Home's own state (a game's
@@ -35,6 +37,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  */
 internal object HomeSheets {
     var open by mutableIntStateOf(0)
+
+    /** Bumped when Home changes under a sheet (a look tried in the welcome): its still is taken again at once. */
+    var changed by mutableIntStateOf(0)
+        private set
+
+    fun touch() {
+        changed++
+    }
 }
 
 /** How far Home's own tiles and words step back under a full sheet (what is left is blurred into light). */
@@ -52,6 +62,8 @@ internal fun VeilsHome() {
 /** How soon after a sheet has settled Home's light is kept as a still, and how often it is taken again. */
 private const val StillAfterMs = 320L
 private const val StillEveryMs = 1200L
+// (a frame or two for Home to draw what it was told, a look's picture to be read)
+private const val StillTouchedMs = 260L
 
 /**
  * Neon Tokyo OS: Home under a sheet that fills the screen (Settings, the welcome, the Motion
@@ -72,6 +84,10 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
     val quarter = rememberGraphicsLayer()
     val light = rememberGraphicsLayer()
     val fade = rememberGraphicsLayer()
+    // Home at no strength, still in the window's own drawing while its still is shown: the box
+    // brings a drawing up to date only for what is in the window, so without it the next still
+    // would be of Home as it was when the still began
+    val keep = rememberGraphicsLayer()
     val blurs = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val still = remember { mutableStateOf<ImageBitmap?>(null) }
     // The still [light] holds now (it is recorded again only when a new one comes)
@@ -87,7 +103,11 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
                 delay(StillAfterMs)
                 while (true) {
                     runCatching { quarter.toImageBitmap() }.getOrNull()?.let { still.value = it }
-                    delay(StillEveryMs)
+                    // Again after a while, or soon after Home is told it changed (a look tried in
+                    // the welcome, round 27: Home behind seemed not to follow for a second or more)
+                    val seen = HomeSheets.changed
+                    val told = withTimeoutOrNull(StillEveryMs) { snapshotFlow { HomeSheets.changed }.first { it != seen } }
+                    if (told != null) delay(StillTouchedMs)
                 }
             }
         }
@@ -124,6 +144,9 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
                 held[0] = img
                 light.record(IntSize(sw, sh)) { drawImage(img) }
             }
+            keep.record(IntSize(sw, sh)) { drawLayer(quarter) }
+            keep.alpha = 0f
+            drawLayer(keep)
         } else {
             held[0] = null
             light.record(IntSize(sw, sh)) { drawLayer(quarter) }

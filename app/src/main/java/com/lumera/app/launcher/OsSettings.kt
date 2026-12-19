@@ -152,7 +152,7 @@ internal fun OsSettingsSheet(
     var testing by remember { mutableStateOf(false) }
     var backingUp by remember { mutableStateOf(false) }
     // (the list steps away while Back up & restore is laid over it)
-    val under by androidx.compose.animation.core.animateFloatAsState(if (backingUp || PadPairOpen.on) 0f else 1f, tween(240), label = "OsSettingsUnder")
+    val under by androidx.compose.animation.core.animateFloatAsState(if (backingUp || SubSheet.on) 0f else 1f, tween(240), label = "OsSettingsUnder")
 
     fun back() {
         val p = page
@@ -268,7 +268,7 @@ internal fun OsSettingsSheet(
         }
     }
     if (pairing) PadPair(over = true, onClose = { pairing = false })
-    if (testing) PadTest(onClose = { testing = false })
+    if (testing) PadTest(over = true, onClose = { testing = false })
     if (backingUp) OsBackupSheet(onClose = { backingUp = false })
 }
 
@@ -353,9 +353,9 @@ private fun rowsOf(
                 note = "Films play at the rate they were shot (24, 25 or 30 a second), no judder") {
                 DisplayPrefs.setMatchRate(context, !DisplayPrefs.matchRate(context)); changed()
             },
-            OsSetRow("video:modes", "Picture modes", null, glyph = Glyph.Sliders, note = "The TV's own picture settings for films, games and the rest") { control(CcPage.Modes) },
+            OsSetRow("video:modes", "Picture modes", null, glyph = Glyph.Picture, note = "The TV's own picture settings for films, games and the rest") { control(CcPage.Modes) },
             OsSetRow("video:sound", "Sound output", null, glyph = Glyph.Speaker, note = "The TV, a soundbar, or headphones over Bluetooth") { control(CcPage.Audio) },
-            OsSetRow("video:eq", "Equaliser", null, glyph = Glyph.Pulse, note = "A sound for every output: the TV, a soundbar, your headphones") { control(CcPage.Eq) },
+            OsSetRow("video:eq", "Equaliser", null, glyph = Glyph.Equaliser, note = "A sound for every output: the TV, a soundbar, your headphones") { control(CcPage.Eq) },
             OsSetRow("video:sounds", "System sounds", OsSounds.voice.title, glyph = Glyph.Note, note = "The faint sounds as you move and choose. OK tries the next") {
                 val all = OsSounds.Voice.entries
                 val next = all[(all.indexOf(OsSounds.voice) + 1) % all.size]
@@ -382,7 +382,7 @@ private fun rowsOf(
             )
         } + listOf(
             OsSetRow("remotes:pair", "Pair a controller", null, glyph = Glyph.Bluetooth, note = "A DualSense, 8BitDo, Xbox or Switch Pro, step by step") { pair() },
-            OsSetRow("remotes:test", "Test a controller", null, glyph = Glyph.Stick, note = "Every button, the sticks and triggers, rumble and the light bar") { test() },
+            OsSetRow("remotes:test", "Test a controller", null, glyph = Glyph.PadCheck, note = "Every button, the sticks and triggers, rumble and the light bar") { test() },
             OsSetRow("remotes:tick", "Rumble as you choose", if (OsGames.tickNow) "On" else "Off", kind = RowKind.Toggle, on = OsGames.tickNow, glyph = Glyph.Rumble,
                 note = "A short, faint rumble in the controller as A or Cross chooses on Home, as a console's does") {
                 OsGames.setTicks(context, !OsGames.ticks(context)); changed()
@@ -390,7 +390,7 @@ private fun rowsOf(
             OsSetRow("remotes:bt", "Bluetooth devices", null, glyph = Glyph.Headphones, note = "Headphones, speakers and the rest") { panel("bluetooth") }
         )
         OsSetPage.Games -> listOf(
-            OsSetRow("games:mode", "Game mode", if (gameMode == OsGames.Mode.Auto) "On" else "Off", kind = RowKind.Toggle, on = gameMode == OsGames.Mode.Auto, glyph = Glyph.Arcade,
+            OsSetRow("games:mode", "Game mode", if (gameMode == OsGames.Mode.Auto) "On" else "Off", kind = RowKind.Toggle, on = gameMode == OsGames.Mode.Auto, glyph = Glyph.Pulse,
                 note = "While a game plays, the TV is asked for its game mode (least delay)") {
                 OsGames.setMode(context, if (gameMode == OsGames.Mode.Auto) OsGames.Mode.Off else OsGames.Mode.Auto); changed()
             },
@@ -424,7 +424,7 @@ private fun rowsOf(
             OsSetRow("system:storage", "Storage", storageOf(), kind = RowKind.Info, glyph = Glyph.Folder, note = "Room left for apps, films kept for later and captures"),
             OsSetRow("system:updates", "Updates", null, glyph = Glyph.Update, note = "New versions of Neon Tokyo, and what each brings") { panel("updates") },
             OsSetRow("system:backup", "Back up & restore", null, glyph = Glyph.Phone, note = "This box's settings as one file on your phone, and back again") { backup() },
-            OsSetRow("system:welcome", "Show the welcome again", null, kind = RowKind.Act, glyph = Glyph.Lantern, note = "The first-start steps: network, controllers, a look") { welcome() },
+            OsSetRow("system:welcome", "Show the welcome again", null, kind = RowKind.Act, glyph = Glyph.Welcome, note = "The first-start steps: network, controllers, a look") { welcome() },
             OsSetRow("system:android", "All Android settings", null, glyph = Glyph.Gear, note = "Android's own pages, for anything not here") { openAndroid(Settings.ACTION_SETTINGS) }
         )
     }

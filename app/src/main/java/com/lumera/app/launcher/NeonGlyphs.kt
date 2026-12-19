@@ -54,6 +54,12 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     LiveTv(rect(12, 22, 76, 50, 6) + "M38 86 H62 M50 72 V86" + circle(50, 47, 5) + "M39 36 A15 15 0 0 0 39 58 M61 36 A15 15 0 0 1 61 58"),
     Globe(circle(50, 50, 34) + "M16 50 H84 M50 16 A17 34 0 0 1 50 84 A17 34 0 0 1 50 16 M22 32 H78 M22 68 H78"),
     Sliders("M16 30 H84 M16 50 H84 M16 70 H84" + circle(36, 30, 6) + circle(64, 50, 6) + circle(44, 70, 6)),
+    // An equaliser: three upright faders at different heights (not General's level sliders)
+    Equaliser("M30 16 V84 M50 16 V84 M70 16 V84" + rect(22, 56, 16, 10, 3) + rect(42, 30, 16, 10, 3) + rect(62, 46, 16, 10, 3)),
+    // A controller being tried out: a pad with a tick beside it
+    PadCheck("M28 38 H60 Q72 38 74 52 L76 64 Q77 72 69 72 Q64 72 61 64 L58 58 H30 L27 64 Q24 72 19 72 Q11 72 12 64 L14 52 Q16 38 28 38 Z M24 50 V58 M20 54 H28 M66 54 H66.1 M74 24 L80 30 L92 16"),
+    // The first start again: a door ajar with light through it
+    Welcome("M28 14 H72 V86 H28 Z M28 14 L58 22 V94 L28 86 M50 56 H50.1"),
     Sparkle(rect(18, 18, 64, 64, 8) + "M50 30 L55 45 L70 50 L55 55 L50 70 L45 55 L30 50 L45 45 Z"),
     Picture(rect(12, 22, 76, 56, 6) + "M12 70 L36 46 L52 62 L62 52 L88 74" + circle(64, 38, 6)),
     Shield("M50 12 L82 24 V48 Q82 76 50 90 Q18 76 18 48 V24 Z M36 50 L46 60 L66 40"),

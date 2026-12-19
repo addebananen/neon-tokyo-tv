@@ -270,7 +270,7 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (modeOn) Color(shown.colour) else Color.White.copy(alpha = 0.35f)))
+                    NeonGlyph(com.lumera.app.launcher.Glyph.Pulse, if (modeOn) Color(shown.colour) else Color.White.copy(alpha = 0.4f), Modifier.size(16.dp), plain = true)
                     Spacer(Modifier.width(8.dp))
                     BasicText(if (modeOn) "Game mode · low latency" else "Game mode off", style = text(12.5f, if (modeOn) 0.95f else 0.6f, false), maxLines = 1)
                 }

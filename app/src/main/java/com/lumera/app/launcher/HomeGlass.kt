@@ -141,7 +141,8 @@ internal fun Modifier.glassPane(
     val smoke = when {
         // Neon Tokyo OS, Increase contrast: menus of near-solid night, more body under the icons
         panel && contrast -> Color(0xF20B1A33)
-        contrast && glass == HomeGlass.Liquid -> Color(0xA60A1A3A)
+        // (round 27: at 65 % the bright sea still came through the tiles)
+        contrast -> Color(0xDB0A1A3A)
         // Neon Tokyo OS: opened panels are deep blue night, not grey-black, one tone across the OS
         panel && com.lumera.app.os.NeonOs.active -> if (real) Color(0x4D0B1A33) else Color(0xD90B1A33)
         panel && glass == HomeGlass.Liquid -> if (real) Color(0x33080A10) else Color(0xB3080A10)

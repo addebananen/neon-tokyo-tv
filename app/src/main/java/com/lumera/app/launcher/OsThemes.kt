@@ -553,6 +553,8 @@ internal fun WelcomeLooks(
         onFocused(pick.name, pick.blurb)
         delay(350)
         tryOn(pick)
+        // (Home's blurred still behind the welcome is taken again at once, not at its next turn)
+        HomeSheets.touch()
     }
     DisposableEffect(Unit) { onDispose { clearTried() } }
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {

@@ -25,6 +25,9 @@ object NeonOs {
     fun fullScreen(activity: Activity) {
         if (!active) return
         val window = activity.window ?: return
+        // Laid out over the whole screen from the first frame, so nothing moves when the bars go
+        // (round 27: Home's first frame sat under a black band and jumped up 24 dp after it)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsetsCompat.Type.systemBars())

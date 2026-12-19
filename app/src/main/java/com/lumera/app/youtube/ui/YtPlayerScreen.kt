@@ -464,12 +464,14 @@ private fun ControlDeck(
     Box(Modifier.fillMaxSize()) {
         // OS: a deeper night under the title, so its grey line reads over a bright picture too
         // (round 22: still faint over a light picture; deeper for longer, in Neon Tokyo OS)
-        if (com.lumera.app.os.NeonOs.active) Box(Modifier.fillMaxWidth().height(280.dp).background(Brush.verticalGradient(0f to Color(0xF2000000), 0.5f to Color(0xC2000000), 1f to Color.Transparent)))
+        // (round 27: the two nights met in the middle and the picture sat under ~85 % black; now the
+        // top is at most 0.62, the middle of the picture 0.15 or less, the night deepest at the foot)
+        if (com.lumera.app.os.NeonOs.active) Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.verticalGradient(0f to Color(0x9E000000), 0.5f to Color(0x66000000), 1f to Color.Transparent)))
         else if (com.lumera.app.ui.motion.NeonMotion.enabled) Box(Modifier.fillMaxWidth().height(260.dp).background(Brush.verticalGradient(0f to Color(0xEB000000), 0.45f to Color(0xB3000000), 1f to Color.Transparent)))
         else Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.verticalGradient(listOf(Color(0xD9000000), Color.Transparent))))
         // (OS: the night reaches the buttons' row, so they and the times hold over a bright picture,
         // round 18's m-37)
-        if (com.lumera.app.os.NeonOs.active) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(360.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.38f to Color(0x99000000), 1f to Color(0xEB000000))))
+        if (com.lumera.app.os.NeonOs.active) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(300.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color(0x26000000), 0.62f to Color(0x80000000), 1f to Color(0xC7000000))))
         else Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(340.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))))
 
         // Top: who and what (in a layer of its own: the glowing title is blurred once, not on
@@ -511,10 +513,10 @@ private fun ControlDeck(
                     }
                 }
                 if (!os || titleIn > 0f) Column {
-                    Text(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp), maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
+                    Text(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 2f), 14f)) else it }, maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
                     val meta = listOf(now.channel, now.views, if (os) osDate(now.published) else now.published).filter { it.isNotBlank() }.joinToString(if (os) "  ·  " else "  •  ")
                     // the channel alone is already worth reading: dimmed only a little until the views and date come
-                    Text(meta, style = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.86f) else Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.8f + 0.2f * metaIn else 1f })
+                    Text(meta, style = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.86f) else Yt.Muted).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.7f), androidx.compose.ui.geometry.Offset(0f, 1f), 10f)) else it }, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.8f + 0.2f * metaIn else 1f })
                 }
             }
             // Neon Tokyo OS: the title ends well clear of the clock

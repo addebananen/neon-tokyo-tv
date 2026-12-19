@@ -125,9 +125,22 @@ private val Faint = Color.White.copy(alpha = 0.5f)
 private val Warm = Color(0xFFFFB86B)
 private val Good = Color(0xFF86FF6A)
 
-/** Neon Tokyo OS: the pairing sheet is up (a sheet it was opened over steps its own words away). */
-internal object PadPairOpen {
-    var on by mutableStateOf(false)
+/**
+ * Neon Tokyo OS: a sheet opened over another full sheet is up (pairing or the controller test
+ * over Settings or the welcome): the sheet under it steps its own words away.
+ */
+internal object SubSheet {
+    var open by androidx.compose.runtime.mutableIntStateOf(0)
+    val on: Boolean get() = open > 0
+}
+
+/** Marks a sheet as up over another for as long as it is composed. */
+@Composable
+internal fun OverASheet() {
+    DisposableEffect(Unit) {
+        SubSheet.open += 1
+        onDispose { SubSheet.open -= 1 }
+    }
 }
 
 /**
@@ -176,10 +189,7 @@ internal fun PadPair(over: Boolean = false, onClose: () -> Unit) {
 
     // Home blurs into light under it, as under Settings
     VeilsHome()
-    DisposableEffect(Unit) {
-        PadPairOpen.on = true
-        onDispose { PadPairOpen.on = false }
-    }
+    OverASheet()
     Dialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = false)

@@ -187,7 +187,7 @@ class CcModel {
         // One press: 4K at 60 Hz, films at their own rate, the box's own picture extras off
         add(CcRow("pic-best", "Best picture for this TV", if (bestPicture) "On · 4K 60 Hz, films at their own speed" else "4K 60 Hz, films at their own speed", CcRow.Kind.Display, checked = bestPicture))
         val home = homeMode
-        add(CcRow("pic-format", "Resolution", (if (uiPick.isEmpty()) "Auto · " else "") + (home?.let { DisplayPrefs.name(it) } ?: "Not reported"), CcRow.Kind.Display, opens = true))
+        add(CcRow("pic-format", "Resolution", (if (uiPick.isEmpty()) "Automatic · " else "") + (home?.let { DisplayPrefs.name(it) } ?: "Not reported"), CcRow.Kind.Display, opens = true))
         add(CcRow("pic-match", "Match frame rate", if (ugoosAfr) "Ugoos AFR switches the rate" else "Films play at their own 24, 25 or 50 Hz", CcRow.Kind.Film, toggle = matchRate && !ugoosAfr))
         // (not "PICTURE" again under the Picture page's own name: round 21)
         add(CcRow("h:picture", "SIGNAL AND COLOUR", header = true))
@@ -197,7 +197,7 @@ class CcModel {
 
     private fun modeRows(): List<CcRow> = buildList {
         val auto = HdmiModeOwner.uiMode(modes)
-        add(CcRow("mode:auto", "Auto", auto?.let { "${DisplayPrefs.name(it)} · the sharpest picture at 60 Hz" } ?: "The sharpest picture at 60 Hz", CcRow.Kind.Display, checked = uiPick.isEmpty()))
+        add(CcRow("mode:auto", "Automatic", auto?.let { "${DisplayPrefs.name(it)} · the sharpest picture at 60 Hz" } ?: "The sharpest picture at 60 Hz", CcRow.Kind.Display, checked = uiPick.isEmpty()))
         val sizes = modes.groupBy { it.width to it.height }
         sizes.toList()
             .sortedByDescending { (size, _) -> size.first.toLong() * size.second }

@@ -97,10 +97,30 @@ fun HomeProfilesDialog(profiles: HomeProfiles, onDismiss: () -> Unit, onThemes: 
     val activeId by profiles.activeId.collectAsState()
     var editing by remember { mutableStateOf<String?>(null) }
     val look = LocalHomeLook.current
+    // Neon Tokyo OS: Home blurs into light behind the picker, as behind Settings (round 27: Home
+    // dimmed to near black here read as the grey-black wash every other sheet has left behind)
+    if (OsPicker) VeilsHome()
     Dialog(onDismissRequest = { if (editing != null) editing = null else onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         if (OsPicker) PickerBlur()
-        // Neon Tokyo OS: the picker takes the whole screen, Home dimmed well back behind it (tvOS)
-        Box(Modifier.fillMaxSize().then(if (OsPicker) Modifier.background(Color(0xFF050B1E).copy(alpha = if (pickerBlurs()) 0.64f else 0.84f)) else Modifier), contentAlignment = Alignment.Center) {
+        // Neon Tokyo OS: the picker takes the whole screen over that light, a night deepest under
+        // the faces in the middle and open at the edges
+        Box(
+            Modifier.fillMaxSize().then(
+                if (OsPicker) Modifier.drawBehind {
+                    val more = if (com.lumera.app.os.OsAccess.contrast) 0.2f else 0f
+                    val night = Color(0xFF050B1E)
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.radialGradient(
+                            0f to night.copy(alpha = 0.62f + more),
+                            0.55f to night.copy(alpha = 0.5f + more),
+                            1f to night.copy(alpha = 0.34f + more),
+                            center = center, radius = size.maxDimension * 0.62f
+                        )
+                    )
+                } else Modifier
+            ),
+            contentAlignment = Alignment.Center
+        ) {
             AnimatedContent(
                 targetState = editing,
                 transitionSpec = { (fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.97f)).togetherWith(fadeOut(tween(140))) },
@@ -210,6 +230,8 @@ private fun PickerBlur() {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val blurs = pickerBlurs()
     DisposableEffect(view, blurs) {
+        // (no dim of the window's own: the night over the blurred Home is drawn by the picker)
+        (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.setDimAmount(0f)
         if (blurs && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { window ->
                 window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)

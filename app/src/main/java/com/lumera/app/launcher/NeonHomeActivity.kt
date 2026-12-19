@@ -258,6 +258,8 @@ class NeonHomeActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Neon Tokyo OS: the whole screen before the first frame (not only from onResume)
+        com.lumera.app.os.NeonOs.fullScreen(this)
         if (com.lumera.app.os.NeonOs.active) HomeWeather.placeSun(this)
         if (com.lumera.app.os.NeonOs.active) warmHomeBackdrop(this)
         if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.DecoderManager.report(this)

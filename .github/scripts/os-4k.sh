@@ -302,6 +302,9 @@ want a || { adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity
 # Home goes quiet: the rows, shelves and glass fade away over the film and a large clock comes in;
 # the first key only wakes it
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es ambient now > /dev/null 2>&1
+# (until Home says it went quiet, then the software-drawn glass's fade a while to catch up: round
+# 27's shot caught the GL panes still whole under the clock)
+for _ in $(seq 1 40); do adb logcat -d -s HomeAmbient:I | grep -q "quiet" && break; sleep 0.5; done
 sleep 10
 shot home-quiet
 # The clock's other faces on the quiet Home (tried, not kept), then back to the one chosen

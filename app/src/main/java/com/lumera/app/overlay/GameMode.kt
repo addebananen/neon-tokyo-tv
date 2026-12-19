@@ -55,7 +55,7 @@ internal class GameMode(private val context: Context, private val banner: (Banne
         // The controllers' light bars go neon pink for the game
         OsGames.lightAll(context)
         // Said once as a game starts, not again on every screen inside it
-        if (announce && on) banner(BannerNote(Glyph.Gamepad, "Game mode", if (lowLatencyOnTv()) "Low latency on the TV" else "On"))
+        if (announce && on) banner(BannerNote(Glyph.Pulse, "Game mode", if (lowLatencyOnTv()) "On · low latency" else "On"))
         Log.i(TAG, "${if (on) "on" else "off (by choice)"} for $game")
     }
 
