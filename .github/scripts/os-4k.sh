@@ -207,8 +207,14 @@ sleep 3
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel themes > /dev/null 2>&1
 sleep 10
 shot themes
-key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
-sleep 8
+# (a press at a time until the picker says it tries golden hour: in run 50464032715 the system's
+# "isn't responding" dialog took all three presses at once and the shot showed the dialog)
+for _ in $(seq 1 8); do
+  adb logcat -d -s OsThemes:I | grep "trying" | tail -n 1 | grep -q "deepblue:golden" && break
+  adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding" && { sleep 4; continue; }
+  key DPAD_RIGHT; sleep 2
+done
+sleep 6
 shot themes-golden
 quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
 sleep 9
