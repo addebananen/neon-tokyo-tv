@@ -1,5 +1,7 @@
 package com.lumera.app.remote_input.phone
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -26,6 +28,27 @@ object RemoteSearch {
     @Volatile
     var visible = false
         private set
+
+    /**
+     * Neon Tokyo OS: the search was asked from Home (its search button, Y, the remote's search
+     * key), so it stands alone as the box's own search, without the film app's side menu, and
+     * Back goes back to Home. Cleared as the app leaves the screen.
+     */
+    var alone by androidx.compose.runtime.mutableStateOf(false)
+        private set
+    private var aloneAt = 0L
+
+    fun standAlone() {
+        aloneAt = android.os.SystemClock.elapsedRealtime()
+        alone = true
+    }
+
+    /** The app has left the screen (or the person went on to another page of it). */
+    fun leftAlone(now: Boolean = false) {
+        // (an app stopped just after Home asked for the search, as Home came over it, isn't the
+        // search leaving)
+        if (now || android.os.SystemClock.elapsedRealtime() - aloneAt > 2_000) alone = false
+    }
 
     /** What the search page holds now, so the phone's keyboard opens with it. */
     @Volatile

@@ -339,7 +339,10 @@ sleep 7
 shot search-from-home
 adb logcat -d -s NeonHome:I | grep "search: OS search" | tail -n 2 > "$OUT/search-home.txt"
 [ -s "$OUT/search-home.txt" ] || echo "::warning::the search key on Home never opened the OS search"
-key BACK; sleep 1
+# Asked from Home, the search stands alone (no film app menu) and Back goes back to Home
+key BACK; sleep 2
+adb logcat -d -s OsSearch:I | grep "back to Home" | tail -n 1 >> "$OUT/search-home.txt"
+grep -q "back to Home" "$OUT/search-home.txt" || echo "::warning::Back in a search from Home didn't go back to Home"
 
 # Live TV as a guide: made-up channels and programmes around now, served from the runner
 mkdir -p /tmp/iptv

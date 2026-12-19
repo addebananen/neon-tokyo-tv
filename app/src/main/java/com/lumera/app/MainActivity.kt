@@ -797,6 +797,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        com.lumera.app.remote_input.phone.RemoteSearch.leftAlone()
         if (!isFinishing) {
             stoppedAt = SystemClock.elapsedRealtime()
             // Looked up while away, so coming back does not wait on the database
@@ -1469,12 +1470,18 @@ class MainActivity : ComponentActivity() {
                                         }
                                     )
                                 } else { // position == "left"
+                                    // Neon Tokyo OS: a search asked from Home stands alone, as the
+                                    // box's own search, without the film app's menu (round 37)
+                                    LaunchedEffect(currentNav) {
+                                        if (currentNav != NavDestination.Search) com.lumera.app.remote_input.phone.RemoteSearch.leftAlone(now = true)
+                                    }
                                     NavDrawer(
                                         currentDestination = currentNav,
                                         currentProfile = currentProfile,
                                         drawerRequesters = drawerRequesters,
                                         onNavigate = handleNavigate,
                                         onClose = handleEnterContent,
+                                        hidden = com.lumera.app.os.NeonOs.active && currentNav == NavDestination.Search && com.lumera.app.remote_input.phone.RemoteSearch.alone,
                                         content = {
                                             when (currentNav) {
                                                 NavDestination.Home, NavDestination.Movies, NavDestination.Series -> {

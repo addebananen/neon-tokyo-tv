@@ -4557,6 +4557,7 @@ private fun startAirPlay(context: Context) {
 private fun openSearch(context: Context) {
     if (com.lumera.app.os.NeonOs.active) {
         val search = com.lumera.app.remote_input.phone.RemoteSearch
+        search.standAlone()
         search.want(search.query)
         android.util.Log.i("NeonHome", "search: OS search")
         if (HomeApps.start(context, Intent(context, com.lumera.app.MainActivity::class.java))) return

@@ -110,7 +110,22 @@ fun SearchScreen(
         // Each search asked from outside starts the keys over at "a" (round 37: the focus came
         // back to the key last used, "l", from the search before)
         var freshKeys by remember { mutableIntStateOf(0) }
-        BackHandler(enabled = !isTopNavOs || osContentFocused) { runCatching { drawerRequester.requestFocus() } }
+        val context = androidx.compose.ui.platform.LocalContext.current
+        BackHandler(enabled = !isTopNavOs || osContentFocused) {
+            val remote = com.lumera.app.remote_input.phone.RemoteSearch
+            if (remote.alone) {
+                // Asked from Home: Back goes back there (the film app's menu isn't shown)
+                remote.leftAlone(now = true)
+                android.util.Log.i("OsSearch", "back to Home")
+                runCatching {
+                    // (Home itself, by name: its Home alias is only on where the box made it Home)
+                    context.startActivity(
+                        android.content.Intent(context, com.lumera.app.launcher.NeonHomeActivity::class.java)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            } else runCatching { drawerRequester.requestFocus() }
+        }
         LaunchedEffect(Unit) {
             com.lumera.app.remote_input.phone.RemoteSearch.wanted.collect { wanted ->
                 if (wanted != null) {

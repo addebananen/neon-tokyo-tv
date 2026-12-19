@@ -74,6 +74,7 @@ fun NavDrawer(
     drawerRequesters: Map<NavDestination, FocusRequester>,
     onNavigate: (NavDestination) -> Unit,
     onClose: () -> Unit,
+    hidden: Boolean = false,
     content: @Composable () -> Unit
 ) {
     var isMenuFocused by remember { mutableStateOf(false) }
@@ -141,7 +142,7 @@ fun NavDrawer(
 
         // LAYER 3: Dynamic Expansion Shadow
         androidx.compose.animation.AnimatedVisibility(
-            visible = isMenuFocused,
+            visible = isMenuFocused && !hidden,
             enter = androidx.compose.animation.fadeIn(animationSpec = tween(300)),
             exit = androidx.compose.animation.fadeOut(animationSpec = tween(300)),
             modifier = Modifier.zIndex(1.5f).fillMaxSize()
@@ -178,6 +179,9 @@ fun NavDrawer(
                 .animatedWidth(width)
                 .fillMaxHeight()
                 .zIndex(2f)
+                // (hidden: the page stands alone; the menu stays composed, so its requesters
+                // never throw, but isn't drawn, and the page doesn't send the focus to it)
+                .graphicsLayer { alpha = if (hidden) 0f else 1f }
                 .onFocusChanged { isMenuFocused = it.hasFocus }
                 .padding(top = 30.dp, bottom = 30.dp)
         ) {

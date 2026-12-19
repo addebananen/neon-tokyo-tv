@@ -228,7 +228,11 @@ internal fun OsSearch(
                                         // Left of the first column: the side menu (a requester not on
                                         // screen must never crash the page)
                                         .then(if (c == 0 && !isTopNav) Modifier.onPreviewKeyEvent { e ->
-                                            if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) { runCatching { drawerRequester.requestFocus() }; true } else false
+                                            if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) {
+                                                // (a search standing alone has no menu to go to)
+                                                if (!com.lumera.app.remote_input.phone.RemoteSearch.alone) runCatching { drawerRequester.requestFocus() }
+                                                true
+                                            } else false
                                         } else Modifier)
                                 )
                             }
