@@ -1,0 +1,448 @@
+=== 10:33:07 anr_2026-12-19-10-32-53-934
+Subject: Input dispatching timed out (f2d0a3 com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity (server) is not responding. Waited 5004ms for KeyEvent(deviceId=-1, eventTime=55155000000, source=0x00000000, displayId=-1, action=DOWN, flags=0x00000000, keyCode=20, scanCode=0, metaState=0x00000000, repeatCount=0), policyFlags=0x6b000000)
+
+----- pid 1869 at 2026-12-19 10:32:53.947615979+0000 -----
+Cmd line: com.neontokyo.os
+"main" prio=5 tid=1 Native
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x724debb8 self=0x707c56443be0
+  | sysTid=1869 nice=-10 cgrp=top-app sched=0/0 handle=0x707d9c6334f8
+  | state=S schedstat=( 1803040784 1781502109 1255 ) utm=150 stm=30 core=0 HZ=100
+  | stack=0x7fffd746a000-0x7fffd746c000 stackSize=8188KB
+  | held mutexes=
+  native: #00 pc 000000000005adf6  /apex/com.android.runtime/lib64/bionic/libc.so (syscall+22)
+  native: #01 pc 000000000005f422  /apex/com.android.runtime/lib64/bionic/libc.so (__futex_wait_ex(void volatile*, bool, int, bool, timespec const*)+146)
+  native: #02 pc 00000000000c68e2  /apex/com.android.runtime/lib64/bionic/libc.so (pthread_cond_wait+50)
+  native: #03 pc 00000000004b356b  /system/lib64/libhwui.so (android::uirenderer::renderthread::DrawFrameTask::postAndWait()+251)
+  native: #04 pc 00000000004b3437  /system/lib64/libhwui.so (android::uirenderer::renderthread::RenderProxy::syncAndDrawFrame()+55)
+  at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native method)
+  at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+  at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+  at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+  at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+  at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+  at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+  at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+  at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+  at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+  at android.view.Choreographer.doFrame(Choreographer.java:780)
+  at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+  at android.os.Handler.handleCallback(Handler.java:938)
+  at android.os.Handler.dispatchMessage(Handler.java:99)
+  at android.os.Looper.loopOnce(Looper.java:201)
+  at android.os.Looper.loop(Looper.java:288)
+  at android.app.ActivityThread.main(ActivityThread.java:7839)
+  at java.lang.reflect.Method.invoke(Native method)
+  at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+  at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+
+"ADB-JDWP Connection Control Thread" daemon prio=0 tid=5 WaitingInMainDebuggerLoop
+  | group="system" sCount=1 ucsCount=0 flags=1 obj=0x137c0078 self=0x707c5644ab20
+  | sysTid=1883 nice=-20 cgrp=top-app sched=0/0 handle=0x707ad031dcf0
+  | state=S schedstat=( 110986 6999050 3 ) utm=0 stm=0 core=0 HZ=100
+  | stack=0x707ad0227000-0x707ad0229000 stackSize=987KB
+  | held mutexes=
+  native: #00 pc 00000000000b3aaa  /apex/com.android.runtime/lib64/bionic/libc.so (__ppoll+10)
+  native: #01 pc 000000000006a26a  /apex/com.android.runtime/lib64/bionic/libc.so (poll+74)
+  native: #02 pc 000000000000a711  /apex/com.android.art/lib64/libadbconnection.so (adbconnection::AdbConnectionState::RunPollLoop(art::Thread*)+849)
+  native: #03 pc 0000000000008c01  /apex/com.android.art/lib64/libadbconnection.so (adbconnection::CallbackFunction(void*)+1425)
+  native: #04 pc 00000000000c758a  /apex/com.android.runtime/lib64/bionic/libc.so (__pthread_start(void*)+58)
+  native: #05 pc 000000000005fd87  /apex/com.android.runtime/lib64/bionic/libc.so (__start_thread+55)
+  (no managed stack frames)
+
+"perfetto_hprof_listener" prio=10 tid=6 Native (still starting up)
+  | group="" sCount=1 ucsCount=0 flags=1 obj=0x0 self=0x707c56470f00
+  | sysTid=1881 nice=-20 cgrp=top-app sched=0/0 handle=0x707ad041acf0
+  | state=S schedstat=( 60333 7537493 1 ) utm=0 stm=0 core=0 HZ=100
+  | stack=0x707ad0324000-0x707ad0326000 stackSize=987KB
+=== 10:33:13 anr_2026-12-19-10-32-53-934
+Subject: Input dispatching timed out (f2d0a3 com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity (server) is not responding. Waited 5004ms for KeyEvent(deviceId=-1, eventTime=55155000000, source=0x00000000, displayId=-1, action=DOWN, flags=0x00000000, keyCode=20, scanCode=0, metaState=0x00000000, repeatCount=0), policyFlags=0x6b000000)
+
+----- pid 1869 at 2026-12-19 10:32:53.947615979+0000 -----
+Cmd line: com.neontokyo.os
+"main" prio=5 tid=1 Native
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x724debb8 self=0x707c56443be0
+  | sysTid=1869 nice=-10 cgrp=top-app sched=0/0 handle=0x707d9c6334f8
+  | state=S schedstat=( 1803040784 1781502109 1255 ) utm=150 stm=30 core=0 HZ=100
+  | stack=0x7fffd746a000-0x7fffd746c000 stackSize=8188KB
+  | held mutexes=
+  native: #00 pc 000000000005adf6  /apex/com.android.runtime/lib64/bionic/libc.so (syscall+22)
+  native: #01 pc 000000000005f422  /apex/com.android.runtime/lib64/bionic/libc.so (__futex_wait_ex(void volatile*, bool, int, bool, timespec const*)+146)
+  native: #02 pc 00000000000c68e2  /apex/com.android.runtime/lib64/bionic/libc.so (pthread_cond_wait+50)
+  native: #03 pc 00000000004b356b  /system/lib64/libhwui.so (android::uirenderer::renderthread::DrawFrameTask::postAndWait()+251)
+  native: #04 pc 00000000004b3437  /system/lib64/libhwui.so (android::uirenderer::renderthread::RenderProxy::syncAndDrawFrame()+55)
+  at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native method)
+  at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+  at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+  at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+  at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+  at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+  at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+  at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+  at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+  at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+  at android.view.Choreographer.doFrame(Choreographer.java:780)
+  at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+  at android.os.Handler.handleCallback(Handler.java:938)
+  at android.os.Handler.dispatchMessage(Handler.java:99)
+  at android.os.Looper.loopOnce(Looper.java:201)
+  at android.os.Looper.loop(Looper.java:288)
+  at android.app.ActivityThread.main(ActivityThread.java:7839)
+  at java.lang.reflect.Method.invoke(Native method)
+  at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+  at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+
+"ADB-JDWP Connection Control Thread" daemon prio=0 tid=5 WaitingInMainDebuggerLoop
+  | group="system" sCount=1 ucsCount=0 flags=1 obj=0x137c0078 self=0x707c5644ab20
+  | sysTid=1883 nice=-20 cgrp=top-app sched=0/0 handle=0x707ad031dcf0
+  | state=S schedstat=( 110986 6999050 3 ) utm=0 stm=0 core=0 HZ=100
+  | stack=0x707ad0227000-0x707ad0229000 stackSize=987KB
+  | held mutexes=
+  native: #00 pc 00000000000b3aaa  /apex/com.android.runtime/lib64/bionic/libc.so (__ppoll+10)
+  native: #01 pc 000000000006a26a  /apex/com.android.runtime/lib64/bionic/libc.so (poll+74)
+  native: #02 pc 000000000000a711  /apex/com.android.art/lib64/libadbconnection.so (adbconnection::AdbConnectionState::RunPollLoop(art::Thread*)+849)
+  native: #03 pc 0000000000008c01  /apex/com.android.art/lib64/libadbconnection.so (adbconnection::CallbackFunction(void*)+1425)
+  native: #04 pc 00000000000c758a  /apex/com.android.runtime/lib64/bionic/libc.so (__pthread_start(void*)+58)
+  native: #05 pc 000000000005fd87  /apex/com.android.runtime/lib64/bionic/libc.so (__start_thread+55)
+  (no managed stack frames)
+
+"perfetto_hprof_listener" prio=10 tid=6 Native (still starting up)
+  | group="" sCount=1 ucsCount=0 flags=1 obj=0x0 self=0x707c56470f00
+  | sysTid=1881 nice=-20 cgrp=top-app sched=0/0 handle=0x707ad041acf0
+  | state=S schedstat=( 60333 7537493 1 ) utm=0 stm=0 core=0 HZ=100
+  | stack=0x707ad0324000-0x707ad0326000 stackSize=987KB
+=== 10:35:42 anr_2026-12-19-10-35-26-633
+Subject: Input dispatching timed out (9fb00bf com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity (server) is not responding. Waited 5004ms for FocusEvent(hasFocus=true))
+
+----- pid 1869 at 2026-12-19 10:35:26.638228937+0000 -----
+Cmd line: com.neontokyo.os
+"main" prio=5 tid=1 Native
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x724debb8 self=0x707c56443be0
+  | sysTid=1869 nice=-10 cgrp=top-app sched=0/0 handle=0x707d9c6334f8
+  | state=S schedstat=( 2517431615 2992243214 2000 ) utm=213 stm=38 core=0 HZ=100
+  | stack=0x7fffd746a000-0x7fffd746c000 stackSize=8188KB
+  | held mutexes=
+  native: #00 pc 000000000005adf6  /apex/com.android.runtime/lib64/bionic/libc.so (syscall+22)
+  native: #01 pc 000000000005f422  /apex/com.android.runtime/lib64/bionic/libc.so (__futex_wait_ex(void volatile*, bool, int, bool, timespec const*)+146)
+  native: #02 pc 00000000000c68e2  /apex/com.android.runtime/lib64/bionic/libc.so (pthread_cond_wait+50)
+  native: #03 pc 00000000004b356b  /system/lib64/libhwui.so (android::uirenderer::renderthread::DrawFrameTask::postAndWait()+251)
+  native: #04 pc 00000000004b3437  /system/lib64/libhwui.so (android::uirenderer::renderthread::RenderProxy::syncAndDrawFrame()+55)
+  at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native method)
+  at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+  at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+  at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+  at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+  at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+  at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+  at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+  at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+  at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+  at android.view.Choreographer.doFrame(Choreographer.java:780)
+  at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+  at android.os.Handler.handleCallback(Handler.java:938)
+  at android.os.Handler.dispatchMessage(Handler.java:99)
+  at android.os.Looper.loopOnce(Looper.java:201)
+  at android.os.Looper.loop(Looper.java:288)
+  at android.app.ActivityThread.main(ActivityThread.java:7839)
+  at java.lang.reflect.Method.invoke(Native method)
+  at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+  at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+
+"ADB-JDWP Connection Control Thread" daemon prio=0 tid=5 WaitingInMainDebuggerLoop
+  | group="system" sCount=1 ucsCount=0 flags=1 obj=0x137c0078 self=0x707c5644ab20
+  | sysTid=1883 nice=-20 cgrp=top-app sched=0/0 handle=0x707ad031dcf0
+  | state=S schedstat=( 145290 6999050 5 ) utm=0 stm=0 core=0 HZ=100
+  | stack=0x707ad0227000-0x707ad0229000 stackSize=987KB
+  | held mutexes=
+  native: #00 pc 00000000000b3aaa  /apex/com.android.runtime/lib64/bionic/libc.so (__ppoll+10)
+  native: #01 pc 000000000006a26a  /apex/com.android.runtime/lib64/bionic/libc.so (poll+74)
+  native: #02 pc 000000000000a711  /apex/com.android.art/lib64/libadbconnection.so (adbconnection::AdbConnectionState::RunPollLoop(art::Thread*)+849)
+  native: #03 pc 0000000000008c01  /apex/com.android.art/lib64/libadbconnection.so (adbconnection::CallbackFunction(void*)+1425)
+  native: #04 pc 00000000000c758a  /apex/com.android.runtime/lib64/bionic/libc.so (__pthread_start(void*)+58)
+  native: #05 pc 000000000005fd87  /apex/com.android.runtime/lib64/bionic/libc.so (__start_thread+55)
+  (no managed stack frames)
+
+"perfetto_hprof_listener" prio=10 tid=6 Native (still starting up)
+  | group="" sCount=1 ucsCount=0 flags=1 obj=0x0 self=0x707c56470f00
+  | sysTid=1881 nice=-20 cgrp=top-app sched=0/0 handle=0x707ad041acf0
+  | state=S schedstat=( 107571 7537493 3 ) utm=0 stm=0 core=0 HZ=100
+  | stack=0x707ad0324000-0x707ad0326000 stackSize=987KB
+=== 10:35:48 anr_2026-12-19-10-35-26-633
+Subject: Input dispatching timed out (9fb00bf com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity (server) is not responding. Waited 5004ms for FocusEvent(hasFocus=true))
+
+----- pid 1869 at 2026-12-19 10:35:26.638228937+0000 -----
+Cmd line: com.neontokyo.os
+"main" prio=5 tid=1 Native
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x724debb8 self=0x707c56443be0
+  | sysTid=1869 nice=-10 cgrp=top-app sched=0/0 handle=0x707d9c6334f8
+  | state=S schedstat=( 2517431615 2992243214 2000 ) utm=213 stm=38 core=0 HZ=100
+  | stack=0x7fffd746a000-0x7fffd746c000 stackSize=8188KB
+  | held mutexes=
+  native: #00 pc 000000000005adf6  /apex/com.android.runtime/lib64/bionic/libc.so (syscall+22)
+  native: #01 pc 000000000005f422  /apex/com.android.runtime/lib64/bionic/libc.so (__futex_wait_ex(void volatile*, bool, int, bool, timespec const*)+146)
+  native: #02 pc 00000000000c68e2  /apex/com.android.runtime/lib64/bionic/libc.so (pthread_cond_wait+50)
+  native: #03 pc 00000000004b356b  /system/lib64/libhwui.so (android::uirenderer::renderthread::DrawFrameTask::postAndWait()+251)
+  native: #04 pc 00000000004b3437  /system/lib64/libhwui.so (android::uirenderer::renderthread::RenderProxy::syncAndDrawFrame()+55)
+  at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native method)
+  at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+  at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+  at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+  at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+  at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+  at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+  at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+  at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+  at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+  at android.view.Choreographer.doFrame(Choreographer.java:780)
+  at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+  at android.os.Handler.handleCallback(Handler.java:938)
+  at android.os.Handler.dispatchMessage(Handler.java:99)
+  at android.os.Looper.loopOnce(Looper.java:201)
+  at android.os.Looper.loop(Looper.java:288)
+  at android.app.ActivityThread.main(ActivityThread.java:7839)
+  at java.lang.reflect.Method.invoke(Native method)
+  at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+  at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+
+"ADB-JDWP Connection Control Thread" daemon prio=0 tid=5 WaitingInMainDebuggerLoop
+  | group="system" sCount=1 ucsCount=0 flags=1 obj=0x137c0078 self=0x707c5644ab20
+  | sysTid=1883 nice=-20 cgrp=top-app sched=0/0 handle=0x707ad031dcf0
+  | state=S schedstat=( 145290 6999050 5 ) utm=0 stm=0 core=0 HZ=100
+  | stack=0x707ad0227000-0x707ad0229000 stackSize=987KB
+  | held mutexes=
+  native: #00 pc 00000000000b3aaa  /apex/com.android.runtime/lib64/bionic/libc.so (__ppoll+10)
+  native: #01 pc 000000000006a26a  /apex/com.android.runtime/lib64/bionic/libc.so (poll+74)
+  native: #02 pc 000000000000a711  /apex/com.android.art/lib64/libadbconnection.so (adbconnection::AdbConnectionState::RunPollLoop(art::Thread*)+849)
+  native: #03 pc 0000000000008c01  /apex/com.android.art/lib64/libadbconnection.so (adbconnection::CallbackFunction(void*)+1425)
+  native: #04 pc 00000000000c758a  /apex/com.android.runtime/lib64/bionic/libc.so (__pthread_start(void*)+58)
+  native: #05 pc 000000000005fd87  /apex/com.android.runtime/lib64/bionic/libc.so (__start_thread+55)
+  (no managed stack frames)
+
+"perfetto_hprof_listener" prio=10 tid=6 Native (still starting up)
+  | group="" sCount=1 ucsCount=0 flags=1 obj=0x0 self=0x707c56470f00
+  | sysTid=1881 nice=-20 cgrp=top-app sched=0/0 handle=0x707ad041acf0
+  | state=S schedstat=( 107571 7537493 3 ) utm=0 stm=0 core=0 HZ=100
+  | stack=0x707ad0324000-0x707ad0326000 stackSize=987KB
+=== 10:36:01 anr_2026-12-19-10-35-57-990
+Subject: Input dispatching timed out (9fb00bf com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity (server) is not responding. Waited 5033ms for FocusEvent(hasFocus=true))
+
+----- pid 1869 at 2026-12-19 10:35:57.993044058+0000 -----
+Cmd line: com.neontokyo.os
+"main" prio=5 tid=1 Native
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x724debb8 self=0x707c56443be0
+  | sysTid=1869 nice=-10 cgrp=top-app sched=0/0 handle=0x707d9c6334f8
+  | state=S schedstat=( 2552162254 3013230908 2029 ) utm=216 stm=38 core=0 HZ=100
+  | stack=0x7fffd746a000-0x7fffd746c000 stackSize=8188KB
+  | held mutexes=
+  native: #00 pc 000000000005adf6  /apex/com.android.runtime/lib64/bionic/libc.so (syscall+22)
+  native: #01 pc 000000000005f422  /apex/com.android.runtime/lib64/bionic/libc.so (__futex_wait_ex(void volatile*, bool, int, bool, timespec const*)+146)
+  native: #02 pc 00000000000c68e2  /apex/com.android.runtime/lib64/bionic/libc.so (pthread_cond_wait+50)
+  native: #03 pc 00000000004b356b  /system/lib64/libhwui.so (android::uirenderer::renderthread::DrawFrameTask::postAndWait()+251)
+  native: #04 pc 00000000004b3437  /system/lib64/libhwui.so (android::uirenderer::renderthread::RenderProxy::syncAndDrawFrame()+55)
+  at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native method)
+  at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+  at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+  at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+  at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+  at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+  at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+  at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+  at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+  at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+  at android.view.Choreographer.doFrame(Choreographer.java:780)
+  at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+  at android.os.Handler.handleCallback(Handler.java:938)
+  at android.os.Handler.dispatchMessage(Handler.java:99)
+  at android.os.Looper.loopOnce(Looper.java:201)
+  at android.os.Looper.loop(Looper.java:288)
+  at android.app.ActivityThread.main(ActivityThread.java:7839)
+  at java.lang.reflect.Method.invoke(Native method)
+  at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+  at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+
+"ADB-JDWP Connection Control Thread" daemon prio=0 tid=5 WaitingInMainDebuggerLoop
+  | group="system" sCount=1 ucsCount=0 flags=1 obj=0x137c0078 self=0x707c5644ab20
+  | sysTid=1883 nice=-20 cgrp=top-app sched=0/0 handle=0x707ad031dcf0
+  | state=S schedstat=( 187669 6999050 7 ) utm=0 stm=0 core=0 HZ=100
+  | stack=0x707ad0227000-0x707ad0229000 stackSize=987KB
+  | held mutexes=
+  native: #00 pc 00000000000b3aaa  /apex/com.android.runtime/lib64/bionic/libc.so (__ppoll+10)
+  native: #01 pc 000000000006a26a  /apex/com.android.runtime/lib64/bionic/libc.so (poll+74)
+  native: #02 pc 000000000000a711  /apex/com.android.art/lib64/libadbconnection.so (adbconnection::AdbConnectionState::RunPollLoop(art::Thread*)+849)
+  native: #03 pc 0000000000008c01  /apex/com.android.art/lib64/libadbconnection.so (adbconnection::CallbackFunction(void*)+1425)
+  native: #04 pc 00000000000c758a  /apex/com.android.runtime/lib64/bionic/libc.so (__pthread_start(void*)+58)
+  native: #05 pc 000000000005fd87  /apex/com.android.runtime/lib64/bionic/libc.so (__start_thread+55)
+  (no managed stack frames)
+
+"perfetto_hprof_listener" prio=10 tid=6 Native (still starting up)
+  | group="" sCount=1 ucsCount=0 flags=1 obj=0x0 self=0x707c56470f00
+  | sysTid=1881 nice=-20 cgrp=top-app sched=0/0 handle=0x707ad041acf0
+  | state=S schedstat=( 146765 7537493 5 ) utm=0 stm=0 core=0 HZ=100
+  | stack=0x707ad0324000-0x707ad0326000 stackSize=987KB
+=== 10:36:06 anr_2026-12-19-10-35-57-990
+Subject: Input dispatching timed out (9fb00bf com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity (server) is not responding. Waited 5033ms for FocusEvent(hasFocus=true))
+
+----- pid 1869 at 2026-12-19 10:35:57.993044058+0000 -----
+Cmd line: com.neontokyo.os
+"main" prio=5 tid=1 Native
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x724debb8 self=0x707c56443be0
+  | sysTid=1869 nice=-10 cgrp=top-app sched=0/0 handle=0x707d9c6334f8
+  | state=S schedstat=( 2552162254 3013230908 2029 ) utm=216 stm=38 core=0 HZ=100
+  | stack=0x7fffd746a000-0x7fffd746c000 stackSize=8188KB
+  | held mutexes=
+  native: #00 pc 000000000005adf6  /apex/com.android.runtime/lib64/bionic/libc.so (syscall+22)
+  native: #01 pc 000000000005f422  /apex/com.android.runtime/lib64/bionic/libc.so (__futex_wait_ex(void volatile*, bool, int, bool, timespec const*)+146)
+  native: #02 pc 00000000000c68e2  /apex/com.android.runtime/lib64/bionic/libc.so (pthread_cond_wait+50)
+  native: #03 pc 00000000004b356b  /system/lib64/libhwui.so (android::uirenderer::renderthread::DrawFrameTask::postAndWait()+251)
+  native: #04 pc 00000000004b3437  /system/lib64/libhwui.so (android::uirenderer::renderthread::RenderProxy::syncAndDrawFrame()+55)
+  at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native method)
+  at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+  at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+  at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+  at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+  at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+  at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+  at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+  at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+  at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+  at android.view.Choreographer.doFrame(Choreographer.java:780)
+  at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+  at android.os.Handler.handleCallback(Handler.java:938)
+  at android.os.Handler.dispatchMessage(Handler.java:99)
+  at android.os.Looper.loopOnce(Looper.java:201)
+  at android.os.Looper.loop(Looper.java:288)
+  at android.app.ActivityThread.main(ActivityThread.java:7839)
+  at java.lang.reflect.Method.invoke(Native method)
+  at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+  at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+
+"ADB-JDWP Connection Control Thread" daemon prio=0 tid=5 WaitingInMainDebuggerLoop
+  | group="system" sCount=1 ucsCount=0 flags=1 obj=0x137c0078 self=0x707c5644ab20
+  | sysTid=1883 nice=-20 cgrp=top-app sched=0/0 handle=0x707ad031dcf0
+  | state=S schedstat=( 187669 6999050 7 ) utm=0 stm=0 core=0 HZ=100
+  | stack=0x707ad0227000-0x707ad0229000 stackSize=987KB
+  | held mutexes=
+  native: #00 pc 00000000000b3aaa  /apex/com.android.runtime/lib64/bionic/libc.so (__ppoll+10)
+  native: #01 pc 000000000006a26a  /apex/com.android.runtime/lib64/bionic/libc.so (poll+74)
+  native: #02 pc 000000000000a711  /apex/com.android.art/lib64/libadbconnection.so (adbconnection::AdbConnectionState::RunPollLoop(art::Thread*)+849)
+  native: #03 pc 0000000000008c01  /apex/com.android.art/lib64/libadbconnection.so (adbconnection::CallbackFunction(void*)+1425)
+  native: #04 pc 00000000000c758a  /apex/com.android.runtime/lib64/bionic/libc.so (__pthread_start(void*)+58)
+  native: #05 pc 000000000005fd87  /apex/com.android.runtime/lib64/bionic/libc.so (__start_thread+55)
+  (no managed stack frames)
+
+"perfetto_hprof_listener" prio=10 tid=6 Native (still starting up)
+  | group="" sCount=1 ucsCount=0 flags=1 obj=0x0 self=0x707c56470f00
+  | sysTid=1881 nice=-20 cgrp=top-app sched=0/0 handle=0x707ad041acf0
+  | state=S schedstat=( 146765 7537493 5 ) utm=0 stm=0 core=0 HZ=100
+  | stack=0x707ad0324000-0x707ad0326000 stackSize=987KB
+=== 10:36:12 anr_2026-12-19-10-35-57-990
+Subject: Input dispatching timed out (9fb00bf com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity (server) is not responding. Waited 5033ms for FocusEvent(hasFocus=true))
+
+----- pid 1869 at 2026-12-19 10:35:57.993044058+0000 -----
+Cmd line: com.neontokyo.os
+"main" prio=5 tid=1 Native
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x724debb8 self=0x707c56443be0
+  | sysTid=1869 nice=-10 cgrp=top-app sched=0/0 handle=0x707d9c6334f8
+  | state=S schedstat=( 2552162254 3013230908 2029 ) utm=216 stm=38 core=0 HZ=100
+  | stack=0x7fffd746a000-0x7fffd746c000 stackSize=8188KB
+  | held mutexes=
+  native: #00 pc 000000000005adf6  /apex/com.android.runtime/lib64/bionic/libc.so (syscall+22)
+  native: #01 pc 000000000005f422  /apex/com.android.runtime/lib64/bionic/libc.so (__futex_wait_ex(void volatile*, bool, int, bool, timespec const*)+146)
+  native: #02 pc 00000000000c68e2  /apex/com.android.runtime/lib64/bionic/libc.so (pthread_cond_wait+50)
+  native: #03 pc 00000000004b356b  /system/lib64/libhwui.so (android::uirenderer::renderthread::DrawFrameTask::postAndWait()+251)
+  native: #04 pc 00000000004b3437  /system/lib64/libhwui.so (android::uirenderer::renderthread::RenderProxy::syncAndDrawFrame()+55)
+  at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native method)
+  at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+  at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+  at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+  at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+  at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+  at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+  at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+  at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+  at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+  at android.view.Choreographer.doFrame(Choreographer.java:780)
+  at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+  at android.os.Handler.handleCallback(Handler.java:938)
+  at android.os.Handler.dispatchMessage(Handler.java:99)
+  at android.os.Looper.loopOnce(Looper.java:201)
+  at android.os.Looper.loop(Looper.java:288)
+  at android.app.ActivityThread.main(ActivityThread.java:7839)
+  at java.lang.reflect.Method.invoke(Native method)
+  at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+  at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+
+"ADB-JDWP Connection Control Thread" daemon prio=0 tid=5 WaitingInMainDebuggerLoop
+  | group="system" sCount=1 ucsCount=0 flags=1 obj=0x137c0078 self=0x707c5644ab20
+  | sysTid=1883 nice=-20 cgrp=top-app sched=0/0 handle=0x707ad031dcf0
+  | state=S schedstat=( 187669 6999050 7 ) utm=0 stm=0 core=0 HZ=100
+  | stack=0x707ad0227000-0x707ad0229000 stackSize=987KB
+  | held mutexes=
+  native: #00 pc 00000000000b3aaa  /apex/com.android.runtime/lib64/bionic/libc.so (__ppoll+10)
+  native: #01 pc 000000000006a26a  /apex/com.android.runtime/lib64/bionic/libc.so (poll+74)
+  native: #02 pc 000000000000a711  /apex/com.android.art/lib64/libadbconnection.so (adbconnection::AdbConnectionState::RunPollLoop(art::Thread*)+849)
+  native: #03 pc 0000000000008c01  /apex/com.android.art/lib64/libadbconnection.so (adbconnection::CallbackFunction(void*)+1425)
+  native: #04 pc 00000000000c758a  /apex/com.android.runtime/lib64/bionic/libc.so (__pthread_start(void*)+58)
+  native: #05 pc 000000000005fd87  /apex/com.android.runtime/lib64/bionic/libc.so (__start_thread+55)
+  (no managed stack frames)
+
+"perfetto_hprof_listener" prio=10 tid=6 Native (still starting up)
+  | group="" sCount=1 ucsCount=0 flags=1 obj=0x0 self=0x707c56470f00
+  | sysTid=1881 nice=-20 cgrp=top-app sched=0/0 handle=0x707ad041acf0
+  | state=S schedstat=( 146765 7537493 5 ) utm=0 stm=0 core=0 HZ=100
+  | stack=0x707ad0324000-0x707ad0326000 stackSize=987KB
+=== 10:36:19 anr_2026-12-19-10-35-57-990
+Subject: Input dispatching timed out (9fb00bf com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity (server) is not responding. Waited 5033ms for FocusEvent(hasFocus=true))
+
+----- pid 1869 at 2026-12-19 10:35:57.993044058+0000 -----
+Cmd line: com.neontokyo.os
+"main" prio=5 tid=1 Native
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x724debb8 self=0x707c56443be0
+  | sysTid=1869 nice=-10 cgrp=top-app sched=0/0 handle=0x707d9c6334f8
+  | state=S schedstat=( 2552162254 3013230908 2029 ) utm=216 stm=38 core=0 HZ=100
+  | stack=0x7fffd746a000-0x7fffd746c000 stackSize=8188KB
+  | held mutexes=
+  native: #00 pc 000000000005adf6  /apex/com.android.runtime/lib64/bionic/libc.so (syscall+22)
+  native: #01 pc 000000000005f422  /apex/com.android.runtime/lib64/bionic/libc.so (__futex_wait_ex(void volatile*, bool, int, bool, timespec const*)+146)
+  native: #02 pc 00000000000c68e2  /apex/com.android.runtime/lib64/bionic/libc.so (pthread_cond_wait+50)
+  native: #03 pc 00000000004b356b  /system/lib64/libhwui.so (android::uirenderer::renderthread::DrawFrameTask::postAndWait()+251)
+  native: #04 pc 00000000004b3437  /system/lib64/libhwui.so (android::uirenderer::renderthread::RenderProxy::syncAndDrawFrame()+55)
+  at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native method)
+  at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+  at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+  at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+  at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+  at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+  at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+  at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+  at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+  at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+  at android.view.Choreographer.doFrame(Choreographer.java:780)
+  at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+  at android.os.Handler.handleCallback(Handler.java:938)
+  at android.os.Handler.dispatchMessage(Handler.java:99)
+  at android.os.Looper.loopOnce(Looper.java:201)
+  at android.os.Looper.loop(Looper.java:288)
+  at android.app.ActivityThread.main(ActivityThread.java:7839)
+  at java.lang.reflect.Method.invoke(Native method)
+  at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+  at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+
+"ADB-JDWP Connection Control Thread" daemon prio=0 tid=5 WaitingInMainDebuggerLoop
+  | group="system" sCount=1 ucsCount=0 flags=1 obj=0x137c0078 self=0x707c5644ab20
+  | sysTid=1883 nice=-20 cgrp=top-app sched=0/0 handle=0x707ad031dcf0
+  | state=S schedstat=( 187669 6999050 7 ) utm=0 stm=0 core=0 HZ=100
+  | stack=0x707ad0227000-0x707ad0229000 stackSize=987KB
+  | held mutexes=
+  native: #00 pc 00000000000b3aaa  /apex/com.android.runtime/lib64/bionic/libc.so (__ppoll+10)
+  native: #01 pc 000000000006a26a  /apex/com.android.runtime/lib64/bionic/libc.so (poll+74)
+  native: #02 pc 000000000000a711  /apex/com.android.art/lib64/libadbconnection.so (adbconnection::AdbConnectionState::RunPollLoop(art::Thread*)+849)
+  native: #03 pc 0000000000008c01  /apex/com.android.art/lib64/libadbconnection.so (adbconnection::CallbackFunction(void*)+1425)
+  native: #04 pc 00000000000c758a  /apex/com.android.runtime/lib64/bionic/libc.so (__pthread_start(void*)+58)
+  native: #05 pc 000000000005fd87  /apex/com.android.runtime/lib64/bionic/libc.so (__start_thread+55)
+  (no managed stack frames)
+
+"perfetto_hprof_listener" prio=10 tid=6 Native (still starting up)
+  | group="" sCount=1 ucsCount=0 flags=1 obj=0x0 self=0x707c56470f00
+  | sysTid=1881 nice=-20 cgrp=top-app sched=0/0 handle=0x707ad041acf0
+  | state=S schedstat=( 146765 7537493 5 ) utm=0 stm=0 core=0 HZ=100
+  | stack=0x707ad0324000-0x707ad0326000 stackSize=987KB

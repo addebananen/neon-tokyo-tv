@@ -1,0 +1,36 @@
+  Window #0 Window{bb33d2c u0 pip-dismiss-overlay}:
+    mViewVisibility=0x4 mHaveFrame=true mObscured=false
+    mHasSurface=false isReadyForDisplay()=false mWindowRemovalAllowed=false
+    isOnScreen=false
+  Window #1 Window{3642091 u0 NotificationShade}:
+    mViewVisibility=0x4 mHaveFrame=true mObscured=false
+    mHasSurface=false isReadyForDisplay()=false mWindowRemovalAllowed=false
+    isOnScreen=false
+  Window #2 Window{be02182 u0 StatusBar}:
+    mViewVisibility=0x0 mHaveFrame=true mObscured=false
+    mHasSurface=true isReadyForDisplay()=false mWindowRemovalAllowed=false
+    isOnScreen=true
+  Window #3 Window{4aaf008 u0 ShellDropTarget}:
+    mViewVisibility=0x4 mHaveFrame=true mObscured=false
+    mHasSurface=false isReadyForDisplay()=false mWindowRemovalAllowed=false
+    isOnScreen=false
+  Window #4 Window{63f1f55 u0 InputMethod}:
+    mViewVisibility=0x8 mHaveFrame=true mObscured=false
+    mHasSurface=false isReadyForDisplay()=false mWindowRemovalAllowed=false
+    isOnScreen=false
+  Window #5 Window{d7e76d2 u0 com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity}:
+    mViewVisibility=0x0 mHaveFrame=true mObscured=false
+    mHasSurface=true isReadyForDisplay()=true mWindowRemovalAllowed=false
+    isOnScreen=true
+  Window #6 Window{5a17d8a u0 com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity}:
+    mViewVisibility=0x0 mHaveFrame=true mObscured=false
+    mHasSurface=true isReadyForDisplay()=true mWindowRemovalAllowed=false
+    isOnScreen=true
+  Window #7 Window{ee5cf20 u0 com.android.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher}:
+    mViewVisibility=0x8 mHaveFrame=true mObscured=false
+    mHasSurface=false isReadyForDisplay()=false mWindowRemovalAllowed=false
+    isOnScreen=false
+  Window #8 Window{503c00f u0 com.android.systemui.ImageWallpaper}:
+    mViewVisibility=0x0 mHaveFrame=true mObscured=false
+    mHasSurface=true isReadyForDisplay()=false mWindowRemovalAllowed=false
+    isOnScreen=false

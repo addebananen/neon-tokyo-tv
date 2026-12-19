@@ -1,0 +1,21 @@
+--------- beginning of main
+12-19 10:32:23.942  1869  1968 I NeonDecoders: Neon Tokyo OS decoders
+12-19 10:32:23.943  1869  1968 I NeonDecoders: video/avc: 
+12-19 10:32:23.943  1869  1968 I NeonDecoders:   c2.goldfish.h264.decoder hw 4K60=true secure=false tunnel=false profiles=[cbaseline,baseline,main,chigh,high]
+12-19 10:32:23.943  1869  1968 I NeonDecoders:   c2.android.avc.decoder sw 4K60=true secure=false tunnel=false profiles=[cbaseline,baseline,main,chigh,high]
+12-19 10:32:23.944  1869  1968 I NeonDecoders:   OMX.google.h264.decoder sw 4K60=true secure=false tunnel=false profiles=[cbaseline,baseline,main,chigh,high]
+12-19 10:32:23.944  1869  1968 I NeonDecoders: video/hevc: 
+12-19 10:32:23.945  1869  1968 I NeonDecoders:   c2.android.hevc.decoder sw 4K60=false secure=false tunnel=false profiles=[main,still]
+12-19 10:32:23.945  1869  1968 I NeonDecoders:   OMX.google.hevc.decoder sw 4K60=false secure=false tunnel=false profiles=[main,still]
+12-19 10:32:23.945  1869  1968 I NeonDecoders: video/x-vnd.on2.vp9: 
+12-19 10:32:23.945  1869  1968 I NeonDecoders:   c2.goldfish.vp9.decoder hw 4K60=false secure=false tunnel=false profiles=[p0,p2,p2hdr,p2hdr10+]
+12-19 10:32:23.945  1869  1968 I NeonDecoders:   c2.android.vp9.decoder sw 4K60=false secure=false tunnel=false profiles=[p0,p2,p2hdr,p2hdr10+]
+12-19 10:32:23.945  1869  1968 I NeonDecoders:   OMX.google.vp9.decoder sw 4K60=false secure=false tunnel=false profiles=[p0,p2,p2hdr,p2hdr10+]
+12-19 10:32:23.945  1869  1968 I NeonDecoders: video/av01: 
+12-19 10:32:23.945  1869  1968 I NeonDecoders:   c2.android.av1.decoder sw 4K60=false secure=false tunnel=false profiles=[main8,hdr10,hdr10+]
+12-19 10:32:23.945  1869  1968 I NeonDecoders: video/dolby-vision: none
+12-19 10:32:23.945  1869  1968 I NeonDecoders: display hdr: []
+12-19 10:32:23.945  1869  1968 I NeonDecoders: display modes: 1:3840x2160@60.000
+12-19 10:32:23.945  1869  1968 I NeonDecoders: display now: 3840x2160@60.000004
+12-19 10:32:23.945  1869  1968 I NeonDecoders: hdmi owner: neon
+12-19 10:32:23.945  1869  1968 I NeonDecoders: 

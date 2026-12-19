@@ -1,0 +1,2 @@
+focus top: none
+focus top: 96

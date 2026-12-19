@@ -1,0 +1,26 @@
+--------- beginning of main
+12-19 10:32:37.672  2198  2198 I NeonHome: style DeepBlue
+12-19 10:32:37.686  2198  2198 I NeonHome: tide still winter
+12-19 10:33:03.704  2198  2198 I NeonHome: tide still winter
+12-19 10:34:22.659  2198  2198 I NeonHome: os intro: neon GOOD MORNING
+12-19 10:34:34.661  2198  2198 I NeonHome: os intro done
+12-19 10:34:37.452  2198  2198 I NeonHome: os intro: neon GOOD MORNING
+12-19 10:34:49.453  2198  2198 I NeonHome: os intro done
+12-19 10:34:51.573  2198  2198 I NeonHome: os intro: neon GOOD MORNING
+12-19 10:35:19.481  2198  2198 I NeonHome: os intro done
+12-19 10:35:34.014  2198  2198 I NeonHome: os intro: tide GOOD MORNING
+12-19 10:35:42.015  2198  2198 I NeonHome: os intro done
+12-19 10:35:49.167  2198  2198 I NeonHome: os intro: tide GOOD MORNING
+12-19 10:35:57.168  2198  2198 I NeonHome: os intro done
+12-19 10:36:03.531  2198  2198 I NeonHome: os intro: tide GOOD MORNING
+12-19 10:36:11.537  2198  2198 I NeonHome: os intro done
+12-19 10:37:33.133  2198  2198 I NeonHome: shoulder: Apps
+12-19 10:37:51.558  2198  2198 I NeonHome: shoulder: Games
+12-19 10:37:59.424  2198  2198 I HomeVeil: cross-window blur on (left to homeVeil)
+12-19 10:38:06.488  2198  2198 I NeonHome: tide still winter
+12-19 10:38:50.026  2198  2198 I NeonHome: tide still winter
+12-19 10:39:36.883  2198  2198 I GameOptions: in focus game:mode
+12-19 10:39:38.747  2198  2198 I GameOptions: open com.retroarch
+12-19 10:39:41.806  2198  2198 I GameOptions: drawn
+12-19 10:39:43.588  2198  2198 I GameOptions: risen
+12-19 10:39:45.064  2198  2198 I NeonHome: tide still winter

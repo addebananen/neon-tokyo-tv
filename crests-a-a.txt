@@ -1,0 +1,3 @@
+--------- beginning of main
+12-19 10:32:46.215  1869  1869 I HockeyCrest: LHF 87x88 from NETWORK
+12-19 10:32:46.215  1869  1869 I HockeyCrest: VLH 88x87 from NETWORK

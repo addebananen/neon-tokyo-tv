@@ -1,0 +1,30 @@
+12-19 10:33:24.017  2199  2199 I ControlCenter: drawn Picture
+12-19 10:33:30.680  2199  2199 I ControlCenter: close Picture
+12-19 10:33:32.566   534  2514 W InputManager-JNI: Input channel object '75da60b NeonOverlay (client)' was disposed without first being removed with the input manager!
+12-19 10:33:33.386  2199  2199 I ControlCenter: open Modes, still false
+12-19 10:33:36.197  2199  2199 I ControlCenter: drawn Modes
+12-19 10:33:43.016  2199  2199 I ControlCenter: close Modes
+12-19 10:33:44.749   534  2514 W InputManager-JNI: Input channel object 'af2bb1d NeonOverlay (client)' was disposed without first being removed with the input manager!
+12-19 10:33:45.376  2199  2199 I ControlCenter: open Audio, still false
+12-19 10:33:48.174  2199  2199 I ControlCenter: drawn Audio
+12-19 10:33:54.959  2199  2199 I ControlCenter: close Audio
+12-19 10:33:56.842   534  2514 W InputManager-JNI: Input channel object '13ae4c1 NeonOverlay (client)' was disposed without first being removed with the input manager!
+12-19 10:33:57.350  2199  2199 I ControlCenter: open Profiles, still false
+12-19 10:34:01.310  2199  2199 I ControlCenter: drawn Profiles
+12-19 10:34:07.920  2199  2199 I ControlCenter: close Profiles
+12-19 10:34:09.689   534   995 W InputManager-JNI: Input channel object '4960dc6 NeonOverlay (client)' was disposed without first being removed with the input manager!
+12-19 10:34:11.764  2199  2199 I ControlCenter: open Sleep, still false
+12-19 10:34:13.623  2199  2199 I ControlCenter: drawn Sleep
+12-19 10:34:20.522  2199  2199 I ControlCenter: close Sleep
+12-19 10:34:22.386   534  1461 W InputManager-JNI: Input channel object '78e2f5a NeonOverlay (client)' was disposed without first being removed with the input manager!
+12-19 10:34:57.755   534  1461 W InputManager-JNI: Input channel object '13b0af3 NeonOverlay (client)' was disposed without first being removed with the input manager!
+12-19 10:35:12.159   534  1461 W InputManager-JNI: Input channel object 'b058909 NeonOverlay (client)' was disposed without first being removed with the input manager!
+12-19 10:35:44.788   534   734 W InputManager-JNI: Input channel object '3ee62b3 NeonOverlay (client)' was disposed without first being removed with the input manager!
+12-19 10:36:46.707  2199  2199 I ControlCenter: open Main, still false
+12-19 10:36:48.430  2199  2199 I ControlCenter: drawn Main
+12-19 10:36:55.159  2199  2199 I ControlCenter: close Main
+12-19 10:36:57.356   534  1293 W InputManager-JNI: Input channel object 'bb3d708 NeonOverlay (client)' was disposed without first being removed with the input manager!
+12-19 10:36:58.502  2199  2199 I ControlCenter: open Notices, still false
+12-19 10:37:01.238  2199  2199 I ControlCenter: drawn Notices
+12-19 10:37:07.902  2199  2199 I ControlCenter: close Notices
+12-19 10:37:09.877   534  2514 W InputManager-JNI: Input channel object '43bc74e NeonOverlay (client)' was disposed without first being removed with the input manager!

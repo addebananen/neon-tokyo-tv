@@ -1,0 +1,36 @@
+--------- beginning of main
+12-19 10:32:32.244  1869  2000 I DeepBlueTide: look winter -> winter 0.0 (sun 7.70-13.79)
+12-19 10:32:41.930  1869  2525 I DeepBlueTide: depth unpacked, 29491200 bytes
+12-19 10:32:44.632  1869  2000 I DeepBlueTide: look winter -> winter 0.0 (sun 7.74-15.48)
+12-19 10:38:15.700  1869  1869 I DeepBlueTide: look night (set)
+12-19 10:38:28.204  1869  3867 I DeepBlueTide: depth unpacked, 29491200 bytes
+12-19 10:38:45.289  1869  1869 I DeepBlueTide: look predawn (set)
+12-19 10:39:21.607  1869  1869 I DeepBlueTide: look dawn (set)
+12-19 10:39:54.845  1869  1869 I DeepBlueTide: look golden (set)
+12-19 10:40:30.883  1869  1869 I DeepBlueTide: look dusk (set)
+12-19 10:41:04.803  1869  1869 I DeepBlueTide: look winter (set)
+12-19 10:41:37.690  1869  1869 I DeepBlueTide: look sakura (set)
+12-19 10:42:10.470  1869  1869 I DeepBlueTide: look holiday (set)
+12-19 10:42:43.686  1869  1869 I DeepBlueTide: look newyear (set)
+12-19 10:43:16.903  1869  1869 I DeepBlueTide: look aurora (set)
+12-19 10:43:49.563  1869  1869 I DeepBlueTide: look moon (set)
+12-19 10:44:22.324  1869  1869 I DeepBlueTide: look winter -> winter 0.0 (sun 7.70-15.47)
+12-19 10:44:55.917  1869  1869 I DeepBlueTide: look newyear -> night 0.0 (sun 7.80-15.60)
+12-19 10:45:31.198  1869  1869 I DeepBlueTide: look winter -> winter 0.0 (sun 7.74-15.48)
+12-19 10:46:07.330  1869  3780 I DeepBlueTide: look night (set)
+12-19 10:46:17.683  1869  3780 I DeepBlueTide: look dawn (set)
+12-19 10:46:32.826  1869  3780 I DeepBlueTide: look golden (set)
+12-19 10:46:45.726  1869  3780 I DeepBlueTide: look dusk (set)
+12-19 10:46:55.210  1869  3780 I DeepBlueTide: look winter (set)
+12-19 10:47:14.478  1869  3780 I DeepBlueTide: look holiday (set)
+12-19 10:47:24.958  1869  3780 I DeepBlueTide: look moon (set)
+12-19 10:47:38.644  1869  3780 I DeepBlueTide: look aurora (set)
+12-19 10:48:10.763  1869  3780 I DeepBlueTide: look winter -> winter 0.0 (sun 7.74-15.48)
+12-19 10:53:51.459  1869  3780 I DeepBlueTide: look night (set)
+12-19 10:54:08.223  1869  3780 I DeepBlueTide: look winter -> winter 0.0 (sun 7.74-15.48)
+12-19 10:32:25.876  1869  2000 I NeonGlass: drawn by Android Emulator OpenGL ES Translator (ANGLE (Google, Vulkan 1.2.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)) (a still redrawn when its light changes)
+12-19 10:32:27.498  1869  2000 I NeonGlass: tide shaders ready
+12-19 10:32:45.932  1869  2000 I NeonGlass: tide depth ready
+12-19 10:38:16.474  1869  3780 I NeonGlass: drawn by Android Emulator OpenGL ES Translator (ANGLE (Google, Vulkan 1.2.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)) (a still redrawn when its light changes)
+12-19 10:38:16.972  1869  3780 I NeonGlass: tide shaders ready
+12-19 10:38:29.696  1869  3780 I NeonGlass: tide depth ready
