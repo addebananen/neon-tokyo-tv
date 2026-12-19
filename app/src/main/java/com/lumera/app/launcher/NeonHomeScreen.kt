@@ -22,6 +22,7 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.ui.layout.onSizeChanged
@@ -134,6 +135,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -2114,6 +2116,24 @@ private fun AllApps(
 }
 
 /**
+ * Neon Tokyo OS: a wide card (a Today widget) comes forward by less than a tile, so its focus says
+ * so in light instead: the glass brightens from the top and a clear white rim goes round it
+ * (round 32: the Today card in focus read the same as the ones beside it)
+ */
+private fun Modifier.wideFocus(shape: Shape, lit: () -> Float): Modifier = drawWithCache {
+    val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
+    val body = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.16f), 0.55f to Color.White.copy(alpha = 0.06f), 1f to Color.White.copy(alpha = 0.03f))
+    val w = 2.5.dp.toPx()
+    val ring = Stroke(w)
+    onDrawBehind {
+        val l = lit().coerceIn(0f, 1f)
+        if (l <= 0f) return@onDrawBehind
+        drawPath(path, body, alpha = l)
+        clipPath(path) { drawPath(path, Color.White, style = ring, alpha = 0.9f * l) }
+    }
+}
+
+/**
  * A tile on the home screen. It pops forward on focus and its edge lights up like a neon tube;
  * [behind] and [front] can draw past its edges, and [onFocusRect] hears where it is on the
  * screen when the focus lands on it.
@@ -2389,6 +2409,7 @@ internal fun NeonTile(
                         look.glassMode, shape, lit = { tube }, dim = look.shade == null,
                         glow = breath?.let { b -> { tube * b.value } }
                     )
+                    .then(if (com.lumera.app.os.NeonOs.active && width > 200.dp && !com.lumera.app.os.OsAccess.contrast) Modifier.wideFocus(shape) { tube } else Modifier)
                     .then(if (motion != null) Modifier.glassFocusFx(motion, shape, { land.value }, { tube }, { from[0] }, depth) else Modifier)
                     .glassSheen(shape) { if (motion == null || motion.sweeps) sheen.value else 0f }
             ) { onGlass?.invoke(this, focused) }

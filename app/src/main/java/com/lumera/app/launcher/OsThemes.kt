@@ -564,6 +564,7 @@ internal fun WelcomeLooks(
                 pick.label,
                 inUse = pick === worn,
                 modifier = if (pick === start) Modifier.focusRequester(first) else Modifier,
+                waiting = pick === start && focused == null,
                 onFocus = { focused = pick },
                 onPick = {
                     putOn(context, profiles, profile, pick)
@@ -675,6 +676,9 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         // Until it has, a tab the window happens to focus first (Looks, the first of them) opens
         // nothing: the picker opens on Wallpaper, on the card in use
         var settled by remember { mutableStateOf(false) }
+        // The card in use is drawn lit from the first frame, before the window has the focus to give
+        // it (round 32: on a slow box the picker stood with its name over a row where nothing was lit)
+        var reached by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) {
             groups.indexOfFirst { (_, list) -> inUsePick in list }.takeIf { it > 0 }?.let { row.scrollToItem(it) }
             try {
@@ -831,7 +835,8 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                             pick.label,
                                             inUse = here && lookWorn,
                                             modifier = if (here) Modifier.focusRequester(first) else Modifier,
-                                            onFocus = { focused = pick },
+                                            waiting = here && !reached,
+                                            onFocus = { reached = true; focused = pick },
                                             onPick = { choose(pick) }
                                         ) { k ->
                                             when {
@@ -997,9 +1002,9 @@ private val HintCap = 20.dp
 /** A card: its picture at 16:9, lifted, ringed in white and lit in focus, its name under it. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun ThemeCard(label: String, inUse: Boolean, modifier: Modifier, onFocus: () -> Unit, onPick: () -> Unit, picture: @Composable (k: Float) -> Unit) {
+private fun ThemeCard(label: String, inUse: Boolean, modifier: Modifier, waiting: Boolean = false, onFocus: () -> Unit, onPick: () -> Unit, picture: @Composable (k: Float) -> Unit) {
     var lit by remember { mutableStateOf(false) }
-    val k by animateFloatAsState(if (lit) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "themeCard")
+    val k by animateFloatAsState(if (lit || waiting) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "themeCard")
     val shape = RoundedCornerShape(13.dp)
     // Where the card starts on the screen: a card the row has carried past the screen's left edge
     // keeps no name under it, which would read as a stray half word (round 24: "kyo Red", "mber")

@@ -1174,7 +1174,8 @@ vec3 aurora(vec2 uv) {
         rays = 0.4 + 0.6 * rays * rays;
         // in lengths, not one band across the sky: some stretches bright, some gone
         float along = smoothstep(-0.35, 0.75, sin(x * (1.7 + 0.6 * fi) + t * (0.04 + 0.02 * fi) + fi * 3.0 + 0.8 * sin(x * 0.7 - t * 0.03)));
-        float on = smoothstep(-0.07, 0.004, up);
+        // (its lower hem feathered over more of the water: round 32 saw a hard line along it)
+        float on = smoothstep(-0.12, 0.012, up);
         float tall = 12.0 * (1.0 + 0.6 * sin(x * 7.3 + t * 0.13 + fi * 5.0));
         float green = on * exp(-max(up, 0.0) * tall);
         float violet = on * smoothstep(0.02, 0.07, up) * exp(-max(up - 0.06, 0.0) * 9.0);
@@ -1333,6 +1334,11 @@ void main() {
         vec3 fw = fireworks(uv) * uN[17] * (1.0 - 0.5 * smoothstep(0.5, 0.9, l));
         outC = 1.0 - (1.0 - clamp(outC, 0.0, 1.0)) * (1.0 - clamp(fw, 0.0, 1.0));
     }
+    // Under a strong look (the holiday's red and gold, golden hour) the film's soft gradients came
+    // out in steps of colour at 8 bits a channel (round 32): a pixel's worth of noise, fixed to the
+    // screen, breaks the steps up without being seen
+    float dz = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    outC += (dz - 0.5) * (1.5 / 255.0);
     gl_FragColor = vec4(clamp(outC, 0.0, 1.0), 1.0);
 }"""
 

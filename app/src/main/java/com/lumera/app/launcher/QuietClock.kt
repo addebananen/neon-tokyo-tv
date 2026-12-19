@@ -397,7 +397,10 @@ internal fun QuietClockSample(face: String) {
                     transformOrigin = TransformOrigin(0f, 0f)
                 }
         ) {
-            QuietClockFace(face, "21:30", "Friday 18 December", "\u22124° Snow")
+            // Today's own day and time, as the face will show them (round 32: every sample said Friday)
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val (time, day) = remember { com.lumera.app.os.osClock(context) to com.lumera.app.os.osDate() }
+            QuietClockFace(face, time, day, "\u22124° Snow")
         }
     }
 }

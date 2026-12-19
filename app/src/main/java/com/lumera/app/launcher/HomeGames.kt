@@ -192,7 +192,9 @@ internal fun GamesTab(
                         glyph = Glyph.Pulse,
                         title = "Game mode",
                         detail = if (mode == OsGames.Mode.Auto) "On · low latency" else "Off",
-                        brand = Color(0xFFFF3D9A),
+                        // (the OS's blue, as the cards beside it and the banner: round 32 saw game
+                        // mode pink here and white everywhere else; in a game the bar wears the game's own)
+                        brand = Color(0xFF52D8FF),
                         shape = shape,
                         focus = if (pads.isEmpty()) padsFirst else null,
                         onFocusColor = onFocusColor,

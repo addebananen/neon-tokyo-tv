@@ -18,7 +18,11 @@ case "$PART" in b) step=50 ;; c) step=100 ;; esac
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
 shot() {
   step=$((step + 1))
-  local name; name=$(printf "%02d-%s" "$step" "$1")
+  local name w; name=$(printf "%02d-%s" "$step" "$1")
+  # (never a shot of the system's "isn't responding" dialog: the watcher answers it with Wait, and
+  # the shot waits for it to go, then for the screen under it to be drawn again)
+  for w in $(seq 1 12); do adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding" || break; sleep 2; done
+  [ "$w" -gt 1 ] && sleep 3
   adb exec-out screencap -p > "$OUT/$name.png"
   timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/$name.xml" >/dev/null 2>&1
   echo "step $name"
@@ -58,6 +62,12 @@ anr_watch() {
     set -- $(echo "$b" | sed 's/\]\[/ /; s/[][]//g; s/,/ /g')
     adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
     echo "$(date +%T) answered Wait" >> "$OUT/anr.txt"
+    # Where the app's main thread stood when it stopped answering, for the first few (the image
+    # is a debug build, so su reads the system's own record of it)
+    if [ "$(grep -c answered "$OUT/anr.txt")" -le 8 ]; then
+      f=$(adb shell su 0 sh -c "'ls -t /data/anr/ | head -n 1'" 2>/dev/null | tr -d '\r')
+      [ -n "$f" ] && { echo "=== $(date +%T) $f"; adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | awk 'NR<=4 || /^Subject/ {print} /^"main"/ {p=1} p {print; n++} n>50 {exit}'; } >> "$OUT/anr-traces.txt"
+    fi
   done
 }
 anr_watch &
@@ -351,9 +361,13 @@ grep -q "woke" "$OUT/ambient.txt" || echo "::warning::a key never woke the quiet
 # (two of its moments held, as the tide's are: the 4K emulator draws this scene at a frame every
 # second or more and never reached the title in round 30's 25 s; each hold ends after 12 s)
 neon_held() {
-  local n0; n0=$(adb logcat -d -s NeonStart:I | grep -c "done held")
+  local n0 s0; n0=$(adb logcat -d -s NeonStart:I | grep -c "done held")
+  s0=$(adb logcat -d -s NeonHome:I | grep -c "os intro: neon")
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es intro "neon@$1" > /dev/null 2>&1
-  sleep 7
+  # (shot once the intro has begun, not at a fixed 7 s: run 50464032715 shot both just as it
+  # began and caught Home under it)
+  for _ in $(seq 1 25); do [ "$(adb logcat -d -s NeonHome:I | grep -c "os intro: neon")" -gt "$s0" ] && break; sleep 1; done
+  sleep 6
   shot "$2"
   for _ in $(seq 1 30); do [ "$(adb logcat -d -s NeonStart:I | grep -c "done held")" -gt "$n0" ] && break; sleep 1; done
   sleep 2
