@@ -483,7 +483,10 @@ private fun ControlDeck(
 
         // Top: who and what (in a layer of its own: the glowing title is blurred once, not on
         // every frame the seek bar moves)
-        Row(Modifier.padding(start = Yt.Gutter, top = 40.dp, end = Yt.Gutter), verticalAlignment = Alignment.CenterVertically) {
+        // (Neon Tokyo OS: the title, its mark and the clock on the OS's keylines, as the deck below
+        // is; round 37 found them 22 px outside the seek line at both ends)
+        val edge = if (com.lumera.app.os.NeonOs.active) 56.dp else Yt.Gutter
+        Row(Modifier.padding(start = edge, top = 40.dp, end = edge), verticalAlignment = Alignment.CenterVertically) {
             val os = com.lumera.app.ui.motion.NeonMotion.enabled
             if (now.channelAvatar != null) {
                 AsyncImage(now.channelAvatar, null, Modifier.size(48.dp).clip(CircleShape))
@@ -532,7 +535,7 @@ private fun ControlDeck(
         }
 
         // (Neon Tokyo OS: the same 60 dp margins as the film player's controls, round 19 measured 40 here)
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = if (com.lumera.app.os.NeonOs.active) 60.dp else Yt.Gutter, vertical = 40.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = if (com.lumera.app.os.NeonOs.active) 56.dp else Yt.Gutter, vertical = 40.dp)) {
             val osDeck = com.lumera.app.ui.motion.NeonMotion.enabled
             // Three groups as in YouTube's TV player (Neon Tokyo OS: above the line, as in the OS player, so
             // the line and its times sit low on the picture): the channel at the left, play in the middle,
