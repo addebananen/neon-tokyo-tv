@@ -409,7 +409,10 @@ key BACK; sleep 3
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es gameopts 1 > /dev/null 2>&1
 for _ in $(seq 1 40); do adb logcat -d -s GameOptions:I | grep -q "in focus" && break; sleep 0.5; done
 adb logcat -d -s GameOptions:I | grep -q "in focus" || echo "::warning::a game's options never had the focus"
-sleep 5
+# (and drawn in full over Home, at most 20 s more)
+for _ in $(seq 1 40); do adb logcat -d -s GameOptions:I | grep -q "drawn" && break; sleep 0.5; done
+adb logcat -d -s GameOptions:I | grep -q "drawn" || echo "::warning::a game's options were never drawn"
+sleep 3
 shot games-options
 # (what the sheet and Home said about it, for a shot without the sheet in it)
 adb logcat -d -s GameOptions:I NeonHome:I AndroidRuntime:E | tail -n 60 > "$OUT/gameopts-log-b.txt" 2>&1

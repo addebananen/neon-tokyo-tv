@@ -80,8 +80,17 @@ internal fun GameOptions(app: InstalledApp, onDone: () -> Unit) {
             onDispose { }
         }
         val rise = remember { Animatable(0f) }
-        LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 260 else 480, easing = FastOutSlowInEasing)) }
-        Box(Modifier.fillMaxSize().drawBehind { sheetNight(rise.value) }) {
+        LaunchedEffect(Unit) {
+            rise.animateTo(1f, tween(if (OsAccess.still) 260 else 480, easing = FastOutSlowInEasing))
+            Log.i("GameOptions", "risen")
+        }
+        // (said once its rows are first drawn in full, for the CI to wait on: run 50422304731's
+        // shot had the sheet in focus but not yet drawn over Home)
+        val told = remember { booleanArrayOf(false) }
+        Box(Modifier.fillMaxSize().drawBehind {
+            sheetNight(rise.value)
+            if (!told[0] && rise.value >= 1f) { told[0] = true; Log.i("GameOptions", "drawn") }
+        }) {
             Row(
                 Modifier
                     .fillMaxSize()
