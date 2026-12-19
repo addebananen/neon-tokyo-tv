@@ -246,6 +246,13 @@ internal fun OsSettingsSheet(
                         )
                         val first = remember(p) { FocusRequester() }
                         val target = if (p == null) rows.indexOfFirst { it.key == "page:${cameFrom?.name}" }.coerceAtLeast(0) else 0
+                        // The picture on the left says the row the focus is going to from the start
+                        // (round 32: a gear and "Neon Tokyo OS" stood there until the focus arrived)
+                        LaunchedEffect(p) {
+                            if (rows.none { it.key == focusedKey }) rows.getOrNull(target)?.let { r ->
+                                focusedNote = (r.glyph ?: p?.glyph ?: Glyph.Gear) to (r.note ?: p?.blurb ?: "")
+                            }
+                        }
                         FocusOnceShown(first) { rows.any { it.key == focusedKey } }
                         val list = androidx.compose.foundation.lazy.rememberLazyListState()
                         LazyColumn(
@@ -597,7 +604,8 @@ internal fun Showcase(what: Pair<Glyph, String>) {
                 },
                 contentAlignment = Alignment.Center
             ) {
-                NeonGlyph(glyph, Color.White.copy(alpha = 0.92f), Modifier.size(110.dp), plain = true)
+                // (lines, as the list's marks: round 32 found a filled monitor among outline pictures)
+                NeonGlyph(glyph, Color.White.copy(alpha = 0.92f), Modifier.size(110.dp), plain = true, lines = true)
             }
             Spacer(Modifier.height(26.dp))
             BasicText(

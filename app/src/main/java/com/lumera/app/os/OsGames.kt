@@ -35,7 +35,7 @@ object OsGames {
 
     val services = listOf(
         Service("Steam Link", listOf("com.valvesoftware.steamlink"), Glyph.Pc, Color(0xFF66C0F4), Kind.Stream, "Your Steam PC on the TV"),
-        Service("Moonlight", listOf("com.limelight", "com.limelight.root", "com.limelight.debug"), Glyph.Moon, Color(0xFF8AB4FF), Kind.Stream, "Your PC, with the least lag"),
+        Service("Moonlight", listOf("com.limelight", "com.limelight.root", "com.limelight.debug"), Glyph.Moon, Color(0xFF8AB4FF), Kind.Stream, "Your PC, low lag"),
         Service("GeForce NOW", listOf("com.nvidia.geforcenow"), Glyph.Cloud, Color(0xFF86FF6A), Kind.Cloud, "PC games from the cloud"),
         Service("RetroArch", listOf("com.retroarch", "com.retroarch.aarch64", "com.retroarch.ra32"), Glyph.Arcade, Color(0xFFB58CFF), Kind.Retro, "Every classic console"),
         Service("Dolphin", listOf("org.dolphinemu.dolphinemu"), Glyph.Fish, Color(0xFF3EB8FF), Kind.Retro, "GameCube and Wii"),

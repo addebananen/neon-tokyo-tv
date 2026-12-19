@@ -355,13 +355,16 @@ private fun LookingDot() {
 @Composable
 private fun HowChip(how: PairHow, chosen: Boolean, focus: FocusRequester?, onChosen: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val lit by animateFloatAsState(if (focused) 1f else 0f, tween(140), label = "HowChipLit")
+    // The chip the focus is on its way to is the white pill from the sheet's first frame (critic
+    // round 32: on a slow box DualSense stood grey with nothing lit)
+    var reached by remember { mutableStateOf(focus == null) }
+    val lit by animateFloatAsState(if (focused || !reached) 1f else 0f, tween(140), label = "HowChipLit")
     val shape = RoundedCornerShape(50)
     Surface(
         onClick = onChosen,
         modifier = (if (focus != null) Modifier.focusRequester(focus) else Modifier)
             .height(34.dp)
-            .onFocusChanged { focused = it.isFocused; if (it.isFocused) onChosen() },
+            .onFocusChanged { focused = it.isFocused; if (it.isFocused) { reached = true; onChosen() } },
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f, pressedScale = 0.97f),
         colors = ClickableSurfaceDefaults.colors(

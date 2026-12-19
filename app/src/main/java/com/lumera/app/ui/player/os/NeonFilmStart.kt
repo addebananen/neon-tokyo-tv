@@ -364,6 +364,8 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
     private val glyphs = ArrayList<Glyph>()
     private val lines = ArrayList<Triple<String, Float, Float>>()   // text, x, y
     private val titleHalf: Float
+    // (the tag line's placing said once, for the CI)
+    private var tagTold = false
     private val tagY: Float
     private val titleTop: Float
     private val titleBottom: Float
@@ -856,18 +858,26 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
         // Each part set whole with the font's own spacing and tracking, placed by its ink, and the
         // dot exactly halfway between them (round 31: set a letter at a time, the narrow I left
         // "MORN ING", and the dot sat 22 px from the Japanese but 15 from the Latin)
+        // (by the drawn advance, letter spacing and all: the ink bounds Android gives leave the
+        // tracking out, and round 32's sign set the Latin over the last kanji. Android adds half a
+        // letter's spacing before the first letter and after the last: left out of the gaps)
         val parts = listOf("ネオン東京" to .15f, "\u00B7" to 0f, tag to .4f)
-        val inks = parts.map { (s, em) -> p.letterSpacing = em; android.graphics.Rect().also { r -> p.getTextBounds(s, 0, s.length, r) } }
         val gap = 30f
-        val tw = inks.sumOf { it.width() } + gap * (parts.size - 1)
+        val pad = parts.map { (_, em) -> em * p.textSize / 2f }
+        val inkW = parts.mapIndexed { i, (s, em) -> p.letterSpacing = em; p.measureText(s) - 2f * pad[i] }
+        val tw = inkW.sum() + gap * (parts.size - 1)
+        if (!tagTold) {
+            tagTold = true
+            Log.i("NeonStart", "tag line ${parts.joinToString(" | ") { it.first }} widths ${inkW.joinToString { "%.0f".format(it) }} total %.0f".format(tw))
+        }
         for (pass in 0..1) {
             p.maskFilter = if (pass == 0) blur(16f) else null
             p.color = if (pass == 0) argb(look.tagGlow, on2) else argb(look.tag, .95f * on2)
             var tx = CX - tw / 2f
             for ((i, part) in parts.withIndex()) {
                 p.letterSpacing = part.second
-                c.drawText(part.first, tx - inks[i].left, tagY, p)
-                tx += inks[i].width() + gap
+                c.drawText(part.first, tx - pad[i], tagY, p)
+                tx += inkW[i] + gap
             }
         }
         p.letterSpacing = 0f

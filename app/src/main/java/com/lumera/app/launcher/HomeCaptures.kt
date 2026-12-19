@@ -242,7 +242,7 @@ internal fun CaptureViewer(
             // never as the live screen (run 50362687991: full screen, a capture of Home looked like
             // Home, and its caption sat on the picture's own words); the keys at the foot on the
             // left, where every sheet of the OS says them (critic round 31: at the foot's right here)
-            val band = 104.dp
+            val band = 122.dp
             val top = 34.dp
             val w = minOf(maxWidth - 128.dp, (maxHeight - top - band) * (16f / 9f))
             val h = w * (9f / 16f)
@@ -283,23 +283,39 @@ internal fun CaptureViewer(
                 Column(Modifier.width(w)) {
                     BasicText(c.game, style = TextStyle(fontFamily = OutfitFamily, fontSize = 18.sp, color = Color.White), maxLines = 1)
                     Spacer(Modifier.height(2.dp))
-                    BasicText(
-                        when {
-                            asking -> "Delete this capture? It can\u2019t be brought back."
-                            failed -> "Couldn\u2019t delete this capture"
-                            else -> captureWhen(context, c.at) + "   \u00B7   ${at + 1} of ${captures.size}"
-                        },
-                        style = TextStyle(
-                            fontFamily = OutfitFamily,
-                            fontSize = 12.sp,
-                            color = if (asking) Color(0xFFFF8A8A) else Color.White.copy(alpha = 0.62f)
-                        ),
-                        maxLines = 1
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BasicText(
+                            when {
+                                asking -> "Delete this capture? It can\u2019t be brought back."
+                                failed -> "Couldn\u2019t delete this capture"
+                                else -> captureWhen(context, c.at) + "   \u00B7   ${at + 1} of ${captures.size}"
+                            },
+                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White.copy(alpha = if (asking) 0.85f else 0.62f)),
+                            maxLines = 1
+                        )
+                        // The question with its two answers beside it, Delete (what OK does) lit in red
+                        // (critic round 32: the ask was red words alone)
+                        if (asking) {
+                            Spacer(Modifier.width(16.dp))
+                            BasicText(
+                                "Delete",
+                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White),
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFE5484D)).padding(horizontal = 16.dp, vertical = 4.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            BasicText(
+                                "Keep",
+                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.85f)),
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 16.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
                 }
             }
+            // (on the picture's own left edge, under its words: round 32 found the keys at the
+            // screen's keyline 90 px left of the title)
             Row(
-                Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 24.dp),
+                Modifier.align(Alignment.BottomStart).padding(start = (maxWidth - w) / 2, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(26.dp)
             ) {
                 if (asking) {

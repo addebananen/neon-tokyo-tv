@@ -586,20 +586,33 @@ private fun ControlDeck(
             if (osDeck && now.chapters.isNotEmpty()) Text(chapter?.title ?: "", style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(bottom = 8.dp))
             else chapter?.let { chapter -> Text(chapter.title, style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.padding(bottom = 8.dp)) }
             SeekBar(clock, now.chapters, now.segments, bar, playButton, onSeek, onPlayPause, now.storyboard)
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            // Down from the buttons opens Härnäst: a quiet hint of it under them, tappable on a phone remote
+            // Neon Tokyo OS: the hint's line is held from the first frame and fades in, so nothing above it jumps
+            val hintIn by animateFloatAsState(if (now.upNext.isNotEmpty()) 1f else 0f, tween(200), label = "hintIn")
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Whole seconds: the text changes once a second, not on every clock read
                 val shownPos by remember { derivedStateOf { formatDuration(clock().pos.coerceAtLeast(1)) } }
                 // Neon Tokyo OS: the length's place is held ("--:--") until the video tells it
                 val shownDur by remember { derivedStateOf { clock().dur.let { if (it <= 0 && osDeck) "--:--" else formatDuration(it) } } }
                 Text(shownPos, style = Yt.body(14.sp, Yt.Text))
                 Spacer(Modifier.weight(1f))
+                // Neon Tokyo OS: Up next between the times, on their line, so the buttons and the line
+                // sit as low as the film player's (critic round 32: the deck floated mid-picture over
+                // faces with a dead band under it)
+                if (osDeck) Text(
+                    osEn("▾  Härnäst", "▾  Up next"),
+                    style = Yt.body(15.sp, Color.White.copy(alpha = 0.86f), FontWeight.Medium),
+                    modifier = Modifier
+                        .graphicsLayer { alpha = hintIn }
+                        .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 16.dp, vertical = 4.dp)
+                        .focusProperties { canFocus = false }
+                        .clickable(remember { MutableInteractionSource() }, indication = null, enabled = now.upNext.isNotEmpty(), onClick = onUpNext)
+                )
+                if (osDeck) Spacer(Modifier.weight(1f))
                 Text(if (now.video?.isLive == true) "LIVE" else shownDur, style = Yt.body(14.sp, if (now.video?.isLive == true) Yt.Red else Yt.Muted))
             }
             if (!osDeck) deck()
-            // Down from the buttons opens Härnäst: a quiet hint of it under them, tappable on a phone remote
-            // Neon Tokyo OS: the hint's line is held from the first frame and fades in, so nothing above it jumps
-            val hintIn by animateFloatAsState(if (now.upNext.isNotEmpty()) 1f else 0f, tween(200), label = "hintIn")
-            if (now.upNext.isNotEmpty() || osDeck) {
+            if (now.upNext.isNotEmpty() && !osDeck) {
                 Text(
                     osEn("▾  Härnäst", "▾  Up next"),
                     style = if (osDeck) Yt.body(16.sp, Color.White.copy(alpha = 0.86f), FontWeight.Medium) else Yt.body(13.sp, Yt.Muted, FontWeight.Medium),

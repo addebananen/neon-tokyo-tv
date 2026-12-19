@@ -534,7 +534,12 @@ settings_close
 settings_open settings:system
 shot settings-system
 # Back up & restore (the fifth row): the phone's QR code over Settings, its list stepped away
-key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 3
+# (a press at a time until the row says it has the focus: run 50461040925's four presses at once
+# lost two to a slow frame and opened Storage)
+for _ in $(seq 1 8); do
+  adb logcat -d -s OsSettings:I | grep "in focus" | tail -n 1 | grep -q "system:backup" && break
+  key DPAD_DOWN; sleep 2
+done
 key DPAD_CENTER
 for _ in $(seq 1 30); do adb logcat -d -s OsBackup:I | grep -q "in focus" && break; sleep 0.5; done
 adb logcat -d -s OsBackup:I | grep -q "in focus" || echo "::warning::Back up & restore never had the focus"

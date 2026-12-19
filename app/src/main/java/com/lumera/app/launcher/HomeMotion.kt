@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -131,15 +132,19 @@ internal object HomeMotion {
 internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
     val look = LocalHomeLook.current
     val first = remember { FocusRequester() }
+    val os = com.lumera.app.os.NeonOs.active
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        runCatching { first.requestFocus() }
+        if (!os) runCatching { first.requestFocus() }
         android.util.Log.i("HomeMotion", "panel open")
     }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { android.util.Log.i("HomeMotion", "panel closed") } }
-    val os = com.lumera.app.os.NeonOs.active
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        // Neon Tokyo OS: the focus once the panel's own window has it (critic round 32: on a slow box
+        // the panel opened with nothing lit, the request made before its window could take it)
+        var has by remember { mutableStateOf(false) }
+        if (os) FocusOnceShown(first) { has }
+        Box(Modifier.fillMaxSize().onFocusChanged { has = it.hasFocus }, contentAlignment = Alignment.Center) {
             Column(
                 modifier = Modifier
                     .width(if (os) 900.dp else 640.dp)
@@ -200,11 +205,13 @@ private fun MotionRows(context: Context, first: FocusRequester, still: Boolean) 
     val held = Modifier.focusProperties { canFocus = !still }
     MotionRow("BACKGROUND", "How far the picture moves as you go from app to app", paused = still) {
         HomeMotion.Lean.values().forEachIndexed { i, lean ->
+            // (the focus starts on the choice made, Neon Tokyo OS; the first of the row elsewhere)
+            val starts = if (com.lumera.app.os.NeonOs.active) lean == HomeMotion.lean else i == 0
             PanelButton(
                 lean.title,
                 look,
                 primary = lean == HomeMotion.lean,
-                modifier = if (i == 0 && !still) held.focusRequester(first) else held
+                modifier = if (starts && !still) held.focusRequester(first) else held
             ) { HomeMotion.set(context, lean = lean) }
         }
     }
@@ -234,7 +241,9 @@ private fun MotionRow(title: String, note: String, paused: Boolean = false, butt
         // (Neon Tokyo OS: the note under the name, as the panel's two columns are narrower)
         if (com.lumera.app.os.NeonOs.active) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             PanelNote(title, look)
-            BasicText(if (paused) "Paused while Reduce motion is on" else note, style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 11.sp, color = look.dim))
+            // (white at three quarters and a size up: round 32 found the look's pale tint at 11 sp
+            // hard to read on the blue glass)
+            BasicText(if (paused) "Paused while Reduce motion is on" else note, style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 12.sp, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.75f)))
         } else Row(verticalAlignment = Alignment.CenterVertically) {
             PanelNote(title, look)
             BasicText(
