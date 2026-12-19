@@ -136,6 +136,7 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
         runCatching { first.requestFocus() }
         android.util.Log.i("HomeMotion", "panel open")
     }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { android.util.Log.i("HomeMotion", "panel closed") } }
     val os = com.lumera.app.os.NeonOs.active
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -168,7 +169,7 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                             wasStill[0] = access.still
                         }
                         BasicText("Accessibility", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 15.sp, color = look.text))
-                        MotionRow("REDUCE MOTION", "Fades instead of zooms and slides, Home held still, and no flicker as a film starts") {
+                        MotionRow("REDUCE MOTION", "Fades, not zooms or slides; Home held still; no flicker as a film starts") {
                             PanelButton("On", look, primary = access.reduceMotion, modifier = Modifier.focusRequester(reduceOn)) { access.set(context, reduceMotion = true) }
                             PanelButton("Off", look, primary = !access.reduceMotion) { access.set(context, reduceMotion = false) }
                         }

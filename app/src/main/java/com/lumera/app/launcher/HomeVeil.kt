@@ -61,9 +61,11 @@ internal fun VeilsHome() {
 
 /** How soon after a sheet has settled Home's light is kept as a still, and how often it is taken again. */
 private const val StillAfterMs = 320L
-private const val StillEveryMs = 1200L
-// (a frame or two for Home to draw what it was told, a look's picture to be read)
-private const val StillTouchedMs = 260L
+// (Home under the blur changes little on its own: a still is not cheap to take, and a change told
+// through [HomeSheets.touch] shows at once anyway)
+private const val StillEveryMs = 4000L
+// (long enough for a look's picture to be read and Home to cross into it)
+private const val StillLiveMs = 1600L
 
 /**
  * Neon Tokyo OS: Home under a sheet that fills the screen (Settings, the welcome, the Motion
@@ -107,7 +109,13 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
                     // the welcome, round 27: Home behind seemed not to follow for a second or more)
                     val seen = HomeSheets.changed
                     val told = withTimeoutOrNull(StillEveryMs) { snapshotFlow { HomeSheets.changed }.first { it != seen } }
-                    if (told != null) delay(StillTouchedMs)
+                    if (told != null) {
+                        // Home blurred live again for a moment while it changes, so the change
+                        // shows as it happens (round 28: a still taken again still held the look
+                        // before), then kept as a still of the new Home
+                        still.value = null
+                        delay(StillLiveMs)
+                    }
                 }
             }
         }

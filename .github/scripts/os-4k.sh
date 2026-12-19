@@ -456,7 +456,12 @@ shot motion-panel
 access both
 sleep 4
 shot motion-panel-access
-key BACK; sleep 4
+# (Home itself in Increase contrast: once the panel has gone, at most 15 s; round 28 shot the panel)
+n0=$(adb logcat -d -s HomeMotion:I | grep -c "panel closed")
+key BACK
+for _ in $(seq 1 30); do [ "$(adb logcat -d -s HomeMotion:I | grep -c "panel closed")" -gt "$n0" ] && break; sleep 0.5; done
+[ "$(adb logcat -d -s HomeMotion:I | grep -c "panel closed")" -gt "$n0" ] || { key BACK; sleep 3; }
+sleep 4
 shot home-contrast
 access off; sleep 3
 

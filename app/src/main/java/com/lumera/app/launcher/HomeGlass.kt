@@ -140,7 +140,8 @@ internal fun Modifier.glassPane(
     val contrast = com.lumera.app.os.OsAccess.contrast
     val smoke = when {
         // Neon Tokyo OS, Increase contrast: menus of near-solid night, more body under the icons
-        panel && contrast -> Color(0xF20B1A33)
+        // (round 28: at 0xF2 it read the same as the panel without it)
+        panel && contrast -> Color(0xFC050C1A)
         // (round 27: at 65 % the bright sea still came through the tiles)
         contrast -> Color(0xDB0A1A3A)
         // Neon Tokyo OS: opened panels are deep blue night, not grey-black, one tone across the OS

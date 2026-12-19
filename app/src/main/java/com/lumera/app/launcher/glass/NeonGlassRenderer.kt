@@ -60,6 +60,7 @@ internal class NeonGlassRenderer private constructor() {
     private var newFrame = false
     private var dirty = true
     private var hasFrame = false
+    private var drawnOnSurface = false
     private var lastPanes: FloatArray? = null
 
     private var progOes = 0
@@ -176,7 +177,9 @@ internal class NeonGlassRenderer private constructor() {
                 outH = height
                 makeTargets()
                 dirty = true
+                drawnOnSurface = false
             }
+            Log.i(TAG, if (surface != null) "surface ${width}x$height" else "surface gone")
             done.countDown()
         }
         // The SurfaceView's callbacks must not return before the GL thread has let go of it
@@ -427,6 +430,11 @@ internal class NeonGlassRenderer private constructor() {
         }
         val r = frameRect()
         tideOn = tide()
+        // (for the CI: the first frame on a new surface, and in whose light)
+        if (!drawnOnSurface) {
+            drawnOnSurface = true
+            Log.i(TAG, "first frame on the surface (relit $tideOn)")
+        }
         if (tideOn) {
             // 0. The raw film's own light: 1/4 -> 1/8 -> 1/16 -> 1/32, what FS_TIDE reads
             film(rawFbo[0], rawW[0], rawH[0], r, progOes)

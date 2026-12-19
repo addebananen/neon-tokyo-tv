@@ -229,7 +229,7 @@ sleep 7
 adb exec-out screencap -p > "$OUT/zoom-back-tile.png"
 adb logcat -d -s NeonHome:I | grep -E "focus back on|back to " > "$OUT/focus-back-why.txt" 2>&1 || true
 adb logcat -d -s NeonHome:I | grep "focus back on" > "$OUT/focus-back.txt" || echo "::warning::Home over an app opened from a tile did not put the focus back on that tile (focus-back.txt)"
-adb logcat -d -s AppLeave:* SwitcherShots:* NeonOverlay:* > "$OUT/zoom-log.txt" 2>&1 || true
+adb logcat -d -s AppLeave:* SwitcherShots:* NeonOverlay:* PlaneSurface:* NeonGlass:* > "$OUT/zoom-log.txt" 2>&1 || true
 grep -q "Home zooms out of" "$OUT/zoom-log.txt" || fail "Home did not zoom out of the app it was pressed over (zoom-log.txt)"
 grep -q "Home press two" "$OUT/zoom-log.txt" || echo "::warning::Home pressed twice did not count as two (zoom-log.txt): the switcher never opened"
 adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1

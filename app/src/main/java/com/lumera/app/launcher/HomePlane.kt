@@ -134,6 +134,7 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?, glass: Boolean = fal
     /** Lets go of the decoder, keeping the place in a film to carry on from. */
     fun letGo() {
         held.keep(player)
+        android.util.Log.i("PlaneSurface", "let go")
         plane.shown = null
         player.stop()
     }
@@ -156,6 +157,19 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?, glass: Boolean = fal
             override fun onPlayerError(error: PlaybackException) {
                 android.util.Log.w("PlaneSurface", "can't play the backdrop", error)
                 plane.shown = null
+                // A film beyond what the TV's decoder can do (its size or level) is drawn instead
+                // at once, rather than tried again and again: each try showed a dark first frame
+                // for a while before it failed (the 4K CI's emulator, round 28)
+                val beyond = (error as? androidx.media3.exoplayer.ExoPlaybackException)?.let {
+                    it.type == androidx.media3.exoplayer.ExoPlaybackException.TYPE_RENDERER &&
+                        it.rendererFormatSupport == androidx.media3.common.C.FORMAT_EXCEEDS_CAPABILITIES
+                } == true
+                if (beyond) {
+                    android.util.Log.i("PlaneSurface", "beyond the decoder: drawn instead")
+                    player.stop()
+                    player.currentMediaItem?.localConfiguration?.uri?.let { plane.failed = plane.failed + it }
+                    return
+                }
                 // Away, the TV may take the decoder back for the app in front: load again on return
                 if (!startedNow[0]) {
                     player.stop()

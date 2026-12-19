@@ -1690,7 +1690,13 @@ private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, content: @Com
             if (os) {
                 val view = androidx.compose.ui.platform.LocalView.current
                 androidx.compose.runtime.DisposableEffect(view) {
-                    (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.setDimAmount(0f)
+                    (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { window ->
+                        window.setDimAmount(0f)
+                        // The whole screen, so the panel stands in its middle with the night all
+                        // round it (round 28: the window took the top half, and the hockey panel
+                        // cut through Home's date)
+                        window.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+                    }
                     onDispose { }
                 }
                 Box(Modifier.fillMaxSize().background(Color(0xFF050B1E).copy(alpha = if (com.lumera.app.os.OsAccess.contrast) 0.66f else 0.46f)))

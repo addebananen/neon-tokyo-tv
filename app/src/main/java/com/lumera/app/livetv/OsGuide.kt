@@ -392,7 +392,6 @@ internal fun OsGuideRow(
                             )
                         }
                         if (onNow) {
-                            val xn = x(now).coerceIn(x0, x1)
                             // How far it has got: a thin bar along its foot, under the words (a wash
                             // ending at now drew an edge through the title): cyan on the glass, dark on the plate
                             val left = x0 + gap / 2 + 12.dp.toPx()
@@ -401,7 +400,10 @@ internal fun OsGuideRow(
                             val y = h - bar - 7.dp.toPx()
                             if (right > left) {
                                 drawRoundRect(lerp(Color.White.copy(alpha = 0.1f), Ink.copy(alpha = 0.12f), plate), topLeft = Offset(left, y), size = Size(right - left, bar), cornerRadius = CornerRadius(bar / 2))
-                                drawRoundRect(lerp(NeonPalette.Cyan.copy(alpha = 0.75f), Ink.copy(alpha = 0.55f), plate), topLeft = Offset(left, y), size = Size(xn.coerceIn(left, right) - left, bar), cornerRadius = CornerRadius(bar / 2))
+                                // (filled by how far the programme itself has got, not to the now
+                                // line: round 28 read every row's bar as one and the same)
+                                val done = ((now - p.start).toFloat() / (p.stop - p.start).coerceAtLeast(1L)).coerceIn(0f, 1f)
+                                drawRoundRect(lerp(NeonPalette.Cyan.copy(alpha = 0.75f), Ink.copy(alpha = 0.55f), plate), topLeft = Offset(left, y), size = Size((right - left) * done, bar), cornerRadius = CornerRadius(bar / 2))
                             }
                         }
                     }

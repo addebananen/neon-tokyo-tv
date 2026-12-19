@@ -407,7 +407,7 @@ private fun ControllersStep(onNext: () -> Unit) {
         BasicText("Controllers and the remote", style = TitleStyle)
         Spacer(Modifier.height(8.dp))
         BasicText(
-            "The remote works everywhere, and so does a controller: A or Cross chooses, B or Circle goes back. In a game, the PS or Guide button opens the game bar.",
+            "The remote works everywhere, and so does a controller: A\u00A0or\u00A0Cross chooses, B\u00A0or\u00A0Circle goes back. In a game, the PS\u00A0or\u00A0Guide button opens the game bar.",
             style = SubStyle,
             modifier = Modifier.widthIn(max = 560.dp)
         )
@@ -521,8 +521,9 @@ private fun ReadyStep(onDone: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
                 Tip(listOf("Home"), "twice", "Every app you have open, side by side")
                 Tip(listOf("OK"), "held", "On an app: swap it for another, or keep holding to move it")
-                Tip(listOf("Y", "Start"), null, "On a controller: search, and the Control Center")
-                Tip(listOf("PS", "Guide"), null, "In a game: the game bar, with time played and screenshots")
+                // (round 28: two caps read as one press; each says what it does)
+                Tip(listOf("Y", "Start"), null, "On a controller: Y searches, Start opens the Control Center")
+                Tip(listOf("PS", "Guide"), null, "In a game: the game bar, with time played and screenshots", either = true)
             }
             Spacer(Modifier.height(32.dp))
             WelcomeButton("Start watching", Modifier.focusRequester(done), primary = true, onFocus = { has = it }, onClick = onDone)
@@ -536,10 +537,12 @@ private fun ReadyStep(onDone: () -> Unit) {
  * third hint style), a word for how they are pressed, and what they do.
  */
 @Composable
-private fun Tip(keys: List<String>, how: String?, what: String) {
+private fun Tip(keys: List<String>, how: String?, what: String, either: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.width(118.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            keys.forEach { key ->
+            keys.forEachIndexed { i, key ->
+                // (the same button under two names: "PS / Guide")
+                if (either && i > 0) BasicText("/", style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f)))
                 Box(
                     Modifier
                         .height(26.dp)

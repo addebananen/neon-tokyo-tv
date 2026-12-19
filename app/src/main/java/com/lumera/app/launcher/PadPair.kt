@@ -492,7 +492,7 @@ private fun StateMark(state: NearPad.State, lit: Float) {
             Spacer(Modifier.width(6.dp))
             BasicText("Connected", style = style.copy(color = lerp(Good, Color(0xFF0A1222), lit)))
         }
-        NearPad.State.Failed -> BasicText("Didn't pair · try again", style = style.copy(color = lerp(Warm, Color(0xFF0A1222), lit)))
+        NearPad.State.Failed -> BasicText("Didn’t pair · try again", style = style.copy(color = lerp(Warm, Color(0xFF0A1222), lit)))
     }
 }
 

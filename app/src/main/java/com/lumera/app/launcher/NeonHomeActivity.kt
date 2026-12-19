@@ -191,7 +191,9 @@ class NeonHomeActivity : ComponentActivity() {
             }.getOrDefault(false) -> "GOOD EVENING"
             hour in 12..17 -> "GOOD AFTERNOON"
             hour in 18..23 -> "GOOD EVENING"
-            else -> "GOOD NIGHT"
+            // (after midnight still the evening's greeting: "good night" says goodbye, and the
+            // TV has just come on, round 28)
+            else -> "GOOD EVENING"
         }
         // The tide's quieter second line: the weather outside, when the Today card knows it from the last few hours
         val outside = if (!tide) null else HomeWeather.last(this)

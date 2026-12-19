@@ -2880,7 +2880,9 @@ private fun BoxScope.TabGlide(to: TabSpot?, focused: () -> Boolean) {
                     scaleX = scale
                     scaleY = scale
                 }
-                .glassPane(look.glassMode, RoundedCornerShape(50), lit = { lit.value }, white = look.glassMode != HomeGlass.Liquid)
+                // (Neon Tokyo OS: a white plate in focus on liquid glass too, as every button is:
+                // round 28 read the tab in focus the same as the tab open)
+                .glassPane(look.glassMode, RoundedCornerShape(50), lit = { lit.value }, white = look.glassMode != HomeGlass.Liquid || com.lumera.app.os.NeonOs.active)
         )
     } else {
         // Grows with the pill in focus, round the pill's middle
@@ -2915,9 +2917,9 @@ private fun GlassTab(text: String, selected: Boolean, focusRequester: FocusReque
     var focused by remember { mutableStateOf(false) }
     val lit = rememberLit(focused)
     val scale by animateFloatAsState(if (focused) 1.04f else 1f, spring(dampingRatio = 0.62f, stiffness = 380f), label = "TabScale")
-    val turnsWhite = look.glassMode != HomeGlass.Liquid
     // OS: the tabs not open stay readable over a bright sky (dawn, golden hour, sakura)
     val os = com.lumera.app.os.NeonOs.active
+    val turnsWhite = look.glassMode != HomeGlass.Liquid || os
     val rest = Color.White.copy(alpha = if (os) 0.88f else 0.7f)
     val ink = {
         when {

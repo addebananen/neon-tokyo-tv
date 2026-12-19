@@ -356,10 +356,13 @@ fun YtPlayerScreen(onBack: () -> Unit, onListen: () -> Unit, onChannel: (String,
         val waiting = now.loading || startBuffering
         AnimatedVisibility(waiting && now.problem == null, enter = fadeIn(tween(120)), exit = fadeOut(tween(420))) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                // (Neon Tokyo OS: the picture plainly there, round 28 read the waiting player as
+                // ~90 % dark under the controls' own scrims)
+                val osWait = com.lumera.app.ui.motion.NeonMotion.enabled
                 now.video?.let { v ->
-                    AsyncImage(v.wideThumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.35f })
+                    AsyncImage(v.wideThumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (osWait) 0.78f else 0.35f })
                 }
-                Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color.Transparent, Color(0xCC000000)))))
+                Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color.Transparent, if (osWait) Color(0x73000000) else Color(0xCC000000)))))
                 // OS: with the controls up the ring goes round Play, never a second one in the middle
                 if (!(controls && com.lumera.app.ui.motion.NeonMotion.enabled)) NeonSpinner(size = 72.dp)
             }

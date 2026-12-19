@@ -112,7 +112,8 @@ internal fun OsBackupSheet(onClose: () -> Unit) {
                 .padding(start = Side, end = Side, top = 44.dp, bottom = 24.dp)
         ) {
             // The code, large where Settings draws the row in focus
-            Column(Modifier.weight(0.4f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Box(Modifier.weight(0.4f).fillMaxHeight()) {
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Box(
                     Modifier.size(232.dp).background(Color.White, RoundedCornerShape(28.dp)).padding(16.dp),
                     contentAlignment = Alignment.Center
@@ -130,6 +131,12 @@ internal fun OsBackupSheet(onClose: () -> Unit) {
                     maxLines = 1
                 )
             }
+            // The keys at the foot on the left, as on every sheet (round 28)
+            Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+                SheetHint("OK", "Done")
+                SheetHint("Back", "Settings")
+            }
+            }
             Spacer(Modifier.width(40.dp))
             Column(Modifier.weight(0.6f).fillMaxHeight()) {
                 BasicText(
@@ -138,7 +145,7 @@ internal fun OsBackupSheet(onClose: () -> Unit) {
                 )
                 Spacer(Modifier.height(18.dp))
                 val line = TextStyle(fontFamily = OutfitFamily, fontSize = 16.sp, color = Color.White.copy(alpha = if (OsAccess.contrast) 0.92f else 0.78f), lineHeight = 23.sp)
-                BasicText("Download keeps this box's settings on the phone as one file: the looks, Home, clock faces, sounds, games and accessibility.", style = line)
+                BasicText("Download keeps this box’s settings on the phone as one file: the looks, Home, clock faces, sounds, games and accessibility.", style = line)
                 Spacer(Modifier.height(10.dp))
                 BasicText("Restore sends a file back. The box starts again after it.", style = line)
                 Spacer(Modifier.height(10.dp))
@@ -160,7 +167,7 @@ internal fun OsBackupSheet(onClose: () -> Unit) {
                 if (url != null && said == null) {
                     Spacer(Modifier.height(8.dp))
                     BasicText(
-                        "Or open ${url!!.removePrefix("http://")} in your phone's browser",
+                        "Or open ${url!!.removePrefix("http://")} in your phone’s browser",
                         style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color.White.copy(alpha = if (OsAccess.contrast) 0.8f else 0.55f)),
                         maxLines = 1
                     )
@@ -171,11 +178,6 @@ internal fun OsBackupSheet(onClose: () -> Unit) {
                 FocusOnceShown(done) { landed }
                 // A button, not a row: a row with a tick read as a choice made (round 27)
                 DonePill(Modifier.focusRequester(done), onFocus = { landed = true; Log.i("OsBackup", "in focus done") }, onClick = onClose)
-                Spacer(Modifier.weight(1f))
-                Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-                    SheetHint("OK", "Done")
-                    SheetHint("Back", "Settings")
-                }
             }
         }
     }

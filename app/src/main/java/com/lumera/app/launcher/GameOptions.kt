@@ -102,6 +102,11 @@ internal fun GameOptions(app: InstalledApp, onDone: () -> Unit) {
             ) {
                 Box(Modifier.weight(0.4f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                     Showcase(focusedNote ?: (glyph to app.name))
+                    // The keys at the foot on the left, as on every sheet
+                    Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+                        SheetHint("OK", "Choose")
+                        SheetHint("Back", "Close")
+                    }
                 }
                 Spacer(Modifier.width(40.dp))
                 Column(Modifier.weight(0.6f).fillMaxHeight()) {
@@ -128,11 +133,6 @@ internal fun GameOptions(app: InstalledApp, onDone: () -> Unit) {
                             )
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-                        SheetHint("OK", "Choose")
-                        SheetHint("Back", "Close")
-                    }
                 }
             }
         }
@@ -155,13 +155,13 @@ private fun gameRows(context: Context, app: InstalledApp, tick: Int, changed: ()
         OsSetRow(
             "game:mode", "Game mode", if (mode == OsGames.Mode.Auto) "On" else "Off",
             kind = RowKind.Toggle, on = mode == OsGames.Mode.Auto, glyph = Glyph.Pulse,
-            note = "The TV's low-latency mode while ${app.name} is in front, for this game alone"
+            note = "The TV’s low-latency mode while ${app.name} is in front, for this game alone"
         ) {
             OsGames.setModeFor(context, pkg, if (mode == OsGames.Mode.Auto) OsGames.Mode.Off else OsGames.Mode.Auto)
             changed()
         },
         OsSetRow(
-            "game:guide", "PS or Guide button", if (bar) "Game bar" else "The game's own",
+            "game:guide", "PS or Guide button", if (bar) "Game bar" else "The game’s own",
             kind = RowKind.Toggle, on = bar, glyph = Glyph.Gamepad,
             note = if (bar) "A short press brings the game bar down over the game; held, it goes Home"
             else "Left to the game for its own menu; held, it still goes Home"
@@ -173,7 +173,7 @@ private fun gameRows(context: Context, app: InstalledApp, tick: Int, changed: ()
             "game:played", "Played", played ?: "Not yet this week", kind = RowKind.Info, glyph = Glyph.Timer,
             note = "Time in the game this week"
         ),
-        OsSetRow("game:info", "App info", null, glyph = Glyph.Gear, note = "Android's page for it: storage, permissions, force stop") {
+        OsSetRow("game:info", "App info", null, glyph = Glyph.Gear, note = "Android’s page for it: storage, permissions, force stop") {
             openAndroid(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
         },
         OsSetRow("game:uninstall", "Uninstall", null, kind = RowKind.Act, glyph = Glyph.Cross, note = "Android asks first") {
