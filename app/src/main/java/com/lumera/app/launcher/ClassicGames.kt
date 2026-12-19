@@ -415,17 +415,19 @@ private fun BoxCard(
         }
         Spacer(Modifier.height(8.dp))
         // The name under the box in focus only, as tvOS names the poster in focus: at rest the box
-        // says it (its art, or the plain cover's own words; round 36 read every name twice)
+        // says it (its art, or the plain cover's own words; round 36 read every name twice). A
+        // plain cover already wears the name and console, so under it nothing is said again
+        val said = if (art == null) 0f else lit
         BasicText(
             game.name,
-            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color.White.copy(alpha = lit)),
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color.White.copy(alpha = said)),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 2.dp)
         )
         if (showConsole) BasicText(
             game.console.short,
-            style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f * lit)),
+            style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f * said)),
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 2.dp)
         )

@@ -113,6 +113,15 @@ fun SearchScreen(
                 if (wanted != null) {
                     viewModel.onQueryChange(wanted)
                     com.lumera.app.remote_input.phone.RemoteSearch.taken(wanted)
+                    // Asked from Home (its search button, Y or the remote's search key): the focus
+                    // lands on the keys, not in the side menu, which a fresh start gives it first
+                    // (run 50488202118 stood on the menu's Search). Asked a few times as the page
+                    // comes up on a slow start, then left to the person
+                    repeat(4) {
+                        kotlinx.coroutines.delay(350)
+                        runCatching { entryRequester.requestFocus() }
+                    }
+                    android.util.Log.i("OsSearch", "keys in focus for a search from outside")
                 }
             }
         }

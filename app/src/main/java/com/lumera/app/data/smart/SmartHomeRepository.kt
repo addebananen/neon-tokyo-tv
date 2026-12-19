@@ -184,8 +184,10 @@ class SmartHomeRepository @Inject constructor(
         val series = async { catalog(urlFor("series")) }
         val films = async { catalog(urlFor("movie")) }
         if (com.lumera.app.os.NeonOs.active) {
-            val topSeries = series.await().take(10).mapIndexed { i, m -> m.copy(badge = "#${i + 1}") }
-            val topFilms = films.await().take(10).mapIndexed { i, m -> m.copy(badge = "#${i + 1}") }
+            // (one card a title: Netflix's list counts each season on its own, and two seasons of
+            // one show stood side by side as #4 and #5 in run 50488202118)
+            val topSeries = series.await().distinctBy { it.id }.distinctBy { it.name.substringBefore(": Season").trim().lowercase() }.take(10).mapIndexed { i, m -> m.copy(badge = "#${i + 1}") }
+            val topFilms = films.await().distinctBy { it.id }.distinctBy { it.name.substringBefore(": Season").trim().lowercase() }.take(10).mapIndexed { i, m -> m.copy(badge = "#${i + 1}") }
             return@coroutineScope listOfNotNull(
                 CategoryRow(
                     id = SmartHome.TOP_SWEDEN_ID,
