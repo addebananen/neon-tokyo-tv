@@ -151,19 +151,24 @@ internal fun TideWake(
         // the greeting under the light: in with the hold, out as the ring passes it
         val shown = ((t - 0.08f) / 0.4f).coerceIn(0f, 1f) * (1f - ((t - HOLD - 0.15f) / 0.45f).coerceIn(0f, 1f))
         if (shown > 0f) {
-            val path = words[0] ?: greetingPath(tag, size.width / 2f, c.y + size.height * 0.12f, size.height * 0.019f, faces.first, faces.second).also { words[0] = it }
+            val path = words[0] ?: greetingPath(tag, size.width / 2f, c.y + size.height * 0.12f, size.height * GREETING_PX, faces.first, faces.second).also { words[0] = it }
             wordPaint.color = android.graphics.Color.argb((shown * 235).toInt(), 236, 248, 255)
             wordPaint.setShadowLayer(size.height * 0.017f, 0f, 0f, android.graphics.Color.argb((shown * 160).toInt(), 60, 200, 255))
             drawContext.canvas.nativeCanvas.drawPath(path, wordPaint)
             if (line != null) {
-                val under = words[1] ?: linePath(line, size.width / 2f, c.y + size.height * 0.163f, size.height * 0.0165f, faces.first).also { words[1] = it }
-                wordPaint.color = android.graphics.Color.argb((shown * 150).toInt(), 236, 248, 255)
+                val under = words[1] ?: linePath(line, size.width / 2f, c.y + size.height * 0.172f, size.height * LINE_PX, faces.first).also { words[1] = it }
+                wordPaint.color = android.graphics.Color.argb((shown * 175).toInt(), 236, 248, 255)
                 wordPaint.setShadowLayer(size.height * 0.012f, 0f, 0f, android.graphics.Color.argb((shown * 90).toInt(), 60, 200, 255))
                 drawContext.canvas.nativeCanvas.drawPath(under, wordPaint)
             }
         }
     }
 }
+
+// The greeting and the line under it, as shares of the screen's height: still small and quiet,
+// but read from the sofa (round 29: at 1.9 % the greeting was about 11 px caps on a 720p frame)
+private const val GREETING_PX = 0.026f
+private const val LINE_PX = 0.021f
 
 private const val HOLD = 0.7f
 private const val END = 2.6f

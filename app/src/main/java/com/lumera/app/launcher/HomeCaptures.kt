@@ -97,6 +97,7 @@ internal fun CaptureCard(
                         android.graphics.BitmapFactory.decodeStream(s, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 })
                     }
                 }.onFailure { android.util.Log.w("HomeCaptures", "no thumbnail: ${it.message}") }.getOrNull()?.asImageBitmap()
+                    ?.also { CaptureThumbs.small[capture.uri] = it }
             }
         }
         val t = thumb
@@ -142,8 +143,16 @@ internal fun CaptureViewer(captures: List<GameCapture.Capture>, start: Int, onCl
     val context = LocalContext.current
     var at by remember { mutableIntStateOf(start.coerceIn(0, captures.size - 1)) }
     val focus = remember { FocusRequester() }
-    val pictures = remember { androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.graphics.ImageBitmap>() }
+    // Every picture starts as the small copy its card already drew, so the frame is never empty
+    // while the whole one is read (runs 50430717427 and 50434394743: the viewer stood an empty
+    // frame under its caption, the card beside it showing the picture)
+    val pictures = remember {
+        androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.graphics.ImageBitmap>().apply {
+            captures.forEachIndexed { i, c -> CaptureThumbs.small[c.uri]?.let { put(i, it) } }
+        }
+    }
     val whole = remember { mutableSetOf<Int>() }
+    val unread = remember { androidx.compose.runtime.mutableStateListOf<Int>() }
     LaunchedEffect(at) {
         // The one asked for first as the system's own small copy, at once, then whole (run 181: the
         // whole 4K picture took the slow emulator longer than the CI waited, and the frame stood empty)
@@ -156,7 +165,11 @@ internal fun CaptureViewer(captures: List<GameCapture.Capture>, start: Int, onCl
         for (i in listOf(at, at + 1, at - 1)) {
             if (i !in captures.indices || i in whole) continue
             val pic = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { decodeCapture(context, captures[i].uri) }
-            if (pic == null) { android.util.Log.w("HomeCaptures", "couldn't read ${i + 1}"); continue }
+            if (pic == null) {
+                android.util.Log.w("HomeCaptures", "couldn't read ${i + 1}")
+                if (i !in unread) unread += i
+                continue
+            }
             pictures[i] = pic
             whole += i
             if (i == at) android.util.Log.i("HomeCaptures", "shown ${i + 1}")
@@ -205,8 +218,17 @@ internal fun CaptureViewer(captures: List<GameCapture.Capture>, start: Int, onCl
                     // beside it is read ahead so browsing never waits (run 164: the viewer stood black
                     // while the image loader was still busy with a 4K picture)
                     Crossfade(targetState = at, animationSpec = tween(260), label = "capture") { i ->
-                        pictures[i]?.let { pic ->
+                        val pic = pictures[i]
+                        if (pic != null) {
                             Image(pic, contentDescription = captures[i].game, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        } else if (i in unread) {
+                            // Said, never an empty frame: the file was moved or can't be read
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                BasicText(
+                                    "Couldn\u2019t open this capture",
+                                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 16.sp, color = Color.White.copy(alpha = 0.7f))
+                                )
+                            }
                         }
                     }
                 }
@@ -233,6 +255,11 @@ internal fun CaptureViewer(captures: List<GameCapture.Capture>, start: Int, onCl
             }
         }
     }
+}
+
+/** The small copies the Captures cards drew, kept for the viewer to open on at once. */
+internal object CaptureThumbs {
+    val small = java.util.concurrent.ConcurrentHashMap<android.net.Uri, androidx.compose.ui.graphics.ImageBitmap>()
 }
 
 /** The system's own small copy of a capture (quick), or null. */

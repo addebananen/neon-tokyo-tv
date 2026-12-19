@@ -223,7 +223,7 @@ internal fun GamesTab(
         if (captures.isNotEmpty()) item(key = "captures") {
             Section("Captures") {
                 itemsIndexed(captures, key = { _, c -> "cap:${c.uri}" }) { i, c ->
-                    CaptureCard(c, shape, onFocusColor, onSpot) { viewing = i }
+                    CaptureCard(c, shape, onFocusColor, onSpot) { android.util.Log.i("HomeCaptures", "open ${i + 1}"); viewing = i }
                 }
             }
         }

@@ -21,6 +21,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
+/** How often a frame that stays is drawn again in the hour's light (ms). */
+private const val STILL_REDRAW_MS = 100L
+
 /**
  * NeonGlass: the home screen's film and its glass drawn in one place, on the graphics chip.
  *
@@ -60,6 +63,7 @@ internal class NeonGlassRenderer private constructor() {
     private var newFrame = false
     private var dirty = true
     private var hasFrame = false
+    private var drawnAt = 0L
     private var drawnOnSurface = false
     private var lastPanes: FloatArray? = null
 
@@ -337,11 +341,17 @@ internal class NeonGlassRenderer private constructor() {
     }
 
     private fun tick() {
+        val now = SystemClock.elapsedRealtime()
         if (newFrame) {
             newFrame = false
             // Always latch, screen or not, so the decoder never waits on us
             runCatching { texture.updateTexImage(); texture.getTransformMatrix(texMatrix) }
             hasFrame = true
+            dirty = true
+        } else if (tideWanted && hasFrame && now - drawnAt > STILL_REDRAW_MS) {
+            // A frame that stays (a film's painting standing in for it, a film held) is drawn again
+            // now and then, so the hour's light, a look tried and the drifting motes still change
+            // on it (round 29: the eleven looks of the tide shots came out as one)
             dirty = true
         }
         val p = panes.get()
@@ -351,6 +361,7 @@ internal class NeonGlassRenderer private constructor() {
         }
         if (!dirty || window == EGL14.EGL_NO_SURFACE || outW == 0) return
         dirty = false
+        drawnAt = now
         EGL14.eglMakeCurrent(egl, window, window, context)
         draw(p)
         EGL14.eglSwapBuffers(egl, window)
