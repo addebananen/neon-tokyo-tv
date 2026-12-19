@@ -92,7 +92,7 @@ internal object LogoTransformation : Transformation {
     private val lit = NeonPalette.Text.toArgb()
 
     // (Neon Tokyo OS judges dim, colourless logos dark too: its own key so the two never share)
-    override val cacheKey: String get() = if (com.lumera.app.os.NeonOs.active) "neon-logo-os-4" else "neon-logo-1"
+    override val cacheKey: String get() = if (com.lumera.app.os.NeonOs.active) "neon-logo-os-5" else "neon-logo-1"
 
     override suspend fun transform(input: Bitmap, size: Size): Bitmap {
         val width = input.width
@@ -193,6 +193,9 @@ internal fun isDarkLogo(argb: IntArray, os: Boolean = false): Boolean {
     val bright = values[(count * 0.9f).toInt().coerceAtMost(count - 1)]
     if (mean < 0.3 && bright < 0.5f) return true
     if (os && mean < 0.42 && bright < 0.62f && chroma / count < 0.18f) return true
+    // (and a muted one, steel blue or slate with a little colour: round 40 still saw The Odyssey
+    // at about 1.5:1 in the hero, its blue-grey judged a colour of its own)
+    if (os && bright < 0.62f && chroma / count < 0.32f) return true
     return os && seenDim(argb)
 }
 
@@ -225,7 +228,7 @@ private fun seenDim(argb: IntArray): Boolean {
     val values = seen.copyOf(n).also { it.sort() }
     val mean = values.average()
     val bright = values[(n * 0.9f).toInt().coerceAtMost(n - 1)]
-    return mean < 0.42 && bright < 0.62f && chroma / cover < 0.2f
+    return bright < 0.62f && chroma / cover < (if (mean < 0.42) 0.32f else 0.2f)
 }
 
 /**

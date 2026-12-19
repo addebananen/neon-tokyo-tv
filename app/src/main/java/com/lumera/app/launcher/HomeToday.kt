@@ -634,10 +634,11 @@ private fun BoxScope.SkyCard(sky: SkyDay, color: Color, focused: Boolean, wide: 
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (roomy) 1.dp else 2.dp)) {
                 Words(OsSky.name(sky.look), 15.sp, bold = true, glow = color)
-                Words(nextLine, 11.sp, alpha = 0.8f)
-                Words(sunLine, 10.5.sp, alpha = 0.62f)
+                // (a size up and brighter: round 40 read the sublines as 9-10 px at 60 %)
+                Words(nextLine, 12.sp, alpha = 0.86f)
+                Words(sunLine, 11.5.sp, alpha = 0.74f)
                 // (a card with room gives the day's length too: round 19 found 130 px of it unused)
-                if (roomy) Words("$daylight of daylight", 10.5.sp, alpha = 0.5f)
+                if (roomy) Words("$daylight of daylight", 11.5.sp, alpha = 0.64f)
             }
         }
         return
@@ -647,16 +648,16 @@ private fun BoxScope.SkyCard(sky: SkyDay, color: Color, focused: Boolean, wide: 
     Row(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.width(184.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Words(OsSky.name(sky.look), 15.sp, bold = true, glow = color)
-            Words(nextLine, 11.sp, alpha = 0.8f)
-            Words(sunLine, 10.5.sp, alpha = 0.62f)
+            Words(nextLine, 12.sp, alpha = 0.86f)
+            Words(sunLine, 11.5.sp, alpha = 0.74f)
         }
         Spacer(Modifier.width(10.dp))
         SkyArc(sky, Modifier.weight(1f).fillMaxHeight(), marks = true)
         Spacer(Modifier.width(16.dp))
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Words(daylight, 15.sp, bold = true)
-            Words("of daylight", 10.5.sp, alpha = 0.62f)
-            Words(moon, 10.5.sp, alpha = 0.62f)
+            Words("of daylight", 11.5.sp, alpha = 0.74f)
+            Words(moon, 11.5.sp, alpha = 0.74f)
         }
     }
 }
@@ -970,7 +971,7 @@ private fun BoxScope.HockeyCard(now: HockeyNow, color: Color, focused: Boolean, 
                 null -> game.venue ?: ""
             }
         }
-        Words(foot, 10.sp, alpha = 0.6f)
+        Words(foot, 11.5.sp, alpha = 0.74f)
     }
     if (com.lumera.app.os.NeonOs.active) GoalPulse(now, color)
 }

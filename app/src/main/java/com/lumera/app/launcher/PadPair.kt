@@ -517,7 +517,8 @@ private fun DrawScope.drawHow(how: PairHow, t: Float, measurer: TextMeasurer) {
     fun p(x: Float, y: Float) = Offset(ox + x * u, y * u)
     fun r(l: Float, tp: Float, rt: Float, b: Float) = Rect(ox + l * u, tp * u, ox + rt * u, b * u)
     fun label(text: String, at: Offset, color: Color = Soft) {
-        val layout = measurer.measure(text, TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, color = color))
+        // (13 sp: round 40 read 11 sp as 8 px on the 4K screen)
+        val layout = measurer.measure(text, TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = color))
         drawText(layout, topLeft = Offset(at.x - layout.size.width / 2f, at.y - layout.size.height / 2f))
     }
     val brand = how.brand
@@ -571,7 +572,7 @@ private fun DrawScope.drawHow(how: PairHow, t: Float, measurer: TextMeasurer) {
             drawLine(Color.White.copy(alpha = 0.35f), p(222f, 44f), p(246f, 72f), strokeWidth = 1.2f * u, cap = StrokeCap.Round)
             label("Create", p(206f, 30f), Color.White)
             label("PS", p(360f, 274f), Color.White)
-            label("light bar", p(360f, 186f))
+            label("Light bar", p(360f, 186f))
         }
         PairHow.EightBitDo -> {
             // Pair on the top edge; four lights along the foot running while it looks
@@ -584,7 +585,7 @@ private fun DrawScope.drawHow(how: PairHow, t: Float, measurer: TextMeasurer) {
                 val on = i == lit
                 drawCircle(if (on) brand else Color.White.copy(alpha = 0.16f), 6f * u, p(330f + i * 20f, 290f))
             }
-            label("lights", p(360f, 318f))
+            label("Lights", p(360f, 318f))
         }
         PairHow.Xbox -> {
             // The Xbox button flashing; the pair button on the top edge
@@ -604,7 +605,7 @@ private fun DrawScope.drawHow(how: PairHow, t: Float, measurer: TextMeasurer) {
             for (i in 0 until 4) {
                 drawCircle(if (i == lit) Color(0xFF86FF6A) else Color.White.copy(alpha = 0.16f), 6f * u, p(330f + i * 20f, 290f))
             }
-            label("player lights", p(360f, 318f))
+            label("Player lights", p(360f, 318f))
         }
     }
 }

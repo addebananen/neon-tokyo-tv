@@ -556,11 +556,13 @@ private fun ControlDeck(
         // (round 39: the channel's line sat on the video's own grey lettering)
         if (com.lumera.app.os.NeonOs.active) Box(Modifier.fillMaxSize().drawBehind {
             val c1 = androidx.compose.ui.geometry.Offset(size.width * 0.2f, size.height * 0.07f)
-            val r1 = size.width * 0.36f
-            drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.34f), 0.6f to Color.Black.copy(alpha = 0.14f), 1f to Color.Transparent, center = c1, radius = r1), r1, c1)
+            // (round 40: still too light, "RICK" read through the channel line: deeper where the
+            // words are, the picture's middle as clear as before)
+            val r1 = size.width * 0.38f
+            drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.5f), 0.55f to Color.Black.copy(alpha = 0.22f), 1f to Color.Transparent, center = c1, radius = r1), r1, c1)
             val c2 = androidx.compose.ui.geometry.Offset(size.width * 0.08f, size.height * 0.92f)
-            val r2 = size.width * 0.16f
-            drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.28f), 1f to Color.Transparent, center = c2, radius = r2), r2, c2)
+            val r2 = size.width * 0.19f
+            drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.46f), 0.6f to Color.Black.copy(alpha = 0.18f), 1f to Color.Transparent, center = c2, radius = r2), r2, c2)
         })
 
         // Top: who and what (in a layer of its own: the glowing title is blurred once, not on

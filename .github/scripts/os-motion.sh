@@ -298,6 +298,8 @@ sleep 2.5
 record_end film-focus
 adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-film-motion.txt"
 shot film-after
+# (what the logo reader made of each title logo: round 40 still saw The Odyssey slate)
+adb logcat -d -s TitleLogo:I | tail -n 40 > "$OUT/title-logo.txt" 2>&1 || true
 adb shell input keyevent DPAD_RIGHT; sleep 0.18
 adb exec-out screencap -p > "$OUT/film-tilt.png"
 # The film app's looks (box-wide, from the theme picker's Films tab): the same page in each, a poster

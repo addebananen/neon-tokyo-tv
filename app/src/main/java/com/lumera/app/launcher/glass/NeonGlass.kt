@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
@@ -194,6 +195,14 @@ object NeonGlass {
             out[n++] = p0.x + dx; out[n++] = p0.y + dy; out[n++] = p1.x + dx; out[n++] = p1.y + dy
             out[n++] = p2.x + dx; out[n++] = p2.y + dy; out[n++] = p3.x + dx; out[n++] = p3.y + dy
             out[n++] = cw; out[n++] = ch
+            val trail = node.trail()
+            val right = trail?.right ?: Float.NaN
+            if (trail != null && !right.isNaN() && trail.on() && !com.lumera.app.os.OsAccess.contrast) {
+                out[n++] = right - node.px(trail.width) + dx
+                out[n++] = right - node.px(trail.clear) + dx
+            } else {
+                out[n++] = 0f; out[n++] = 0f
+            }
         }
         val result = if (n == out.size) out else out.copyOf(n)
         if (!result.contentEquals(last)) {
@@ -217,6 +226,21 @@ object NeonGlass {
         return last
     }
 }
+
+/**
+ * A row's trailing fade ([com.lumera.app.ui.motion.osTrailingFade]) told to the glass of its cards,
+ * so a card still to come melts into the margin glass and all, not its words alone. [right] is the
+ * row's right edge in its window, kept by [paneTrail].
+ */
+internal class PaneTrail(val width: androidx.compose.ui.unit.Dp, val clear: androidx.compose.ui.unit.Dp, val on: () -> Boolean) {
+    @Volatile var right: Float = Float.NaN
+}
+
+internal val LocalPaneTrail = androidx.compose.runtime.compositionLocalOf<PaneTrail?> { null }
+
+/** Keeps [trail]'s right edge where this row ends. */
+internal fun Modifier.paneTrail(trail: PaneTrail): Modifier =
+    this.onGloballyPositioned { trail.right = it.boundsInWindow().right }
 
 /** False over content on its way out (a Home tab being left): its panes are not drawn. */
 internal val LocalPanesLive = androidx.compose.runtime.compositionLocalOf { true }
@@ -253,6 +277,11 @@ internal class PaneNode(var shape: Shape, var kind: Float) :
 
     /** Whether the content the pane is in is still the one shown ([LocalPanesLive]). */
     fun live(): Boolean = isAttached && runCatching { currentValueOf(LocalPanesLive) }.getOrDefault(true)
+
+    /** The trailing fade of the row the pane is in, if it has one. */
+    fun trail(): PaneTrail? = if (!isAttached) null else runCatching { currentValueOf(LocalPaneTrail) }.getOrNull()
+
+    fun px(dp: androidx.compose.ui.unit.Dp): Float = runCatching { with(currentValueOf(LocalDensity)) { dp.toPx() } }.getOrDefault(0f)
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
         coords = coordinates

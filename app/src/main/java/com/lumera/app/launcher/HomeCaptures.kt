@@ -469,10 +469,10 @@ internal fun CaptureViewer(
                     }
                 }
             }
-            // (centred under the picture, as a full-screen viewer's keys: round 33 found them
-            // starting at the picture's edge, neither the sheets' keyline nor the middle)
+            // (on the sheets' left keyline at the foot, where every sheet of the OS says its keys:
+            // round 33 found them at the picture's edge, round 40 centred here alone)
             Row(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
+                Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(26.dp)
             ) {
                 if (asking) {

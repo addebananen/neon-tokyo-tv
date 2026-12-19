@@ -117,21 +117,47 @@ internal fun GraphicsLayerScope.intoWatchFrame(shown: Float, deep: Float) {
  */
 @Composable
 internal fun BoxScope.WatchMoreBackdrop(video: YtVideo?, shown: () -> Float) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     Box(Modifier.matchParentSize().graphicsLayer { alpha = shown() }) {
         Box(Modifier.matchParentSize().background(Yt.Deep))
         video?.let { v ->
+            // Its colours only: the picture taken down to 16 x 9 and drawn back up, so no word of a
+            // thumbnail's lettering is left to stand behind the title (round 40: "RICK ASTLEY" across
+            // "Now playing", where Android 11 has no blur), with the blur on top where there is one
             AsyncImage(
-                v.wideThumb, null,
+                remember(v.wideThumb) { coil.request.ImageRequest.Builder(context).data(v.wideThumb).size(320, 180).transformations(ColoursOnly).build() },
+                null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize().blur(64.dp).graphicsLayer { alpha = 0.78f }
+                modifier = Modifier.matchParentSize().blur(48.dp).graphicsLayer { alpha = 0.8f }
             )
         }
-        // A light veil only, deeper at the foot where the rows' words stand
+        // A light veil, deeper at the foot where the rows' words stand and on the left, behind
+        // what plays
         Box(
             Modifier.matchParentSize().background(
-                Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.12f), 0.55f to Color.Black.copy(alpha = 0.28f), 1f to Color.Black.copy(alpha = 0.5f))
+                Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.14f), 0.55f to Color.Black.copy(alpha = 0.3f), 1f to Color.Black.copy(alpha = 0.52f))
             )
         )
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.horizontalGradient(0f to Yt.Deep.copy(alpha = 0.62f), 0.36f to Yt.Deep.copy(alpha = 0.34f), 0.56f to Color.Transparent)
+            )
+        )
+    }
+}
+
+/** A picture's colours without its shapes: down to 16 x 9, then up again in steps, smoothly. */
+private object ColoursOnly : coil.transform.Transformation {
+    override val cacheKey = "colours-only-v1"
+    override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
+        var w = 16
+        var h = 9
+        var b = android.graphics.Bitmap.createScaledBitmap(input, w, h, true)
+        while (w < 256) {
+            w *= 2; h *= 2
+            b = android.graphics.Bitmap.createScaledBitmap(b, w, h, true)
+        }
+        return b
     }
 }
 

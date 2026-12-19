@@ -54,6 +54,14 @@ class TitleLogoTest {
     }
 
     @Test
+    fun mutedSteelBlueLetteringIsLitInTheOs() {
+        // (a blue-grey with a little colour, as The Odyssey's: about 1.5:1 in the hero)
+        val steel = logo(0xFF6482AA.toInt(), 0.4f)
+        assertFalse(isDarkLogo(steel))
+        assertTrue(isDarkLogo(steel, os = true))
+    }
+
+    @Test
     fun aDimColouredLogoKeepsItsColourInTheOs() {
         // (teal lettering as dim as the slate, but with colour of its own)
         assertFalse(isDarkLogo(logo(0xFF15705F.toInt(), 0.4f), os = true))

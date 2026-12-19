@@ -197,7 +197,11 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                     // round 19 found them 12 px over the focused tile, on the row's title line, and
                     // round 31 on the row's name line: the block stands 9 dp higher for them; round
                     // 37 wanted air between it and the tabs: 30 dp more, the dots level with the tabs)
-                    .padding(end = Side, top = (tabsTop - (if (shown.background.isNullOrBlank()) (if (com.lumera.app.os.NeonOs.active) 230.dp else 196.dp) else if (com.lumera.app.os.NeonOs.active) 228.dp else 132.dp)).coerceAtLeast(if (com.lumera.app.os.NeonOs.active) 45.dp else 84.dp)),
+                    // (a standing poster is never higher than the foot of the top buttons: round 40
+                    // found it running under the download and settings buttons)
+                    .padding(end = Side, top = (tabsTop - (if (shown.background.isNullOrBlank()) (if (com.lumera.app.os.NeonOs.active) 230.dp else 196.dp) else if (com.lumera.app.os.NeonOs.active) 228.dp else 132.dp)).coerceAtLeast(
+                        if (!com.lumera.app.os.NeonOs.active) 84.dp else if (shown.background.isNullOrBlank() && !shown.poster.isNullOrBlank()) 84.dp else 45.dp
+                    )),
                 verticalAlignment = Alignment.Bottom
             ) {
             Column(Modifier.widthIn(max = 560.dp), horizontalAlignment = Alignment.End) {
@@ -347,7 +351,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                         // as clear of the tiles as the wide pictures' words (round 18: 4 px above them);
                         // a little smaller, so it stands clear of the top buttons too (round 24: 22 px
                         // under the settings button), the whole block 10 dp higher off the tiles
-                        .size(if (com.lumera.app.os.NeonOs.active) 92.dp else 112.dp, if (com.lumera.app.os.NeonOs.active) 138.dp else 168.dp)
+                        .size(if (com.lumera.app.os.NeonOs.active) 82.dp else 112.dp, if (com.lumera.app.os.NeonOs.active) 123.dp else 168.dp)
                         .drawBehind {
                             // The light fades out inside what is drawn, so it has no edge
                             val c = Offset(size.width / 2, size.height * 0.6f)

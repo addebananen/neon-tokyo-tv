@@ -112,8 +112,9 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                         .align(Alignment.TopEnd)
                         // Lower than the system buttons by a clear gap, its foot just over the row of tiles
                         // (Neon Tokyo OS: 21 dp higher, its words and line clear above the tabs' line
-                        // as the Top Shelf's are; round 39 found the artist line on the tabs' baseline)
-                        .padding(end = Side, top = if (com.lumera.app.os.NeonOs.active) (tabsTop - 127.dp).coerceAtLeast(84.dp) else (tabsTop - 106.dp).coerceAtLeast(104.dp)),
+                        // as the Top Shelf's are; round 39 found the artist line on the tabs' baseline, round 40
+                        // the art's foot still in the tabs' band: 18 dp more)
+                        .padding(end = Side, top = if (com.lumera.app.os.NeonOs.active) (tabsTop - 145.dp).coerceAtLeast(84.dp) else (tabsTop - 106.dp).coerceAtLeast(104.dp)),
                     verticalAlignment = Alignment.Bottom
                 ) {
                     // A narrow column (a long title takes two lines) so the words stay right of the

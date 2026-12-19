@@ -1,6 +1,7 @@
 package com.lumera.app.launcher
 
 import com.lumera.app.ui.motion.osTrailingFade
+import com.lumera.app.launcher.glass.paneTrail
 import android.content.Context
 import android.content.Intent
 import android.hardware.input.InputManager
@@ -460,6 +461,10 @@ private fun Section(title: String, content: androidx.compose.foundation.lazy.Laz
         Column {
             Box(Modifier.padding(start = Side)) { RowTitle(title) }
             val along = androidx.compose.foundation.lazy.rememberLazyListState()
+            // (the glass of the cards still to come melts with their words: round 40's card stood
+            // at 40 % glass by the screen's edge with its words gone)
+            val trail = remember(along) { com.lumera.app.launcher.glass.PaneTrail(Side + 56.dp, 10.dp) { along.canScrollForward } }
+            androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.launcher.glass.LocalPaneTrail provides trail) {
             LazyRow(
                 state = along,
                 horizontalArrangement = Arrangement.spacedBy(Gap),
@@ -470,9 +475,12 @@ private fun Section(title: String, content: androidx.compose.foundation.lazy.Laz
                 // gap before the keyline, not a stub in the margin, round 23)
                 // (and the cards still to come melt into the right margin, not cut by the screen, round 24)
                 modifier = Modifier.fillMaxWidth().fadeEdges(start = Side, startCut = { if (along.canScrollBackward) Side - Gap + 0.5.dp else null })
-                    .osTrailingFade(Side + 56.dp, clear = 10.dp) { along.canScrollForward }.focusGroup(),
+                    .osTrailingFade(Side + 56.dp, clear = 10.dp) { along.canScrollForward }
+                    .paneTrail(trail)
+                    .focusGroup(),
                 content = content
             )
+            }
         }
     }
 }
@@ -552,20 +560,8 @@ private fun GameTile(
                             )
                         )
                 )
-                if (classicArt == null) {
-                    // (round 38: the console's colour alone still read as plain: its mark, large
-                    // and faint, as printed on the side of a cartridge)
-                    BasicText(
-                        cartridgeTag(classicGame.console),
-                        style = TextStyle(
-                            fontFamily = OutfitFamily,
-                            fontSize = 54.sp, letterSpacing = 2.sp, color = Color.White.copy(alpha = 0.13f + 0.07f * l)
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.align(Alignment.CenterEnd).padding(end = 26.dp)
-                    )
-                }
+                // (no large console mark on the right without art: round 40 read it as the badge's
+                // "MD" said twice; the console's colour alone carries that side)
                 if (classicArt != null) {
                     androidx.compose.foundation.Image(
                         classicArt, null,

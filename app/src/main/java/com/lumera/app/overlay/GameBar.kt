@@ -393,7 +393,7 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Hint(if (shown.playstation) FaceMark.Cross else FaceMark.A, "Home", text)
                 Hint(if (shown.playstation) FaceMark.Square else FaceMark.X, "App switcher", text)
-                Hint(if (shown.playstation) FaceMark.Triangle else FaceMark.Y, if (mode == OsGames.Mode.Auto) "Game mode off" else "Game mode on", text)
+                Hint(if (shown.playstation) FaceMark.Triangle else FaceMark.Y, if (mode == OsGames.Mode.Auto) "Turn off game mode" else "Turn on game mode", text)
                 Hint(if (shown.playstation) FaceMark.Circle else FaceMark.B, "Back to the game", text)
                 // (held, the last half minute as a clip, where Instant replay is recording)
                 PillHint(if (shown.playstation) "Create" else "Select", if (GameClips.recording) "Screenshot · hold for a clip" else "Screenshot", text)
@@ -425,7 +425,7 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                 // The classic game's own: kept and taken back as a console's resume does
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     PillHint(if (shown.playstation) "R2" else "RT", "Save the game here", text)
-                    PillHint(if (shown.playstation) "L2" else "LT", "Back to the save", text)
+                    PillHint(if (shown.playstation) "L2" else "LT", "Load the save", text)
                     PillHint(if (shown.playstation) "Options" else "Start", "Quit the game", text)
                     retro.said?.let { said ->
                         Row(

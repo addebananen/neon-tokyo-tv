@@ -205,7 +205,7 @@ private fun Step(n: Int, text: String) {
             BasicText("$n", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White))
         }
         Spacer(Modifier.width(10.dp))
-        BasicText(text, style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color.White.copy(alpha = 0.9f), lineHeight = 19.sp))
+        BasicText(text, style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color.White.copy(alpha = 0.9f), lineHeight = 19.sp, lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph))
     }
 }
 
@@ -253,11 +253,12 @@ private fun PcRow(pc: PcFinder.Pc, paired: Boolean, focus: FocusRequester?, onCl
                     pc.host,
                     when (pc.state) {
                         PcFinder.Pc.State.Ready -> "Ready"
-                        PcFinder.Pc.State.Playing -> "Streaming ${pc.game ?: "a game"}"
+                        PcFinder.Pc.State.Playing -> "In ${pc.game ?: "a game"}"
                         PcFinder.Pc.State.Seen -> null
                     },
-                    // how far it is answers more than its address does (a PC 10 ms away is on Wi-Fi)
-                    pc.ms?.let { "$it ms away" } ?: pc.address
+                    // how far it is answers more than its address does (a PC 10 ms away is on Wi-Fi);
+                    // a PC already streaming says only what (round 40: its line ran out at the address)
+                    if (pc.state == PcFinder.Pc.State.Playing) null else pc.ms?.let { "$it ms away" } ?: pc.address
                 ).filter { it.isNotBlank() }.joinToString(" · ")
                 BasicText(about, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (onPlate) ink.copy(alpha = 0.7f) else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

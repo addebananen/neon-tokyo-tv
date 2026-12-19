@@ -225,7 +225,7 @@ internal fun GameDropSheet(onClose: () -> Unit) {
                             }
                             Spacer(Modifier.width(20.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Step(1, "Scan the code with your phone, or open the address on a computer")
+                                Step(1, "Scan the code with a phone, or open the address below")
                                 Step(2, "Drop your games on the page, a whole folder if you like")
                                 Step(3, "Play them here as they arrive")
                             }
@@ -324,7 +324,7 @@ private fun Step(n: Int, text: String) {
             BasicText("$n", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White))
         }
         Spacer(Modifier.width(10.dp))
-        BasicText(text, style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color.White.copy(alpha = 0.9f), lineHeight = 19.sp))
+        BasicText(text, style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color.White.copy(alpha = 0.9f), lineHeight = 19.sp, lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph))
     }
 }
 

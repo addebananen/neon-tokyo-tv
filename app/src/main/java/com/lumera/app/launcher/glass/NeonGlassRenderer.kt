@@ -271,6 +271,18 @@ internal class NeonGlassRenderer private constructor() {
 
     private fun fireworks() {
         val strength = tideU[DeepBlueTide.COLOURS * 3 + DeepBlueTide.BURSTS]
+        // A still drawn in software (the emulator's) is redrawn only when its light changes, so a
+        // burst in the air at that moment was luck: there the stills' own three bursts stand, caught
+        // young as tide.py's STILL_BURSTS are (round 40: the New Year shot had no fireworks at all)
+        if (softChip) {
+            for (i in 0 until 3) {
+                val b = STILL_BURSTS[i]
+                burstU[i * 4] = b[0]; burstU[i * 4 + 1] = b[1]
+                burstU[i * 4 + 2] = if (strength > 0.05f) b[2] else 0f
+                burstU[i * 4 + 3] = b[3]
+            }
+            return
+        }
         val now = SystemClock.elapsedRealtime()
         if (strength > 0.05f && now >= nextBurst) {
             // the slot of the oldest
@@ -334,8 +346,9 @@ internal class NeonGlassRenderer private constructor() {
 
     /**
      * Panes as [x, y, w, h, radius, kind, clipL, clipT, clipR, clipB, lift, tl.x, tl.y, tr.x, tr.y,
-     * bl.x, bl.y, br.x, br.y, width, height] per pane: the box round it, its corners on the screen
-     * (in surface pixels) and its own unscaled size.
+     * bl.x, bl.y, br.x, br.y, width, height, trailFrom, trailTo] per pane: the box round it, its
+     * corners on the screen (in surface pixels), its own unscaled size, and where its row's trailing
+     * fade runs (trailTo <= trailFrom: none).
      */
     fun setPanes(data: FloatArray) {
         panes.set(data)
@@ -556,6 +569,7 @@ internal class NeonGlassRenderer private constructor() {
         val uShape = GLES20.glGetUniformLocation(progPane, "uShape")
         val uPass = GLES20.glGetUniformLocation(progPane, "uPass")
         val uLift = GLES20.glGetUniformLocation(progPane, "uLift")
+        val uTrail = GLES20.glGetUniformLocation(progPane, "uTrail")
         val uSlot = GLES20.glGetUniformLocation(progPane, "uSlot")
         val uInv = GLES20.glGetUniformLocation(progPane, "uInv")
         val uLocal = GLES20.glGetUniformLocation(progPane, "uLocal")
@@ -589,6 +603,9 @@ internal class NeonGlassRenderer private constructor() {
                     GLES20.glUniform4f(uRect, x, y, w, h)
                     GLES20.glUniform2f(uShape, p[i + 4], p[i + 5])
                     GLES20.glUniform1f(uLift, lift)
+                    // (a row's cards still to come melt with their words: round 40 saw a card's
+                    // glass still at 40 % by the screen's edge where its words had gone)
+                    GLES20.glUniform2f(uTrail, p[i + 21], p[i + 22])
                     GLES20.glUniform1f(uSlot, if (slot < MAX_LIT) slot.toFloat() else -1f)
                     val cw = p[i + 19]; val ch = p[i + 20]
                     val s = (kotlin.math.hypot(p[i + 13] - p[i + 11], p[i + 14] - p[i + 12]) / cw).coerceAtLeast(0.01f)
@@ -896,7 +913,14 @@ internal class NeonGlassRenderer private constructor() {
 
     companion object {
         private const val TAG = "NeonGlass"
-        const val PANE_FLOATS = 21
+        const val PANE_FLOATS = 23
+
+        /** tide.py's STILL_BURSTS: x, y (top-down), age in s, colour + seed. */
+        private val STILL_BURSTS = arrayOf(
+            floatArrayOf(0.5f, 0.24f, 0.32f, 0.31f),
+            floatArrayOf(0.68f, 0.29f, 0.5f, 1.62f),
+            floatArrayOf(0.43f, 0.27f, 0.85f, 2.47f)
+        )
         /** Panes whose light comes from the film; any further ones keep the light from the top left. */
         private const val MAX_LIT = 32
 
@@ -1494,6 +1518,12 @@ uniform float uSlot;
 uniform float uFade;
 // How far in from either edge of the screen the glass melts away (0: it doesn't)
 uniform float uEdge;
+// A row's trailing fade, in screen pixels: gone from x to y as the row's words are (y <= x: none)
+uniform vec2 uTrail;
+float trail(float x) {
+    if (uTrail.y <= uTrail.x) return 1.0;
+    return 1.0 - smoothstep(uTrail.x, uTrail.x + (uTrail.y - uTrail.x) * 0.82, x);
+}
 // Screen pixel -> the pane's own pixel, and the pane's own size + its scale on the screen
 uniform mat3 uInv;
 uniform vec3 uLocal;
@@ -1547,6 +1577,7 @@ void main() {
         float k = (kind > 1.5 ? 0.26 : 0.16) * (0.55 + 0.6 * lt.z) * (1.0 + 0.4 * uLift);
         float a = k * exp(-max(sd, 0.0) / (m * 0.42)) * clamp(d + 1.0, 0.0, 1.0);
         if (uEdge > 0.0) a *= smoothstep(uEdge * 0.2, uEdge, px.x) * (1.0 - smoothstep(uOut.x - uEdge, uOut.x - uEdge * 0.2, px.x));
+        a *= trail(px.x);
         if (a < 0.003) discard;
         gl_FragColor = vec4(0.0, 0.0, 0.0, a * uFade);
         return;
@@ -1608,6 +1639,7 @@ void main() {
         col += lightCol * (0.018 * bright * (0.5 + 0.5 * facing));
     }
     if (uEdge > 0.0) alpha *= smoothstep(uEdge * 0.2, uEdge, px.x) * (1.0 - smoothstep(uOut.x - uEdge, uOut.x - uEdge * 0.2, px.x));
+    alpha *= trail(px.x);
     gl_FragColor = vec4(clamp(col, 0.0, 1.0), alpha * uFade);
 }"""
     }
