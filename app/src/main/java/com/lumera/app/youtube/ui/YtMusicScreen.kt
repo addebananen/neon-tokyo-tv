@@ -235,12 +235,13 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
         CityPopSky(cover, playing)
         if (tone != null) ArtWash { tone.value }
 
-        // Neon Tokyo OS: a little less margin round the edges, so the song's column has room for
-        // all eight buttons at their proper spacing on a 960 dp wide screen
+        // Neon Tokyo OS: on the OS's own keylines (75 and 1205 of a 1280 frame) as every other
+        // screen; the queue's panel gives up a little width so the song's eight buttons keep room
+        // (round 37: the sleeve stood 11 px and the panel 21 px past them)
         Row(
             Modifier.fillMaxSize().padding(
-                start = if (NeonOs.active) 48.dp else 72.dp,
-                end = if (NeonOs.active) 40.dp else 48.dp,
+                start = if (NeonOs.active) 56.dp else 72.dp,
+                end = if (NeonOs.active) 56.dp else 48.dp,
                 top = if (NeonOs.active) 32.dp else 40.dp,
                 bottom = if (NeonOs.active) 28.dp else 32.dp
             )
@@ -388,11 +389,11 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
             }
             }
             }
-            Spacer(Modifier.width(if (NeonOs.active) 28.dp else 36.dp))
+            Spacer(Modifier.width(if (NeonOs.active) 24.dp else 36.dp))
             // Right: party code and queue
             // A dark pane, so the cover behind never runs through the song names
             Column(
-                Modifier.width(if (NeonOs.active) 340.dp else 356.dp).fillMaxHeight()
+                Modifier.width(if (NeonOs.active) 328.dp else 356.dp).fillMaxHeight()
                     .clip(RoundedCornerShape(24.dp))
                     // Neon Tokyo OS: the lighter night glass of the OS's own panels, the cover's
                     // colour coming through it, rather than a black slab
