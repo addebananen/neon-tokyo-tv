@@ -113,6 +113,10 @@ internal class NeonGlassRenderer private constructor() {
     private var motesW = 1
     private var motesH = 1
     private var motesFrame = 0
+    // This draw has a new film frame under it (else a still is drawn again: its motes are drawn
+    // anew too, or a look changed on a still kept the motes of the look before, round 31: the
+    // sakura petals stood white and huge over the holiday look as its "snow")
+    private var filmFresh = false
     private val rawFbo = IntArray(4)
     private val rawTex = IntArray(4)
     private val rawW = IntArray(4)
@@ -367,6 +371,7 @@ internal class NeonGlassRenderer private constructor() {
             // Always latch, screen or not, so the decoder never waits on us
             runCatching { texture.updateTexImage(); texture.getTransformMatrix(texMatrix) }
             hasFrame = true
+            filmFresh = true
             dirty = true
         } else if (tideWanted && hasFrame && now - drawnAt > stillEvery && now - checkedAt > stillEvery) {
             // A frame that stays (a film's painting standing in for it, a film held) is drawn again
@@ -387,6 +392,7 @@ internal class NeonGlassRenderer private constructor() {
         drawnAt = now
         EGL14.eglMakeCurrent(egl, window, window, context)
         draw(p)
+        filmFresh = false
         EGL14.eglSwapBuffers(egl, window)
     }
 
@@ -493,7 +499,7 @@ internal class NeonGlassRenderer private constructor() {
             film(rawFbo[0], rawW[0], rawH[0], r, progOes)
             for (i in 0..2) pass(progDown, rawTex[i], rawW[i], rawH[i], rawFbo[i + 1], rawW[i + 1], rawH[i + 1])
             // The motes move slowly: half size, every other frame, is plenty
-            if (motesFrame++ % 2 == 0) film(motesFbo[0], motesW, motesH, r, progMotes)
+            if (motesFrame++ % 2 == 0 || !filmFresh) film(motesFbo[0], motesW, motesH, r, progMotes)
         }
         // 1. The film into the quarter-size target, then the blur chain: 1/4 -> 1/8 -> 1/16 -> 1/8 -> 1/4
         film(fbo[0], fboW[0], fboH[0], r)
