@@ -724,7 +724,7 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
     // ([waiting]: the button the focus is on its way to, drawn lit before the panel's window has
     // the focus to give it: round 33's Motion panel stood with nothing lit on a slow box)
     val lit by animateFloatAsState(if (focused || waiting) 1f else 0f, tween(if (focused) 180 else 260), label = "ButtonLit")
-    // Neon Tokyo OS: the choice in use is a pill of the OS's cyan, with its tick, at rest (round 33:
+    // Neon Tokyo OS: the choice in use is a clear white pill with its tick, at rest (round 33:
     // a tick in an unfilled pill read as less chosen than the pill beside it)
     val chosenOs = primary && com.lumera.app.os.NeonOs.active && text != "Done"
     // Neon Tokyo OS: every button turns into a white plate in focus, liquid glass too (tvOS 26)
@@ -753,14 +753,14 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
                         val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
                         val rest = 1f - lit
                         if (rest > 0f) {
-                            // (a chosen "Off" in plain white, not the OS's cyan: round 43 read a lit
-                            // cyan "Off" as on)
-                            val off = text == "Off"
-                            val ink = if (off) Color.White else OsChosen
-                            drawRoundRect(ink.copy(alpha = (if (off) 0.1f else 0.2f) * rest), cornerRadius = r)
+                            // (one look for whatever is chosen, On or Off alike: a clear white pill
+                            // with its tick; round 43 read a cyan "Off" as on, round 45 a white Off
+                            // beside a cyan On as two kinds of chosen)
+                            val ink = Color.White
+                            drawRoundRect(ink.copy(alpha = 0.14f * rest), cornerRadius = r)
                             val w = 1.dp.toPx()
                             drawRoundRect(
-                                ink.copy(alpha = (if (off) 0.42f else 0.7f) * rest), topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
+                                ink.copy(alpha = 0.55f * rest), topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
                                 size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w), cornerRadius = r,
                                 style = androidx.compose.ui.graphics.drawscope.Stroke(w)
                             )

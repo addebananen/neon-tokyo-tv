@@ -582,6 +582,9 @@ internal fun SetRowView(row: OsSetRow, modifier: Modifier, waiting: Boolean = fa
             if (row.kind == RowKind.Go) {
                 Spacer(Modifier.width(12.dp))
                 Chevron({ dim }, Modifier.size(width = 8.dp, height = 14.dp))
+            } else if (row.value != null) {
+                // (the chevron's room kept, so every value ends on one right edge: round 45)
+                Spacer(Modifier.width(20.dp))
             }
         }
     }

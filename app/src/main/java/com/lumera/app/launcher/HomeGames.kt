@@ -621,7 +621,7 @@ private fun GameTile(
                 // wide and soft, fading in from under the words, else its console's colour (round
                 // 37: the wide card stood half empty)
                 val l by lit(focused)
-                val tone = classicGame.console.color
+                val tone = shadeOf(classicGame.console.color)
                 Box(
                     Modifier
                         .fillMaxSize()

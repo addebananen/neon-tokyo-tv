@@ -669,7 +669,8 @@ internal fun OsNameKeys(
         rows.forEachIndexed { r, row ->
             Row(horizontalArrangement = Arrangement.spacedBy(KEY_GAP)) {
                 row.forEachIndexed { c, key ->
-                    val span = when (key) { KEY_SPACE -> 2f; KEY_DELETE -> 1.5f; KEY_DONE -> 2.5f; else -> 1f }
+                    // (two columns each, so the last row's edges stand on the six-wide grid above: round 45, m-22)
+                    val span = when (key) { KEY_SPACE, KEY_DELETE, KEY_DONE -> 2f; else -> 1f }
                     if (key == KEY_DONE) {
                         OsDoneKey(enabled = name.isNotBlank(), onClick = { press(key) }, modifier = Modifier.weight(span))
                     } else {

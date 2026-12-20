@@ -660,8 +660,8 @@ private fun HeroPicture(g: AnyGame) {
                 Modifier.fillMaxSize().drawBehind {
                     drawRect(
                         Brush.radialGradient(
-                            0f to g.color.copy(alpha = 0.34f),
-                            0.55f to g.color.copy(alpha = 0.12f),
+                            0f to shadeOf(g.color).copy(alpha = 0.34f),
+                            0.55f to shadeOf(g.color).copy(alpha = 0.12f),
                             1f to Color.Transparent,
                             center = Offset(size.width * 0.74f, size.height * 0.42f),
                             radius = size.width * 0.5f
@@ -890,6 +890,20 @@ private fun Cover(g: AnyGame, modifier: Modifier, waiting: Boolean, onFocus: () 
 }
 
 /** [title] with its last space unbreakable when the last word is three letters or fewer ("Mario Kart 64"). */
+/**
+ * A console's colour as it may be thinned or darkened over the night: a yellow (Game Boy Color's
+ * gold) taken down toward navy goes olive (round 45, 4k-76/4k-79), so yellows turn to amber first,
+ * as real gold does in its shade, and stay full of colour. Other colours are left as they are.
+ */
+internal fun shadeOf(c: Color): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.RGBToHSV((c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt(), hsv)
+    if (hsv[1] < 0.2f || hsv[0] !in 34f..74f) return c
+    hsv[0] = 28f + (hsv[0] - 34f) * 0.12f
+    hsv[1] = hsv[1].coerceAtLeast(0.76f)
+    return Color(android.graphics.Color.HSVToColor(hsv)).copy(alpha = c.alpha)
+}
+
 internal fun keepLastWord(title: String): String {
     val at = title.trimEnd().lastIndexOf(' ')
     if (at <= 0 || title.length - at - 1 > 3) return title
@@ -910,8 +924,8 @@ internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyp
             .clip(shape)
             .background(
                 Brush.verticalGradient(
-                    0f to lerp(color, Color(0xFF0A1430), 0.4f),
-                    0.62f to lerp(color, Color(0xFF050A1A), 0.74f),
+                    0f to lerp(shadeOf(color), Color(0xFF0A1430), 0.4f),
+                    0.62f to lerp(shadeOf(color), Color(0xFF050A1A), 0.74f),
                     1f to Color(0xFF050A1A)
                 )
             )
@@ -929,7 +943,7 @@ internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyp
                 // Another shape (a Super Nintendo box lies wide): the whole box in the middle of
                 // a dark matte in its console's colour, lifted by a soft shadow; one rule for
                 // every such box (round 43: one stood on a ghost of itself, one on flat grey)
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to lerp(color, Night, 0.72f), 1f to lerp(color, Night, 0.9f))))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to lerp(shadeOf(color), Night, 0.72f), 1f to lerp(shadeOf(color), Night, 0.9f))))
                 Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
                     Image(
                         art, null,

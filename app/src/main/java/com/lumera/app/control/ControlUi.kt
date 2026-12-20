@@ -698,11 +698,12 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
         if (row.value != null && Os) {
             // (a choice that steps on with each press: its value as the switches' word is)
             BasicText(row.value, maxLines = 1, style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
-            Spacer(Modifier.width(4.dp))
+            // (the arrow's room kept, so every value ends on one right edge, as Settings': round 45)
+            Spacer(Modifier.width(24.dp))
         } else if (row.toggle != null && Os) {
             // tvOS writes a setting's state as a word on the right
             BasicText(if (row.toggle) "On" else "Off", style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(24.dp))
         } else if (row.toggle != null) Switch(row.toggle, lit)
         else if (row.key == "eq-open" || row.opens || (Os && row.kind == CcRow.Kind.Settings)) Chevron(ink)
         else if (row.kind != CcRow.Kind.Settings && row.kind != CcRow.Kind.Note) Tick(row.checked, ink, lit)

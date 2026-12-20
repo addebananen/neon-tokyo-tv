@@ -355,7 +355,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                     label = "song"
                 ) { _ ->
                     Column {
-                        Text(now.title, style = YtType.display(30.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(if (NeonOs.active) com.lumera.app.launcher.keepLastWord(now.title) else now.title, style = YtType.display(30.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                             Text(now.channel, style = Yt.body(19.sp, Yt.Muted, FontWeight.Medium), maxLines = 1)
                             now.video?.let { v -> now.addedBy[v.id] }?.let { by ->
@@ -487,17 +487,33 @@ private fun rememberArtTone(cover: String?): State<Color> {
 private fun ArtWash(tone: () -> Color) {
     Box(
         Modifier.fillMaxSize().drawBehind {
-            val c = tone()
+            val c = washOf(tone())
             drawRect(
                 Brush.radialGradient(
-                    listOf(c.copy(alpha = 0.30f), c.copy(alpha = 0.10f), Color.Transparent),
+                    listOf(c.copy(alpha = 0.24f), c.copy(alpha = 0.08f), Color.Transparent),
                     center = Offset(size.width * 0.22f, size.height * 0.42f),
                     radius = size.width * 0.62f
                 )
             )
-            drawRect(Brush.verticalGradient(listOf(c.copy(alpha = 0.12f), Color.Transparent)))
+            drawRect(Brush.verticalGradient(listOf(c.copy(alpha = 0.10f), Color.Transparent)))
         }
     )
+}
+
+/**
+ * The cover's colour as it may light the night: a grey or yellow-olive sleeve laid thin over the
+ * navy reads as khaki (round 45), so a pale colour is made clearer, a yellow one warmed to
+ * amber-orange and a grey one gives way to the look's own glow.
+ */
+private fun washOf(c: Color): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.RGBToHSV((c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt(), hsv)
+    // (a sleeve with no colour of its own lends none: the look's own glow)
+    if (hsv[1] < 0.14f) return Yt.GlowDeep
+    if (hsv[0] in 34f..82f) hsv[0] = 26f
+    hsv[1] = hsv[1].coerceAtLeast(0.62f)
+    hsv[2] = hsv[2].coerceIn(0.35f, 0.86f)
+    return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
 /**
@@ -525,7 +541,9 @@ private fun OsArtwork(cover: String?, loading: Boolean, tone: () -> Color, modif
                 shape = RoundedCornerShape(18.dp)
                 clip = true
                 ambientShadowColor = Color.Black
-                spotShadowColor = tone()
+                // (the cover's colour taken toward black, so it stays a shadow, never an amber halo:
+                // round 45)
+                spotShadowColor = androidx.compose.ui.graphics.lerp(washOf(tone()), Color.Black, 0.5f)
             }
             .background(Yt.Raised)
     ) {
@@ -994,7 +1012,9 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusReques
             // Neon Tokyo OS: who sings it, quieter, on a line of its own only when it is known; a
             // title with no such line may take two (round 43: titles cut in the queue)
             val second = if (NeonOs.active) listOfNotNull(song?.first ?: v.channel.ifBlank { null }, by?.let { "♪ $it" }).joinToString("  ·  ") else ""
-            Text(song?.second ?: v.title, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = if (NeonOs.active && second.isEmpty()) 2 else 1, overflow = TextOverflow.Ellipsis)
+            // (a short last word is kept with the one before it: round 45 saw "Vol." end a line, "9" alone under it)
+            val name = song?.second ?: v.title
+            Text(if (NeonOs.active) com.lumera.app.launcher.keepLastWord(name) else name, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = if (NeonOs.active && second.isEmpty()) 2 else 1, overflow = TextOverflow.Ellipsis)
             if (NeonOs.active) {
                 if (second.isNotEmpty()) Text(
                     second, style = Yt.body(12.sp, if (by != null) Yt.Sun else Color.White.copy(alpha = 0.6f)),

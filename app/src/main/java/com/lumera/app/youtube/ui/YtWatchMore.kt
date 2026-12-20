@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -183,6 +184,29 @@ internal fun BoxScope.WatchMore(
     onDeep: (Boolean) -> Unit,
     onPick: (YtVideo, List<YtVideo>) -> Unit
 ) {
+    // A video that can't play keeps its picture in the frame, with what happened on it, never a
+    // black pane (round 45, m-74/m-77); Up from the first row brings the whole player back, where
+    // Try again is
+    val failed = now.problem != null
+    now.video?.takeIf { failed }?.let { v ->
+        Box(
+            Modifier
+                .layout { m, c ->
+                    val f = watchFrame(c.maxWidth.toFloat(), c.maxHeight.toFloat(), density, shown(), deep.value)
+                    val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(f.width.toInt().coerceAtLeast(1), f.height.toInt().coerceAtLeast(1)))
+                    layout(c.maxWidth, c.maxHeight) { p.place(f.left.toInt(), f.top.toInt()) }
+                }
+                .graphicsLayer { alpha = shown(); shape = RoundedCornerShape(FRAME_CORNER); clip = true }
+                .background(Color.Black)
+        ) {
+            AsyncImage(v.wideThumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Black.copy(alpha = 0.18f), 1f to Color.Black.copy(alpha = 0.8f))))
+            Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp, vertical = 16.dp)) {
+                Text("Couldn\u2019t play this video", maxLines = 1, style = Yt.body(17.sp, Color.White, androidx.compose.ui.text.font.FontWeight.Medium))
+                Text("Up shows Try again", maxLines = 1, style = Yt.body(13.sp, Color.White.copy(alpha = 0.72f)))
+            }
+        }
+    }
     // The rim on the frame, light along its top as the OS's glass
     Canvas(Modifier.matchParentSize()) {
         val v = shown()
