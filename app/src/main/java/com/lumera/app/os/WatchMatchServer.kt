@@ -164,16 +164,20 @@ class WatchMatchServer(
         .put("id", t.id).put("type", t.type).put("name", t.name).put("year", t.year)
         .put("genres", JSONArray(t.genres.take(3))).put("rating", t.rating).put("about", t.about)
         .put("poster", "$base/poster/${t.id}")
+        .put("mine", t.mine)
 
     // ---- The pile, from Cinemeta ----
 
     private fun load(what: String) {
         val titles = runCatching {
-            when (what) {
+            val pile = when (what) {
                 "series" -> WatchMatch.mix(fetch("series", 2), seed)
                 "both" -> WatchMatch.weave(WatchMatch.mix(fetch("movie", 1), seed), WatchMatch.mix(fetch("series", 1), seed + 1))
                 else -> WatchMatch.mix(fetch("movie", 2), seed)
             }
+            val (wanted, seen) = profileSay(what)
+            if (wanted.isNotEmpty() || seen.isNotEmpty()) android.util.Log.i(TAG, "from the profile: ${wanted.size} on its list, ${seen.size} watched")
+            WatchMatch.personal(pile, wanted, seen)
         }.onFailure { android.util.Log.w(TAG, "no pile: ${it.message}") }.getOrNull().orEmpty()
         if (kind != what) return
         room.setDeck(titles)
@@ -207,6 +211,49 @@ class WatchMatchServer(
         }
     }
 
+    /**
+     * The watching profile's list (of the kind asked for, newest first, with Cinemeta's facts) and
+     * what it has watched to the end, from Neon Tokyo's own database.
+     */
+    private fun profileSay(what: String): Pair<List<WatchMatch.Title>, Set<String>> = runCatching {
+        val dao = dagger.hilt.android.EntryPointAccessors.fromApplication(context, com.lumera.app.launcher.HomeWatchingEntryPoint::class.java).dao()
+        kotlinx.coroutines.runBlocking {
+            val profile = dao.getActiveProfileId()
+            val seen = if (profile == null) emptySet() else dao.getHistoryOf(profile).filter { h ->
+                h.watched || (!h.isShare && h.duration > 0 && h.position >= h.duration * 0.9)
+            }.mapTo(HashSet()) { it.id }
+            val list = dao.getWatchlistOnce().filter { it.id.startsWith("tt") && (what == "both" || it.type == what) }.take(12)
+            val wanted = list.mapNotNull { w ->
+                runCatching { meta(w.type, w.id) }.getOrNull()
+                    ?: WatchMatch.Title(w.id, if (w.type == "series") "series" else "movie", w.title, poster = w.poster.orEmpty())
+            }
+            wanted to seen
+        }
+    }.onFailure { android.util.Log.w(TAG, "no word from the profile: ${it.message}") }.getOrDefault(emptyList<WatchMatch.Title>() to emptySet())
+
+    private fun meta(type: String, id: String): WatchMatch.Title? {
+        val m = JSONObject(get("$CINEMETA/meta/$type/$id.json")).optJSONObject("meta") ?: return null
+        return titleOf(m, type)
+    }
+
+    private fun titleOf(m: JSONObject, type: String): WatchMatch.Title? {
+        val id = m.optString("imdb_id").ifBlank { m.optString("id") }
+        val name = m.optString("name")
+        if (!id.startsWith("tt") || name.isBlank() || m.optString("poster").isBlank()) return null
+        val genres = (m.optJSONArray("genres") ?: m.optJSONArray("genre"))?.let { g -> (0 until g.length()).map { g.optString(it) } }.orEmpty()
+        return WatchMatch.Title(
+            id = id,
+            type = if (type == "series") "series" else "movie",
+            name = name,
+            year = m.optString("releaseInfo").ifBlank { m.optString("year") }.replace("-", "–").trimEnd('–', ' ').let { if (type == "series" && it.length == 4) "$it–" else it },
+            genres = genres.filter { it.isNotBlank() },
+            rating = m.optString("imdbRating"),
+            about = m.optString("description").take(320),
+            poster = m.optString("poster"),
+            background = m.optString("background")
+        )
+    }
+
     /** The next [count] pages of Cinemeta's most watched of [type]. */
     private fun fetch(type: String, count: Int): List<WatchMatch.Title> {
         val out = ArrayList<WatchMatch.Title>()
@@ -216,22 +263,7 @@ class WatchMatchServer(
             val metas = JSONObject(get(url)).optJSONArray("metas") ?: JSONArray()
             pages[type] = skip + metas.length()
             for (i in 0 until metas.length()) {
-                val m = metas.optJSONObject(i) ?: continue
-                val id = m.optString("imdb_id").ifBlank { m.optString("id") }
-                val name = m.optString("name")
-                if (!id.startsWith("tt") || name.isBlank() || m.optString("poster").isBlank()) continue
-                val genres = (m.optJSONArray("genres") ?: m.optJSONArray("genre"))?.let { g -> (0 until g.length()).map { g.optString(it) } }.orEmpty()
-                out += WatchMatch.Title(
-                    id = id,
-                    type = if (type == "series") "series" else "movie",
-                    name = name,
-                    year = m.optString("releaseInfo").ifBlank { m.optString("year") }.replace("-", "–").trimEnd('–', ' ').let { if (type == "series" && it.length == 4) "$it–" else it },
-                    genres = genres.filter { it.isNotBlank() },
-                    rating = m.optString("imdbRating"),
-                    about = m.optString("description").take(320),
-                    poster = m.optString("poster"),
-                    background = m.optString("background")
-                )
+                titleOf(metas.optJSONObject(i) ?: continue, type)?.let { out += it }
             }
             if (metas.length() == 0) return out
         }

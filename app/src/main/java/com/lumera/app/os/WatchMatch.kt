@@ -17,7 +17,9 @@ class WatchMatch {
         val rating: String = "",
         val about: String = "",
         val poster: String = "",
-        val background: String = ""
+        val background: String = "",
+        /** On the watching profile's list already. */
+        val mine: Boolean = false
     )
 
     /** A phone in the room, as the TV draws it. */
@@ -170,6 +172,26 @@ class WatchMatch {
             return titles.withIndex()
                 .sortedBy { (i, _) -> i + random.nextDouble() * window }
                 .map { it.value }
+        }
+
+        /**
+         * The profile's own say in the pile: what it has watched to the end left out, and what it
+         * saved to its list woven in near the top (one in every [every]), since those are films
+         * someone in the room already wanted to see.
+         */
+        fun personal(pile: List<Title>, wanted: List<Title>, seen: Set<String>, every: Int = 3): List<Title> {
+            val wantedIds = wanted.mapTo(HashSet()) { it.id }
+            val rest = ArrayDeque(pile.filter { it.id !in seen && it.id !in wantedIds })
+            val mine = ArrayDeque(wanted.filter { it.id !in seen }.distinctBy { it.id }.map { it.copy(mine = true) })
+            val out = ArrayList<Title>(rest.size + mine.size)
+            var i = 0
+            while (rest.isNotEmpty() || mine.isNotEmpty()) {
+                if (mine.isNotEmpty() && (i % every == 1 || rest.isEmpty())) out += mine.removeFirst()
+                else if (rest.isNotEmpty()) out += rest.removeFirst()
+                else out += mine.removeFirst()
+                i++
+            }
+            return out
         }
 
         /** Films and series taken in turn, for "Both". */

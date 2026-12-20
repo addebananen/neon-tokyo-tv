@@ -430,7 +430,8 @@ private fun MatchReveal(t: WatchMatch.Title, names: List<String>, onOpen: () -> 
                     t.year.takeIf { it.isNotBlank() },
                     t.genres.take(2).joinToString(", ").takeIf { it.isNotBlank() },
                     if (t.type == "series") "Series" else null,
-                    t.rating.takeIf { it.isNotBlank() }?.let { "IMDb $it" }
+                    t.rating.takeIf { it.isNotBlank() }?.let { "IMDb $it" },
+                    if (t.mine) "On your list" else null
                 )
                 BasicText(facts.joinToString("  ·  "), style = TextStyle(fontFamily = OutfitFamily, fontSize = 16.sp, color = Soft))
                 if (names.size > 1) {

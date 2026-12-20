@@ -136,6 +136,16 @@ class WatchMatchTest {
     }
 
     @Test
+    fun `the profile's list is woven in and what it finished is left out`() {
+        val pile = listOf(t("a"), t("b"), t("c"), t("d"), t("e"))
+        val p = WatchMatch.personal(pile, wanted = listOf(t("x"), t("c"), t("y")), seen = setOf("b", "y"))
+        assertEquals(listOf("a", "x", "d", "e", "c"), p.map { it.id })
+        assertTrue(p.first { it.id == "x" }.mine)
+        assertTrue(p.first { it.id == "c" }.mine)
+        assertTrue(!p.first { it.id == "a" }.mine)
+    }
+
+    @Test
     fun `both takes films and series in turn`() {
         val w = WatchMatch.weave(listOf(t("f1"), t("f2"), t("f3")), listOf(t("s1")))
         assertEquals(listOf("f1", "s1", "f2", "f3"), w.map { it.id })
