@@ -293,7 +293,9 @@ fun BasePlayerScaffold(
     }
     LaunchedEffect(barSeekSignal) {
         if (barSeekPreviewMs == null) return@LaunchedEffect
-        delay(1_400L)
+        // (Neon Tokyo OS: the picture stays as long as the time pill over the playhead, one
+        // moment for both: round 45 saw the pill with no picture over it)
+        delay(if (com.lumera.app.os.NeonOs.active) 2_500L else 1_400L)
         barSeekPreviewMs = null
     }
 
@@ -1947,9 +1949,9 @@ private fun OsTimeRow(currentPositionMs: Long, durationMs: Long) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         val timeStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium, fontSize = 14.sp)
-        // While the playhead carries the time over the line, the same time down here steps aside
-        val away by animateFloatAsState(if (OsScrubbing.value) 0f else 1f, tween(180), label = "timeAway")
-        Text(formatTime(currentPositionMs), style = timeStyle, color = Color.White.copy(alpha = 0.86f), modifier = Modifier.graphicsLayer { alpha = away })
+        // (the time played stays where it is while the playhead carries the spot over the line:
+        // round 45 read it stepping aside as the time going missing)
+        Text(formatTime(currentPositionMs), style = timeStyle, color = Color.White.copy(alpha = 0.86f))
         Spacer(Modifier.weight(1f))
         if (durationMs > 0L) {
             val remainingMs = (durationMs - currentPositionMs).coerceAtLeast(0L)

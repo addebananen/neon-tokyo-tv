@@ -745,11 +745,14 @@ class ExoPlayerBackend(
     }
 
     override fun seekThumbnailer(): SeekThumbnailer? {
-        if (released || isTorrentStream) return null
+        if (released) return null
         val url = playingUrl ?: return null
+        // (the OS's test file is served from localhost too, which counts as a torrent's one
+        // connection below: round 45's scrub never had a picture over it)
+        val testFile = com.lumera.app.os.NeonOs.active && url == com.lumera.app.os.OsPlayerPreview.testFile
+        if (isTorrentStream && !testFile) return null
         val source = _sourceOptions.value.firstOrNull { it.id == currentSourceId }
         if (source?.singleConnection == true) return null
-        val testFile = com.lumera.app.os.NeonOs.active && url == com.lumera.app.os.OsPlayerPreview.testFile
         if (!PlaybackWarmup.eligible(url) && !testFile) return null
         thumbnailer?.let { existing ->
             if (thumbnailerUrl == url) return existing.takeUnless { it.broken }
