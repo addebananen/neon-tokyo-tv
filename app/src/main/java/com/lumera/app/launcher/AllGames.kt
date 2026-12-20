@@ -117,6 +117,9 @@ internal class AnyGame(
 /** The group of the games played last, wherever they play: first on the All shelf. */
 internal const val LATELY = "Continue playing"
 
+/** The one group of the Classic shelf while no console has a row of its own. */
+private const val EVERY_CLASSIC = "Classic games"
+
 /**
  * The games played last across every shelf, newest first, at most [most]: each with when it was
  * played ([at]; the classic games after the last one have no time of their own and follow it in
@@ -320,7 +323,13 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                 FocusOnceShown(first) { landed }
                 val grid = rememberLazyGridState()
                 LaunchedEffect(shelf) { if (grid.firstVisibleItemIndex > 0) grid.scrollToItem(0) }
-                val groups = remember(shown) { shown.groupBy { it.group } }
+                val groups = remember(shown, shelf) {
+                    val by = shown.groupBy { it.group }
+                    // (round 50: on the Classic shelf, consoles of a few games each left most of
+                    // every row empty: while none fills a row they flow together under one name,
+                    // the game in focus saying its console over the top)
+                    if (shelf == Shelf.Classic && by.size > 1 && by.values.all { it.size < 6 }) mapOf(EVERY_CLASSIC to shown) else by
+                }
                 // Classic games whose box lies wide (Super Nintendo, Nintendo 64): two columns
                 // each, at the row's height, so the box fills its cover instead of standing small
                 // in a tall one (round 49: letterboxed)
@@ -524,7 +533,7 @@ private fun GroupHead(group: String, count: Int, any: AnyGame) {
         any.shelf == Shelf.Pc -> "On $group"
         else -> group
     }
-    val dot = if (group == LATELY) OsChosen else any.color
+    val dot = if (group == LATELY || group == EVERY_CLASSIC) OsChosen else any.color
     Row(Modifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.Bottom) {
         Box(Modifier.padding(bottom = 4.dp).size(7.dp).clip(RoundedCornerShape(4.dp)).background(dot))
         Spacer(Modifier.width(9.dp))

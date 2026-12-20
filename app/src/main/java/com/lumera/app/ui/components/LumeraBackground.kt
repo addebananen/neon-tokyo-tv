@@ -54,7 +54,7 @@ fun DeepBlueBackdrop(modifier: Modifier = Modifier) {
     val light = MaterialTheme.colorScheme.primary
     val surface = MaterialTheme.colorScheme.surface
     val tint = if (com.lumera.app.os.NeonOs.active && themeId != DefaultThemes.DEEP_BLUE.id) {
-        remember(night, light, surface) { lookBackdropFilter(night, surface, light) }
+        remember(night, light, surface, themeId) { lookBackdropFilter(night, surface, light, lookLight(themeId)) }
     } else null
     Image(
         painter = painterResource(R.drawable.theme_deepblue_backdrop),
@@ -85,8 +85,15 @@ fun Modifier.secondTube(): Modifier = drawWithCache {
 }
 
 /** The Deep Blue backdrop in another look's light (Neon Tokyo OS; also drawn small on its picker card). */
-fun lookBackdropFilter(night: Color, surface: Color, primary: Color): ColorFilter =
-    ColorFilter.colorMatrix(backdropTone(night, androidx.compose.ui.graphics.lerp(surface, primary, 0.55f)))
+fun lookBackdropFilter(night: Color, surface: Color, primary: Color, light: Float = 0.55f): ColorFilter =
+    ColorFilter.colorMatrix(backdropTone(night, androidx.compose.ui.graphics.lerp(surface, primary, light)))
+
+/**
+ * How far a look's backdrop goes toward its colour in its brightest part: Neon Night's magenta
+ * only as a glow on black (round 50: at the others' strength its page read as a magenta wash,
+ * Sakura's family again).
+ */
+fun lookLight(themeId: String?): Float = if (themeId == DefaultThemes.NEON_NIGHT.id) 0.3f else 0.55f
 
 /**
  * Every pixel's brightness put on the way from [dark] to [light]: the backdrop's darkest (about

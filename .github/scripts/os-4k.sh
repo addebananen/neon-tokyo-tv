@@ -690,8 +690,20 @@ adb logcat -d -s GameOptions:I | grep -q "open shortcut" || echo "::warning::a k
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$v0" ] && break; sleep 0.5; done
 sleep 3
 shot games-pc-options
+# (round 50: after a stall the sheet stayed under the welcome and Settings shots: Back until the
+# sheet says it closed, at most three presses)
+c0=$(adb logcat -d -s GameOptions:I | grep -c "closed")
+for _ in 1 2 3; do
+  key BACK
+  for _ in $(seq 1 12); do [ "$(adb logcat -d -s GameOptions:I | grep -c "closed")" -gt "$c0" ] && break; sleep 0.5; done
+  [ "$(adb logcat -d -s GameOptions:I | grep -c "closed")" -gt "$c0" ] && break
+  echo "::warning::the kept game's options didn't close on Back; pressing again"
+done
+sleep 3
+# (and off the Games tab, as before)
 key BACK; sleep 3
-key BACK; sleep 3
+# Any crash so far, whole (round 50 kept only the tail of one, past its cause)
+adb logcat -d -b crash > "$OUT/crashes-b.txt" 2>&1 || true
 # The welcome the box opens with the first time it comes up (never on its own on the emulator):
 # each step asked for in turn, shot once its first button has the focus (at most 20 s)
 welcome_step() {

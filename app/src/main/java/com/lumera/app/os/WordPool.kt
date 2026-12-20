@@ -74,7 +74,7 @@ fun Modifier.wordPool(alpha: Float, padStart: Dp = 48.dp, padEnd: Dp = 48.dp, pa
 
 /**
  * Neon Tokyo OS: the night a pool of words takes over a picture of colour [c]: the picture's own
- * hue, deep (value 0.13) and only a little coloured, so a pool over a pink sky is plum shade and
+ * hue, deep (value 0.18) and plainly coloured, so a pool over a pink sky is plum shade and
  * never grey smoke (round 49: a navy-black pool over a warm picture read as a haze of grey).
  */
 fun poolShade(c: Color?): Color {
@@ -82,7 +82,9 @@ fun poolShade(c: Color?): Color {
     val hsv = FloatArray(3)
     android.graphics.Color.RGBToHSV((c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt(), hsv)
     if (hsv[1] < 0.12f) return Color(0xFF020814)
-    hsv[1] = hsv[1].coerceIn(0.4f, 0.65f)
-    hsv[2] = 0.13f
+    // (round 50: at 0.4 and value 0.13 the pool over a pale picture came out a taupe of
+    // saturation 0.18; fuller, and a little lighter, it reads as the picture's own shade)
+    hsv[1] = hsv[1].coerceIn(0.55f, 0.75f)
+    hsv[2] = 0.18f
     return Color(android.graphics.Color.HSVToColor(hsv))
 }

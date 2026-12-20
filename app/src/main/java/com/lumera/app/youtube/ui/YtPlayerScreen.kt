@@ -576,6 +576,21 @@ private fun ControlDeck(
             scale(1f, if (waitingNow) 0.42f else 0.55f, pivot = c2) {
                 drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = k2), 0.5f to Color.Black.copy(alpha = k2 * 0.48f), 1f to Color.Transparent, center = c2, radius = r2), r2, c2)
             }
+            // (round 50: while the still waits a poster's lettering still read through the
+            // channel's picture, its name and "0:00": a tighter pool right under each, gone once
+            // the video itself plays, so the playing picture is as clear as before)
+            if (waitingNow) {
+                val c3 = androidx.compose.ui.geometry.Offset(size.width * 0.07f, size.height * 0.875f)
+                val r3 = size.width * 0.13f
+                scale(1f, 0.6f, pivot = c3) {
+                    drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.72f), 0.5f to Color.Black.copy(alpha = 0.4f), 1f to Color.Transparent, center = c3, radius = r3), r3, c3)
+                }
+                val c4 = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.13f)
+                val r4 = size.width * 0.2f
+                scale(1f, 0.55f, pivot = c4) {
+                    drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.7f), 0.5f to Color.Black.copy(alpha = 0.38f), 1f to Color.Transparent, center = c4, radius = r4), r4, c4)
+                }
+            }
         })
 
         // Top: who and what (in a layer of its own: the glowing title is blurred once, not on

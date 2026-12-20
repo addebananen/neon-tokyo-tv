@@ -181,7 +181,7 @@ internal fun FilmLookSample(theme: ThemeEntity) {
     val light = Color(theme.primaryColor.toInt())
     val text = Color(theme.textColor.toInt())
     val muted = Color(theme.textMutedColor.toInt())
-    val filter = remember(theme.id) { if (theme.id == DefaultThemes.DEEP_BLUE.id) null else lookBackdropFilter(night, surface, light) }
+    val filter = remember(theme.id) { if (theme.id == DefaultThemes.DEEP_BLUE.id) null else lookBackdropFilter(night, surface, light, com.lumera.app.ui.components.lookLight(theme.id)) }
     Box(Modifier.fillMaxSize()) {
         Image(
             painter = painterResource(R.drawable.theme_deepblue_backdrop),

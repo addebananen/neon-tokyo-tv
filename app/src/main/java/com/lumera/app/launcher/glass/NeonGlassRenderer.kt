@@ -1160,7 +1160,8 @@ vec3 moonBeam(vec2 uv) {
 vec3 moonWindow(vec2 uv) {
     float x0 = 0.5 + 0.012 * sin(uTime * 0.11);
     float ex = (uv.x - x0) / 0.1;
-    float ey = (uv.y - 0.022 + 0.004 * sin(uv.x * 23.0 - uTime * 0.9)) / 0.042;
+    // (round 50: centred on the top edge, half of it was off the screen and read as glare)
+    float ey = (uv.y - 0.064 + 0.004 * sin(uv.x * 23.0 - uTime * 0.9)) / 0.042;
     float r = ex * ex + ey * ey;
     // a flat-topped core (the ellipse reads as a window, not a lamp) falling off to its edge
     float win = exp(-r * r * 0.9) * 0.42 + exp(-r * 0.7) * 0.2;

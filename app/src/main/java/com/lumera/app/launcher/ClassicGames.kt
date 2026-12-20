@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -298,6 +300,13 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                 var landed by remember { mutableStateOf(false) }
                 FocusOnceShown(first) { landed }
                 val grid = rememberLazyGridState()
+                // (round 50: a wide box, a Super Nintendo's, two columns at the row's height, as in
+                // the game view, so it fills its cover instead of standing small in a tall one)
+                val wide by produceState(emptySet<String>(), shown, RetroLibrary.artCame) {
+                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        shown.filter { RetroLibrary.isWide(context, it) == true }.map { it.path }.toSet()
+                    }
+                }
                 LazyVerticalGrid(
                     // (five across, 16 dp apart, as the game view's covers: round 43 found 3:4 plain
                     // covers here beside the game view's 2:3 ones)
@@ -322,9 +331,10 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                             )
                         }
                 ) {
-                    itemsIndexed(shown, key = { _, g -> g.path }) { i, g ->
+                    itemsIndexed(shown, key = { _, g -> g.path }, span = { _, g -> GridItemSpan(if (g.path in wide) minOf(2, maxLineSpan) else 1) }) { i, g ->
                         BoxCard(
                             g,
+                            wide = g.path in wide,
                             showConsole = chosen == null,
                             modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
                             waiting = i == 0 && !landed,
@@ -430,6 +440,7 @@ internal fun ClassicBox(game: RetroLibrary.Game, modifier: Modifier = Modifier) 
 @Composable
 private fun BoxCard(
     game: RetroLibrary.Game,
+    wide: Boolean,
     showConsole: Boolean,
     modifier: Modifier,
     waiting: Boolean,
@@ -440,12 +451,24 @@ private fun BoxCard(
     val lit by animateFloatAsState(if (focused || waiting) 1f else 0f, tween(if (focused || waiting) 180 else 240), label = "BoxCardLit")
     val art = rememberArt(game)
     val shape = RoundedCornerShape(10.dp)
+    // (a wide box spans two columns and the 16 dp between them, at one column's 2:3 height)
+    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.toPx() }
+    var cellShape by remember { mutableStateOf(CoverShape) }
     Column(modifier.fillMaxWidth()) {
         Surface(
             onClick = onPlay,
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(CoverShape)
+                .then(
+                    if (!wide) Modifier.aspectRatio(CoverShape)
+                    else Modifier.layout { m, c ->
+                        val w = c.maxWidth
+                        val h = (((w - gap) / 2f) / CoverShape).toInt().coerceAtLeast(1)
+                        cellShape = w / h.toFloat()
+                        val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+                        layout(w, h) { p.place(0, 0) }
+                    }
+                )
                 .onFocusChanged {
                     focused = it.isFocused
                     if (it.isFocused) onFocus()
@@ -465,7 +488,8 @@ private fun BoxCard(
                 glyph = Glyph.Gamepad,
                 title = game.name,
                 lit = lit,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                frame = if (wide) cellShape else CoverShape
             )
         }
         Spacer(Modifier.height(6.dp))

@@ -440,7 +440,7 @@ private fun rowsOf(
         )
         OsSetPage.Access -> listOf(
             OsSetRow("access:still", "Reduce motion", if (still) "On" else "Off", kind = RowKind.Toggle, on = still, glyph = Glyph.Motion,
-                note = "Fades instead of zooms and slides; Home and film starts held still") {
+                note = "Fades instead of zooms; Home and film starts held still") {
                 OsAccess.set(context, reduceMotion = !still)
             },
             OsSetRow("access:contrast", "Increase contrast", if (contrast) "On" else "Off", kind = RowKind.Toggle, on = contrast, glyph = Glyph.Contrast,
@@ -493,7 +493,7 @@ private fun rowsOf(
         OsSetPage.System -> listOf(
             OsSetRow("system:os", "Neon Tokyo OS", BuildConfig.VERSION_NAME, kind = RowKind.Info, glyph = Glyph.NeonTokyo, note = "The version running on this box"),
             OsSetRow("system:model", "Model", "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}", kind = RowKind.Info, glyph = Glyph.Tv, note = "Android ${Build.VERSION.RELEASE}"),
-            OsSetRow("system:storage", "Storage", storageOf(), kind = RowKind.Info, glyph = Glyph.Folder, note = "Room left for apps, films kept for later and captures"),
+            OsSetRow("system:storage", "Storage", storageOf(), kind = RowKind.Info, glyph = Glyph.Folder, note = "Room left for apps, saved films and captures"),
             OsSetRow("system:updates", "Updates", null, glyph = Glyph.Update, note = "New versions of Neon Tokyo, and what each brings") { panel("updates") },
             OsSetRow("system:backup", "Back up & restore", null, glyph = Glyph.Phone, note = "This box’s settings as one file on your phone, and back again") { backup() },
             OsSetRow("system:welcome", "Show the welcome again", null, kind = RowKind.Act, glyph = Glyph.Welcome, note = "The first-start steps: network, controllers, a look") { welcome() },

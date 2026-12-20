@@ -340,6 +340,24 @@ object DeepBlueTide {
         return (day == 1 && sec < 150) || (day == cal.getActualMaximum(Calendar.DAY_OF_YEAR) && sec >= 86_390)
     }
 
+    /**
+     * The sea's own colour in the hour's look (its mid tones, round the girl), for things drawn
+     * over the film to take its hue (the Top Shelf's pool under its words); null while the film
+     * shows as made or the looks are not read yet. Says nothing to the log.
+     */
+    fun midColour(millis: Long = System.currentTimeMillis()): androidx.compose.ui.graphics.Color? {
+        val all = looks ?: return null
+        val out = FloatArray(FLOATS)
+        val one = all[held()]
+        if (one != null) mix(one, one, 0.0, out)
+        else {
+            val t = turn(millis)
+            mix(all[t.from] ?: return null, all[t.to] ?: return null, t.f, out)
+        }
+        if (out[MIX] <= 0f) return null
+        return androidx.compose.ui.graphics.Color(out[3], out[4], out[5])
+    }
+
     /** The uniforms for now, or null when the looks could not be read (the film then shows as it is). */
     fun now(out: FloatArray, millis: Long = System.currentTimeMillis()): Boolean {
         val all = looks ?: return false

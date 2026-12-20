@@ -270,7 +270,12 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
             // (Neon Tokyo OS, round 47: the title's first word still stood on haze, m-02: a pool
             // shaped to the block of words, as deep under its first letter as under its last;
             // round 48: it read as a grey slab: it runs off the right edge and fades over 150 dp)
-            Column(Modifier.widthIn(max = 560.dp).then(if (com.lumera.app.os.NeonOs.active) Modifier.wordPool({ 0.46f }, padStart = 150.dp, padEnd = 90.dp, padY = 44.dp, colour = poolShade(shelfTints[shown.background.orEmpty()])) else Modifier), horizontalAlignment = Alignment.End) {
+            // (with no art of the film's own behind them the words stand on Home's sea: the pool
+            // takes the sea's colour in the hour's look; round 50 read navy over a dusk sea as grey)
+            val seaShade = remember(shown.background, (System.currentTimeMillis() / 600_000L)) {
+                if (com.lumera.app.os.NeonOs.active && shown.background.isNullOrBlank()) com.lumera.app.launcher.glass.DeepBlueTide.midColour() else null
+            }
+            Column(Modifier.widthIn(max = 560.dp).then(if (com.lumera.app.os.NeonOs.active) Modifier.wordPool({ 0.46f }, padStart = 150.dp, padEnd = 90.dp, padY = 44.dp, colour = poolShade(shelfTints[shown.background.orEmpty()] ?: seaShade)) else Modifier), horizontalAlignment = Alignment.End) {
                 // Neon Tokyo OS: with the poster beside the words, its title is already there
                 val posterBeside = com.lumera.app.os.NeonOs.active && shown.background.isNullOrBlank() && !shown.poster.isNullOrBlank()
                 // Neon Tokyo OS: the title's own logo carries the shelf, so it stands a size larger

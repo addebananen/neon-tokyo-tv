@@ -1908,12 +1908,13 @@ private fun OsPlayerControls(
                     positionMs = barSeekPreviewMs,
                     durationMs = durationMs,
                     accent = accent,
-                    // (the frame's foot 15 dp over the line, where the pill's middle is, counting
-                    // the bubble's own 6 dp under the frame; laid out with no height of its own,
-                    // so the title row never moves for it)
+                    // (the frame's foot clear over the time pill the line raises, a few dp of
+                    // air between them, counting the bubble's own 6 dp under the frame: round 50
+                    // read the pill's top half across the frame's edge; laid out with no height of
+                    // its own, so the title row never moves for it)
                     modifier = Modifier.align(Alignment.BottomStart).layout { m, c ->
                         val p = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
-                        layout(p.width, 0) { p.place(0, -p.height - 9.dp.roundToPx()) }
+                        layout(p.width, 0) { p.place(0, -p.height - 24.dp.roundToPx()) }
                     },
                     showTime = false
                 )
