@@ -35,6 +35,8 @@ class RetroLibraryTest {
         assertEquals("GB Color", RetroLibrary.consoleOf("Nintendo - Game Boy Color").short)
         assertEquals("Game Boy", RetroLibrary.consoleOf("Nintendo - Game Boy").short)
         assertEquals("GBA", RetroLibrary.consoleOf("Nintendo - Game Boy Advance").short)
+        assertEquals("GameCube", RetroLibrary.consoleOf("Nintendo - GameCube").short)
+        assertEquals("Wii", RetroLibrary.consoleOf("Nintendo - Wii").short)
         assertEquals("Mega Drive", RetroLibrary.consoleOf("Sega - Mega Drive - Genesis").short)
         assertEquals("PSP", RetroLibrary.consoleOf("Sony - PlayStation Portable").short)
         assertEquals("PlayStation", RetroLibrary.consoleOf("Sony - PlayStation").short)

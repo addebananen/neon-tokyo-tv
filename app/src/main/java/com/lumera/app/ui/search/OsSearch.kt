@@ -361,11 +361,21 @@ private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewMod
         }
     }
     val chipRow = androidx.compose.foundation.lazy.rememberLazyListState()
+    // (only while a chip is cut by the edge or waits past it: the room past the last chip let the
+    // row "scroll" with every chip in view, and round 42's sixth chip read "Fea" in the fade)
+    val cut by remember {
+        androidx.compose.runtime.derivedStateOf {
+            val info = chipRow.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()
+            last != null && (last.index < info.totalItemsCount - 1 || last.offset + last.size > info.viewportEndOffset)
+        }
+    }
     LazyRow(
         state = chipRow,
         // More chips past the edge fade out there instead of stopping at a cut
-        modifier = Modifier.osTrailingFade(80.dp) { chipRow.canScrollForward },
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.osTrailingFade(80.dp) { cut },
+        // (a little closer and narrower, so three kinds and three lists stand whole side by side)
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         // room past the last chip, so it can come fully out of the fade
         contentPadding = PaddingValues(start = 4.dp, end = 84.dp, top = 4.dp, bottom = 4.dp),
     ) {
@@ -390,7 +400,7 @@ private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewMod
                     )
                     .onFocusChanged { focused = it.isFocused }
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = chip.pick)
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 13.dp)
             ) {
                 Text(chip.label, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = if (chip.on) 1f else 0.75f), fontSize = 14.sp, maxLines = 1)
             }

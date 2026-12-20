@@ -771,19 +771,13 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                         style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 30.sp, color = Color.White),
                         maxLines = 1
                     )
-                    Spacer(Modifier.height(4.dp))
-                    // The blurb (up to three short lines, in a column narrow enough to stay left of the
-                    // wallpaper's subject) with its chips right under its last line, in a block of one
-                    // fixed height, so the tabs and the name above and the cards below never move
-                    Column(Modifier.height(83.dp)) {
-                        BasicText(
-                            focused.blurb.typeset(),
-                            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.72f)),
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 400.dp)
-                        )
-                        Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
+                    // What it is in a word or two on one line right under the name, then the blurb
+                    // (up to three short lines, in a column narrow enough to stay left of the
+                    // wallpaper's subject), in a block of one fixed height: the tabs and the name
+                    // above, these chips and the cards below never move (round 42: under the
+                    // blurb's last line, the chips stood a line or two higher from look to look)
+                    Column(Modifier.height(81.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             focused.tags.forEach { tag ->
                                 BasicText(
@@ -796,6 +790,14 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                 )
                             }
                         }
+                        Spacer(Modifier.height(7.dp))
+                        BasicText(
+                            focused.blurb.typeset(),
+                            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.72f)),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 400.dp)
+                        )
                     }
                 }
                 Spacer(Modifier.height(14.dp))

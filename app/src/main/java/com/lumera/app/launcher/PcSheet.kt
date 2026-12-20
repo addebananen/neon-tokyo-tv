@@ -119,7 +119,7 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                         Spacer(Modifier.height(10.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Step(1, "On the PC, install Apollo or Sunshine, both free")
-                            Step(2, "Connect the PC and this box to the router by cable")
+                            Step(2, "Connect the PC and the box to the router by cable")
                             Step(3, "Choose the PC here, then type Moonlight's PIN on the PC")
                             Step(4, "Its games then show in All your games: one press plays, with your own controller")
                         }

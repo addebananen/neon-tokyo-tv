@@ -10,6 +10,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import coil.imageLoader
@@ -22,6 +27,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -131,14 +138,46 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
         Crossfade(entry, animationSpec = tween(700, easing = FastOutSlowInEasing), label = "shelfArt") { shown ->
             Box(Modifier.fillMaxSize()) {
                 if (!shown.background.isNullOrBlank()) {
-                    AsyncImage(
-                        model = remember(shown.background) { shelfArt(context, shown.background.orEmpty()) },
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        onSuccess = { loaded = loaded + shown.id },
-                        onError = { failed = failed + shown.id },
-                        modifier = Modifier.fillMaxSize().kenBurns().lightLeak(accent, durationMs = 6_500)
-                    )
+                    val art: @Composable (Modifier) -> Unit = { m ->
+                        AsyncImage(
+                            model = remember(shown.background) { shelfArt(context, shown.background.orEmpty()) },
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            onSuccess = { loaded = loaded + shown.id },
+                            onError = { failed = failed + shown.id },
+                            modifier = m.kenBurns().lightLeak(accent, durationMs = 6_500)
+                        )
+                    }
+                    if (com.lumera.app.os.NeonOs.active) {
+                        // Neon Tokyo OS: the picture is sharp over the top of the screen and gives
+                        // way, by the top of the tiles, to its own colours without its shapes. So
+                        // no figure stands half behind a pane of glass (round 42: Inception's crew
+                        // cut at the waist by the tiles), and the rows keep the picture's light.
+                        AsyncImage(
+                            model = remember(shown.background) { shelfSoft(context, shown.background.orEmpty()) },
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        // (its own layer only over the top half, where the picture still shows)
+                        Box(
+                            Modifier.fillMaxWidth().fillMaxHeight(0.5f).clipToBounds()
+                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                .drawWithContent {
+                                    drawContent()
+                                    drawRect(
+                                        Brush.verticalGradient(0.68f to Color.Black, 0.86f to Color.Black.copy(alpha = 0.42f), 1f to Color.Transparent),
+                                        blendMode = BlendMode.DstIn
+                                    )
+                                }
+                        ) {
+                            // (laid out as tall as the screen, so it is framed as its soft copy is)
+                            art(Modifier.layout { measurable, constraints ->
+                                val placed = measurable.measure(Constraints.fixed(constraints.maxWidth, constraints.maxHeight * 2))
+                                layout(constraints.maxWidth, constraints.maxHeight) { placed.place(0, 0) }
+                            })
+                        }
+                    } else art(Modifier.fillMaxSize())
                 }
             }
         }
@@ -288,8 +327,9 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                             if (shown.progress in 0.02f..0.98f) {
                                 Box(
                                     Modifier
-                                        // Beside a standing poster the words sit nearer the middle: a shorter line there
-                                        .size(if (posterBeside) 120.dp else 220.dp, 4.dp)
+                                        // One length for every title (round 42: three lengths in three
+                                        // shots, the longest across two faces)
+                                        .size(120.dp, 4.dp)
                                         .background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(2.dp))
                                         .drawBehind {
                                             drawRoundRect(accent, size = Size(size.width * shown.progress, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
@@ -448,6 +488,25 @@ private const val CYCLE_MS = 7_000L
 /** A shelf backdrop at screen size at most, one memory key for the fetch and the drawing. */
 private fun shelfArt(context: android.content.Context, url: String): ImageRequest =
     ImageRequest.Builder(context).data(url).size(1920, 1080).precision(coil.size.Precision.INEXACT).crossfade(false).build()
+
+/** Neon Tokyo OS: the same picture as its colours alone, for under the rows. */
+private fun shelfSoft(context: android.content.Context, url: String): ImageRequest =
+    ImageRequest.Builder(context).data(url).size(320, 180).transformations(SoftArt).crossfade(false).build()
+
+/** A picture's light and colours without its shapes: down to 24 x 14, then up again in steps. */
+private object SoftArt : coil.transform.Transformation {
+    override val cacheKey = "shelf-soft-v1"
+    override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
+        var w = 24
+        var h = 14
+        var b = android.graphics.Bitmap.createScaledBitmap(input, w, h, true)
+        while (w < 384) {
+            w *= 2; h *= 2
+            b = android.graphics.Bitmap.createScaledBitmap(b, w, h, true)
+        }
+        return b
+    }
+}
 
 /** Neon Tokyo OS: the tallest a Top Shelf logo stands, so its top stays below the round buttons. */
 private val LogoUnderButtons = 64.dp

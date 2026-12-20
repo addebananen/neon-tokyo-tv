@@ -44,6 +44,28 @@ class GameDropTest {
     }
 
     @Test
+    fun gameCubeAndWiiDiscsAreToldApart() {
+        fun be(at: Int, v: Long, size: Int = at + 4) = ByteArray(size).also {
+            it[at] = (v shr 24).toByte(); it[at + 1] = (v shr 16).toByte(); it[at + 2] = (v shr 8).toByte(); it[at + 3] = v.toByte()
+        }
+        assertEquals("GameCube", folder("Wind Waker.iso", be(0x1C, 0xC2339F3DL)))
+        assertEquals("Wii", folder("Mario Galaxy.iso", be(0x18, 0x5D1C9EA3L)))
+        assertEquals("Wii", folder("Mario Kart Wii.wbfs"))
+        // Dolphin's packed discs say which in their header
+        assertEquals("Wii", folder("Mario Galaxy.rvz", be(0x48, 2)))
+        assertEquals("GameCube", folder("Wind Waker.rvz", be(0x48, 1)))
+        assertEquals("GameCube", folder("Wind Waker.rvz"))
+        val gcz = ByteArray(8).also { it[4] = 1 }
+        assertEquals("Wii", folder("Game.gcz", gcz))
+        assertEquals("GameCube", folder("Game.gcz", ByteArray(8)))
+        assertEquals("Wii", folder("Game.ciso", be(0x8018, 0x5D1C9EA3L)))
+        // a WiiWare package, never Doom's
+        val wad = be(0, 0x20, 8).also { it[4] = 'I'.code.toByte(); it[5] = 's'.code.toByte() }
+        assertEquals("Wii", folder("Channel.wad", wad))
+        assertNull(folder("doom.wad", "IWAD....".toByteArray()))
+    }
+
+    @Test
     fun otherFilesAreLeftOut() {
         assertNull(folder("notes.txt"))
         assertNull(folder("cover.jpg"))

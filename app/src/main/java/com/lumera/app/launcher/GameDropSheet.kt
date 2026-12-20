@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -139,7 +140,7 @@ internal fun GameDropSheet(onClose: () -> Unit) {
                 result.first > 0 && result.second > 0 -> "${result.first} added from $label, ${result.second} already here"
                 result.first > 0 -> if (result.first == 1) "1 game added from $label" else "${result.first} games added from $label"
                 result.second > 0 -> "Everything on it is already in Games"
-                else -> "No games this box plays on it"
+                else -> "No games the box plays on it"
             }
             usbBusy = null
             android.util.Log.i("GameUsb", "done: ${usbNote ?: ""}")
@@ -266,14 +267,17 @@ internal fun GameDropSheet(onClose: () -> Unit) {
                     }
                     Spacer(Modifier.width(44.dp))
                     // What has come and is coming
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             BasicText("ARRIVING", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
                             Spacer(Modifier.width(10.dp))
                             if (address != null && usbBusy == null && arrivals.none { !it.done && it.problem == null }) LookingDot()
                             Spacer(Modifier.weight(1f))
+                            // (games and a console's BIOS counted apart: round 42 read "2 games" over
+                            // three rows, one of them a BIOS)
+                            val bios = (arrivals + usbRows).count { it.done && it.console == GameDrop.BIOS_FOLDER }
                             if (onBox > 0) BasicText(
-                                if (onBox == 1) "1 game on this TV" else "$onBox games on this TV",
+                                (if (onBox == 1) "1 game on the box" else "$onBox games on the box") + (if (bios > 0) " · $bios BIOS" else ""),
                                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Faint)
                             )
                         }
@@ -296,7 +300,9 @@ internal fun GameDropSheet(onClose: () -> Unit) {
                                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Warm)
                             )
                         }
-                        Spacer(Modifier.height(18.dp))
+                        // (at the column's foot, where it stays as the rows above it come: round 42
+                        // saw it float mid-sheet and move with each arrival)
+                        Spacer(Modifier.weight(1f))
                         Box(Modifier.focusRequester(doneButton).onFocusChanged { inFocus = it.hasFocus }) {
                             SheetButton("Done", primary = true) { onClose() }
                         }
@@ -356,7 +362,8 @@ private fun ArrivalRow(a: GameDropServer.Arrival) {
             }
             Spacer(Modifier.width(10.dp))
             BasicText(
-                a.problem ?: if (a.done) "In Games" else "${(part * 100).toInt()}%",
+                // (a BIOS isn't a game: it is in place for its console, not "in Games")
+                a.problem ?: if (a.done) (if (a.console == GameDrop.BIOS_FOLDER) "Installed" else "In Games") else "${(part * 100).toInt()}%",
                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (a.problem != null) Warm else if (a.done) Good else Faint)
             )
         }

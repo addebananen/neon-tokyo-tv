@@ -64,6 +64,7 @@ object RetroLibrary {
         "Family Computer Disk System" to Console("Famicom Disk", "Famicom Disk System", Color(0xFFFF5A5A)),
         "Nintendo 64" to Console("N64", "Nintendo 64", Color(0xFF52D8FF)),
         "GameCube" to Console("GameCube", "GameCube", Color(0xFF8A7DFF)),
+        "Nintendo - Wii" to Console("Wii", "Wii", Color(0xFF7FDCFF)),
         "Game Boy Advance" to Console("GBA", "Game Boy Advance", Color(0xFF7C6BFF)),
         "Game Boy Color" to Console("GB Color", "Game Boy Color", Color(0xFFFFC84D)),
         "Game Boy" to Console("Game Boy", "Game Boy", Color(0xFF9ED86A)),
@@ -331,6 +332,8 @@ object RetroLibrary {
         "NES" to listOf("mesen", "nestopia", "fceumm"),
         "SNES" to listOf("snes9x", "bsnes", "mesen-s"),
         "N64" to listOf("mupen64plus_next", "parallel_n64"),
+        "GameCube" to listOf("dolphin"),
+        "Wii" to listOf("dolphin"),
         "Game Boy" to listOf("gambatte", "sameboy", "mgba"),
         "GB Color" to listOf("gambatte", "sameboy", "mgba"),
         "GBA" to listOf("mgba", "vba_next", "gpsp"),
@@ -358,9 +361,30 @@ object RetroLibrary {
     }
 
     /**
+     * A console's own emulator, where one plays it far better than a RetroArch core on a box
+     * like this: the GameCube and the Wii in Dolphin. A game of theirs starts in it when it is
+     * installed, straight into the game as RetroArch's do.
+     */
+    internal const val DOLPHIN = "org.dolphinemu.dolphinemu"
+    private val OWN_ENGINE = mapOf("GameCube" to DOLPHIN, "Wii" to DOLPHIN)
+
+    /** The emulator of its own that [console] plays in, if it has one. */
+    internal fun ownEngine(console: String): String? = OWN_ENGINE[console]
+
+    private fun has(context: Context, pkg: String): Boolean =
+        runCatching { context.packageManager.getPackageInfo(pkg, 0) }.isSuccess
+
+    private fun store(context: Context, pkg: String) {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    /**
      * Starts [game] in RetroArch with its core, as front ends do; without a core it opens
      * RetroArch on its own for the game to be chosen there. The core is looked for behind the
-     * main thread (as root where RetroArch's folder is its own).
+     * main thread (as root where RetroArch's folder is its own). A GameCube or Wii game starts
+     * in Dolphin where the box has it.
      */
     fun play(context: Context, game: Game) {
         val app = context.applicationContext
@@ -369,20 +393,64 @@ object RetroLibrary {
             remember(app, game)
             return
         }
+        val own = ownEngine(game.console.short)
+        if (own != null && has(app, own)) {
+            kotlin.concurrent.thread(name = "retro-play") { startOwn(app, game, own) }
+            return
+        }
         if (game.pkg.isEmpty()) {
-            // (sent to the box before RetroArch was on it: RetroArch's page in the store first)
-            Log.i(TAG, "play ${game.name}: no RetroArch yet, to its store page")
-            runCatching {
-                app.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=com.retroarch.aarch64")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
+            // (sent to the box before its emulator was on it: that one's page in the store first)
+            val wanted = own ?: "com.retroarch.aarch64"
+            Log.i(TAG, "play ${game.name}: nothing to play it in yet, to the store page of $wanted")
+            store(app, wanted)
             return
         }
         kotlin.concurrent.thread(name = "retro-play") { start(app, game) }
     }
 
+    /**
+     * Starts [game] in its console's own emulator [engine] (Dolphin): the game's own address on
+     * the box, which the emulator is let read (scoped storage gives it no other way to a file it
+     * didn't make), and its path as well for a build that reads paths.
+     */
+    private fun startOwn(context: Context, game: Game, engine: String): Boolean {
+        val uri = GameDrop.uriOf(context, game.path)
+        val pm = context.packageManager
+        // (the TV's own front door where the box is a TV to Android, else the phone's: both start
+        // a game handed to them)
+        val door = (if (pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) pm.getLeanbackLaunchIntentForPackage(engine) else null)?.component
+            ?: pm.getLaunchIntentForPackage(engine)?.component
+            ?: ComponentName(engine, "$engine.ui.main.MainActivity")
+        val intent = Intent(Intent.ACTION_MAIN).apply {
+            component = door
+            if (uri != null) {
+                data = uri
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            putExtra("AutoStartFile", game.path)
+            // (a new start each time: it reads the game handed over only as it is created)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        val started = runCatching { context.startActivity(intent) }.isSuccess
+        Log.i(TAG, "play ${game.name} (${game.console.short}) in $engine by ${if (uri != null) "its address" else "its path"} started=$started")
+        if (started) {
+            remember(context, game)
+            this.started = engine to game.name
+        }
+        return started
+    }
+
     private fun start(context: Context, game: Game): Boolean {
         val w = places.firstOrNull { it.pkg == game.pkg }
         val core = w?.let { coreFor(game, it) } ?: game.core
+        // (a GameCube or Wii game with neither Dolphin nor a core for it: Dolphin's page in the
+        // store, not RetroArch's empty menu)
+        val own = ownEngine(game.console.short)
+        if (core == null && own != null) {
+            Log.i(TAG, "play ${game.name}: no core for it, to the store page of $own")
+            store(context, own)
+            return false
+        }
         val intent = Intent(Intent.ACTION_MAIN).apply {
             component = ComponentName(game.pkg, ACTIVITY)
             putExtra("ROM", game.path)

@@ -357,13 +357,20 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                 Column(Modifier.widthIn(max = 300.dp)) {
                     BasicText(shown.name, style = text(19f, 1f, true), maxLines = 1)
                     val minutes = if (shown.since <= 0L) -1L else ((android.os.SystemClock.elapsedRealtime() - shown.since) / 60_000L).coerceAtLeast(0L)
-                    val played = when {
-                        minutes < 0L -> "Playing"
-                        minutes < 1L -> "Playing · just started"
-                        minutes < 60L -> "Playing · $minutes min"
-                        else -> "Playing · ${minutes / 60} h ${minutes % 60} min"
+                    val length = when {
+                        minutes < 1L -> null
+                        minutes < 60L -> "$minutes min"
+                        else -> "${minutes / 60} h ${minutes % 60} min"
                     }
-                    BasicText(if (retro?.paused == true) "$played · paused" else played, style = text(13f, 0.62f, false), maxLines = 1)
+                    // (what it is doing first: "Paused · played 5 min", round 42 read "Playing ·
+                    // 5 min · paused" as two answers)
+                    val played = when {
+                        retro?.paused == true -> if (length == null) "Paused" else "Paused · played $length"
+                        minutes < 0L -> "Playing"
+                        length == null -> "Playing · just started"
+                        else -> "Playing · $length"
+                    }
+                    BasicText(played, style = text(13f, 0.62f, false), maxLines = 1)
                 }
                 Spacer(Modifier.width(28.dp))
                 // Game mode, as the TV has it now
@@ -392,15 +399,14 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
             Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
             Spacer(Modifier.height(10.dp))
             // What the face buttons do, in the marks the controller in hand wears
-            Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Hint(if (shown.playstation) FaceMark.Cross else FaceMark.A, "Home", text)
-                Hint(if (shown.playstation) FaceMark.Square else FaceMark.X, "App switcher", text)
-                Hint(if (shown.playstation) FaceMark.Triangle else FaceMark.Y, if (mode == OsGames.Mode.Auto) "Turn off game mode" else "Turn on game mode", text)
-                Hint(if (shown.playstation) FaceMark.Circle else FaceMark.B, "Back to the game", text)
-                // (held, the last half minute as a clip, where Instant replay is recording)
-                PillHint(if (shown.playstation) "Create" else "Select", if (GameClips.recording) "Screenshot · hold for a clip" else "Screenshot", text)
-                // L1/R1 step the volume; while it changes, its level shows in that hint's own place
-                // (round 25: the level at the row's end had no room left: "Volu")
+            val home = @Composable { Hint(if (shown.playstation) FaceMark.Cross else FaceMark.A, "Home", text) }
+            val switcher = @Composable { Hint(if (shown.playstation) FaceMark.Square else FaceMark.X, "App switcher", text) }
+            val gameMode = @Composable { Hint(if (shown.playstation) FaceMark.Triangle else FaceMark.Y, if (mode == OsGames.Mode.Auto) "Turn off game mode" else "Turn on game mode", text) }
+            val back = @Composable { Hint(if (shown.playstation) FaceMark.Circle else FaceMark.B, "Back to the game", text) }
+            val create = if (shown.playstation) "Create" else "Select"
+            // L1/R1 step the volume; while it changes, its level shows in that hint's own place
+            // (round 25: the level at the row's end had no room left: "Volu")
+            val sound = @Composable {
                 val volumeKeys = if (shown.playstation) "L1  R1" else "LB  RB"
                 if (volume == null) PillHint(volumeKeys, "Volume", text)
                 else Row(verticalAlignment = Alignment.CenterVertically) {
@@ -419,28 +425,52 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                         BasicText("$pct%", style = text(12.5f, 0.95f, true), maxLines = 1)
                     } else BasicText(volume, style = text(12.5f, 0.95f, true), maxLines = 1)
                 }
-                // (no "Hold PS: Home" beside them: the first hint already says Home, round 26 read
-                // two ways to the same place; the welcome and the controller pages tell the hold)
             }
-            if (retro != null) {
-                Spacer(Modifier.height(10.dp))
-                // The classic game's own: kept and taken back as a console's resume does
+            // (no "Hold PS: Home" beside them: the first hint already says Home, round 26 read
+            // two ways to the same place; the welcome and the controller pages tell the hold)
+            if (retro == null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PillHint(if (shown.playstation) "R2" else "RT", "Save the game here", text)
-                    PillHint(if (shown.playstation) "L2" else "LT", "Load the save", text)
-                    PillHint(if (shown.playstation) "Options" else "Start", "Quit the game", text)
-                    // What the last command did: a green check and a word, with no plate, so it
-                    // reads as an answer and never as one more button (round 41)
-                    retro.said?.let { said ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                    home(); switcher(); gameMode(); back()
+                    // (held, the last half minute as a clip, where Instant replay is recording)
+                    PillHint(create, if (GameClips.recording) "Screenshot · hold for a clip" else "Screenshot", text)
+                    sound()
+                }
+            } else {
+                // A classic game: its own keys (kept and taken back as a console's resume does)
+                // under the face buttons', each pair's starts in line (round 42: nine hints in two
+                // ragged rows)
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    HintPair(home) {
+                        // What saving did, in the key's own place: a green check and the word, so it
+                        // reads as that key's answer (round 42: it stood at the row's far end)
+                        if (retro.said == null) PillHint(if (shown.playstation) "R2" else "RT", "Save the game here", text)
+                        else Row(verticalAlignment = Alignment.CenterVertically) {
+                            PillCap(if (shown.playstation) "R2" else "RT", text)
+                            Spacer(Modifier.width(8.dp))
                             NeonGlyph(com.lumera.app.launcher.Glyph.Check, Color(0xFF86FF6A), Modifier.size(14.dp), plain = true)
                             Spacer(Modifier.width(6.dp))
-                            BasicText(said, style = text(12.5f, 0.95f, false).copy(color = Color(0xFF86FF6A)), maxLines = 1)
+                            BasicText(retro.said, style = text(12.5f, 0.95f, false).copy(color = Color(0xFF86FF6A)), maxLines = 1)
                         }
+                    }
+                    HintPair(switcher) { PillHint(if (shown.playstation) "L2" else "LT", "Load the save", text) }
+                    HintPair(gameMode) { PillHint(if (shown.playstation) "Options" else "Start", "Quit the game", text) }
+                    HintPair(back) { sound() }
+                    HintPair({ PillHint(create, "Screenshot", text) }) {
+                        // (held, the last half minute as a clip, where Instant replay is recording)
+                        if (GameClips.recording) PillHint("Hold $create", "Save a clip", text)
                     }
                 }
             }
         }
+    }
+}
+
+/** Two hints one over the other, their starts in line: a face button's, and a classic game's own under it. */
+@Composable
+private fun HintPair(top: @Composable () -> Unit, under: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.height(22.dp), contentAlignment = Alignment.CenterStart) { top() }
+        Box(Modifier.height(22.dp), contentAlignment = Alignment.CenterStart) { under() }
     }
 }
 

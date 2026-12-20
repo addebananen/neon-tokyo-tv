@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -518,11 +519,28 @@ private fun Section(title: String, content: androidx.compose.foundation.lazy.Laz
             // at 40 % glass by the screen's edge with its words gone)
             val trail = remember(along) { com.lumera.app.launcher.glass.PaneTrail(Side + 56.dp, 10.dp) { along.canScrollForward } }
             androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.launcher.glass.LocalPaneTrail provides trail) {
+            // Room after the last card so that the row's far end is a whole number of cards along:
+            // there the last card stands in the last whole place the screen has, and the first one
+            // seen at the keyline (round 42: with one card's worth of room the far end was 51 dp
+            // short of that, so a row at its end showed a cut card on the left and 270 px of
+            // nothing on the right)
+            val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+            val pitch = BigTile.first + Gap
+            val places = kotlin.math.floor((wide - Side * 2 + Gap) / pitch).toInt().coerceAtLeast(1)
+            val tail = (wide - Side - pitch * places + Gap).coerceAtLeast(Side)
+            // A row left by the focus goes back to its start, so every row not in focus begins
+            // with its first card at the keyline
+            var held by remember { mutableStateOf(false) }
+            LaunchedEffect(held) {
+                if (!held && along.canScrollBackward) {
+                    kotlinx.coroutines.delay(350)
+                    along.animateScrollToItem(0)
+                }
+            }
             LazyRow(
                 state = along,
                 horizontalArrangement = Arrangement.spacedBy(Gap),
-                // (a card's worth of room after the last, so the row can move by whole cards to its end)
-                contentPadding = PaddingValues(start = Side, end = Side + BigTile.first + Gap, top = 8.dp, bottom = room),
+                contentPadding = PaddingValues(start = Side, end = tail, top = 8.dp, bottom = room),
                 // (a card that has slid past the left keyline fades out there, not cut by the
                 // screen's edge into a sliver, round 22; once the row has moved, it is gone by the
                 // gap before the keyline, not a stub in the margin, round 23)
@@ -532,6 +550,7 @@ private fun Section(title: String, content: androidx.compose.foundation.lazy.Laz
                 modifier = Modifier.fillMaxWidth().fadeEdges(start = Side, startCut = { if (along.canScrollBackward && !along.isScrollInProgress) Side - Gap + 0.5.dp else null })
                     .osTrailingFade(Side + 56.dp, clear = 10.dp) { along.canScrollForward }
                     .paneTrail(trail)
+                    .onFocusChanged { held = it.hasFocus }
                     .focusGroup(),
                 content = content
             )

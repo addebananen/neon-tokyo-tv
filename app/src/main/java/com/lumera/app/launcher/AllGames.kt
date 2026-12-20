@@ -853,6 +853,17 @@ private fun Cover(g: AnyGame, modifier: Modifier, waiting: Boolean, onFocus: () 
                     maxLines = 1,
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp)
                 )
+                // What it is, drawn in its colour's light, so a cover without a picture is still a
+                // cover: a PC's desktop, Big Picture's screen, else a controller
+                NeonGlyph(
+                    when {
+                        g.pc?.isFrontEnd == true -> if (g.title.contains("desktop", ignoreCase = true)) Glyph.Pc else Glyph.TvScreen
+                        else -> Glyph.Gamepad
+                    },
+                    lerp(g.color, Color.White, 0.55f).copy(alpha = 0.62f),
+                    Modifier.align(Alignment.Center).padding(bottom = 30.dp).size(56.dp),
+                    plain = true, lines = true
+                )
                 BasicText(
                     g.title,
                     style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 18.sp, color = Color.White),

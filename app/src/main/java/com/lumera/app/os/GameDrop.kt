@@ -27,8 +27,8 @@ object GameDrop {
     /** Where the games go, as the box's files app and RetroArch see it. */
     const val ROOT_PATH = "$STORAGE/Download/$ROOT"
     const val BIOS_FOLDER = "BIOS"
-    /** The largest file taken: a PlayStation 2 DVD would be bigger, and isn't for RetroArch here. */
-    const val MOST_BYTES = 4L * 1024 * 1024 * 1024
+    /** The largest file taken: a Wii disc's two layers, kept whole. */
+    const val MOST_BYTES = 9L * 1024 * 1024 * 1024
     /** What [keep] says of a file it can't tell as any game (a USB stick's other files are left out on it). */
     const val NOT_A_GAME = "Not a game this box plays"
 
@@ -45,6 +45,7 @@ object GameDrop {
     private val NDS = Kind("DS", "Nintendo - Nintendo DS")
     private val VB = Kind("Virtual Boy", "Nintendo - Virtual Boy")
     private val GC = Kind("GameCube", "Nintendo - GameCube")
+    private val WII = Kind("Wii", "Nintendo - Wii")
     private val MD = Kind("Mega Drive", "Sega - Mega Drive - Genesis")
     private val SMS = Kind("Master System", "Sega - Master System - Mark III")
     private val GG = Kind("Game Gear", "Sega - Game Gear")
@@ -60,7 +61,7 @@ object GameDrop {
     val BIOS = Kind(BIOS_FOLDER, "")
 
     /** Every kind, by folder: what the library reads the folders back as. */
-    val KINDS: List<Kind> = listOf(NES, FDS, SNES, N64, GB, GBC, GBA, NDS, VB, GC, MD, SMS, GG, S32X, PS1, PSP, PCE, NGP, A2600, A7800, LYNX, ARCADE)
+    val KINDS: List<Kind> = listOf(NES, FDS, SNES, N64, GB, GBC, GBA, NDS, VB, GC, WII, MD, SMS, GG, S32X, PS1, PSP, PCE, NGP, A2600, A7800, LYNX, ARCADE)
 
     fun kindOfFolder(folder: String): Kind? = KINDS.firstOrNull { it.folder.equals(folder, ignoreCase = true) }
 
@@ -69,7 +70,7 @@ object GameDrop {
         "sfc" to SNES, "smc" to SNES, "swc" to SNES, "fig" to SNES,
         "n64" to N64, "z64" to N64, "v64" to N64,
         "gb" to GB, "gbc" to GBC, "gba" to GBA, "nds" to NDS, "vb" to VB,
-        "rvz" to GC, "gcm" to GC, "gcz" to GC,
+        "gcm" to GC, "wbfs" to WII,
         "md" to MD, "gen" to MD, "smd" to MD, "sms" to SMS, "gg" to GG, "32x" to S32X,
         "pbp" to PS1, "ccd" to PS1,
         "cso" to PSP,
@@ -78,7 +79,7 @@ object GameDrop {
     )
 
     /** Endings that say a disc, a dump or an archive, read further by their first bytes. */
-    private val LOOKED_AT = setOf("iso", "bin", "img", "cue", "chd", "m3u", "zip")
+    private val LOOKED_AT = setOf("iso", "bin", "img", "cue", "chd", "m3u", "zip", "rvz", "wia", "gcz", "ciso", "wad")
 
     /** A console's start-up files by name, as RetroArch's cores look for them. */
     private val BIOS_NAMES = Regex(
@@ -109,9 +110,19 @@ object GameDrop {
             }
             "iso" -> when {
                 ascii(h, 0x8008, 8) == "PSP GAME" -> PSP
-                u32be(h, 0x1C) == 0xC2339F3DL -> GC
+                u32be(h, 0x1C) == GC_DISC -> GC
+                u32be(h, 0x18) == WII_DISC -> WII
                 else -> PS1
             }
+            // Dolphin's own packed discs say which console in their header: RVZ and WIA after the
+            // file's head (1 a GameCube's, 2 a Wii's), GCZ in its second word
+            "rvz", "wia" -> if (u32be(h, 0x48) == 2L) WII else GC
+            "gcz" -> if (u32le(h, 4) == 1L) WII else GC
+            // (a CISO's disc starts after its 32 KB map)
+            "ciso" -> if (u32be(h, 0x8018) == WII_DISC) WII else GC
+            // (a WiiWare title's package: its header is 0x20 long and says "Is" or "ib"; Doom's
+            // WADs are not for here)
+            "wad" -> if (u32be(h, 0) == 0x20L && ascii(h, 4, 2) in setOf("Is", "ib", "Bk")) WII else null
             "bin" -> when {
                 isRawCdSector(h) -> PS1
                 ascii(h, 0x100, 4) == "SEGA" -> MD
@@ -122,6 +133,14 @@ object GameDrop {
             else -> null
         }
     }
+
+    /** The word every GameCube disc carries at 0x1C, and every Wii disc at 0x18. */
+    private const val GC_DISC = 0xC2339F3DL
+    private const val WII_DISC = 0x5D1C9EA3L
+
+    private fun u32le(h: ByteArray, at: Int): Long? =
+        if (h.size >= at + 4) (h[at].toLong() and 0xFF) or ((h[at + 1].toLong() and 0xFF) shl 8) or
+            ((h[at + 2].toLong() and 0xFF) shl 16) or ((h[at + 3].toLong() and 0xFF) shl 24) else null
 
     private fun ascii(h: ByteArray, at: Int, n: Int): String? =
         if (h.size >= at + n) String(h, at, n, Charsets.US_ASCII) else null
@@ -172,7 +191,7 @@ object GameDrop {
     ): Kept? {
         val clean = safeName(name)
         if (total <= 0L) { why("Nothing arrived"); return null }
-        if (total > MOST_BYTES) { why("Over 4 GB, too big for the games here"); return null }
+        if (total > MOST_BYTES) { why("Over 9 GB, too big for the games here"); return null }
         if (room() < total + 200L * 1024 * 1024) { why("Not enough room on the box"); return null }
         // The first bytes, to tell a disc or a zip by
         val head = ByteArray(minOf(total, 64L * 1024).toInt())
@@ -257,6 +276,28 @@ object GameDrop {
             }
         }.onFailure { Log.w(TAG, "list: ${it.message}") }
         return out
+    }
+
+    /**
+     * The box's own address for a game kept here at [path] (a content URI another app can be let
+     * read, as an emulator of its own needs under Android's scoped storage); null for any other file.
+     */
+    fun uriOf(context: Context, path: String): android.net.Uri? {
+        if (!path.startsWith("$ROOT_PATH/")) return null
+        val folder = path.removePrefix("$ROOT_PATH/").substringBeforeLast('/', "")
+        val name = path.substringAfterLast('/')
+        if (folder.isEmpty() || name.isEmpty()) return null
+        return runCatching {
+            context.contentResolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Downloads._ID),
+                "${MediaStore.Downloads.RELATIVE_PATH} = ? AND ${MediaStore.Downloads.DISPLAY_NAME} = ?",
+                arrayOf("${Environment.DIRECTORY_DOWNLOADS}/$ROOT/$folder/", name),
+                null
+            )?.use { c ->
+                if (c.moveToFirst()) android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0)) else null
+            }
+        }.getOrNull()
     }
 
     /**

@@ -234,7 +234,44 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
                     if (at > 0) SheetHint("Back", "Previous step")
                 }
             }
+            // The step's own sign at the right, the side the words leave free (round 42: the
+            // welcome used the left half of the screen and no more). The look step has none:
+            // there the looks themselves are tried on Home behind it.
+            StepSign(
+                step,
+                Modifier.align(Alignment.CenterEnd).padding(end = Side, bottom = 30.dp).graphicsLayer { alpha = rise.value * under }
+            )
         }
+        }
+    }
+}
+
+/** A step's sign: a neon tube of what the step is about, over a pool of its own light. */
+@Composable
+private fun StepSign(step: WelcomeStep, modifier: Modifier = Modifier) {
+    val link = rememberLink()
+    val glyph = when (step) {
+        WelcomeStep.Hello -> Glyph.NeonTokyo
+        WelcomeStep.Network -> when (link.link) {
+            BoxLink.Cable -> Glyph.Ethernet
+            BoxLink.None -> Glyph.Offline
+            else -> Glyph.Wifi
+        }
+        WelcomeStep.Controllers -> Glyph.Gamepad
+        WelcomeStep.Look -> null
+        WelcomeStep.Ready -> Glyph.Check
+    }
+    Crossfade(glyph, animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 200 else 460), modifier = modifier, label = "WelcomeSign") { g ->
+        Box(Modifier.size(260.dp), contentAlignment = Alignment.Center) {
+            if (g != null) {
+                Box(
+                    Modifier.fillMaxSize().drawBehind {
+                        drawCircle(Brush.radialGradient(0f to Cyan.copy(alpha = 0.17f), 0.5f to Cyan.copy(alpha = 0.06f), 1f to Color.Transparent))
+                    }
+                )
+                // (the tower, the OS's own mark, stands taller than the other steps' signs)
+                NeonGlyph(g, Color(0xFF8FDDFF), Modifier.size(if (g == Glyph.NeonTokyo) 188.dp else 128.dp))
+            }
         }
     }
 }
@@ -337,7 +374,7 @@ private fun HelloStep(onBegin: () -> Unit, onSkip: () -> Unit) {
             )
             Spacer(Modifier.height(12.dp))
             BasicText(
-                "Your TV, set up in about a minute: the network, your controllers and a look to begin with.",
+                "Set up in about a minute: the network, your controllers and a look to begin with.",
                 style = SubStyle,
                 modifier = Modifier.widthIn(max = 520.dp)
             )
