@@ -569,6 +569,39 @@ object RetroLibrary {
 
     fun cachedScene(game: Game): ImageBitmap? = scenes.get(game.path)
 
+    /**
+     * Forgets [game]'s box and scene and looks them up again (a game's options: "Find its cover
+     * again", for a box that came wrong or never came). Never on the main thread.
+     */
+    fun findArtAgain(context: Context, game: Game) {
+        runCatching { artFile(context, game).delete() }
+        runCatching { sceneFile(context, game).delete() }
+        arts.remove(game.path)
+        scenes.remove(game.path)
+        missing.remove(game.path)
+        later.remove(game.path)
+        sceneAsked.remove(game.path)
+        Log.i(TAG, "finding the art again for ${game.name}")
+        fetchArt(context, listOf(game))
+        android.os.Handler(android.os.Looper.getMainLooper()).post { artCame++ }
+    }
+
+    /** What [game] plays in, as a person says it: "Dolphin", else "RetroArch · Snes9x". */
+    fun engineName(game: Game): String {
+        if (ownEngine(game.console.short) != null) return "Dolphin"
+        val core = game.core?.substringAfterLast('/')?.substringBefore("_libretro")?.takeIf { it.isNotBlank() }
+            ?: return "RetroArch"
+        val nice = when (core.lowercase()) {
+            "snes9x" -> "Snes9x"; "mesen" -> "Mesen"; "nestopia" -> "Nestopia"; "fceumm" -> "FCEUmm"
+            "mupen64plus_next" -> "Mupen64Plus"; "parallel_n64" -> "ParaLLEl N64"; "gambatte" -> "Gambatte"
+            "mgba" -> "mGBA"; "melonds" -> "melonDS"; "desmume" -> "DeSmuME"; "genesis_plus_gx" -> "Genesis Plus GX"
+            "picodrive" -> "PicoDrive"; "swanstation" -> "SwanStation"; "pcsx_rearmed" -> "PCSX ReARMed"
+            "ppsspp" -> "PPSSPP"; "flycast" -> "Flycast"; "dolphin" -> "Dolphin"; "bsnes" -> "bsnes"
+            else -> core.replace('_', ' ')
+        }
+        return "RetroArch · $nice"
+    }
+
     /** A moment of [game] as kept by [fetchArt], or null. Never on the main thread. */
     fun scene(context: Context, game: Game): ImageBitmap? {
         scenes.get(game.path)?.let { return it }

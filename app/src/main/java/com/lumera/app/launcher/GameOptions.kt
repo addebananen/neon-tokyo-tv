@@ -76,6 +76,57 @@ internal fun ShortcutOptions(e: com.lumera.app.os.OsShortcuts.Entry, onDone: () 
     }
 }
 
+/**
+ * A classic game's own options, as OK held on its cover in the game view opens them: play it,
+ * what it plays in, that it picks up where it was left, and finding its cover again.
+ */
+@Composable
+internal fun ClassicOptions(game: com.lumera.app.os.RetroLibrary.Game, onPlay: () -> Unit, onDone: () -> Unit) {
+    val context = LocalContext.current
+    val cover = rememberClassicArt(game)
+    OptionsSheet(game.name, Glyph.Gamepad, "open classic ${game.name}", onDone, cover) { _, changed ->
+        classicRows(context, game, onPlay, changed)
+    }
+}
+
+/**
+ * A game on a PC, as OK held on its cover in the game view opens it: play it, the PC it plays on,
+ * and its picture.
+ */
+@Composable
+internal fun PcGameOptions(game: com.lumera.app.os.PcLibrary.Game, onPlay: () -> Unit, onDone: () -> Unit) {
+    val cover = rememberSteamCover(game.title)
+    OptionsSheet(game.title, Glyph.Pc, "open pc game ${game.title}", onDone, cover) { _, _ ->
+        listOf(
+            OsSetRow("pcgame:play", "Play", null, kind = RowKind.Act, glyph = Glyph.Play,
+                note = "Starts it on ${game.pcName} and plays it here; a sleeping PC is woken first") { onPlay() },
+            OsSetRow("pcgame:where", "Plays on", game.pcName, kind = RowKind.Info, glyph = Glyph.Pc,
+                note = "Streamed from ${game.pcName} by Moonlight"),
+            OsSetRow("pcgame:picture", "Picture", if (game.hdr) "HDR" else "SDR", kind = RowKind.Info, glyph = Glyph.Sparkle,
+                note = if (game.hdr) "The PC sends it in HDR, and the TV shows it so" else "The PC sends it in SDR")
+        )
+    }
+}
+
+/** A classic game's rows. */
+private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.Game, onPlay: () -> Unit, changed: () -> Unit): List<OsSetRow> {
+    val engine = com.lumera.app.os.RetroLibrary.engineName(game)
+    val dolphin = engine == "Dolphin"
+    return listOf(
+        OsSetRow("classic:play", "Play", null, kind = RowKind.Act, glyph = Glyph.Play,
+            note = "Starts it in ${if (dolphin) "Dolphin" else "RetroArch"}, set for your controller") { onPlay() },
+        OsSetRow("classic:engine", "Plays in", engine, kind = RowKind.Info, glyph = Glyph.Arcade,
+            note = if (dolphin) "Dolphin plays GameCube and Wii games best on this box" else "RetroArch's ${game.console.name} engine, chosen by itself"),
+        OsSetRow("classic:resume", "Picks up where you left it", if (dolphin) "In Dolphin" else "On", kind = RowKind.Info, glyph = Glyph.Replay,
+            note = if (dolphin) "Dolphin keeps its own saves" else "Saved as you quit and loaded as it starts"),
+        OsSetRow("classic:cover", "Find its cover again", null, kind = RowKind.Act, glyph = Glyph.Picture,
+            note = "Looks it up again in libretro's lists, by its name and its own bytes") {
+            Thread { com.lumera.app.os.RetroLibrary.findArtAgain(context.applicationContext, game) }.start()
+            changed()
+        }
+    )
+}
+
 /** The options sheet: the thing's mark large on the left, its rows on the right, Home blurred behind. */
 @Composable
 private fun OptionsSheet(

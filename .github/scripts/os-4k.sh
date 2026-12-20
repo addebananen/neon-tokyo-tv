@@ -547,6 +547,18 @@ key DPAD_RIGHT; sleep 3
 key DPAD_DOWN; sleep 3
 g0=$(gv_count); key DPAD_DOWN; gv_wait "$g0"
 shot games-all-classic
+# OK held on that cover: the game's own options over the view (play, what it plays in, finding
+# its cover again), its box shown whole on the left
+o0=$(adb logcat -d -s GameOptions:I | grep -c "drawn")
+adb shell input keyevent --longpress DPAD_CENTER
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s GameOptions:I | grep -c "drawn")" -gt "$o0" ] && break; sleep 0.5; done
+if adb logcat -d -s GameOptions:I | grep -q "open classic"; then
+  sleep 3
+  shot games-all-options
+  key BACK; sleep 3
+else
+  echo "::warning::OK held in the game view never opened a game's options"
+fi
 key DPAD_CENTER; sleep 4
 adb logcat -d -s AllGames:I PcLibrary:I SteamArt:I RetroLibrary:I RetroCovers:I | tail -n 90 > "$OUT/all-games.txt"
 grep -q "shelf Pc" "$OUT/all-games.txt" || echo "::warning::the game view's PC shelf was never shown"

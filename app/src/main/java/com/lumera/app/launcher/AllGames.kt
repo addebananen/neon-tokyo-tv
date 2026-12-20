@@ -56,6 +56,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
@@ -184,6 +185,17 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
         Shelf.entries.associateWith { s -> if (s == Shelf.All) real.size else real.count { it.shelf == s } }
     }
     var focused by remember { mutableStateOf<AnyGame?>(null) }
+    // OK held on a cover: that game's own options, over the view
+    var held by remember { mutableStateOf<AnyGame?>(null) }
+    held?.let { h ->
+        val close = { held = null }
+        val playIt = { play(context, h); held = null; onDone() }
+        when {
+            h.classic != null -> ClassicOptions(h.classic, onPlay = playIt, onDone = close)
+            h.pc != null -> PcGameOptions(h.pc, onPlay = playIt, onDone = close)
+            h.app != null -> GameOptions(h.app, onDone = close)
+        }
+    }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
@@ -345,6 +357,10 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                                             onPlay = {
                                                 play(context, g)
                                                 onDone()
+                                            },
+                                            onHold = {
+                                                Log.i(TAG, "options for ${g.title}")
+                                                held = g
                                             }
                                         )
                                     }
@@ -375,7 +391,10 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                             .padding(start = Side, bottom = 14.dp, top = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(26.dp)
                     ) {
-                        if (inCovers && shown.isNotEmpty()) SheetHint("OK", "Play")
+                        if (inCovers && shown.isNotEmpty()) {
+                            SheetHint("OK", "Play")
+                            SheetHint("Hold OK", "Options")
+                        }
                         SheetHint("Back", "Close")
                     }
                 }
@@ -848,13 +867,14 @@ internal const val CoverShape = 2f / 3f
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun Cover(g: AnyGame, modifier: Modifier, waiting: Boolean, onFocus: () -> Unit, onPlay: () -> Unit) {
+private fun Cover(g: AnyGame, modifier: Modifier, waiting: Boolean, onFocus: () -> Unit, onPlay: () -> Unit, onHold: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused || waiting) 1f else 0f, tween(if (focused || waiting) 180 else 240), label = "CoverLit")
     val art = rememberCover(g)
     val shape = RoundedCornerShape(10.dp)
     Surface(
         onClick = onPlay,
+        onLongClick = onHold,
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(CoverShape)
@@ -904,6 +924,21 @@ internal fun shadeOf(c: Color): Color {
     return Color(android.graphics.Color.HSVToColor(hsv)).copy(alpha = c.alpha)
 }
 
+/**
+ * A picture's colours without its shapes, to fill round a box of another shape: taken down to
+ * 3 x 4 and drawn back up in steps, smoothly (a blur would need Android 12, and is dearer).
+ */
+private fun coloursOf(art: ImageBitmap): ImageBitmap {
+    var w = 3
+    var h = 4
+    var b = android.graphics.Bitmap.createScaledBitmap(art.asAndroidBitmap(), w, h, true)
+    while (w < 48) {
+        w *= 2; h *= 2
+        b = android.graphics.Bitmap.createScaledBitmap(b, w, h, true)
+    }
+    return b.asImageBitmap()
+}
+
 internal fun keepLastWord(title: String): String {
     val at = title.trimEnd().lastIndexOf(' ')
     if (at <= 0 || title.length - at - 1 > 3) return title
@@ -912,8 +947,8 @@ internal fun keepLastWord(title: String): String {
 
 /**
  * A game's cover as every grid of games draws it (the game view's and the classic library's):
- * a 2:3 picture whole; a box of another shape in the middle of one dark matte in [color], lifted
- * by a soft shadow; no picture = its console's mark, a glyph of what it is and its name, in its
+ * a 2:3 picture whole; a box of another shape whole, edge to edge, on a field of its own colours,
+ * lifted by a soft shadow; no picture = its console's mark, a glyph of what it is and its name, in its
  * colour's light. Dimmed a little at rest, a white rim as [lit] rises.
  */
 @Composable
@@ -940,21 +975,22 @@ internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyp
             if (kotlin.math.abs(aspect - CoverShape) < 0.07f) {
                 Image(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
-                // Another shape (a Super Nintendo box lies wide): the whole box in the middle of
-                // a dark matte in its console's colour, lifted by a soft shadow; one rule for
-                // every such box (round 43: one stood on a ghost of itself, one on flat grey)
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to lerp(shadeOf(color), Night, 0.72f), 1f to lerp(shadeOf(color), Night, 0.9f))))
-                Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
+                // Another shape (a Super Nintendo box lies wide): the whole box edge to edge across
+                // the cover, never cut, on a field of its own colours that fills the rest, lifted
+                // by a soft shadow; one rule for every such box (round 43: one stood on a ghost of
+                // itself, one on flat grey; round 45: a box inset in a matte read as a small
+                // picture in a frame, not as the cover)
+                val field = remember(art) { runCatching { coloursOf(art) }.getOrNull() }
+                if (field != null) Image(field, null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
+                else Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to lerp(shadeOf(color), Night, 0.72f), 1f to lerp(shadeOf(color), Night, 0.9f))))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Night.copy(alpha = 0.34f), 0.5f to Night.copy(alpha = 0.18f), 1f to Night.copy(alpha = 0.5f))))
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Image(
                         art, null,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
-                            .aspectRatio(aspect)
-                            .graphicsLayer {
-                                shadowElevation = 10.dp.toPx()
-                                this.shape = RoundedCornerShape(4.dp)
-                                clip = true
-                            }
+                            .aspectRatio(aspect, matchHeightConstraintsFirst = aspect < CoverShape)
+                            .graphicsLayer { shadowElevation = 12.dp.toPx() }
                     )
                 }
             }

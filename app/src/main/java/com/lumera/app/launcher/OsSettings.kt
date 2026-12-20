@@ -663,13 +663,18 @@ internal fun Showcase(what: Pair<Glyph, String>) {
 /** A game's own cover in [Showcase]'s place (2:3, lifted on a soft shadow), what is in focus under it. */
 @Composable
 internal fun CoverShowcase(cover: androidx.compose.ui.graphics.ImageBitmap, line: String) {
+    // (a box of another shape, a Super Nintendo's lying wide, is shown whole at its own shape,
+    // never cut to 2:3: no wider than 340 dp, no taller than 280)
+    val aspect = cover.width / cover.height.toFloat()
+    val cut = kotlin.math.abs(aspect - 2f / 3f) < 0.07f
+    val h = if (cut) 280f else minOf(280f, 340f / aspect)
+    val w = if (cut) 280f * 2f / 3f else h * aspect
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         androidx.compose.foundation.Image(
             cover, null,
             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
             modifier = Modifier
-                .height(280.dp)
-                .aspectRatio(2f / 3f)
+                .size(width = w.dp, height = h.dp)
                 .graphicsLayer {
                     shadowElevation = 28.dp.toPx()
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
