@@ -625,6 +625,21 @@ object RetroLibrary {
         return image
     }
 
+    /**
+     * Whether [game]'s kept box lies wide (a Super Nintendo or Nintendo 64 box: wider than tall),
+     * read from the picture kept in memory or the file's own header; null while none is kept.
+     * Never on the main thread.
+     */
+    fun isWide(context: Context, game: Game): Boolean? {
+        arts.get(game.path)?.let { return it.width > it.height * 1.1f }
+        val own = artFile(context, game)
+        if (!own.exists()) return null
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { BitmapFactory.decodeFile(own.path, o) }
+        if (o.outWidth <= 0 || o.outHeight <= 0) return null
+        return o.outWidth > o.outHeight * 1.1f
+    }
+
     /** Where [game]'s art may be: its box, else its title screen, else a moment from it; by each name RetroArch tries. */
     private fun artPlaces(w: Where, game: Game): List<String> {
         val names = listOf(artName(game.label), artName(game.name), artName(game.path.substringAfterLast('/').substringBeforeLast('.'))).distinct()

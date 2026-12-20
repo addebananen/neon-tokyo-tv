@@ -61,8 +61,27 @@ fun DeepBlueBackdrop(modifier: Modifier = Modifier) {
         contentDescription = null,
         contentScale = ContentScale.Crop,
         colorFilter = tint,
-        modifier = modifier.fillMaxSize()
+        modifier = modifier.fillMaxSize().then(
+            if (com.lumera.app.os.NeonOs.active && themeId == DefaultThemes.NEON_NIGHT.id) Modifier.secondTube() else Modifier
+        )
     )
+}
+
+/**
+ * Neon Night's cyan: the light of a second tube from the top right corner, over the magenta-lit
+ * backdrop, so the look is the house neon's two colours on black (Neon Tokyo OS; its card too).
+ */
+fun Modifier.secondTube(): Modifier = drawWithCache {
+    val cyan = Color(DefaultThemes.NEON_NIGHT_CYAN)
+    val glow = Brush.radialGradient(
+        listOf(cyan.copy(alpha = 0.26f), cyan.copy(alpha = 0.09f), Color.Transparent),
+        center = Offset(size.width * 0.9f, size.height * 0.08f),
+        radius = size.width * 0.5f
+    )
+    onDrawWithContent {
+        drawContent()
+        drawRect(glow)
+    }
 }
 
 /** The Deep Blue backdrop in another look's light (Neon Tokyo OS; also drawn small on its picker card). */

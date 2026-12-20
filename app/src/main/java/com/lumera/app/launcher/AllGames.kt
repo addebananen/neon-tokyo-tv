@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -320,6 +321,14 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                 val grid = rememberLazyGridState()
                 LaunchedEffect(shelf) { if (grid.firstVisibleItemIndex > 0) grid.scrollToItem(0) }
                 val groups = remember(shown) { shown.groupBy { it.group } }
+                // Classic games whose box lies wide (Super Nintendo, Nintendo 64): two columns
+                // each, at the row's height, so the box fills its cover instead of standing small
+                // in a tall one (round 49: letterboxed)
+                val wide by produceState(emptySet<String>(), shown, com.lumera.app.os.RetroLibrary.artCame) {
+                    value = withContext(Dispatchers.IO) {
+                        shown.filter { g -> g.classic != null && com.lumera.app.os.RetroLibrary.isWide(context, g.classic) == true }.map { it.key }.toSet()
+                    }
+                }
                 // (a cover in focus stands where the first row does, its group's name above it, clear
                 // of the foot where the next row's heads melt out: 6 of padding, the name's 28, 12 between)
                 val lead = with(androidx.compose.ui.platform.LocalDensity.current) { 46.dp.toPx() }
@@ -331,7 +340,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(6),
                             state = grid,
-                            horizontalArrangement = Arrangement.spacedBy(18.dp),
+                            horizontalArrangement = Arrangement.spacedBy(CoverGap),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                             contentPadding = PaddingValues(start = Side, end = Side, top = 6.dp, bottom = 60.dp),
                             modifier = Modifier
@@ -350,9 +359,11 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                                 }
                                 list.forEach { g ->
                                     val i = index++
-                                    item(key = g.key) {
+                                    val twice = g.key in wide
+                                    item(key = g.key, span = { GridItemSpan(if (twice) minOf(2, maxLineSpan) else 1) }) {
                                         Cover(
                                             g,
+                                            wide = twice,
                                             modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
                                             waiting = i == 0 && !landed,
                                             onFocus = {
@@ -868,6 +879,9 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
 
 internal const val CoverShape = 2f / 3f
 
+/** The gap between two covers across the game view's grid. */
+private val CoverGap = 18.dp
+
 /**
  * A game's cover in the grid (2:3, as Steam's covers are: round 42 had them cut to 3:4, their
  * lettering at the edges): its art, lifted with a white rim in focus. Art of another shape (a
@@ -876,17 +890,29 @@ internal const val CoverShape = 2f / 3f
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun Cover(g: AnyGame, modifier: Modifier, waiting: Boolean, onFocus: () -> Unit, onPlay: () -> Unit, onHold: () -> Unit) {
+private fun Cover(g: AnyGame, wide: Boolean, modifier: Modifier, waiting: Boolean, onFocus: () -> Unit, onPlay: () -> Unit, onHold: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused || waiting) 1f else 0f, tween(if (focused || waiting) 180 else 240), label = "CoverLit")
     val art = rememberCover(g)
     val shape = RoundedCornerShape(10.dp)
+    // (a wide box spans two columns and the gap between them, at one column's 2:3 height)
+    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { CoverGap.toPx() }
+    var cellShape by remember { mutableStateOf(CoverShape) }
     Surface(
         onClick = onPlay,
         onLongClick = onHold,
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(CoverShape)
+            .then(
+                if (!wide) Modifier.aspectRatio(CoverShape)
+                else Modifier.layout { m, c ->
+                    val w = c.maxWidth
+                    val h = (((w - gap) / 2f) / CoverShape).toInt().coerceAtLeast(1)
+                    cellShape = w / h.toFloat()
+                    val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+                    layout(w, h) { p.place(0, 0) }
+                }
+            )
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocus()
@@ -913,6 +939,7 @@ private fun Cover(g: AnyGame, modifier: Modifier, waiting: Boolean, onFocus: () 
             },
             title = g.title,
             lit = lit,
+            frame = if (wide) cellShape else CoverShape,
             modifier = Modifier.fillMaxSize()
         )
     }
@@ -970,7 +997,7 @@ internal fun keepLastWord(title: String): String {
  * colour's light. Dimmed a little at rest, a white rim as [lit] rises.
  */
 @Composable
-internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyph, title: String, lit: Float, modifier: Modifier = Modifier) {
+internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyph, title: String, lit: Float, modifier: Modifier = Modifier, frame: Float = CoverShape) {
     val shape = RoundedCornerShape(10.dp)
     Box(
         modifier
@@ -993,7 +1020,8 @@ internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyp
             // (round 47: a box within a fifth of 2:3, a NES or Mega Drive box, fills the cover, its
             // edges cut a little, as a store's shelf shows it; only a box of a truly other shape,
             // the wide Super Nintendo and Nintendo 64 ones, stands whole on its colours)
-            if (kotlin.math.abs(aspect / CoverShape - 1f) <= 0.2f) {
+            // (the cover's own shape: 2:3, or a wide box's two columns)
+            if (kotlin.math.abs(aspect / frame - 1f) <= 0.2f) {
                 Image(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
                 // Another shape (a Super Nintendo box lies wide): the whole box edge to edge across
@@ -1010,7 +1038,7 @@ internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyp
                         art, null,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
-                            .aspectRatio(aspect, matchHeightConstraintsFirst = aspect < CoverShape)
+                            .aspectRatio(aspect, matchHeightConstraintsFirst = aspect < frame)
                             .graphicsLayer { shadowElevation = 12.dp.toPx() }
                     )
                 }

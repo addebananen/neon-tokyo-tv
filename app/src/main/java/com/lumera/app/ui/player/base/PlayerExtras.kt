@@ -431,7 +431,8 @@ internal fun SeekPreviewBubble(
                         .fillMaxWidth()
                         .height(117.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF111114))
+                        // (on the OS the empty frame waits in the night's blue, not a grey slab: round 49)
+                        .background(if (com.lumera.app.os.NeonOs.active) Color(0xCC0B1736) else Color(0xFF111114))
                         .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
                 ) {
                     AnimatedContent(

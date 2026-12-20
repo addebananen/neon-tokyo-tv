@@ -569,10 +569,10 @@ private fun ControlDeck(
             }
             // (round 48: "0:00" and the line's dot stood on the poster's "4K" before the video
             // played: wider along the line and deeper while the still waits)
-            val waitingNow = now.loading || clock().let { it.buffering && it.pos < 1000 }
+            val waitingNow = now.loading || clock().pos < 1000
             val c2 = androidx.compose.ui.geometry.Offset(size.width * 0.1f, size.height * 0.92f)
             val r2 = size.width * (if (waitingNow) 0.3f else 0.22f)
-            val k2 = if (waitingNow) 0.78f else 0.66f
+            val k2 = if (waitingNow) 0.84f else 0.66f
             scale(1f, if (waitingNow) 0.42f else 0.55f, pivot = c2) {
                 drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = k2), 0.5f to Color.Black.copy(alpha = k2 * 0.48f), 1f to Color.Transparent, center = c2, radius = r2), r2, c2)
             }
@@ -624,7 +624,9 @@ private fun ControlDeck(
                 // word as at the first, reaching back under the channel's picture; deeper only
                 // while the still waits, lighter once the video itself plays)
                 val pool = if (com.lumera.app.os.NeonOs.active) Modifier.wordPool(
-                    alpha = { if (now.loading || clock().let { it.buffering && it.pos < 1000 }) 0.62f else 0.4f },
+                    // (round 49: deeper while the poster is up, until the video has played its
+                    // first second, a failed one too: "RICK" still read under the title)
+                    alpha = { if (now.loading || clock().pos < 1000) 0.74f else 0.4f },
                     padStart = 96.dp, padEnd = 56.dp, padY = 26.dp
                 ) else Modifier
                 if (!os || titleIn > 0f) Column(pool) {

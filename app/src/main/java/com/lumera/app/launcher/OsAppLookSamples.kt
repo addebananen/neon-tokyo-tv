@@ -30,6 +30,7 @@ import androidx.compose.ui.res.painterResource
 import com.lumera.app.R
 import com.lumera.app.data.model.ThemeEntity
 import com.lumera.app.ui.components.lookBackdropFilter
+import com.lumera.app.ui.components.secondTube
 import com.lumera.app.ui.theme.DefaultThemes
 import com.lumera.app.youtube.ui.YtLook
 import com.lumera.app.youtube.ui.ytScene
@@ -187,7 +188,9 @@ internal fun FilmLookSample(theme: ThemeEntity) {
             contentDescription = null,
             contentScale = ContentScale.Crop,
             colorFilter = filter,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().then(
+                if (theme.id == DefaultThemes.NEON_NIGHT.id) Modifier.secondTube() else Modifier
+            )
         )
         Canvas(Modifier.fillMaxSize()) {
             val u = size.width / 164f

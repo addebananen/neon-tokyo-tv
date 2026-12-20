@@ -71,3 +71,18 @@ private val Ease = FloatArray(Steps.size) { i -> Steps[i].let { it * it * (3f - 
 
 fun Modifier.wordPool(alpha: Float, padStart: Dp = 48.dp, padEnd: Dp = 48.dp, padY: Dp = 28.dp, colour: Color = Color(0xFF020814)): Modifier =
     wordPool({ alpha }, padStart, padEnd, padY, colour)
+
+/**
+ * Neon Tokyo OS: the night a pool of words takes over a picture of colour [c]: the picture's own
+ * hue, deep (value 0.13) and only a little coloured, so a pool over a pink sky is plum shade and
+ * never grey smoke (round 49: a navy-black pool over a warm picture read as a haze of grey).
+ */
+fun poolShade(c: Color?): Color {
+    if (c == null) return Color(0xFF020814)
+    val hsv = FloatArray(3)
+    android.graphics.Color.RGBToHSV((c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt(), hsv)
+    if (hsv[1] < 0.12f) return Color(0xFF020814)
+    hsv[1] = hsv[1].coerceIn(0.4f, 0.65f)
+    hsv[2] = 0.13f
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,7 +44,14 @@ import com.lumera.app.launcher.NeonGlyph
 import com.lumera.app.launcher.OutfitFamily
 
 /** Neon Tokyo OS: what a banner says, as Apple TV says it when AirPods connect. */
-internal data class BannerNote(val glyph: Glyph, val title: String, val detail: String, val battery: Int? = null)
+internal data class BannerNote(
+    val glyph: Glyph,
+    val title: String,
+    val detail: String,
+    val battery: Int? = null,
+    /** What was kept, small (a capture or a clip): shown in place of the sign's disc. */
+    val thumb: androidx.compose.ui.graphics.ImageBitmap? = null
+)
 
 internal object OsBanners {
     /** How long a banner stays before it goes by itself. */
@@ -114,7 +122,28 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
         ) {
             // The device's sign in a disc; its battery is drawn by the words, as a cell, the one way
             // the box draws a battery (round 22: a ring here, a cell on the Games cards)
-            Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+            // (a capture or a clip: the picture itself, small, in a rounded frame that follows the
+            // capsule's curve, a clip's play mark on it: round 49 read a plain picture sign)
+            if (note.thumb != null) Box(
+                Modifier
+                    .height(46.dp)
+                    .width(82.dp)
+                    .clip(RoundedCornerShape(topStart = 23.dp, bottomStart = 23.dp, topEnd = 9.dp, bottomEnd = 9.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(topStart = 23.dp, bottomStart = 23.dp, topEnd = 9.dp, bottomEnd = 9.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                androidx.compose.foundation.Image(
+                    note.thumb, null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.matchParentSize()
+                )
+                if (note.glyph == Glyph.Replay) Box(
+                    Modifier.size(22.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    NeonGlyph(Glyph.Play, Color.White, Modifier.size(11.dp), plain = true)
+                }
+            } else Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier
                         .size(38.dp)

@@ -71,7 +71,10 @@ internal fun ShortcutOptions(e: com.lumera.app.os.OsShortcuts.Entry, onDone: () 
     val context = LocalContext.current
     // (a game shows its own cover, as in the game view's grid, not a drawn controller: round 44)
     val cover = if (e.pinned) rememberSteamCover(e.name) else null
-    OptionsSheet(e.name, if (e.pinned) Glyph.Gamepad else Glyph.Pc, "open shortcut ${e.name}", onDone, cover) { _, _ ->
+    val app = e.service?.name ?: "Moonlight"
+    // (under a cover the game's status, as the game view's PC sheet: round 49)
+    val line = if (cover != null) (if (e.host != null) "On ${e.host}  \u00B7  $app" else "Streamed by $app") else null
+    OptionsSheet(e.name, if (e.pinned) Glyph.Gamepad else Glyph.Pc, "open shortcut ${e.name}", onDone, cover, restLine = line) { _, _ ->
         shortcutRows(context, e, onDone)
     }
 }
@@ -145,8 +148,8 @@ private fun OptionsSheet(
     /** A game with no picture: its drawn cover, as the game view's grid has it. */
     face: (@Composable (Modifier) -> Unit)? = null,
     /**
-     * Said under the cover until a row has the focus: what it is and where it plays, never the
-     * name again (round 48: the name in the heading, on the drawn cover and under it).
+     * Said under the cover: what it is and where it plays, never the name again (round 48: the
+     * name in the heading, on the drawn cover and under it). It stays as rows take the focus.
      */
     restLine: String? = null,
     rowsOf: (tick: Int, changed: () -> Unit) -> List<OsSetRow>
@@ -196,8 +199,9 @@ private fun OptionsSheet(
             ) {
                 Box(Modifier.weight(0.4f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                     when {
-                        cover != null -> CoverShowcase(cover, focusedNote?.second ?: restLine ?: title)
-                        face != null -> FaceShowcase(focusedNote?.second ?: restLine ?: title, face)
+                        // (a game's sheet keeps its status line under the cover; the rows say what they do)
+                        cover != null -> CoverShowcase(cover, restLine ?: focusedNote?.second ?: title)
+                        face != null -> FaceShowcase(restLine ?: focusedNote?.second ?: title, face)
                         else -> Showcase(focusedNote ?: (glyph to title))
                     }
                     // The keys at the foot on the left, as on every sheet
@@ -256,7 +260,7 @@ private fun gameRows(context: Context, app: InstalledApp, tick: Int, changed: ()
         OsSetRow(
             "game:mode", "Game mode", if (mode == OsGames.Mode.Auto) "On" else "Off",
             kind = RowKind.Toggle, on = mode == OsGames.Mode.Auto, glyph = Glyph.Pulse,
-            note = "The TV’s low-latency mode while ${app.name} is in front, for this game alone"
+            note = "The TV’s low-latency mode, on only while ${app.name} is in front"
         ) {
             OsGames.setModeFor(context, pkg, if (mode == OsGames.Mode.Auto) OsGames.Mode.Off else OsGames.Mode.Auto)
             changed()

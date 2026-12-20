@@ -440,11 +440,11 @@ private fun rowsOf(
         )
         OsSetPage.Access -> listOf(
             OsSetRow("access:still", "Reduce motion", if (still) "On" else "Off", kind = RowKind.Toggle, on = still, glyph = Glyph.Motion,
-                note = "Fades instead of zooms and slides, Home held still and no flicker as a film starts") {
+                note = "Fades instead of zooms and slides; Home and film starts held still") {
                 OsAccess.set(context, reduceMotion = !still)
             },
             OsSetRow("access:contrast", "Increase contrast", if (contrast) "On" else "Off", kind = RowKind.Toggle, on = contrast, glyph = Glyph.Contrast,
-                note = "Solid menus instead of glass, and small writing brighter") {
+                note = "Solid menus behind the words, and small writing brighter") {
                 OsAccess.set(context, moreContrast = !contrast)
             },
             OsSetRow("access:text", "Text size", textSize(context), glyph = Glyph.TextSize,

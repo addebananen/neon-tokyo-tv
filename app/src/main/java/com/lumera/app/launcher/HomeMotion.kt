@@ -216,7 +216,7 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                         }
                         // (what holds for the whole box, beside what is Home's own)
                         BasicText("Everywhere", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 15.sp, color = look.text))
-                        MotionRow("REDUCE MOTION", "Fades in place of zooms; Home and film starts held still") {
+                        MotionRow("REDUCE MOTION", "Fades instead of zooms and slides; Home and film starts held still") {
                             // (Off before On, as every row of the panel goes from less to more: round 31)
                             PanelButton("Off", look, primary = !access.reduceMotion, modifier = waitOut) { access.set(context, reduceMotion = false) }
                             // With Reduce motion on, the rows on the left are paused, and the panel

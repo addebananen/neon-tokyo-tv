@@ -1,6 +1,7 @@
 package com.lumera.app.launcher
 
 import com.lumera.app.os.wordPool
+import com.lumera.app.os.poolShade
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
@@ -157,6 +158,8 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                         // cut at the waist by the tiles), and the rows keep the picture's light.
                         AsyncImage(
                             model = remember(shown.background) { shelfSoft(context, shown.background.orEmpty()) },
+                            // (its colour where the words stand, for their pool's shade: round 49)
+                            onSuccess = { ok -> (ok.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { b -> shelfShades[b]?.let { shelfTints[shown.background.orEmpty()] = it } } },
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
@@ -267,7 +270,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
             // (Neon Tokyo OS, round 47: the title's first word still stood on haze, m-02: a pool
             // shaped to the block of words, as deep under its first letter as under its last;
             // round 48: it read as a grey slab: it runs off the right edge and fades over 150 dp)
-            Column(Modifier.widthIn(max = 560.dp).then(if (com.lumera.app.os.NeonOs.active) Modifier.wordPool(0.4f, padStart = 150.dp, padEnd = 90.dp, padY = 48.dp) else Modifier), horizontalAlignment = Alignment.End) {
+            Column(Modifier.widthIn(max = 560.dp).then(if (com.lumera.app.os.NeonOs.active) Modifier.wordPool({ 0.46f }, padStart = 150.dp, padEnd = 90.dp, padY = 44.dp, colour = poolShade(shelfTints[shown.background.orEmpty()])) else Modifier), horizontalAlignment = Alignment.End) {
                 // Neon Tokyo OS: with the poster beside the words, its title is already there
                 val posterBeside = com.lumera.app.os.NeonOs.active && shown.background.isNullOrBlank() && !shown.poster.isNullOrBlank()
                 // Neon Tokyo OS: the title's own logo carries the shelf, so it stands a size larger
@@ -524,13 +527,28 @@ private object SoftArt : coil.transform.Transformation {
         var w = 24
         var h = 14
         var b = android.graphics.Bitmap.createScaledBitmap(input, w, h, true)
+        // The picture's colour where the shelf's words stand (its right, upper middle)
+        var r = 0L; var g = 0L; var bl = 0L; var n = 0
+        for (y in 2..7) for (x in 11..22) {
+            val p = b.getPixel(x, y)
+            r += android.graphics.Color.red(p); g += android.graphics.Color.green(p); bl += android.graphics.Color.blue(p); n++
+        }
+        val shade = Color((r / n).toInt(), (g / n).toInt(), (bl / n).toInt())
         while (w < 384) {
             w *= 2; h *= 2
             b = android.graphics.Bitmap.createScaledBitmap(b, w, h, true)
         }
+        shelfShades[b] = shade
         return b
     }
 }
+
+/** [SoftArt]'s colour where the words stand, by the picture it made. */
+private val shelfShades: MutableMap<android.graphics.Bitmap, Color> =
+    java.util.Collections.synchronizedMap(java.util.WeakHashMap())
+
+/** The same colour by backdrop link, once its soft copy is drawn: the words' pool takes its shade. */
+private val shelfTints = androidx.compose.runtime.mutableStateMapOf<String, Color>()
 
 /** Neon Tokyo OS: the tallest a Top Shelf logo stands, so its top stays below the round buttons. */
 private val LogoUnderButtons = 64.dp

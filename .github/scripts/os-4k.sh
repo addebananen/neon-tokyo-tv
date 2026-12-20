@@ -976,13 +976,19 @@ sleep 4
 cc_shot games-clip-view
 # OK pauses it: the pause mark over it, the line at its foot where it stopped (round 39: the
 # press was lost to a stalled emulator and the shot showed it playing: wait for the log, press again)
-paused_before=$(adb logcat -d -s HomeCaptures:I | grep -c "clip paused")
+# (round 49: a late log made the second press play it again: press again only while the last
+# word from the viewer is not "clip paused", and wait longer for it)
+clip_state() { adb logcat -d -s HomeCaptures:I | grep -oE "clip (paused|played)" | tail -1; }
+toggles_before=$(adb logcat -d -s HomeCaptures:I | grep -cE "clip (paused|played)")
 key DPAD_CENTER
-for _ in $(seq 1 16); do [ "$(adb logcat -d -s HomeCaptures:I | grep -c "clip paused")" -gt "$paused_before" ] && break; sleep 0.5; done
-if [ "$(adb logcat -d -s HomeCaptures:I | grep -c "clip paused")" -le "$paused_before" ]; then
-  echo "::warning::OK never paused the clip; pressing again"
-  key DPAD_CENTER; sleep 3
-fi
+for _ in $(seq 1 24); do [ "$(adb logcat -d -s HomeCaptures:I | grep -cE "clip (paused|played)")" -gt "$toggles_before" ] && break; sleep 0.5; done
+for _ in 1 2; do
+  [ "$(clip_state)" = "clip paused" ] && break
+  echo "::warning::the clip is not paused ($(clip_state)); pressing OK again"
+  toggles_before=$(adb logcat -d -s HomeCaptures:I | grep -cE "clip (paused|played)")
+  key DPAD_CENTER
+  for _ in $(seq 1 24); do [ "$(adb logcat -d -s HomeCaptures:I | grep -cE "clip (paused|played)")" -gt "$toggles_before" ] && break; sleep 0.5; done
+done
 sleep 3
 cc_shot games-clip-paused
 key DPAD_RIGHT

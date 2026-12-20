@@ -164,10 +164,14 @@ object DefaultThemes {
     /** Violet light, as a city after the rain. */
     val ULTRAVIOLET = os("glass_ultraviolet", "Ultraviolet", 0xFFC9A2FF, 0xFF0E0820, 0xFF21153F, 0xFFF6F0FF, 0xFFADA2C8, "colorful")
     /**
-     * The house neon, magenta in glass instead of tubes, on a magenta-black night (round 48: on
-     * Ultraviolet's violet-black the two looks read as one).
+     * The house neon, magenta in glass instead of tubes, on a black night with a cyan tube's light
+     * in a corner ([NEON_NIGHT_CYAN]). Round 48: on Ultraviolet's violet-black the two looks read
+     * as one; round 49: on a magenta-black night it read as Sakura.
      */
-    val NEON_NIGHT = os("glass_neon_night", "Neon Night", 0xFFFF5FA8, 0xFF1A0618, 0xFF3A1034, 0xFFFFEAF6, 0xFFD3A4C4, "colorful")
+    val NEON_NIGHT = os("glass_neon_night", "Neon Night", 0xFFFF4FA3, 0xFF0D0410, 0xFF2A0B2B, 0xFFFFEAF6, 0xFFCFA2C2, "colorful")
+
+    /** Neon Night's second light, the cyan of the house neon, drawn over its backdrop's corner. */
+    const val NEON_NIGHT_CYAN = 0xFF3EF0FF
 
     /** Neon Tokyo OS's looks, Deep Blue first. */
     val OS_LOOKS = listOf(DEEP_BLUE, MIDNIGHT, ICE, AURORA, EMBER, SAKURA, ULTRAVIOLET, NEON_NIGHT)

@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import androidx.compose.ui.graphics.asImageBitmap
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -690,11 +691,10 @@ class NeonOverlayService : AccessibilityService() {
             return
         }
         GameCapture.take(this, game) { uri ->
-            showBanner(
-                if (uri != null) BannerNote(com.lumera.app.launcher.Glyph.Picture, "Capture kept", "Games › Captures")
-                else BannerNote(com.lumera.app.launcher.Glyph.Picture, "No screenshot", "This app keeps its picture to itself"),
-                holdMs = holdMs
-            )
+            if (uri == null) showBanner(BannerNote(com.lumera.app.launcher.Glyph.Picture, "No screenshot", "This app keeps its picture to itself"), holdMs = holdMs)
+            else withThumb(uri) { thumb ->
+                showBanner(BannerNote(com.lumera.app.launcher.Glyph.Picture, "Capture kept", "Games › Captures", thumb = thumb), holdMs = holdMs)
+            }
         }
     }
 
@@ -710,12 +710,28 @@ class NeonOverlayService : AccessibilityService() {
             return
         }
         GameClips.save(this, game, endUs) { uri, secs ->
-            showBanner(
-                if (uri != null) BannerNote(com.lumera.app.launcher.Glyph.Replay, "Clip kept", "${((secs * 1000f).toLong() + 500L) / 1000L} seconds · Games › Captures")
-                else BannerNote(com.lumera.app.launcher.Glyph.Replay, "No clip", "Couldn\u2019t keep this one"),
-                holdMs = holdMs
-            )
+            if (uri == null) showBanner(BannerNote(com.lumera.app.launcher.Glyph.Replay, "No clip", "Couldn\u2019t keep this one"), holdMs = holdMs)
+            else withThumb(uri) { thumb ->
+                showBanner(
+                    BannerNote(com.lumera.app.launcher.Glyph.Replay, "Clip kept", "${((secs * 1000f).toLong() + 500L) / 1000L} seconds · Games › Captures", thumb = thumb),
+                    holdMs = holdMs
+                )
+            }
         }
+    }
+
+    /**
+     * What was just kept at [uri], small, for its banner: read off the main thread (Android's own
+     * thumbnail of a picture or a video), then [then] on it; null where it can't be read.
+     */
+    private fun withThumb(uri: android.net.Uri, then: (androidx.compose.ui.graphics.ImageBitmap?) -> Unit) {
+        Thread {
+            val thumb = if (Build.VERSION.SDK_INT >= 29) runCatching {
+                contentResolver.loadThumbnail(uri, android.util.Size(320, 180), null)
+            }.onFailure { Log.w("OsBanner", "no thumbnail: ${it.javaClass.simpleName}") }.getOrNull() else null
+            val image = thumb?.asImageBitmap()
+            handler.post { then(image) }
+        }.start()
     }
 
     /** Home, as the remote's Home goes: the app's picture taken first, the press counted for a double. */

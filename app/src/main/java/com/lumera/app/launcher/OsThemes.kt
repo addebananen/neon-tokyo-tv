@@ -299,7 +299,7 @@ private fun filmPicks(): List<ThemePick> = com.lumera.app.ui.theme.DefaultThemes
         "glass_ember" -> "Embers and lamplight: warm amber on brown-black, for late films." to listOf("Warm", "Evening")
         "glass_sakura" -> "Cherry blossom at dusk: soft pink on plum." to listOf("Pink", "Spring")
         "glass_ultraviolet" -> "Violet light, as a city after the rain." to listOf("Violet", "City")
-        else -> "Neon Tokyo's own magenta on night violet, in glass instead of tubes." to listOf("Magenta", "Neon")
+        else -> "Neon Tokyo's own magenta and cyan on a black night, in glass instead of tubes." to listOf("Magenta", "Neon")
     }
     ThemePick("films:${it.id}", it.name, it.name, blurb, tags, if (it.category == "dark") "Calm" else "Colour", film = it.id)
 } + ThemePick(

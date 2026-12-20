@@ -134,8 +134,9 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                             // letter to the art)
                             // (round 48: it read as a smoky box mid-sky: now a shade off the art,
                             // running on past the screen's right edge and fading out over 150 dp
-                            // before the first word, on soft edges top and foot)
-                            .then(if (com.lumera.app.os.NeonOs.active) Modifier.wordPool(0.56f, padStart = 150.dp, padEnd = 210.dp, padY = 56.dp)
+                            // before the first word, on soft edges top and foot; round 49: grey
+                            // smoke over a pink sky: the cover's own hue, deep)
+                            .then(if (com.lumera.app.os.NeonOs.active) Modifier.wordPool({ 0.54f }, padStart = 150.dp, padEnd = 210.dp, padY = 40.dp, colour = com.lumera.app.os.poolShade(glow))
                             else Modifier.drawBehind {
                                 val c = Offset(size.width * 0.62f, size.height * 0.55f)
                                 val r = maxOf(size.width, size.height) * 0.95f

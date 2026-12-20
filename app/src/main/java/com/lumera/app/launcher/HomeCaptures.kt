@@ -462,7 +462,9 @@ internal fun CaptureViewer(
                             BasicText(captureWhen(context, c.at), style = quiet, maxLines = 1)
                             // (a clip's time as it plays, out of its length: one way of saying a length everywhere)
                             if (c.clip) BasicText(
-                                (if (paused) "Paused " else "Clip ") + "${clipClock(clipAt)} / ${clipLength(c.videoMs.takeIf { it > 0L } ?: clipOf)}",
+                                // (out of the length the line under the frame goes by, the file's own once it
+                                // is open: round 49 read 0:00 of the kept 0:29 with the dot well along)
+                                (if (paused) "Paused " else "Clip ") + "${clipClock(clipAt)} / ${clipLength(clipOf.takeIf { it > 0L } ?: c.videoMs)}",
                                 style = quiet, maxLines = 1
                             )
                         }

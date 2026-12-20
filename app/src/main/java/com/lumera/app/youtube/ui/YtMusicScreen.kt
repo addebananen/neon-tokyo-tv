@@ -662,9 +662,12 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequest
             val shownPos by remember { derivedStateOf { formatDuration(pos().coerceAtLeast(1)) } }
             // Neon Tokyo OS: the length shows as --:-- until it is known, as in the YouTube player
             val shownDur by remember { derivedStateOf { if (NeonOs.active && dur() <= 0) "--:--" else formatDuration(dur()) } }
-            Text(shownPos, style = Yt.body(13.sp, Yt.Muted))
+            // (on the OS the times are white at 0.8, as the YouTube player's: round 49 read grey
+            // times here against white ones there)
+            val timeColor = if (NeonOs.active) Color.White.copy(alpha = 0.8f) else Yt.Muted
+            Text(shownPos, style = Yt.body(13.sp, timeColor))
             Spacer(Modifier.weight(1f))
-            Text(shownDur, style = Yt.body(13.sp, Yt.Muted))
+            Text(shownDur, style = Yt.body(13.sp, timeColor))
         }
     }
 }

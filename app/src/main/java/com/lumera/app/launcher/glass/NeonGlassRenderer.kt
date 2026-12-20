@@ -1139,22 +1139,32 @@ vec3 moonBeam(vec2 uv) {
     // (wide and soft, widening as it goes down: narrow, it read as a hard white bar, round 17)
     float w = 0.028 + 0.06 * y;
     float dx = (uv.x - (x0 + 0.03 * y)) * uAspect;
-    // (round 48: the shaft read as a narrow stage light: fainter, the window at the top carries it)
-    float core = exp(-dx * dx / (w * w * 0.9)) * 0.46;
-    float soft = exp(-dx * dx / (w * w * 5.0)) * 0.32;
+    // (round 48: the shaft read as a narrow stage light; round 49: still too strong next to the
+    // window it comes from, so a quarter of it at most: the window at the top carries the moon)
+    float core = exp(-dx * dx / (w * w * 0.9)) * 0.27;
+    float soft = exp(-dx * dx / (w * w * 5.0)) * 0.19;
     // a narrow shaft down past the girl to her feet, gone just below them (on the deep water
     // further down it read as a stray light)
     float fall = 1.0 - smoothstep(0.5, 0.64, y);
     float bands = 0.8 + 0.2 * sin(y * 46.0 - uTime * 1.3 + sin(uv.x * 37.0) * 1.5);
-    // where it comes in: a wide, flat window of light along the surface, not a disc (round 47
-    // read a round glow cut by the top edge as a clipped moon)
-    vec2 d = vec2((uv.x - x0) * uAspect / 3.2, (y + 0.005) / 0.55);
-    float top = exp(-dot(d, d) / 0.03) * 0.52;
     // where it ends: a faint pool of it on the water round her feet (at their top, so on Home
     // it shows over the row of apps rather than all under its glass)
     vec2 f = vec2((uv.x - (x0 + 0.0159)) * uAspect / 0.1, (y - 0.518) / 0.03);
     float pool = exp(-dot(f, f)) * 0.1;
-    return uC[4] * ((core + soft) * fall * bands * 0.72 + top + pool);
+    return uC[4] * ((core + soft) * fall * bands * 0.72 + pool);
+}
+
+// Where the moon comes in: a wide, flat ellipse of its light just under the surface at the top
+// middle, about a quarter of the screen across and a tenth of it down (round 49: kept off the
+// dark of the film with the shaft, it showed as a 60 px spot), its edge moving with the surface.
+vec3 moonWindow(vec2 uv) {
+    float x0 = 0.5 + 0.012 * sin(uTime * 0.11);
+    float ex = (uv.x - x0) / 0.1;
+    float ey = (uv.y - 0.022 + 0.004 * sin(uv.x * 23.0 - uTime * 0.9)) / 0.042;
+    float r = ex * ex + ey * ey;
+    // a flat-topped core (the ellipse reads as a window, not a lamp) falling off to its edge
+    float win = exp(-r * r * 0.9) * 0.42 + exp(-r * 0.7) * 0.2;
+    return uC[4] * win;
 }
 
 // New Year's Eve: a firework over the surface seen through the water. Each burst (x, y top-down,
@@ -1400,6 +1410,8 @@ void main() {
         // black in it), and only a little less where the film is brightest
         // (and behind the near shapes: round 21 saw it wash the girl's head into a grey smear)
         vec3 mb = moonBeam(uv) * uN[19] * smoothstep(0.3, 0.55, l) * (1.0 - 0.25 * smoothstep(0.7, 0.98, l)) * (1.0 - 0.92 * nearAll);
+        // (the window at the top lights the dark water too: only the near shapes keep it off)
+        mb += moonWindow(uv) * uN[19] * mix(0.55, 1.0, smoothstep(0.12, 0.45, l)) * (1.0 - 0.25 * smoothstep(0.7, 0.98, l)) * (1.0 - 0.92 * nearAll);
         outC = 1.0 - (1.0 - clamp(outC, 0.0, 1.0)) * (1.0 - clamp(mb, 0.0, 1.0));
     }
     if (uN[17] > 0.0) {
