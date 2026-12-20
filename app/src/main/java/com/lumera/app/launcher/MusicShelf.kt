@@ -162,14 +162,14 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                             // Neon Tokyo OS: the film shelf's row (round 43: a 168 dp purple bar here
                             // beside the films' 120 dp cyan one): the meter, one bar length in the
                             // shelf's accent, and how long is left in a slot of one width
-                            Spacer(Modifier.height(10.dp))
-                            Row(Modifier.riseIn(260, key), verticalAlignment = Alignment.CenterVertically) {
-                                Meter(song.playing, glow, Modifier.size(22.dp, 12.dp))
-                                if (song.duration > 0 && song.position >= 0) {
-                                    Spacer(Modifier.width(12.dp))
+                            // (round 44: no meter in it: a violet meter beside the cyan bar was two
+                            // accents in one row, and it stood on the picture's subject)
+                            if (song.duration > 0 && song.position >= 0) {
+                                Spacer(Modifier.height(12.dp))
+                                Row(Modifier.riseIn(260, key), verticalAlignment = Alignment.CenterVertically) {
                                     Progress(song, accent, Modifier.size(120.dp, 4.dp))
                                     Spacer(Modifier.width(14.dp))
-                                    Left(song, Modifier.widthIn(min = 64.dp))
+                                    Left(song, Modifier.widthIn(min = 56.dp))
                                 }
                             }
                         } else if (song.duration > 0 && song.position >= 0) {

@@ -516,7 +516,7 @@ fun FeedScreen(
         delay(250)
         var started = 0
         state.rows.take(8).forEach { row ->
-            val square = music && row.items.firstOrNull()?.kind != YtVideo.Kind.Channel
+            val square = musicSquare(music, row)
             val vertical = !music && com.lumera.app.youtube.HomeRows.isShorts(row)
             row.items.take(if (vertical) 9 else if (square) 7 else 6).forEach { v ->
                 // Each picture once: the rows arrive in pieces and the same ones were asked again
@@ -562,7 +562,7 @@ fun FeedScreen(
                 // The tab's name and the search scroll away with the rows, so going down shows more of them
                 if (hero) item(key = "header") { Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }) }
                 itemsIndexed(state.rows, key = { i, _ -> rowKeys[i] }) { i, row ->
-                    val squareRow = music && row.items.firstOrNull()?.kind != YtVideo.Kind.Channel
+                    val squareRow = musicSquare(music, row)
                     val shortsRow = !music && com.lumera.app.youtube.HomeRows.isShorts(row)
                     YtRowView(
                         row,
@@ -789,4 +789,16 @@ private fun SignInNote(text: String, onSignIn: () -> Unit) {
             TextChip("Sign in", lit = true, onClick = onSignIn)
         }
     }
+}
+
+/**
+ * Whether a row of the music tab is drawn in square sleeves (songs, albums, playlists). Neon Tokyo
+ * OS: a row of music videos keeps their 16:9 pictures (round 44: "Top 20 music videos" cut to
+ * squares, faces and names clipped).
+ */
+private fun musicSquare(music: Boolean, row: com.lumera.app.youtube.YtRow): Boolean {
+    val first = row.items.firstOrNull()
+    if (!music || first?.kind == YtVideo.Kind.Channel) return false
+    if (com.lumera.app.os.NeonOs.active && first?.kind == YtVideo.Kind.Video && row.title.contains("video", ignoreCase = true)) return false
+    return true
 }

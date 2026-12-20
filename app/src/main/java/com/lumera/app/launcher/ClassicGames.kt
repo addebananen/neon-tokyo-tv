@@ -306,8 +306,21 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     // (the last column ends on the right keyline; a box in focus grows past it, as tvOS's do)
-                    contentPadding = PaddingValues(top = 12.dp, bottom = 40.dp, start = 0.dp, end = 0.dp),
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 58.dp, start = 0.dp, end = 0.dp),
+                    // (a row below the fold melts into the night above the foot instead of being
+                    // cut straight through: round 44)
                     modifier = Modifier.weight(1f).fillMaxHeight()
+                        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            val f = 56.dp.toPx()
+                            drawRect(
+                                Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - f, endY = size.height),
+                                topLeft = Offset(0f, size.height - f),
+                                size = androidx.compose.ui.geometry.Size(size.width, f),
+                                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                            )
+                        }
                 ) {
                     itemsIndexed(shown, key = { _, g -> g.path }) { i, g ->
                         BoxCard(

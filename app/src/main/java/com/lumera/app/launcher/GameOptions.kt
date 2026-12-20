@@ -69,7 +69,9 @@ internal fun GameOptions(app: InstalledApp, onDone: () -> Unit) {
 @Composable
 internal fun ShortcutOptions(e: com.lumera.app.os.OsShortcuts.Entry, onDone: () -> Unit) {
     val context = LocalContext.current
-    OptionsSheet(e.name, if (e.pinned) Glyph.Gamepad else Glyph.Pc, "open shortcut ${e.name}", onDone) { _, _ ->
+    // (a game shows its own cover, as in the game view's grid, not a drawn controller: round 44)
+    val cover = if (e.pinned) rememberSteamCover(e.name) else null
+    OptionsSheet(e.name, if (e.pinned) Glyph.Gamepad else Glyph.Pc, "open shortcut ${e.name}", onDone, cover) { _, _ ->
         shortcutRows(context, e, onDone)
     }
 }
@@ -81,6 +83,7 @@ private fun OptionsSheet(
     glyph: Glyph,
     said: String,
     onDone: () -> Unit,
+    cover: androidx.compose.ui.graphics.ImageBitmap? = null,
     rowsOf: (tick: Int, changed: () -> Unit) -> List<OsSetRow>
 ) {
     var tick by remember { mutableIntStateOf(0) }
@@ -127,7 +130,7 @@ private fun OptionsSheet(
                     .padding(start = Side, end = Side, top = 44.dp, bottom = 24.dp)
             ) {
                 Box(Modifier.weight(0.4f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                    Showcase(focusedNote ?: (glyph to title))
+                    if (cover != null) CoverShowcase(cover, focusedNote?.second ?: title) else Showcase(focusedNote ?: (glyph to title))
                     // The keys at the foot on the left, as on every sheet
                     Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                         SheetHint("OK", "Choose")

@@ -4,7 +4,9 @@ import android.view.ViewGroup
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -29,6 +32,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.PlayerView
 import com.lumera.app.youtube.YtPlayback
@@ -109,6 +113,36 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit) {
                 onRelease = { it.player = null },
                 modifier = Modifier.fillMaxSize()
             )
+            // Neon Tokyo OS: a video that can't play keeps its picture in the corner, with what
+            // happened on it, never a black slab (round 44); Up brings back the whole player,
+            // where Try again is
+            if (com.lumera.app.os.NeonOs.active) {
+                val now by YtPlayback.state.collectAsState()
+                val problem = now.problem
+                val v = now.video
+                if (problem != null && v != null) {
+                    Box(Modifier.fillMaxSize().background(Color.Black)) {
+                        coil.compose.AsyncImage(
+                            v.thumb ?: "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg", null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.82f))))
+                        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            androidx.compose.foundation.text.BasicText(
+                                "Couldn\u2019t play this video",
+                                style = Yt.body(14.sp, Color.White, androidx.compose.ui.text.font.FontWeight.Medium),
+                                maxLines = 1
+                            )
+                            androidx.compose.foundation.text.BasicText(
+                                "Up opens the player to try again",
+                                style = Yt.body(12.sp, Color.White.copy(alpha = 0.7f)),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

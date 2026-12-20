@@ -371,11 +371,13 @@ internal fun CaptureViewer(
             // (the picture on the left keyline, its words in a column at its right reaching the
             // right keyline, the keys at the foot: round 41 found two keylines with the picture
             // centred, round 43 an empty column right of a picture whose words sat under it)
+            // (round 44: the picture hung at the top over a dead band: it stands in the middle of
+            // the room above the keys, its words beside it from its top line to its foot)
             val band = 78.dp
-            val top = 44.dp
-            val words = 196.dp
-            val w = minOf(maxWidth - Side * 2 - words - 24.dp, (maxHeight - top - band) * (16f / 9f))
+            val words = 176.dp
+            val w = minOf(maxWidth - Side * 2 - words - 24.dp, (maxHeight - 88.dp - band) * (16f / 9f))
             val h = w * (9f / 16f)
+            val top = ((maxHeight - band - h) / 2).coerceAtLeast(32.dp)
             val shape = RoundedCornerShape(16.dp)
             Row(
                 Modifier.fillMaxSize().padding(top = top, start = Side, end = Side),
@@ -435,10 +437,10 @@ internal fun CaptureViewer(
                 // The game and when, and where this one is among them (always: run 50379615568 showed
                 // the picture but never the words that were to fade in with it)
                 val c = captures[at.coerceIn(0, captures.size - 1)]
-                Column(Modifier.weight(1f).padding(top = 6.dp)) {
-                    BasicText(c.game, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 22.sp, lineHeight = 26.sp, color = Color.White), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f).height(h)) {
+                    BasicText(c.game, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 26.sp, lineHeight = 30.sp, color = Color.White), maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(8.dp))
-                    val quiet = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.62f))
+                    val quiet = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, lineHeight = 21.sp, color = Color.White.copy(alpha = 0.66f))
                     when {
                         asking -> BasicText(
                             if (c.clip) "Delete this clip? It can\u2019t be brought back." else "Delete this capture? It can\u2019t be brought back.",
@@ -452,7 +454,6 @@ internal fun CaptureViewer(
                                 (if (paused) "Paused " else "Clip ") + "${clipClock(clipAt)} / ${clipLength(c.videoMs.takeIf { it > 0L } ?: clipOf)}",
                                 style = quiet, maxLines = 1
                             )
-                            BasicText("${at + 1} of ${captures.size}", style = quiet, maxLines = 1)
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = if (asking) 14.dp else 0.dp)) {
@@ -477,6 +478,9 @@ internal fun CaptureViewer(
                             )
                         }
                     }
+                    // and where this one is among them, on the picture's foot line
+                    Spacer(Modifier.weight(1f))
+                    BasicText("${at + 1} of ${captures.size}", style = quiet, maxLines = 1)
                 }
             }
             // (on the sheets' left keyline at the foot, where every sheet of the OS says its keys:

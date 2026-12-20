@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -643,6 +644,37 @@ internal fun Showcase(what: Pair<Glyph, String>) {
                 ),
                 // (room for three lines whatever this one takes, so the picture above never moves:
                 // round 34 saw it jump 13 px between a one-line note and a two-line one)
+                modifier = Modifier.width(320.dp).heightIn(min = 64.dp)
+            )
+        }
+    }
+}
+
+/** A game's own cover in [Showcase]'s place (2:3, lifted on a soft shadow), what is in focus under it. */
+@Composable
+internal fun CoverShowcase(cover: androidx.compose.ui.graphics.ImageBitmap, line: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        androidx.compose.foundation.Image(
+            cover, null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier
+                .height(280.dp)
+                .aspectRatio(2f / 3f)
+                .graphicsLayer {
+                    shadowElevation = 28.dp.toPx()
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+                    clip = true
+                }
+        )
+        Spacer(Modifier.height(24.dp))
+        Crossfade(targetState = line, animationSpec = tween(if (OsAccess.still) 160 else 260), label = "CoverShowcase") { l ->
+            BasicText(
+                l.noWidow(),
+                style = TextStyle(
+                    fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp,
+                    color = if (OsAccess.contrast) Color.White.copy(alpha = 0.9f) else Faint,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                ),
                 modifier = Modifier.width(320.dp).heightIn(min = 64.dp)
             )
         }

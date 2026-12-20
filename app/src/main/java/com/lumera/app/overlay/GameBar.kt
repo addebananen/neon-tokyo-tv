@@ -429,6 +429,10 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                 // A classic game: its own keys (kept and taken back as a console's resume does)
                 // under the face buttons', each pair's starts in line (round 42: nine hints in two
                 // ragged rows)
+                // (each key in a cell of one width, its mark flush with the cell's end, so every
+                // column's words start on one line: round 44 found "Turn off game mode" 40 px
+                // left of "Quit the game" under it)
+                androidx.compose.runtime.CompositionLocalProvider(LocalKeyCell provides 58.dp) {
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     HintPair(home) {
                         // What saving did, in the key's own place: a green check and the word, so it
@@ -454,8 +458,9 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                     HintPair(back) { sound() }
                     HintPair({ PillHint(create, "Screenshot", text) }) {
                         // (held, the last half minute as a clip, where Instant replay is recording)
-                        if (GameClips.recording) PillHint("Hold $create", "Save a clip", text)
+                        if (GameClips.recording) PillHint(create, "Hold: save a clip", text)
                     }
+                }
                 }
             }
         }
@@ -532,9 +537,19 @@ private fun PillHint(button: String, words: String, text: (Float, Float, Boolean
     }
 }
 
+/** The width every key's mark takes where hints stand in columns (a classic game's bar), or null. */
+private val LocalKeyCell = androidx.compose.runtime.compositionLocalOf<androidx.compose.ui.unit.Dp?> { null }
+
+/** [mark] at the end of a cell of [LocalKeyCell]'s width (as it is where there is none). */
+@Composable
+private fun KeyCell(mark: @Composable () -> Unit) {
+    val cell = LocalKeyCell.current
+    if (cell == null) mark() else Box(Modifier.widthIn(min = cell), contentAlignment = Alignment.CenterEnd) { mark() }
+}
+
 /** A wide button's name in its pill (Create, L1 R1). */
 @Composable
-private fun PillCap(button: String, text: (Float, Float, Boolean) -> TextStyle) {
+private fun PillCap(button: String, text: (Float, Float, Boolean) -> TextStyle) = KeyCell {
     Box(
         Modifier.height(22.dp).clip(RoundedCornerShape(11.dp)).background(Color.White.copy(alpha = 0.12f))
             .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(11.dp)).padding(horizontal = 8.dp),
@@ -548,7 +563,7 @@ private enum class FaceMark { A, B, X, Y, Cross, Circle, Square, Triangle }
 @Composable
 private fun Hint(mark: FaceMark, words: String, text: (Float, Float, Boolean) -> TextStyle) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
+        KeyCell { Box(
             Modifier.size(22.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
@@ -571,7 +586,7 @@ private fun Hint(mark: FaceMark, words: String, text: (Float, Float, Boolean) ->
                     }
                 }
             }
-        }
+        } }
         Spacer(Modifier.width(8.dp))
         BasicText(words, style = text(12.5f, 0.8f, false), maxLines = 1)
     }

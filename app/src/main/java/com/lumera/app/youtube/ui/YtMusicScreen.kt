@@ -400,7 +400,8 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                     .clip(RoundedCornerShape(24.dp))
                     // Neon Tokyo OS: the lighter night glass of the OS's own panels, the cover's
                     // colour coming through it, rather than a black slab
-                    .background(if (NeonOs.active) Yt.Top.copy(alpha = 0.3f) else Color.Black.copy(alpha = 0.42f))
+                    // (round 44: at 0.3 a pale sleeve's wash turned it grey: deeper)
+                    .background(if (NeonOs.active) Yt.Top.copy(alpha = 0.58f) else Color.Black.copy(alpha = 0.42f))
                     .border(1.dp, if (NeonOs.active) Color.White.copy(alpha = 0.12f) else Yt.Glow.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
                     .onFocusChanged { if (it.hasFocus) inPane = true }
                     .padding(horizontal = 14.dp, vertical = 14.dp)
@@ -446,14 +447,18 @@ private fun CityPopSky(cover: String?, @Suppress("UNUSED_PARAMETER") playing: Bo
                 model = remember(c) { ImageRequest.Builder(context).data(c).size(48, 48).transformations(SoftFocus).build() },
                 contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().graphicsLayer {
-                    this.alpha = 0.55f * alpha(); scaleX = 1.2f; scaleY = 1.2f
+                    // (Neon Tokyo OS: fainter, under the look's own night: round 44 read a pale
+                    // sleeve's blur as khaki fading to grey)
+                    this.alpha = (if (NeonOs.active) 0.36f else 0.55f) * alpha(); scaleX = 1.2f; scaleY = 1.2f
                     compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                 }
             )
         }
         // Dark enough for white type anywhere, darkest at the left where the song's name is
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.72f), 0.6f to Color.Black.copy(alpha = 0.45f), 1f to Color.Black.copy(alpha = 0.6f))))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))))
+        // (Neon Tokyo OS: in the look's own night, not black, so the screen ends in its blue)
+        val shade = if (NeonOs.active) Yt.Night else Color.Black
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to shade.copy(alpha = 0.74f), 0.6f to shade.copy(alpha = 0.5f), 1f to shade.copy(alpha = 0.64f))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to shade.copy(alpha = if (NeonOs.active) 0.85f else 0.6f))))
     }
 }
 

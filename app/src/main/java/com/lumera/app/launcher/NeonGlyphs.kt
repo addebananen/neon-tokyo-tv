@@ -1,5 +1,9 @@
 package com.lumera.app.launcher
 
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -271,13 +275,27 @@ fun NeonTube(glyph: Glyph, color: Color, modifier: Modifier = Modifier) {
             }
             val line = Path().apply { addPath(glyph.path); transform(place) }
             fun stroke(w: Float) = Stroke(width = w * k, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            val bloom = stroke(20f)
-            val glow = stroke(11f)
             val tube = stroke(5.2f)
             val core = stroke(1.8f)
+            // The light round the tube as two soft blurs, a wide one and a near one, so it fades
+            // out with no edge (round 44: the bloom read as a flat band with a hard rim)
+            val native = line.asAndroidPath()
+            val tint = color
+            fun soft(width: Float, radius: Float, a: Float) = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                style = android.graphics.Paint.Style.STROKE
+                strokeCap = android.graphics.Paint.Cap.ROUND
+                strokeJoin = android.graphics.Paint.Join.ROUND
+                strokeWidth = width * k
+                this.color = tint.copy(alpha = a).toArgb()
+                maskFilter = android.graphics.BlurMaskFilter(radius * k, android.graphics.BlurMaskFilter.Blur.NORMAL)
+            }
+            val wide = soft(9f, 11f, 0.42f)
+            val near = soft(6f, 3.5f, 0.62f)
             onDrawBehind {
-                drawPath(line, color, alpha = 0.1f, style = bloom)
-                drawPath(line, color, alpha = 0.26f, style = glow)
+                drawIntoCanvas { c ->
+                    c.nativeCanvas.drawPath(native, wide)
+                    c.nativeCanvas.drawPath(native, near)
+                }
                 drawPath(line, color, style = tube)
                 drawPath(line, Color.White.copy(alpha = 0.92f), style = core)
             }

@@ -1,5 +1,6 @@
 package com.lumera.app.launcher
 
+import com.lumera.app.os.noWidow
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
@@ -375,9 +376,10 @@ private fun HelloStep(onBegin: () -> Unit, onSkip: () -> Unit) {
             )
             Spacer(Modifier.height(12.dp))
             BasicText(
-                "Set up in about a minute: the network, your controllers and a look to begin with.",
+                // (wider, and never one word alone on the last line: round 44 read "with." so)
+                "Set up in about a minute: the network, your controllers and a look to begin with.".noWidow(),
                 style = SubStyle,
-                modifier = Modifier.widthIn(max = 520.dp)
+                modifier = Modifier.widthIn(max = 600.dp)
             )
             Spacer(Modifier.height(32.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

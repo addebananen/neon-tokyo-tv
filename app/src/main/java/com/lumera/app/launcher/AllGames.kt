@@ -423,7 +423,9 @@ private fun Modifier.coversFade(topOn: () -> Boolean): Modifier =
             // as bright strips beside "Back Close"; clear just under the focused cover's rim)
             val f = 52.dp.toPx()
             drawRect(
-                Brush.verticalGradient(0f to Color.Black, 0.12f to Color.Black.copy(alpha = 0.35f), 0.25f to Color.Transparent, 1f to Color.Transparent, startY = size.height - f, endY = size.height),
+                // (round 44: the next row's tops still showed faintly at the band's top: gone
+                // within a few pixels of the focused cover's rim)
+                Brush.verticalGradient(0f to Color.Black, 0.07f to Color.Transparent, 1f to Color.Transparent, startY = size.height - f, endY = size.height),
                 topLeft = Offset(0f, size.height - f),
                 size = androidx.compose.ui.geometry.Size(size.width, f),
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
@@ -532,7 +534,7 @@ private fun rememberSteamArt(title: String): Triple<ImageBitmap?, ImageBitmap?, 
 
 /** Steam's cover alone (the covers' grid). */
 @Composable
-private fun rememberSteamCover(title: String): ImageBitmap? {
+internal fun rememberSteamCover(title: String): ImageBitmap? {
     val context = LocalContext.current
     val came = SteamArt.came
     return produceState<ImageBitmap?>(steamCovers.get(title), title, came) {
@@ -700,6 +702,13 @@ private fun HeroPicture(g: AnyGame) {
         // a little from the top
         Box(
             Modifier.fillMaxSize().drawBehind {
+                // (the picture's own colour taken out under the words first, so a bright yellow
+                // goes to navy there and never to olive: round 44 still read olive, 50,50,14,
+                // behind Cyberpunk's logo)
+                drawRect(
+                    Brush.horizontalGradient(0f to NightBlue, 0.42f to NightBlue, 0.78f to Color.Transparent),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.Color
+                )
                 drawRect(
                     Brush.horizontalGradient(
                         0f to Night.copy(alpha = 0.92f),
@@ -722,6 +731,7 @@ private fun HeroPicture(g: AnyGame) {
 private fun Modifier.blurSoft(): Modifier = this.blur(56.dp)
 
 private val Night = Color(0xFF050A1A)
+private val NightBlue = Color(0xFF0B1A30)
 
 /** The hero's words keep a soft shadow: they may lie on any picture. */
 private val OnPicture = androidx.compose.ui.graphics.Shadow(Color(0xB0000000), blurRadius = 12f)
@@ -879,6 +889,13 @@ private fun Cover(g: AnyGame, modifier: Modifier, waiting: Boolean, onFocus: () 
     }
 }
 
+/** [title] with its last space unbreakable when the last word is three letters or fewer ("Mario Kart 64"). */
+internal fun keepLastWord(title: String): String {
+    val at = title.trimEnd().lastIndexOf(' ')
+    if (at <= 0 || title.length - at - 1 > 3) return title
+    return title.substring(0, at) + "\u00A0" + title.substring(at + 1)
+}
+
 /**
  * A game's cover as every grid of games draws it (the game view's and the classic library's):
  * a 2:3 picture whole; a box of another shape in the middle of one dark matte in [color], lifted
@@ -944,8 +961,10 @@ internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyp
                 plain = true, lines = true
             )
             BasicText(
-                title,
-                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 18.sp, color = Color.White),
+                // (a short last word, "64" or "II", kept with the word before it, and the lines
+                // balanced: round 44 read "Mario Kart / 64" on two lines)
+                remember(title) { keepLastWord(title) },
+                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 18.sp, color = Color.White, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
                 maxLines = 4,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 8.dp, bottom = 12.dp)
