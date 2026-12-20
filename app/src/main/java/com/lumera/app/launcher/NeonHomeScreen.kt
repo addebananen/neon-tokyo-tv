@@ -313,6 +313,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     var settingsReturning by remember { mutableStateOf(false) }
     // (and the Today panel, where the weather's town is chosen, opened from Settings › General)
     var showToday by remember { mutableStateOf(false) }
+    // Neon Tokyo OS: "What should we watch?" (phones swipe films until they match)
+    var showWatch by remember { mutableStateOf(false) }
+    // Neon Tokyo OS: "Connect your phone" (one code for the remote, typing, links, the room)
+    var showPhone by remember { mutableStateOf(false) }
     remember { HomeMotion.load(appContext) }
     // A quiet look for a newer version once the home screen is up; the pill at the top says so
     LaunchedEffect(Unit) {
@@ -763,9 +767,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     val bluetoothPill = remember { FocusRequester() }
     val motionPill = remember { FocusRequester() }
     var reopen by remember { mutableStateOf<FocusRequester?>(null) }
-    LaunchedEffect(showProfiles, showInputs, showUpdates, showMotion, showBluetooth, showThemes, showSettings, showToday) {
+    LaunchedEffect(showProfiles, showInputs, showUpdates, showMotion, showBluetooth, showThemes, showSettings, showToday, showWatch, showPhone) {
         // Neon Tokyo OS: a panel Settings opened has closed: back to Settings, at its page
-        if (settingsReturning && !showUpdates && !showMotion && !showBluetooth && !showThemes && !showToday) {
+        if (settingsReturning && !showUpdates && !showMotion && !showBluetooth && !showThemes && !showToday && !showWatch && !showPhone) {
             settingsReturning = false
             settingsAt = settingsReturn
             showSettings = true
@@ -797,8 +801,12 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             if (!panel.startsWith("settings")) showSettings = false
             showToday = false
             showProfiles = false
+            if (panel != "watch") showWatch = false
+            if (panel != "phone") showPhone = false
         }
         when (panel) {
+            "watch" -> if (com.lumera.app.os.NeonOs.active) showWatch = true
+            "phone" -> if (com.lumera.app.os.NeonOs.active) showPhone = true
             "themes" -> if (com.lumera.app.os.NeonOs.active) showThemes = true
             "inputs" -> showInputs = true
             "bluetooth" -> showBluetooth = true
@@ -830,6 +838,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         showSettings = false
         settingsReturning = false
         showToday = false
+        showWatch = false
+        showPhone = false
         showInputs = false
         showProfiles = false
         showThemes = false
@@ -1503,6 +1513,13 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         if (showToday) {
             HomeTodayDialog(profile, onDismiss = { showToday = false })
         }
+        if (showWatch && com.lumera.app.os.NeonOs.active) {
+            // (a match opened in Neon Tokyo is where the evening goes: Settings isn't waiting behind it)
+            WatchMatchSheet(onClose = { showWatch = false }, onOpened = { settingsReturning = false })
+        }
+        if (showPhone && com.lumera.app.os.NeonOs.active) {
+            PhoneConnectSheet(onClose = { showPhone = false })
+        }
         if (showSettings && com.lumera.app.os.NeonOs.active) {
             val lookName = remember { wornLookName(appContext, profile) }
             OsSettingsSheet(
@@ -1518,6 +1535,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         "bluetooth" -> showBluetooth = true
                         "updates" -> showUpdates = true
                         "today" -> showToday = true
+                        "watch" -> showWatch = true
+                        "phone" -> showPhone = true
                         else -> settingsReturning = false
                     }
                 },

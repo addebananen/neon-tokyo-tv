@@ -1,0 +1,237 @@
+package com.lumera.app.launcher
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.lumera.app.remote_input.phone.PhoneRemote
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+private val Soft = Color.White.copy(alpha = 0.7f)
+private val Faint = Color.White.copy(alpha = 0.5f)
+private val Good = Color(0xFF86FF6A)
+private val Cyan = Color(0xFF39C4FF)
+
+/**
+ * Neon Tokyo OS: "Connect your phone". One code for everything the phone does with the box: the
+ * remote with its touchpad, typing and talking, links from the share menu, "What should we
+ * watch?". Scanned once, the page goes on the phone's Home Screen and the phone keeps the box:
+ * nothing to install. Beside it, the two things a phone does without the code: screen sharing and
+ * YouTube's Cast, both built into the box. The four-digit code works while this is open.
+ */
+@Composable
+internal fun PhoneConnectSheet(onClose: () -> Unit) {
+    val context = LocalContext.current
+    var url by remember { mutableStateOf<String?>(null) }
+    var offline by remember { mutableStateOf(false) }
+    var pin by remember { mutableStateOf("") }
+    val phones by PhoneRemote.phones.collectAsState()
+    val startPhones = remember { PhoneRemote.phones.value }
+    val joined = phones > startPhones
+    val name = remember { com.lumera.app.os.share.ScreenShare.name(context) }
+    val sharing = remember { com.lumera.app.os.share.ScreenShare.isOn(context) }
+    val ytCast = remember { com.lumera.app.youtube.YtCast.isOn(context) }
+
+    DisposableEffect(Unit) {
+        // (asked for, so on: the code is no use with the remote off)
+        if (!PhoneRemote.isOn(context)) PhoneRemote.setOn(context, true)
+        pin = PhoneRemote.openPairing()
+        android.util.Log.i("PhoneConnect", "open")
+        onDispose { PhoneRemote.closePairing(); android.util.Log.i("PhoneConnect", "closed") }
+    }
+    LaunchedEffect(Unit) {
+        PhoneRemote.ensureRunning()
+        // (the page's server may still be finding its port)
+        repeat(24) {
+            val address = withContext(Dispatchers.IO) { PhoneRemote.pairUrl(context) }
+            if (address != null && PhoneRemote.port > 0) { url = address; return@LaunchedEffect }
+            delay(250)
+        }
+        offline = true
+    }
+    val qr = remember(url) { url?.let { com.lumera.app.ui.profiles.qrCode(it, 420) } }
+    LaunchedEffect(qr != null, joined) {
+        if (qr != null) { withFrameNanos { }; android.util.Log.i("PhoneConnect", "drawn" + if (joined) ", a phone joined" else "") }
+    }
+
+    VeilsHome()
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = false)
+    ) {
+        val done = remember { FocusRequester() }
+        var inFocus by remember { mutableStateOf(false) }
+        FocusOnceShown(done) { inFocus }
+        val view = androidx.compose.ui.platform.LocalView.current
+        val blur = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx() }
+        DisposableEffect(view) {
+            val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            window?.setDimAmount(0f)
+            blurBehind(window, blur)
+            onDispose { }
+        }
+        Box(
+            Modifier.fillMaxSize().drawBehind {
+                val more = if (com.lumera.app.os.OsAccess.contrast) 0.2f else 0f
+                val night = Color(0xFF050A1A)
+                drawRect(
+                    Brush.horizontalGradient(
+                        0f to night.copy(alpha = 0.52f + more),
+                        0.06f to night.copy(alpha = 0.64f + more),
+                        0.5f to night.copy(alpha = 0.66f + more),
+                        0.94f to night.copy(alpha = 0.6f + more),
+                        1f to night.copy(alpha = 0.46f + more)
+                    )
+                )
+            }
+        ) {
+            Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 40.dp, bottom = 24.dp)) {
+                BasicText("Connect your phone", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
+                Spacer(Modifier.height(6.dp))
+                BasicText(
+                    "One code, once. Then the phone is the remote and the keyboard, and keeps this box on its Home Screen. Nothing to install.",
+                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft)
+                )
+                Spacer(Modifier.height(24.dp))
+                Row(Modifier.weight(1f).fillMaxWidth()) {
+                    Column(Modifier.width(420.dp)) {
+                        Row(verticalAlignment = Alignment.Top) {
+                            Box(
+                                Modifier.size(172.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(11.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (qr != null) Image(qr.asImageBitmap(), "Code for the phone", modifier = Modifier.fillMaxSize())
+                                else if (!offline) LookingDot()
+                            }
+                            Spacer(Modifier.width(20.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                ConnectStep(1, "Scan the code with the phone's camera", done = joined)
+                                ConnectStep(2, "On an iPhone, Share › Add to Home Screen: the phone keeps the box")
+                                ConnectStep(3, "Swipe, tap, type or talk")
+                            }
+                        }
+                        Spacer(Modifier.height(20.dp))
+                        BasicText("OR TYPE ON THE PHONE", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
+                        Spacer(Modifier.height(4.dp))
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            BasicText(
+                                when {
+                                    offline -> "Connect the box to your network first"
+                                    url != null -> url!!.substringBefore("/#").removePrefix("http://")
+                                    else -> "Starting…"
+                                },
+                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 20.sp, color = Color.White)
+                            )
+                            if (url != null && pin.isNotEmpty()) {
+                                Spacer(Modifier.width(14.dp))
+                                BasicText("code", style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Faint))
+                                Spacer(Modifier.width(6.dp))
+                                BasicText(pin, style = TextStyle(fontFamily = OutfitFamily, fontSize = 20.sp, letterSpacing = 3.sp, color = Cyan))
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(8.dp).background(if (phones > 0) Good else Color.White.copy(alpha = 0.25f), CircleShape))
+                            Spacer(Modifier.width(10.dp))
+                            BasicText(
+                                when {
+                                    joined -> "Connected. Your phone is the remote now"
+                                    phones == 1 -> "A phone has the remote open"
+                                    phones > 1 -> "$phones phones have the remote open"
+                                    else -> "No phone connected yet"
+                                },
+                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = if (joined) Good else Soft)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(48.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        BasicText("WITH THE CODE", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
+                        Can(Glyph.Phone, "Remote, keyboard and voice", "The phone's keyboard opens by itself when the TV asks for text")
+                        Can(Glyph.Search, "Search and links", "Search anything, or paste a YouTube, Spotify or IMDb link and it opens here")
+                        Can(Glyph.Popcorn, "What should we watch?", "Everyone swipes films on their phone until you all like the same one")
+                        Spacer(Modifier.height(6.dp))
+                        BasicText("NO CODE NEEDED", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
+                        Can(Glyph.AirPlay, "Share your screen", if (sharing) "iPhone: Screen Mirroring. Android: Smart View or Cast. Pick $name" else "Turn on Screen sharing in Settings › Phone & sharing", dim = !sharing)
+                        Can(Glyph.YouTube, "YouTube from the phone", if (ytCast) "Tap Cast in the YouTube app and pick $name" else "Turn on YouTube from phones in Settings › Phone & sharing", dim = !ytCast)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Box(Modifier.focusRequester(done).onFocusChanged { inFocus = it.hasFocus }) {
+                    SheetButton("Done", primary = true) { onClose() }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConnectStep(n: Int, text: String, done: Boolean = false) {
+    Row(verticalAlignment = Alignment.Top) {
+        Box(Modifier.size(22.dp).background(if (done) Good.copy(alpha = 0.3f) else Cyan.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
+            BasicText(if (done) "✓" else "$n", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White))
+        }
+        Spacer(Modifier.width(10.dp))
+        BasicText(text, style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color.White.copy(alpha = 0.9f), lineHeight = 19.sp, lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph))
+    }
+}
+
+/** One thing the phone does: its glyph, its name, how. */
+@Composable
+private fun Can(glyph: Glyph, title: String, how: String, dim: Boolean = false) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.07f))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        NeonGlyph(glyph, Color.White.copy(alpha = if (dim) 0.45f else 0.92f), Modifier.size(26.dp), plain = true)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            BasicText(title, style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White.copy(alpha = if (dim) 0.6f else 1f)))
+            Spacer(Modifier.height(2.dp))
+            BasicText(how, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Faint, lineHeight = 16.sp))
+        }
+    }
+}

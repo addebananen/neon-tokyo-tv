@@ -422,6 +422,7 @@ private fun rowsOf(
             val shareName = com.lumera.app.os.share.ScreenShare.name(context)
             val ytCast = com.lumera.app.youtube.YtCast.isOn(context)
             listOf(
+                OsSetRow("phone:connect", "Connect a phone", if (remote) null else "Off", glyph = Glyph.Grid, note = "One code: the phone becomes the remote and the keyboard, and keeps this box on its Home Screen") { panel("phone") },
                 OsSetRow("phone:share", "Screen sharing", if (sharing) "On" else "Off", kind = RowKind.Toggle, on = sharing, glyph = Glyph.AirPlay,
                     note = "Phones list this box as $shareName: an iPhone under Screen Mirroring and AirPlay, Android under Smart View") {
                     com.lumera.app.os.share.ScreenShare.setOn(context, !sharing); changed()
@@ -438,6 +439,7 @@ private fun rowsOf(
                         context.startActivity(Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java).putExtra("linkphone", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                     }
                 },
+                OsSetRow("phone:watch", "What should we watch?", null, glyph = Glyph.Popcorn, note = "Everyone swipes films on their own phone, and the first one you all like shows up on the TV") { panel("watch") },
                 OsSetRow("phone:remote", "Phone remote", if (remote) "On" else "Off", kind = RowKind.Toggle, on = remote, glyph = Glyph.Phone,
                     note = "A phone on the same network as the remote: the arrows, typing with its keyboard, links pasted or shared to the box") {
                     com.lumera.app.remote_input.phone.PhoneRemote.setOn(context, !remote); changed()

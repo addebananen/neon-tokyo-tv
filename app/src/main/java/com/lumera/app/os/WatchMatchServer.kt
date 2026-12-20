@@ -1,0 +1,358 @@
+package com.lumera.app.os
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import com.lumera.app.R
+import com.lumera.app.remote_input.DisconnectBanner
+import fi.iki.elonen.NanoHTTPD
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.net.BindException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.security.SecureRandom
+import java.util.concurrent.Executors
+
+/**
+ * Neon Tokyo OS: the page each phone opens from "What should we watch?"'s code. The phone joins
+ * with a name, swipes the room's pile of films (yes to the right, no to the left) and hears of a
+ * match as the TV does. The pile is Cinemeta's most watched films or series, the posters come
+ * through the box (so a phone on a network that can't reach the poster host still sees them), and
+ * every address starts with a random token only the code carries.
+ */
+class WatchMatchServer(
+    port: Int,
+    private val context: Context,
+    private val token: String,
+    private val listener: Listener
+) : NanoHTTPD(port) {
+
+    interface Listener {
+        /** The room changed (a phone joined, swiped, a match); on the main thread. */
+        fun onChanged()
+        /** A phone asked to open the match on the TV; on the main thread. */
+        fun onOpen(title: WatchMatch.Title)
+    }
+
+    val room = WatchMatch()
+    @Volatile var kind = "movie"
+        private set
+    @Volatile var loading = true
+        private set
+    /** Why there is no pile, when there is none. */
+    @Volatile var problem: String? = null
+        private set
+
+    private val main = Handler(Looper.getMainLooper())
+    private val base = "/$token"
+    private val work = Executors.newSingleThreadExecutor()
+    private val posters = Executors.newFixedThreadPool(3)
+    private val seed = SecureRandom().nextLong()
+    private val pages = HashMap<String, Int>()
+    private val folder by lazy { File(context.cacheDir, "watch-match").apply { mkdirs() } }
+    @Volatile private var moreAsked = false
+    @Volatile private var directPosters: Boolean? = null
+    private val changed = Runnable { listener.onChanged() }
+
+    private val page: String by lazy {
+        context.assets.open("watch_match.html").bufferedReader().use { it.readText() }
+            .replace("{{BASE}}", base)
+    }
+
+    override fun stop() {
+        address = null
+        super.stop()
+        work.shutdownNow()
+        posters.shutdownNow()
+    }
+
+    /** A new pile: "movie", "series" or "both". The phones stay in the room. */
+    fun choose(what: String) {
+        kind = what
+        loading = true
+        problem = null
+        tell()
+        work.execute { load(what) }
+    }
+
+    override fun serve(session: IHTTPSession): Response {
+        val uri = session.uri
+        if (uri == "/ping") return DisconnectBanner.pingResponse()
+        if (uri != base && !uri.startsWith("$base/")) return plain(Response.Status.NOT_FOUND, "Not found")
+        val now = SystemClock.elapsedRealtime()
+        val path = uri.removePrefix(base)
+        return when {
+            path == "" || path == "/" -> if (session.method == Method.GET) {
+                android.util.Log.i(TAG, "page opened")
+                newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", page).apply { addHeader("Cache-Control", "no-store") }
+            } else plain(Response.Status.NOT_FOUND, "Not found")
+            path == "/join" && session.method == Method.POST -> {
+                val body = body(session) ?: return plain(Response.Status.BAD_REQUEST, "No body")
+                val id = body.optString("id").takeIf { ID.matches(it) } ?: return plain(Response.Status.BAD_REQUEST, "No id")
+                val player = room.join(id, body.optString("name"), now)
+                android.util.Log.i(TAG, "${player.name} joined (${room.inRoom(now)} in the room)")
+                tell()
+                json(state(id, now).put("you", player.name).put("deck", deck(id)))
+            }
+            path == "/state" -> {
+                val id = session.parameters["p"]?.firstOrNull().orEmpty()
+                val known = room.seen(id, now)
+                if (known) tell()
+                json(state(id, now).put("known", known))
+            }
+            path == "/deck" -> json(JSONObject().put("v", room.version).put("deck", deck(session.parameters["p"]?.firstOrNull().orEmpty())))
+            path == "/vote" && session.method == Method.POST -> {
+                val body = body(session) ?: return plain(Response.Status.BAD_REQUEST, "No body")
+                val id = body.optString("id")
+                val made = room.vote(id, body.optString("title"), body.optBoolean("like"), now)
+                if (made != null) android.util.Log.i(TAG, "match: ${made.name} (${made.id})")
+                tell()
+                json(state(id, now))
+            }
+            path == "/more" && session.method == Method.POST -> {
+                more()
+                json(JSONObject().put("ok", true))
+            }
+            path == "/again" && session.method == Method.POST -> {
+                room.keepGoing(now)
+                android.util.Log.i(TAG, "keep swiping")
+                tell()
+                json(state(session.parameters["p"]?.firstOrNull().orEmpty(), now))
+            }
+            path == "/open" && session.method == Method.POST -> {
+                val match = room.match
+                if (match != null) main.post { listener.onOpen(match) }
+                json(JSONObject().put("ok", match != null))
+            }
+            path == "/leave" && session.method == Method.POST -> {
+                room.leave(body(session)?.optString("id").orEmpty(), now)
+                tell()
+                json(JSONObject().put("ok", true))
+            }
+            path.startsWith("/poster/") -> poster(path.removePrefix("/poster/"))
+            path == "/outfit.ttf" -> resource(R.font.outfit_medium, "font/ttf")
+            else -> plain(Response.Status.NOT_FOUND, "Not found")
+        }
+    }
+
+    private fun tell() {
+        main.removeCallbacks(changed)
+        main.post(changed)
+    }
+
+    private fun state(id: String, now: Long): JSONObject = JSONObject()
+        .put("v", room.version)
+        .put("kind", kind)
+        .put("loading", loading)
+        .put("problem", problem ?: JSONObject.NULL)
+        .put("inRoom", room.inRoom(now))
+        .put("players", JSONArray().apply {
+            room.players(now).forEach { p ->
+                put(JSONObject().put("name", p.name).put("seat", p.seat).put("swiped", p.swiped).put("away", p.away).put("you", p.id == id))
+            }
+        })
+        .put("match", room.match?.let { title(it) } ?: JSONObject.NULL)
+
+    private fun deck(id: String): JSONArray = JSONArray().apply { room.left(id).forEach { put(title(it)) } }
+
+    private fun title(t: WatchMatch.Title) = JSONObject()
+        .put("id", t.id).put("type", t.type).put("name", t.name).put("year", t.year)
+        .put("genres", JSONArray(t.genres.take(3))).put("rating", t.rating).put("about", t.about)
+        .put("poster", "$base/poster/${t.id}")
+
+    // ---- The pile, from Cinemeta ----
+
+    private fun load(what: String) {
+        val titles = runCatching {
+            when (what) {
+                "series" -> WatchMatch.mix(fetch("series", 2), seed)
+                "both" -> WatchMatch.weave(WatchMatch.mix(fetch("movie", 1), seed), WatchMatch.mix(fetch("series", 1), seed + 1))
+                else -> WatchMatch.mix(fetch("movie", 2), seed)
+            }
+        }.onFailure { android.util.Log.w(TAG, "no pile: ${it.message}") }.getOrNull().orEmpty()
+        if (kind != what) return
+        room.setDeck(titles)
+        loading = false
+        problem = if (titles.isEmpty()) "The box couldn't get the films. Is it online?" else null
+        android.util.Log.i(TAG, "pile: ${titles.size} ($what)")
+        titles.take(8).forEach { t -> posters.execute { runCatching { posterFile(t.id) } } }
+        tell()
+    }
+
+    private fun more() {
+        if (moreAsked || loading) return
+        moreAsked = true
+        val what = kind
+        work.execute {
+            try {
+                val fresh = when (what) {
+                    "both" -> WatchMatch.weave(fetch("movie", 1), fetch("series", 1))
+                    else -> fetch(what, 1)
+                }
+                if (kind == what) {
+                    val added = room.addToDeck(WatchMatch.mix(fresh, seed + room.version))
+                    android.util.Log.i(TAG, "more: $added")
+                    tell()
+                }
+            } catch (e: Exception) {
+                android.util.Log.w(TAG, "no more: ${e.message}")
+            } finally {
+                moreAsked = false
+            }
+        }
+    }
+
+    /** The next [count] pages of Cinemeta's most watched of [type]. */
+    private fun fetch(type: String, count: Int): List<WatchMatch.Title> {
+        val out = ArrayList<WatchMatch.Title>()
+        repeat(count) {
+            val skip = pages[type] ?: 0
+            val url = if (skip == 0) "$CINEMETA/catalog/$type/top.json" else "$CINEMETA/catalog/$type/top/skip=$skip.json"
+            val metas = JSONObject(get(url)).optJSONArray("metas") ?: JSONArray()
+            pages[type] = skip + metas.length()
+            for (i in 0 until metas.length()) {
+                val m = metas.optJSONObject(i) ?: continue
+                val id = m.optString("imdb_id").ifBlank { m.optString("id") }
+                val name = m.optString("name")
+                if (!id.startsWith("tt") || name.isBlank() || m.optString("poster").isBlank()) continue
+                val genres = (m.optJSONArray("genres") ?: m.optJSONArray("genre"))?.let { g -> (0 until g.length()).map { g.optString(it) } }.orEmpty()
+                out += WatchMatch.Title(
+                    id = id,
+                    type = if (type == "series") "series" else "movie",
+                    name = name,
+                    year = m.optString("releaseInfo").ifBlank { m.optString("year") }.replace("-", "–").trimEnd('–', ' ').let { if (type == "series" && it.length == 4) "$it–" else it },
+                    genres = genres.filter { it.isNotBlank() },
+                    rating = m.optString("imdbRating"),
+                    about = m.optString("description").take(320),
+                    poster = m.optString("poster"),
+                    background = m.optString("background")
+                )
+            }
+            if (metas.length() == 0) return out
+        }
+        return out
+    }
+
+    private fun get(url: String): String {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 6000
+        c.readTimeout = 8000
+        try {
+            if (c.responseCode != 200) throw IOException("$url: ${c.responseCode}")
+            return c.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    // ---- Posters, through the box ----
+
+    private fun poster(id: String): Response {
+        if (!ID_TT.matches(id)) return plain(Response.Status.NOT_FOUND, "Not found")
+        val file = runCatching { posterFile(id) }.getOrNull() ?: return plain(Response.Status.NOT_FOUND, "No poster")
+        return newFixedLengthResponse(Response.Status.OK, "image/jpeg", file.inputStream(), file.length()).apply {
+            addHeader("Cache-Control", "max-age=86400")
+        }
+    }
+
+    @Synchronized
+    private fun claim(id: String): Any = locks.getOrPut(id) { Any() }
+    private val locks = HashMap<String, Any>()
+
+    // (metahub first; on a network that can't reach it, the wsrv.nl image cache, as the app's own posters do)
+    private fun posterFile(id: String): File? {
+        synchronized(claim(id)) {
+            val file = File(folder, "$id.jpg")
+            if (file.length() > 0) return file
+            val direct = "https://images.metahub.space/poster/large/$id/img"
+            val bytes = (if (directPosters != false) runCatching { bytes(direct, 3500) }.onFailure { if (it !is FileNotFoundException404) directPosters = false }.getOrNull() else null)
+                ?: runCatching { bytes("https://wsrv.nl/?url=" + URLEncoder.encode(direct.substringAfter("://"), "UTF-8") + "&w=600&output=jpg", 8000) }.getOrNull()
+                ?: return null
+            if (directPosters == null) directPosters = true
+            val part = File(folder, "$id.part")
+            part.writeBytes(bytes)
+            part.renameTo(file)
+            return file
+        }
+    }
+
+    private class FileNotFoundException404 : IOException("not there")
+
+    private fun bytes(url: String, timeout: Int): ByteArray {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = timeout
+        c.readTimeout = timeout + 2000
+        try {
+            if (c.responseCode == 404) throw FileNotFoundException404()
+            if (c.responseCode != 200) throw IOException("$url: ${c.responseCode}")
+            return c.inputStream.use { it.readBytes() }.also { if (it.size < 512) throw IOException("$url: too small") }
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    // ---- Plumbing ----
+
+    private fun body(session: IHTTPSession): JSONObject? {
+        val length = session.headers["content-length"]?.toIntOrNull() ?: return null
+        if (length <= 0 || length > 4096) return null
+        val bytes = ByteArray(length)
+        var read = 0
+        while (read < length) {
+            val n = session.inputStream.read(bytes, read, length - read)
+            if (n <= 0) break
+            read += n
+        }
+        return runCatching { JSONObject(String(bytes, 0, read, Charsets.UTF_8)) }.getOrNull()
+    }
+
+    private fun resource(id: Int, mime: String): Response {
+        val bytes = context.resources.openRawResource(id).use { it.readBytes() }
+        return newFixedLengthResponse(Response.Status.OK, mime, bytes.inputStream(), bytes.size.toLong()).apply { addHeader("Cache-Control", "max-age=86400") }
+    }
+
+    private fun json(body: JSONObject): Response =
+        newFixedLengthResponse(Response.Status.OK, "application/json", body.toString()).apply { addHeader("Cache-Control", "no-store") }
+
+    private fun plain(status: Response.Status, text: String): Response = newFixedLengthResponse(status, MIME_PLAINTEXT, text)
+
+    companion object {
+        private const val TAG = "WatchMatch"
+        private const val CINEMETA = "https://v3-cinemeta.strem.io"
+        private const val PORT_START = 8111
+        private const val PORT_END = 8120
+        private const val TOKEN_CHARS = "abcdefghjkmnpqrstuvwxyz23456789"
+        private val ID = Regex("[a-z0-9]{6,24}")
+        private val ID_TT = Regex("tt[0-9]{4,10}")
+        private val random = SecureRandom()
+
+        /** The open room's address, for the phone remote's "What should we watch?". */
+        @Volatile var address: String? = null
+            private set
+
+        /** Starts the page on the first free port, the films loading; it and its address, or null without a network. Not on the main thread. */
+        fun start(context: Context, listener: Listener): Pair<WatchMatchServer, String>? {
+            val ip = com.lumera.app.remote_input.NetworkUtils.getLocalIpAddress() ?: return null
+            val token = String(CharArray(5) { TOKEN_CHARS[random.nextInt(TOKEN_CHARS.length)] })
+            for (port in PORT_START..PORT_END) {
+                try {
+                    val s = WatchMatchServer(port, context.applicationContext, token, listener)
+                    s.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
+                    s.choose("movie")
+                    address = "http://$ip:$port/$token"
+                    return s to "http://$ip:$port/$token"
+                } catch (_: BindException) {
+                    continue
+                } catch (e: Exception) {
+                    android.util.Log.w(TAG, "port $port: ${e.message}")
+                }
+            }
+            return null
+        }
+    }
+}

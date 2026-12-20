@@ -61,6 +61,8 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 addProperty("version", BuildConfig.VERSION_NAME)
                 // Neon Tokyo OS: a link pasted into the search plays on the box (the page says so)
                 addProperty("links", com.lumera.app.os.NeonOs.active)
+                // Neon Tokyo OS: "What should we watch?" starts from the phone too
+                addProperty("watch", com.lumera.app.os.NeonOs.active)
             })
             "pair" -> {
                 if (session.method != Method.POST) return notFound()
@@ -108,6 +110,17 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                     RemoteActions.search(context, sent, "smart")
                 })
             }
+            // Neon Tokyo OS: "What should we watch?" from the phone: the TV opens the room, and
+            // the phone goes straight to its page (the code on the TV is for the others)
+            "watch" -> {
+                if (!com.lumera.app.os.NeonOs.active || session.method != Method.POST) return notFound()
+                Log.i(TAG, "what should we watch, from the phone")
+                val url = watchRoom()
+                json(Response.Status.OK, JsonObject().apply {
+                    addProperty("result", if (url != null) "ok" else "none")
+                    if (url != null) addProperty("url", url)
+                })
+            }
             "apps" -> json(Response.Status.OK, JsonObject().apply {
                 add("apps", RemoteActions.apps(context))
             })
@@ -124,6 +137,20 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
             }
             else -> notFound()
         }
+    }
+
+    /** Home opens "What should we watch?" (or has it open): the room's address, once it has one. */
+    private fun watchRoom(): String? {
+        com.lumera.app.os.WatchMatchServer.address?.let { return it }
+        val open = android.content.Intent(context, com.lumera.app.launcher.NeonHomeActivity::class.java)
+            .putExtra(com.lumera.app.launcher.NeonHomeActivity.EXTRA_PANEL, "watch")
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(open) }.isFailure) return null
+        repeat(50) {
+            Thread.sleep(200)
+            com.lumera.app.os.WatchMatchServer.address?.let { return it }
+        }
+        return null
     }
 
     /**

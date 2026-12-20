@@ -1081,6 +1081,8 @@ R=http://127.0.0.1:18765
 ps="$OUT/phone-send.txt"
 pin=$(adb shell am broadcast -a com.neontokyo.tv.PHONE_REMOTE --es do pair 2>/dev/null | tr -d '\r' | sed -n 's/.*pin=\([0-9]\{4\}\).*/\1/p' | head -1)
 k=$(curl -s -m 10 -X POST -H 'Content-Type: application/json' -d "{\"pin\":\"$pin\"}" "$R/api/pair" | sed -n 's/.*"k":"\([^"]*\)".*/\1/p')
+# (kept apart: key() and quick() loop over $k)
+rkey="$k"
 if [ -z "$k" ]; then
   fail "send to the TV: pairing with the box's code gave no key"
 else
@@ -1212,11 +1214,101 @@ adb logcat -d -s OsSearch:I | grep -E "apps:|games:|youtube:" | tail -n 4 >> "$s
 grep -q "games:.*Mario" "$so" || echo "::warning::the one search found no Mario game in the demo library"
 grep -qE "youtube: [1-9]" "$so" || echo "::warning::the one search showed nothing from YouTube"
 # Out onto the results and down to YouTube's row
-for k in 1 2 3 4 5 6; do adb shell input keyevent DPAD_RIGHT; sleep 0.4; done
+for _ in 1 2 3 4 5 6; do adb shell input keyevent DPAD_RIGHT; sleep 0.4; done
 sleep 1
 key DPAD_DOWN; sleep 2
 shot search-everything-youtube
 cat "$so"
+key BACK; sleep 2
+
+# Connect your phone: one code for the remote, typing, links and the room; a phone opening the
+# remote (its live stream of the TV's state) shows as connected on the sheet
+pc="$OUT/phone-connect.txt"
+c0=$(adb logcat -d -s PhoneConnect:I | grep -c "drawn")
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel phone > /dev/null 2>&1
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s PhoneConnect:I | grep -c "drawn")" -gt "$c0" ] && break; sleep 0.5; done
+sleep 3
+shot phone-connect
+adb forward tcp:18765 tcp:8765 > /dev/null
+if [ -n "$rkey" ]; then
+  j0=$(adb logcat -d -s PhoneConnect:I | grep -c "a phone joined")
+  (curl -s -N -m 12 -H "X-Neon-Key: $rkey" "http://127.0.0.1:18765/api/events" > /dev/null 2>&1 &)
+  for _ in $(seq 1 30); do [ "$(adb logcat -d -s PhoneConnect:I | grep -c "a phone joined")" -gt "$j0" ] && break; sleep 0.5; done
+  sleep 2
+  shot phone-connect-joined
+  adb logcat -d -s PhoneConnect:I | grep -q "a phone joined" || echo "::warning::connect your phone: a phone opening the remote did not show as connected"
+fi
+adb logcat -d -s PhoneConnect:I PhoneRemote:I | tail -n 6 >> "$pc"
+cat "$pc"
+key BACK; sleep 3
+
+# What should we watch?: the phone remote's button opens the room on the TV and takes the phone
+# there; the box serves the phones' page; three phones (curl here) join, swipe the same pile of
+# films, and the TV shows who is in, the films closest to a match, then the match; "Watch it on
+# the TV" from a phone opens the film's page
+wm="$OUT/watch-match.txt"
+wlog() { adb logcat -d -s WatchMatch:I WatchMatch:W; }
+o0=$(wlog | grep -c "sheet: open")
+if [ -n "$rkey" ]; then
+  r=$(curl -s -m 20 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{}' "http://127.0.0.1:18765/api/watch")
+  echo "from the phone remote: $r" >> "$wm"
+  echo "$r" | grep -q '"url":"http' || fail "what should we watch: the phone remote's button did not open the room ($r)"
+else
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel watch > /dev/null 2>&1
+fi
+adb forward --remove tcp:18765 > /dev/null 2>&1
+for _ in $(seq 1 40); do [ "$(wlog | grep -c "sheet: open")" -gt "$o0" ] && break; sleep 0.5; done
+for _ in $(seq 1 60); do wlog | grep -q "pile: " && break; sleep 0.5; done
+wport=$(wlog | sed -n 's/.*sheet: open http:\/\/[0-9.]*:\([0-9]*\)\/\([a-z0-9]*\).*/\1/p' | tail -1)
+wtoken=$(wlog | sed -n 's/.*sheet: open http:\/\/[0-9.]*:\([0-9]*\)\/\([a-z0-9]*\).*/\2/p' | tail -1)
+sleep 3
+shot watch-match
+wlog | tail -n 4 >> "$wm"
+if [ -z "$wport" ]; then
+  fail "what should we watch: the sheet's page did not start ($(wlog | tail -n 2 | tr '\n' ' '))"
+else
+  adb forward tcp:18111 tcp:"$wport" > /dev/null
+  W="http://127.0.0.1:18111/$wtoken"
+  curl -s -m 8 "$W/" | grep -q "What should we watch?" || fail "what should we watch: the phones' page did not load"
+  join() { curl -s -m 10 -X POST -H 'Content-Type: application/json' -d "{\"id\":\"$1\",\"name\":\"$2\"}" "$W/join"; }
+  vote() { curl -s -m 10 -o /dev/null -X POST -H 'Content-Type: application/json' -d "{\"id\":\"$1\",\"title\":\"$2\",\"like\":$3}" "$W/vote"; sleep 0.4; }
+  ja=$(join ciphonea1 Adrian)
+  join ciphoneb2 Sara > /dev/null
+  join ciphonec3 Mia > /dev/null
+  ids=$(echo "$ja" | python3 -c 'import json,sys; print(" ".join(t["id"] for t in json.load(sys.stdin)["deck"][:4]))' 2>/dev/null)
+  echo "pile starts: $ids" >> "$wm"
+  echo "$ja" | python3 -c 'import json,sys; d=json.load(sys.stdin); [print(" ", t["name"], t["year"], t["genres"], t["rating"]) for t in d["deck"][:4]]' >> "$wm" 2>/dev/null
+  read -r w1 w2 w3 _ <<< "$ids"
+  if [ -z "$w3" ]; then
+    fail "what should we watch: the pile has no films ($(wlog | grep -E "pile|no pile" | tail -n 1))"
+  else
+    pc=$(curl -s -m 15 -o "$OUT/watch-match-poster.jpg" -w '%{http_code} %{size_download}' "$W/poster/$w1")
+    echo "poster through the box: $pc" >> "$wm"
+    case "$pc" in 200\ *) ;; *) echo "::warning::what should we watch: no poster through the box ($pc)";; esac
+    # Two films two of three liked (the TV's "closest"), then the third all three like
+    vote ciphonea1 "$w1" true; vote ciphonea1 "$w2" true; vote ciphonea1 "$w3" true
+    vote ciphoneb2 "$w1" true; vote ciphoneb2 "$w2" false; vote ciphoneb2 "$w3" true
+    vote ciphonec3 "$w1" false; vote ciphonec3 "$w2" true
+    sleep 4
+    shot watch-match-room
+    m0=$(wlog | grep -c "match drawn")
+    vote ciphonec3 "$w3" true
+    for _ in $(seq 1 30); do [ "$(wlog | grep -c "match drawn")" -gt "$m0" ] && break; sleep 0.5; done
+    curl -s -m 8 "$W/state?p=ciphonea1" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("match for the phones:", (d.get("match") or {}).get("name"))' >> "$wm" 2>/dev/null
+    wlog | grep -q "match: .*($w3)" || fail "what should we watch: three yeses to $w3 made no match"
+    sleep 4
+    shot watch-match-match
+    p0=$(adb logcat -d -s HandoffOpen:I | grep -c "page of")
+    curl -s -m 8 -X POST -H 'Content-Type: application/json' -d '{}' "$W/open?p=ciphoneb2" >> "$wm"; echo >> "$wm"
+    for _ in $(seq 1 30); do [ "$(adb logcat -d -s HandoffOpen:I | grep -c "page of")" -gt "$p0" ] && break; sleep 0.5; done
+    adb logcat -d -s HandoffOpen:I HandoffOpen:W | tail -n 2 >> "$wm"
+    sleep 6
+    shot watch-match-opened
+  fi
+  adb forward --remove tcp:18111 > /dev/null 2>&1
+fi
+wlog | tail -n 14 >> "$wm"
+cat "$wm"
 key BACK; sleep 2
 fi
 

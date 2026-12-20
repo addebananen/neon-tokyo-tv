@@ -48,6 +48,7 @@
     tv: '<rect x="2.5" y="4.5" width="19" height="13" rx="2.5"/><path d="M8 21h8"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     send: '<path d="M5 12h13M13 6l6 6-6 6"/>',
+    popcorn: '<path d="M6 9.5h12l-1.6 10.5H7.6z"/><path d="M10 10l.6 10M14 10l-.6 10"/><path d="M6.5 9.5a2.5 2.5 0 01.9-4.4 3 3 0 015.2-1.4 3 3 0 014.9 1.6 2.4 2.4 0 01.1 4.2"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8" fill="none" stroke="currentColor" stroke-width="1.8"/>',
   };
   const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[name] || ''}</svg>`;
@@ -517,6 +518,23 @@
             field.blur();
           }
           toast(copied ? 'Address copied' : 'Hold on the address to copy it', !copied);
+        });
+      }
+
+      // Neon Tokyo OS: "What should we watch?": the TV opens the room, this phone goes in, and
+      // the others scan the code on the TV
+      if (hello.watch) {
+        const watch = document.createElement('button');
+        watch.className = 'row';
+        watch.id = 'watch';
+        watch.innerHTML = `${svg('popcorn')}<span>What should we watch? Swipe films together</span>${svg('send')}`;
+        $('#recent-h').before(watch);
+        watch.addEventListener('click', async () => {
+          haptic(true);
+          toast('Opening the room on the TV');
+          const r = await send('watch', {});
+          if (r?.url) location.href = r.url;
+          else toast('The TV couldn’t open it', true);
         });
       }
 

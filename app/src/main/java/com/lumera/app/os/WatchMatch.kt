@@ -1,0 +1,186 @@
+package com.lumera.app.os
+
+/**
+ * Neon Tokyo OS: "What should we watch?". Everyone in the room swipes the same pile of films on
+ * their phone, yes or no; the first one every phone in the room said yes to is the match, and the
+ * TV shows it. A phone that has gone quiet for a while (locked, left the room) stops counting, so
+ * one forgotten phone never holds the others up. Pure Kotlin: the page's server and the TV's
+ * sheet share one of these.
+ */
+class WatchMatch {
+    data class Title(
+        val id: String,
+        val type: String,
+        val name: String,
+        val year: String = "",
+        val genres: List<String> = emptyList(),
+        val rating: String = "",
+        val about: String = "",
+        val poster: String = "",
+        val background: String = ""
+    )
+
+    /** A phone in the room, as the TV draws it. */
+    data class Player(val id: String, val name: String, val seat: Int, val swiped: Int, val liked: Int, val away: Boolean)
+
+    private class Seat(val id: String, val name: String, val seat: Int, var seen: Long) {
+        val votes = LinkedHashMap<String, Boolean>()
+    }
+
+    private val seats = LinkedHashMap<String, Seat>()
+    private var nextSeat = 0
+    /** Matches the room chose to swipe on past: never the match again. */
+    private val passed = HashSet<String>()
+
+    var deck: List<Title> = emptyList()
+        private set
+    /** Grows each time the pile changes, so a phone knows to fetch it again. */
+    var version = 0
+        private set
+    var match: Title? = null
+        private set
+
+    /** A new pile (films, series or both): the votes start again, the phones stay. */
+    @Synchronized
+    fun setDeck(titles: List<Title>) {
+        deck = titles.distinctBy { it.id }
+        version++
+        match = null
+        passed.clear()
+        seats.values.forEach { it.votes.clear() }
+    }
+
+    /** More of the same pile at its end, for phones that swiped through all of it. */
+    @Synchronized
+    fun addToDeck(more: List<Title>): Int {
+        val have = deck.mapTo(HashSet()) { it.id }
+        val fresh = more.filter { have.add(it.id) }
+        if (fresh.isEmpty()) return 0
+        deck = deck + fresh
+        version++
+        return fresh.size
+    }
+
+    /**
+     * A phone joins, or comes back (a reloaded page keeps its id): its seat. A name left empty
+     * becomes "Phone 2" and so on; a name already in the room gets a number after it.
+     */
+    @Synchronized
+    fun join(id: String, name: String, now: Long): Player {
+        seats[id]?.let { it.seen = now; return it.player(now) }
+        val clean = name.trim().replace(Regex("\\s+"), " ").take(NAME_MOST)
+        val base = clean.ifEmpty { "Phone ${seats.size + 1}" }
+        var unique = base
+        var n = 2
+        while (seats.values.any { it.name.equals(unique, ignoreCase = true) }) unique = "$base ${n++}"
+        val seat = Seat(id, unique, nextSeat++, now)
+        seats[id] = seat
+        check(now)
+        return seat.player(now)
+    }
+
+    /** The phone is still there (each look at the room says so). False for a phone not in it. */
+    @Synchronized
+    fun seen(id: String, now: Long): Boolean {
+        val seat = seats[id] ?: return false
+        val wasAway = now - seat.seen > AWAY_MS
+        seat.seen = now
+        // (back from away: it counts again, so a match the others made without it stands)
+        if (wasAway) check(now)
+        return true
+    }
+
+    @Synchronized
+    fun leave(id: String, now: Long) {
+        if (seats.remove(id) != null) check(now)
+    }
+
+    /** One swipe. The match, if this swipe made one. */
+    @Synchronized
+    fun vote(id: String, titleId: String, like: Boolean, now: Long): Title? {
+        val seat = seats[id] ?: return null
+        if (deck.none { it.id == titleId }) return null
+        seat.seen = now
+        seat.votes[titleId] = like
+        val before = match
+        check(now)
+        return match.takeIf { it != null && it != before }
+    }
+
+    /** What this phone has still to swipe, in the pile's order. */
+    @Synchronized
+    fun left(id: String): List<Title> {
+        val seat = seats[id] ?: return deck
+        return deck.filter { it.id !in seat.votes }
+    }
+
+    @Synchronized
+    fun players(now: Long): List<Player> = seats.values.map { it.player(now) }
+
+    /** The phones that count now: seen in the last two minutes. */
+    @Synchronized
+    fun inRoom(now: Long): Int = seats.values.count { now - it.seen <= AWAY_MS }
+
+    /**
+     * The titles closest to a match: liked by the most phones in the room (two at least, so one
+     * phone's yes is never told), the pile's order breaking ties. With the count of yeses.
+     */
+    @Synchronized
+    fun closest(now: Long, most: Int = 3): List<Pair<Title, Int>> {
+        val here = seats.values.filter { now - it.seen <= AWAY_MS }
+        if (here.size < 2) return emptyList()
+        return deck.asSequence()
+            .filter { it.id !in passed && it != match }
+            .map { t -> t to here.count { it.votes[t.id] == true } }
+            .filter { it.second >= 2 }
+            .sortedByDescending { it.second }
+            .take(most)
+            .toList()
+    }
+
+    /** The room swipes on past the match; the next one every phone likes is the new match. */
+    @Synchronized
+    fun keepGoing(now: Long) {
+        match?.let { passed += it.id }
+        match = null
+        check(now)
+    }
+
+    private fun Seat.player(now: Long) = Player(id, name, seat, votes.size, votes.values.count { it }, now - seen > AWAY_MS)
+
+    // The first title in the pile's order that every phone in the room said yes to
+    private fun check(now: Long) {
+        if (match != null) return
+        val here = seats.values.filter { now - it.seen <= AWAY_MS }
+        if (here.size < 2) return
+        match = deck.firstOrNull { t -> t.id !in passed && here.all { it.votes[t.id] == true } }
+    }
+
+    companion object {
+        const val AWAY_MS = 120_000L
+        const val NAME_MOST = 18
+
+        /**
+         * The pile's order for a room: the most watched first, loosely, so the first swipes are
+         * films people know, but shuffled within a window so no two evenings start alike. The
+         * same [seed] gives the same order (every phone sees the same pile).
+         */
+        fun mix(titles: List<Title>, seed: Long, window: Int = 12): List<Title> {
+            val random = java.util.Random(seed)
+            return titles.withIndex()
+                .sortedBy { (i, _) -> i + random.nextDouble() * window }
+                .map { it.value }
+        }
+
+        /** Films and series taken in turn, for "Both". */
+        fun weave(a: List<Title>, b: List<Title>): List<Title> {
+            val out = ArrayList<Title>(a.size + b.size)
+            val n = maxOf(a.size, b.size)
+            for (i in 0 until n) {
+                if (i < a.size) out += a[i]
+                if (i < b.size) out += b[i]
+            }
+            return out
+        }
+    }
+}
