@@ -520,6 +520,13 @@ internal fun SetRowView(row: OsSetRow, modifier: Modifier, waiting: Boolean = fa
             // keyline at rest, so in focus its pill ends on the keyline, not past it; round 38)
             .padding(end = if (OsAccess.still) 0.dp else 6.dp)
             .height(50.dp)
+            // (a row drawn lit while the focus is on its way grows as a focused one does, so the
+            // pill is one width on every page: round 44 measured it 8 px narrower on Settings'
+            // first page, caught before the focus had landed)
+            .graphicsLayer {
+                val grow = if (waiting && !focused && !OsAccess.still) 1.025f else 1f
+                scaleX = grow; scaleY = grow
+            }
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocus()
