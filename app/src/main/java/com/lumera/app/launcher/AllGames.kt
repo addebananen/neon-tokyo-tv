@@ -481,6 +481,23 @@ private fun Modifier.coversFade(topOn: () -> Boolean): Modifier =
 private const val TAG = "AllGames"
 
 /** Starts [g] where it plays: on its PC through Moonlight, in RetroArch, or the app itself. */
+/** Plays [g] wherever it plays (the OS search's games line). */
+internal fun playGame(context: android.content.Context, g: AnyGame) = play(context, g)
+
+/** [g]'s cover for a small mark (the OS search's games line): the PC game's, the classic box, the app's art. */
+@Composable
+internal fun rememberGameCover(g: AnyGame): ImageBitmap? {
+    val context = LocalContext.current
+    return when {
+        g.pc != null -> rememberPcCover(g.pc)
+        g.classic != null -> produceState(RetroLibrary.cachedArt(g.classic), g.key) {
+            if (value == null) value = withContext(Dispatchers.IO) { RetroLibrary.art(context, g.classic) }
+        }.value
+        g.app != null -> rememberAppArt(g.app.packageName)
+        else -> null
+    }
+}
+
 private fun play(context: android.content.Context, g: AnyGame) {
     Log.i(TAG, "play ${g.title} (${g.shelf.name})")
     when {

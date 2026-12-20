@@ -1,0 +1,39 @@
+package com.lumera.app.os
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class OneSearchTest {
+    @Test fun startOfTheNameFitsBest() {
+        assertEquals(0, OneSearch.fit("YouTube", "you"))
+        assertEquals(0, OneSearch.fit("Super Mario World", "super mario"))
+    }
+
+    @Test fun wordsTypedStartWordsOfTheName() {
+        assertEquals(1, OneSearch.fit("Super Mario World", "mario"))
+        assertEquals(1, OneSearch.fit("The Legend of Zelda: A Link to the Past", "zelda link"))
+        assertNull(OneSearch.fit("The Legend of Zelda: A Link to the Past", "link zelda"))
+    }
+
+    @Test fun accentsCaseAndMarksDontCount() {
+        assertEquals(0, OneSearch.fit("Pokémon Emerald", "POKEMON"))
+        assertEquals(1, OneSearch.fit("Mario Kart: Double Dash!!", "double dash"))
+        assertEquals(0, OneSearch.fit("Spider-Man 2", "spider man"))
+    }
+
+    @Test fun theMiddleOfAWordFindsNothing() {
+        assertNull(OneSearch.fit("Metroid Fusion", "troid"))
+        assertNull(OneSearch.fit("Netflix", "flix"))
+    }
+
+    @Test fun tooShortFitsNothing() {
+        assertNull(OneSearch.fit("Netflix", "n"))
+        assertNull(OneSearch.fit("Netflix", "  "))
+    }
+
+    @Test fun bestOrdersAndTrims() {
+        val names = listOf("Super Mario World", "Mario Kart 64", "Super Mario 64", "Dr. Mario", "Zelda", "Mario Kart 64")
+        assertEquals(listOf("Mario Kart 64", "Dr. Mario", "Super Mario 64"), OneSearch.best(names, "mario", 3) { it })
+    }
+}

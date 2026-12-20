@@ -1193,6 +1193,28 @@ shot youtube-link-code
 adb logcat -d -s YtCast:I YtCast:W DialServer:I DialServer:W LoungeService:E | tail -n 14 >> "$yc"
 cat "$yc"
 key BACK; sleep 2
+
+# One search for everything: the films and series, the apps, the games (the demo library's PC and
+# classic games, played from the search) and what YouTube has, on one page
+so="$OUT/search-everything.txt"
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo > /dev/null 2>&1
+sleep 4
+key BACK; sleep 1
+n0=$(adb logcat -d -s OsSearch:I | grep -c "youtube:")
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_search mario > /dev/null 2>&1
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s OsSearch:I | grep -c "youtube:")" -gt "$n0" ] && break; sleep 0.5; done
+sleep 4
+shot search-everything
+adb logcat -d -s OsSearch:I | grep -E "apps:|games:|youtube:" | tail -n 4 >> "$so"
+grep -q "games:.*Mario" "$so" || echo "::warning::the one search found no Mario game in the demo library"
+grep -qE "youtube: [1-9]" "$so" || echo "::warning::the one search showed nothing from YouTube"
+# Out onto the results and down to YouTube's row
+for k in 1 2 3 4 5 6; do adb shell input keyevent DPAD_RIGHT; sleep 0.4; done
+sleep 1
+key DPAD_DOWN; sleep 2
+shot search-everything-youtube
+cat "$so"
+key BACK; sleep 2
 fi
 
 

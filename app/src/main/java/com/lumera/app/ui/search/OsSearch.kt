@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import kotlinx.coroutines.flow.first
 import com.lumera.app.data.model.stremio.MetaItem
 import com.lumera.app.ui.components.LumeraBackground
 import com.lumera.app.ui.components.LumeraCard
@@ -153,6 +154,46 @@ internal fun OsSearch(
     }
     val appHits = remember(apps, state.query) { appMatches(apps, state.query) }
     LaunchedEffect(appHits) { if (appHits.isNotEmpty()) android.util.Log.i("OsSearch", "apps: ${appHits.joinToString { it.name }}") }
+
+    // One search for everything: the games too (the PC's and the classic ones; the box's own are
+    // apps, on the line above), each played straight from here...
+    var games by remember { mutableStateOf(emptyList<com.lumera.app.launcher.AnyGame>()) }
+    LaunchedEffect(Unit) {
+        games = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val pc = com.lumera.app.os.PcLibrary.load(context, freshMs = 30 * 60_000L)
+                val classic = com.lumera.app.os.RetroLibrary.load(context, freshMs = 30 * 60_000L)
+                com.lumera.app.launcher.allGames(pc, classic, emptyList()).filter { !(it.pc?.isFrontEnd ?: false) }
+            }.getOrDefault(emptyList())
+        }
+    }
+    val gameHits = remember(games, state.query) { com.lumera.app.os.OneSearch.best(games, state.query, most = 4) { it.title } }
+    LaunchedEffect(gameHits) { if (gameHits.isNotEmpty()) android.util.Log.i("OsSearch", "games: ${gameHits.joinToString { it.title }}") }
+    // ...and what YouTube has for it, asked once the typing pauses
+    var tube by remember { mutableStateOf(emptyList<com.lumera.app.youtube.YtVideo>()) }
+    LaunchedEffect(state.query) {
+        val q = state.query.trim()
+        if (q.length < 3) { tube = emptyList(); return@LaunchedEffect }
+        kotlinx.coroutines.delay(450)
+        tube = runCatching {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.lumera.app.youtube.YtEngine.init(context)
+                kotlinx.coroutines.withTimeoutOrNull(12_000) { com.lumera.app.youtube.YtEngine.search(q).first { it.isNotEmpty() } }.orEmpty()
+            }
+        }.getOrDefault(emptyList()).flatMap { it.items }.filter { it.playable && !it.isShorts }.distinctBy { it.id }.take(10)
+        android.util.Log.i("OsSearch", "youtube: ${tube.size} for $q")
+    }
+    fun openTube(v: com.lumera.app.youtube.YtVideo) {
+        android.util.Log.i("OsSearch", "open youtube ${v.id}")
+        runCatching {
+            context.startActivity(
+                Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java)
+                    .putExtra(com.lumera.app.youtube.YouTubeActivity.EXTRA_VIDEO, v.id)
+                    .putExtra("title", v.title).putExtra("channel", v.channel)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            )
+        }
+    }
 
     fun press(key: String) {
         // The keys click softly (delete lower); the voice key keeps the usual drop
@@ -260,6 +301,13 @@ internal fun OsSearch(
                     }
                     Spacer(Modifier.height(10.dp))
                 }
+                if (gameHits.isNotEmpty()) {
+                    OsGameHits(gameHits) { g ->
+                        android.util.Log.i("OsSearch", "play ${g.title}")
+                        com.lumera.app.launcher.playGame(context, g)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
                 // Before a search: the catalogs as chips, one line, no menus to open
                 if (!searching && state.availableCatalogs.size + state.availableTypes.size > 1) {
                     OsChips(state, viewModel)
@@ -275,12 +323,20 @@ internal fun OsSearch(
                         items = popular,
                         topHit = false,
                         title = "Nothing for “${state.query.trim()}”  ·  Popular right now",
+                        tube = tube, onTube = ::openTube,
                         entryRequester = resultsRequester,
                         lastFocusedId = lastFocusedId,
                         onFocusedIdChange = onFocusedIdChange,
                         onClick = { item -> onFocusedIdChange(item.id); onDiscoverClick(item) },
                         onNearEnd = {},
                         watchedIds = watchedIds
+                    )
+                    // No film or series, but YouTube has it: those alone
+                    searching && state.results.isEmpty() && tube.isNotEmpty() -> OsResults(
+                        items = emptyList(), topHit = false, title = null,
+                        tube = tube, onTube = ::openTube,
+                        entryRequester = resultsRequester, lastFocusedId = lastFocusedId, onFocusedIdChange = onFocusedIdChange,
+                        onClick = {}, onNearEnd = {}, watchedIds = watchedIds
                     )
                     searching && state.results.isEmpty() -> OsSearchNote(
                         "Nothing found for “${state.query.trim()}”",
@@ -302,6 +358,7 @@ internal fun OsSearch(
                             },
                             state.selectedGenre
                         ).joinToString(" · "),
+                        tube = if (searching) tube else emptyList(), onTube = ::openTube,
                         entryRequester = if (searching) resultsRequester else discoverRequester,
                         lastFocusedId = lastFocusedId,
                         onFocusedIdChange = onFocusedIdChange,
@@ -410,23 +467,9 @@ private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewMod
 }
 
 /** Apps whose name, or a word of it, starts with [query] (two letters at least), best first, four at most. */
-internal fun appMatches(apps: List<com.lumera.app.launcher.InstalledApp>, query: String): List<com.lumera.app.launcher.InstalledApp> {
-    val q = query.trim()
-    if (q.length < 2) return emptyList()
-    fun words(name: String) = name.split(' ', '-', '.', ':', '&').filter { it.isNotBlank() }
-    return apps
-        .mapNotNull { a ->
-            when {
-                a.name.startsWith(q, ignoreCase = true) -> 0 to a
-                words(a.name).any { it.startsWith(q, ignoreCase = true) } -> 1 to a
-                else -> null
-            }
-        }
-        .sortedWith(compareBy({ it.first }, { it.second.name.length }))
-        .map { it.second }
-        .distinctBy { it.name.lowercase() }
-        .take(4)
-}
+internal fun appMatches(apps: List<com.lumera.app.launcher.InstalledApp>, query: String): List<com.lumera.app.launcher.InstalledApp> =
+    // (one way of matching for the whole search: the apps, the games; see OneSearch)
+    com.lumera.app.os.OneSearch.best(apps, query, most = 4) { it.name }
 
 /** The apps that fit the search: "Apps" and their names as pills, white in focus, as the chips. */
 @Composable
@@ -468,6 +511,91 @@ private fun OsAppHits(apps: List<com.lumera.app.launcher.InstalledApp>, onOpen: 
     }
 }
 
+/** The games that fit the search: "Games" and their names as pills with their covers, played on OK. */
+@Composable
+private fun OsGameHits(games: List<com.lumera.app.launcher.AnyGame>, onPlay: (com.lumera.app.launcher.AnyGame) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
+        Text("GAMES", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp)
+        Spacer(Modifier.width(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            games.forEachIndexed { i, g ->
+                var focused by remember { mutableStateOf(false) }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .then(if (i == games.lastIndex) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.1f))
+                        .onFocusChanged { focused = it.isFocused }
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onPlay(g) }
+                        .padding(start = 6.dp, end = 16.dp)
+                ) {
+                    val cover = com.lumera.app.launcher.rememberGameCover(g)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (cover != null) androidx.compose.foundation.Image(
+                            cover, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.size(22.dp).clip(RoundedCornerShape(6.dp))
+                        ) else Box(Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(g.color.copy(alpha = 0.55f)))
+                        Spacer(Modifier.width(8.dp))
+                        Text(g.title, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
+                        Spacer(Modifier.width(8.dp))
+                        // Where it plays, small: the PC's name or the console's
+                        Text(g.group, color = if (focused) Color(0xFF55607A) else Color.White.copy(alpha = 0.5f), fontSize = 12.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** YouTube's videos for the search: "On YouTube" over one row of pictures, each opening in Neon YouTube. */
+@Composable
+private fun OsTubeRow(videos: List<com.lumera.app.youtube.YtVideo>, onOpen: (com.lumera.app.youtube.YtVideo) -> Unit, firstModifier: Modifier) {
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp)) {
+            com.lumera.app.launcher.NeonGlyph(com.lumera.app.launcher.Glyph.YouTube, Color(0xFFFF4D6D), Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("ON YOUTUBE", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp)
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(start = 4.dp, end = 24.dp)) {
+            itemsIndexed(videos, key = { _, v -> v.id }) { i, v ->
+                var focused by remember { mutableStateOf(false) }
+                val grow by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.06f else 1f, label = "tube")
+                Column(Modifier.width(232.dp).zIndex(if (focused) 1f else 0f)) {
+                    Box(
+                        Modifier
+                            .then(if (i == 0) firstModifier else Modifier)
+                            .then(if (i == videos.lastIndex) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
+                            .graphicsLayer { scaleX = grow; scaleY = grow }
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.06f))
+                            .then(if (focused) Modifier.border(2.dp, Color.White, RoundedCornerShape(12.dp)) else Modifier)
+                            .onFocusChanged { focused = it.isFocused }
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onOpen(v) }
+                    ) {
+                        AsyncImage(model = v.wideThumb ?: v.thumb, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        val length = when {
+                            v.isLive -> "LIVE"
+                            v.durationMs > 0 -> com.lumera.app.youtube.ui.formatDuration(v.durationMs)
+                            else -> null
+                        }
+                        if (length != null) Text(
+                            length, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color(0xCC000000), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(v.title, color = Color.White.copy(alpha = if (focused) 1f else 0.88f), fontFamily = GlassFamily, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 18.sp)
+                    if (v.channel.isNotBlank()) Text(v.channel, color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun OsSearchNote(title: String, detail: String?) {
     Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -484,6 +612,8 @@ private fun OsResults(
     items: List<MetaItem>,
     topHit: Boolean,
     title: String?,
+    tube: List<com.lumera.app.youtube.YtVideo> = emptyList(),
+    onTube: (com.lumera.app.youtube.YtVideo) -> Unit = {},
     entryRequester: FocusRequester,
     lastFocusedId: String?,
     onFocusedIdChange: (String?) -> Unit,
@@ -522,6 +652,15 @@ private fun OsResults(
         } else if (!title.isNullOrBlank()) {
             item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
                 Text(title, fontFamily = GlassFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        // What YouTube has for it, one row of videos under the best match (the one search)
+        if (tube.isNotEmpty()) {
+            item(key = "youtube", span = { GridItemSpan(maxLineSpan) }) {
+                OsTubeRow(tube, onTube, if (items.isEmpty()) Modifier.focusRequester(entryRequester) else Modifier)
+            }
+            if (rest.isNotEmpty()) item(key = "films-title", span = { GridItemSpan(maxLineSpan) }) {
+                Text("FILMS AND SERIES", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
             }
         }
         itemsIndexed(rest, key = { i, m -> "${m.id}#$i" }) { i, m ->
