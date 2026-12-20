@@ -21,8 +21,11 @@ shot() {
   local name w; name=$(printf "%02d-%s" "$step" "$1")
   # (never a shot of the system's "isn't responding" dialog: the watcher answers it with Wait, and
   # the shot waits for it to go, then for the screen under it to be drawn again)
-  for w in $(seq 1 12); do adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding" || break; sleep 2; done
-  [ "$w" -gt 1 ] && sleep 3
+  # (SHOT_NOW=1: something that stays only seconds, a banner, is shot at once)
+  if [ -z "$SHOT_NOW" ]; then
+    for w in $(seq 1 12); do adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding" || break; sleep 2; done
+    [ "$w" -gt 1 ] && sleep 3
+  fi
   adb exec-out screencap -p > "$OUT/$name.png"
   timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/$name.xml" >/dev/null 2>&1
   echo "step $name"
@@ -1095,8 +1098,8 @@ else
   for _ in $(seq 1 30); do [ "$(adb logcat -d -s PhoneRemote:I | grep -c "link opened")" -gt "$sent0" ] && break; sleep 0.5; done
   # (the banner is drawn seconds late on the 4K emulator and stays only a few: round 51's shot came
   # after it had gone, so the shot goes the moment it is drawn)
-  for _ in $(seq 1 40); do [ "$(adb logcat -d -s OsBanner:I | grep -c "drawn From your phone")" -gt "$drawn0" ] && break; sleep 0.25; done
-  shot phone-sent-banner
+  for _ in $(seq 1 60); do [ "$(adb logcat -d -s OsBanner:I | grep -c "drawn From your phone")" -gt "$drawn0" ] && break; sleep 0.2; done
+  SHOT_NOW=1 shot phone-sent-banner
   adb logcat -d -s OsBanner:I | tail -n 2 >> "$ps"
   sleep 10
   shot phone-sent-player
@@ -1105,7 +1108,7 @@ else
   echo "send text: $r" >> "$ps"
 fi
 adb forward --remove tcp:18765 > /dev/null 2>&1
-adb logcat -d -s PhoneRemote:I PhoneRemote:W | tail -n 12 >> "$ps"
+adb logcat -d -s PhoneRemote:I | tail -n 12 >> "$ps"
 cat "$ps"
 adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
 key BACK; sleep 3
@@ -1118,15 +1121,17 @@ ss="$OUT/screen-share.txt"
 drawn() { adb logcat -d -s ScreenShare:I | grep -c "drawn $1"; }
 share_open() { # demo state, what it draws
   local n; n=$(drawn "$2")
-  adb shell am start -n "$PKG/com.lumera.app.launcher.ScreenShareActivity" ${1:+--es demo "$1"} > /dev/null 2>&1
+  # (the page isn't exported, so Home opens it: run 285's shell start was refused and every shot
+  # was of the screen under it)
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es share "${1:-ready}" > /dev/null 2>&1
   for _ in $(seq 1 40); do [ "$(drawn "$2")" -gt "$n" ] && break; sleep 0.5; done
   sleep 3
 }
 share_open "" ""
-for _ in $(seq 1 30); do adb logcat -d -s AirPlayService:I AirPlayService:W | grep -qE "Server started on port|no native receiver|Native init failed" && break; sleep 0.5; done
+for _ in $(seq 1 30); do adb logcat -d -s AirPlayService:I | grep -qE "Server started on port|no native receiver|Native init failed" && break; sleep 0.5; done
 sleep 2
 shot share-waiting
-adb logcat -d -s ScreenShare:I AirPlayService:I AirPlayService:W NsdServiceManager:I NsdServiceManager:E | tail -n 25 >> "$ss"
+adb logcat -d -s ScreenShare:I AirPlayService:I NsdServiceManager:I NsdServiceManager:E | tail -n 25 >> "$ss"
 port=$(adb logcat -d -s AirPlayService:I | sed -n 's/.*Server started on port \([0-9]*\).*/\1/p' | tail -1)
 if [ -n "$port" ]; then
   adb logcat -d -s NsdServiceManager:I | grep -q "_airplay._tcp registered" || fail "screen sharing: the box is not on offer on the network (no _airplay._tcp)"
@@ -1174,7 +1179,7 @@ key BACK; sleep 3
 # with TV code" shows a code YouTube made for the box
 yc="$OUT/youtube-cast.txt"
 for _ in $(seq 1 20); do adb logcat -d -s DialServer:I | grep -q "HTTP listening" && break; sleep 0.5; done
-adb logcat -d -s DialServer:I DialServer:W YtCast:I | tail -n 6 >> "$yc"
+adb logcat -d -s DialServer:I YtCast:I | tail -n 6 >> "$yc"
 adb forward tcp:16790 tcp:56790 > /dev/null
 D=http://127.0.0.1:16790
 curl -s -m 8 -D "$OUT/dial-dd-head.txt" "$D/dd.xml" > "$OUT/dial-dd.xml" || true
@@ -1192,10 +1197,10 @@ curl -s -m 8 "$D/apps/YouTube" | grep -o "<state>[a-z]*</state>" >> "$yc"
 for _ in $(seq 1 20); do adb logcat -d -s YtCast:I | grep -qE "pairing code refused|phone joined" && break; sleep 0.5; done
 adb forward --remove tcp:16790 > /dev/null 2>&1
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez linkphone true > /dev/null 2>&1
-for _ in $(seq 1 40); do adb logcat -d -s YtCast:I YtCast:W | grep -qE "link screen drawn|No pairing code" && break; sleep 0.5; done
+for _ in $(seq 1 40); do adb logcat -d -s YtCast:I | grep -qE "link screen drawn|No pairing code" && break; sleep 0.5; done
 sleep 3
 shot youtube-link-code
-adb logcat -d -s YtCast:I YtCast:W DialServer:I DialServer:W LoungeService:E | tail -n 14 >> "$yc"
+adb logcat -d -s YtCast:I DialServer:I LoungeService:E | tail -n 14 >> "$yc"
 cat "$yc"
 key BACK; sleep 2
 
@@ -1210,8 +1215,9 @@ key BACK; sleep 1
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1
 sleep 10
 if screen_has "Create First Profile\\|Create profile"; then
-  key DPAD_CENTER
-  wait_for "call you" 15
+  # (the welcome's button takes the focus with the first key, so OK may need saying twice: run
+  # 285's one press only lit it, and the rest of the steps typed into the welcome)
+  for _ in 1 2 3; do key DPAD_CENTER; wait_for "call you" 6 && break; done
   sleep 3
   for i in 1 2 3; do
     adb shell input text "Adrian"; sleep 2
@@ -1270,7 +1276,7 @@ key BACK; sleep 3
 # films, and the TV shows who is in, the films closest to a match, then the match; "Watch it on
 # the TV" from a phone opens the film's page
 wm="$OUT/watch-match.txt"
-wlog() { adb logcat -d -s WatchMatch:I WatchMatch:W; }
+wlog() { adb logcat -d -s WatchMatch:I; }
 o0=$(wlog | grep -c "sheet: open")
 if [ -n "$rkey" ]; then
   r=$(curl -s -m 20 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{}' "http://127.0.0.1:18765/api/watch")
@@ -1324,7 +1330,7 @@ else
     p0=$(adb logcat -d -s HandoffOpen:I | grep -c "page of")
     curl -s -m 8 -X POST -H 'Content-Type: application/json' -d '{}' "$W/open?p=ciphoneb2" >> "$wm"; echo >> "$wm"
     for _ in $(seq 1 30); do [ "$(adb logcat -d -s HandoffOpen:I | grep -c "page of")" -gt "$p0" ] && break; sleep 0.5; done
-    adb logcat -d -s HandoffOpen:I HandoffOpen:W | tail -n 2 >> "$wm"
+    adb logcat -d -s HandoffOpen:I | tail -n 2 >> "$wm"
     sleep 6
     shot watch-match-opened
   fi

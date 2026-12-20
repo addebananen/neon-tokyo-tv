@@ -285,6 +285,7 @@ class NeonHomeActivity : ComponentActivity() {
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
         intent.getStringExtra(EXTRA_PANEL)?.let { HomePanelAsk.want = it }
+        shareAsk(intent)
         tideTest(intent)
         if (com.lumera.app.os.NeonOs.active && intent.hasExtra("ambient")) HomeAmbient.soon()
         preview = !intent.hasCategory(Intent.CATEGORY_HOME) && !intent.hasExtra(EXTRA_PANEL)
@@ -359,6 +360,20 @@ class NeonHomeActivity : ComponentActivity() {
     }
 
     /** Deep Blue's light held at one look or hour, for the CI's pictures (Neon Tokyo OS). */
+    /**
+     * Neon Tokyo OS: the screen sharing page, which isn't open to other apps, asked for through
+     * Home (`--es share ready|music|mirror|video|connecting`: the CI's demo states, "ready" the
+     * real one).
+     */
+    private fun shareAsk(intent: Intent): Boolean {
+        if (!com.lumera.app.os.NeonOs.active || !intent.hasExtra("share")) return false
+        val demo = intent.getStringExtra("share")?.takeIf { it.isNotEmpty() && it != "ready" }
+        runCatching {
+            startActivity(Intent(this, ScreenShareActivity::class.java).apply { if (demo != null) putExtra("demo", demo) }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { android.util.Log.w("ScreenShare", "could not open", it) }
+        return true
+    }
+
     private fun tideTest(intent: Intent): Boolean {
         val v = intent.getStringExtra("tide") ?: return false
         if (!com.lumera.app.os.NeonOs.active) return false
@@ -403,6 +418,7 @@ class NeonHomeActivity : ComponentActivity() {
             com.lumera.app.os.OsAccess.set(this, reduceMotion = a == "still" || a == "both", moreContrast = a == "contrast" || a == "both")
             return
         }
+        if (shareAsk(intent)) return
         // Neon Tokyo OS: the Control Center asks for one of Home's panels (no other change)
         intent.getStringExtra(EXTRA_PANEL)?.let { HomePanelAsk.want = it; return }
         // The CI's Games tab over a Home already running (no other change: run 157 started Home

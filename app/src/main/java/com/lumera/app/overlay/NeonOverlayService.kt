@@ -986,17 +986,20 @@ class NeonOverlayService : AccessibilityService() {
          * Neon Tokyo OS: a link sent from the phone is opening ([what] says how): a banner says it
          * came from the phone, so a TV that changes by itself is never a mystery.
          */
+        private const val PHONE_BANNER_MS = 5_000L
+
         fun sentFromPhone(what: String) {
             if (!com.lumera.app.os.NeonOs.active) return
             val service = instance ?: return
-            service.handler.post { service.showBanner(BannerNote(com.lumera.app.launcher.Glyph.Phone, "From your phone", what)) }
+            // (a little longer than a device's banner: the TV changed by itself, and this says why)
+            service.handler.post { service.showBanner(BannerNote(com.lumera.app.launcher.Glyph.Phone, "From your phone", what), PHONE_BANNER_MS) }
         }
 
         /** Neon Tokyo OS: a phone's YouTube app joined the box (Cast or "Link with TV code"). */
         fun phoneYouTube(what: String) {
             if (!com.lumera.app.os.NeonOs.active) return
             val service = instance ?: return
-            service.handler.post { service.showBanner(BannerNote(com.lumera.app.launcher.Glyph.YouTube, "YouTube on your phone", what)) }
+            service.handler.post { service.showBanner(BannerNote(com.lumera.app.launcher.Glyph.YouTube, "YouTube on your phone", what), PHONE_BANNER_MS) }
         }
 
         /** The phone remote opened or closed on a phone. */

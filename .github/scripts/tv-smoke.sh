@@ -733,7 +733,7 @@ else
             sleep 5
             t=$((t + 5))
           done
-          adb logcat -d -s LiveTv:I LiveTv:W | tee -a "$OUT/livetv-big.txt"
+          adb logcat -d -s LiveTv:I | tee -a "$OUT/livetv-big.txt"
           adb logcat -d -s LiveTv:I | grep -q "Guide for" || fail "the big provider's guide did not load (see livetv-big.txt)"
           before=$(focused_label)
           key DPAD_DOWN DPAD_DOWN DPAD_DOWN
@@ -2032,7 +2032,7 @@ else
   r=$(api key '{"key":"back"}'); echo "back: $r" >> "$pr"
 fi
 adb forward --remove tcp:18765 > /dev/null 2>&1
-adb logcat -d -s PhoneRemote:I PhoneRemote:W | tail -20 >> "$pr"
+adb logcat -d -s PhoneRemote:I | tail -20 >> "$pr"
 cat "$pr"
 
 # --- YouTube mode: SmartTube's engine under Neon Tokyo's screens ------------------

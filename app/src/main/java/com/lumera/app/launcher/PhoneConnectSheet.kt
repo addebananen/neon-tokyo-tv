@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,7 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +43,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -139,7 +143,7 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                 )
                 Spacer(Modifier.height(24.dp))
                 Row(Modifier.weight(1f).fillMaxWidth()) {
-                    Column(Modifier.width(420.dp)) {
+                    Column(Modifier.width(390.dp).fillMaxHeight()) {
                         Row(verticalAlignment = Alignment.Top) {
                             Box(
                                 Modifier.size(172.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(11.dp),
@@ -151,7 +155,7 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                             Spacer(Modifier.width(20.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 ConnectStep(1, "Scan the code with the phone's camera", done = joined)
-                                ConnectStep(2, "On an iPhone, Share › Add to Home Screen: the phone keeps the box")
+                                ConnectStep(2, "On an iPhone: Share › Add to Home Screen")
                                 ConnectStep(3, "Swipe, tap, type or talk")
                             }
                         }
@@ -188,13 +192,22 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = if (joined) Good else Soft)
                             )
                         }
+                        // (Done at the foot of this column: run 285's right column ran past the
+                        // screen's foot with Done under it, and YouTube's row was never seen)
+                        Spacer(Modifier.weight(1f))
+                        Box(Modifier.focusRequester(done).onFocusChanged { inFocus = it.hasFocus }) {
+                            SheetButton("Done", primary = true) { onClose() }
+                        }
                     }
-                    Spacer(Modifier.width(48.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Spacer(Modifier.width(36.dp))
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         BasicText("WITH THE CODE", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
-                        Can(Glyph.Phone, "Remote, keyboard and voice", "The phone's keyboard opens by itself when the TV asks for text")
-                        Can(Glyph.Search, "Search and links", "Search anything, or paste a YouTube, Spotify or IMDb link and it opens here")
-                        Can(Glyph.Popcorn, "What should we watch?", "Everyone swipes films on their phone until you all like the same one", act = "Start") {
+                        Can(Glyph.Phone, "Remote, keyboard and voice", "The keyboard opens by itself when the TV asks for text")
+                        Can(Glyph.Search, "Search and links", "Or paste a YouTube, Spotify or IMDb link: it opens here")
+                        Can(Glyph.Popcorn, "What should we watch?", "Swipe films together until you all match", act = "Start") {
                             android.util.Log.i("PhoneConnect", "what should we watch")
                             onWatch()
                         }
@@ -202,7 +215,7 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                         BasicText("NO CODE NEEDED", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
                         Can(
                             Glyph.AirPlay, "Share your screen",
-                            if (sharing) "iPhone: Screen Mirroring. Android: Smart View. Pick $name" else "Built in: no app on the phone or the box",
+                            if (sharing) "Screen Mirroring or Smart View, then $name" else "Built in: nothing to install on the phone",
                             dim = !sharing, act = if (sharing) "Show how" else "Turn on"
                         ) {
                             if (!sharing) {
@@ -215,7 +228,7 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                         }
                         Can(
                             Glyph.YouTube, "YouTube from the phone",
-                            if (ytCast) "Tap Cast in the YouTube app and pick $name" else "The YouTube app on the phone lists this box under Cast",
+                            if (ytCast) "Cast in the YouTube app, then $name" else "The YouTube app finds the box under Cast",
                             dim = !ytCast, act = if (ytCast) "TV code" else "Turn on"
                         ) {
                             if (!ytCast) {
@@ -233,10 +246,6 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                             }
                         }
                     }
-                }
-                Spacer(Modifier.height(10.dp))
-                Box(Modifier.focusRequester(done).onFocusChanged { inFocus = it.hasFocus }) {
-                    SheetButton("Done", primary = true) { onClose() }
                 }
             }
         }
@@ -264,7 +273,7 @@ private fun Can(glyph: Glyph, title: String, how: String, dim: Boolean = false, 
     val shape = RoundedCornerShape(14.dp)
     if (act == null) {
         Row(
-            Modifier.fillMaxWidth().btPane(shape, { 0f }, rest = 0.07f).padding(horizontal = 14.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().btPane(shape, { 0f }, rest = 0.07f).padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) { CanFace(glyph, title, how, dim, null, 0f) }
         return
@@ -283,7 +292,7 @@ private fun Can(glyph: Glyph, title: String, how: String, dim: Boolean = false, 
         )
     ) {
         Row(
-            Modifier.fillMaxWidth().btPane(shape, { lit }, rest = 0.07f).padding(horizontal = 14.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().btPane(shape, { lit }, rest = 0.07f).padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) { CanFace(glyph, title, how, dim, act, lit) }
     }
@@ -295,14 +304,14 @@ private fun androidx.compose.foundation.layout.RowScope.CanFace(glyph: Glyph, ti
     NeonGlyph(glyph, { lerp(Color.White.copy(alpha = if (dim) 0.45f else 0.92f), Color(0xFF0A1222), lit) }, Modifier.size(26.dp), plain = true)
     Spacer(Modifier.width(14.dp))
     Column(Modifier.weight(1f)) {
-        BasicText(title, style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = ink.copy(alpha = if (dim && lit < 0.5f) 0.6f else 1f)))
+        BasicText(title, style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = ink.copy(alpha = if (dim && lit < 0.5f) 0.6f else 1f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(2.dp))
-        BasicText(how, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = ink.copy(alpha = 0.6f), lineHeight = 16.sp))
+        BasicText(how, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = ink.copy(alpha = 0.6f), lineHeight = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     if (act != null) {
         Spacer(Modifier.width(12.dp))
         Box(
-            Modifier.background(lerp(Color.White.copy(alpha = 0.12f), Color(0xFF0A1222), lit), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 5.dp)
+            Modifier.background(lerp(Color.White.copy(alpha = 0.12f), Color(0xFF0A1222), lit), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 4.dp)
         ) { BasicText(act, style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White)) }
     }
 }

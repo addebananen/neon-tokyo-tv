@@ -805,6 +805,11 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             showProfiles = false
             if (panel != "watch") showWatch = false
             if (panel != "phone") showPhone = false
+            // (and a tile's own little dialogs: run 285 drew Connect your phone over "Pick the app
+            // that goes here instead")
+            pinning = null
+            changing = null
+            showHidden = false
         }
         when (panel) {
             "watch" -> if (com.lumera.app.os.NeonOs.active) showWatch = true
