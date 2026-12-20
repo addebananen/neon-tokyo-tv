@@ -828,7 +828,7 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
 // ---------------------------------------------------------------------------------------------
 // A cover
 
-private const val CoverShape = 2f / 3f
+internal const val CoverShape = 2f / 3f
 
 /**
  * A game's cover in the grid (2:3, as Steam's covers are: round 42 had them cut to 3:4, their
@@ -860,78 +860,96 @@ private fun Cover(g: AnyGame, modifier: Modifier, waiting: Boolean, onFocus: () 
             pressedContainerColor = Color.Transparent, pressedContentColor = Color.White
         )
     ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .clip(shape)
-                .background(
-                    Brush.verticalGradient(
-                        0f to lerp(g.color, Color(0xFF0A1430), 0.4f),
-                        0.62f to lerp(g.color, Color(0xFF050A1A), 0.74f),
-                        1f to Color(0xFF050A1A)
-                    )
+        CoverFace(
+            color = g.color,
+            art = art,
+            tag = when {
+                g.classic != null -> cartridgeTag(g.classic.console)
+                g.pc != null -> "PC"
+                else -> "GAME"
+            },
+            glyph = when {
+                g.pc?.isFrontEnd == true -> if (g.title.contains("desktop", ignoreCase = true)) Glyph.Pc else Glyph.TvScreen
+                else -> Glyph.Gamepad
+            },
+            title = g.title,
+            lit = lit,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+/**
+ * A game's cover as every grid of games draws it (the game view's and the classic library's):
+ * a 2:3 picture whole; a box of another shape in the middle of one dark matte in [color], lifted
+ * by a soft shadow; no picture = its console's mark, a glyph of what it is and its name, in its
+ * colour's light. Dimmed a little at rest, a white rim as [lit] rises.
+ */
+@Composable
+internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyph, title: String, lit: Float, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        modifier
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    0f to lerp(color, Color(0xFF0A1430), 0.4f),
+                    0.62f to lerp(color, Color(0xFF050A1A), 0.74f),
+                    1f to Color(0xFF050A1A)
                 )
-                .drawWithContent {
-                    drawContent()
-                    if (lit < 1f) drawRect(Color(0xFF050A1A).copy(alpha = 0.24f * (1f - lit)))
-                    if (lit > 0f) drawRoundRect(Color.White.copy(alpha = lit), cornerRadius = CornerRadius(10.dp.toPx()), style = Stroke(2.5.dp.toPx()))
-                }
-        ) {
-            if (art != null) {
-                val aspect = art.width / art.height.toFloat()
-                if (kotlin.math.abs(aspect - CoverShape) < 0.07f) {
-                    Image(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                } else {
-                    // Another shape (a Super Nintendo box lies wide): the whole box in the middle of
-                    // a dark matte in its console's colour, lifted by a soft shadow; one rule for
-                    // every such box (round 43: one stood on a ghost of itself, one on flat grey)
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to lerp(g.color, Night, 0.72f), 1f to lerp(g.color, Night, 0.9f))))
-                    val aspect = art.width / art.height.toFloat()
-                    Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
-                        Image(
-                            art, null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .aspectRatio(aspect)
-                                .graphicsLayer {
-                                    shadowElevation = 10.dp.toPx()
-                                    shape = RoundedCornerShape(4.dp)
-                                    clip = true
-                                }
-                        )
-                    }
-                }
-            } else {
-                Box(Modifier.fillMaxWidth().height(4.dp).background(g.color.copy(alpha = 0.9f)))
-                BasicText(
-                    when {
-                        g.classic != null -> cartridgeTag(g.classic.console)
-                        g.pc != null -> "PC"
-                        else -> "GAME"
-                    },
-                    style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, letterSpacing = 1.sp, color = Color.White.copy(alpha = 0.84f)),
-                    maxLines = 1,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp)
-                )
-                // What it is, drawn in its colour's light, so a cover without a picture is still a
-                // cover: a PC's desktop, Big Picture's screen, else a controller
-                NeonGlyph(
-                    when {
-                        g.pc?.isFrontEnd == true -> if (g.title.contains("desktop", ignoreCase = true)) Glyph.Pc else Glyph.TvScreen
-                        else -> Glyph.Gamepad
-                    },
-                    lerp(g.color, Color.White, 0.55f).copy(alpha = 0.62f),
-                    Modifier.align(Alignment.Center).padding(bottom = 30.dp).size(56.dp),
-                    plain = true, lines = true
-                )
-                BasicText(
-                    g.title,
-                    style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 18.sp, color = Color.White),
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 8.dp, bottom = 12.dp)
-                )
+            )
+            .drawWithContent {
+                drawContent()
+                if (lit < 1f) drawRect(Color(0xFF050A1A).copy(alpha = 0.24f * (1f - lit)))
+                if (lit > 0f) drawRoundRect(Color.White.copy(alpha = lit), cornerRadius = CornerRadius(10.dp.toPx()), style = Stroke(2.5.dp.toPx()))
             }
+    ) {
+        if (art != null) {
+            val aspect = art.width / art.height.toFloat()
+            if (kotlin.math.abs(aspect - CoverShape) < 0.07f) {
+                Image(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                // Another shape (a Super Nintendo box lies wide): the whole box in the middle of
+                // a dark matte in its console's colour, lifted by a soft shadow; one rule for
+                // every such box (round 43: one stood on a ghost of itself, one on flat grey)
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to lerp(color, Night, 0.72f), 1f to lerp(color, Night, 0.9f))))
+                Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
+                    Image(
+                        art, null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .aspectRatio(aspect)
+                            .graphicsLayer {
+                                shadowElevation = 10.dp.toPx()
+                                this.shape = RoundedCornerShape(4.dp)
+                                clip = true
+                            }
+                    )
+                }
+            }
+        } else {
+            Box(Modifier.fillMaxWidth().height(4.dp).background(color.copy(alpha = 0.9f)))
+            BasicText(
+                tag,
+                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, letterSpacing = 1.sp, color = Color.White.copy(alpha = 0.84f)),
+                maxLines = 1,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp)
+            )
+            // What it is, drawn in its colour's light, so a cover without a picture is still a
+            // cover: a PC's desktop, Big Picture's screen, else a controller
+            NeonGlyph(
+                glyph,
+                lerp(color, Color.White, 0.55f).copy(alpha = 0.62f),
+                Modifier.align(Alignment.Center).padding(bottom = 30.dp).size(56.dp),
+                plain = true, lines = true
+            )
+            BasicText(
+                title,
+                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 18.sp, color = Color.White),
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 8.dp, bottom = 12.dp)
+            )
         }
     }
 }

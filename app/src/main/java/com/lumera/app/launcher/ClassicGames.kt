@@ -119,11 +119,11 @@ internal fun cartridgeTag(console: RetroLibrary.Console): String {
 }
 
 /**
- * A game's box: its art where RetroArch has some, else a box of the game's own drawn in its
- * console's colour, the console's name at the top and the game's at the foot, as a plain cover.
+ * A game's box, small (a card's slot): its art where there is some, else a box drawn in its
+ * console's colour with the console's mark in the middle. The library's grid draws [CoverFace].
  */
 @Composable
-private fun BoxFace(game: RetroLibrary.Game, art: ImageBitmap?, shape: RoundedCornerShape, small: Boolean, modifier: Modifier = Modifier) {
+private fun BoxFace(game: RetroLibrary.Game, art: ImageBitmap?, shape: RoundedCornerShape, modifier: Modifier = Modifier) {
     val console = game.console
     Box(
         modifier
@@ -138,7 +138,7 @@ private fun BoxFace(game: RetroLibrary.Game, art: ImageBitmap?, shape: RoundedCo
     ) {
         if (art != null) {
             Image(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        } else if (small) {
+        } else {
             // (in a card's small slot: the console's mark alone, as a cartridge's label: always one
             // line in the middle; round 38 saw "SNES" on one line and "MEGA / DRIVE" on two)
             BasicText(
@@ -150,28 +150,6 @@ private fun BoxFace(game: RetroLibrary.Game, art: ImageBitmap?, shape: RoundedCo
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier.align(Alignment.Center)
-            )
-        } else {
-            // A thin line of the console's colour across the top, as a box's spine
-            Box(Modifier.fillMaxWidth().height(4.dp).background(console.color.copy(alpha = 0.9f)))
-            // (the console's mark as Home's small covers say it, one short line in the middle: round
-            // 39 found "GB COLOR" and "PLAYSTATION" eyebrows here beside Home's centred "GBC")
-            BasicText(
-                cartridgeTag(console),
-                style = TextStyle(
-                    fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 1.sp,
-                    color = Color.White.copy(alpha = 0.86f), textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                ),
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 18.dp)
-            )
-            BasicText(
-                game.name,
-                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 17.sp, color = Color.White, lineHeight = 20.sp),
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 10.dp, bottom = 14.dp)
             )
         }
     }
@@ -201,7 +179,7 @@ internal fun ClassicCard(
         focusRequester = focus
     ) { _ ->
         Row(Modifier.fillMaxSize().padding(start = 9.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            BoxFace(game, art, RoundedCornerShape(7.dp), small = true, modifier = Modifier.size(width = 50.dp, height = 64.dp))
+            BoxFace(game, art, RoundedCornerShape(7.dp), modifier = Modifier.size(width = 50.dp, height = 64.dp))
             Spacer(Modifier.width(11.dp))
             // (the name at the one height every card of the Games tab has it)
             Column(Modifier.weight(1f).align(Alignment.Top).padding(top = CardNameTop)) {
@@ -321,10 +299,12 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                 FocusOnceShown(first) { landed }
                 val grid = rememberLazyGridState()
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(4),
+                    // (five across, 16 dp apart, as the game view's covers: round 43 found 3:4 plain
+                    // covers here beside the game view's 2:3 ones)
+                    columns = GridCells.Fixed(5),
                     state = grid,
-                    horizontalArrangement = Arrangement.spacedBy(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     // (the last column ends on the right keyline; a box in focus grows past it, as tvOS's do)
                     contentPadding = PaddingValues(top = 12.dp, bottom = 40.dp, start = 0.dp, end = 0.dp),
                     modifier = Modifier.weight(1f).fillMaxHeight()
@@ -425,10 +405,14 @@ internal fun rememberClassicScene(game: RetroLibrary.Game): ImageBitmap? {
 /** [game]'s box, small (the Games tab's "Continue playing" card shows the classic game left in it). */
 @Composable
 internal fun ClassicBox(game: RetroLibrary.Game, modifier: Modifier = Modifier) {
-    BoxFace(game, rememberArt(game), RoundedCornerShape(7.dp), small = true, modifier = modifier)
+    BoxFace(game, rememberArt(game), RoundedCornerShape(7.dp), modifier = modifier)
 }
 
-/** A game's box in the sheet's grid: lifted with a white rim in focus, its name under it. */
+/**
+ * A game's box in the sheet's grid, drawn as the game view draws its covers ([CoverFace]: 2:3, one
+ * matte for boxes of another shape, the same plain cover): lifted with a white rim in focus, its
+ * name (and console, when every console is shown) on one line under it.
+ */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun BoxCard(
@@ -442,58 +426,54 @@ private fun BoxCard(
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused || waiting) 1f else 0f, tween(if (focused || waiting) 180 else 240), label = "BoxCardLit")
     val art = rememberArt(game)
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(10.dp)
     Column(modifier.fillMaxWidth()) {
         Surface(
             onClick = onPlay,
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(0.75f)
+                .aspectRatio(CoverShape)
                 .onFocusChanged {
                     focused = it.isFocused
                     if (it.isFocused) onFocus()
                 },
             shape = ClickableSurfaceDefaults.shape(shape = shape),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsAccess.still) 1f else 1.07f, pressedScale = 0.97f),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsAccess.still) 1f else 1.08f, pressedScale = 0.97f),
             colors = ClickableSurfaceDefaults.colors(
                 containerColor = Color.Transparent, contentColor = Color.White,
                 focusedContainerColor = Color.Transparent, focusedContentColor = Color.White,
                 pressedContainerColor = Color.Transparent, pressedContentColor = Color.White
             )
         ) {
-            BoxFace(
-                game, art, shape, small = false,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawWithContent {
-                        drawContent()
-                        // Dimmed a little at rest, full in focus, with a white rim
-                        if (lit < 1f) drawRect(Color(0xFF050A1A).copy(alpha = 0.22f * (1f - lit)))
-                        if (lit > 0f) drawRoundRect(
-                            Color.White.copy(alpha = lit),
-                            cornerRadius = CornerRadius(12.dp.toPx()),
-                            style = Stroke(2.5.dp.toPx())
-                        )
-                    }
+            CoverFace(
+                color = game.console.color,
+                art = art,
+                tag = cartridgeTag(game.console),
+                glyph = Glyph.Gamepad,
+                title = game.name,
+                lit = lit,
+                modifier = Modifier.fillMaxSize()
             )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         // The name under the box in focus only, as tvOS names the poster in focus: at rest the box
-        // says it (its art, or the plain cover's own words; round 36 read every name twice). A
-        // plain cover already wears the name and console, so under it nothing is said again
+        // says it (its art, or the plain cover's own words; round 36 read every name twice). One
+        // line, the console after it, so the rows sit close (round 43: 70 px between rows)
         val said = if (art == null) 0f else lit
-        BasicText(
-            game.name,
-            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color.White.copy(alpha = said)),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 2.dp)
-        )
-        if (showConsole) BasicText(
-            game.console.short,
-            style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f * said)),
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 2.dp)
-        )
+        Row(Modifier.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicText(
+                game.name,
+                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color.White.copy(alpha = said)),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (showConsole) BasicText(
+                "  ${game.console.short}",
+                style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f * said)),
+                maxLines = 1,
+                softWrap = false
+            )
+        }
     }
 }
