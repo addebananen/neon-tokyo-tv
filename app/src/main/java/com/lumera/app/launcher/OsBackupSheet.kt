@@ -206,10 +206,11 @@ private fun DonePill(modifier: Modifier, onFocus: () -> Unit, onClick: () -> Uni
             focusedContentColor = Color(0xFF0A1222)
         )
     ) {
-        Box(Modifier.fillMaxHeight().padding(horizontal = 22.dp), contentAlignment = Alignment.Center) {
+        // (the one Done size, the panels' and sheets': 36 dp, 20 dp in, 13 sp; round 48 measured it larger)
+        Box(Modifier.fillMaxHeight().padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
             BasicText(
                 "Done",
-                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = androidx.compose.ui.graphics.lerp(Color.White, Color(0xFF0A1222), lit))
+                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = androidx.compose.ui.graphics.lerp(Color.White, Color(0xFF0A1222), lit))
             )
         }
     }

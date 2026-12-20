@@ -43,23 +43,19 @@ fun Modifier.wordPool(
     if (w <= 0f || h <= 0f) return@drawBehind
     val s0 = ps / w
     val e0 = 1f - pe / w
+    // Each edge fades on a smoothstep curve over its whole feather, so no edge of the pool reads
+    // as a box's side (round 48: a 3-step fade showed the pool's top and left edge over a bright sky)
+    fun ramp(from: Float, to: Float, ink: (Float) -> Color): Array<Pair<Float, Color>> =
+        Array(Steps.size) { i -> (from + (to - from) * Steps[i]) to ink(Ease[i]) }
+    val v0 = py / h
     val across = Brush.horizontalGradient(
-        0f to colour.copy(alpha = 0f),
-        s0 * 0.5f to colour.copy(alpha = a * 0.55f),
-        s0 to colour.copy(alpha = a),
-        e0 to colour.copy(alpha = a),
-        (e0 + 1f) * 0.5f to colour.copy(alpha = a * 0.55f),
-        1f to colour.copy(alpha = 0f),
+        *ramp(0f, s0) { colour.copy(alpha = a * it) },
+        *ramp(1f, e0) { colour.copy(alpha = a * it) }.reversedArray(),
         startX = l, endX = l + w
     )
-    val v0 = py / h
     val down = Brush.verticalGradient(
-        0f to Color.Transparent,
-        v0 * 0.5f to Color.Black.copy(alpha = 0.55f),
-        v0 to Color.Black,
-        1f - v0 to Color.Black,
-        1f - v0 * 0.5f to Color.Black.copy(alpha = 0.55f),
-        1f to Color.Transparent,
+        *ramp(0f, v0) { Color.Black.copy(alpha = it) },
+        *ramp(1f, 1f - v0) { Color.Black.copy(alpha = it) }.reversedArray(),
         startY = t, endY = t + h
     )
     drawIntoCanvas { it.saveLayer(Rect(l, t, l + w, t + h), Paint()) }
@@ -67,6 +63,11 @@ fun Modifier.wordPool(
     drawRect(down, Offset(l, t), Size(w, h), blendMode = BlendMode.DstIn)
     drawIntoCanvas { it.restore() }
 }
+
+private val Steps = floatArrayOf(0f, 0.2f, 0.4f, 0.6f, 0.8f, 1f)
+
+/** smoothstep at [Steps]: 0, .104, .352, .648, .896, 1 */
+private val Ease = FloatArray(Steps.size) { i -> Steps[i].let { it * it * (3f - 2f * it) } }
 
 fun Modifier.wordPool(alpha: Float, padStart: Dp = 48.dp, padEnd: Dp = 48.dp, padY: Dp = 28.dp, colour: Color = Color(0xFF020814)): Modifier =
     wordPool({ alpha }, padStart, padEnd, padY, colour)

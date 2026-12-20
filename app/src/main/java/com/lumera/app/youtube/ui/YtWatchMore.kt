@@ -136,13 +136,15 @@ internal fun BoxScope.WatchMoreBackdrop(video: YtVideo?, shown: () -> Float) {
             val shownLight by androidx.compose.animation.animateColorAsState(light ?: Yt.Deep, tween(600), label = "watchMoreLight")
             Box(
                 Modifier.matchParentSize().drawBehind {
-                    val c1 = Offset(size.width * 0.74f, size.height * 0.28f)
-                    val r1 = size.width * 0.58f
-                    drawCircle(Brush.radialGradient(0f to shownLight.copy(alpha = 0.5f), 0.5f to shownLight.copy(alpha = 0.2f), 1f to Color.Transparent, center = c1, radius = r1), r1, c1)
-                    val c2 = Offset(size.width * 0.18f, size.height * 0.96f)
+                    // (round 48: the light didn't show under the page's veils: deeper, its middle
+                    // behind the frame where the veils are clear)
+                    val c1 = Offset(size.width * 0.71f, size.height * 0.29f)
+                    val r1 = size.width * 0.5f
+                    drawCircle(Brush.radialGradient(0f to shownLight.copy(alpha = 0.82f), 0.5f to shownLight.copy(alpha = 0.36f), 1f to Color.Transparent, center = c1, radius = r1), r1, c1)
+                    val c2 = Offset(size.width * 0.16f, size.height * 0.86f)
                     val r2 = size.width * 0.46f
                     scale(1.4f, 0.8f, pivot = c2) {
-                        drawCircle(Brush.radialGradient(0f to shownLight.copy(alpha = 0.3f), 0.55f to shownLight.copy(alpha = 0.1f), 1f to Color.Transparent, center = c2, radius = r2), r2, c2)
+                        drawCircle(Brush.radialGradient(0f to shownLight.copy(alpha = 0.5f), 0.55f to shownLight.copy(alpha = 0.18f), 1f to Color.Transparent, center = c2, radius = r2), r2, c2)
                     }
                 }
             )
@@ -228,9 +230,9 @@ internal fun BoxScope.WatchMore(
                 }
             )
             Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp, vertical = 16.dp)) {
+                // (round 48: its own "Up Try again" beside the page's "Up Full screen" gave Up two
+                // meanings: the page's one hint now says Try again while the video can't play)
                 Text("Can\u2019t play this video", maxLines = 1, style = Yt.body(17.sp, Color.White, androidx.compose.ui.text.font.FontWeight.Medium))
-                // What to press, as every hint in the OS says it: the key in its chip, then the word
-                KeyHint("Up", "Try again", Modifier.padding(top = 6.dp))
             }
         }
     }
@@ -289,7 +291,7 @@ private fun NowPlayingInfo(now: YtNowPlaying, pos: () -> Long, dur: () -> Long, 
             Spacer(Modifier.height(14.dp))
             // (round 47: "▲ FULL SCREEN" in spaced capitals was the one hint in the OS not said as
             // its key in a chip, then the word)
-            KeyHint(osEn("Upp", "Up"), osEn("Hela skärmen", "Full screen"))
+            KeyHint(osEn("Upp", "Up"), if (now.problem != null) osEn("Försök igen", "Try again") else osEn("Hela skärmen", "Full screen"))
         }
     }
 }

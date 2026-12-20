@@ -364,11 +364,13 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                     }
                     // (what it is doing first: "Paused · played 5 min", round 42 read "Playing ·
                     // 5 min · paused" as two answers)
+                    // (round 48: "played 3 min" beside the Games tab's "3 h 20 min this week"
+                    // read as two answers to one question: this one says it is this sitting)
                     val played = when {
-                        retro?.paused == true -> if (length == null) "Paused" else "Paused · played $length"
+                        retro?.paused == true -> if (length == null) "Paused" else "Paused · $length this time"
                         minutes < 0L -> "Playing"
                         length == null -> "Playing · just started"
-                        else -> "Playing · $length"
+                        else -> "Playing · $length this time"
                     }
                     BasicText(played, style = text(13f, 0.62f, false), maxLines = 1)
                 }

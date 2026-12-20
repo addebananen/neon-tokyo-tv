@@ -349,8 +349,9 @@ private fun rowsOf(
                     still -> "Reduce motion on"
                     contrast -> "Increase contrast on"
                     // (nothing said when nothing is on, as tvOS: round 31 read "Off" as the whole
-                    // page switched off)
-                    else -> null
+                    // page switched off; round 48 found it the one row with no value: the text
+                    // size then, which is always something)
+                    else -> "${textSize(context)} text"
                 }
                 OsSetPage.Notices -> if (unread > 0) "$unread new" else "Nothing new"
                 OsSetPage.System -> "Neon Tokyo OS ${BuildConfig.VERSION_NAME}"

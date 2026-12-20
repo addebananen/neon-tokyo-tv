@@ -87,7 +87,8 @@ internal fun ClassicOptions(game: com.lumera.app.os.RetroLibrary.Game, onPlay: (
     val face: @Composable (Modifier) -> Unit = { m ->
         CoverFace(game.console.color, null, cartridgeTag(game.console), Glyph.Gamepad, game.name, lit = 0f, modifier = m)
     }
-    OptionsSheet(game.name, Glyph.Gamepad, "open classic ${game.name}", onDone, cover, face) { _, changed ->
+    val line = "${game.console.name}  \u00B7  ${com.lumera.app.os.RetroLibrary.engineName(game)}"
+    OptionsSheet(game.name, Glyph.Gamepad, "open classic ${game.name}", onDone, cover, face, restLine = line) { _, changed ->
         classicRows(context, game, onPlay, changed)
     }
 }
@@ -102,7 +103,7 @@ internal fun PcGameOptions(game: com.lumera.app.os.PcLibrary.Game, onPlay: () ->
     val face: @Composable (Modifier) -> Unit = { m ->
         CoverFace(PcBlue, null, "PC", if (game.isFrontEnd) Glyph.TvScreen else Glyph.Gamepad, game.title, lit = 0f, modifier = m)
     }
-    OptionsSheet(game.title, Glyph.Pc, "open pc game ${game.title}", onDone, cover, face) { _, _ ->
+    OptionsSheet(game.title, Glyph.Pc, "open pc game ${game.title}", onDone, cover, face, restLine = "On ${game.pcName}  \u00B7  ${if (game.hdr) "HDR" else "SDR"}") { _, _ ->
         listOf(
             OsSetRow("pcgame:play", "Play", null, kind = RowKind.Act, glyph = Glyph.Play,
                 note = "Starts it on ${game.pcName} and plays it here; a sleeping PC is woken first") { onPlay() },
@@ -143,6 +144,11 @@ private fun OptionsSheet(
     cover: androidx.compose.ui.graphics.ImageBitmap? = null,
     /** A game with no picture: its drawn cover, as the game view's grid has it. */
     face: (@Composable (Modifier) -> Unit)? = null,
+    /**
+     * Said under the cover until a row has the focus: what it is and where it plays, never the
+     * name again (round 48: the name in the heading, on the drawn cover and under it).
+     */
+    restLine: String? = null,
     rowsOf: (tick: Int, changed: () -> Unit) -> List<OsSetRow>
 ) {
     var tick by remember { mutableIntStateOf(0) }
@@ -190,8 +196,8 @@ private fun OptionsSheet(
             ) {
                 Box(Modifier.weight(0.4f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                     when {
-                        cover != null -> CoverShowcase(cover, focusedNote?.second ?: title)
-                        face != null -> FaceShowcase(focusedNote?.second ?: title, face)
+                        cover != null -> CoverShowcase(cover, focusedNote?.second ?: restLine ?: title)
+                        face != null -> FaceShowcase(focusedNote?.second ?: restLine ?: title, face)
                         else -> Showcase(focusedNote ?: (glyph to title))
                     }
                     // The keys at the foot on the left, as on every sheet

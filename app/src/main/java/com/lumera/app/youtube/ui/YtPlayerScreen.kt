@@ -567,10 +567,14 @@ private fun ControlDeck(
                 // (round 47: lighter, the words' own pool now carries them)
                 drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.5f), 0.45f to Color.Black.copy(alpha = 0.3f), 0.78f to Color.Black.copy(alpha = 0.08f), 1f to Color.Transparent, center = c1, radius = r1), r1, c1)
             }
-            val c2 = androidx.compose.ui.geometry.Offset(size.width * 0.08f, size.height * 0.92f)
-            val r2 = size.width * 0.22f
-            scale(1f, 0.55f, pivot = c2) {
-                drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.66f), 0.5f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent, center = c2, radius = r2), r2, c2)
+            // (round 48: "0:00" and the line's dot stood on the poster's "4K" before the video
+            // played: wider along the line and deeper while the still waits)
+            val waitingNow = now.loading || clock().let { it.buffering && it.pos < 1000 }
+            val c2 = androidx.compose.ui.geometry.Offset(size.width * 0.1f, size.height * 0.92f)
+            val r2 = size.width * (if (waitingNow) 0.3f else 0.22f)
+            val k2 = if (waitingNow) 0.78f else 0.66f
+            scale(1f, if (waitingNow) 0.42f else 0.55f, pivot = c2) {
+                drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = k2), 0.5f to Color.Black.copy(alpha = k2 * 0.48f), 1f to Color.Transparent, center = c2, radius = r2), r2, c2)
             }
         })
 
@@ -709,7 +713,7 @@ private fun ControlDeck(
                 val shownPos by remember { derivedStateOf { formatDuration(clock().pos.coerceAtLeast(1)) } }
                 // Neon Tokyo OS: the length's place is held ("--:--") until the video tells it
                 val shownDur by remember { derivedStateOf { clock().dur.let { if (it <= 0 && osDeck) "--:--" else formatDuration(it) } } }
-                Text(shownPos, style = Yt.body(14.sp, Yt.Text))
+                Text(shownPos, style = Yt.body(14.sp, Yt.Text).let { if (osDeck) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)) else it })
                 Spacer(Modifier.weight(1f))
                 // Neon Tokyo OS: Up next between the times, on their line, so the buttons and the line
                 // sit as low as the film player's (critic round 32: the deck floated mid-picture over
@@ -724,7 +728,9 @@ private fun ControlDeck(
                         .clickable(remember { MutableInteractionSource() }, indication = null, enabled = now.upNext.isNotEmpty(), onClick = onUpNext)
                 )
                 if (osDeck) Spacer(Modifier.weight(1f))
-                Text(if (now.video?.isLive == true) "LIVE" else shownDur, style = Yt.body(14.sp, if (now.video?.isLive == true) Yt.Red else Yt.Muted))
+                // (Neon Tokyo OS: the length as white as the time beside it, a little quieter;
+                // round 48 read a grey "--:--" as greyed out)
+                Text(if (now.video?.isLive == true) "LIVE" else shownDur, style = Yt.body(14.sp, if (now.video?.isLive == true) Yt.Red else if (osDeck) Color.White.copy(alpha = 0.8f) else Yt.Muted).let { if (osDeck) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)) else it })
             }
             if (!osDeck) deck()
             if (now.upNext.isNotEmpty() && !osDeck) {

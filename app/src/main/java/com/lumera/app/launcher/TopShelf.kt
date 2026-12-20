@@ -265,8 +265,9 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                 verticalAlignment = Alignment.Bottom
             ) {
             // (Neon Tokyo OS, round 47: the title's first word still stood on haze, m-02: a pool
-            // shaped to the block of words, as deep under its first letter as under its last)
-            Column(Modifier.widthIn(max = 560.dp).then(if (com.lumera.app.os.NeonOs.active) Modifier.wordPool(0.4f, padStart = 64.dp, padEnd = 24.dp, padY = 22.dp) else Modifier), horizontalAlignment = Alignment.End) {
+            // shaped to the block of words, as deep under its first letter as under its last;
+            // round 48: it read as a grey slab: it runs off the right edge and fades over 150 dp)
+            Column(Modifier.widthIn(max = 560.dp).then(if (com.lumera.app.os.NeonOs.active) Modifier.wordPool(0.4f, padStart = 150.dp, padEnd = 90.dp, padY = 48.dp) else Modifier), horizontalAlignment = Alignment.End) {
                 // Neon Tokyo OS: with the poster beside the words, its title is already there
                 val posterBeside = com.lumera.app.os.NeonOs.active && shown.background.isNullOrBlank() && !shown.poster.isNullOrBlank()
                 // Neon Tokyo OS: the title's own logo carries the shelf, so it stands a size larger

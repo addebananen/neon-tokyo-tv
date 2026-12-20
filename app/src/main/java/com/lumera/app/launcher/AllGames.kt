@@ -261,7 +261,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
             // so the shelves and the covers stand on one backdrop (round 42: it ended in a hard
             // edge across the covers)
             // (round 47: 30 dp shorter with the words over it, so the next row's heading peeks)
-            val heroHeight = maxHeight * 0.45f
+            val heroHeight = maxHeight * 0.43f
             Crossfade(hero, animationSpec = tween(if (OsAccess.still) 0 else 420), label = "AllGamesHero", modifier = Modifier.fillMaxWidth().height(heroHeight).graphicsLayer { alpha = rise.value }) { g ->
                 if (g != null) HeroPicture(g)
             }
@@ -281,12 +281,13 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                 // What the game in focus is, where it plays and what OK does
                 // (round 47: 26 dp less, with the shelves' row 4 dp less, so the second row of
                 // covers peeks at the foot and the view reads as one that goes on)
-                Box(Modifier.fillMaxWidth().height(164.dp).padding(start = Side, end = Side, top = 24.dp)) {
+                // (round 48: the next row showed only its heading in All and Classic: 12 dp less again)
+                Box(Modifier.fillMaxWidth().height(152.dp).padding(start = Side, end = Side, top = 18.dp)) {
                     hero?.let { g -> HeroWords(g, finder.found.toList(), pads) }
                 }
                 // The shelves, and what the keys do
                 Row(
-                    Modifier.fillMaxWidth().padding(start = Side - 4.dp, end = Side).height(36.dp),
+                    Modifier.fillMaxWidth().padding(start = Side - 4.dp, end = Side).height(34.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Shelf.entries.forEach { s ->
@@ -311,7 +312,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                         modifier = Modifier.padding(start = Side, end = Side, top = 4.dp)
                     )
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(2.dp))
                 // The covers, grouped by PC and by console
                 val first = remember { FocusRequester() }
                 var landed by remember { mutableStateOf(false) }
@@ -320,8 +321,8 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                 LaunchedEffect(shelf) { if (grid.firstVisibleItemIndex > 0) grid.scrollToItem(0) }
                 val groups = remember(shown) { shown.groupBy { it.group } }
                 // (a cover in focus stands where the first row does, its group's name above it, clear
-                // of the foot where the next row's heads melt out: 10 of padding, the name's 28, 14 between)
-                val lead = with(androidx.compose.ui.platform.LocalDensity.current) { 52.dp.toPx() }
+                // of the foot where the next row's heads melt out: 6 of padding, the name's 28, 12 between)
+                val lead = with(androidx.compose.ui.platform.LocalDensity.current) { 46.dp.toPx() }
                 val pivot = remember(lead) { LeadPivot(lead) }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (shown.isEmpty()) {
@@ -330,9 +331,9 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(6),
                             state = grid,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                            contentPadding = PaddingValues(start = Side, end = Side, top = 10.dp, bottom = 60.dp),
+                            horizontalArrangement = Arrangement.spacedBy(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(start = Side, end = Side, top = 6.dp, bottom = 60.dp),
                             modifier = Modifier
                                 .fillMaxSize()
                                 .coversFade(topOn = { grid.canScrollBackward })
@@ -446,7 +447,7 @@ private fun Modifier.coversFade(topOn: () -> Boolean): Modifier =
             // through "OK Play")
             // (and the next row's tops with it, across the whole width: round 43 still saw them
             // as bright strips beside "Back Close"; clear just under the focused cover's rim)
-            val f = 52.dp.toPx()
+            val f = 46.dp.toPx()
             drawRect(
                 // (round 44: the next row's tops still showed faintly at the band's top: gone
                 // within a few pixels of the focused cover's rim)
@@ -819,13 +820,13 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
         Spacer(Modifier.height(4.dp))
         // (every logo in the one box on the keyline, cut to its ink when it was kept: Steam's
         // float in a clear field and came out small and uneven, round 42)
-        Box(Modifier.height(72.dp).width(340.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.height(68.dp).width(340.dp), contentAlignment = Alignment.CenterStart) {
             if (logo != null) {
                 Image(logo, g.title, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, modifier = Modifier.fillMaxSize())
             } else {
                 BasicText(
                     g.title,
-                    style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 31.sp, lineHeight = 34.sp, color = Color.White, shadow = OnPicture),
+                    style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 29.sp, lineHeight = 32.sp, color = Color.White, shadow = OnPicture),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
