@@ -1145,8 +1145,10 @@ vec3 moonBeam(vec2 uv) {
     // further down it read as a stray light)
     float fall = 1.0 - smoothstep(0.5, 0.64, y);
     float bands = 0.8 + 0.2 * sin(y * 46.0 - uTime * 1.3 + sin(uv.x * 37.0) * 1.5);
-    vec2 d = vec2((uv.x - x0) * uAspect, y + 0.03);
-    float top = exp(-dot(d, d) / 0.03) * 0.4;
+    // where it comes in: a wide, flat window of light along the surface, not a disc (round 47
+    // read a round glow cut by the top edge as a clipped moon)
+    vec2 d = vec2((uv.x - x0) * uAspect / 3.2, (y + 0.005) / 0.55);
+    float top = exp(-dot(d, d) / 0.03) * 0.3;
     // where it ends: a faint pool of it on the water round her feet (at their top, so on Home
     // it shows over the row of apps rather than all under its glass)
     vec2 f = vec2((uv.x - (x0 + 0.0159)) * uAspect / 0.1, (y - 0.518) / 0.03);

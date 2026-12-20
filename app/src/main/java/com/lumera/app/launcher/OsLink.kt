@@ -26,7 +26,18 @@ internal fun linkOf(context: Context): LinkNow {
     val link = when {
         caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> BoxLink.Cable
         caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> BoxLink.Wifi
-        else -> BoxLink.Other
+        // (the default network another kind, a VPN or a test emulator's mobile one, while the box
+        // is on Wi-Fi or a cable as well: named by that, so Settings says what the Control Center's
+        // Wi-Fi page shows; round 47 read "Connected" here and "Wi-Fi" there)
+        else -> {
+            @Suppress("DEPRECATION")
+            val all = runCatching { cm.allNetworks.mapNotNull { cm.getNetworkCapabilities(it) } }.getOrDefault(emptyList())
+            when {
+                all.any { it.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) } -> BoxLink.Cable
+                all.any { it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) } -> BoxLink.Wifi
+                else -> BoxLink.Other
+            }
+        }
     }
     return LinkNow(link, caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
 }

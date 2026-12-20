@@ -331,6 +331,17 @@ private fun ProfileCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        // Neon Tokyo OS: the profile that is home now says so, in the Control Center's words, so
+        // the picker never shows faces with nothing to tell which one you are (round 47)
+        if (OsPicker && active) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            androidx.compose.foundation.Canvas(Modifier.size(9.dp)) {
+                val k = size.minDimension / 100f
+                val p = androidx.compose.ui.graphics.Path().apply { moveTo(16f * k, 54f * k); lineTo(40f * k, 76f * k); lineTo(86f * k, 26f * k) }
+                drawPath(p, Color.White.copy(alpha = 0.7f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 13f * k, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            }
+            Spacer(Modifier.width(5.dp))
+            BasicText("In use now", style = TextStyle(fontFamily = look.font, fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f)), maxLines = 1)
+        }
         if (!OsPicker) BasicText(
             profile.style.title,
             style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 10.sp, color = profile.style.look.accent.copy(alpha = 0.9f)),
