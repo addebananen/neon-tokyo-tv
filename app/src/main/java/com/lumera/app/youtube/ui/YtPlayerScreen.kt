@@ -1214,8 +1214,10 @@ private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNe
         // Neon Tokyo OS: the video's own picture stays behind, blurred and sunk into the night, so
         // the screen still says which video this was (round 16: a bare black page read as a crash)
         val thumb = video?.thumb?.takeIf { os && it.isNotBlank() }
+        // (its colours alone, never its shapes: on a box without blur the picture's own lettering,
+        // "NEVER GONNA GIVE YOU UP", ran into the heading; round 46)
         if (thumb != null) AsyncImage(
-            model = thumb.replace("mqdefault", "hqdefault"),
+            model = coil.request.ImageRequest.Builder(context).data(thumb.replace("mqdefault", "hqdefault")).size(320, 180).transformations(ColoursOnly).build(),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().blur(36.dp).graphicsLayer { alpha = 0.55f }
@@ -1230,7 +1232,7 @@ private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNe
                 playerTitle(video!!.title), style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 12.dp)
             )
-            Text(osEn("Hoppsan", "Can't play this video"), style = YtType.display(if (os) 34.sp else 44.sp))
+            Text(osEn("Hoppsan", if (os) "Can\u2019t play this video" else "Can't play this video"), style = YtType.display(if (os) 34.sp else 44.sp))
             // (OS: one apostrophe on the page, the curly one, as the heading has it)
             Text(if (os) why.replace('\'', '\u2019') else why, style = Yt.body(17.sp, Yt.Muted), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 26.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.onFocusChanged { inside = it.hasFocus }) {

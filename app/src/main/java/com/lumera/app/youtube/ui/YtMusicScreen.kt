@@ -490,7 +490,7 @@ private fun ArtWash(tone: () -> Color) {
             val c = washOf(tone())
             drawRect(
                 Brush.radialGradient(
-                    listOf(c.copy(alpha = 0.24f), c.copy(alpha = 0.08f), Color.Transparent),
+                    listOf(c.copy(alpha = 0.2f), c.copy(alpha = 0.07f), Color.Transparent),
                     center = Offset(size.width * 0.22f, size.height * 0.42f),
                     radius = size.width * 0.62f
                 )
@@ -501,20 +501,11 @@ private fun ArtWash(tone: () -> Color) {
 }
 
 /**
- * The cover's colour as it may light the night: a grey or yellow-olive sleeve laid thin over the
- * navy reads as khaki (round 45), so a pale colour is made clearer, a yellow one warmed to
- * amber-orange and a grey one gives way to the look's own glow.
+ * The cover's colour as it may light the night: one floor for every wash of a picture's colour
+ * ([com.lumera.app.os.OsGlow]): a grey or white sleeve gives way to the look's own glow, and an
+ * orange or yellow one is steered to coral, so the night never goes khaki or brown (rounds 45-46).
  */
-private fun washOf(c: Color): Color {
-    val hsv = FloatArray(3)
-    android.graphics.Color.RGBToHSV((c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt(), hsv)
-    // (a sleeve with no colour of its own lends none: the look's own glow)
-    if (hsv[1] < 0.14f) return Yt.GlowDeep
-    if (hsv[0] in 34f..82f) hsv[0] = 26f
-    hsv[1] = hsv[1].coerceAtLeast(0.62f)
-    hsv[2] = hsv[2].coerceIn(0.35f, 0.86f)
-    return Color(android.graphics.Color.HSVToColor(hsv))
-}
+private fun washOf(c: Color): Color = com.lumera.app.os.glowOf(c, Yt.GlowDeep)
 
 /**
  * Neon Tokyo OS: the song's artwork, large, on rounded corners and a soft shadow that takes the

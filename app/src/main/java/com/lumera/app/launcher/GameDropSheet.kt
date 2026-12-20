@@ -300,16 +300,15 @@ internal fun GameDropSheet(onClose: () -> Unit) {
                                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Warm)
                             )
                         }
-                        // (at the column's foot, where it stays as the rows above it come: round 42
-                        // saw it float mid-sheet and move with each arrival)
-                        Spacer(Modifier.weight(1f))
-                        Box(Modifier.focusRequester(doneButton).onFocusChanged { inFocus = it.hasFocus }) {
-                            SheetButton("Done", primary = true) { onClose() }
-                        }
                     }
                 }
+                // Done at the sheet's foot, on its keyline, as every other sheet has it, standing
+                // for Back's "Close" too (round 46: it stood under the right column, round 43 read
+                // Done and "Back Close" as two ways out)
                 Spacer(Modifier.height(10.dp))
-                SheetHint("Back", "Close")
+                Box(Modifier.focusRequester(doneButton).onFocusChanged { inFocus = it.hasFocus }) {
+                    SheetButton("Done", primary = true) { onClose() }
+                }
             }
         }
     }

@@ -262,14 +262,15 @@ fun YtBackground(modifier: Modifier = Modifier) {
                     if (c.alpha < 0.01f) return@onDrawBehind
                     drawRect(
                         Brush.radialGradient(
-                            // (stronger since round 45: the light read as a flat slate wash)
-                            listOf(c.copy(alpha = 0.72f * c.alpha), c.copy(alpha = 0.3f * c.alpha), Color.Transparent),
+                            // (stronger since round 45, when the light read as a flat slate wash;
+                            // the colour itself is kept clear by OsGlow since round 46)
+                            listOf(c.copy(alpha = 0.58f * c.alpha), c.copy(alpha = 0.24f * c.alpha), Color.Transparent),
                             center = Offset(size.width * 0.78f, size.height * 0.08f), radius = size.width * 0.72f
                         )
                     )
                     drawRect(
                         Brush.radialGradient(
-                            listOf(c.copy(alpha = 0.34f * c.alpha), Color.Transparent),
+                            listOf(c.copy(alpha = 0.28f * c.alpha), Color.Transparent),
                             center = Offset(size.width * 0.3f, size.height * 1.05f), radius = size.width * 0.58f
                         )
                     )
@@ -833,9 +834,11 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
                     drawLine(Color(0xFFFFC34D).copy(alpha = 0.65f * glow), Offset(c.x, c.y + lh / 2f), Offset(c.x, c.y + lh / 2f + lh * 0.32f), strokeWidth = 1.3.dp.toPx() * scale)
                 }
             }
-            // the far string first, higher and smaller, then the near one over it
-            string(w * 0.34f, w * 0.74f, h * 0.05f, -2f, 0.62f, 0.5f, listOf(0.1f, 0.3f, 0.5f, 0.7f, 0.9f))
-            string(w * 0.2f, w * 0.64f, h * 0.085f, 0f, 1f, 1f, listOf(0.12f, 0.33f, 0.54f, 0.74f, 0.93f))
+            // the far string first, higher and smaller, then the near one over it; both across
+            // the street's width, each far lantern in the gap between two near ones (round 46:
+            // they filled only the middle, and one far lantern stood half behind a near one)
+            string(w * 0.1f, w * 0.96f, h * 0.05f, -2f, 0.62f, 0.5f, listOf(0.219f, 0.37f, 0.52f, 0.671f, 0.821f))
+            string(w * 0.18f, w * 0.9f, h * 0.085f, 0f, 1f, 1f, listOf(0.06f, 0.24f, 0.42f, 0.6f, 0.78f, 0.96f))
         }
     }
 }

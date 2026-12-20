@@ -35,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -153,7 +155,7 @@ internal fun BoxScope.WatchMoreBackdrop(video: YtVideo?, shown: () -> Float) {
 }
 
 /** A picture's colours without its shapes: down to 16 x 9, then up again in steps, smoothly. */
-private object ColoursOnly : coil.transform.Transformation {
+internal object ColoursOnly : coil.transform.Transformation {
     // (8 x 5 since round 41: at 16 x 9 a thumbnail's big white lettering still left a pale patch
     // at the top left, over "Now playing")
     override val cacheKey = "colours-only-v2"
@@ -201,9 +203,27 @@ internal fun BoxScope.WatchMore(
         ) {
             AsyncImage(v.wideThumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Black.copy(alpha = 0.18f), 1f to Color.Black.copy(alpha = 0.8f))))
+            // (and a pool of night right under the words, so the picture's own lettering, a "4K"
+            // badge, never runs into them: round 46)
+            Box(
+                Modifier.fillMaxSize().drawBehind {
+                    val c = Offset(size.width * 0.18f, size.height)
+                    val r = size.width * 0.5f
+                    scale(1f, 0.62f, pivot = c) {
+                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.62f), 0.6f to Color.Black.copy(alpha = 0.34f), 1f to Color.Transparent, center = c, radius = r), radius = r, center = c)
+                    }
+                }
+            )
             Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp, vertical = 16.dp)) {
-                Text("Couldn\u2019t play this video", maxLines = 1, style = Yt.body(17.sp, Color.White, androidx.compose.ui.text.font.FontWeight.Medium))
-                Text("Up shows Try again", maxLines = 1, style = Yt.body(13.sp, Color.White.copy(alpha = 0.72f)))
+                Text("Can\u2019t play this video", maxLines = 1, style = Yt.body(17.sp, Color.White, androidx.compose.ui.text.font.FontWeight.Medium))
+                // What to press, as every hint in the OS says it: the key in its chip, then the word
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                    Box(
+                        Modifier.background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) { Text("Up", style = Yt.body(11.sp, Color.White.copy(alpha = 0.9f), androidx.compose.ui.text.font.FontWeight.Medium)) }
+                    Spacer(Modifier.width(8.dp))
+                    Text("Try again", maxLines = 1, style = Yt.body(13.sp, Color.White.copy(alpha = 0.8f)))
+                }
             }
         }
     }

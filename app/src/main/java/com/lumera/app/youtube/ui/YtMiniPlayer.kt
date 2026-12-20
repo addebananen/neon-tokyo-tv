@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -130,15 +131,18 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit) {
                         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.82f))))
                         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp, vertical = 12.dp)) {
                             androidx.compose.foundation.text.BasicText(
-                                "Couldn\u2019t play this video",
+                                "Can\u2019t play this video",
                                 style = Yt.body(14.sp, Color.White, androidx.compose.ui.text.font.FontWeight.Medium),
                                 maxLines = 1
                             )
-                            androidx.compose.foundation.text.BasicText(
-                                "Up opens the player to try again",
-                                style = Yt.body(12.sp, Color.White.copy(alpha = 0.7f)),
-                                maxLines = 1
-                            )
+                            // (the key in its chip, then the word, as every hint in the OS: round 46)
+                            androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                                Box(Modifier.background(Color.White.copy(alpha = 0.16f), androidx.compose.foundation.shape.RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp)) {
+                                    androidx.compose.foundation.text.BasicText("Up", style = Yt.body(10.sp, Color.White.copy(alpha = 0.9f), androidx.compose.ui.text.font.FontWeight.Medium))
+                                }
+                                androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+                                androidx.compose.foundation.text.BasicText("Try again", style = Yt.body(12.sp, Color.White.copy(alpha = 0.78f)), maxLines = 1)
+                            }
                         }
                     }
                 }

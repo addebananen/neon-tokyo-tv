@@ -149,7 +149,7 @@ internal fun allGames(pc: PcLibrary.Library, classic: RetroLibrary.Library, apps
     return out
 }
 
-private val PcBlue = Color(0xFF8AB4FF)
+internal val PcBlue = Color(0xFF8AB4FF)
 
 /** Where focus asked for the view to open (`--es allgames pc|classic|1`). */
 @OptIn(ExperimentalTvMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -250,7 +250,10 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                 view.invalidate()
             } else Log.i(TAG, "showing ${g.title}")
         }
-        BoxWithConstraints(Modifier.fillMaxSize().drawBehind {
+        // (a game's options step in over Home alone: the view goes first, quickly, so its keys and
+        // words never stand under the sheet's; round 46 caught two rows of hints over each other)
+        val away by animateFloatAsState(if (held != null) 0f else 1f, tween(if (held != null) 120 else 260), label = "AllGamesAway")
+        BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = away }.drawBehind {
             sheetNight(rise.value)
             if (!told[0] && rise.value >= 1f) { told[0] = true; Log.i(TAG, "drawn") }
         }) {
@@ -679,8 +682,10 @@ private fun HeroPicture(g: AnyGame) {
                 Modifier.fillMaxSize().drawBehind {
                     drawRect(
                         Brush.radialGradient(
-                            0f to shadeOf(g.color).copy(alpha = 0.34f),
-                            0.55f to shadeOf(g.color).copy(alpha = 0.12f),
+                            // (through the OS's one floor for colour on the night: a gold glow
+                            // went brown there, round 46)
+                            0f to com.lumera.app.os.glowOf(g.color, g.color).copy(alpha = 0.34f),
+                            0.55f to com.lumera.app.os.glowOf(g.color, g.color).copy(alpha = 0.12f),
                             1f to Color.Transparent,
                             center = Offset(size.width * 0.74f, size.height * 0.42f),
                             radius = size.width * 0.5f
@@ -939,10 +944,19 @@ private fun coloursOf(art: ImageBitmap): ImageBitmap {
     return b.asImageBitmap()
 }
 
+/**
+ * A title that may wrap never leaves its last word alone on a line: the last two words are held
+ * together by a no-break space where there are three words or more, or the last is short ("64",
+ * "II"); round 44 read "Mario Kart / 64", round 46 "Rockin' Around The Christmas / Tree".
+ */
 internal fun keepLastWord(title: String): String {
-    val at = title.trimEnd().lastIndexOf(' ')
-    if (at <= 0 || title.length - at - 1 > 3) return title
-    return title.substring(0, at) + "\u00A0" + title.substring(at + 1)
+    val t = title.trimEnd()
+    val at = t.lastIndexOf(' ')
+    if (at <= 0) return title
+    val last = t.length - at - 1
+    val words = t.count { it == ' ' } + 1
+    if (last > 12 || (last > 3 && words < 3)) return title
+    return t.substring(0, at) + "\u00A0" + t.substring(at + 1)
 }
 
 /**

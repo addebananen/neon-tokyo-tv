@@ -115,7 +115,7 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                         // (Neon Tokyo OS: 21 dp higher, its words and line clear above the tabs' line
                         // as the Top Shelf's are; round 39 found the artist line on the tabs' baseline, round 40
                         // the art's foot still in the tabs' band: 18 dp more)
-                        .padding(end = Side, top = if (com.lumera.app.os.NeonOs.active) (tabsTop - 145.dp).coerceAtLeast(84.dp) else (tabsTop - 106.dp).coerceAtLeast(104.dp)),
+                        .padding(end = Side, top = if (com.lumera.app.os.NeonOs.active) (tabsTop - 133.dp).coerceAtLeast(96.dp) else (tabsTop - 106.dp).coerceAtLeast(104.dp)),
                     verticalAlignment = Alignment.Bottom
                 ) {
                     // A narrow column (a long title takes two lines) so the words stay right of the
@@ -183,7 +183,9 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                         song,
                         Modifier
                             .riseIn(0, key)
-                            .size(138.dp)
+                            // (Neon Tokyo OS: a little smaller and lower, its foot where it was, so
+                            // the top buttons keep air above it: round 46 found it 22 px under them)
+                            .size(if (com.lumera.app.os.NeonOs.active) 126.dp else 138.dp)
                             .drawBehind {
                                 // Neon light under the cover, in the theme's colour: close round it, not a wash over the tiles
                                 drawRoundRect(

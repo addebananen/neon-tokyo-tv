@@ -235,10 +235,12 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                     // and one long soft pool right behind the block of words itself, wider than it is
                     // tall, so the title never stands on the brightest light of the home picture
                     // (round 45: Shawshank's title over the sun-shaft, m-01)
-                    val c5 = Offset(size.width * 0.7f, size.height * 0.31f)
-                    val r5 = size.width * 0.19f
-                    withTransform({ scale(1.9f, 1f, pivot = c5) }) {
-                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.34f), 0.6f to Color.Black.copy(alpha = 0.16f), 1f to Color.Transparent, center = c5, radius = r5), radius = r5, center = c5)
+                    // (round 46: it began too far right, the title's first word still on haze
+                    // of grey 118-144: now from about x 0.27 of the screen, deeper, and flatter)
+                    val c5 = Offset(size.width * 0.66f, size.height * 0.3f)
+                    val r5 = size.width * 0.13f
+                    withTransform({ scale(3f, 1f, pivot = c5) }) {
+                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.46f), 0.55f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent, center = c5, radius = r5), radius = r5, center = c5)
                     }
                 }
             }

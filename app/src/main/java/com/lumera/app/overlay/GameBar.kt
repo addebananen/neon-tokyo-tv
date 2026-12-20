@@ -433,7 +433,10 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                 // mark flush with the cell's end, so the column's words start on one line: round
                 // 44 found "Turn off game mode" 40 px left of "Quit the game" under it; one width
                 // for every column ran the last one off the bar)
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                // (spread over the bar's whole width, the same room between every column and the
+                // last ending on the bar's own inner edge: round 46 saw 118 px empty at the right
+                // against 48 at the left)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     HintPair(home, cell = 30.dp) {
                         // What saving did, in the key's own place: a green check and the word, so it
                         // reads as that key's answer (round 42: it stood at the row's far end), in
@@ -541,11 +544,15 @@ private fun PillHint(button: String, words: String, text: (Float, Float, Boolean
 /** The width every key's mark takes where hints stand in columns (a classic game's bar), or null. */
 private val LocalKeyCell = androidx.compose.runtime.compositionLocalOf<androidx.compose.ui.unit.Dp?> { null }
 
-/** [mark] at the end of a cell of [LocalKeyCell]'s width (as it is where there is none). */
+/**
+ * [mark] in the middle of a cell of [LocalKeyCell]'s width (as it is where there is none): the
+ * words after it start on one line down the column, and the marks stand centred over each other
+ * (round 46: flush right, ✕ and R2 began at different x).
+ */
 @Composable
 private fun KeyCell(mark: @Composable () -> Unit) {
     val cell = LocalKeyCell.current
-    if (cell == null) mark() else Box(Modifier.widthIn(min = cell), contentAlignment = Alignment.CenterEnd) { mark() }
+    if (cell == null) mark() else Box(Modifier.widthIn(min = cell), contentAlignment = Alignment.Center) { mark() }
 }
 
 /** A wide button's name in its pill (Create, L1 R1). */

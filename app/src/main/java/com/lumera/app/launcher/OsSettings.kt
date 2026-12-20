@@ -682,6 +682,35 @@ internal fun CoverShowcase(cover: androidx.compose.ui.graphics.ImageBitmap, line
                 }
         )
         Spacer(Modifier.height(24.dp))
+        ShowcaseLine(line)
+    }
+}
+
+/**
+ * A game with no picture of its own, on the left of its options: its drawn cover ([face], as the
+ * game view's grid draws it) at the size a cover stands there, and the row's line under it
+ * (round 46: a square of glass with a pad mark read as a different thing from the grid's cover).
+ */
+@Composable
+internal fun FaceShowcase(line: String, face: @Composable (Modifier) -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        face(
+            Modifier
+                .size(width = (280f * 2f / 3f).dp, height = 280.dp)
+                .graphicsLayer {
+                    shadowElevation = 28.dp.toPx()
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+                    clip = true
+                }
+        )
+        Spacer(Modifier.height(24.dp))
+        ShowcaseLine(line)
+    }
+}
+
+@Composable
+private fun ShowcaseLine(line: String) {
+    run {
         Crossfade(targetState = line, animationSpec = tween(if (OsAccess.still) 160 else 260), label = "CoverShowcase") { l ->
             BasicText(
                 l.noWidow(),

@@ -1841,20 +1841,13 @@ private fun OsPlayerControls(
                 .align(Alignment.BottomCenter)
                 .padding(start = PlayerEdge, end = PlayerEdge, bottom = 40.dp)
         ) {
-            Box(Modifier.fillMaxWidth().height(if (barSeekPreviewMs != null) 150.dp else 0.dp)) {
-                // One time while seeking: the pill over the playhead says it, so only the frame rides
-                // above it here (and nothing when there are no frames to show)
-                if (barSeekPreviewMs != null && thumbnailer != null) {
-                    SeekPreviewBubble(
-                        thumbnailer = thumbnailer,
-                        positionMs = barSeekPreviewMs,
-                        durationMs = durationMs,
-                        accent = accent,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 6.dp),
-                        showTime = false
-                    )
-                }
-            }
+            // While seeking, the frame of the spot sits right on the line, the time pill over the
+            // playhead riding its lower edge, and the title and buttons step aside under it (round
+            // 46: the frame floated above the title row, 80 px from its pill)
+            val previewing = barSeekPreviewMs != null && thumbnailer != null
+            val aside by animateFloatAsState(if (previewing) 1f else 0f, tween(180), label = "seekAside")
+            Box(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().graphicsLayer { alpha = 1f - aside }) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -1905,6 +1898,24 @@ private fun OsPlayerControls(
             // (room over the line for the time pill a skip raises over the playhead: round 30 found
             // it touching the title's foot at 22 dp)
             Spacer(modifier = Modifier.height(32.dp))
+            }
+            if (previewing && barSeekPreviewMs != null) {
+                SeekPreviewBubble(
+                    thumbnailer = thumbnailer,
+                    positionMs = barSeekPreviewMs,
+                    durationMs = durationMs,
+                    accent = accent,
+                    // (the frame's foot 15 dp over the line, where the pill's middle is, counting
+                    // the bubble's own 6 dp under the frame; laid out with no height of its own,
+                    // so the title row never moves for it)
+                    modifier = Modifier.align(Alignment.BottomStart).layout { m, c ->
+                        val p = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+                        layout(p.width, 0) { p.place(0, -p.height - 9.dp.roundToPx()) }
+                    },
+                    showTime = false
+                )
+            }
+            }
             FocusableSeekBar(
                 currentPosition = currentPositionMs,
                 duration = durationMs,
@@ -1949,9 +1960,11 @@ private fun OsTimeRow(currentPositionMs: Long, durationMs: Long) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         val timeStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium, fontSize = 14.sp)
-        // (the time played stays where it is while the playhead carries the spot over the line:
-        // round 45 read it stepping aside as the time going missing)
-        Text(formatTime(currentPositionMs), style = timeStyle, color = Color.White.copy(alpha = 0.86f))
+        // While the playhead carries the spot over the line, the same time down here goes quiet
+        // but stays (round 45 read it gone as the time going missing, round 46 read it at full
+        // strength beside the pill as the time said twice)
+        val quiet by animateFloatAsState(if (OsScrubbing.value) 0.38f else 1f, tween(180), label = "timeQuiet")
+        Text(formatTime(currentPositionMs), style = timeStyle, color = Color.White.copy(alpha = 0.86f), modifier = Modifier.graphicsLayer { alpha = quiet })
         Spacer(Modifier.weight(1f))
         if (durationMs > 0L) {
             val remainingMs = (durationMs - currentPositionMs).coerceAtLeast(0L)

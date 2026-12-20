@@ -175,7 +175,16 @@ internal suspend fun ambientOf(context: android.content.Context, url: String?): 
             weight[i] = if (hsv[1] < 0.12f) 0f else k
             vote[bin] += weight[i]
         }
-        val best = (0 until bins).maxByOrNull { vote[(it + bins - 1) % bins] + vote[it] + vote[(it + 1) % bins] } ?: return@withContext null
+        fun near(i: Int) = vote[(i + bins - 1) % bins] + vote[i] + vote[(i + 1) % bins]
+        var best = (0 until bins).maxByOrNull { near(it) } ?: return@withContext null
+        // (a hue that dims to mud over the night, orange or yellow, gives way to the picture's
+        // next colour where it has one worth the name: round 46's blue-and-gold picture lit the
+        // night milk-chocolate)
+        fun centre(i: Int) = (i + 0.5f) * 360f / bins
+        if (com.lumera.app.os.OsGlow.muddy(centre(best))) {
+            val clear = (0 until bins).filter { !com.lumera.app.os.OsGlow.muddy(centre(it)) }.maxByOrNull { near(it) }
+            if (clear != null && near(clear) >= near(best) * 0.35f) best = clear
+        }
         var r = 0f; var g = 0f; var b = 0f; var sum = 0f
         for ((i, p) in px.withIndex()) {
             val d = (hue[i] - best + bins) % bins
@@ -187,10 +196,9 @@ internal suspend fun ambientOf(context: android.content.Context, url: String?): 
         }
         // (a picture with no colour to speak of, black and white, leaves the light as it was)
         if (sum < 0.5f) return@withContext null
-        android.graphics.Color.RGBToHSV((r / sum).toInt(), (g / sum).toInt(), (b / sum).toInt(), hsv)
-        // As a glow: the hue kept, colour rich enough never to read as grey, brightness held in a band
-        hsv[1] = (hsv[1] * 1.25f).coerceIn(0.5f, 0.85f)
-        hsv[2] = hsv[2].coerceIn(0.55f, 0.9f)
-        Color(android.graphics.Color.HSVToColor(hsv))
+        // As a glow: through the OS's one floor for a picture's colour on the night (the hue
+        // kept unless it dims to mud, clear enough never to read as grey), else the look's own
+        val rgb = ((r / sum).toInt() shl 16) or ((g / sum).toInt() shl 8) or (b / sum).toInt()
+        com.lumera.app.os.OsGlow.of(rgb)?.let { Color(it or 0xFF000000.toInt()) } ?: Yt.GlowDeep
     }
 }
