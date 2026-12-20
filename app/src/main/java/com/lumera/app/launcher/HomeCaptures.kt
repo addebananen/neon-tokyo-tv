@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -373,6 +374,16 @@ internal fun CaptureViewer(
             // centred, round 43 an empty column right of a picture whose words sat under it)
             // (round 44: the picture hung at the top over a dead band: it stands in the middle of
             // the room above the keys, its words beside it from its top line to its foot)
+            // The picture's own light behind it all, soft and low, as a photo viewer lets the photo
+            // colour the room (round 51: the column of words stood on a flat navy field)
+            Crossfade(targetState = captures.getOrNull(at)?.uri, animationSpec = tween(420), label = "captureGlow") { u ->
+                val pic = u?.let { pictures[it] }
+                if (pic != null) Image(
+                    pic, contentDescription = null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().blur(72.dp).graphicsLayer { alpha = 0.34f * (1f - fullShown) }
+                )
+            }
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xFF04070F).copy(alpha = 0.35f), 0.7f to Color(0xFF04070F).copy(alpha = 0.5f), 1f to Color(0xFF04070F).copy(alpha = 0.62f))))
             val band = 78.dp
             val words = 176.dp
             val w = minOf(maxWidth - Side * 2 - words - 24.dp, (maxHeight - 88.dp - band) * (16f / 9f))

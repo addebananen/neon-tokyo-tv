@@ -78,8 +78,17 @@ fun Modifier.secondTube(): Modifier = drawWithCache {
         center = Offset(size.width * 0.9f, size.height * 0.08f),
         radius = size.width * 0.5f
     )
+    // and the magenta tube's own light low in the opposite corner, so the magenta is a light on
+    // black, never a wash over the page (round 51: plum behind the hero)
+    val magenta = Color(DefaultThemes.NEON_NIGHT.primaryColor)
+    val low = Brush.radialGradient(
+        listOf(magenta.copy(alpha = 0.22f), magenta.copy(alpha = 0.07f), Color.Transparent),
+        center = Offset(size.width * 0.06f, size.height * 0.98f),
+        radius = size.width * 0.42f
+    )
     onDrawWithContent {
         drawContent()
+        drawRect(low)
         drawRect(glow)
     }
 }
@@ -91,9 +100,10 @@ fun lookBackdropFilter(night: Color, surface: Color, primary: Color, light: Floa
 /**
  * How far a look's backdrop goes toward its colour in its brightest part: Neon Night's magenta
  * only as a glow on black (round 50: at the others' strength its page read as a magenta wash,
- * Sakura's family again).
+ * Sakura's family again; round 51: at 0.3 still a plum field behind the hero, so the backdrop is
+ * night and the magenta comes as the tube's light from a corner, [secondTube]).
  */
-fun lookLight(themeId: String?): Float = if (themeId == DefaultThemes.NEON_NIGHT.id) 0.3f else 0.55f
+fun lookLight(themeId: String?): Float = if (themeId == DefaultThemes.NEON_NIGHT.id) 0.12f else 0.55f
 
 /**
  * Every pixel's brightness put on the way from [dark] to [light]: the backdrop's darkest (about
