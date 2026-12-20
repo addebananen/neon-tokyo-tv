@@ -35,6 +35,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -136,8 +137,12 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                             },
                         horizontalAlignment = Alignment.End
                     ) {
-                        Meter(song.playing, glow, Modifier.riseIn(40, key).size(34.dp, 18.dp))
-                        Spacer(Modifier.height(10.dp))
+                        // (Neon Tokyo OS: the meter stands in the bar's row, not alone over the title)
+                        val os = com.lumera.app.os.NeonOs.active
+                        if (!os) {
+                            Meter(song.playing, glow, Modifier.riseIn(40, key).size(34.dp, 18.dp))
+                            Spacer(Modifier.height(10.dp))
+                        }
                         BasicText(
                             song.title,
                             modifier = Modifier.riseIn(110, key),
@@ -153,7 +158,21 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (song.duration > 0 && song.position >= 0) {
+                        if (os) {
+                            // Neon Tokyo OS: the film shelf's row (round 43: a 168 dp purple bar here
+                            // beside the films' 120 dp cyan one): the meter, one bar length in the
+                            // shelf's accent, and how long is left in a slot of one width
+                            Spacer(Modifier.height(10.dp))
+                            Row(Modifier.riseIn(260, key), verticalAlignment = Alignment.CenterVertically) {
+                                Meter(song.playing, glow, Modifier.size(22.dp, 12.dp))
+                                if (song.duration > 0 && song.position >= 0) {
+                                    Spacer(Modifier.width(12.dp))
+                                    Progress(song, accent, Modifier.size(120.dp, 4.dp))
+                                    Spacer(Modifier.width(14.dp))
+                                    Left(song, Modifier.widthIn(min = 64.dp))
+                                }
+                            }
+                        } else if (song.duration > 0 && song.position >= 0) {
                             Spacer(Modifier.height(14.dp))
                             // shorter than the column, from its right edge: clear of the picture's subject
                             Progress(song, glow, Modifier.riseIn(260, key).size(168.dp, 4.dp))
@@ -279,6 +298,29 @@ private fun Progress(song: Track, accent: Color, modifier: Modifier) {
             drawRoundRect(Color.White.copy(alpha = 0.22f), cornerRadius = r)
             drawRoundRect(accent, size = Size(size.width * done.floatValue, size.height), cornerRadius = r)
         }
+    )
+}
+
+/** How long is left of the song ("2:41 left"), as the film shelf says it; runs on by itself. */
+@Composable
+private fun Left(song: Track, modifier: Modifier) {
+    var left by remember(song) { androidx.compose.runtime.mutableLongStateOf(song.duration - song.positionNow()) }
+    LaunchedEffect(song) {
+        while (true) {
+            left = (song.duration - song.positionNow()).coerceAtLeast(0L)
+            if (!song.playing) break
+            delay(1_000)
+        }
+    }
+    val s = left / 1000
+    BasicText(
+        "%d:%02d left".format(s / 60, s % 60),
+        modifier = modifier,
+        style = TextStyle(
+            fontFamily = LocalHomeLook.current.font, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.8f),
+            textAlign = androidx.compose.ui.text.style.TextAlign.End, shadow = Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1f), 12f)
+        ),
+        maxLines = 1
     )
 }
 

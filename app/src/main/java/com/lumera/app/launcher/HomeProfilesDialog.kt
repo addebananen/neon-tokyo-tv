@@ -753,10 +753,14 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
                         val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
                         val rest = 1f - lit
                         if (rest > 0f) {
-                            drawRoundRect(OsChosen.copy(alpha = 0.2f * rest), cornerRadius = r)
+                            // (a chosen "Off" in plain white, not the OS's cyan: round 43 read a lit
+                            // cyan "Off" as on)
+                            val off = text == "Off"
+                            val ink = if (off) Color.White else OsChosen
+                            drawRoundRect(ink.copy(alpha = (if (off) 0.1f else 0.2f) * rest), cornerRadius = r)
                             val w = 1.dp.toPx()
                             drawRoundRect(
-                                OsChosen.copy(alpha = 0.7f * rest), topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
+                                ink.copy(alpha = (if (off) 0.42f else 0.7f) * rest), topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
                                 size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w), cornerRadius = r,
                                 style = androidx.compose.ui.graphics.drawscope.Stroke(w)
                             )

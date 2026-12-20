@@ -46,6 +46,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -366,16 +368,18 @@ internal fun CaptureViewer(
             // never as the live screen (run 50362687991: full screen, a capture of Home looked like
             // Home, and its caption sat on the picture's own words); the keys at the foot on the
             // left, where every sheet of the OS says them (critic round 31: at the foot's right here)
-            val band = 122.dp
-            val top = 34.dp
-            val w = minOf(maxWidth - 128.dp, (maxHeight - top - band) * (16f / 9f))
+            // (the picture on the left keyline, its words in a column at its right reaching the
+            // right keyline, the keys at the foot: round 41 found two keylines with the picture
+            // centred, round 43 an empty column right of a picture whose words sat under it)
+            val band = 78.dp
+            val top = 44.dp
+            val words = 196.dp
+            val w = minOf(maxWidth - Side * 2 - words - 24.dp, (maxHeight - top - band) * (16f / 9f))
             val h = w * (9f / 16f)
             val shape = RoundedCornerShape(16.dp)
-            // (the picture, its words and the keys all on the sheets' left keyline: round 41 found
-            // the keys there and the picture and words centred, two keylines on one screen)
-            Column(
-                Modifier.fillMaxSize().padding(top = top, start = Side),
-                horizontalAlignment = Alignment.Start
+            Row(
+                Modifier.fillMaxSize().padding(top = top, start = Side, end = Side),
+                verticalAlignment = Alignment.Top
             ) {
                 Box(
                     Modifier
@@ -427,31 +431,35 @@ internal fun CaptureViewer(
                         }
                     }
                 }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.width(24.dp))
                 // The game and when, and where this one is among them (always: run 50379615568 showed
                 // the picture but never the words that were to fade in with it)
                 val c = captures[at.coerceIn(0, captures.size - 1)]
-                Column(Modifier.width(w)) {
-                    BasicText(c.game, style = TextStyle(fontFamily = OutfitFamily, fontSize = 18.sp, color = Color.White), maxLines = 1)
-                    Spacer(Modifier.height(2.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        BasicText(
-                            when {
-                                asking -> if (c.clip) "Delete this clip? It can\u2019t be brought back." else "Delete this capture? It can\u2019t be brought back."
-                                failed -> if (c.clip) "Couldn\u2019t delete this clip" else "Couldn\u2019t delete this capture"
-                                // (a clip's time as it plays, out of its length: one way of saying a length everywhere)
-                                else -> captureWhen(context, c.at) +
-                                    (if (c.clip) "   \u00B7   " + (if (paused) "Paused " else "Clip ") + "${clipClock(clipAt)} / ${clipLength(c.videoMs.takeIf { it > 0L } ?: clipOf)}" else "") +
-                                    "   \u00B7   ${at + 1} of ${captures.size}"
-                            },
-                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White.copy(alpha = if (asking) 0.85f else 0.62f)),
-                            maxLines = 1
+                Column(Modifier.weight(1f).padding(top = 6.dp)) {
+                    BasicText(c.game, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 22.sp, lineHeight = 26.sp, color = Color.White), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(8.dp))
+                    val quiet = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.62f))
+                    when {
+                        asking -> BasicText(
+                            if (c.clip) "Delete this clip? It can\u2019t be brought back." else "Delete this capture? It can\u2019t be brought back.",
+                            style = quiet.copy(color = Color.White.copy(alpha = 0.85f))
                         )
-                        // The question with its two answers beside it, the one OK gives lit: Keep a
+                        failed -> BasicText(if (c.clip) "Couldn\u2019t delete this clip" else "Couldn\u2019t delete this capture", style = quiet)
+                        else -> {
+                            BasicText(captureWhen(context, c.at), style = quiet, maxLines = 1)
+                            // (a clip's time as it plays, out of its length: one way of saying a length everywhere)
+                            if (c.clip) BasicText(
+                                (if (paused) "Paused " else "Clip ") + "${clipClock(clipAt)} / ${clipLength(c.videoMs.takeIf { it > 0L } ?: clipOf)}",
+                                style = quiet, maxLines = 1
+                            )
+                            BasicText("${at + 1} of ${captures.size}", style = quiet, maxLines = 1)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = if (asking) 14.dp else 0.dp)) {
+                        // The question with its two answers under it, the one OK gives lit: Keep a
                         // white plate, Delete red once chosen (critic round 32: the ask was red words
                         // alone; round 33: Delete must not be what OK does first)
                         if (asking) {
-                            Spacer(Modifier.width(16.dp))
                             BasicText(
                                 "Delete",
                                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = if (deleteLit) Color.White else Color(0xFFFF8A8D)),

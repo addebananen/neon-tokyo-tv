@@ -358,7 +358,7 @@ private fun lookPicks(): List<ThemePick> {
     val home = com.lumera.app.dream.NeonDreamStyle.HOME
     return listOf(
         look(
-            "neontokyo", "Neon Tokyo", "The OS as it was made: Deep Blue following the sun, liquid glass and every app's own icon, the neon sign as the TV wakes.",
+            "neontokyo", "Neon Tokyo", "The OS as it was made: Deep Blue following the sun, liquid glass and every app's own icon, the neon sign as the box wakes.",
             listOf("Deep Blue", "Liquid glass", "Neon sign"), "deepblue", HomeGlass.Liquid, IconPack.Original, IconTint.Own, GlassFocus.Depth, "classic", home, "neon", com.lumera.app.os.OsSounds.Voice.Soft
         ),
         look(
@@ -374,11 +374,11 @@ private fun lookPicks(): List<ThemePick> {
             listOf("Christmas", "Warm"), "deepblue:holiday", HomeGlass.Liquid, IconPack.Original, IconTint.Sunset, GlassFocus.Breathe, "classic", home, "neon", com.lumera.app.os.OsSounds.Voice.Warm
         ),
         look(
-            "midnight", "Midnight neon", "The city drawn live: the neon skyline, line signs lit in each app's colour, a neon tube clock and the skyline when the TV rests.",
+            "midnight", "Midnight neon", "The city drawn live: the neon skyline, line signs lit in each app's colour, a neon tube clock and the skyline when the box rests.",
             listOf("Neon", "Line signs", "Skyline"), "neon", HomeGlass.Liquid, IconPack.Neon, IconTint.Own, GlassFocus.Rim, "neon", com.lumera.app.dream.NeonDreamStyle.SKYLINE, "neon", com.lumera.app.os.OsSounds.Voice.Light
         ),
         look(
-            "sunset", "Sunset drive", "Golden Dusk's painted sky, icons remixed from wine red to amber, the stacked clock and a night drive when the TV rests.",
+            "sunset", "Sunset drive", "Golden Dusk's painted sky, icons remixed from wine red to amber, the stacked clock and a night drive when the box rests.",
             listOf("Warm", "Painting", "Night drive"), "dusk", HomeGlass.Liquid, IconPack.Original, IconTint.Sunset, GlassFocus.Glow, "stacked", com.lumera.app.dream.NeonDreamStyle.DRIVE, "neon", com.lumera.app.os.OsSounds.Voice.Warm
         ),
         look(
@@ -402,7 +402,7 @@ private fun lookPicks(): List<ThemePick> {
 
 /** How the TV wakes: the neon sign (the film start), the rising tide, or straight to Home. */
 private fun wakePicks(): List<ThemePick> {
-    val group = "As the TV comes on"
+    val group = "As the box wakes"
     return listOf(
         ThemePick(
             "wake:neon", "Neon sign", "Neon sign",
@@ -416,7 +416,7 @@ private fun wakePicks(): List<ThemePick> {
         ),
         ThemePick(
             "wake:off", "Straight to Home", "Straight to Home",
-            "No intro at all: Home is there the moment the TV comes on.",
+            "No intro at all: Home is there the moment the box wakes.",
             listOf("Instant"), group, wake = "off"
         )
     )
@@ -429,7 +429,7 @@ private fun clockPicks(): List<ThemePick> = QuietClock.faces.map {
 
 /** What plays when the TV rests: Home's own wallpaper, the neon skyline, the night drive, or a video of yours. */
 private fun dreamPicks(context: android.content.Context, wallpaper: String): List<ThemePick> {
-    val group = "When the TV rests"
+    val group = "When the box rests"
     return listOfNotNull(
         ThemePick(
             "dream:home", "$wallpaper, resting", wallpaper,

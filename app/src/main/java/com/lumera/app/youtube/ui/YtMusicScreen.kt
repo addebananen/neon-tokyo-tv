@@ -270,9 +270,12 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                 val title = now.title.ifBlank { video?.title.orEmpty() }.ifBlank { if (now.loading) "Loading …" else "Now playing" }
                 val artist = now.channel.ifBlank { video?.channel.orEmpty() }.ifBlank { now.problem ?: "YouTube Music" }
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+                    // (a song with no square sleeve shows its video's picture whole, 16:9, not cut
+                    // to a square: round 43 found a music video's faces cropped in half)
+                    val wide = cover?.contains("ytimg") == true
                     OsArtwork(
                         cover, now.loading, { tone?.value ?: Yt.GlowDeep },
-                        Modifier.weight(1f, fill = false).sizeIn(maxWidth = 340.dp, maxHeight = 340.dp).aspectRatio(1f)
+                        Modifier.weight(1f, fill = false).sizeIn(maxWidth = if (wide) 520.dp else 340.dp, maxHeight = 340.dp).aspectRatio(if (wide) 16f / 9f else 1f)
                     )
                     Spacer(Modifier.height(16.dp))
                     AnimatedContent(
@@ -497,7 +500,8 @@ private fun ArtWash(tone: () -> Color) {
  */
 @Composable
 private fun OsArtwork(cover: String?, loading: Boolean, tone: () -> Color, modifier: Modifier) {
-    val zoom by animateFloatAsState(if (cover?.contains("ytimg") == true) 1.34f else 1f, tween(500), label = "artZoom")
+    // (a video's 4:3 picture in a 16:9 frame loses exactly its black bars; a hair more hides their edge)
+    val zoom by animateFloatAsState(if (cover?.contains("ytimg") == true) 1.02f else 1f, tween(500), label = "artZoom")
     val ctx = LocalContext.current
     val shown = remember { arrayOf<String?>(null) }
     val request = remember(cover) {
@@ -980,21 +984,23 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusReques
         // Bohemian Rhapsody, Queen; round 22 saw the raw titles in the queue)
         val song = if (NeonOs.active) remember(v.id, v.title, v.channel) { com.lumera.app.youtube.CoverRules.query(v.title, v.channel) } else null
         Column(Modifier.weight(1f)) {
-            Text(song?.second ?: v.title, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Neon Tokyo OS: who sings it, quieter, on a line of its own only when it is known; a
+            // title with no such line may take two (round 43: titles cut in the queue)
+            val second = if (NeonOs.active) listOfNotNull(song?.first ?: v.channel.ifBlank { null }, by?.let { "♪ $it" }).joinToString("  ·  ") else ""
+            Text(song?.second ?: v.title, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = if (NeonOs.active && second.isEmpty()) 2 else 1, overflow = TextOverflow.Ellipsis)
             if (NeonOs.active) {
-                // Neon Tokyo OS: who sings it, quieter, on a line of its own only when it is known
-                val second = listOfNotNull(song?.first ?: v.channel.ifBlank { null }, by?.let { "♪ $it" }).joinToString("  ·  ")
                 if (second.isNotEmpty()) Text(
                     second, style = Yt.body(12.sp, if (by != null) Yt.Sun else Color.White.copy(alpha = 0.6f)),
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)
                 )
             } else Text(listOfNotNull(v.channel.ifBlank { null }, by?.let { "♪ $it" }).joinToString("  ·  "), style = Yt.body(12.sp, if (by != null) Yt.Sun else Yt.Muted), maxLines = 1)
         }
-        if (NeonOs.active && v.durationMs > 0) {
-            // Neon Tokyo OS: the time in a column of its own, right-aligned, clear of the title
-            // (none while it isn't known, so the title has the whole row)
+        if (NeonOs.active) {
+            // Neon Tokyo OS: the time in a column of its own, right-aligned, clear of the title,
+            // kept for every row so all titles end on one line (round 43: rows with and without a
+            // time ended at different places)
             Spacer(Modifier.width(16.dp))
-            Text(formatDuration(v.durationMs), style = Yt.body(12.sp, Yt.Muted), textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(56.dp))
+            Text(if (v.durationMs > 0) formatDuration(v.durationMs) else "", style = Yt.body(12.sp, Yt.Muted), textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(56.dp))
         } else if (!NeonOs.active && v.durationMs > 0) Text(formatDuration(v.durationMs), style = Yt.body(12.sp, Yt.Muted))
     }
 }

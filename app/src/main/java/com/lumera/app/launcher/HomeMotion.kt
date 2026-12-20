@@ -232,7 +232,7 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                             PanelButton("Off", look, primary = !access.moreContrast, modifier = waitOut) { access.set(context, moreContrast = false) }
                             PanelButton("On", look, primary = access.moreContrast, modifier = waitOut) { access.set(context, moreContrast = true) }
                         }
-                        MotionRow("TV SWITCHED ON", "Its intro as the TV comes on, chosen in Themes › Wake") {
+                        MotionRow(WakeTitle, WakeNote) {
                             PanelButton("Off", look, primary = !HomeMotion.wakeIntro, modifier = waitOut) { HomeMotion.set(context, wakeIntro = false) }
                             PanelButton("On", look, primary = HomeMotion.wakeIntro, modifier = waitOut) { HomeMotion.set(context, wakeIntro = true) }
                         }
@@ -283,7 +283,7 @@ private fun MotionRows(context: Context, first: FocusRequester, still: Boolean, 
             PanelButton(icons.title, look, primary = icons == HomeMotion.icons, modifier = after) { HomeMotion.set(context, icons = icons) }
         }
     }
-    if (wake) MotionRow("TV SWITCHED ON", "Its intro as the TV comes on, chosen in Themes › Wake") {
+    if (wake) MotionRow(WakeTitle, WakeNote) {
         PanelButton(
             "Off", look, primary = !HomeMotion.wakeIntro,
             modifier = if (still) Modifier.focusRequester(first).then(lands) else Modifier.focusProperties { canFocus = !waiting },
@@ -315,3 +315,7 @@ private fun MotionRow(title: String, note: String, paused: Boolean = false, sayP
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { buttons() }
     }
 }
+
+// (the OS calls the device the box everywhere: round 43 read "TV switched on" beside "the box")
+private val WakeTitle get() = if (com.lumera.app.os.NeonOs.active) "BOX WAKES" else "TV SWITCHED ON"
+private val WakeNote get() = if (com.lumera.app.os.NeonOs.active) "Its intro as the box wakes, chosen in Themes › Wake" else "Its intro as the TV comes on, chosen in Themes › Wake"

@@ -137,10 +137,10 @@ class CcModel {
             CcPage.Wifi -> wifiRows()
             CcPage.Profiles -> profiles.map { p ->
                 val look = if (com.lumera.app.os.NeonOs.active) com.lumera.app.launcher.osThemeName(p.style) else p.style.title
-                CcRow("profile:${p.id}", p.name, if (p.id == profile?.id) "Now on the TV" else look, CcRow.Kind.Profile, checked = p.id == profile?.id, profile = p)
+                CcRow("profile:${p.id}", p.name, if (p.id == profile?.id) (if (NeonOs.active) "In use now" else "Now on the TV") else look, CcRow.Kind.Profile, checked = p.id == profile?.id, profile = p)
             } + themeRows()
             CcPage.Sleep -> SleepRules.CHOICES.map { m ->
-                CcRow("sleep:$m", SleepRules.label(m), if (m == 0) "The TV stays on" else null, CcRow.Kind.Timer, checked = m == sleepMinutes)
+                CcRow("sleep:$m", SleepRules.label(m), if (m == 0) (if (NeonOs.active) "The box stays on" else "The TV stays on") else null, CcRow.Kind.Timer, checked = m == sleepMinutes)
             }
             CcPage.Eq -> eqRows()
             CcPage.Picture -> pictureRows()

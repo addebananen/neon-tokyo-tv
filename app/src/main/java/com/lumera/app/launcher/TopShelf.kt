@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -203,9 +204,18 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                     drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.34f), 0.55f to Color.Black.copy(alpha = 0.16f), 1f to Color.Transparent, center = c, radius = r), radius = r, center = c)
                     // and in the top right corner, where the round buttons are faint glass over a
                     // bright street or sky (round 33: they all but vanished over Inception's)
+                    // (round 43: their rims still went over a bright sky: deeper)
                     val c3 = Offset(size.width * 0.9f, size.height * 0.07f)
                     val r3 = size.width * 0.2f
-                    drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.4f), 0.6f to Color.Black.copy(alpha = 0.18f), 1f to Color.Transparent, center = c3, radius = r3), radius = r3, center = c3)
+                    drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.52f), 0.6f to Color.Black.copy(alpha = 0.26f), 1f to Color.Transparent, center = c3, radius = r3), radius = r3, center = c3)
+                    // and a long soft band along the tabs, so no face or lit figure stands right
+                    // behind "Home  All apps  Games" (round 43: the tabs sat over people): a circle
+                    // of night drawn wide, deepest under the tabs, gone by the middle of the screen
+                    val c4 = Offset(size.width * 0.2f, tabsTop.toPx() + 14.dp.toPx())
+                    val r4 = 84.dp.toPx()
+                    withTransform({ scale(3.2f, 1f, pivot = c4) }) {
+                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.34f), 0.55f to Color.Black.copy(alpha = 0.18f), 1f to Color.Transparent, center = c4, radius = r4), radius = r4, center = c4)
+                    }
                 }
             }
         )
