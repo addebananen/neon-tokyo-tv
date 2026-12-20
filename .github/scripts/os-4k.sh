@@ -1154,6 +1154,8 @@ s.close()
 sys.stdout.buffer.write(data)
 PY
   head -c 200 "$OUT/airplay-info.bin" | tr -d '\r' | head -n 4 >> "$ss"
+  # (the native receiver's own word on the request: run 285 had no answer at all)
+  { echo "--- receiver log"; adb logcat -d -s AirPlayNative:V AirPlayService:V | tail -n 30; } >> "$ss"
   grep -a -q "200 OK" "$OUT/airplay-info.bin" || fail "screen sharing: the AirPlay receiver did not answer /info"
   grep -a -q "bplist00" "$OUT/airplay-info.bin" || fail "screen sharing: /info is not the property list an iPhone reads"
   strings "$OUT/airplay-info.bin" | grep -E "^(name|model|features|deviceID|Neon|AppleTV)" | head -12 >> "$ss"
