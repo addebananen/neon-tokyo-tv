@@ -262,14 +262,15 @@ fun YtBackground(modifier: Modifier = Modifier) {
                     if (c.alpha < 0.01f) return@onDrawBehind
                     drawRect(
                         Brush.radialGradient(
-                            listOf(c.copy(alpha = 0.5f * c.alpha), c.copy(alpha = 0.2f * c.alpha), Color.Transparent),
-                            center = Offset(size.width * 0.78f, size.height * 0.08f), radius = size.width * 0.7f
+                            // (stronger since round 45: the light read as a flat slate wash)
+                            listOf(c.copy(alpha = 0.72f * c.alpha), c.copy(alpha = 0.3f * c.alpha), Color.Transparent),
+                            center = Offset(size.width * 0.78f, size.height * 0.08f), radius = size.width * 0.72f
                         )
                     )
                     drawRect(
                         Brush.radialGradient(
-                            listOf(c.copy(alpha = 0.24f * c.alpha), Color.Transparent),
-                            center = Offset(size.width * 0.3f, size.height * 1.05f), radius = size.width * 0.55f
+                            listOf(c.copy(alpha = 0.34f * c.alpha), Color.Transparent),
+                            center = Offset(size.width * 0.3f, size.height * 1.05f), radius = size.width * 0.58f
                         )
                     )
                 }
@@ -774,44 +775,67 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
                     )
                 )
             }
-            // A string of paper lanterns along the top, in the gap between the page's heading and
-            // the buttons on the right (round 17: the red light alone showed no lanterns at all)
-            val x0 = w * 0.22f
-            val x1 = w * 0.62f
-            val sag = h * 0.085f
-            fun along(t: Float): Offset {
-                // a quadratic hang from just above the top edge, lowest in the middle
-                val u = 1f - t
-                return Offset(u * u * x0 + 2f * u * t * (x0 + x1) / 2f + t * t * x1, -2f * u * u + 2f * u * t * sag - 2f * t * t)
-            }
-            val cord = androidx.compose.ui.graphics.Path().apply {
-                moveTo(along(0f).x, along(0f).y)
-                for (i in 1..24) along(i / 24f).let { lineTo(it.x, it.y) }
-            }
-            drawPath(cord, Color(0xFF2A0A10).copy(alpha = 0.7f), style = Stroke(1.2.dp.toPx()))
-            val lw = w * 0.022f
-            val lh = lw * 1.35f
-            for (t in listOf(0.14f, 0.34f, 0.54f, 0.74f, 0.92f)) {
-                val hang = along(t)
-                val c = Offset(hang.x, hang.y + 6.dp.toPx() + lh / 2f)
-                drawLine(Color(0xFF2A0A10).copy(alpha = 0.7f), hang, Offset(c.x, c.y - lh / 2f), strokeWidth = 1.dp.toPx())
-                // its glow on the night round it
-                drawCircle(Brush.radialGradient(listOf(Color(0xFFFF4D63).copy(alpha = 0.28f), Color.Transparent), center = c, radius = lw * 2.4f), radius = lw * 2.4f, center = c)
-                // the paper body, lit from inside: warm at its middle, deep red at its ends
-                drawOval(
-                    Brush.radialGradient(listOf(Color(0xFFFFB0A0), Color(0xFFFF3B4E), Color(0xFFB5122A)), center = c, radius = lh * 0.62f),
-                    topLeft = Offset(c.x - lw / 2f, c.y - lh / 2f), size = androidx.compose.ui.geometry.Size(lw, lh), alpha = 0.72f
-                )
-                // its ribs
-                for (k in listOf(-0.22f, 0f, 0.22f)) {
-                    drawLine(Color(0xFF7A0A1C).copy(alpha = 0.35f), Offset(c.x + lw * k, c.y - lh * 0.44f), Offset(c.x + lw * k, c.y + lh * 0.44f), strokeWidth = 0.8.dp.toPx())
+            // Strings of paper lanterns along the top, in the gap between the page's heading and
+            // the buttons on the right (round 17: the red light alone showed no lanterns at all):
+            // a far string, small and dim, behind a near one whose lanterns differ a little in
+            // size and hang, each round paper lit from inside (round 45: five flat ovals in a row
+            // read as clip art)
+            fun string(x0: Float, x1: Float, sag: Float, top: Float, scale: Float, glow: Float, hangs: List<Float>) {
+                fun along(t: Float): Offset {
+                    // a quadratic hang from just above the top edge, lowest in the middle
+                    val u = 1f - t
+                    return Offset(u * u * x0 + 2f * u * t * (x0 + x1) / 2f + t * t * x1, top - 2f * u * u + 2f * u * t * sag - 2f * t * t)
                 }
-                // dark caps top and foot, and a short tassel
-                val cap = androidx.compose.ui.geometry.Size(lw * 0.56f, lh * 0.1f)
-                drawRect(Color(0xFF2A0A10), topLeft = Offset(c.x - cap.width / 2f, c.y - lh / 2f - cap.height * 0.4f), size = cap, alpha = 0.85f)
-                drawRect(Color(0xFF2A0A10), topLeft = Offset(c.x - cap.width / 2f, c.y + lh / 2f - cap.height * 0.6f), size = cap, alpha = 0.85f)
-                drawLine(Color(0xFFFFC34D).copy(alpha = 0.6f), Offset(c.x, c.y + lh / 2f), Offset(c.x, c.y + lh / 2f + lh * 0.3f), strokeWidth = 1.2.dp.toPx())
+                val cord = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(along(0f).x, along(0f).y)
+                    for (i in 1..24) along(i / 24f).let { lineTo(it.x, it.y) }
+                }
+                drawPath(cord, Color(0xFF2A0A10).copy(alpha = 0.7f * glow), style = Stroke(1.2.dp.toPx() * scale))
+                hangs.forEachIndexed { i, t ->
+                    // (each a little its own: sizes and drops from a fixed pattern, so the string
+                    // is never a row of copies)
+                    val k = scale * floatArrayOf(0.9f, 1.06f, 0.96f, 1.12f, 0.92f)[i % 5]
+                    val lw = w * 0.022f * k
+                    val lh = lw * 1.3f
+                    val drop = floatArrayOf(6f, 10f, 4f, 8f, 5f)[i % 5].dp.toPx() * scale
+                    val hang = along(t)
+                    val c = Offset(hang.x, hang.y + drop + lh / 2f)
+                    drawLine(Color(0xFF2A0A10).copy(alpha = 0.7f * glow), hang, Offset(c.x, c.y - lh / 2f), strokeWidth = 1.dp.toPx() * scale)
+                    // its glow on the night round it, warm at the heart
+                    drawCircle(
+                        Brush.radialGradient(listOf(Color(0xFFFF6A5C).copy(alpha = 0.34f * glow), Color(0xFFFF2E4D).copy(alpha = 0.12f * glow), Color.Transparent), center = c, radius = lw * 2.8f),
+                        radius = lw * 2.8f, center = c
+                    )
+                    // the paper body, lit from inside: a hot core low in the middle, deep red at its rim
+                    drawOval(
+                        Brush.radialGradient(
+                            listOf(Color(0xFFFFE0B8), Color(0xFFFF7A5E), Color(0xFFE81E3C), Color(0xFF8E0C22)),
+                            center = Offset(c.x, c.y + lh * 0.06f), radius = lh * 0.6f
+                        ),
+                        topLeft = Offset(c.x - lw / 2f, c.y - lh / 2f), size = androidx.compose.ui.geometry.Size(lw, lh), alpha = 0.86f * glow
+                    )
+                    // its ribs, curved round the paper's belly, and a soft sheen down one side
+                    for (r in listOf(-0.32f, -0.12f, 0.12f, 0.32f)) {
+                        val rib = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(c.x + lw * r * 0.45f, c.y - lh * 0.45f)
+                            quadraticTo(c.x + lw * r * 1.5f, c.y, c.x + lw * r * 0.45f, c.y + lh * 0.45f)
+                        }
+                        drawPath(rib, Color(0xFF6E0818).copy(alpha = 0.32f * glow), style = Stroke(0.8.dp.toPx() * scale))
+                    }
+                    drawOval(
+                        Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.16f * glow), Color.Transparent), startX = c.x - lw * 0.42f, endX = c.x - lw * 0.05f),
+                        topLeft = Offset(c.x - lw * 0.42f, c.y - lh * 0.36f), size = androidx.compose.ui.geometry.Size(lw * 0.37f, lh * 0.72f)
+                    )
+                    // dark caps top and foot, and a short gold tassel
+                    val cap = androidx.compose.ui.geometry.Size(lw * 0.52f, lh * 0.1f)
+                    drawRoundRect(Color(0xFF2A0A10), topLeft = Offset(c.x - cap.width / 2f, c.y - lh / 2f - cap.height * 0.4f), size = cap, cornerRadius = androidx.compose.ui.geometry.CornerRadius(cap.height / 3f), alpha = 0.9f * glow)
+                    drawRoundRect(Color(0xFF2A0A10), topLeft = Offset(c.x - cap.width / 2f, c.y + lh / 2f - cap.height * 0.6f), size = cap, cornerRadius = androidx.compose.ui.geometry.CornerRadius(cap.height / 3f), alpha = 0.9f * glow)
+                    drawLine(Color(0xFFFFC34D).copy(alpha = 0.65f * glow), Offset(c.x, c.y + lh / 2f), Offset(c.x, c.y + lh / 2f + lh * 0.32f), strokeWidth = 1.3.dp.toPx() * scale)
+                }
             }
+            // the far string first, higher and smaller, then the near one over it
+            string(w * 0.34f, w * 0.74f, h * 0.05f, -2f, 0.62f, 0.5f, listOf(0.1f, 0.3f, 0.5f, 0.7f, 0.9f))
+            string(w * 0.2f, w * 0.64f, h * 0.085f, 0f, 1f, 1f, listOf(0.12f, 0.33f, 0.54f, 0.74f, 0.93f))
         }
     }
 }

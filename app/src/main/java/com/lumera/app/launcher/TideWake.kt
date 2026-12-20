@@ -121,9 +121,11 @@ internal fun TideWake(
                 Brush.radialGradient(
                     0f to Color.Transparent,
                     ((edge - w) / R).coerceAtLeast(0f) to Color.Transparent,
-                    ((edge - w * 0.35f) / R).coerceAtLeast(0f) to Color(0xFF6FE3FF).copy(alpha = 0.05f * fade),
-                    (edge / R) to Color(0xFF8FEBFF).copy(alpha = 0.2f * fade),
-                    ((edge + w * 0.35f) / R) to Color(0xFF6FE3FF).copy(alpha = 0.05f * fade),
+                    // (brighter since round 45: at 0.2 the glow was lost and the line alone read as a
+                    // grey hairline round a porthole)
+                    ((edge - w * 0.35f) / R).coerceAtLeast(0f) to Color(0xFF6FE3FF).copy(alpha = 0.11f * fade),
+                    (edge / R) to Color(0xFF8FEBFF).copy(alpha = 0.38f * fade),
+                    ((edge + w * 0.35f) / R) to Color(0xFF6FE3FF).copy(alpha = 0.1f * fade),
                     1f to Color.Transparent,
                     center = c,
                     radius = R
@@ -131,7 +133,7 @@ internal fun TideWake(
                 R,
                 c
             )
-            drawCircle(Color(0xFFDDF8FF).copy(alpha = 0.42f * fade), edge, c, style = Stroke(size.height * 0.0024f))
+            drawCircle(Color(0xFFC8F4FF).copy(alpha = 0.62f * fade), edge, c, style = Stroke(size.height * 0.003f))
         }
         // a point of light where it will open, gathering during the hold
         val glint = (t / HOLD).coerceIn(0f, 1f) * (1f - u).let { it * it }
