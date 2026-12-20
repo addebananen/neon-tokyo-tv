@@ -440,6 +440,12 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
 @Composable
 private fun CityPopSky(cover: String?, @Suppress("UNUSED_PARAMETER") playing: Boolean) {
     val context = LocalContext.current
+    // Neon Tokyo OS: the look's own night, the sleeve's colour pooled over it by [ArtWash] alone
+    // (round 44 and 45: a pale sleeve blurred across the screen read as khaki and brown)
+    if (NeonOs.active) {
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Yt.Top, Yt.Night, Yt.Night))))
+        return
+    }
     Box(Modifier.fillMaxSize()) {
         // The next cover fades in over the last one, alpha per draw (no offscreen buffers)
         com.lumera.app.ui.motion.LayeredFade(cover, Modifier.fillMaxSize(), durationMs = 900) { c, alpha ->
@@ -447,18 +453,14 @@ private fun CityPopSky(cover: String?, @Suppress("UNUSED_PARAMETER") playing: Bo
                 model = remember(c) { ImageRequest.Builder(context).data(c).size(48, 48).transformations(SoftFocus).build() },
                 contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().graphicsLayer {
-                    // (Neon Tokyo OS: fainter, under the look's own night: round 44 read a pale
-                    // sleeve's blur as khaki fading to grey)
-                    this.alpha = (if (NeonOs.active) 0.36f else 0.55f) * alpha(); scaleX = 1.2f; scaleY = 1.2f
+                    this.alpha = 0.55f * alpha(); scaleX = 1.2f; scaleY = 1.2f
                     compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                 }
             )
         }
         // Dark enough for white type anywhere, darkest at the left where the song's name is
-        // (Neon Tokyo OS: in the look's own night, not black, so the screen ends in its blue)
-        val shade = if (NeonOs.active) Yt.Night else Color.Black
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to shade.copy(alpha = 0.74f), 0.6f to shade.copy(alpha = 0.5f), 1f to shade.copy(alpha = 0.64f))))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to shade.copy(alpha = if (NeonOs.active) 0.85f else 0.6f))))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.72f), 0.6f to Color.Black.copy(alpha = 0.45f), 1f to Color.Black.copy(alpha = 0.6f))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))))
     }
 }
 

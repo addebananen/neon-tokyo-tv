@@ -429,19 +429,19 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                 // A classic game: its own keys (kept and taken back as a console's resume does)
                 // under the face buttons', each pair's starts in line (round 42: nine hints in two
                 // ragged rows)
-                // (each key in a cell of one width, its mark flush with the cell's end, so every
-                // column's words start on one line: round 44 found "Turn off game mode" 40 px
-                // left of "Quit the game" under it)
-                androidx.compose.runtime.CompositionLocalProvider(LocalKeyCell provides 58.dp) {
-                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    HintPair(home) {
+                // (the two keys of a column in cells of one width, as wide as its wider key, each
+                // mark flush with the cell's end, so the column's words start on one line: round
+                // 44 found "Turn off game mode" 40 px left of "Quit the game" under it; one width
+                // for every column ran the last one off the bar)
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    HintPair(home, cell = 30.dp) {
                         // What saving did, in the key's own place: a green check and the word, so it
                         // reads as that key's answer (round 42: it stood at the row's far end), in
                         // a place as wide as the hint, so the columns beside it stay (round 43)
                         val key = if (shown.playstation) "R2" else "RT"
                         OneOf(
                             if (retro.said == null) 0 else 1,
-                            { PillHint(key, "Save the game here", text) },
+                            { PillHint(key, "Save the game", text) },
                             {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     PillCap(key, text)
@@ -453,14 +453,13 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                             }
                         )
                     }
-                    HintPair(switcher) { PillHint(if (shown.playstation) "L2" else "LT", "Load the save", text) }
-                    HintPair(gameMode) { PillHint(if (shown.playstation) "Options" else "Start", "Quit the game", text) }
-                    HintPair(back) { sound() }
+                    HintPair(switcher, cell = 30.dp) { PillHint(if (shown.playstation) "L2" else "LT", "Load the save", text) }
+                    HintPair(gameMode, cell = 58.dp) { PillHint(if (shown.playstation) "Options" else "Start", "Quit the game", text) }
+                    HintPair(back, cell = 52.dp) { sound() }
                     HintPair({ PillHint(create, "Screenshot", text) }) {
                         // (held, the last half minute as a clip, where Instant replay is recording)
                         if (GameClips.recording) PillHint(create, "Hold: save a clip", text)
                     }
-                }
                 }
             }
         }
@@ -501,10 +500,12 @@ private fun VolumeLevel(keys: String, volume: String, text: (Float, Float, Boole
 
 /** Two hints one over the other, their starts in line: a face button's, and a classic game's own under it. */
 @Composable
-private fun HintPair(top: @Composable () -> Unit, under: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.height(22.dp), contentAlignment = Alignment.CenterStart) { top() }
-        Box(Modifier.height(22.dp), contentAlignment = Alignment.CenterStart) { under() }
+private fun HintPair(top: @Composable () -> Unit, cell: androidx.compose.ui.unit.Dp? = null, under: @Composable () -> Unit) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalKeyCell provides cell) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.height(22.dp), contentAlignment = Alignment.CenterStart) { top() }
+            Box(Modifier.height(22.dp), contentAlignment = Alignment.CenterStart) { under() }
+        }
     }
 }
 
