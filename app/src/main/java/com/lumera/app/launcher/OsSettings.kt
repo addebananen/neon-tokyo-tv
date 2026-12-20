@@ -420,6 +420,7 @@ private fun rowsOf(
             val sharing = com.lumera.app.os.share.ScreenShare.isOn(context)
             val remote = com.lumera.app.remote_input.phone.PhoneRemote.isOn(context)
             val shareName = com.lumera.app.os.share.ScreenShare.name(context)
+            val ytCast = com.lumera.app.youtube.YtCast.isOn(context)
             listOf(
                 OsSetRow("phone:share", "Screen sharing", if (sharing) "On" else "Off", kind = RowKind.Toggle, on = sharing, glyph = Glyph.AirPlay,
                     note = "Phones list this box as $shareName: an iPhone under Screen Mirroring and AirPlay, Android under Smart View") {
@@ -427,6 +428,15 @@ private fun rowsOf(
                 },
                 OsSetRow("phone:sharenow", "Share a screen now", null, glyph = Glyph.Cast, note = "How to pick the box on an iPhone or an Android phone, step by step") {
                     runCatching { context.startActivity(Intent(context, ScreenShareActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                },
+                OsSetRow("phone:youtube", "YouTube from phones", if (ytCast) "On" else "Off", kind = RowKind.Toggle, on = ytCast, glyph = Glyph.YouTube,
+                    note = "Phones on the same Wi-Fi list this box as $shareName under Cast in the YouTube app, and the phone becomes the remote") {
+                    com.lumera.app.youtube.YtCast.setOn(context, !ytCast); changed()
+                },
+                OsSetRow("phone:tvcode", "Link with TV code", null, glyph = Glyph.Key, note = "A code for the YouTube app's Watch on TV setting: once per phone, and it finds the box away from home too") {
+                    runCatching {
+                        context.startActivity(Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java).putExtra("linkphone", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                    }
                 },
                 OsSetRow("phone:remote", "Phone remote", if (remote) "On" else "Off", kind = RowKind.Toggle, on = remote, glyph = Glyph.Phone,
                     note = "A phone on the same network as the remote: the arrows, typing with its keyboard, links pasted or shared to the box") {

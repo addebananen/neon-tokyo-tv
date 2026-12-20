@@ -115,6 +115,8 @@ class NeonHomeActivity : ComponentActivity() {
             // while Home is in front, as Android lets a service start)
             window.decorView.postDelayed({
                 if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) com.lumera.app.os.share.ScreenShare.ensure(this)
+                // ...and under Cast in their YouTube app (cheap when already started)
+                com.lumera.app.youtube.YtCast.start(this)
             }, 2_500L)
         }
         com.lumera.app.os.NeonOs.fullScreen(this)

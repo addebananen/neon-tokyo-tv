@@ -257,6 +257,8 @@ private fun WaitingView(state: State, name: String) {
                     "Samsung, Xiaomi, OnePlus and more. Pixel phones cast only to Chromecast."
                 )
             }
+            Spacer(Modifier.height(14.dp))
+            YouTubeLine(name)
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) { SheetHint("Back", "Close") }
         }
@@ -312,6 +314,27 @@ private fun HowCard(modifier: Modifier, glyph: Glyph, title: String, steps: List
         }
         Spacer(Modifier.height(14.dp))
         BasicText(note, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Faint, lineHeight = 17.sp))
+    }
+}
+
+/** The YouTube app's own way: the box is under Cast (any phone, Pixel too), or linked with a code. */
+@Composable
+private fun YouTubeLine(name: String) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        NeonGlyph(Glyph.YouTube, Color.White, Modifier.size(22.dp))
+        Spacer(Modifier.width(12.dp))
+        BasicText("YouTube app", style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White))
+        Spacer(Modifier.width(14.dp))
+        BasicText(
+            "Tap Cast on any video and choose $name. The phone becomes the remote.",
+            style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

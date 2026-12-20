@@ -441,8 +441,15 @@ object YtPlayback {
         }
     }
 
+    /** Neon Tokyo OS: where a video sent from a phone's YouTube app starts (the phone's own place in it). */
+    @Volatile private var sentStart: Pair<String, Long>? = null
+
+    /** The next [play] of [videoId] starts at [ms] (YtCast: the phone was already that far in). */
+    fun startAt(videoId: String, ms: Long) { sentStart = videoId to ms }
+
     /** Where to start: the account's own resume point when YouTube has one, from the start when nearly done. */
     private fun resumeAt(video: YtVideo, lengthMs: Long): Long {
+        sentStart?.let { (id, ms) -> sentStart = null; if (id == video.id && !video.isLive) return ms }
         if (video.isLive) return C.TIME_UNSET
         val startSec = video.raw?.startTimeSeconds ?: 0
         if (startSec > 0) return startSec * 1000L

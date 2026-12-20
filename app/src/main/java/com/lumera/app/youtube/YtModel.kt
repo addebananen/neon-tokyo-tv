@@ -156,6 +156,8 @@ sealed interface YtScreen {
     data object Player : YtScreen
     data object NowPlaying : YtScreen
     data object SignIn : YtScreen
+    /** Neon Tokyo OS: the code for "Link with TV code" in a phone's YouTube app. */
+    data object LinkPhone : YtScreen
 }
 
 enum class YtTab(val label: String) { Search(osEn("Sök", "Search")), Home(osEn("Hem", "Home")), Subscriptions(osEn("Prenumerationer", "Subscriptions")), Music(osEn("Musik", "Music")), Library(osEn("Bibliotek", "Library")), Account(osEn("Konto", "Account")) }

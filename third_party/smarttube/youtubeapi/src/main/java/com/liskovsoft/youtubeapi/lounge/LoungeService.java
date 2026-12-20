@@ -155,7 +155,24 @@ public class LoungeService {
         }
     }
 
+    /**
+     * Neon Tokyo: the name phones show for this screen ("Neon Tokyo" on the OS box) instead of
+     * "device (app label)". Set before the first pairing code or listening session.
+     */
+    private static volatile String sScreenName;
+
+    public static void setScreenName(String name) {
+        sScreenName = name;
+        if (sInstance != null && name != null) {
+            sInstance.mScreenName = name;
+        }
+    }
+
     private void initConstants() {
+        if (mScreenName == null && sScreenName != null) {
+            mScreenName = sScreenName;
+        }
+
         if (mScreenName == null) {
             mScreenName = String.format(
                     "%s (%s)",

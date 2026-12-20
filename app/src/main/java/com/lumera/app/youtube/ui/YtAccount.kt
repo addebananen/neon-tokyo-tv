@@ -120,6 +120,20 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             SettingRow(osEn("Logga ut", "Sign out"), account.email) { scope.launch { YtEngine.signOut(); model.resetAll(); rev++ } }
         }
 
+        // Neon Tokyo OS: the YouTube app on a phone plays here (Cast, or linked with the TV code)
+        if (com.lumera.app.os.NeonOs.active) {
+            item { Group(osEn("MOBILEN", "YOUR PHONE")) }
+            item {
+                val on = com.lumera.app.youtube.YtCast.isOn(context).also { rev }
+                ToggleRow(osEn("Syns under Casta i YouTube-appen", "Show up under Cast in the YouTube app"), osEn("Mobiler på samma wifi väljer boxen som en TV", "Phones on the same Wi-Fi pick the box like a TV"), on) {
+                    com.lumera.app.youtube.YtCast.setOn(context, !on); rev++
+                }
+            }
+            item {
+                SettingRow(osEn("Länka med TV-kod", "Link with TV code"), osEn("En gång per mobil, fungerar även hemifrån", "Once per phone, works away from home too")) { model.push(YtScreen.LinkPhone) }
+            }
+        }
+
         item { Group("SPONSORBLOCK") }
         item {
             ToggleRow(osEn("Hoppa över segment", "Skip segments"), osEn("Sponsorer och liknande hoppas över automatiskt", "Sponsors and similar are skipped automatically"), settings.sponsorBlock.also { rev }) {
@@ -267,6 +281,59 @@ fun YtSignInScreen(onDone: () -> Unit) {
                     ScanLine(Modifier.size(260.dp))
                 }
             }
+        }
+    }
+}
+
+/**
+ * Neon Tokyo OS: "Link with TV code". The phone's YouTube app asks for a code (Settings › Watch on
+ * TV › Link with TV code); the box shows one, and from then on the phone finds the box by itself,
+ * on any network. A fresh code comes after a while, as YouTube's codes run out.
+ */
+@Composable
+fun YtLinkPhoneScreen() {
+    val context = LocalContext.current
+    var code by remember { mutableStateOf<String?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
+    val phone by com.lumera.app.youtube.YtCast.phone.collectAsState()
+    val name = remember { com.lumera.app.os.share.ScreenShare.name(context) }
+
+    LaunchedEffect(attempt) {
+        problem = null
+        val got = com.lumera.app.youtube.YtCast.pairingCode(context)
+        if (got == null) {
+            problem = "YouTube didn't answer. Trying again…"
+            delay(4000)
+        } else {
+            code = got
+            android.util.Log.i("YtCast", "link screen drawn")
+            // YouTube's codes last a few minutes: a fresh one before this one runs out
+            delay(4 * 60_000L)
+        }
+        attempt++
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        YtBackground()
+        Column(Modifier.fillMaxSize().padding(horizontal = 96.dp), verticalArrangement = Arrangement.Center) {
+            Text("YOUR PHONE", style = YtType.eyebrow(13.sp))
+            Text("Link with TV code", style = YtType.display(40.sp))
+            Spacer(Modifier.height(24.dp))
+            Step(1, "Open the YouTube app on your phone")
+            Step(2, "Tap your picture, then Settings › Watch on TV")
+            Step(3, "Tap Link with TV code and enter this code")
+            Spacer(Modifier.height(28.dp))
+            AnimatedContent(code, transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) }, label = "tvcode") { c ->
+                if (c == null) NeonSpinner() else CodeTiles(c)
+            }
+            Spacer(Modifier.height(18.dp))
+            Text(
+                phone?.let { "$it is connected. Tap Cast in the YouTube app to play here." }
+                    ?: "Once linked, the phone lists $name under Cast, at home or away. On the same Wi-Fi it's there without a code.",
+                style = Yt.body(15.sp, if (phone != null) Yt.Text else Yt.Muted)
+            )
+            problem?.let { Text(it, style = Yt.body(14.sp, Yt.Sun), modifier = Modifier.padding(top = 12.dp)) }
         }
     }
 }

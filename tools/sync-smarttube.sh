@@ -44,6 +44,9 @@ sed -i 's|okBuilder.addInterceptor(new OkHttpProfilerInterceptor());|// Neon Tok
 # OkHttp 4 marks the engine's OkHttp 3 calls as errors for Kotlin; let them through
 python3 tools/smarttube-okhttp4.py "$T"
 
+# The lounge screen's own name (phones see "Neon Tokyo" under Cast on the OS box)
+python3 tools/smarttube-lounge-name.py "$T"
+
 printf 'MediaServiceCore %s\nSharedModules %s\n' "$MSC" "$SHARED" > "$T/UPSTREAM"
 
 if git diff --quiet -- "$T" && [ -z "$(git ls-files --others --exclude-standard -- "$T")" ]; then

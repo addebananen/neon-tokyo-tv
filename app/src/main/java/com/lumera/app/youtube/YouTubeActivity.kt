@@ -190,6 +190,7 @@ class YouTubeActivity : ComponentActivity() {
                                 onShowVideo = { watch() }
                             )
                             YtScreen.SignIn -> YtSignInScreen(onDone = { model.pop(); model.tab.value = YtTab.Home; model.resetAll() })
+                            YtScreen.LinkPhone -> com.lumera.app.youtube.ui.YtLinkPhoneScreen()
                         }
                     }
                     // Neon Tokyo OS: the video in the corner over the tabs, channels and lists
@@ -250,7 +251,7 @@ class YouTubeActivity : ComponentActivity() {
     private fun MiniCorner(top: YtScreen?) {
         val now by YtPlayback.state.collectAsState()
         val on = mini.value && now.video != null && !now.music &&
-            top != YtScreen.Player && top != YtScreen.NowPlaying && top != YtScreen.SignIn
+            top != YtScreen.Player && top != YtScreen.NowPlaying && top != YtScreen.SignIn && top != YtScreen.LinkPhone
         LaunchedEffect(mini.value, now.video == null, now.music) {
             if (mini.value && (now.video == null || now.music)) { mini.value = false; miniGrowing.value = false }
         }
@@ -356,6 +357,8 @@ class YouTubeActivity : ComponentActivity() {
             "search" -> model.tab.value = YtTab.Search
         }
         if (intent?.getBooleanExtra(EXTRA_SIGN_IN, false) == true) model.push(YtScreen.SignIn)
+        // Neon Tokyo OS: Settings › Phone & sharing › Link with TV code (and the CI's shot of it)
+        if (com.lumera.app.os.NeonOs.active && intent?.getBooleanExtra("linkphone", false) == true) model.push(YtScreen.LinkPhone)
         // Neon Tokyo OS: a link may carry what a card would (`--es title`, `--es channel`), so the
         // player names the video at once instead of waiting on YouTube for it
         fun known(id: String): YtVideo {
@@ -365,7 +368,10 @@ class YouTubeActivity : ComponentActivity() {
             return bare.copy(title = title, channel = intent?.getStringExtra("channel").orEmpty())
         }
         intent?.getStringExtra(EXTRA_VIDEO)?.let { id ->
-            YtPlayback.play(this, known(id), emptyList(), music = false)
+            // Neon Tokyo OS: a video from a phone's YouTube app plays on in the phone's own queue
+            val list = intent?.getStringExtra("list")?.takeIf { com.lumera.app.os.NeonOs.active && it.isNotBlank() }
+            val video = if (list != null) known(id).copy(playlistId = list, playlistIndex = intent?.getIntExtra("index", -1) ?: -1) else known(id)
+            YtPlayback.play(this, video, emptyList(), music = false)
             model.push(YtScreen.Player)
         }
         // Neon Tokyo OS test hook: a song straight to Now Playing (the CI's music pass)

@@ -992,6 +992,13 @@ class NeonOverlayService : AccessibilityService() {
             service.handler.post { service.showBanner(BannerNote(com.lumera.app.launcher.Glyph.Phone, "From your phone", what)) }
         }
 
+        /** Neon Tokyo OS: a phone's YouTube app joined the box (Cast or "Link with TV code"). */
+        fun phoneYouTube(what: String) {
+            if (!com.lumera.app.os.NeonOs.active) return
+            val service = instance ?: return
+            service.handler.post { service.showBanner(BannerNote(com.lumera.app.launcher.Glyph.YouTube, "YouTube on your phone", what)) }
+        }
+
         /** The phone remote opened or closed on a phone. */
         fun watchFields(on: Boolean) {
             val service = instance ?: return

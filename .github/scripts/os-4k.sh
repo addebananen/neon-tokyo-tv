@@ -1163,6 +1163,36 @@ share_open off ready
 adb logcat -d -s ScreenShare:I | tail -n 12 >> "$ss"
 cat "$ss"
 key BACK; sleep 3
+
+# YouTube from the phone, nothing to install: the box answers as a DIAL TV (the YouTube app lists
+# it under Cast, then launches YouTube on it with a pairing code for the box's lounge), and "Link
+# with TV code" shows a code YouTube made for the box
+yc="$OUT/youtube-cast.txt"
+for _ in $(seq 1 20); do adb logcat -d -s DialServer:I | grep -q "HTTP listening" && break; sleep 0.5; done
+adb logcat -d -s DialServer:I DialServer:W YtCast:I | tail -n 6 >> "$yc"
+adb forward tcp:16790 tcp:56790 > /dev/null
+D=http://127.0.0.1:16790
+curl -s -m 8 -D "$OUT/dial-dd-head.txt" "$D/dd.xml" > "$OUT/dial-dd.xml" || true
+tr -d '\r' < "$OUT/dial-dd-head.txt" | grep -i "^Application-URL" >> "$yc"
+grep -o "<friendlyName>[^<]*</friendlyName>" "$OUT/dial-dd.xml" >> "$yc"
+grep -qi "^Application-URL: http" "$OUT/dial-dd-head.txt" || fail "YouTube from phones: the DIAL description has no Application-URL"
+grep -q "<friendlyName>[^<]" "$OUT/dial-dd.xml" || fail "YouTube from phones: the box has no name in its DIAL description"
+st=$(curl -s -m 8 "$D/apps/YouTube")
+echo "$st" | grep -o "<state>[a-z]*</state>" >> "$yc"
+echo "$st" | grep -q "<state>stopped</state>" || fail "YouTube from phones: the YouTube app's DIAL state is not 'stopped' ($st)"
+code=$(curl -s -m 8 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: text/plain' -d 'pairingCode=neon-ci-not-a-code&theme=cl&dialLaunch=watch' "$D/apps/YouTube")
+echo "launch: $code" >> "$yc"
+[ "$code" = 201 ] || fail "YouTube from phones: launching YouTube over DIAL gave $code, not 201"
+curl -s -m 8 "$D/apps/YouTube" | grep -o "<state>[a-z]*</state>" >> "$yc"
+for _ in $(seq 1 20); do adb logcat -d -s YtCast:I | grep -qE "pairing code refused|phone joined" && break; sleep 0.5; done
+adb forward --remove tcp:16790 > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez linkphone true > /dev/null 2>&1
+for _ in $(seq 1 40); do adb logcat -d -s YtCast:I YtCast:W | grep -qE "link screen drawn|No pairing code" && break; sleep 0.5; done
+sleep 3
+shot youtube-link-code
+adb logcat -d -s YtCast:I YtCast:W DialServer:I DialServer:W LoungeService:E | tail -n 14 >> "$yc"
+cat "$yc"
+key BACK; sleep 2
 fi
 
 
