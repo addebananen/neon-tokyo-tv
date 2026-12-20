@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import com.lumera.app.os.PcLibrary
 import com.lumera.app.os.RetroLibrary
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,5 +30,18 @@ class AllGamesTest {
     fun oneGamePlayedIsNoGroup() {
         val games = listOf(pc("Elden Ring", "1"), pc("Hades II", "2"))
         assertEquals(emptyList<AnyGame>(), playedLately(games, emptyList(), at = { if (it.key == "pc:U/1") 5L else 0L }))
+    }
+
+    @Test
+    fun whenAGameWasPlayedIsSaidInDays() {
+        val day = 86_400_000L
+        val now = 100 * day
+        assertNull(playedWords(0L, now))
+        assertEquals("Played today", playedWords(now - 3_600_000L, now))
+        assertEquals("Played yesterday", playedWords(now - day - 1, now))
+        assertEquals("Played 3 days ago", playedWords(now - 3 * day, now))
+        assertEquals("Played a week ago", playedWords(now - 8 * day, now))
+        assertEquals("Played 3 weeks ago", playedWords(now - 22 * day, now))
+        assertEquals("Played a while ago", playedWords(now - 90 * day, now))
     }
 }

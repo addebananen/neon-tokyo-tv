@@ -461,17 +461,20 @@ object RetroLibrary {
     // ── Box art ──
 
     private val arts by lazy {
-        object : LruCache<String, ImageBitmap>(12 shl 20) {
+        object : LruCache<String, ImageBitmap>(32 shl 20) {
             override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
         }
     }
     private val missing = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
+    /** Games whose art couldn't be asked for (no network): when each is asked for again. */
+    private val later = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     /** Bumped as more art comes in, for the cards waiting on it. */
     var artCame by mutableStateOf(0)
         private set
 
-    private const val ART_PX = 360
+    private const val ART_PX = 480
 
     private fun artFile(context: Context, game: Game) = File(context.cacheDir, "retro-art/${game.path.hashCode().toUInt()}.png")
 
@@ -502,7 +505,8 @@ object RetroLibrary {
      */
     fun fetchArt(context: Context, games: List<Game>) {
         // (the CI's stand-ins too: they have no RetroArch folder, so theirs come from libretro by name)
-        val wanted = games.filter { g -> g.path !in missing && !artFile(context, g).exists() }
+        val time = System.currentTimeMillis()
+        val wanted = games.filter { g -> (g.path !in missing || later[g.path]?.let { time >= it } == true) && !artFile(context, g).exists() }
         if (wanted.isEmpty()) return
         var came = 0
         fun keep(game: Game, raw: ByteArray?) {
@@ -545,34 +549,26 @@ object RetroLibrary {
                 }
             }
         } else rooted.forEach { (g, _) -> missing += g.path }
-        // Not on the box: libretro's own thumbnails, by the game's name (the names RetroArch's
-        // scanner gives are the ones they are kept under), for a game sent to the box above all
+        // Not on the box: libretro's own boxes, by the game's name or the game it is in libretro's
+        // list of its console (a file sent to the box is called what its owner called it), see
+        // [RetroCovers]. Each shows as it comes
         val online = wanted.filter { g -> g.path in missing && g.db.isNotBlank() }.take(24)
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
         for (g in online) {
-            val raw = libretroArt(g) ?: continue
+            val raw = RetroCovers.find(context, g.db, listOf(g.label, g.name, g.path.substringAfterLast('/').substringBeforeLast('.')).distinct())
+            if (raw == null) {
+                // (nowhere to ask just now: asked again in a while, not given up on)
+                if (!RetroCovers.reachable) later[g.path] = System.currentTimeMillis() + 10 * 60_000L
+                continue
+            }
             missing -= g.path
+            later.remove(g.path)
+            val before = came
             keep(g, raw)
+            if (came > before) main.post { artCame++ }
         }
         Log.i(TAG, "art for $came of ${wanted.size}")
-        if (came > 0) android.os.Handler(android.os.Looper.getMainLooper()).post { artCame++ }
-    }
-
-    /** [game]'s box (else its title screen) from thumbnails.libretro.com, or null. */
-    private fun libretroArt(game: Game): ByteArray? {
-        fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
-        val names = listOf(artName(game.label), artName(game.name)).distinct()
-        for (kind in listOf("Named_Boxarts", "Named_Titles")) for (n in names) {
-            val url = "https://thumbnails.libretro.com/${enc(game.db)}/$kind/${enc(n)}.png"
-            val bytes = runCatching {
-                val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-                c.connectTimeout = 5_000
-                c.readTimeout = 8_000
-                c.instanceFollowRedirects = true
-                try { if (c.responseCode == 200) c.inputStream.use { it.readBytes() } else null } finally { c.disconnect() }
-            }.getOrNull()
-            if (bytes != null && bytes.size > 64) return bytes
-        }
-        return null
+        if (came > 0) main.post { artCame++ }
     }
 
     private fun scaled(raw: ByteArray, heightPx: Int): android.graphics.Bitmap? {

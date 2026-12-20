@@ -251,7 +251,8 @@ internal fun GamesTab(
                         InfoTile(
                             glyph = Glyph.Grid,
                             title = "All your games",
-                            detail = if (gameCount == 1) "1 game · PC, classic, box" else "$gameCount games · PC, classic, box",
+                            // (one count with the view's own, and words that fit the tile: round 42)
+                            detail = if (gameCount == 1) "1 game in one view" else "$gameCount games in one view",
                             brand = Color(0xFF39C4FF),
                             shape = shape,
                             focus = if (last == null) lead else null,

@@ -514,37 +514,47 @@ sleep 6
 shot home-games-classic-continue
 # The game view: every game in one place, the PC's (Steam's art found by name), the classic games
 # (libretro's boxes by name, Super Mario World among the stand-ins) and the box's own; the game in
-# focus fills the top. Right to the next PC game, then up to the shelves, over to Classic and down
-# into its boxes; OK plays the game there (the stand-in only says so)
+# focus fills the top. Each shot waits for the view to say the game's frame has gone to the screen
+# ("showing"): the 4K emulator's frames are seconds late, and the first shot had the top empty
+gv_count() { adb logcat -d -s AllGames:I | grep -c "showing "; }
+gv_wait() { local i; for i in $(seq 1 60); do [ "$(gv_count)" -gt "$1" ] && break; sleep 0.5; done; sleep 4; }
 v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
+g0=$(gv_count)
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es allgames all > /dev/null 2>&1
 for _ in $(seq 1 40); do adb logcat -d -s AllGames:I | grep -q "in focus" && break; sleep 0.5; done
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$v0" ] && break; sleep 0.5; done
 for _ in $(seq 1 40); do adb logcat -d -s AllGames:I | grep -q "drawn" && break; sleep 0.5; done
 adb logcat -d -s AllGames:I | grep -q "in focus" || echo "::warning::the game view never had the focus"
-# (Steam's art for the PC games and libretro's boxes come over the emulator's network: up to 30 s)
+# (Steam's art for the PC games and libretro's boxes come over the emulator's network: up to 30 s each)
 for _ in $(seq 1 60); do [ "$(adb logcat -d -s SteamArt:I | grep -c " -> ")" -ge 4 ] && break; sleep 0.5; done
-sleep 6
-# (the All shelf opens on the games played last: Super Mario World's box in its console's light)
+for _ in $(seq 1 60); do adb logcat -d -s RetroLibrary:I | grep -q "art for [1-9]" && break; sleep 0.5; done
+gv_wait "$g0"
+# The All shelf opens on the games played last, wherever they play; Right to Super Mario World:
+# its box (found by its name) in its console's light
+g0=$(gv_count); key DPAD_RIGHT; gv_wait "$g0"
 shot games-all
 # Up to the shelves (the one shown), Right to PC, Down into its covers: a PC game's own picture
 key DPAD_UP; sleep 2
 key DPAD_RIGHT; sleep 3
-key DPAD_DOWN; sleep 6
+g0=$(gv_count); key DPAD_DOWN; gv_wait "$g0"
 shot games-all-pc
-key DPAD_RIGHT; sleep 5
+g0=$(gv_count); key DPAD_RIGHT; gv_wait "$g0"
 shot games-all-next
-# and the Classic shelf: the consoles' games by console
+# and the Classic shelf: the consoles' games by console; down a group, the grid brings the row in
+# focus up under the shelves
 key DPAD_UP; sleep 2
 key DPAD_RIGHT; sleep 3
-key DPAD_DOWN; sleep 6
+key DPAD_DOWN; sleep 3
+g0=$(gv_count); key DPAD_DOWN; gv_wait "$g0"
 shot games-all-classic
 key DPAD_CENTER; sleep 4
-adb logcat -d -s AllGames:I PcLibrary:I SteamArt:I RetroLibrary:I | tail -n 70 > "$OUT/all-games.txt"
+adb logcat -d -s AllGames:I PcLibrary:I SteamArt:I RetroLibrary:I RetroCovers:I | tail -n 90 > "$OUT/all-games.txt"
 grep -q "shelf Pc" "$OUT/all-games.txt" || echo "::warning::the game view's PC shelf was never shown"
 grep -q "shelf Classic" "$OUT/all-games.txt" || echo "::warning::the game view's Classic shelf was never shown"
 grep -q "AllGames.*play " "$OUT/all-games.txt" || echo "::warning::OK in the game view never started a game"
 grep -q "SteamArt.* -> " "$OUT/all-games.txt" || echo "::warning::no Steam art came for the PC games"
+grep -q "AllGames.*showing " "$OUT/all-games.txt" || echo "::warning::the game view never said a game's frame was shown"
+adb logcat -d -s RetroLibrary:I | grep -q "art for [1-9]" || echo "::warning::no box came for the classic games (libretro's by name)"
 # Add games: the sheet's page on the box's network, then three files sent to it as a phone's page
 # would (a SNES cartridge, a zip holding a GBA game, a PlayStation BIOS), each told apart by what
 # it is; the row then has the new game first

@@ -222,7 +222,8 @@ object PcLibrary {
             "Forza Horizon 5", "Elden Ring", "Hades II", "Cyberpunk 2077", "It Takes Two",
             "Rocket League", "Hollow Knight", "Baldur's Gate 3", "Desktop", "Steam Big Picture"
         )
-        val games = titles.mapIndexed { i, t -> Game(DEMO_PKG, "DEMO-PC-UUID", pc, (1000 + i).toString(), t, null) }
+        val hdr = setOf("Forza Horizon 5", "Cyberpunk 2077", "Elden Ring")
+        val games = titles.mapIndexed { i, t -> Game(DEMO_PKG, "DEMO-PC-UUID", pc, (1000 + i).toString(), t, null, t in hdr) }
         return Library(sorted(games, emptyMap()), listOf(pc), System.currentTimeMillis())
     }
 }

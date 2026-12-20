@@ -63,10 +63,12 @@ object SteamArt {
                 continue
             }
             val files = runCatching { assets(id) }.getOrNull() ?: plain(id)
-            val cover = keep(files["cover"], File(d, "cover.jpg"), maxW = 360, maxH = 540, png = false)
-            val hero = keep(files["hero"], File(d, "hero.jpg"), maxW = 1280, maxH = 640, png = false)
-            val logo = keep(files["logo"], File(d, "logo.png"), maxW = 560, maxH = 240, png = true)
-                || keep(plain(id)["logo"], File(d, "logo.png"), maxW = 560, maxH = 240, png = true)
+            // (sizes for a 4K screen: a cover is 512 px wide in the game view, the hero spans the
+            // screen, a logo stands up to 1360 x 336)
+            val cover = keep(files["cover"], File(d, "cover.jpg"), maxW = 520, maxH = 780, png = false)
+            val hero = keep(files["hero"], File(d, "hero.jpg"), maxW = 1920, maxH = 720, png = false)
+            val logo = keep(files["logo"], File(d, "logo.png"), maxW = 1040, maxH = 336, png = true, trim = true)
+                || keep(plain(id)["logo"], File(d, "logo.png"), maxW = 1040, maxH = 336, png = true, trim = true)
             runCatching { none.delete() }
             Log.i(TAG, "$title -> $id cover=$cover hero=$hero logo=$logo")
             if (cover || hero || logo) android.os.Handler(android.os.Looper.getMainLooper()).post { came++ }
@@ -111,7 +113,7 @@ object SteamArt {
         return buildMap {
             url(a["library_capsule_2x"] ?: a["library_capsule"])?.let { put("cover", it) }
             url(a["library_hero"] ?: a["library_hero_2x"])?.let { put("hero", it) }
-            url(a["library_logo"] ?: a["library_logo_2x"] ?: a["logo"])?.let { put("logo", it) }
+            url(a["library_logo_2x"] ?: a["library_logo"] ?: a["logo"])?.let { put("logo", it) }
         }
     }
 
@@ -124,12 +126,20 @@ object SteamArt {
         "logo" to "${CDN}steam/apps/$id/logo.png"
     )
 
-    /** Downloads [url] into [to], no larger than [maxW] x [maxH]. True when kept. */
-    private fun keep(url: String?, to: File, maxW: Int, maxH: Int, png: Boolean): Boolean {
+    /**
+     * Downloads [url] into [to], no larger than [maxW] x [maxH]. With [trim], only its ink is kept:
+     * Steam's logos float in a wide clear field, and would be drawn small with it. True when kept.
+     */
+    private fun keep(url: String?, to: File, maxW: Int, maxH: Int, png: Boolean, trim: Boolean = false): Boolean {
         if (url == null) return false
         if (to.isFile && to.length() > 0) return true
         val raw = runCatching { bytes(url) }.getOrNull() ?: return false
-        val b = BitmapFactory.decodeByteArray(raw, 0, raw.size) ?: return false
+        val whole = BitmapFactory.decodeByteArray(raw, 0, raw.size) ?: return false
+        val b = if (trim && whole.hasAlpha()) {
+            val px = IntArray(whole.width * whole.height)
+            whole.getPixels(px, 0, whole.width, 0, 0, whole.width, whole.height)
+            inkBox(whole.width, whole.height, px)?.let { (l, t, r, bt) -> Bitmap.createBitmap(whole, l, t, r - l, bt - t) } ?: whole
+        } else whole
         val k = minOf(1f, maxW / b.width.toFloat(), maxH / b.height.toFloat())
         val small = if (k < 1f) Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true) else b
         return runCatching {
@@ -137,6 +147,28 @@ object SteamArt {
             to.outputStream().use { small.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, if (png) 100 else 88, it) }
             true
         }.getOrDefault(false)
+    }
+
+    /**
+     * Where the ink of a picture of [w] x [h] [pixels] (ARGB) is: left, top, right, bottom (the
+     * last two past the ink), or null when it has none or fills the picture already.
+     */
+    internal fun inkBox(w: Int, h: Int, pixels: IntArray, floor: Int = 24): List<Int>? {
+        var l = w; var t = h; var r = -1; var b = -1
+        for (y in 0 until h) {
+            val row = y * w
+            for (x in 0 until w) {
+                if ((pixels[row + x] ushr 24) > floor) {
+                    if (x < l) l = x
+                    if (x > r) r = x
+                    if (y < t) t = y
+                    if (y > b) b = y
+                }
+            }
+        }
+        if (r < l || b < t) return null
+        if (l == 0 && t == 0 && r == w - 1 && b == h - 1) return null
+        return listOf(l, t, r + 1, b + 1)
     }
 
     private fun open(url: String): HttpURLConnection =

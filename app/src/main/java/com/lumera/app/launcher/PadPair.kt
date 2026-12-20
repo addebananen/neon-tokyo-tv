@@ -238,7 +238,7 @@ internal fun PadPair(over: Boolean = false, onClose: () -> Unit) {
                 BasicText("Pair a controller", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
                 Spacer(Modifier.height(6.dp))
                 BasicText(
-                    "Put it in pairing mode, then choose it on the right",
+                    "Put it in pairing mode, then choose it on the right.",
                     style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft)
                 )
                 Spacer(Modifier.height(22.dp))

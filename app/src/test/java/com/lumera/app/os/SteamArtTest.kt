@@ -40,4 +40,17 @@ class SteamArtTest {
         assertEquals("ittakestwo", SteamArt.norm("It Takes Two™"))
         assertEquals("rockandroll", SteamArt.norm("Rock & Roll"))
     }
+
+    @Test
+    fun aLogoIsCutToItsInk() {
+        // 8 x 6, ink in columns 2..5 of rows 1..3 (and one faint pixel outside, under the floor)
+        val w = 8; val h = 6
+        val px = IntArray(w * h)
+        for (y in 1..3) for (x in 2..5) px[y * w + x] = 0xFFFFFFFF.toInt()
+        px[5 * w + 7] = 0x10FFFFFF
+        assertEquals(listOf(2, 1, 6, 4), SteamArt.inkBox(w, h, px))
+        // nothing drawn, or drawn to every edge: left as it is
+        assertNull(SteamArt.inkBox(w, h, IntArray(w * h)))
+        assertNull(SteamArt.inkBox(2, 2, IntArray(4) { 0xFF000000.toInt() }))
+    }
 }

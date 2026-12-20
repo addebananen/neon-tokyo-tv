@@ -128,7 +128,7 @@ internal fun BoxScope.WatchMoreBackdrop(video: YtVideo?, shown: () -> Float) {
                 remember(v.wideThumb) { coil.request.ImageRequest.Builder(context).data(v.wideThumb).size(320, 180).transformations(ColoursOnly).build() },
                 null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize().blur(48.dp).graphicsLayer { alpha = 0.8f }
+                modifier = Modifier.matchParentSize().blur(48.dp).graphicsLayer { alpha = 0.74f }
             )
         }
         // A light veil, deeper at the foot where the rows' words stand and on the left, behind
@@ -140,7 +140,12 @@ internal fun BoxScope.WatchMoreBackdrop(video: YtVideo?, shown: () -> Float) {
         )
         Box(
             Modifier.matchParentSize().background(
-                Brush.horizontalGradient(0f to Yt.Deep.copy(alpha = 0.74f), 0.4f to Yt.Deep.copy(alpha = 0.46f), 0.62f to Color.Transparent)
+                // (and a little from the right, so a pale picture doesn't leave that side washed
+                // beside the frame: round 42)
+                Brush.horizontalGradient(
+                    0f to Yt.Deep.copy(alpha = 0.74f), 0.4f to Yt.Deep.copy(alpha = 0.46f), 0.62f to Color.Transparent,
+                    0.78f to Color.Transparent, 1f to Yt.Deep.copy(alpha = 0.44f)
+                )
             )
         )
     }
