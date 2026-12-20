@@ -1,5 +1,7 @@
 package com.lumera.app.launcher
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -35,12 +37,16 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Surface
 import com.lumera.app.remote_input.phone.PhoneRemote
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -59,7 +65,7 @@ private val Cyan = Color(0xFF39C4FF)
  * YouTube's Cast, both built into the box. The four-digit code works while this is open.
  */
 @Composable
-internal fun PhoneConnectSheet(onClose: () -> Unit) {
+internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
     val context = LocalContext.current
     var url by remember { mutableStateOf<String?>(null) }
     var offline by remember { mutableStateOf(false) }
@@ -68,8 +74,8 @@ internal fun PhoneConnectSheet(onClose: () -> Unit) {
     val startPhones = remember { PhoneRemote.phones.value }
     val joined = phones > startPhones
     val name = remember { com.lumera.app.os.share.ScreenShare.name(context) }
-    val sharing = remember { com.lumera.app.os.share.ScreenShare.isOn(context) }
-    val ytCast = remember { com.lumera.app.youtube.YtCast.isOn(context) }
+    var sharing by remember { mutableStateOf(com.lumera.app.os.share.ScreenShare.isOn(context)) }
+    var ytCast by remember { mutableStateOf(com.lumera.app.youtube.YtCast.isOn(context)) }
 
     DisposableEffect(Unit) {
         // (asked for, so on: the code is no use with the remote off)
@@ -188,11 +194,44 @@ internal fun PhoneConnectSheet(onClose: () -> Unit) {
                         BasicText("WITH THE CODE", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
                         Can(Glyph.Phone, "Remote, keyboard and voice", "The phone's keyboard opens by itself when the TV asks for text")
                         Can(Glyph.Search, "Search and links", "Search anything, or paste a YouTube, Spotify or IMDb link and it opens here")
-                        Can(Glyph.Popcorn, "What should we watch?", "Everyone swipes films on their phone until you all like the same one")
+                        Can(Glyph.Popcorn, "What should we watch?", "Everyone swipes films on their phone until you all like the same one", act = "Start") {
+                            android.util.Log.i("PhoneConnect", "what should we watch")
+                            onWatch()
+                        }
                         Spacer(Modifier.height(6.dp))
                         BasicText("NO CODE NEEDED", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
-                        Can(Glyph.AirPlay, "Share your screen", if (sharing) "iPhone: Screen Mirroring. Android: Smart View or Cast. Pick $name" else "Turn on Screen sharing in Settings › Phone & sharing", dim = !sharing)
-                        Can(Glyph.YouTube, "YouTube from the phone", if (ytCast) "Tap Cast in the YouTube app and pick $name" else "Turn on YouTube from phones in Settings › Phone & sharing", dim = !ytCast)
+                        Can(
+                            Glyph.AirPlay, "Share your screen",
+                            if (sharing) "iPhone: Screen Mirroring. Android: Smart View. Pick $name" else "Built in: no app on the phone or the box",
+                            dim = !sharing, act = if (sharing) "Show how" else "Turn on"
+                        ) {
+                            if (!sharing) {
+                                com.lumera.app.os.share.ScreenShare.setOn(context, true); sharing = true
+                                android.util.Log.i("PhoneConnect", "screen sharing on")
+                            } else {
+                                android.util.Log.i("PhoneConnect", "screen sharing page")
+                                runCatching { context.startActivity(android.content.Intent(context, ScreenShareActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            }
+                        }
+                        Can(
+                            Glyph.YouTube, "YouTube from the phone",
+                            if (ytCast) "Tap Cast in the YouTube app and pick $name" else "The YouTube app on the phone lists this box under Cast",
+                            dim = !ytCast, act = if (ytCast) "TV code" else "Turn on"
+                        ) {
+                            if (!ytCast) {
+                                com.lumera.app.youtube.YtCast.setOn(context, true); ytCast = true
+                                android.util.Log.i("PhoneConnect", "YouTube from phones on")
+                            } else {
+                                // (the code once per phone finds the box away from this Wi-Fi too)
+                                android.util.Log.i("PhoneConnect", "YouTube TV code")
+                                runCatching {
+                                    context.startActivity(
+                                        android.content.Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java).putExtra("linkphone", true)
+                                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -215,23 +254,55 @@ private fun ConnectStep(n: Int, text: String, done: Boolean = false) {
     }
 }
 
-/** One thing the phone does: its glyph, its name, how. */
+/**
+ * One thing the phone does: its glyph, its name, how. With [act] the row is a button (its word at
+ * the end, lit as the focus comes), else a plain card.
+ */
+@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun Can(glyph: Glyph, title: String, how: String, dim: Boolean = false) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.07f))
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+private fun Can(glyph: Glyph, title: String, how: String, dim: Boolean = false, act: String? = null, onClick: () -> Unit = {}) {
+    val shape = RoundedCornerShape(14.dp)
+    if (act == null) {
+        Row(
+            Modifier.fillMaxWidth().btPane(shape, { 0f }, rest = 0.07f).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) { CanFace(glyph, title, how, dim, null, 0f) }
+        return
+    }
+    var focused by remember { mutableStateOf(false) }
+    val lit by animateFloatAsState(if (focused) 1f else 0f, tween(160), label = "CanLit")
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+        shape = ClickableSurfaceDefaults.shape(shape = shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f, pressedScale = 0.98f),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Transparent, contentColor = Color.White,
+            focusedContainerColor = Color.Transparent, focusedContentColor = Color.White,
+            pressedContainerColor = Color.Transparent, pressedContentColor = Color.White
+        )
     ) {
-        NeonGlyph(glyph, Color.White.copy(alpha = if (dim) 0.45f else 0.92f), Modifier.size(26.dp), plain = true)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            BasicText(title, style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White.copy(alpha = if (dim) 0.6f else 1f)))
-            Spacer(Modifier.height(2.dp))
-            BasicText(how, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Faint, lineHeight = 16.sp))
-        }
+        Row(
+            Modifier.fillMaxWidth().btPane(shape, { lit }, rest = 0.07f).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) { CanFace(glyph, title, how, dim, act, lit) }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.CanFace(glyph: Glyph, title: String, how: String, dim: Boolean, act: String?, lit: Float) {
+    val ink = lerp(Color.White, Color(0xFF0A1222), lit)
+    NeonGlyph(glyph, { lerp(Color.White.copy(alpha = if (dim) 0.45f else 0.92f), Color(0xFF0A1222), lit) }, Modifier.size(26.dp), plain = true)
+    Spacer(Modifier.width(14.dp))
+    Column(Modifier.weight(1f)) {
+        BasicText(title, style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = ink.copy(alpha = if (dim && lit < 0.5f) 0.6f else 1f)))
+        Spacer(Modifier.height(2.dp))
+        BasicText(how, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = ink.copy(alpha = 0.6f), lineHeight = 16.sp))
+    }
+    if (act != null) {
+        Spacer(Modifier.width(12.dp))
+        Box(
+            Modifier.background(lerp(Color.White.copy(alpha = 0.12f), Color(0xFF0A1222), lit), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 5.dp)
+        ) { BasicText(act, style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White)) }
     }
 }

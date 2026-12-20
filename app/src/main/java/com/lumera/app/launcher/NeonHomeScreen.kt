@@ -1520,7 +1520,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             WatchMatchSheet(onClose = { showWatch = false }, onOpened = { settingsReturning = false })
         }
         if (showPhone && com.lumera.app.os.NeonOs.active) {
-            PhoneConnectSheet(onClose = { showPhone = false })
+            PhoneConnectSheet(onClose = { showPhone = false }, onWatch = { showPhone = false; showWatch = true })
         }
         if (showSettings && com.lumera.app.os.NeonOs.active) {
             val lookName = remember { wornLookName(appContext, profile) }
