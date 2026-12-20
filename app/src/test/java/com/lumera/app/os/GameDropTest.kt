@@ -104,4 +104,18 @@ class GameDropTest {
         name.copyInto(h, 30)
         return h
     }
+
+    @Test
+    fun aCartridgeIsKnownByItsCrcWithAndWithoutItsHeader() {
+        fun crc(b: ByteArray) = java.util.zip.CRC32().apply { update(b) }.value.let { "%08X".format(it) }
+        val payload = ByteArray(32 * 1024) { (it * 7 + 3).toByte() }
+        // a NES dump: the iNES header's 16 bytes, then the game
+        val nes = byteArrayOf(0x4E, 0x45, 0x53, 0x1A) + ByteArray(12) + payload
+        assertEquals(listOf(crc(nes), crc(payload)), GameDrop.crcsOfBytes(nes))
+        // a Super Nintendo dump with a copier's 512 bytes in front
+        val snes = ByteArray(512) + payload
+        assertEquals(listOf(crc(snes), crc(payload)), GameDrop.crcsOfBytes(snes))
+        // a plain dump: its own CRC alone
+        assertEquals(listOf(crc(payload)), GameDrop.crcsOfBytes(payload))
+    }
 }

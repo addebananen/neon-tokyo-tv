@@ -100,4 +100,32 @@ class RetroCoversTest {
         """.trimIndent()
         assertEquals(listOf("007 - NightFire (USA, Europe) (En,Fr,De)", "Advance Wars (USA)"), RetroCovers.listNames(dat))
     }
+
+    @Test
+    fun libretrosListIsReadForEachDumpsCrc() {
+        val dat = """
+            clrmamepro (
+            	name "Nintendo - Nintendo Entertainment System"
+            )
+
+            game (
+            	name "Super Mario Bros. (World)"
+            	region "World"
+            	rom ( name "Super Mario Bros. (World).nes" size 40976 crc 393A432F md5 F94BB9BB55F325D9AF8A0FFF80B9376D )
+            )
+            game (
+            	name "Super Mario Bros. (World)"
+            	rom ( name "Super Mario Bros. (World).unh" size 40960 crc d445f698 )
+            )
+            game (
+            	name "Tetris (USA)"
+            	rom ( name "Tetris (USA).nes" size 49168 crc 1394F57E )
+            )
+        """.trimIndent()
+        val crcs = RetroCovers.listCrcs(dat)
+        assertEquals("Super Mario Bros. (World)", crcs["393A432F"])
+        assertEquals("Super Mario Bros. (World)", crcs["D445F698"])
+        assertEquals("Tetris (USA)", crcs["1394F57E"])
+        assertEquals(3, crcs.size)
+    }
 }

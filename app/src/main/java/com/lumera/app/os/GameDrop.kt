@@ -326,6 +326,66 @@ object GameDrop {
         }.getOrNull()
     }
 
+    // ── Which game a cartridge is, by its bytes ──
+
+    /** Endings of discs and their sheets: no single CRC names them in libretro's lists. */
+    private val NO_CRC = setOf("iso", "bin", "cue", "chd", "rvz", "wbfs", "gcz", "ciso", "wia", "cso", "pbp", "m3u", "gcm", "wad", "img", "ccd", "mds", "7z", "rar")
+    /** Words in a zip that are not the game (a scene release's notes and pictures). */
+    private val NOT_A_ROM = setOf("txt", "nfo", "diz", "jpg", "jpeg", "png", "url", "htm", "html", "pdf")
+    private const val MOST_CRC_BYTES = 64L shl 20
+
+    /**
+     * The CRC32s (eight hex digits, upper case) a cartridge game sent to the box may be listed
+     * under in libretro's lists: of the whole file, and without an iNES or copier header; for a
+     * zip, of the game inside it. Empty for discs, files over 64 MB and what can't be read.
+     * Never on the main thread.
+     */
+    fun crcsOf(context: Context, path: String): List<String> {
+        val ending = path.substringAfterLast('.', "").lowercase()
+        if (ending in NO_CRC) return emptyList()
+        val uri = uriOf(context, path) ?: return emptyList()
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                if (ending != "zip") return@use upTo(input, MOST_CRC_BYTES)?.let { crcsOfBytes(it) }.orEmpty()
+                val zip = java.util.zip.ZipInputStream(input.buffered())
+                while (true) {
+                    val e = zip.nextEntry ?: break
+                    if (e.isDirectory || e.name.substringAfterLast('.', "").lowercase() in NOT_A_ROM) continue
+                    return@use upTo(zip, MOST_CRC_BYTES)?.let { crcsOfBytes(it) }.orEmpty()
+                }
+                emptyList()
+            }
+        }.getOrNull().orEmpty()
+    }
+
+    /** [input] whole, or null past [most] bytes. */
+    private fun upTo(input: InputStream, most: Long): ByteArray? {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > most) return null
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    /**
+     * The CRC32s [rom] may be listed under: the whole of it; without its 16-byte iNES header (a
+     * NES dump); without a 512-byte copier header (a Super Nintendo dump whose size is 512 over
+     * a whole kilobyte).
+     */
+    internal fun crcsOfBytes(rom: ByteArray): List<String> {
+        fun crc(from: Int) = java.util.zip.CRC32().apply { update(rom, from, rom.size - from) }.value.let { "%08X".format(it) }
+        val out = mutableListOf(crc(0))
+        if (rom.size > 16 && rom[0] == 'N'.code.toByte() && rom[1] == 'E'.code.toByte() && rom[2] == 'S'.code.toByte() && rom[3] == 0x1A.toByte()) out += crc(16)
+        if (rom.size > 512 && rom.size % 1024 == 512) out += crc(512)
+        return out.distinct()
+    }
+
     /**
      * The games to list, one for each game: a disc's .cue or .m3u stands for its tracks, so a
      * PlayStation game sent as a .cue and its .bin is one game, not two.

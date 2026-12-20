@@ -283,7 +283,7 @@ object RetroLibrary {
     /** The games sent to the box ([GameDrop]), as games of the library (their RetroArch filled in by [load]). */
     private fun sentGames(context: Context): List<Game> =
         GameDrop.playable(GameDrop.list(context)).map { k ->
-            Game(k.name.substringBeforeLast('.'), k.path, null, k.kind.db, if (OsGames.demo) DEMO_PKG else "")
+            Game(namedAs(context)[k.path] ?: k.name.substringBeforeLast('.'), k.path, null, k.kind.db, if (OsGames.demo) DEMO_PKG else "")
         }
 
     private fun withSent(l: Library, sent: List<Game>): Library {
@@ -653,8 +653,11 @@ object RetroLibrary {
         // [RetroCovers]. Each shows as it comes
         val online = wanted.filter { g -> g.path in missing && g.db.isNotBlank() }.take(24)
         val main = android.os.Handler(android.os.Looper.getMainLooper())
+        var named = false
         for (g in online) {
-            val found = RetroCovers.find(context, g.db, listOf(g.label, g.name, g.path.substringAfterLast('/').substringBeforeLast('.')).distinct())
+            // (a game sent to the box is called what its owner called it: its bytes say which it is)
+            val crcs = if (g.path.startsWith(GameDrop.ROOT_PATH + "/")) GameDrop.crcsOf(context, g.path) else emptyList()
+            val found = RetroCovers.find(context, g.db, listOf(g.label, g.name, g.path.substringAfterLast('/').substringBeforeLast('.')).distinct(), crcs)
             if (found == null) {
                 // (nowhere to ask just now: asked again in a while, not given up on)
                 if (!RetroCovers.reachable) later[g.path] = System.currentTimeMillis() + 10 * 60_000L
@@ -664,6 +667,8 @@ object RetroLibrary {
             later.remove(g.path)
             val before = came
             keep(g, found.bytes)
+            // and, known by its bytes, it is called by its name from then on ("smw" is Super Mario World (USA))
+            if (found.byCrc && found.name != g.label) { nameAs(context, g.path, found.name); named = true }
             // and a moment of it, for the wide picture over the game in focus
             val scene = if (found.box) RetroCovers.scene(g.db, found.name) else found.bytes
             if (scene != null) keepScene(context, g, scene)
@@ -671,7 +676,37 @@ object RetroLibrary {
         }
         Log.i(TAG, "art for $came of ${wanted.size}")
         if (came > 0) main.post { artCame++ }
+        if (named) main.post { now = renamed(now, context) }
         fetchScenes(context, games)
+    }
+
+    // ── Sent games known by their bytes ──
+
+    private fun namesFile(context: Context) = File(context.filesDir, "retro-names.txt")
+    @Volatile private var namedAs: Map<String, String>? = null
+
+    /** What each sent game was found to be by its CRC (its path to libretro's name for it). */
+    private fun namedAs(context: Context): Map<String, String> = namedAs ?: runCatching {
+        namesFile(context).takeIf { it.isFile }?.readLines()?.mapNotNull { l ->
+            val tab = l.indexOf('\t')
+            if (tab > 0) l.substring(0, tab) to l.substring(tab + 1) else null
+        }?.toMap()
+    }.getOrNull().orEmpty().also { namedAs = it }
+
+    @Synchronized
+    private fun nameAs(context: Context, path: String, name: String) {
+        val all = namedAs(context) + (path to name)
+        namedAs = all
+        runCatching { namesFile(context).writeText(all.entries.joinToString("\n") { "${it.key}\t${it.value}" }) }
+        Log.i(TAG, "${path.substringAfterLast('/')} is called $name")
+    }
+
+    /** [l] with each sent game called what its bytes said it is. */
+    private fun renamed(l: Library, context: Context): Library {
+        val names = namedAs(context)
+        if (names.isEmpty()) return l
+        fun Game.named() = names[path]?.let { copy(label = it) } ?: this
+        return l.copy(games = l.games.map { it.named() }.sortedWith(compareBy({ it.console.name }, { it.name.lowercase() })), recent = l.recent.map { it.named() })
     }
 
     // Games whose moment was asked for in this run of the app (found or not: asked once)

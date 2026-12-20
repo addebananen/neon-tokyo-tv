@@ -32,7 +32,7 @@ object RetroCovers {
     private const val AWAY_MS = 10 * 60_000L
 
     /** A console's games by name, each with the [key] it is compared by. */
-    internal class Names(val names: List<String>) {
+    internal class Names(val names: List<String>, val crcs: Map<String, String> = emptyMap()) {
         val keyed: List<Pair<String, String>> by lazy { names.map { it to key(it) } }
     }
 
@@ -51,14 +51,22 @@ object RetroCovers {
      * The box (else the title screen) of the game called [names] (the best name first) on the
      * console whose playlist is [db], or null. Never on the main thread.
      */
-    fun find(context: Context, db: String, names: List<String>): Found? {
+    fun find(context: Context, db: String, names: List<String>, crcs: List<String> = emptyList()): Found? {
         val own = names.firstOrNull { it.isNotBlank() } ?: return null
         if (db.isBlank()) return null
         val tried = HashSet<String>()
         fun box(n: String): Found? = if (tried.add(n)) picture(db, "Named_Boxarts", n)?.let { Found(it, n) } else null
+        // The game its bytes say it is (a file sent as "smw.sfc" or "game 3.zip"): libretro's list
+        // names each dump by its CRC, so that name is the game for certain
+        val byBytes = if (crcs.isNotEmpty()) known(context, db) else null
+        byBytes?.let { k -> crcs.firstNotNullOfOrNull { k.crcs[it.uppercase()] } }?.let { n ->
+            Log.i(TAG, "$own is $n by its CRC")
+            box(n)?.let { return Found(it.bytes, n, byCrc = true) }
+            picture(db, "Named_Titles", n)?.let { return Found(it, n, box = false, byCrc = true) }
+        }
         box(own)?.let { return it }
         // Not under its own name: the game it is in libretro's list of the console's games
-        val known = known(context, db)
+        val known = byBytes ?: known(context, db)
         val like = known?.let { k -> names.firstNotNullOfOrNull { n -> match(n, k).takeIf { it.isNotEmpty() } } }.orEmpty()
         fun found(n: String): Found? = box(n)?.also { Log.i(TAG, "$own is $n") }
         like.firstOrNull()?.let { n -> found(n)?.let { return it } }
@@ -75,8 +83,11 @@ object RetroCovers {
         return null
     }
 
-    /** A picture found: its bytes, the name libretro keeps it under, and whether it is the box (else the title screen). */
-    class Found(val bytes: ByteArray, val name: String, val box: Boolean = true)
+    /**
+     * A picture found: its bytes, the name libretro keeps it under, whether it is the box (else
+     * the title screen), and whether the game's own bytes said which game it is (its CRC).
+     */
+    class Found(val bytes: ByteArray, val name: String, val box: Boolean = true, val byCrc: Boolean = false)
 
     /**
      * A moment of the game called [name] in libretro's pictures (as [find] found it): a frame of
@@ -195,6 +206,28 @@ object RetroCovers {
     /** The games' names in one of libretro's database files (clrmamepro's form). */
     internal fun listNames(dat: String): List<String> = GAME.findAll(dat).map { it.groupValues[1] }.distinct().toList()
 
+    private val CRC = Regex("\\bcrc ([0-9A-Fa-f]{8})\\b")
+
+    /**
+     * Each dump's CRC (upper case) in one of libretro's database files, to the name of its game:
+     * a game's rom lines all name it (NES dumps with and without their header both).
+     */
+    internal fun listCrcs(dat: String): Map<String, String> {
+        val out = HashMap<String, String>()
+        var game: String? = null
+        var inGame = false
+        for (line in dat.lineSequence()) {
+            val t = line.trim()
+            when {
+                t.startsWith("game (") -> { inGame = true; game = null }
+                t == ")" -> { inGame = false; game = null }
+                inGame && game == null && t.startsWith("name \"") -> game = t.removePrefix("name \"").substringBefore('"')
+                inGame && t.startsWith("rom (") -> game?.let { g -> CRC.find(t)?.let { out.putIfAbsent(it.groupValues[1].uppercase(), g) } }
+            }
+        }
+        return out
+    }
+
     /** The names of the games of the console whose playlist is [db]: kept a month, read once a run. */
     private fun known(context: Context, db: String): Names? {
         lists[db]?.let { return it }
@@ -203,10 +236,15 @@ object RetroCovers {
         val dir = File(context.cacheDir, "retro-names")
         val slug = db.filter { it.isLetterOrDigit() }.take(80).ifEmpty { "x" }
         val kept = File(dir, "$slug.txt")
+        val keptCrcs = File(dir, "$slug.crc")
         val none = File(dir, "$slug.none")
-        if (kept.isFile && now - kept.lastModified() < LIST_FRESH_MS) {
+        // (a list kept before CRCs were is read again, once, for them)
+        if (kept.isFile && keptCrcs.isFile && now - kept.lastModified() < LIST_FRESH_MS) {
             runCatching { kept.readLines().filter { it.isNotBlank() } }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { n ->
-                return Names(n).also { lists[db] = it }
+                val crcs = runCatching {
+                    keptCrcs.readLines().mapNotNull { l -> l.indexOf('\t').takeIf { it == 8 }?.let { l.substring(0, 8) to l.substring(9) } }.toMap()
+                }.getOrDefault(emptyMap())
+                return Names(n, crcs).also { lists[db] = it }
             }
         }
         if (none.isFile && now - none.lastModified() < NONE_FRESH_MS) { noList[db] = now; return null }
@@ -215,15 +253,18 @@ object RetroCovers {
         for (set in listOf("no-intro", "redump")) {
             val got = get("$LISTS/$set/${enc(db)}.dat", 24_000_000)
             if (got.bytes == null) { answered = answered || got.notThere; if (got.notThere) continue else break }
-            val names = listNames(String(got.bytes, Charsets.UTF_8))
+            val text = String(got.bytes, Charsets.UTF_8)
+            val names = listNames(text)
             if (names.isEmpty()) continue
+            val crcs = listCrcs(text)
             runCatching {
                 dir.mkdirs()
                 kept.writeText(names.joinToString("\n"))
+                keptCrcs.writeText(crcs.entries.joinToString("\n") { "${it.key}\t${it.value}" })
                 none.delete()
             }
-            Log.i(TAG, "$db: ${names.size} games in libretro's list")
-            return Names(names).also { lists[db] = it }
+            Log.i(TAG, "$db: ${names.size} games, ${crcs.size} dumps in libretro's list")
+            return Names(names, crcs).also { lists[db] = it }
         }
         noList[db] = now
         // (no list of this console anywhere: not asked for again this week; one that couldn't be
