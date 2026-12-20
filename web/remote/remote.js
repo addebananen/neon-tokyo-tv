@@ -527,7 +527,7 @@
         const watch = document.createElement('button');
         watch.className = 'row';
         watch.id = 'watch';
-        watch.innerHTML = `${svg('popcorn')}<span>What should we watch? Swipe films together</span>${svg('send')}`;
+        watch.innerHTML = `${svg('popcorn')}<span>What should we watch?</span>${svg('send')}`;
         $('#recent-h').before(watch);
         watch.addEventListener('click', async () => {
           haptic(true);
