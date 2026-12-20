@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_channel">Screen sharing</string>
+    <string name="notification_title">Ready for screen sharing</string>
+    <string name="notification_text">Phones can share their screen with this box</string>
+    <string name="notification_pin_title">Code for screen sharing</string>
+    <string name="notification_pin_text">Code: %1$s</string>
+</resources>

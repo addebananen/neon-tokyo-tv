@@ -32,6 +32,9 @@ android {
     if ((project.findProperty("ntEdition") as String?) == "os") {
         sourceSets["main"].assets.srcDir("src/os/assets")
     }
+    // The few classes that touch the OS's own modules (the AirPlay receiver) in src/os/java; the
+    // Google TV app gets src/tv/java's stand-ins that say there is none
+    sourceSets["main"].java.srcDir(if ((project.findProperty("ntEdition") as String?) == "os") "src/os/java" else "src/tv/java")
 
     defaultConfig {
         // -PntEdition=os builds Neon Tokyo OS, the Ugoos SK3 edition: its own app (com.neontokyo.os),
@@ -222,6 +225,18 @@ abstract class OsManifestPermissions : DefaultTask() {
         </activity>
 """
         if ("PinConfirmActivity" !in out) out = out.replaceFirst("</application>", "$pin    </application>")
+        // Screen sharing: what a phone shows when it picks the box (AirPlay), over whatever was on
+        val share = """
+        <activity
+            android:name="com.lumera.app.launcher.ScreenShareActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.neontokyo.os.share"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+"""
+        if ("ScreenShareActivity" !in out) out = out.replaceFirst("</application>", "$share    </application>")
         updatedManifest.get().asFile.writeText(out)
     }
 }
@@ -299,6 +314,8 @@ dependencies {
     // 7. Video Player
     implementation(project(":playbackcore"))
     implementation(files("../playbackcore/libs/lib-exoplayer-release.aar"))
+    // Neon Tokyo OS: screen sharing from iPhones and iPads (AirPlay), built into the box
+    if ((project.findProperty("ntEdition") as String?) == "os") implementation(project(":airplay"))
     implementation(files("../playbackcore/libs/lib-decoder-av1-release.aar"))
     implementation(files("../playbackcore/libs/lib-decoder-ffmpeg-release.aar"))
     implementation(files("../playbackcore/libs/lib-decoder-iamf-release.aar"))

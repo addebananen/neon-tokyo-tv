@@ -111,6 +111,11 @@ class NeonHomeActivity : ComponentActivity() {
             window.decorView.postDelayed({
                 if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) com.lumera.app.overlay.GameClips.resume(this)
             }, 4_000L)
+            // Screen sharing on offer: phones list the box from the moment Home is up (started
+            // while Home is in front, as Android lets a service start)
+            window.decorView.postDelayed({
+                if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) com.lumera.app.os.share.ScreenShare.ensure(this)
+            }, 2_500L)
         }
         com.lumera.app.os.NeonOs.fullScreen(this)
         // New on this TV: the Control Center asks once, with the remote, for what it still needs

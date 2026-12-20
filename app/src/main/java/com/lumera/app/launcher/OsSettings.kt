@@ -105,6 +105,7 @@ internal enum class OsSetPage(val title: String, val glyph: Glyph, val blurb: St
     Look("Look & feel", Glyph.Sparkle, "Whole looks, wallpapers, glass, icons, clock faces and how Home moves"),
     Video("Video & audio", Glyph.TvScreen, "Resolution, frame rate and where the sound goes"),
     Network("Network", Glyph.Wifi, "How the box is connected, and to which network"),
+    Phone("Phone & sharing", Glyph.Phone, "Share a phone’s screen, the phone remote, links sent to the box"),
     Remotes("Remotes & controllers", Glyph.Gamepad, "Pair, test and look after your controllers"),
     Games("Games", Glyph.Arcade, "Game mode and what the Guide button does"),
     Access("Accessibility", Glyph.Access, "Motion, contrast, captions and sounds, box-wide"),
@@ -342,6 +343,7 @@ private fun rowsOf(
                 OsSetPage.Look -> lookName
                 OsSetPage.Video -> picture
                 OsSetPage.Network -> if (link.link != BoxLink.None && !link.online) "$linkName · no internet" else linkName
+                OsSetPage.Phone -> if (com.lumera.app.os.share.ScreenShare.isOn(context)) "Screen sharing on" else "Screen sharing off"
                 OsSetPage.Remotes -> when (pads.size) { 0 -> "None connected"; 1 -> "1 controller"; else -> "${pads.size} controllers" }
                 OsSetPage.Games -> if (gameMode == OsGames.Mode.Auto) "Game mode on · low latency" else "Game mode off"
                 OsSetPage.Access -> when {
@@ -414,6 +416,24 @@ private fun rowsOf(
                 openAndroid(Settings.ACTION_WIFI_SETTINGS)
             }
         )
+        OsSetPage.Phone -> {
+            val sharing = com.lumera.app.os.share.ScreenShare.isOn(context)
+            val remote = com.lumera.app.remote_input.phone.PhoneRemote.isOn(context)
+            val shareName = com.lumera.app.os.share.ScreenShare.name(context)
+            listOf(
+                OsSetRow("phone:share", "Screen sharing", if (sharing) "On" else "Off", kind = RowKind.Toggle, on = sharing, glyph = Glyph.AirPlay,
+                    note = "Phones list this box as $shareName: an iPhone under Screen Mirroring and AirPlay, Android under Smart View") {
+                    com.lumera.app.os.share.ScreenShare.setOn(context, !sharing); changed()
+                },
+                OsSetRow("phone:sharenow", "Share a screen now", null, glyph = Glyph.Cast, note = "How to pick the box on an iPhone or an Android phone, step by step") {
+                    runCatching { context.startActivity(Intent(context, ScreenShareActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                },
+                OsSetRow("phone:remote", "Phone remote", if (remote) "On" else "Off", kind = RowKind.Toggle, on = remote, glyph = Glyph.Phone,
+                    note = "A phone on the same network as the remote: the arrows, typing with its keyboard, links pasted or shared to the box") {
+                    com.lumera.app.remote_input.phone.PhoneRemote.setOn(context, !remote); changed()
+                }
+            )
+        }
         OsSetPage.Remotes -> pads.map { pad ->
             OsSetRow(
                 "pad:${pad.id}", OsGames.shortName(pad),

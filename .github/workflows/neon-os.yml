@@ -12,6 +12,7 @@ on:
       - .github/scripts/os-4k.sh
       - .github/scripts/os-motion.sh
       - app/**
+      - third_party/airplay/**
       - tools/sk3/magisk/**
       - tools/sk3/bootanim/**
 
@@ -70,6 +71,15 @@ jobs:
         run: |
           echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+      # The AirPlay receiver's native build (OpenSSL, FFmpeg's two audio decoders, UxPlay) for arm64
+      # and the emulator's x86_64 takes minutes: kept between runs while its sources don't change
+      - name: AirPlay receiver's native build (kept)
+        uses: actions/cache@v4
+        with:
+          path: |
+            third_party/airplay/.cxx
+            third_party/airplay/src/main/cpp/third_party
+          key: airplay-native-${{ hashFiles('third_party/airplay/fetch.sh', 'third_party/airplay/build.gradle.kts', 'third_party/airplay/src/main/cpp/**') }}
       - name: Source order, subtitle picks and the app switcher's rules (unit tests)
         run: ./gradlew :app:testReleaseUnitTest -PntEdition=os --tests '*SourceRankerTest' --tests '*SubtitlePickerTest' --tests '*SwitcherRulesTest' --tests '*HomeRowsTest.agesComeShort' --tests '*YtStoryboardTest' --tests '*CoverRulesTest' --tests '*OsGamesTest' --stacktrace
       - name: Build Neon Tokyo OS APK
@@ -81,11 +91,37 @@ jobs:
           "$aapt" dump badging "$APK" | grep -E "^package:|^application-label:"
           "$aapt" dump badging "$APK" | grep -q "name='com.neontokyo.os'" || { echo "not com.neontokyo.os"; exit 1; }
           cp "$APK" "neon-tokyo-os-$VERSION_NAME.apk"
+          # the SK3's AirPlay receiver is in it
+          unzip -l "$APK" | grep -E "lib/arm64-v8a/(libairplay_native|liboboe|libc\+\+_shared)" || { echo "no AirPlay receiver in the APK"; exit 1; }
+      # The emulator the screens are taken on is x86_64: its build of the AirPlay receiver (left out
+      # of the box's APK), for the 4K pass to put in its test APK
+      - name: AirPlay receiver for the emulator
+        run: |
+          mkdir -p airplay-x86_64
+          so=$(find third_party/airplay/build -path '*x86_64*' -name libairplay_native.so | grep -m1 stripped || true)
+          [ -n "$so" ] || so=$(find third_party/airplay/build -path '*x86_64*' -name libairplay_native.so | head -1)
+          if [ -z "$so" ]; then
+            ./gradlew :airplay:externalNativeBuildRelease -PntEdition=os --stacktrace
+            so=$(find third_party/airplay/build third_party/airplay/.cxx -path '*x86_64*' -name libairplay_native.so | head -1)
+          fi
+          test -n "$so"
+          cp "$so" airplay-x86_64/
+          cxx=$(find third_party/airplay/build -path '*x86_64*' -name 'libc++_shared.so' | head -1)
+          [ -n "$cxx" ] || cxx=$(find "$ANDROID_HOME/ndk/27.0.12077973" -path '*x86_64-linux-android*' -name 'libc++_shared.so' | head -1)
+          cp "$cxx" airplay-x86_64/
+          oboe=$(find ~/.gradle/caches -path '*x86_64*' -name liboboe.so | head -1)
+          cp "$oboe" airplay-x86_64/
+          ls -la airplay-x86_64
       - uses: actions/upload-artifact@v4
         with:
           name: neon-tokyo-os-apk
           path: neon-tokyo-os-*.apk
           retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: airplay-x86_64
+          path: airplay-x86_64/*.so
+          retention-days: 3
 
   # Every unit test the app has, run beside the build (the build itself runs only the OS's own
   # few first, so it isn't held up), with the Siri Remote engine's: a test that fails is listed by
@@ -188,6 +224,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: neon-tokyo-os-apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: airplay-x86_64
+          path: airplay-x86_64
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -199,6 +239,10 @@ jobs:
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           cp "$APK" stripped.apk
           zip -q -d stripped.apk 'lib/*' 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.MF' || true
+          # the AirPlay receiver alone, built for the emulator, so screen sharing answers in the pass
+          if ls airplay-x86_64/*.so > /dev/null 2>&1; then
+            mkdir -p lib/x86_64 && cp airplay-x86_64/*.so lib/x86_64/ && zip -q -0 stripped.apk lib/x86_64/*.so
+          fi
           "$BT/zipalign" -f 4 stripped.apk aligned.apk
           keytool -genkeypair -keystore test.jks -storepass android -keypass android -alias test \
             -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Neon Tokyo OS Test"

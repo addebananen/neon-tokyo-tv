@@ -202,4 +202,28 @@ if [ -n "$aapt" ]; then
   done | block
 fi
 
+# 13. Screen sharing from phones: the firmware's own Miracast receiver (com.rockchip.wfd) and DLNA
+# renderer, as text: what their manifests declare (activities, services, actions, permissions)
+# and the class and method names in their code, so Neon Tokyo OS can drive them from its own
+# screen-sharing mode (names only)
+say "## Screen sharing: the firmware's Miracast and DLNA apps"
+for a in $(find "$work/fs" \( -name 'WifiDisplay.apk' -o -name 'DLNA.apk' \) | sort); do
+  echo "--- ${a#$work/fs/}"
+  if [ -n "$aapt" ]; then
+    "$aapt" dump xmltree "$a" AndroidManifest.xml 2>/dev/null \
+      | grep -E 'E: (activity|service|receiver|provider|action|category|uses-permission|permission|data|application)|A: android:(name|exported|permission|scheme|process|sharedUserId|persistent)' \
+      | sed -E 's/\(0x[0-9a-f]+\)//g; s/ \(Raw: [^)]*\)//' | head -160
+  fi
+  echo "-- code"
+  for dex in $(unzip -Z1 "$a" 2>/dev/null | grep -E '^classes[0-9]*\.dex$'); do unzip -p "$a" "$dex" 2>/dev/null | strings -n 5; done \
+    | grep -E '^Lcom/rockchip[A-Za-z0-9_/$]*;$|^Lcom/rockchips[A-Za-z0-9_/$]*;$|^(start|stop|set|get|on|enable|disable|connect)[A-Za-z0-9]*(Wfd|Wifi|Display|Sink|Source|Rtsp|P2p|Peer|Group|Session|Render|Miracast)[A-Za-z0-9]*$|wfd|WFD|rtsp|Miracast|miracast|p2p0|7236' \
+    | awk 'length($0) < 140' | sort -u | head -160
+done | block
+say "## Screen sharing: Wi-Fi Display in the framework and native parts"
+{
+  find "$work/fs" \( -iname '*wfd*' -o -iname '*miracast*' -o -iname '*wifidisplay*' -o -iname '*rtsp*' \) | sed "s#$work/fs/##" | sort | head -60
+  grep -rhoE 'config_enableWifiDisplay[^<]*<[^>]*>[a-z]*' "$work/fs" 2>/dev/null | head -5
+  find "$work/fs" -name 'wpa_supplicant*.conf' -o -name 'p2p_supplicant*.conf' | while read -r f; do echo "${f#$work/fs/}:"; grep -E '^(wfd|p2p|device_name|device_type|config_methods)' "$f" | head -10; done
+} | block
+
 df -h "$work" | tail -1 | sed 's/^/disk after: /' >> "$out"

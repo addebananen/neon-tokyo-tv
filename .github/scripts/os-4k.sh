@@ -1103,6 +1103,66 @@ adb forward --remove tcp:18765 > /dev/null 2>&1
 adb logcat -d -s PhoneRemote:I PhoneRemote:W | tail -n 12 >> "$ps"
 cat "$ps"
 adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
+key BACK; sleep 3
+
+# Screen sharing, built into the box (AirPlay): the screen that says how to pick the box, the
+# receiver on offer on the network (mDNS) and answering an iPhone's first question (/info) as an
+# Apple TV does; then, with no phone in the emulator, the music, phone-screen and video screens
+# from their demo states
+ss="$OUT/screen-share.txt"
+drawn() { adb logcat -d -s ScreenShare:I | grep -c "drawn $1"; }
+share_open() { # demo state, what it draws
+  local n; n=$(drawn "$2")
+  adb shell am start -n "$PKG/com.lumera.app.launcher.ScreenShareActivity" ${1:+--es demo "$1"} > /dev/null 2>&1
+  for _ in $(seq 1 40); do [ "$(drawn "$2")" -gt "$n" ] && break; sleep 0.5; done
+  sleep 3
+}
+share_open "" ""
+for _ in $(seq 1 30); do adb logcat -d -s AirPlayService:I AirPlayService:W | grep -qE "Server started on port|no native receiver|Native init failed" && break; sleep 0.5; done
+sleep 2
+shot share-waiting
+adb logcat -d -s ScreenShare:I AirPlayService:I AirPlayService:W NsdServiceManager:I NsdServiceManager:E | tail -n 25 >> "$ss"
+port=$(adb logcat -d -s AirPlayService:I | sed -n 's/.*Server started on port \([0-9]*\).*/\1/p' | tail -1)
+if [ -n "$port" ]; then
+  adb logcat -d -s NsdServiceManager:I | grep -q "_airplay._tcp registered" || fail "screen sharing: the box is not on offer on the network (no _airplay._tcp)"
+  adb forward tcp:17000 tcp:"$port" > /dev/null
+  python3 - > "$OUT/airplay-info.bin" <<'PY' || true
+import socket, sys, time
+s = socket.create_connection(("127.0.0.1", 17000), timeout=8)
+s.sendall(b"GET /info RTSP/1.0\r\nCSeq: 1\r\nX-Apple-ProtocolVersion: 1\r\nUser-Agent: AirPlay/690.7.1\r\n\r\n")
+data, end = b"", time.time() + 4
+s.settimeout(1)
+while time.time() < end:
+    try:
+        c = s.recv(65536)
+    except socket.timeout:
+        if data: break
+        continue
+    if not c: break
+    data += c
+s.close()
+sys.stdout.buffer.write(data)
+PY
+  head -c 200 "$OUT/airplay-info.bin" | tr -d '\r' | head -n 4 >> "$ss"
+  grep -a -q "200 OK" "$OUT/airplay-info.bin" || fail "screen sharing: the AirPlay receiver did not answer /info"
+  grep -a -q "bplist00" "$OUT/airplay-info.bin" || fail "screen sharing: /info is not the property list an iPhone reads"
+  strings "$OUT/airplay-info.bin" | grep -E "^(name|model|features|deviceID|Neon|AppleTV)" | head -12 >> "$ss"
+  adb forward --remove tcp:17000 > /dev/null 2>&1
+else
+  fail "screen sharing: the AirPlay receiver did not start ($(adb logcat -d -s AirPlayService:W AirPlayService:I | tail -n 3 | tr '\n' ' '))"
+fi
+sleep 2
+share_open music music
+shot share-music
+share_open mirror mirroring
+sleep 2
+shot share-mirror
+share_open video video
+shot share-video
+share_open off ready
+adb logcat -d -s ScreenShare:I | tail -n 12 >> "$ss"
+cat "$ss"
+key BACK; sleep 3
 fi
 
 
