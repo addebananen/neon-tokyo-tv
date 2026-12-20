@@ -189,7 +189,9 @@ fun InfiniteLoopRow(
             text = title,
             color = Color.White.copy(0.9f),
             style = NeonType.rowTitle().themed(),
-            modifier = Modifier.padding(start = startPadding, bottom = 12.dp)
+            // (Neon Tokyo OS: more air under the name, which a poster in focus grows up toward:
+            // round 42 found 6 px between them)
+            modifier = Modifier.padding(start = startPadding, bottom = if (com.lumera.app.os.NeonOs.active) 18.dp else 12.dp)
         )
 
         // Stable reference to avoid recomposition from lambda re-allocation
