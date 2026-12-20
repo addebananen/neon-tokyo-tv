@@ -1,0 +1,62 @@
+package com.lumera.app.os
+
+/**
+ * Neon Tokyo OS: a link sent from the phone (pasted into the phone remote's search, or shared to
+ * it), told apart so the box can open it where it belongs: a YouTube video in the OS's own
+ * YouTube player, a YouTube Music song in its Now Playing, a Spotify link in Spotify.
+ *
+ * Pure Kotlin, so it is tested without Android.
+ */
+sealed class SentLink {
+    /** A YouTube video, short or live stream, by its 11-character id. */
+    data class YouTube(val id: String) : SentLink()
+
+    /** A song or video from music.youtube.com, played as music. */
+    data class YouTubeMusic(val id: String) : SentLink()
+
+    /** A Spotify track, album, playlist, artist, show or episode, as Spotify's own link. */
+    data class Spotify(val url: String) : SentLink()
+
+    companion object {
+        private val VideoId = Regex("[A-Za-z0-9_-]{11}")
+
+        /** What [text] links to, or null when it is no link the box opens itself (a search, then). */
+        fun of(text: String): SentLink? {
+            // A link pasted from a share sheet often comes with words round it ("Watch this: …")
+            val raw = Regex("""(?:https?://|spotify:)\S+""", RegexOption.IGNORE_CASE).find(text.trim())?.value ?: return null
+            val link = raw.trimEnd('.', ',', ')', '!', '?', '"', '\u201D')
+            if (link.startsWith("spotify:", ignoreCase = true)) {
+                return if (Regex("""spotify:(track|album|playlist|artist|show|episode):[A-Za-z0-9]+""", RegexOption.IGNORE_CASE).matches(link)) Spotify(link) else null
+            }
+            val afterScheme = link.substringAfter("://")
+            val host = afterScheme.substringBefore('/').substringBefore('?').substringBefore('#').substringBefore(':').lowercase()
+            val rest = afterScheme.removePrefix(afterScheme.substringBefore('/').substringBefore('?').substringBefore('#'))
+            val path = rest.substringBefore('?').substringBefore('#')
+            val query = rest.substringAfter('?', "").substringBefore('#')
+            fun param(name: String): String? = query.split('&').firstNotNullOfOrNull { p ->
+                val k = p.substringBefore('=')
+                if (k == name) p.substringAfter('=', "") else null
+            }
+            fun id(s: String?): String? = s?.take(11)?.takeIf { VideoId.matches(it) }
+            return when {
+                host == "youtu.be" -> id(path.trim('/').substringBefore('/'))?.let { YouTube(it) }
+                host == "music.youtube.com" -> id(param("v"))?.let { YouTubeMusic(it) }
+                host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com") -> {
+                    val seg = path.trim('/').split('/')
+                    when {
+                        seg.firstOrNull() == "watch" -> id(param("v"))
+                        seg.size >= 2 && seg[0] in setOf("shorts", "live", "embed", "v") -> id(seg[1])
+                        else -> null
+                    }?.let { YouTube(it) }
+                }
+                host == "open.spotify.com" || host == "spotify.link" -> {
+                    val seg = path.trim('/').split('/').filter { it.isNotEmpty() && !it.startsWith("intl-") }
+                    if (host == "spotify.link" && seg.isNotEmpty()) Spotify(link)
+                    else if (seg.size >= 2 && seg[0] in setOf("track", "album", "playlist", "artist", "show", "episode")) Spotify("https://open.spotify.com/${seg[0]}/${seg[1]}")
+                    else null
+                }
+                else -> null
+            }
+        }
+    }
+}

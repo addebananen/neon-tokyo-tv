@@ -185,6 +185,14 @@ object RemoteActions {
             // Android only lets an app start screens from the background with the service on
             return out.apply { addProperty("result", "service") }
         }
+        // Neon Tokyo OS: a link pasted or shared from the phone opens where it belongs, whatever
+        // search was chosen: a YouTube video in the OS's own player, a YouTube Music song in its
+        // Now Playing, a Spotify link in Spotify
+        if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.SentLink.of(q)?.let { link ->
+            val did = openLink(context, link) ?: return out.apply { addProperty("result", "none") }
+            Log.i("PhoneRemote", "link opened: $did")
+            return out.apply { addProperty("result", "ok"); addProperty("did", did) }
+        }
         when (where) {
             "smart" -> {
                 val apps = HomeApps.load(context).map { it.packageName to it.label }
@@ -217,6 +225,44 @@ object RemoteActions {
             }
         }
         return out.apply { addProperty("result", "ok") }
+    }
+
+    /** Opens [link] on the box; what the phone is told was done, or null when nothing could open it. */
+    private fun openLink(context: Context, link: com.lumera.app.os.SentLink): String? = when (link) {
+        is com.lumera.app.os.SentLink.YouTube -> {
+            onMain {
+                context.startActivity(
+                    Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java)
+                        .putExtra(com.lumera.app.youtube.YouTubeActivity.EXTRA_VIDEO, link.id)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                )
+            }
+            "Playing it on the TV"
+        }
+        is com.lumera.app.os.SentLink.YouTubeMusic -> {
+            onMain {
+                context.startActivity(
+                    Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java)
+                        .putExtra("music", link.id)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                )
+            }
+            "Playing it on the TV"
+        }
+        is com.lumera.app.os.SentLink.Spotify -> {
+            val uri = android.net.Uri.parse(link.url)
+            val tries = listOf(
+                Intent(Intent.ACTION_VIEW, uri).setPackage("com.spotify.tv.android"),
+                Intent(Intent.ACTION_VIEW, uri).setPackage("com.spotify.music")
+            )
+            val pm = context.packageManager
+            val intent = tries.firstOrNull { it.resolveActivity(pm) != null }
+            if (intent == null) null
+            else {
+                onMain { runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+                "Opening it in Spotify"
+            }
+        }
     }
 
     /** Neon Tokyo's Search tab with [query] in it. */

@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicReference
  *  GET  /api/events?k=   what the TV is doing, as server-sent events
  *  POST /api/key         {key}: up, down, left, right, ok, back, home, playpause, volup, …
  *  POST /api/text        {text, submit}: into the text field or search page in front
- *  POST /api/search      {q, where}
+ *  POST /api/search      {q, where} (Neon Tokyo OS: a YouTube or Spotify link in q opens it)
  *  GET  /api/apps        the TV's apps;  GET /api/icon?pkg=&k= one app's banner
  *  POST /api/open        {pkg}
  *
@@ -59,6 +59,8 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 addProperty("paired", PhoneRemote.tokenMatches(context, key(session)))
                 addProperty("pairing", PhoneRemote.pin != null)
                 addProperty("version", BuildConfig.VERSION_NAME)
+                // Neon Tokyo OS: a link pasted into the search plays on the box (the page says so)
+                addProperty("links", com.lumera.app.os.NeonOs.active)
             })
             "pair" -> {
                 if (session.method != Method.POST) return notFound()

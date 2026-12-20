@@ -470,6 +470,14 @@
       };
       $('#where').addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (c) { haptic(); setWhere(c.dataset.where); } });
       setWhere(where);
+      // A box that plays links (Neon Tokyo OS): paste one from YouTube, YouTube Music or Spotify
+      if (hello.links) {
+        q.placeholder = 'Search, or paste a YouTube link';
+        const links = document.createElement('p');
+        links.className = 'say';
+        links.innerHTML = 'Paste a <b>YouTube</b>, <b>YouTube Music</b> or <b>Spotify</b> link and it plays on the TV.';
+        $('#where-say').after(links);
+      }
 
       const recent = () => {
         const list = store.get(RECENT, []);
