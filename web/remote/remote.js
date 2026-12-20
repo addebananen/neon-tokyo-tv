@@ -48,6 +48,7 @@
     tv: '<rect x="2.5" y="4.5" width="19" height="13" rx="2.5"/><path d="M8 21h8"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     send: '<path d="M5 12h13M13 6l6 6-6 6"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8" fill="none" stroke="currentColor" stroke-width="1.8"/>',
   };
   const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[name] || ''}</svg>`;
 
@@ -472,11 +473,51 @@
       setWhere(where);
       // A box that plays links (Neon Tokyo OS): paste one from YouTube, YouTube Music or Spotify
       if (hello.links) {
-        q.placeholder = 'Search, or paste a YouTube link';
+        q.placeholder = 'Search, or paste a link';
         const links = document.createElement('p');
         links.className = 'say';
-        links.innerHTML = 'Paste a <b>YouTube</b>, <b>YouTube Music</b> or <b>Spotify</b> link and it plays on the TV.';
+        links.innerHTML = 'Paste a <b>YouTube</b>, <b>YouTube Music</b> or <b>Spotify</b> link and it plays on the TV; an <b>IMDb</b> or <b>Stremio</b> link opens the film or series.';
         $('#where-say').after(links);
+        // Straight from the share menu: an iPhone Shortcut that sends what is shared to this
+        // address, made once in the Shortcuts app (a page can't add one to the share menu itself)
+        const address = `${location.origin}/api/send?k=${encodeURIComponent(key)}&url=`;
+        const share = document.createElement('div');
+        share.className = 'share-steps';
+        share.innerHTML = `
+          <button class="row" id="share-open" aria-expanded="false">${svg('send')}<span>Send from the share menu</span></button>
+          <div class="steps" id="share-steps" hidden>
+            <p class="say">Once, on your iPhone, and then <b>Share › Send to TV</b> works from YouTube, Spotify, IMDb or Safari:</p>
+            <ol class="say">
+              <li>Open <b>Shortcuts</b>, tap <b>+</b>, and name it <b>Send to TV</b>.</li>
+              <li>Tap the <b>ⓘ</b> and turn on <b>Show in Share Sheet</b>.</li>
+              <li>Add the action <b>Get Contents of URL</b>.</li>
+              <li>For its address, paste the address below, then add <b>Shortcut Input</b> right after it.</li>
+            </ol>
+            <div class="field"><input id="share-url" type="text" readonly value="${esc(address)}"><button class="go" id="share-copy" aria-label="Copy">${svg('copy')}</button></div>
+            <p class="say">The first time, the iPhone asks to find devices on your network: allow it.</p>
+          </div>`;
+        links.after(share);
+        $('#share-open').addEventListener('click', () => {
+          haptic();
+          const box = $('#share-steps');
+          box.hidden = !box.hidden;
+          $('#share-open').setAttribute('aria-expanded', String(!box.hidden));
+        });
+        $('#share-copy').addEventListener('click', async () => {
+          haptic(true);
+          const field = $('#share-url');
+          let copied = false;
+          try { await navigator.clipboard.writeText(field.value); copied = true; } catch { /* the page is http: copy the old way */ }
+          if (!copied) {
+            field.removeAttribute('readonly');
+            field.focus();
+            field.setSelectionRange(0, field.value.length);
+            try { copied = document.execCommand('copy'); } catch { copied = false; }
+            field.setAttribute('readonly', '');
+            field.blur();
+          }
+          toast(copied ? 'Address copied' : 'Hold on the address to copy it', !copied);
+        });
       }
 
       const recent = () => {

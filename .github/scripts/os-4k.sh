@@ -1070,6 +1070,39 @@ done
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es ytlook deep_blue > /dev/null 2>&1
 sleep 2
 grep -E "Total frames|Janky|percentile" "$OUT/gfx-all.txt" | head -8
+
+# Send to the TV: a link shared from the phone's share menu (an iPhone Shortcut calls
+# /api/send?k=KEY&url=<the link as it is>) plays in the OS's own YouTube player, and the box says
+# it came from the phone (the banner needs the overlay service, on again for this)
+adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
+sleep 5
+adb forward tcp:18765 tcp:8765 > /dev/null
+R=http://127.0.0.1:18765
+ps="$OUT/phone-send.txt"
+pin=$(adb shell am broadcast -a com.neontokyo.tv.PHONE_REMOTE --es do pair 2>/dev/null | tr -d '\r' | sed -n 's/.*pin=\([0-9]\{4\}\).*/\1/p' | head -1)
+k=$(curl -s -m 10 -X POST -H 'Content-Type: application/json' -d "{\"pin\":\"$pin\"}" "$R/api/pair" | sed -n 's/.*"k":"\([^"]*\)".*/\1/p')
+if [ -z "$k" ]; then
+  fail "send to the TV: pairing with the box's code gave no key"
+else
+  curl -s -m 10 -H "X-Neon-Key: $k" "$R/api/hello" >> "$ps"; echo >> "$ps"
+  sent0=$(adb logcat -d -s PhoneRemote:I | grep -c "link opened")
+  r=$(curl -s -m 15 "$R/api/send?k=$k&url=https://youtu.be/dQw4w9WgXcQ?si=neon-ci")
+  echo "send: $r" >> "$ps"
+  echo "$r" | grep -q '"ok"' || fail "send to the TV: the shared link was not opened ($r)"
+  for _ in $(seq 1 30); do [ "$(adb logcat -d -s PhoneRemote:I | grep -c "link opened")" -gt "$sent0" ] && break; sleep 0.5; done
+  sleep 2
+  shot phone-sent-banner
+  adb logcat -d -s OsBanner:I | tail -n 2 >> "$ps"
+  sleep 10
+  shot phone-sent-player
+  # (a link it can't open is searched for instead, never an error)
+  r=$(curl -s -m 15 -X POST -H "X-Neon-Key: $k" -H 'Content-Type: application/json' -d '{"url":"not a link at all"}' "$R/api/send")
+  echo "send text: $r" >> "$ps"
+fi
+adb forward --remove tcp:18765 > /dev/null 2>&1
+adb logcat -d -s PhoneRemote:I PhoneRemote:W | tail -n 12 >> "$ps"
+cat "$ps"
+adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
 fi
 
 

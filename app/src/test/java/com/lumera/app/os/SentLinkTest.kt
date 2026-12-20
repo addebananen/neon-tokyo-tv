@@ -41,6 +41,18 @@ class SentLinkTest {
         assertNull(SentLink.of("open YouTube"))
         assertNull(SentLink.of("https://www.youtube.com/@channel"))
         assertNull(SentLink.of("https://example.com/watch?v=dQw4w9WgXcQ"))
-        assertNull(SentLink.of("https://www.imdb.com/title/tt0111161/"))
+        assertNull(SentLink.of("https://www.imdb.com/name/nm0000151/"))
+        assertNull(SentLink.of("https://www.imdb.com/title/abc/"))
+    }
+
+    @Test
+    fun filmLinksOpenTheTitle() {
+        val shawshank = SentLink.Film("tt0111161", null)
+        assertEquals(shawshank, SentLink.of("https://www.imdb.com/title/tt0111161/"))
+        assertEquals(shawshank, SentLink.of("https://m.imdb.com/title/tt0111161/?ref_=ext_shr_lnk"))
+        assertEquals(shawshank, SentLink.of("Kolla: https://imdb.com/title/tt0111161"))
+        assertEquals(SentLink.Film("tt0903747", "series"), SentLink.of("https://web.stremio.com/#/detail/series/tt0903747"))
+        assertEquals(SentLink.Film("tt0111161", "movie"), SentLink.of("stremio:///detail/movie/tt0111161"))
+        assertEquals(SentLink.Film("tt0903747", "series"), SentLink.of("stremio:///detail/series/tt0903747/tt0903747%3A1%3A1"))
     }
 }

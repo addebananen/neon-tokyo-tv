@@ -982,6 +982,16 @@ class NeonOverlayService : AccessibilityService() {
         /** For the phone remote: the service, while it runs. */
         val current: NeonOverlayService? get() = instance
 
+        /**
+         * Neon Tokyo OS: a link sent from the phone is opening ([what] says how): a banner says it
+         * came from the phone, so a TV that changes by itself is never a mystery.
+         */
+        fun sentFromPhone(what: String) {
+            if (!com.lumera.app.os.NeonOs.active) return
+            val service = instance ?: return
+            service.handler.post { service.showBanner(BannerNote(com.lumera.app.launcher.Glyph.Phone, "From your phone", what)) }
+        }
+
         /** The phone remote opened or closed on a phone. */
         fun watchFields(on: Boolean) {
             val service = instance ?: return

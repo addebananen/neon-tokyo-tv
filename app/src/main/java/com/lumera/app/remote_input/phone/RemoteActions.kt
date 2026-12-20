@@ -191,6 +191,8 @@ object RemoteActions {
         if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.SentLink.of(q)?.let { link ->
             val did = openLink(context, link) ?: return out.apply { addProperty("result", "none") }
             Log.i("PhoneRemote", "link opened: $did")
+            // (the TV says where it came from, as the box says of every other thing that arrives)
+            NeonOverlayService.sentFromPhone(did)
             return out.apply { addProperty("result", "ok"); addProperty("did", did) }
         }
         when (where) {
@@ -249,6 +251,12 @@ object RemoteActions {
             }
             "Playing it on the TV"
         }
+        is com.lumera.app.os.SentLink.Film -> {
+            // Its kind from the link, else from Cinemeta (an IMDb page doesn't say film or series)
+            val type = link.type ?: filmKind(link.id) ?: "movie"
+            val opened = kotlinx.coroutines.runBlocking { com.lumera.app.handoff.HandoffOpen.showPage(context, link.id, type) }
+            if (opened) (if (type == "series") "Opening the series in Neon Tokyo" else "Opening the film in Neon Tokyo") else null
+        }
         is com.lumera.app.os.SentLink.Spotify -> {
             val uri = android.net.Uri.parse(link.url)
             val tries = listOf(
@@ -262,6 +270,27 @@ object RemoteActions {
                 onMain { runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
                 "Opening it in Spotify"
             }
+        }
+    }
+
+    /**
+     * Whether IMDb's [id] is a film or a series, by asking Cinemeta for it as a film first; null
+     * when Cinemeta can't be reached. On the remote's own thread, so a slow answer only waits here.
+     */
+    private fun filmKind(id: String): String? {
+        fun has(type: String): Boolean? = runCatching {
+            val c = java.net.URL("https://v3-cinemeta.strem.io/meta/$type/$id.json").openConnection() as java.net.HttpURLConnection
+            c.connectTimeout = 1800; c.readTimeout = 1800
+            try {
+                if (c.responseCode != 200) return@runCatching false
+                val body = c.inputStream.bufferedReader().use { it.readText() }
+                body.contains("\"meta\":{")
+            } finally { c.disconnect() }
+        }.getOrNull()
+        return when {
+            has("movie") == true -> "movie"
+            has("series") == true -> "series"
+            else -> null
         }
     }
 

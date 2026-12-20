@@ -80,6 +80,35 @@ object HandoffOpen {
         }
     }
 
+    /**
+     * Opens [id]'s page in Neon Tokyo for the profile in use (the first, if none is), without
+     * playing: a film or series link sent from the phone. False when it couldn't be opened.
+     */
+    suspend fun showPage(context: Context, id: String, type: String): Boolean {
+        val app = context.applicationContext
+        val dao = EntryPointAccessors.fromApplication(app, HomeWatchingEntryPoint::class.java).dao()
+        val profileId = withContext(Dispatchers.IO) {
+            val profiles = dao.getProfiles().first()
+            dao.getActiveProfileId()?.takeIf { active -> profiles.any { it.id == active } } ?: profiles.firstOrNull()?.id
+        } ?: run {
+            Log.w(TAG, "No profile on this TV to show $id for")
+            return false
+        }
+        val intent = Intent(app, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            .putExtra(MainActivity.EXTRA_OPEN_PROFILE, profileId)
+            .putExtra(MainActivity.EXTRA_OPEN_TYPE, if (type == "series") "series" else "movie")
+            .putExtra(MainActivity.EXTRA_OPEN_ID, id)
+        return try {
+            withContext(Dispatchers.Main) { app.startActivity(intent) }
+            Log.i(TAG, "page of $id ($type) opened")
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not open the page of $id", e)
+            false
+        }
+    }
+
     /** The other device's spot, as this profile's newest progress on the title. */
     private suspend fun remember(dao: com.lumera.app.data.local.AddonDao, profileId: Int, request: Request) {
         if (request.positionMs <= 0L) return

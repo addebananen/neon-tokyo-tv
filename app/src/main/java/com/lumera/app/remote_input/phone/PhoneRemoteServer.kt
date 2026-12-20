@@ -92,8 +92,20 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 val b = body(session) ?: return bad()
                 val q = b.get("q")?.asStringOrNull()?.take(200) ?: return bad()
                 val where = b.get("where")?.asStringOrNull() ?: "smart"
-                json(Response.Status.OK, onWorker(JsonObject().apply { addProperty("result", "none") }) {
+                // (a film link may ask Cinemeta whether it is a film or a series first)
+                json(Response.Status.OK, onWorker(JsonObject().apply { addProperty("result", "none") }, waitS = 8) {
                     RemoteActions.search(context, q, where)
+                })
+            }
+            // Neon Tokyo OS: a link shared from the phone's share menu (an iPhone Shortcut gets
+            // this address, the link at its end as it is: /api/send?k=KEY&url=https://youtu.be/…),
+            // or posted as {"url": …}; what isn't a link the box opens is searched for
+            "send" -> {
+                if (!com.lumera.app.os.NeonOs.active) return notFound()
+                val sent = sentText(session)?.take(500) ?: return bad()
+                Log.i(TAG, "sent from the share menu")
+                json(Response.Status.OK, onWorker(JsonObject().apply { addProperty("result", "none") }, waitS = 8) {
+                    RemoteActions.search(context, sent, "smart")
                 })
             }
             "apps" -> json(Response.Status.OK, JsonObject().apply {
@@ -114,8 +126,30 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
         }
     }
 
+    /**
+     * What the share menu sent: the rest of the address after url= exactly as it came (a link's
+     * own ?…&… kept whole, decoded only if it came encoded), else a body's "url" or its text.
+     */
+    private fun sentText(session: IHTTPSession): String? {
+        val query = session.queryParameterString.orEmpty()
+        val at = query.indexOf("url=")
+        if (at >= 0 && (at == 0 || query[at - 1] == '&')) {
+            val raw = query.substring(at + 4)
+            val text = if (raw.startsWith("http%3A", true) || raw.startsWith("https%3A", true) || raw.contains('%') && !raw.contains("://")) {
+                runCatching { java.net.URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)
+            } else raw
+            return text.trim().takeIf { it.isNotEmpty() }
+        }
+        if (session.method != Method.POST) return null
+        val posted = rawBody(session)?.trim().orEmpty()
+        if (posted.startsWith("{")) {
+            return runCatching { com.google.gson.JsonParser.parseString(posted).asJsonObject.get("url")?.asString }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+        }
+        return posted.takeIf { it.isNotEmpty() }
+    }
+
     /** Runs [block] on the remote's own thread, so presses happen in the order they were made. */
-    private fun <T> onWorker(fallback: T, block: () -> T): T {
+    private fun <T> onWorker(fallback: T, waitS: Long = 3, block: () -> T): T {
         val out = AtomicReference(fallback)
         val done = CountDownLatch(1)
         PhoneRemote.worker.post {
@@ -127,7 +161,7 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 done.countDown()
             }
         }
-        done.await(3, TimeUnit.SECONDS)
+        done.await(waitS, TimeUnit.SECONDS)
         return out.get()
     }
 
@@ -246,6 +280,12 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
         session.headers["x-neon-key"] ?: session.parameters["k"]?.firstOrNull()
 
     private fun body(session: IHTTPSession): JsonObject? {
+        val text = rawBody(session) ?: return null
+        return runCatching { JsonParser.parseString(text).asJsonObject }.getOrNull()
+    }
+
+    /** The request's body as text (at most 16 kB), or null when it has none. */
+    private fun rawBody(session: IHTTPSession): String? {
         val length = session.headers["content-length"]?.toIntOrNull() ?: return null
         if (length <= 0 || length > 16_384) return null
         val bytes = ByteArray(length)
@@ -256,7 +296,7 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
             if (n <= 0) break
             read += n
         }
-        return runCatching { JsonParser.parseString(String(bytes, 0, read, Charsets.UTF_8)).asJsonObject }.getOrNull()
+        return String(bytes, 0, read, Charsets.UTF_8)
     }
 
     private fun com.google.gson.JsonElement.asStringOrNull(): String? = runCatching { if (isJsonNull) null else asString }.getOrNull()

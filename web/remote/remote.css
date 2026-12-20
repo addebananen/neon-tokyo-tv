@@ -311,3 +311,10 @@ h1, h2 { margin: 0; font-family: 'Kanit', sans-serif; font-style: italic; font-w
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Neon Tokyo OS: making the iPhone's "Send to TV" share shortcut */
+.share-steps { margin-top: 14px; }
+.share-steps .steps { padding: 4px 2px 8px; }
+.share-steps ol { margin: 8px 0 12px; padding-left: 20px; }
+.share-steps li { margin: 4px 0; }
+.share-steps .field input { font-size: 13px; color: var(--muted); }

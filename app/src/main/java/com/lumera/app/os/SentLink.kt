@@ -17,14 +17,26 @@ sealed class SentLink {
     /** A Spotify track, album, playlist, artist, show or episode, as Spotify's own link. */
     data class Spotify(val url: String) : SentLink()
 
+    /**
+     * A film or series by its IMDb id ("tt0111161"), from an IMDb page or a Stremio link, opened
+     * on its page in Neon Tokyo; [type] is "movie" or "series" where the link says, else null.
+     */
+    data class Film(val id: String, val type: String?) : SentLink()
+
     companion object {
         private val VideoId = Regex("[A-Za-z0-9_-]{11}")
+        private val ImdbId = Regex("tt\\d{7,9}")
+        private val StremioDetail = Regex("""detail/(movie|series)/(tt\d{7,9})""")
 
         /** What [text] links to, or null when it is no link the box opens itself (a search, then). */
         fun of(text: String): SentLink? {
             // A link pasted from a share sheet often comes with words round it ("Watch this: …")
-            val raw = Regex("""(?:https?://|spotify:)\S+""", RegexOption.IGNORE_CASE).find(text.trim())?.value ?: return null
+            val raw = Regex("""(?:https?://|spotify:|stremio:)\S+""", RegexOption.IGNORE_CASE).find(text.trim())?.value ?: return null
             val link = raw.trimEnd('.', ',', ')', '!', '?', '"', '\u201D')
+            // Stremio's own links say the kind too: stremio:///detail/movie/tt…, web.stremio.com/#/detail/series/tt…
+            if (link.startsWith("stremio:", ignoreCase = true)) {
+                return StremioDetail.find(link)?.let { Film(it.groupValues[2], it.groupValues[1]) }
+            }
             if (link.startsWith("spotify:", ignoreCase = true)) {
                 return if (Regex("""spotify:(track|album|playlist|artist|show|episode):[A-Za-z0-9]+""", RegexOption.IGNORE_CASE).matches(link)) Spotify(link) else null
             }
@@ -49,6 +61,12 @@ sealed class SentLink {
                         else -> null
                     }?.let { YouTube(it) }
                 }
+                host == "imdb.com" || host.endsWith(".imdb.com") -> {
+                    val seg = path.trim('/').split('/')
+                    if (seg.size >= 2 && seg[0] == "title" && ImdbId.matches(seg[1])) Film(seg[1], null) else null
+                }
+                host == "web.stremio.com" || host == "app.strem.io" || host == "stremio.com" || host == "www.stremio.com" ->
+                    StremioDetail.find(link)?.let { Film(it.groupValues[2], it.groupValues[1]) }
                 host == "open.spotify.com" || host == "spotify.link" -> {
                     val seg = path.trim('/').split('/').filter { it.isNotEmpty() && !it.startsWith("intl-") }
                     if (host == "spotify.link" && seg.isNotEmpty()) Spotify(link)
