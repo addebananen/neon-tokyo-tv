@@ -417,9 +417,11 @@ private fun Modifier.coversFade(topOn: () -> Boolean): Modifier =
                 size = androidx.compose.ui.geometry.Size(size.width, t),
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
             )
+            // (gone by the band of the key hints: round 43's shots read the next group's name
+            // through "OK Play")
             val f = 46.dp.toPx()
             drawRect(
-                Brush.verticalGradient(0f to Color.Black, 0.55f to Color.Black.copy(alpha = 0.34f), 1f to Color.Transparent, startY = size.height - f, endY = size.height),
+                Brush.verticalGradient(0f to Color.Black, 0.18f to Color.Black.copy(alpha = 0.4f), 0.34f to Color.Transparent, 1f to Color.Transparent, startY = size.height - f, endY = size.height),
                 topLeft = Offset(0f, size.height - f),
                 size = androidx.compose.ui.geometry.Size(size.width, f),
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn

@@ -216,6 +216,13 @@ object RetroCovers {
 
     private fun isPng(b: ByteArray) = b.size > 8 && b[0] == 0x89.toByte() && b[1] == 'P'.code.toByte() && b[2] == 'N'.code.toByte() && b[3] == 'G'.code.toByte()
 
+    /** libretro's server has sent a picture: its "not there" can be believed. */
+    @Volatile private var serverAnswered = false
+    /** It said "not there" for a picture GitHub's copy had: it isn't asked any more. */
+    @Volatile private var serverLies = false
+    /** The last name it said "not there" for, before it had sent any picture. */
+    @Volatile private var serverDenied: String? = null
+
     /** The picture of [kind] ("Named_Boxarts") kept under [name] for the console [db], or null. */
     private fun picture(db: String, kind: String, name: String): ByteArray? {
         val file = enc(RetroLibrary.artName(name))
@@ -223,10 +230,24 @@ object RetroCovers {
             "$SERVER/${enc(db)}/$kind/$file.png",
             "$KEPT/${enc(db.replace(' ', '_'))}/master/$kind/$file.png"
         )
-        for (url in places) {
+        for ((i, url) in places.withIndex()) {
+            val first = i == 0
+            // (libretro's server once caught saying "not there" for boxes it has: from then on
+            // only the copy on GitHub is asked)
+            if (first && serverLies) continue
             val got = get(url, 8_000_000)
-            // (both keep the same pictures: one that isn't in the first isn't in the second)
-            if (got.notThere) return null
+            if (got.notThere) {
+                // Both keep the same pictures, so one the server has answered for before isn't in
+                // the copy either. Until it has, its "not there" is checked once on GitHub: the
+                // CI's emulator got nothing but 404s from it, for Super Mario World too
+                if (first && !serverAnswered) { serverDenied = name; continue }
+                return null
+            }
+            if (first) serverAnswered = true
+            else serverDenied?.takeIf { it == name }?.let {
+                serverLies = true
+                Log.w(TAG, "${URL(SERVER).host} said not there for $name, which GitHub has: GitHub alone from now on")
+            }
             var bytes = got.bytes ?: continue
             if (!isPng(bytes) && bytes.size < 400) {
                 // On GitHub a game with another's box is a link: its words are the other's file
