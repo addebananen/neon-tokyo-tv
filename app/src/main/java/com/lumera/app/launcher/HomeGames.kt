@@ -352,7 +352,8 @@ internal fun GamesTab(
 
         val padsFirst = takeFirst()
         item(key = "pads") {
-            Section("Controllers") {
+            // (round 47: the row holds game mode and instant replay too, not only pads)
+            Section("Controllers & play") {
                 itemsIndexed(pads, key = { _, p -> "pad:${p.id}" }) { i, p ->
                     PadTile(p, shape, focus = if (i == 0) padsFirst else null, onFocusColor = onFocusColor, onSpot = onSpot)
                 }
@@ -621,7 +622,9 @@ private fun GameTile(
                 // wide and soft, fading in from under the words, else its console's colour (round
                 // 37: the wide card stood half empty)
                 val l by lit(focused)
-                val tone = shadeOf(classicGame.console.color)
+                // (Neon Tokyo OS, round 47: a gold console's wash still read tan over the glass,
+                // 4k-80: the one colour floor every picture wash takes, as the game view's glow)
+                val tone = if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.glowOf(classicGame.console.color, shadeOf(classicGame.console.color)) else shadeOf(classicGame.console.color)
                 Box(
                     Modifier
                         .fillMaxSize()

@@ -260,7 +260,8 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
             // The game in focus, its own picture over the top: gone by the covers' first heading,
             // so the shelves and the covers stand on one backdrop (round 42: it ended in a hard
             // edge across the covers)
-            val heroHeight = maxHeight * 0.485f
+            // (round 47: 30 dp shorter with the words over it, so the next row's heading peeks)
+            val heroHeight = maxHeight * 0.45f
             Crossfade(hero, animationSpec = tween(if (OsAccess.still) 0 else 420), label = "AllGamesHero", modifier = Modifier.fillMaxWidth().height(heroHeight).graphicsLayer { alpha = rise.value }) { g ->
                 if (g != null) HeroPicture(g)
             }
@@ -278,12 +279,14 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                 // (OK plays only from a cover: the hint goes while a shelf's name has the focus)
                 var inCovers by remember { mutableStateOf(true) }
                 // What the game in focus is, where it plays and what OK does
-                Box(Modifier.fillMaxWidth().height(190.dp).padding(start = Side, end = Side, top = 32.dp)) {
+                // (round 47: 26 dp less, with the shelves' row 4 dp less, so the second row of
+                // covers peeks at the foot and the view reads as one that goes on)
+                Box(Modifier.fillMaxWidth().height(164.dp).padding(start = Side, end = Side, top = 24.dp)) {
                     hero?.let { g -> HeroWords(g, finder.found.toList(), pads) }
                 }
                 // The shelves, and what the keys do
                 Row(
-                    Modifier.fillMaxWidth().padding(start = Side - 4.dp, end = Side).height(40.dp),
+                    Modifier.fillMaxWidth().padding(start = Side - 4.dp, end = Side).height(36.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Shelf.entries.forEach { s ->
@@ -813,22 +816,22 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
             style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, letterSpacing = 1.2.sp, color = lerp(g.color, Color.White, 0.45f), shadow = OnPicture),
             maxLines = 1
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         // (every logo in the one box on the keyline, cut to its ink when it was kept: Steam's
         // float in a clear field and came out small and uneven, round 42)
-        Box(Modifier.height(84.dp).width(340.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.height(72.dp).width(340.dp), contentAlignment = Alignment.CenterStart) {
             if (logo != null) {
                 Image(logo, g.title, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, modifier = Modifier.fillMaxSize())
             } else {
                 BasicText(
                     g.title,
-                    style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 34.sp, lineHeight = 38.sp, color = Color.White, shadow = OnPicture),
+                    style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 31.sp, lineHeight = 34.sp, color = Color.White, shadow = OnPicture),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             BasicText(does, style = words, maxLines = 1)
             if (pads.isNotEmpty()) {
@@ -848,7 +851,7 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
             }
         }
         if (facts.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(3.dp))
             BasicText(
                 facts,
                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.68f), shadow = OnPicture),
@@ -986,7 +989,10 @@ internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyp
     ) {
         if (art != null) {
             val aspect = art.width / art.height.toFloat()
-            if (kotlin.math.abs(aspect - CoverShape) < 0.07f) {
+            // (round 47: a box within a fifth of 2:3, a NES or Mega Drive box, fills the cover, its
+            // edges cut a little, as a store's shelf shows it; only a box of a truly other shape,
+            // the wide Super Nintendo and Nintendo 64 ones, stands whole on its colours)
+            if (kotlin.math.abs(aspect / CoverShape - 1f) <= 0.2f) {
                 Image(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
                 // Another shape (a Super Nintendo box lies wide): the whole box edge to edge across

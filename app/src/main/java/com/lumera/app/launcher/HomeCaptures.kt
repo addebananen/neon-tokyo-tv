@@ -383,6 +383,7 @@ internal fun CaptureViewer(
                 Modifier.fillMaxSize().padding(top = top, start = Side, end = Side),
                 verticalAlignment = Alignment.Top
             ) {
+                Column {
                 Box(
                     Modifier
                         .size(w, h)
@@ -401,17 +402,6 @@ internal fun CaptureViewer(
                         if (c != null && c.clip) {
                             ClipPlayer(c.uri, playing = !paused, modifier = Modifier.fillMaxSize()) { a, of -> clipAt = a; clipOf = of }
                             Box(Modifier.fillMaxSize()) {
-                            // How far it has played: a thin line at the frame's foot, on a faint track
-                            Box(
-                                Modifier
-                                    .align(Alignment.BottomStart)
-                                    .fillMaxWidth()
-                                    .height(4.dp)
-                                    .background(Color.White.copy(alpha = 0.18f))
-                            ) {
-                                val f = if (clipOf > 0L) (clipAt.toFloat() / clipOf).coerceIn(0f, 1f) else 0f
-                                Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(Color(0xFF39C4FF)))
-                            }
                             if (paused) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Box(
                                     Modifier.size(72.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF050A1A).copy(alpha = 0.6f)),
@@ -432,6 +422,27 @@ internal fun CaptureViewer(
                             }
                         }
                     }
+                }
+                // A clip's timeline under its frame, as wide as the picture: a track that reads
+                // even before it plays, how far it has played in the OS's blue, and where it is
+                // (round 47: a line inside the frame's foot vanished into the picture's edge, and
+                // the clip read as a still with no time to it)
+                val clipNow = captures.getOrNull(at)
+                if (clipNow != null && clipNow.clip) {
+                    Spacer(Modifier.height(14.dp))
+                    val f = if (clipOf > 0L) (clipAt.toFloat() / clipOf).coerceIn(0f, 1f) else 0f
+                    Box(Modifier.width(w).height(10.dp), contentAlignment = Alignment.CenterStart) {
+                        Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.22f)))
+                        Box(Modifier.fillMaxWidth(f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF39C4FF)))
+                        Box(
+                            Modifier
+                                .graphicsLayer { translationX = (w.toPx() - 10.dp.toPx()) * f }
+                                .size(10.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(Color.White)
+                        )
+                    }
+                }
                 }
                 Spacer(Modifier.width(24.dp))
                 // The game and when, and where this one is among them (always: run 50379615568 showed

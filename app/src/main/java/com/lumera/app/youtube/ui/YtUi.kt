@@ -411,8 +411,10 @@ fun YtCard(
             CardBadges(video, quiet = com.lumera.app.os.NeonOs.active && square && video.kind == YtVideo.Kind.Playlist)
         }
         Spacer(Modifier.height(8.dp))
+        // (Neon Tokyo OS, round 47: a card's second line held one short word, "Came / From":
+        // the last two words kept together, as YouTube Music's own titles are)
         Text(
-            video.title,
+            if (com.lumera.app.os.NeonOs.active && !vertical) remember(video.title) { com.lumera.app.launcher.keepLastWord(video.title) } else video.title,
             style = Yt.body(if (vertical) 12.sp else 13.sp, Yt.Text, FontWeight.Medium),
             maxLines = if (vertical) 1 else 2,
             overflow = TextOverflow.Ellipsis,
@@ -837,8 +839,10 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
             // the far string first, higher and smaller, then the near one over it; both across
             // the street's width, each far lantern in the gap between two near ones (round 46:
             // they filled only the middle, and one far lantern stood half behind a near one)
-            string(w * 0.1f, w * 0.96f, h * 0.05f, -2f, 0.62f, 0.5f, listOf(0.219f, 0.37f, 0.52f, 0.671f, 0.821f))
-            string(w * 0.18f, w * 0.9f, h * 0.085f, 0f, 1f, 1f, listOf(0.06f, 0.24f, 0.42f, 0.6f, 0.78f, 0.96f))
+            // (round 47: the right edge still stood bare past x 0.87: both cords now run on past the
+            // screen's edge, the near lanterns to x 0.95, the far ones between them)
+            string(w * 0.1f, w * 1.06f, h * 0.05f, -2f, 0.62f, 0.5f, listOf(0.201f, 0.353f, 0.505f, 0.657f, 0.809f))
+            string(w * 0.16f, w * 1.04f, h * 0.085f, 0f, 1f, 1f, listOf(0.068f, 0.234f, 0.4f, 0.566f, 0.732f, 0.898f))
         }
     }
 }

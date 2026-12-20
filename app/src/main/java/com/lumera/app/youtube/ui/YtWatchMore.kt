@@ -3,6 +3,7 @@ package com.lumera.app.youtube.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -124,14 +125,26 @@ internal fun BoxScope.WatchMoreBackdrop(video: YtVideo?, shown: () -> Float) {
     Box(Modifier.matchParentSize().graphicsLayer { alpha = shown() }) {
         Box(Modifier.matchParentSize().background(Yt.Deep))
         video?.let { v ->
-            // Its colours only: the picture taken down to 16 x 9 and drawn back up, so no word of a
-            // thumbnail's lettering is left to stand behind the title (round 40: "RICK ASTLEY" across
-            // "Now playing", where Android 11 has no blur), with the blur on top where there is one
-            AsyncImage(
-                remember(v.wideThumb) { coil.request.ImageRequest.Builder(context).data(v.wideThumb).size(320, 180).transformations(ColoursOnly).build() },
-                null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize().blur(48.dp).graphicsLayer { alpha = 0.74f }
+            // Its light, not its picture: the video's strongest colour through the OS's one colour
+            // floor (as YouTube's Ambient light and the game view take it), drawn as two soft
+            // pools of that light, behind the frame and under the rows (round 47: the picture's
+            // own colours, taken down and blurred, lit the page milk-chocolate brown, m-74)
+            // (before round 47: its colours only, the still taken down to 8 x 5, no lettering)
+            val light by produceState<Color?>(null, v.wideThumb) {
+                value = runCatching { ambientOf(context, v.wideThumb) }.getOrNull() ?: Yt.GlowDeep
+            }
+            val shownLight by androidx.compose.animation.animateColorAsState(light ?: Yt.Deep, tween(600), label = "watchMoreLight")
+            Box(
+                Modifier.matchParentSize().drawBehind {
+                    val c1 = Offset(size.width * 0.74f, size.height * 0.28f)
+                    val r1 = size.width * 0.58f
+                    drawCircle(Brush.radialGradient(0f to shownLight.copy(alpha = 0.5f), 0.5f to shownLight.copy(alpha = 0.2f), 1f to Color.Transparent, center = c1, radius = r1), r1, c1)
+                    val c2 = Offset(size.width * 0.18f, size.height * 0.96f)
+                    val r2 = size.width * 0.46f
+                    scale(1.4f, 0.8f, pivot = c2) {
+                        drawCircle(Brush.radialGradient(0f to shownLight.copy(alpha = 0.3f), 0.55f to shownLight.copy(alpha = 0.1f), 1f to Color.Transparent, center = c2, radius = r2), r2, c2)
+                    }
+                }
             )
         }
         // A light veil, deeper at the foot where the rows' words stand and on the left, behind
@@ -217,13 +230,7 @@ internal fun BoxScope.WatchMore(
             Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp, vertical = 16.dp)) {
                 Text("Can\u2019t play this video", maxLines = 1, style = Yt.body(17.sp, Color.White, androidx.compose.ui.text.font.FontWeight.Medium))
                 // What to press, as every hint in the OS says it: the key in its chip, then the word
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-                    Box(
-                        Modifier.background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) { Text("Up", style = Yt.body(11.sp, Color.White.copy(alpha = 0.9f), androidx.compose.ui.text.font.FontWeight.Medium)) }
-                    Spacer(Modifier.width(8.dp))
-                    Text("Try again", maxLines = 1, style = Yt.body(13.sp, Color.White.copy(alpha = 0.8f)))
-                }
+                KeyHint("Up", "Try again", Modifier.padding(top = 6.dp))
             }
         }
     }
@@ -280,8 +287,22 @@ private fun NowPlayingInfo(now: YtNowPlaying, pos: () -> Long, dur: () -> Long, 
         WatchProgress(pos, dur)
         if (!compact) {
             Spacer(Modifier.height(14.dp))
-            Text(osEn("▲  HELA SKÄRMEN", "▲  FULL SCREEN"), style = YtType.eyebrow(10.sp).copy(color = Color.White.copy(alpha = 0.6f), shadow = soft))
+            // (round 47: "▲ FULL SCREEN" in spaced capitals was the one hint in the OS not said as
+            // its key in a chip, then the word)
+            KeyHint(osEn("Upp", "Up"), osEn("Hela skärmen", "Full screen"))
         }
+    }
+}
+
+/** What to press, as every hint in the OS says it: the key in its chip, then the word. */
+@Composable
+private fun KeyHint(key: String, word: String, modifier: Modifier = Modifier) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
+        Box(
+            Modifier.background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp)
+        ) { Text(key, style = Yt.body(11.sp, Color.White.copy(alpha = 0.9f), androidx.compose.ui.text.font.FontWeight.Medium)) }
+        Spacer(Modifier.width(8.dp))
+        Text(word, maxLines = 1, style = Yt.body(13.sp, Color.White.copy(alpha = 0.8f)).copy(shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1f), 12f)))
     }
 }
 

@@ -952,7 +952,10 @@ fun BasePlayerScaffold(
         }
 
         AnimatedVisibility(
-            visible = showLoadingOverlay && (curtainLifted || isTrailer || torrentProgress != null),
+            // (Neon Tokyo OS, round 47: while the seek picture shows the scrub, the film's own
+            // buffering ring over it read as a stall: the picture already says where it lands)
+            visible = showLoadingOverlay && (curtainLifted || isTrailer || torrentProgress != null) &&
+                !(com.lumera.app.os.NeonOs.active && uiState.hasRenderedFirstFrame && (barSeekPreviewMs != null || OsScrubbing.value)),
             enter = fadeIn(animationSpec = tween(150)),
             exit = fadeOut(animationSpec = tween(120))
         ) {

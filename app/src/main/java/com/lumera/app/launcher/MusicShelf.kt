@@ -1,5 +1,6 @@
 package com.lumera.app.launcher
 
+import com.lumera.app.os.wordPool
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -127,14 +128,16 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                             .widthIn(max = if (com.lumera.app.os.NeonOs.active) 300.dp else 220.dp)
                             // a soft pool of night under the words, so a title over the brightest
                             // cloud of the picture still reads
-                            .drawBehind {
+                            // (Neon Tokyo OS, round 47: a circle of night is deepest in its middle
+                            // and left the title's first words and the track line on grey haze,
+                            // m-04: a pool shaped to the words, the Top Shelf's, from their first
+                            // letter to the art)
+                            .then(if (com.lumera.app.os.NeonOs.active) Modifier.wordPool(0.58f, padStart = 72.dp, padEnd = 36.dp, padY = 30.dp)
+                            else Modifier.drawBehind {
                                 val c = Offset(size.width * 0.62f, size.height * 0.55f)
                                 val r = maxOf(size.width, size.height) * 0.95f
-                                // (deeper in Neon Tokyo OS: round 31 found the title over the sea's
-                                // brightest light still thin)
-                                val os = com.lumera.app.os.NeonOs.active
-                                drawCircle(Brush.radialGradient(listOf(Color(if (os) 0x85020814 else 0x5C020814), Color(if (os) 0x38020814 else 0x24020814), Color.Transparent), center = c, radius = r), r, c)
-                            },
+                                drawCircle(Brush.radialGradient(listOf(Color(0x5C020814), Color(0x24020814), Color.Transparent), center = c, radius = r), r, c)
+                            }),
                         horizontalAlignment = Alignment.End
                     ) {
                         // (Neon Tokyo OS: the meter stands in the bar's row, not alone over the title)

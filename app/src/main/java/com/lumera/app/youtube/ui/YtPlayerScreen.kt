@@ -1,5 +1,6 @@
 package com.lumera.app.youtube.ui
 
+import com.lumera.app.os.wordPool
 import com.lumera.app.ui.motion.osTrailingFade
 import androidx.compose.foundation.layout.heightIn
 import com.lumera.app.os.osEn
@@ -563,7 +564,8 @@ private fun ControlDeck(
             // ellipse along the lines of words rather than a disc, so the picture under it shows)
             val r1 = size.width * 0.4f
             scale(1f, 0.5f, pivot = c1) {
-                drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.7f), 0.45f to Color.Black.copy(alpha = 0.42f), 0.78f to Color.Black.copy(alpha = 0.1f), 1f to Color.Transparent, center = c1, radius = r1), r1, c1)
+                // (round 47: lighter, the words' own pool now carries them)
+                drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.5f), 0.45f to Color.Black.copy(alpha = 0.3f), 0.78f to Color.Black.copy(alpha = 0.08f), 1f to Color.Transparent, center = c1, radius = r1), r1, c1)
             }
             val c2 = androidx.compose.ui.geometry.Offset(size.width * 0.08f, size.height * 0.92f)
             val r2 = size.width * 0.22f
@@ -613,7 +615,15 @@ private fun ControlDeck(
                         Box(Modifier.padding(top = 12.dp).width(240.dp).height(12.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.07f)))
                     }
                 }
-                if (!os || titleIn > 0f) Column {
+                // (Neon Tokyo OS, round 47: the title's end stood on the poster's own lettering
+                // before the video played, m-71: a pool shaped to the words, as deep at the last
+                // word as at the first, reaching back under the channel's picture; deeper only
+                // while the still waits, lighter once the video itself plays)
+                val pool = if (com.lumera.app.os.NeonOs.active) Modifier.wordPool(
+                    alpha = { if (now.loading || clock().let { it.buffering && it.pos < 1000 }) 0.62f else 0.4f },
+                    padStart = 96.dp, padEnd = 56.dp, padY = 26.dp
+                ) else Modifier
+                if (!os || titleIn > 0f) Column(pool) {
                     Text(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 18f)) else it }, maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
                     val meta = listOf(now.channel, now.views, if (os) osDate(now.published) else now.published).filter { it.isNotBlank() }.joinToString(if (os) "  ·  " else "  •  ")
                     // the channel alone is already worth reading: dimmed only a little until the views and date come

@@ -727,6 +727,9 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
     // Neon Tokyo OS: the choice in use is a clear white pill with its tick, at rest (round 33:
     // a tick in an unfilled pill read as less chosen than the pill beside it)
     val chosenOs = primary && com.lumera.app.os.NeonOs.active && text != "Done"
+    // Neon Tokyo OS: a panel's Done is the one size every sheet's Done is (36 dp, 13 sp), never a
+    // choice chip's (round 47: Done 32, 35 and 50 px tall across the panels and sheets)
+    val sheetDone = com.lumera.app.os.NeonOs.active && text == "Done"
     // Neon Tokyo OS: every button turns into a white plate in focus, liquid glass too (tvOS 26)
     val turnsWhite = look.glassMode != HomeGlass.Liquid || com.lumera.app.os.NeonOs.active
     Surface(
@@ -767,7 +770,7 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
                         }
                     }
                 )
-                .padding(horizontal = 11.dp, vertical = 6.dp)
+                .then(if (sheetDone) Modifier.height(36.dp).padding(horizontal = 20.dp) else Modifier.padding(horizontal = 11.dp, vertical = 6.dp))
         ) {
             // (Neon Tokyo OS: a lone Done closes, it chooses nothing, so it has no dot: round 21
             // found one panel's Done with it and the next one's without)
@@ -791,7 +794,7 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
             }
             BasicText(
                 text,
-                style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 11.sp),
+                style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (sheetDone) 13.sp else 11.sp),
                 color = { if (turnsWhite) lerp(look.text, GlassInk, lit) else look.text },
                 maxLines = 1
             )

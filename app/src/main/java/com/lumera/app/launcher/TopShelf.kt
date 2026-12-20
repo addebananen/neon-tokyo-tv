@@ -1,5 +1,6 @@
 package com.lumera.app.launcher
 
+import com.lumera.app.os.wordPool
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
@@ -240,7 +241,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                     val c5 = Offset(size.width * 0.66f, size.height * 0.3f)
                     val r5 = size.width * 0.13f
                     withTransform({ scale(3f, 1f, pivot = c5) }) {
-                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.46f), 0.55f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent, center = c5, radius = r5), radius = r5, center = c5)
+                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.34f), 0.55f to Color.Black.copy(alpha = 0.22f), 1f to Color.Transparent, center = c5, radius = r5), radius = r5, center = c5)
                     }
                 }
             }
@@ -263,7 +264,9 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                     )),
                 verticalAlignment = Alignment.Bottom
             ) {
-            Column(Modifier.widthIn(max = 560.dp), horizontalAlignment = Alignment.End) {
+            // (Neon Tokyo OS, round 47: the title's first word still stood on haze, m-02: a pool
+            // shaped to the block of words, as deep under its first letter as under its last)
+            Column(Modifier.widthIn(max = 560.dp).then(if (com.lumera.app.os.NeonOs.active) Modifier.wordPool(0.4f, padStart = 64.dp, padEnd = 24.dp, padY = 22.dp) else Modifier), horizontalAlignment = Alignment.End) {
                 // Neon Tokyo OS: with the poster beside the words, its title is already there
                 val posterBeside = com.lumera.app.os.NeonOs.active && shown.background.isNullOrBlank() && !shown.poster.isNullOrBlank()
                 // Neon Tokyo OS: the title's own logo carries the shelf, so it stands a size larger
