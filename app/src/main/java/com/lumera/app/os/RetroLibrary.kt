@@ -433,10 +433,7 @@ object RetroLibrary {
         }
         val started = runCatching { context.startActivity(intent) }.isSuccess
         Log.i(TAG, "play ${game.name} (${game.console.short}) in $engine by ${if (uri != null) "its address" else "its path"} started=$started")
-        if (started) {
-            remember(context, game)
-            this.started = engine to game.name
-        }
+        if (started) remember(context, game, engine)
         return started
     }
 
@@ -486,14 +483,15 @@ object RetroLibrary {
      */
     fun playingIn(pkg: String): String? = started?.takeIf { it.first == pkg }?.second
 
-    private fun remember(context: Context, game: Game) {
-        started = (if (game.pkg == DEMO_PKG) OsGames.DEMO_GAME else game.pkg) to game.name
+    /** [inPkg]: the app it plays in, where that is not RetroArch (a console's own emulator). */
+    private fun remember(context: Context, game: Game, inPkg: String = game.pkg) {
+        started = (if (game.pkg == DEMO_PKG) OsGames.DEMO_GAME else inPkg) to game.name
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("retro_last", game.path)
             .putString("retro_last_name", game.name)
             .putLong("retro_last_at", System.currentTimeMillis())
             .apply()
-        OsGames.played(context, if (game.pkg == DEMO_PKG) OsGames.DEMO_GAME else game.pkg)
+        OsGames.played(context, if (game.pkg == DEMO_PKG) OsGames.DEMO_GAME else inPkg)
         // (first in the row from now on, as RetroArch's own history will say once it has run)
         val l = now
         now = l.copy(recent = (listOf(game) + l.recent).distinctBy { it.path })
