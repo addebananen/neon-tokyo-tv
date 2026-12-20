@@ -348,7 +348,9 @@ private fun ArrivalRow(a: GameDropServer.Arrival) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BasicText(
-                RetroLibrary.shortName(a.name.substringBeforeLast('.')),
+                // (a BIOS by what it is for: round 43 read the raw "scph5501")
+                (if (a.console == GameDrop.BIOS_FOLDER) GameDrop.biosName(a.name) else null)
+                    ?: RetroLibrary.shortName(a.name.substringBeforeLast('.')),
                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

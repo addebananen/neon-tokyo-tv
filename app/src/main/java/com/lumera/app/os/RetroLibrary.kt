@@ -546,6 +546,39 @@ object RetroLibrary {
 
     fun cachedArt(game: Game): ImageBitmap? = arts.get(game.path)
 
+    // A moment of the game (a frame of play, else its title screen), kept at its own size: the
+    // pictures of these consoles are a few hundred pixels across, drawn up with their pixels sharp
+    private val scenes by lazy {
+        object : LruCache<String, ImageBitmap>(8 shl 20) {
+            override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+        }
+    }
+
+    private fun sceneFile(context: Context, game: Game) = File(context.cacheDir, "retro-art/${game.path.hashCode().toUInt()}-scene.png")
+
+    private fun keepScene(context: Context, game: Game, raw: ByteArray) {
+        val small = scaled(raw, 720) ?: return
+        runCatching {
+            val f = sceneFile(context, game)
+            f.parentFile?.mkdirs()
+            f.outputStream().use { small.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        scenes.put(game.path, small.asImageBitmap())
+        Log.i(TAG, "scene for ${game.name} (${small.width}x${small.height})")
+    }
+
+    fun cachedScene(game: Game): ImageBitmap? = scenes.get(game.path)
+
+    /** A moment of [game] as kept by [fetchArt], or null. Never on the main thread. */
+    fun scene(context: Context, game: Game): ImageBitmap? {
+        scenes.get(game.path)?.let { return it }
+        val f = sceneFile(context, game)
+        if (!f.exists()) return null
+        val image = runCatching { BitmapFactory.decodeFile(f.path) }.getOrNull()?.asImageBitmap() ?: return null
+        scenes.put(game.path, image)
+        return image
+    }
+
     /**
      * [game]'s box art as kept in the app's own cache by [fetchArt], or null (the card draws the
      * console's mark instead). Never on the main thread.
@@ -573,7 +606,7 @@ object RetroLibrary {
         // (the CI's stand-ins too: they have no RetroArch folder, so theirs come from libretro by name)
         val time = System.currentTimeMillis()
         val wanted = games.filter { g -> (g.path !in missing || later[g.path]?.let { time >= it } == true) && !artFile(context, g).exists() }
-        if (wanted.isEmpty()) return
+        if (wanted.isEmpty()) { fetchScenes(context, games); return }
         var came = 0
         fun keep(game: Game, raw: ByteArray?) {
             val small = raw?.let { scaled(it, ART_PX) }
@@ -621,8 +654,8 @@ object RetroLibrary {
         val online = wanted.filter { g -> g.path in missing && g.db.isNotBlank() }.take(24)
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         for (g in online) {
-            val raw = RetroCovers.find(context, g.db, listOf(g.label, g.name, g.path.substringAfterLast('/').substringBeforeLast('.')).distinct())
-            if (raw == null) {
+            val found = RetroCovers.find(context, g.db, listOf(g.label, g.name, g.path.substringAfterLast('/').substringBeforeLast('.')).distinct())
+            if (found == null) {
                 // (nowhere to ask just now: asked again in a while, not given up on)
                 if (!RetroCovers.reachable) later[g.path] = System.currentTimeMillis() + 10 * 60_000L
                 continue
@@ -630,11 +663,42 @@ object RetroLibrary {
             missing -= g.path
             later.remove(g.path)
             val before = came
-            keep(g, raw)
+            keep(g, found.bytes)
+            // and a moment of it, for the wide picture over the game in focus
+            val scene = if (found.box) RetroCovers.scene(g.db, found.name) else found.bytes
+            if (scene != null) keepScene(context, g, scene)
             if (came > before) main.post { artCame++ }
         }
         Log.i(TAG, "art for $came of ${wanted.size}")
         if (came > 0) main.post { artCame++ }
+        fetchScenes(context, games)
+    }
+
+    // Games whose moment was asked for in this run of the app (found or not: asked once)
+    private val sceneAsked = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /**
+     * A moment for each of [games] whose box is kept but no moment yet (a box from RetroArch's
+     * own folder, or one kept before moments were): RetroArch's own Named_Snaps where it has
+     * them, else libretro's by name. Twelve to a call. Never on the main thread.
+     */
+    private fun fetchScenes(context: Context, games: List<Game>) {
+        val due = games.filter { g -> g.db.isNotBlank() && artFile(context, g).exists() && !sceneFile(context, g).exists() && sceneAsked.add(g.path) }.take(12)
+        if (due.isEmpty()) return
+        var kept = 0
+        for (g in due) {
+            val w = places.firstOrNull { it.pkg == g.pkg }
+            val local = w?.let { artPlaces(it, g).filter { p -> "/Named_Snaps/" in p } }.orEmpty()
+                .firstNotNullOfOrNull { p -> runCatching { File(p).takeIf { it.canRead() }?.readBytes() }.getOrNull() }
+            val raw = local ?: RetroCovers.moment(context, g.db, listOf(g.label, g.name, g.path.substringAfterLast('/').substringBeforeLast('.')).distinct())
+            if (raw == null) {
+                if (!RetroCovers.reachable) sceneAsked.remove(g.path)
+                continue
+            }
+            keepScene(context, g, raw)
+            kept++
+        }
+        if (kept > 0) android.os.Handler(android.os.Looper.getMainLooper()).post { artCame++ }
     }
 
     private fun scaled(raw: ByteArray, heightPx: Int): android.graphics.Bitmap? {

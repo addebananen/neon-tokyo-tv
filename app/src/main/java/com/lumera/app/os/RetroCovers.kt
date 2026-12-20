@@ -51,16 +51,16 @@ object RetroCovers {
      * The box (else the title screen) of the game called [names] (the best name first) on the
      * console whose playlist is [db], or null. Never on the main thread.
      */
-    fun find(context: Context, db: String, names: List<String>): ByteArray? {
+    fun find(context: Context, db: String, names: List<String>): Found? {
         val own = names.firstOrNull { it.isNotBlank() } ?: return null
         if (db.isBlank()) return null
         val tried = HashSet<String>()
-        fun box(n: String): ByteArray? = if (tried.add(n)) picture(db, "Named_Boxarts", n) else null
+        fun box(n: String): Found? = if (tried.add(n)) picture(db, "Named_Boxarts", n)?.let { Found(it, n) } else null
         box(own)?.let { return it }
         // Not under its own name: the game it is in libretro's list of the console's games
         val known = known(context, db)
         val like = known?.let { k -> names.firstNotNullOfOrNull { n -> match(n, k).takeIf { it.isNotEmpty() } } }.orEmpty()
-        fun found(n: String): ByteArray? = box(n)?.also { Log.i(TAG, "$own is $n") }
+        fun found(n: String): Found? = box(n)?.also { Log.i(TAG, "$own is $n") }
         like.firstOrNull()?.let { n -> found(n)?.let { return it } }
         // (a box kept under one region alone, where the list's name has more after it: "(USA,
         // Canada)" is kept as "(USA)"; with no list for the console, the game's own name with each)
@@ -71,8 +71,32 @@ object RetroCovers {
         }
         for (n in like.drop(1)) found(n)?.let { return it }
         // No box: its title screen
-        for (n in listOfNotNull(own, like.firstOrNull()).distinct()) picture(db, "Named_Titles", n)?.let { return it }
+        for (n in listOfNotNull(own, like.firstOrNull()).distinct()) picture(db, "Named_Titles", n)?.let { return Found(it, n, box = false) }
         return null
+    }
+
+    /** A picture found: its bytes, the name libretro keeps it under, and whether it is the box (else the title screen). */
+    class Found(val bytes: ByteArray, val name: String, val box: Boolean = true)
+
+    /**
+     * A moment of the game called [name] in libretro's pictures (as [find] found it): a frame of
+     * play, else its title screen. For the wide picture over the game in focus. Never on the
+     * main thread.
+     */
+    fun scene(db: String, name: String): ByteArray? =
+        picture(db, "Named_Snaps", name) ?: picture(db, "Named_Titles", name)
+
+    /**
+     * A moment of the game called [names] when its box came from elsewhere (RetroArch's own
+     * folder, or kept before scenes were): a frame of play by its own name, else by the name it
+     * has in libretro's list of the console's games, else its title screen. Never on the main thread.
+     */
+    fun moment(context: Context, db: String, names: List<String>): ByteArray? {
+        val own = names.firstOrNull { it.isNotBlank() } ?: return null
+        if (db.isBlank()) return null
+        picture(db, "Named_Snaps", own)?.let { return it }
+        val like = known(context, db)?.let { k -> names.firstNotNullOfOrNull { n -> match(n, k).takeIf { it.isNotEmpty() } } }.orEmpty()
+        return like.firstOrNull()?.let { scene(db, it) } ?: picture(db, "Named_Titles", own)
     }
 
     // ── Which game a name is ──

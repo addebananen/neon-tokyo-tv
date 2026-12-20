@@ -66,6 +66,13 @@ class GameDropTest {
     }
 
     @Test
+    fun aBiosIsNamedByWhatItIsFor() {
+        assertEquals("PlayStation BIOS (SCPH-5501)", GameDrop.biosName("scph5501.bin"))
+        assertEquals("Game Boy Advance BIOS", GameDrop.biosName("gba_bios.bin"))
+        assertNull(GameDrop.biosName("Super Mario World.sfc"))
+    }
+
+    @Test
     fun otherFilesAreLeftOut() {
         assertNull(folder("notes.txt"))
         assertNull(folder("cover.jpg"))

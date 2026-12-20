@@ -412,6 +412,16 @@ private fun ConsoleRow(title: String, count: Int, color: Color, chosen: Boolean,
 @Composable
 internal fun rememberClassicArt(game: RetroLibrary.Game): ImageBitmap? = rememberArt(game)
 
+/** A moment of [game] (a frame of play, else its title screen) as soon as it is kept, or null. */
+@Composable
+internal fun rememberClassicScene(game: RetroLibrary.Game): ImageBitmap? {
+    val context = LocalContext.current
+    val came = RetroLibrary.artCame
+    return produceState(RetroLibrary.cachedScene(game), game.path, came) {
+        if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { RetroLibrary.scene(context, game) }
+    }.value
+}
+
 /** [game]'s box, small (the Games tab's "Continue playing" card shows the classic game left in it). */
 @Composable
 internal fun ClassicBox(game: RetroLibrary.Game, modifier: Modifier = Modifier) {

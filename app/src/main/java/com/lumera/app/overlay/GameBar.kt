@@ -408,23 +408,13 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
             // (round 25: the level at the row's end had no room left: "Volu")
             val sound = @Composable {
                 val volumeKeys = if (shown.playstation) "L1  R1" else "LB  RB"
-                if (volume == null) PillHint(volumeKeys, "Volume", text)
-                else Row(verticalAlignment = Alignment.CenterVertically) {
-                    PillCap(volumeKeys, text)
-                    Spacer(Modifier.width(8.dp))
-                    val pct = volume.removePrefix("Volume ").removeSuffix("%").toIntOrNull()
-                    if (pct != null) {
-                        Box(
-                            Modifier
-                                .size(56.dp, 4.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(Color.White.copy(alpha = 0.18f))
-                                .drawBehind { drawRoundRect(Color.White, size = Size(size.width * pct.coerceIn(0, 100) / 100f, size.height), cornerRadius = CornerRadius(2.dp.toPx())) }
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        BasicText("$pct%", style = text(12.5f, 0.95f, true), maxLines = 1)
-                    } else BasicText(volume, style = text(12.5f, 0.95f, true), maxLines = 1)
-                }
+                // (in a place as wide as the level needs, so nothing beside it moves as it shows:
+                // round 43 saw Create pushed along by the slider)
+                OneOf(
+                    if (volume == null) 0 else 1,
+                    { PillHint(volumeKeys, "Volume", text) },
+                    { VolumeLevel(volumeKeys, volume ?: "Volume 100%", text) }
+                )
             }
             // (no "Hold PS: Home" beside them: the first hint already says Home, round 26 read
             // two ways to the same place; the welcome and the controller pages tell the hold)
@@ -442,15 +432,22 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     HintPair(home) {
                         // What saving did, in the key's own place: a green check and the word, so it
-                        // reads as that key's answer (round 42: it stood at the row's far end)
-                        if (retro.said == null) PillHint(if (shown.playstation) "R2" else "RT", "Save the game here", text)
-                        else Row(verticalAlignment = Alignment.CenterVertically) {
-                            PillCap(if (shown.playstation) "R2" else "RT", text)
-                            Spacer(Modifier.width(8.dp))
-                            NeonGlyph(com.lumera.app.launcher.Glyph.Check, Color(0xFF86FF6A), Modifier.size(14.dp), plain = true)
-                            Spacer(Modifier.width(6.dp))
-                            BasicText(retro.said, style = text(12.5f, 0.95f, false).copy(color = Color(0xFF86FF6A)), maxLines = 1)
-                        }
+                        // reads as that key's answer (round 42: it stood at the row's far end), in
+                        // a place as wide as the hint, so the columns beside it stay (round 43)
+                        val key = if (shown.playstation) "R2" else "RT"
+                        OneOf(
+                            if (retro.said == null) 0 else 1,
+                            { PillHint(key, "Save the game here", text) },
+                            {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    PillCap(key, text)
+                                    Spacer(Modifier.width(8.dp))
+                                    NeonGlyph(com.lumera.app.launcher.Glyph.Check, Color(0xFF86FF6A), Modifier.size(14.dp), plain = true)
+                                    Spacer(Modifier.width(6.dp))
+                                    BasicText(retro.said ?: "Saved", style = text(12.5f, 0.95f, false).copy(color = Color(0xFF86FF6A)), maxLines = 1)
+                                }
+                            }
+                        )
                     }
                     HintPair(switcher) { PillHint(if (shown.playstation) "L2" else "LT", "Load the save", text) }
                     HintPair(gameMode) { PillHint(if (shown.playstation) "Options" else "Start", "Quit the game", text) }
@@ -462,6 +459,38 @@ private fun GameBarUi(shown: GameBar.Shown, pads: List<OsGames.Pad>, mode: OsGam
                 }
             }
         }
+    }
+}
+
+/** One of [options] shown, in a place as wide as the widest of them, so nothing beside it moves as they change. */
+@Composable
+private fun OneOf(shown: Int, vararg options: @Composable () -> Unit) {
+    Box(contentAlignment = Alignment.CenterStart) {
+        options.forEachIndexed { i, option ->
+            Box(Modifier.graphicsLayer { alpha = if (i == shown) 1f else 0f }) { option() }
+        }
+    }
+}
+
+/** The volume's level in the volume hint's own place: its keys, a short bar and the figure. */
+@Composable
+private fun VolumeLevel(keys: String, volume: String, text: (Float, Float, Boolean) -> TextStyle) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        PillCap(keys, text)
+        Spacer(Modifier.width(8.dp))
+        val pct = volume.removePrefix("Volume ").removeSuffix("%").toIntOrNull()
+        if (pct != null) {
+            Box(
+                Modifier
+                    .size(56.dp, 4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color.White.copy(alpha = 0.18f))
+                    .drawBehind { drawRoundRect(Color.White, size = Size(size.width * pct.coerceIn(0, 100) / 100f, size.height), cornerRadius = CornerRadius(2.dp.toPx())) }
+            )
+            Spacer(Modifier.width(8.dp))
+            // (a figure's width fixed, so 9 % and 100 % take the same room)
+            BasicText("$pct%", style = text(12.5f, 0.95f, true), maxLines = 1, modifier = Modifier.widthIn(min = 34.dp))
+        } else BasicText(volume, style = text(12.5f, 0.95f, true), maxLines = 1)
     }
 }
 

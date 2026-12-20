@@ -385,7 +385,7 @@ private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewMod
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .then(if (chip.gap) Modifier.padding(start = 14.dp) else Modifier)
+                    .then(if (chip.gap) Modifier.padding(start = 12.dp) else Modifier)
                     .then(if (i == chips.lastIndex) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
                     .height(32.dp)
                     .clip(shape)
@@ -400,7 +400,8 @@ private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewMod
                     )
                     .onFocusChanged { focused = it.isFocused }
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = chip.pick)
-                    .padding(horizontal = 13.dp)
+                    // (round 43: "Featured" still cut at 13: three kinds and three lists in 460 dp)
+                    .padding(horizontal = 11.dp)
             ) {
                 Text(chip.label, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = if (chip.on) 1f else 0.75f), fontSize = 14.sp, maxLines = 1)
             }

@@ -255,3 +255,32 @@ fun NeonGlyph(glyph: Glyph, color: () -> Color, modifier: Modifier = Modifier, p
         }
     )
 }
+
+/**
+ * [glyph] as a lit neon tube: a wide soft bloom and a nearer glow in [color], the glass tube in
+ * it, and a white-hot core along its middle, as the wake's neon sign draws its letters.
+ */
+@Composable
+fun NeonTube(glyph: Glyph, color: Color, modifier: Modifier = Modifier) {
+    Spacer(
+        modifier.drawWithCache {
+            val k = size.minDimension / 100f
+            val place = Matrix().apply {
+                scale(k, k)
+                translate((size.width / k - 100f) / 2f, (size.height / k - 100f) / 2f)
+            }
+            val line = Path().apply { addPath(glyph.path); transform(place) }
+            fun stroke(w: Float) = Stroke(width = w * k, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val bloom = stroke(20f)
+            val glow = stroke(11f)
+            val tube = stroke(5.2f)
+            val core = stroke(1.8f)
+            onDrawBehind {
+                drawPath(line, color, alpha = 0.1f, style = bloom)
+                drawPath(line, color, alpha = 0.26f, style = glow)
+                drawPath(line, color, style = tube)
+                drawPath(line, Color.White.copy(alpha = 0.92f), style = core)
+            }
+        }
+    )
+}

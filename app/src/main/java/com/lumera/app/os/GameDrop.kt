@@ -87,6 +87,32 @@ object GameDrop {
         RegexOption.IGNORE_CASE
     )
 
+    /**
+     * A console's start-up file by what it is for ("scph5501.bin" is "PlayStation BIOS (SCPH-5501)"),
+     * or null for a name that isn't one.
+     */
+    fun biosName(file: String): String? {
+        val base = file.substringAfterLast('/').substringBeforeLast('.')
+        val b = base.lowercase()
+        return when {
+            b.startsWith("scph") -> "PlayStation BIOS (${base.uppercase().replace("SCPH", "SCPH-")})"
+            b == "psxonpsp660" || b == "ps1_rom" -> "PlayStation BIOS"
+            b == "gba_bios" -> "Game Boy Advance BIOS"
+            b == "gb_bios" -> "Game Boy BIOS"
+            b == "gbc_bios" -> "Game Boy Color BIOS"
+            b == "sgb_bios" -> "Super Game Boy BIOS"
+            b == "disksys" -> "Famicom Disk System BIOS"
+            b == "bios7" || b == "bios9" || b == "firmware" -> "Nintendo DS BIOS (${base})"
+            b.startsWith("syscard") -> "PC Engine CD BIOS"
+            b == "neogeo" -> "Neo Geo BIOS"
+            b.startsWith("bios_cd_") -> "Mega-CD BIOS"
+            b == "dc_boot" || b == "dc_flash" -> "Dreamcast BIOS"
+            b == "sega_101" || b.startsWith("mpr-") -> "Saturn BIOS"
+            b.startsWith("7800 bios") -> "Atari 7800 BIOS"
+            else -> null
+        }
+    }
+
     /** The endings a game's page may send, for its picker (and what this box can play of them). */
     val ENDINGS: List<String> = (BY_ENDING.keys + LOOKED_AT).sorted()
 

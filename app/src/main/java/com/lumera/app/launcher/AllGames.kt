@@ -419,9 +419,11 @@ private fun Modifier.coversFade(topOn: () -> Boolean): Modifier =
             )
             // (gone by the band of the key hints: round 43's shots read the next group's name
             // through "OK Play")
-            val f = 46.dp.toPx()
+            // (and the next row's tops with it, across the whole width: round 43 still saw them
+            // as bright strips beside "Back Close"; clear just under the focused cover's rim)
+            val f = 52.dp.toPx()
             drawRect(
-                Brush.verticalGradient(0f to Color.Black, 0.18f to Color.Black.copy(alpha = 0.4f), 0.34f to Color.Transparent, 1f to Color.Transparent, startY = size.height - f, endY = size.height),
+                Brush.verticalGradient(0f to Color.Black, 0.12f to Color.Black.copy(alpha = 0.35f), 0.25f to Color.Transparent, 1f to Color.Transparent, startY = size.height - f, endY = size.height),
                 topLeft = Offset(0f, size.height - f),
                 size = androidx.compose.ui.geometry.Size(size.width, f),
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
@@ -599,6 +601,8 @@ private fun HeroPicture(g: AnyGame) {
     val steam = if (g.pc != null) rememberSteamArt(g.title) else Triple(null, null, null)
     val wide = steam.second
     val cover = rememberCover(g)
+    // A classic game's own moment (a frame of play, else its title screen), wide over the right
+    val scene = g.classic?.let { rememberClassicScene(it) }
     Box(
         Modifier
             .fillMaxSize()
@@ -613,6 +617,41 @@ private fun HeroPicture(g: AnyGame) {
     ) {
         if (wide != null) {
             Image(wide, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize())
+        } else if (scene != null) {
+            // Over the right two thirds, its pixels drawn up sharp as the console drew them, its
+            // left edge melting into the night behind the words (round 43: the top stood empty,
+            // the box repeated there as a hard rectangle)
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(0.66f)
+                    .align(Alignment.TopEnd)
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            Brush.horizontalGradient(0f to Color.Transparent, 0.34f to Color.Black),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                        )
+                    }
+            ) {
+                Image(
+                    scene, null,
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.Center,
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
+                    modifier = Modifier.fillMaxSize()
+                )
+                // (a faint line every other row of pixels, as the screens these games were made for had)
+                Box(Modifier.fillMaxSize().drawBehind {
+                    val step = 3.dp.toPx()
+                    var y = 0f
+                    while (y < size.height) {
+                        drawRect(Color.Black.copy(alpha = 0.12f), topLeft = Offset(0f, y), size = androidx.compose.ui.geometry.Size(size.width, step / 3f))
+                        y += step
+                    }
+                })
+            }
         } else {
             // The game's own light: its colour (or its cover's) glowing from the right
             Box(
@@ -670,6 +709,10 @@ private fun HeroPicture(g: AnyGame) {
                     )
                 )
                 drawRect(Brush.verticalGradient(0f to Night.copy(alpha = 0.3f), 0.22f to Color.Transparent))
+                // and the picture going to night itself as it fades, so a bright one never passes
+                // through a muddy mix of its colour and the sheet's (round 43: Cyberpunk's yellow
+                // went olive on its way out)
+                drawRect(Brush.verticalGradient(0.5f to Color.Transparent, 0.9f to Night.copy(alpha = 0.8f), startY = 0f, endY = size.height))
             }
         )
     }
@@ -839,9 +882,24 @@ private fun Cover(g: AnyGame, modifier: Modifier, waiting: Boolean, onFocus: () 
                 if (kotlin.math.abs(aspect - CoverShape) < 0.07f) {
                     Image(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 } else {
-                    // (another shape: a dim field of itself, and the whole box in the middle)
-                    Image(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.3f })
-                    Image(art, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(6.dp))
+                    // Another shape (a Super Nintendo box lies wide): the whole box in the middle of
+                    // a dark matte in its console's colour, lifted by a soft shadow; one rule for
+                    // every such box (round 43: one stood on a ghost of itself, one on flat grey)
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to lerp(g.color, Night, 0.72f), 1f to lerp(g.color, Night, 0.9f))))
+                    val aspect = art.width / art.height.toFloat()
+                    Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
+                        Image(
+                            art, null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .aspectRatio(aspect)
+                                .graphicsLayer {
+                                    shadowElevation = 10.dp.toPx()
+                                    shape = RoundedCornerShape(4.dp)
+                                    clip = true
+                                }
+                        )
+                    }
                 }
             } else {
                 Box(Modifier.fillMaxWidth().height(4.dp).background(g.color.copy(alpha = 0.9f)))

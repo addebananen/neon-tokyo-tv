@@ -266,11 +266,12 @@ private fun StepSign(step: WelcomeStep, modifier: Modifier = Modifier) {
             if (g != null) {
                 Box(
                     Modifier.fillMaxSize().drawBehind {
-                        drawCircle(Brush.radialGradient(0f to Cyan.copy(alpha = 0.17f), 0.5f to Cyan.copy(alpha = 0.06f), 1f to Color.Transparent))
+                        drawCircle(Brush.radialGradient(0f to Cyan.copy(alpha = 0.15f), 0.5f to Cyan.copy(alpha = 0.05f), 1f to Color.Transparent))
                     }
                 )
-                // (the tower, the OS's own mark, stands taller than the other steps' signs)
-                NeonGlyph(g, Color(0xFF8FDDFF), Modifier.size(if (g == Glyph.NeonTokyo) 188.dp else 128.dp))
+                // Every step's sign lit as a neon tube, in one box of one size (round 43: flat
+                // marks with a halo, the tower two and a half times the controller)
+                NeonTube(g, Color(0xFF3FC8FF), Modifier.size(150.dp))
             }
         }
     }
