@@ -1086,11 +1086,14 @@ if [ -z "$k" ]; then
 else
   curl -s -m 10 -H "X-Neon-Key: $k" "$R/api/hello" >> "$ps"; echo >> "$ps"
   sent0=$(adb logcat -d -s PhoneRemote:I | grep -c "link opened")
+  drawn0=$(adb logcat -d -s OsBanner:I | grep -c "drawn From your phone")
   r=$(curl -s -m 15 "$R/api/send?k=$k&url=https://youtu.be/dQw4w9WgXcQ?si=neon-ci")
   echo "send: $r" >> "$ps"
   echo "$r" | grep -q '"ok"' || fail "send to the TV: the shared link was not opened ($r)"
   for _ in $(seq 1 30); do [ "$(adb logcat -d -s PhoneRemote:I | grep -c "link opened")" -gt "$sent0" ] && break; sleep 0.5; done
-  sleep 2
+  # (the banner is drawn seconds late on the 4K emulator and stays only a few: round 51's shot came
+  # after it had gone, so the shot goes the moment it is drawn)
+  for _ in $(seq 1 40); do [ "$(adb logcat -d -s OsBanner:I | grep -c "drawn From your phone")" -gt "$drawn0" ] && break; sleep 0.25; done
   shot phone-sent-banner
   adb logcat -d -s OsBanner:I | tail -n 2 >> "$ps"
   sleep 10

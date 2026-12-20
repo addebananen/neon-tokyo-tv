@@ -163,6 +163,7 @@ private fun ShareScreen(onClose: () -> Unit) {
     }
     // A press shows a video's time for a while
     var pressedAt by remember { mutableLongStateOf(0L) }
+    val androidReady = remember { com.lumera.app.os.share.RockchipWfd.available(context) }
     val keys = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { keys.requestFocus() } }
 
@@ -176,7 +177,12 @@ private fun ShareScreen(onClose: () -> Unit) {
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 pressedAt = SystemClock.elapsedRealtime()
                 when (e.key) {
-                    Key.DirectionCenter, Key.Enter, Key.MediaPlayPause, Key.Spacebar -> { engine?.playPause(); state is State.Music || state is State.Video }
+                    Key.DirectionCenter, Key.Enter, Key.MediaPlayPause, Key.Spacebar -> when {
+                        state is State.Music || state is State.Video -> { engine?.playPause(); true }
+                        // Waiting: OK readies the box for Android phones (the firmware's Miracast receiver)
+                        e.key != Key.MediaPlayPause && androidReady -> { com.lumera.app.os.share.RockchipWfd.open(context); true }
+                        else -> false
+                    }
                     Key.DirectionLeft -> when (state) {
                         is State.Video -> { engine?.seekBy(-10_000); true }
                         is State.Music -> { engine?.previous(); true }
@@ -203,7 +209,7 @@ private fun ShareScreen(onClose: () -> Unit) {
                 is State.Mirroring -> MirrorView(s, demo = isDemo, onSurface = { engine?.showMirror(it) })
                 is State.Video -> VideoView(s, demo = isDemo, pressedAt = pressedAt, onSurface = { engine?.showVideo(it) })
                 is State.Music -> MusicView(s)
-                else -> WaitingView(s, name)
+                else -> WaitingView(s, name, androidReady)
             }
         }
     }
@@ -224,7 +230,7 @@ private fun Backdrop(alpha: Float = 1f) {
 // ── Waiting: how to pick the box ──
 
 @Composable
-private fun WaitingView(state: State, name: String) {
+private fun WaitingView(state: State, name: String, androidOnOk: Boolean = false) {
     Box(Modifier.fillMaxSize()) {
         Backdrop()
         Box(
@@ -253,14 +259,18 @@ private fun WaitingView(state: State, name: String) {
                 )
                 HowCard(
                     Modifier.weight(1f), Glyph.Cast, "Android",
-                    listOf("Swipe down to Quick settings", "Tap Smart View or Screen cast", "Choose $name"),
+                    if (androidOnOk) listOf("Press OK here first", "On the phone: Smart View or Screen cast", "Choose $name")
+                    else listOf("Swipe down to Quick settings", "Tap Smart View or Screen cast", "Choose $name"),
                     "Samsung, Xiaomi, OnePlus and more. Pixel phones cast only to Chromecast."
                 )
             }
             Spacer(Modifier.height(14.dp))
             YouTubeLine(name)
             Spacer(Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) { SheetHint("Back", "Close") }
+            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                if (androidOnOk) SheetHint(HintMark.Ok, "Android phone")
+                SheetHint("Back", "Close")
+            }
         }
     }
 }

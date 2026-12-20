@@ -395,6 +395,12 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                             }
                         }
                     }
+                    // Scrolled into the covers: the name of the group in focus stays pinned over
+                    // them (its own heading may have gone up with the rows above)
+                    val pinned = focused?.takeIf { inCovers && grid.canScrollBackward }?.let { f -> groups.entries.firstOrNull { e -> e.value.any { it.key == f.key } } }
+                    if (pinned != null) Box(Modifier.align(Alignment.TopStart).padding(start = Side, end = Side, top = 6.dp)) {
+                        GroupHead(pinned.key, pinned.value.count { !(it.pc?.isFrontEnd ?: false) }, pinned.value.first())
+                    }
                     // What the keys do: at the foot left, as on every sheet (round 42: they stood on
                     // the game's picture, up by the shelves)
                     Row(
@@ -457,9 +463,12 @@ private fun Modifier.coversFade(topOn: () -> Boolean): Modifier =
     graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
-            val t = 18.dp.toPx()
+            // (round 51: the row above the one in focus peeked out cut hard under the shelves;
+            // scrolled, the band over the focused row is clear of covers, the group's name pinned
+            // there instead, and the covers come in just over the focused row's rim)
+            val t = 44.dp.toPx()
             if (topOn()) drawRect(
-                Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = t),
+                Brush.verticalGradient(0f to Color.Transparent, 0.68f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = t),
                 size = androidx.compose.ui.geometry.Size(size.width, t),
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
             )

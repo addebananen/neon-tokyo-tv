@@ -237,12 +237,19 @@ internal object GameClips {
         if (video == null || Build.VERSION.SDK_INT < 29) return null to 0f
         val newest = all.lastOrNull { it.track == Sample.VIDEO }?.ptsUs ?: return null to 0f
         val from = newest - keepUs
-        // From the last whole picture at or before the half minute's start (else the first there is)
-        var first = -1
+        // From the whole picture nearest the half minute's start: the last one at or before it,
+        // unless that lies more than 3 s earlier (an encoder that sends whole pictures seldom made
+        // round 51's "30 seconds" clip 64 s long), then the first one after it
+        var before = -1
+        var after = -1
         for ((i, s) in all.withIndex()) {
             if (s.track != Sample.VIDEO || !s.key) continue
-            if (s.ptsUs <= from || first < 0) first = i
-            if (s.ptsUs > from) break
+            if (s.ptsUs <= from) before = i else { after = i; break }
+        }
+        val first = when {
+            before >= 0 && (from - all[before].ptsUs <= 3_000_000L || after < 0) -> before
+            after >= 0 -> after
+            else -> -1
         }
         if (first < 0) return null to 0f
         val clip = all.subList(first, all.size)
@@ -373,6 +380,7 @@ private class Replay(
     private val handler = Handler(thread.looper)
     private val video: MediaCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
     @Volatile private var running = true
+    @Volatile private var lastKeyAt = android.os.SystemClock.elapsedRealtime()
     private var sound: Thread? = null
     var hasAudio = false
         private set
@@ -397,7 +405,9 @@ private class Replay(
                         buf.limit(info.offset + info.size)
                         val bytes = ByteArray(info.size)
                         buf.get(bytes)
-                        ring.add(Sample(Sample.VIDEO, bytes, info.presentationTimeUs, info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0))
+                        val key = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
+                        if (key) lastKeyAt = android.os.SystemClock.elapsedRealtime()
+                        ring.add(Sample(Sample.VIDEO, bytes, info.presentationTimeUs, key))
                     }
                 }
                 runCatching { codec.releaseOutputBuffer(index, false) }
@@ -408,6 +418,18 @@ private class Replay(
         video.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         val surface = video.createInputSurface()
         video.start()
+        // Some encoders send whole pictures far less often than asked (round 51: a "30 seconds"
+        // clip came out 64 s long, cut from the last one before the half minute): one is asked
+        // for whenever the last is more than 1.5 s old
+        handler.postDelayed(object : Runnable {
+            override fun run() {
+                if (!running) return
+                if (android.os.SystemClock.elapsedRealtime() - lastKeyAt > 1_500L) runCatching {
+                    video.setParameters(android.os.Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
+                }
+                handler.postDelayed(this, 1_000L)
+            }
+        }, 1_000L)
         runCatching { display.resize(width, height, dpi) }
         display.surface = surface
         if (audio && Build.VERSION.SDK_INT >= 29) runCatching { startSound(projection) }

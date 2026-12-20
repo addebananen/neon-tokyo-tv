@@ -232,10 +232,14 @@ object RemoteActions {
     /** Opens [link] on the box; what the phone is told was done, or null when nothing could open it. */
     private fun openLink(context: Context, link: com.lumera.app.os.SentLink): String? = when (link) {
         is com.lumera.app.os.SentLink.YouTube -> {
+            // The video's name and channel from YouTube's oEmbed (a second at most), so the player
+            // names it from the first frame, even where the streams are refused
+            val named = videoName(link.id)
             onMain {
                 context.startActivity(
                     Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java)
                         .putExtra(com.lumera.app.youtube.YouTubeActivity.EXTRA_VIDEO, link.id)
+                        .apply { named?.let { (title, channel) -> putExtra("title", title); putExtra("channel", channel) } }
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 )
             }
@@ -277,6 +281,17 @@ object RemoteActions {
      * Whether IMDb's [id] is a film or a series, by asking Cinemeta for it as a film first; null
      * when Cinemeta can't be reached. On the remote's own thread, so a slow answer only waits here.
      */
+    /** A YouTube video's title and channel from oEmbed, or null (no answer in 2.5 s). */
+    private fun videoName(id: String): Pair<String, String>? = runCatching {
+        val c = java.net.URL("https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3D$id").openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 1500; c.readTimeout = 1500
+        try {
+            if (c.responseCode != 200) return@runCatching null
+            val json = org.json.JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+            json.optString("title").takeIf { it.isNotBlank() }?.let { it to json.optString("author_name") }
+        } finally { c.disconnect() }
+    }.getOrNull()
+
     private fun filmKind(id: String): String? {
         fun has(type: String): Boolean? = runCatching {
             val c = java.net.URL("https://v3-cinemeta.strem.io/meta/$type/$id.json").openConnection() as java.net.HttpURLConnection

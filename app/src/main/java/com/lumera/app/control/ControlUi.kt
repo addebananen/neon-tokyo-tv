@@ -387,12 +387,13 @@ private fun Button(model: CcModel, item: CcItem) {
             Column(Modifier.weight(1f)) {
                 BasicText(
                     labelOf(item), maxLines = if (detail == null) 2 else 1, overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(fontFamily = Body, fontSize = 10.5.sp, lineHeight = 12.sp, color = lerp(Color.White, Ink, lit), shadow = shade(lit))
+                    // (OS: a size up, round 51 read the state under the name at about 12 px)
+                    style = TextStyle(fontFamily = Body, fontSize = if (Os) 11.5.sp else 10.5.sp, lineHeight = if (Os) 13.sp else 12.sp, color = lerp(Color.White, Ink, lit), shadow = shade(lit))
                 )
                 detail?.let {
                     BasicText(
                         it, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(fontFamily = Body, fontSize = if (Os) 9.5.sp else 9.sp, color = lerp(Soft, Ink.copy(alpha = 0.65f), lit), shadow = shade(lit))
+                        style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = lerp(if (Os) Color.White.copy(alpha = 0.75f) else Soft, Ink.copy(alpha = 0.65f), lit), shadow = shade(lit))
                     )
                 }
             }

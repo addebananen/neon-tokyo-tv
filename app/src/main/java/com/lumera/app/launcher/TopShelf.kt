@@ -290,7 +290,9 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                         // (a streak carried on past the picture's edge draws out beyond the box, so
                         // the letters still end where the words do)
                         var trail by remember(shown.id) { mutableStateOf(0f) }
-                        Box {
+                        // (Neon Tokyo OS: a tighter pool of the same shade right under the logo:
+                        // round 51 read Interstellar's light letters washed out on the nebula)
+                        Box(if (com.lumera.app.os.NeonOs.active) Modifier.wordPool({ 0.42f }, padStart = 36.dp, padEnd = 20.dp, padY = 16.dp, colour = poolShade(shelfTints[shown.background.orEmpty()] ?: seaShade)) else Modifier) {
                         AsyncImage(
                             // Neon Tokyo OS: read in software so its ink can be looked at (its own
                             // cache key, or the hardware copy read ahead for the shelf comes back)

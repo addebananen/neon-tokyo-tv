@@ -453,7 +453,8 @@ internal fun SeekPreviewBubble(
                         }
                     }
                 }
-                Spacer(Modifier.height(6.dp))
+                // (on the OS, clear room between the picture and the time pill under it: round 51 measured 5 px)
+                Spacer(Modifier.height(if (com.lumera.app.os.NeonOs.active) 12.dp else 6.dp))
             }
             if (showTime) Text(
                 text = formatClock(positionMs),

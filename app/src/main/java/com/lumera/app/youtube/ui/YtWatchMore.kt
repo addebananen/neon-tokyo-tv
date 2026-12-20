@@ -1,5 +1,6 @@
 package com.lumera.app.youtube.ui
 
+import com.lumera.app.os.wordPool
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -232,7 +233,9 @@ internal fun BoxScope.WatchMore(
             Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp, vertical = 16.dp)) {
                 // (round 48: its own "Up Try again" beside the page's "Up Full screen" gave Up two
                 // meanings: the page's one hint now says Try again while the video can't play)
-                Text("Can\u2019t play this video", maxLines = 1, style = Yt.body(17.sp, Color.White, androidx.compose.ui.text.font.FontWeight.Medium))
+                // (round 51: still read on the picture's "4K": a tight pool right under the words too)
+                Text("Can\u2019t play this video", maxLines = 1, style = Yt.body(17.sp, Color.White, androidx.compose.ui.text.font.FontWeight.Medium),
+                    modifier = Modifier.wordPool(0.72f, padStart = 22.dp, padEnd = 44.dp, padY = 16.dp))
             }
         }
     }

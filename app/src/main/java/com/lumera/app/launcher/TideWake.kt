@@ -16,7 +16,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.res.ResourcesCompat
@@ -137,7 +136,8 @@ internal fun TideWake(
                 R,
                 c
             )
-            drawCircle(Color(0xFFE2F9FF).copy(alpha = 0.3f * fade), edge, c, style = Stroke(size.height * 0.002f))
+            // (round 51: the fine line in it still read as a marble's outline: the band alone
+            // carries the edge now, brightest at the water's edge)
         }
         // a point of light where it will open, gathering during the hold
         val glint = (t / HOLD).coerceIn(0f, 1f) * (1f - u).let { it * it }

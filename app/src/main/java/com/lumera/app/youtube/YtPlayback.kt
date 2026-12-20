@@ -390,7 +390,14 @@ object YtPlayback {
                     applyMetadata(meta.await())
                     return@launch
                 }
-                _state.update { it.copy(loading = false, problem = shownReason(why)) }
+                // (the refusal still says what the video is: its name stays over the problem)
+                _state.update {
+                    it.copy(
+                        loading = false, problem = shownReason(why),
+                        title = it.title.ifBlank { formats?.title?.takeIf { t -> t.isNotBlank() } ?: it.title },
+                        channel = it.channel.ifBlank { formats?.author?.takeIf { a -> a.isNotBlank() } ?: it.channel }
+                    )
+                }
                 applyMetadata(meta.await())
                 return@launch
             }

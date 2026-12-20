@@ -86,5 +86,9 @@ fun poolShade(c: Color?): Color {
     // saturation 0.18; fuller, and a little lighter, it reads as the picture's own shade)
     hsv[1] = hsv[1].coerceIn(0.55f, 0.75f)
     hsv[2] = 0.18f
-    return Color(android.graphics.Color.HSVToColor(hsv))
+    val shade = Color(android.graphics.Color.HSVToColor(hsv))
+    // (round 51: a yellow or orange light made the pool mud brown; warm hues are laid over the
+    // sea's night blue instead, which reads as a deep warm-tinted night, never brown)
+    if (hsv[0] in 18f..80f) return androidx.compose.ui.graphics.lerp(shade, Color(0xFF0B1A3A), 0.55f)
+    return shade
 }
