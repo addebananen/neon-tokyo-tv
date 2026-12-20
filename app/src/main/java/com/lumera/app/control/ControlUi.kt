@@ -416,7 +416,7 @@ private fun glyphOf(item: CcItem): Glyph = when (item) {
     CcItem.Diagnostics -> if (com.lumera.app.os.NeonOs.active) Glyph.TvScreen else Glyph.Pulse
     CcItem.Gaming -> Glyph.Gamepad
     CcItem.Settings -> Glyph.Gear
-    CcItem.AirPlay -> Glyph.AirPlay
+    CcItem.AirPlay -> if (com.lumera.app.os.NeonOs.active) Glyph.Phone else Glyph.AirPlay
     CcItem.Inputs -> Glyph.Hdmi
     CcItem.Bluetooth -> Glyph.Bluetooth
     CcItem.Motion -> Glyph.Sparkle
@@ -438,7 +438,7 @@ private fun labelOf(item: CcItem): String = when (item) {
     CcItem.Diagnostics -> "Picture"
     CcItem.Gaming -> com.lumera.app.os.osEn("Gaming HUD", "Gaming HUD")
     CcItem.Settings -> "Settings"
-    CcItem.AirPlay -> "AirPlay"
+    CcItem.AirPlay -> if (com.lumera.app.os.NeonOs.active) "Phone" else "AirPlay"
     CcItem.Inputs -> "Inputs"
     CcItem.Bluetooth -> "Bluetooth"
     CcItem.Motion -> "Motion"

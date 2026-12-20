@@ -778,7 +778,9 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 // Neon Tokyo OS: its own Settings over Home (Android's own are its last row)
                 CcItem.Settings -> { closeNow(); if (com.lumera.app.os.NeonOs.active) openHomePanel("settings") else start(Intent(Settings.ACTION_SETTINGS)) }
                 // Neon Tokyo OS: what left Home's top bar for Apple's layout
-                CcItem.AirPlay -> { closeNow(); com.lumera.app.launcher.HomeApps.open(service, com.lumera.app.launcher.HomeCatalog.AirPlay) }
+                // (its own phone mode, built in: the code, screen sharing, YouTube from phones, the
+                // room; never another company's receiver app)
+                CcItem.AirPlay -> { closeNow(); if (NeonOs.active) openHomePanel("phone") else com.lumera.app.launcher.HomeApps.open(service, com.lumera.app.launcher.HomeCatalog.AirPlay) }
                 CcItem.Inputs -> { closeNow(); openHomePanel("inputs") }
                 CcItem.Bluetooth -> { closeNow(); openHomePanel("bluetooth") }
                 CcItem.Motion -> { closeNow(); openHomePanel("motion") }
