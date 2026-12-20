@@ -13,6 +13,10 @@ set(UXPLAY_LIB third_party/UxPlay/lib)
 set(BUILD_OPENSSL ON CACHE BOOL "" FORCE)
 set(OPENSSL_BUILD_VERSION "3.4.4" CACHE STRING "" FORCE)
 set(CROSS_ANDROID ON CACHE BOOL "" FORCE)
+# Linked into libairplay_native.so: a shared libcrypto.so is never packed into the APK (an imported
+# library, not one CMake builds), and the receiver then can't load at all (the 4K pass: "library
+# libcrypto.so not found")
+set(OPENSSL_USE_STATIC_LIBS ON CACHE STRING "" FORCE)
 string(REGEX MATCH "[0-9]+" AIRPLAY_ANDROID_API "${ANDROID_PLATFORM}")
 set(OPENSSL_PARAMS "-D__ANDROID_API__=${AIRPLAY_ANDROID_API}" CACHE STRING "" FORCE)
 set(FORWARD_ANDROID_NDK_ROOT "${ANDROID_NDK}" CACHE STRING "" FORCE) # CI

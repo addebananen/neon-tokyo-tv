@@ -93,6 +93,17 @@ jobs:
           cp "$APK" "neon-tokyo-os-$VERSION_NAME.apk"
           # the SK3's AirPlay receiver is in it
           unzip -l "$APK" | grep -E "lib/arm64-v8a/(libairplay_native|liboboe|libc\+\+_shared)" || { echo "no AirPlay receiver in the APK"; exit 1; }
+          # and every library it needs is in the APK or on the box (run 50660744445: it needed a
+          # libcrypto.so that wasn't, so it could never load)
+          unzip -p "$APK" lib/arm64-v8a/libairplay_native.so > /tmp/airplay_native.so
+          inapk=$(unzip -l "$APK" | sed -n 's|.*lib/arm64-v8a/\(lib[^/]*\.so\)$|\1|p')
+          for need in $(readelf -d /tmp/airplay_native.so | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p'); do
+            case "$need" in
+              libc.so|libm.so|libdl.so|liblog.so|libandroid.so|libmediandk.so|libz.so|libOpenSLES.so|libaaudio.so) ;;
+              *) echo "$inapk" | grep -qx "$need" || { echo "the AirPlay receiver needs $need, which isn't in the APK"; exit 1; } ;;
+            esac
+          done
+          echo "AirPlay receiver needs: $(readelf -d /tmp/airplay_native.so | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p' | tr '\n' ' ')"
       # The emulator the screens are taken on is x86_64: its build of the AirPlay receiver (left out
       # of the box's APK), for the 4K pass to put in its test APK
       - name: AirPlay receiver for the emulator

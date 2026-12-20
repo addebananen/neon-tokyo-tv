@@ -1205,6 +1205,26 @@ so="$OUT/search-everything.txt"
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo > /dev/null 2>&1
 sleep 4
 key BACK; sleep 1
+# (the film app first, past its first start and the profile choice: run 50660744445's search was
+# asked for under "Create First Profile" and never came)
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1
+sleep 10
+if screen_has "Create First Profile\\|Create profile"; then
+  key DPAD_CENTER
+  wait_for "call you" 15
+  sleep 3
+  for i in 1 2 3; do
+    adb shell input text "Adrian"; sleep 2
+    screen_has 'text="Adrian"' && break
+    sleep 2
+  done
+  key ENTER; sleep 2
+  screen_has "Enter Name" && { key ENTER; sleep 2; }
+  key DPAD_CENTER; sleep 2
+  key DPAD_CENTER; sleep 4
+fi
+screen_has "Continue\\|Popular\\|Trending\\|Top" || { key DPAD_CENTER; sleep 4; }
+wait_for "Continue\\|Popular\\|Trending\\|Top\\|Search" 40 || echo "::warning::the film app showed no rows before the search"
 n0=$(adb logcat -d -s OsSearch:I | grep -c "youtube:")
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_search mario > /dev/null 2>&1
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s OsSearch:I | grep -c "youtube:")" -gt "$n0" ] && break; sleep 0.5; done

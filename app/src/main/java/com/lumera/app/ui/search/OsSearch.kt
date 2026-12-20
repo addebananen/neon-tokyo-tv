@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -288,6 +289,18 @@ internal fun OsSearch(
                             if (used < KEY_COLUMNS) Spacer(Modifier.weight((KEY_COLUMNS - used).toFloat()))
                         }
                     }
+                }
+                // The phone's own keyboard types here too: said under the keys, with where to
+                // connect one when none is
+                val phones by com.lumera.app.remote_input.phone.PhoneRemote.phones.collectAsState()
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(if (phones > 0) Color(0xFF86FF6A) else Color.White.copy(alpha = 0.3f)))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (phones > 0) "Your phone's keyboard types here too" else "Type on your phone: Settings › Phone & sharing",
+                        color = Color.White.copy(alpha = if (phones > 0) 0.7f else 0.45f), fontSize = 12.sp, maxLines = 1
+                    )
                 }
             }
 

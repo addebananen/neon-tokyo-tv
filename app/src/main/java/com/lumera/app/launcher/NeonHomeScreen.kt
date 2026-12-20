@@ -114,6 +114,7 @@ import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.DrawResult
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -125,6 +126,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -2462,6 +2464,19 @@ internal fun NeonTile(
                         glow = breath?.let { b -> { tube * b.value } }
                     )
                     .then(if (com.lumera.app.os.NeonOs.active && width > 200.dp && !com.lumera.app.os.OsAccess.contrast) Modifier.wideFocus(shape) { tube } else Modifier)
+                    // Increase contrast: the tile in focus wears a plain white ring, the one sure
+                    // sign over any picture (round 51: with it on, only a faint glow told it apart)
+                    .then(if (com.lumera.app.os.NeonOs.active && com.lumera.app.os.OsAccess.contrast) Modifier.drawWithContent {
+                        drawContent()
+                        if (tube > 0.01f) {
+                            val ring = 3.dp.toPx()
+                            drawOutline(
+                                shape.createOutline(size, layoutDirection, this),
+                                Color.White.copy(alpha = 0.96f * tube),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(ring)
+                            )
+                        }
+                    } else Modifier)
                     .then(if (motion != null) Modifier.glassFocusFx(motion, shape, { land.value }, { tube }, { from[0] }, depth) else Modifier)
                     .glassSheen(shape) { if (motion == null || motion.sweeps) sheen.value else 0f }
             ) { onGlass?.invoke(this, focused) }
