@@ -77,7 +77,9 @@ data class CcRow(
     /** Opens a page of its own: ends in an arrow. */
     val opens: Boolean = false,
     /** Its own mark, where its kind has none (a notice: the mark of what it tells). */
-    val glyph: com.lumera.app.launcher.Glyph? = null
+    val glyph: com.lumera.app.launcher.Glyph? = null,
+    /** A choice that steps on with each press: its value, written at the right in the OS, as a switch's On is. */
+    val value: String? = null
 ) {
     enum class Kind { Plain, Tv, Hdmi, Headphones, Earbuds, Speaker, Wifi, Profile, Timer, Settings, Note, Eq, Display, Film, Pulse, Theme }
 }
@@ -192,11 +194,14 @@ class CcModel {
         add(CcRow("pic-format", "Resolution", (if (uiPick.isEmpty()) "Automatic · " else "") + (home?.let { DisplayPrefs.name(it) } ?: "Not reported"), CcRow.Kind.Display, opens = true))
         add(CcRow("pic-match", "Match frame rate", if (ugoosAfr) "Ugoos AFR switches the rate" else "Films play at their own 24, 25 or 50 Hz", CcRow.Kind.Film, toggle = matchRate && !ugoosAfr))
         // Films under 4K: brought up by the box's own AI, or sent at their own size for the TV's
+        // (Neon Tokyo OS: the choice at the right as the switches' On and Off are, what it does
+        // under the name; round 42 read the row as one with no value and nowhere to go)
+        val os = com.lumera.app.os.NeonOs.active
         add(CcRow("pic-upscale", "Upscale films under 4K", when (upscale) {
-            "box" -> "By the box · its AI sharpens 720p and 1080p"
-            "tv" -> "By the TV · films go out at their own size"
-            else -> "Off · the box’s plain scaler"
-        }, CcRow.Kind.Display))
+            "box" -> if (os) "Its AI sharpens 720p and 1080p" else "By the box · its AI sharpens 720p and 1080p"
+            "tv" -> if (os) "Films go out at their own size" else "By the TV · films go out at their own size"
+            else -> if (os) "The box’s plain scaler" else "Off · the box’s plain scaler"
+        }, CcRow.Kind.Display, value = if (!os) null else when (upscale) { "box" -> "By the box"; "tv" -> "By the TV"; else -> "Off" }))
         // (not "PICTURE" again under the Picture page's own name: round 21)
         add(CcRow("h:picture", "SIGNAL AND COLOUR", header = true))
         add(CcRow("pic-diag", "Signal check", modeNow?.let { "Now ${DisplayPrefs.name(it)} · HDR and frame pacing" } ?: "HDR, frame rate and frame pacing", CcRow.Kind.Pulse, opens = true))

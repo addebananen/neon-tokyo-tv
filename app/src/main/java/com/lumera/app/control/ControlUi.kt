@@ -695,7 +695,11 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             NeonGlyph(Glyph.Lock, { ink.copy(alpha = 0.7f) }, Modifier.size(12.dp), plain = true)
             Spacer(Modifier.width(8.dp))
         }
-        if (row.toggle != null && Os) {
+        if (row.value != null && Os) {
+            // (a choice that steps on with each press: its value as the switches' word is)
+            BasicText(row.value, maxLines = 1, style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
+            Spacer(Modifier.width(4.dp))
+        } else if (row.toggle != null && Os) {
             // tvOS writes a setting's state as a word on the right
             BasicText(if (row.toggle) "On" else "Off", style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
             Spacer(Modifier.width(4.dp))
