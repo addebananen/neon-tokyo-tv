@@ -163,6 +163,9 @@ fun YtPlayerScreen(
 ) {
     com.lumera.app.ui.motion.FreeKeys()
     val context = LocalContext.current
+    // Neon Tokyo OS: the subtitles' size, picked under Captions (kept for the next videos)
+    var capScale by remember { androidx.compose.runtime.mutableFloatStateOf(if (com.lumera.app.os.NeonOs.active) YtSettings.get(context).captionScale else 1f) }
+    val capApplied = remember { floatArrayOf(0f) }
     val player = remember { YtPlayback.player(context) }
     val now by YtPlayback.state.collectAsState()
 
@@ -522,6 +525,10 @@ fun YtPlayerScreen(
             // YouTube's do: the subtitles' layer itself is lifted)
             update = { v ->
                 if (os) v.subtitleView?.let { sv ->
+                    if (capApplied[0] != capScale) {
+                        capApplied[0] = capScale
+                        sv.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.05f * capScale)
+                    }
                     val h = sv.height.takeIf { it > 0 } ?: v.height
                     // (on a Short the words stay over the upright video, clear of its line at the
                     // foot: run 381's ran out over the dark either side and over the line)
@@ -660,7 +667,15 @@ fun YtPlayerScreen(
             SpeedSheet(now.speed, active = menu == Menu.Speed, back = viaSettings) { v -> YtPlayback.setSpeed(v); closeMenu() }
         }
         SidePanel(menu == Menu.Captions && now.captions.isNotEmpty()) {
-            CaptionSheet(now.captions, now.caption, active = menu == Menu.Captions, back = viaSettings) { i -> YtPlayback.selectCaption(context, i); closeMenu() }
+            CaptionSheet(now.captions, now.caption, active = menu == Menu.Captions, back = viaSettings, scale = capScale) { i ->
+                // (Neon Tokyo OS: the size row steps through the sizes and leaves the panel open, so
+                // the words behind it show each size as it is picked)
+                if (i == CAPTION_SIZE_KEY) {
+                    capScale = CAPTION_SCALES.getOrElse(CAPTION_SCALES.indexOfFirst { it.first == capScale } + 1) { CAPTION_SCALES.first() }.first
+                    YtSettings.get(context).captionScale = capScale
+                    android.util.Log.i("NeonYouTube", "caption size ${captionScaleLabel(capScale)}")
+                } else { YtPlayback.selectCaption(context, i); closeMenu() }
+            }
         }
 
         AnimatedVisibility(
@@ -1363,6 +1378,11 @@ private fun qualityChip(now: com.lumera.app.youtube.YtNowPlaying): String {
 /** One choice in a side panel: [key] is handed back when picked, [note] sits muted at the right. */
 internal data class PickItem(val key: Int, val label: String, val note: String? = null, val toggle: Boolean = false)
 
+/** Neon Tokyo OS: the subtitles' sizes, times the standard one, and their names. */
+private val CAPTION_SCALES = listOf(0.8f to "Small", 1f to "Standard", 1.25f to "Large", 1.5f to "Largest")
+private const val CAPTION_SIZE_KEY = -10
+private fun captionScaleLabel(scale: Float) = CAPTION_SCALES.firstOrNull { it.first == scale }?.second ?: "Standard"
+
 /** The speeds YouTube offers, in hundredths, and how each is named. */
 private val SPEEDS = listOf(25, 50, 75, 100, 125, 150, 175, 200)
 private fun speedLabel(speed: Float): String =
@@ -1456,10 +1476,12 @@ private fun SpeedSheet(speed: Float, active: Boolean, back: Boolean, onPick: (Fl
  * The subtitles: "Av" first and then the video's tracks, YouTube's automatic ones marked.
  */
 @Composable
-private fun CaptionSheet(captions: List<YtCaption>, current: Int, active: Boolean, back: Boolean, onPick: (Int) -> Unit) {
+private fun CaptionSheet(captions: List<YtCaption>, current: Int, active: Boolean, back: Boolean, scale: Float = 1f, onPick: (Int) -> Unit) {
     // made tracks before automatic ones, each group by name; the keys stay the player's indexes
-    val items = remember(captions) {
-        listOf(PickItem(-1, osEn("Av", "Off"))) + captions.indices.sortedWith(compareBy({ captions[it].auto }, { captions[it].label })).map { PickItem(it, captions[it].label) }
+    val items = remember(captions, scale) {
+        listOf(PickItem(-1, osEn("Av", "Off"))) + captions.indices.sortedWith(compareBy({ captions[it].auto }, { captions[it].label })).map { PickItem(it, captions[it].label) } +
+            // Neon Tokyo OS: the words' size, as YouTube's TV app has under its captions' options
+            (if (com.lumera.app.os.NeonOs.active) listOf(PickItem(CAPTION_SIZE_KEY, "Text size", captionScaleLabel(scale), toggle = true)) else emptyList())
     }
     PickSheet(osEn("UNDERTEXTER", "CAPTIONS"), items, if (current in captions.indices) current else -1, active, back = back, onPick = onPick)
 }

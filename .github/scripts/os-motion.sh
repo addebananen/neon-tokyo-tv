@@ -732,6 +732,22 @@ if [ ${#YTS[@]} -gt 0 ]; then
   yshot yt-quality
   key BACK BACK; sleep 7
   yshot yt-subtitles
+  # The words' size, under the subtitles' own panel: one step up (Large) shows over the video as it
+  # is picked, then at rest; three more steps go round to the standard size again
+  capsize() {
+    adb shell input keyevent 175; sleep 2
+    if ! screen_has "Text size"; then adb shell input keyevent 175; sleep 2; fi
+    key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN
+  }
+  capsize; key DPAD_CENTER; sleep 1.5
+  yshot yt-caption-size
+  key BACK; sleep 7
+  yshot yt-subtitles-large
+  capsize; key DPAD_CENTER DPAD_CENTER DPAD_CENTER; sleep 1
+  key BACK; sleep 2
+  adb logcat -d -s NeonYouTube:I | grep -E "caption size" | tail -n 4 > "$OUT/yt-caption-size.txt" 2>&1 || true
+  grep -q "caption size Large" "$OUT/yt-caption-size.txt" || echo "::warning::The subtitles' Text size row did not step to Large"
+  grep -q "caption size Standard" "$OUT/yt-caption-size.txt" || echo "::warning::The subtitles' size did not go round to Standard again"
   # Stats for nerds (the gear's last row; handed over here as the rows differ per video): what
   # plays, the decoders, the TV's mode and the frame rate measured from the frames
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez stats true > /dev/null 2>&1
