@@ -109,6 +109,8 @@ data class YtNowPlaying(
     val countdown: YtCountdown? = null,
     /** Neon Tokyo OS: where the last skipped segment began, so the skip can be taken back. */
     val skippedFrom: Long = -1L,
+    /** Neon Tokyo OS: a segment playing now that is offered, not skipped ("Skip intro"). */
+    val asking: YtSegment? = null,
     /** Neon Tokyo OS: the music's repeat (off, the queue round, this song) and shuffle, kept from song to song. */
     val repeat: YtRepeat = YtRepeat.Off,
     val shuffled: Boolean = false,
@@ -461,7 +463,7 @@ object YtPlayback {
         loadJob = scope.launch {
             val meta = async { YtEngine.metadata(video) }
             val segments = async {
-                if (settings.sponsorBlock && !video.isLive) YtEngine.sponsorSegments(video.id, settings.skipCategories) else emptyList()
+                if (settings.sponsorBlock && !video.isLive) YtEngine.sponsorSegments(video.id, sbCategories(settings)) else emptyList()
             }
             // Neon Tokyo OS test hook: the CI's stand-in plays in place of YouTube's streams (which
             // YouTube never sends to a cloud address), so the player is pictured while it plays
@@ -1531,6 +1533,27 @@ object YtPlayback {
     /** Neon Tokyo OS: Watch later changed from the playlists list (YouTube already told). */
     fun markWatchLater(on: Boolean) = _state.update { it.copy(inWatchLater = on) }
 
+    /** Neon Tokyo OS, for CI: a segment of [category] offered from now on (the stand-in film has none of its own). */
+    fun offerForTest(category: String) {
+        val p = exo ?: return
+        val at = p.currentPosition
+        askKinds = askKinds + category
+        _state.update { it.copy(segments = it.segments + YtSegment((at - 500).coerceAtLeast(0), at + 45_000, category)) }
+        Log.i("NeonYouTube", "test segment $category at ${at / 1000} s")
+    }
+
+    /** Neon Tokyo OS: the offered segment playing now is skipped (its chip pressed). */
+    fun skipAsked() {
+        val player = exo ?: return
+        val hit = _state.value.asking ?: return
+        skippedOnce += hit.startMs
+        val target = if (player.duration != C.TIME_UNSET) hit.endMs.coerceAtMost(player.duration - 500) else hit.endMs
+        player.seekTo(target)
+        Log.i("NeonYouTube", "skipped ${hit.category} when asked")
+        _state.update { it.copy(asking = null, skipped = hit.category to System.currentTimeMillis(), skippedFrom = hit.startMs) }
+        scope.launch { delay(15_000); _state.update { if (it.skippedFrom == hit.startMs) it.copy(skippedFrom = -1L) else it } }
+    }
+
     /** Neon Tokyo OS: back to where the skipped segment began; it is not skipped again this time. */
     fun undoSkip() {
         val player = exo ?: return
@@ -1668,12 +1691,25 @@ object YtPlayback {
         }
     }
 
+    /** The kinds of segment fetched: skipped ones, and (Neon Tokyo OS) the ones offered. */
+    private fun sbCategories(settings: YtSettings): Set<String> {
+        askKinds = if (com.lumera.app.os.NeonOs.active) settings.askCategories - settings.skipCategories else emptySet()
+        return settings.skipCategories + askKinds
+    }
+    @Volatile private var askKinds: Set<String> = emptySet()
+
     /** SponsorBlock: jumps over a segment the moment playback enters it, once per segment. */
     private fun skipSegments(player: ExoPlayer) {
         val s = _state.value
         if (s.segments.isEmpty()) return
         val pos = player.currentPosition
+        // Neon Tokyo OS: an offered segment shows its chip while it plays, and lets go after
+        s.asking?.let { a -> if (pos < a.startMs - 300 || pos >= a.endMs - 400 || a.startMs in skippedOnce) _state.update { it.copy(asking = null) } }
         val hit = s.segments.firstOrNull { pos >= it.startMs && pos < it.endMs - 400 && it.startMs !in skippedOnce } ?: return
+        if (hit.category in askKinds) {
+            if (s.asking != hit) { _state.update { it.copy(asking = hit) }; Log.i("NeonYouTube", "offering to skip ${hit.category}") }
+            return
+        }
         skippedOnce += hit.startMs
         val target = if (player.duration != C.TIME_UNSET) hit.endMs.coerceAtMost(player.duration - 500) else hit.endMs
         player.seekTo(target)

@@ -190,6 +190,8 @@ fun YtPlayerScreen(
     var seekAt by remember { mutableLongStateOf(0L) }
     val root = remember { FocusRequester() }
     val playButton = remember { FocusRequester() }
+    // Neon Tokyo OS: "Skip intro" while an offered SponsorBlock segment plays; the deck opens on it
+    val skipChip = remember { FocusRequester() }
     val bar = remember { FocusRequester() }
     val ccButton = remember { FocusRequester() }
     val gearButton = remember { FocusRequester() }
@@ -260,7 +262,7 @@ fun YtPlayerScreen(
     LaunchedEffect(controls) {
         // tried again until it lands: a sheet closing or the deck sliding in can swallow the first ask
         if (controls) {
-            val target = returnTo[0] ?: if (toBar[0]) bar else playButton
+            val target = returnTo[0] ?: if (toBar[0]) bar else if (os && YtPlayback.state.value.asking != null) skipChip else playButton
             repeat(15) {
                 delay(40)
                 if (deckFocus) return@repeat
@@ -462,6 +464,9 @@ fun YtPlayerScreen(
         }
 
         SkipToast(now, Modifier.align(Alignment.TopEnd).padding(36.dp))
+        // Neon Tokyo OS: an intro, recap or credits offered for skipping (a key shows the deck, its
+        // "Skip intro" first in focus; OK there skips it)
+        if (os) AskPill(now.asking.takeIf { !controls && menu == null && !browseShown }, Modifier.align(Alignment.BottomEnd).padding(end = 56.dp, bottom = 48.dp))
 
         // Neon Tokyo OS: a live video's chat at the right, above where the deck comes
         val chat = now.chatKey
@@ -486,7 +491,7 @@ fun YtPlayerScreen(
             modifier = Modifier.onFocusChanged { deckFocus = it.hasFocus }
         ) {
             ControlDeck(
-                now, { clock }, playing, playButton, bar, ccButton, gearButton,
+                now, { clock }, playing, playButton, bar, ccButton, gearButton, skipChip = skipChip,
                 buffering = buffering || (waiting && now.problem == null),
                 onPlayPause = { if (player.isPlaying) player.pause() else player.play(); poke.longValue = System.currentTimeMillis() },
                 onSeek = { seekBy(it) },
@@ -614,7 +619,8 @@ private fun ControlDeck(
     onCaptions: () -> Unit,
     onSettings: () -> Unit,
     moreButton: FocusRequester? = null,
-    onMore: (() -> Unit)? = null
+    onMore: (() -> Unit)? = null,
+    skipChip: FocusRequester? = null
 ) {
     val context = LocalContext.current
     Box(Modifier.fillMaxSize()) {
@@ -754,6 +760,8 @@ private fun ControlDeck(
                     if (now.channelId != null) TextChip(if (now.subscribed) osEn("Prenumererar", "Subscribed") else osEn("Prenumerera", "Subscribe"), lit = !now.subscribed && !osDeck) { YtPlayback.toggleSubscribe() }
                     // Neon Tokyo OS: a SponsorBlock skip taken back, for a while after it
                     if (osDeck && now.skippedFrom >= 0) TextChip("Undo skip") { YtPlayback.undoSkip() }
+                    // Neon Tokyo OS: an offered segment playing now
+                    now.asking?.let { a -> if (osDeck) TextChip("Skip " + askName(a.category), lit = true, modifier = if (skipChip != null) Modifier.focusRequester(skipChip) else Modifier) { YtPlayback.skipAsked() } }
                     // Neon Tokyo OS: a live video watched from behind its edge goes back to it
                     val behind by remember { derivedStateOf { clock().behindLive > 20_000 } }
                     if (osDeck && now.video?.isLive == true && behind) TextChip("Go live", lit = true) { YtPlayback.goLive() }
@@ -1108,6 +1116,41 @@ fun TextChip(text: String, lit: Boolean = false, modifier: Modifier = Modifier, 
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 12.dp)
     )
+}
+
+/** Neon Tokyo OS: how an offered segment is named on its chip: "Skip intro", "Skip credits". */
+internal fun askName(category: String): String = when (category) {
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_INTRO -> "intro"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_OUTRO -> "credits"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_PREVIEW_RECAP -> "recap"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_FILLER -> "filler"
+    else -> (YtSettings.CATEGORIES[category] ?: category).lowercase()
+}
+
+/** Neon Tokyo OS: the offered segment's pill on the picture while the deck is hidden. */
+@Composable
+private fun AskPill(asking: com.lumera.app.youtube.YtSegment?, modifier: Modifier = Modifier) {
+    var last by remember { mutableStateOf(asking) }
+    if (asking != null) last = asking
+    AnimatedVisibility(
+        asking != null, modifier = modifier,
+        enter = fadeIn(tween(200)) + slideInHorizontally(tween(320)) { it / 3 },
+        exit = fadeOut(tween(220)) + slideOutHorizontally(tween(300)) { it / 3 }
+    ) {
+        val a = last ?: return@AnimatedVisibility
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(28.dp))
+                .background(Color(0xE6101318))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(28.dp))
+                .padding(horizontal = 22.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(10.dp))
+            Text("Skip " + askName(a.category), style = Yt.body(16.sp, Color.White, FontWeight.SemiBold))
+        }
+    }
 }
 
 /** SponsorBlock's "skipped" note: slides in, says what was skipped, slides out. */

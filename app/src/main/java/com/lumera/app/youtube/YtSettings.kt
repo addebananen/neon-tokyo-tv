@@ -13,6 +13,14 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getStringSet(KEY_SKIP, DEFAULT_SKIP) ?: DEFAULT_SKIP
         set(value) = prefs.edit().putStringSet(KEY_SKIP, value).apply()
 
+    /**
+     * Neon Tokyo OS: SponsorBlock kinds that are offered rather than skipped: a "Skip intro" chip
+     * shows while one plays (intros, recaps and credits are often wanted, ads never).
+     */
+    var askCategories: Set<String>
+        get() = prefs.getStringSet(KEY_ASK, DEFAULT_ASK) ?: DEFAULT_ASK
+        set(value) = prefs.edit().putStringSet(KEY_ASK, value).apply()
+
     var sponsorBlock: Boolean
         get() = prefs.getBoolean(KEY_SB, true)
         set(value) = prefs.edit().putBoolean(KEY_SB, value).apply()
@@ -83,6 +91,7 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         private const val KEY_BANDWIDTH = "last_bandwidth"
         private const val KEY_CAPTIONS = "captions_lang"
         private const val KEY_SKIP = "sb_skip"
+        private const val KEY_ASK = "sb_ask"
         private const val KEY_SB = "sb_on"
         private const val KEY_MAX_HEIGHT = "max_height"
         private const val KEY_AUTOPLAY = "autoplay"
@@ -94,6 +103,13 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
             SponsorSegment.CATEGORY_SELF_PROMO,
             SponsorSegment.CATEGORY_INTERACTION,
             SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC
+        )
+
+        val DEFAULT_ASK = setOf(
+            SponsorSegment.CATEGORY_INTRO,
+            SponsorSegment.CATEGORY_OUTRO,
+            SponsorSegment.CATEGORY_PREVIEW_RECAP,
+            SponsorSegment.CATEGORY_FILLER
         )
 
         /** Every kind SponsorBlock knows, with the Swedish name shown in settings and on the skip toast. */

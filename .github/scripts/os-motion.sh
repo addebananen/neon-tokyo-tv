@@ -603,6 +603,18 @@ if [ ${#YTS[@]} -gt 0 ]; then
   yshot yt-comments
   key BACK BACK; sleep 1
   key BACK; sleep 1.5
+  # SponsorBlock's offered kinds (intros, recaps, credits): a "Skip intro" pill on the picture, a
+  # key shows the deck with "Skip intro" in focus, OK skips it (the stand-in gets an intro by hook)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es sb_ask intro > /dev/null 2>&1
+  sleep 7
+  yshot yt-skip-intro
+  key DPAD_CENTER; sleep 1.5
+  yshot yt-skip-intro-deck
+  key DPAD_CENTER; sleep 1.2
+  yshot yt-skip-intro-done
+  adb logcat -d -s NeonYouTube:I | grep -E "segment|offering|when asked" | tail -n 6 > "$OUT/yt-skip-intro.txt" 2>&1 || true
+  # (the deck goes by itself, as it was before)
+  sleep 6
   { adb logcat -d -s NeonYouTube:I | grep -E "stand-in|speed|quality|frame rate|sound|picture" | tail -n 14
     adb logcat -d -s NeonMode:I | tail -n 4; } > "$OUT/yt-standin.txt" 2>&1 || true
 fi
