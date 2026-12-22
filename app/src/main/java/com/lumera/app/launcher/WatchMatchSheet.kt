@@ -181,7 +181,7 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
             }
         ) {
             Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 40.dp, bottom = 24.dp)) {
-                BasicText("What should we watch?", style = TextStyle(fontFamily = OutfitFamily, fontSize = 28.sp, color = Color.White))
+                OsSheetTitle("What should we watch?")
                 Spacer(Modifier.height(6.dp))
                 BasicText(
                     "Everyone swipes the same films on their phone. The first one you all say yes to shows up here.",
@@ -201,9 +201,9 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                             }
                             Spacer(Modifier.width(20.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                MatchStep(1, "Each of you scans the code with the phone\u2019s camera")
-                                MatchStep(2, "Swipe right for yes, left for\u00A0no")
-                                MatchStep(3, "The first film you all like shows up here")
+                                OsStep(1, "Each of you scans the code with the phone\u2019s camera")
+                                OsStep(2, "Swipe right for yes, left for\u00A0no")
+                                OsStep(3, "The first film you all like shows up here")
                             }
                         }
                         Spacer(Modifier.height(18.dp))
@@ -284,8 +284,9 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                         }
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                SheetButton("Done", primary = true) { onClose() }
+                // (things to choose here, so the foot names the way out rather than offering a Done)
+                Spacer(Modifier.height(12.dp))
+                SheetHint("Back", "Close")
             }
 
             // The match, over everything
@@ -305,17 +306,6 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun MatchStep(n: Int, text: String) {
-    Row(verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(22.dp).background(Pink.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
-            BasicText("$n", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White))
-        }
-        Spacer(Modifier.width(10.dp))
-        BasicText(text, style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color.White.copy(alpha = 0.9f), lineHeight = 19.sp, lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph))
     }
 }
 

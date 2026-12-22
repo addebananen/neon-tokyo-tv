@@ -1278,8 +1278,9 @@ if [ -n "$rkey" ]; then
   shot phone-connect-joined
   adb logcat -d -s PhoneConnect:I | grep -q "a phone joined" || echo "::warning::connect your phone: a phone opening the remote did not show as connected"
 fi
-# Up from Done: the rows that act (start the room, turn sharing on, the TV code) take the focus
-key DPAD_UP; sleep 2
+# The focus starts on the first row that acts (start the room); Down goes to the next (turn
+# sharing on), the rows that act (the room, sharing, the TV code) being all the sheet offers
+key DPAD_DOWN; sleep 2
 shot phone-connect-row
 adb logcat -d -s PhoneConnect:I PhoneRemote:I | tail -n 6 >> "$pc"
 cat "$pc"
