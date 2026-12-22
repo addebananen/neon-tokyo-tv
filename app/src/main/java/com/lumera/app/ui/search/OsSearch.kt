@@ -38,7 +38,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -183,11 +185,12 @@ internal fun OsSearch(
                 com.lumera.app.youtube.YtEngine.init(context)
                 kotlinx.coroutines.withTimeoutOrNull(12_000) { com.lumera.app.youtube.YtEngine.search(q).first { it.isNotEmpty() } }.orEmpty()
             }
-        }.getOrDefault(emptyList()).flatMap { it.items }.filter { it.playable && !it.isShorts }.distinctBy { it.id }.take(10)
+        }.getOrDefault(emptyList()).flatMap { it.items }.filter { it.playable && !it.isShorts && aboutQuery(it, q) }.distinctBy { it.id }.take(10)
         android.util.Log.i("OsSearch", "youtube: ${tube.size} for $q")
     }
     fun openTube(v: com.lumera.app.youtube.YtVideo) {
         android.util.Log.i("OsSearch", "open youtube ${v.id}")
+        RecentSearches.add(context, state.query)
         runCatching {
             context.startActivity(
                 Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java)
@@ -292,6 +295,31 @@ internal fun OsSearch(
                         }
                     }
                 }
+                // Under the keys, never an empty corner: the last searches that led somewhere while
+                // nothing is typed, and the titles that finish what is typed after (OK takes one)
+                val recents = remember(state.query.isEmpty()) { if (state.query.isEmpty()) RecentSearches.list(context) else emptyList() }
+                val finishes = remember(state.query, state.results) {
+                    val q = state.query.trim()
+                    if (q.isEmpty()) emptyList()
+                    else state.results.asSequence().map { it.name.trim() }
+                        .filter { it.contains(q, ignoreCase = true) && !it.equals(q, ignoreCase = true) }
+                        .distinctBy { it.lowercase() }.take(3).toList()
+                }
+                val words = if (state.query.isEmpty()) recents.take(3) else finishes
+                if (words.isNotEmpty()) {
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        if (state.query.isEmpty()) "RECENT" else "SEARCH FOR",
+                        color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp,
+                        modifier = Modifier.padding(start = 10.dp, bottom = 4.dp)
+                    )
+                    words.forEach { w ->
+                        OsWordRow(w, recent = state.query.isEmpty()) {
+                            android.util.Log.i("OsSearch", "search for $w")
+                            viewModel.onQueryChange(w)
+                        }
+                    }
+                }
                 // The phone's own keyboard types here too: said under the keys, with where to
                 // connect one when none is
                 val phones by com.lumera.app.remote_input.phone.PhoneRemote.phones.collectAsState()
@@ -337,7 +365,7 @@ internal fun OsSearch(
                     searching && state.results.isEmpty() && popular.isNotEmpty() -> OsResults(
                         items = popular,
                         topHit = false,
-                        title = "Nothing for “${state.query.trim()}”  ·  Popular right now",
+                        title = "No films or series for “${state.query.trim()}”  ·  Popular right now",
                         tube = tube, onTube = ::openTube,
                         entryRequester = resultsRequester,
                         lastFocusedId = lastFocusedId,
@@ -377,7 +405,10 @@ internal fun OsSearch(
                         entryRequester = if (searching) resultsRequester else discoverRequester,
                         lastFocusedId = lastFocusedId,
                         onFocusedIdChange = onFocusedIdChange,
-                        onClick = { item -> onFocusedIdChange(item.id); if (searching) onMovieClick(item) else onDiscoverClick(item) },
+                        onClick = { item ->
+                            onFocusedIdChange(item.id)
+                            if (searching) { RecentSearches.add(context, state.query); onMovieClick(item) } else onDiscoverClick(item)
+                        },
                         onNearEnd = { if (!searching && state.hasMoreDiscover) viewModel.loadMoreDiscover() },
                         watchedIds = watchedIds
                     )
@@ -675,47 +706,77 @@ private fun OsResults(
                 Text(title, fontFamily = GlassFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        // What YouTube has for it, one row of videos under the best match (the one search)
+        // The films and series first (what the film app's search is for), their first row right
+        // under the best match; then what YouTube has for it, one row of videos; then the rest of
+        // the titles (critic: YouTube stood above the catalogue's own matches)
+        val firstRow = rest.take(OS_COLUMNS)
+        val more = rest.drop(OS_COLUMNS)
+        if (tube.isNotEmpty() && hit != null && rest.isNotEmpty()) item(key = "films-title", span = { GridItemSpan(maxLineSpan) }) {
+            OsSectionLabel("FILMS AND SERIES")
+        }
+        itemsIndexed(firstRow, key = { i, m -> "${m.id}#$i" }) { i, m ->
+            val index = if (hit != null) i + 1 else i
+            OsPosterCell(m, index, remembered, hit != null, entryRequester, watchedIds, onFocusedIdChange, onClick)
+        }
         if (tube.isNotEmpty()) {
             item(key = "youtube", span = { GridItemSpan(maxLineSpan) }) {
                 OsTubeRow(tube, onTube, if (items.isEmpty()) Modifier.focusRequester(entryRequester) else Modifier)
             }
-            if (rest.isNotEmpty()) item(key = "films-title", span = { GridItemSpan(maxLineSpan) }) {
-                Text("FILMS AND SERIES", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+            if (more.isNotEmpty()) item(key = "more-title", span = { GridItemSpan(maxLineSpan) }) {
+                OsSectionLabel("MORE FILMS AND SERIES")
             }
         }
-        itemsIndexed(rest, key = { i, m -> "${m.id}#$i" }) { i, m ->
-            val index = if (hit != null) i + 1 else i
-            var focused by remember { mutableStateOf(false) }
-            // The poster in focus names itself under it (many posters of one name look alike)
-            Box(Modifier.zIndex(if (focused) 1f else 0f)) {
-                LumeraCard(
-                    title = m.name,
-                    posterUrl = m.poster,
-                    onClick = { onClick(m) },
-                    isWatched = m.id in watchedIds,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(2f / 3f)
-                        .then(if (index == remembered && !(hit != null && remembered == 0)) Modifier.focusRequester(entryRequester) else Modifier)
-                        .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocusedIdChange(m.id) }
-                )
-                if (focused) {
-                    val year = m.releaseInfo?.take(4)?.takeIf { y -> y.all { it.isDigit() } }
-                    Text(
-                        listOfNotNull(m.name, year).joinToString(" · "),
-                        fontFamily = GlassFamily, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                        color = Color.White.copy(alpha = 0.85f),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .offset(y = 19.dp)
-                            .widthIn(max = 220.dp)
-                            .background(Color(0xCC050B1E), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 8.dp, vertical = 1.dp)
-                    )
-                }
-            }
+        itemsIndexed(more, key = { i, m -> "${m.id}#${i + OS_COLUMNS}" }) { i, m ->
+            val index = (if (hit != null) i + 1 else i) + OS_COLUMNS
+            OsPosterCell(m, index, remembered, hit != null, entryRequester, watchedIds, onFocusedIdChange, onClick)
+        }
+    }
+}
+
+@Composable
+private fun OsSectionLabel(text: String) {
+    Text(text, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+}
+
+/** One title's poster in the results; in focus it names itself under it (many posters of one name look alike). */
+@Composable
+private fun OsPosterCell(
+    m: MetaItem,
+    index: Int,
+    remembered: Int,
+    hasHit: Boolean,
+    entryRequester: FocusRequester,
+    watchedIds: Set<String>,
+    onFocusedIdChange: (String?) -> Unit,
+    onClick: (MetaItem) -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    Box(Modifier.zIndex(if (focused) 1f else 0f)) {
+        LumeraCard(
+            title = m.name,
+            posterUrl = m.poster,
+            onClick = { onClick(m) },
+            isWatched = m.id in watchedIds,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .then(if (index == remembered && !(hasHit && remembered == 0)) Modifier.focusRequester(entryRequester) else Modifier)
+                .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocusedIdChange(m.id) }
+        )
+        if (focused) {
+            val year = m.releaseInfo?.take(4)?.takeIf { y -> y.all { it.isDigit() } }
+            Text(
+                listOfNotNull(m.name, year).joinToString(" · "),
+                fontFamily = GlassFamily, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                color = Color.White.copy(alpha = 0.85f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset(y = 19.dp)
+                    .widthIn(max = 220.dp)
+                    .background(Color(0xCC050B1E), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 8.dp, vertical = 1.dp)
+            )
         }
     }
 }
@@ -901,3 +962,53 @@ private fun Modifier.topFade(on: () -> Boolean): Modifier = this
             )
         }
     }
+
+/** A YouTube video about what was typed: a word of it (3+ letters, or the whole of a short one) in its title or channel. */
+private fun aboutQuery(v: com.lumera.app.youtube.YtVideo, query: String): Boolean {
+    val q = query.trim().lowercase()
+    if (q.isEmpty()) return false
+    val words = q.split(Regex("\\s+")).filter { it.length >= 3 }.ifEmpty { listOf(q) }
+    val hay = (v.title + " " + v.channel).lowercase()
+    return words.any { it in hay }
+}
+
+/** The last searches that led somewhere (a title or video opened), newest first, five at most. */
+internal object RecentSearches {
+    private fun prefs(c: android.content.Context) = c.applicationContext.getSharedPreferences("os_search", android.content.Context.MODE_PRIVATE)
+    fun list(c: android.content.Context): List<String> =
+        prefs(c).getString("recent", "").orEmpty().split('\n').filter { it.isNotBlank() }
+    fun add(c: android.content.Context, query: String) {
+        val q = query.trim()
+        if (q.length < 2) return
+        val l = (listOf(q) + list(c).filterNot { it.equals(q, ignoreCase = true) }).take(5)
+        prefs(c).edit().putString("recent", l.joinToString("\n")).apply()
+    }
+}
+
+/** One word to search for under the keys: a past search (with its clock) or a title that finishes what is typed. */
+@Composable
+private fun OsWordRow(text: String, recent: Boolean, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(10.dp)
+    val ink = if (focused) com.lumera.app.ui.theme.Glass.OnFocused else Color.White.copy(alpha = 0.78f)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(32.dp)
+            .clip(shape)
+            .background(if (focused) com.lumera.app.ui.theme.Glass.PaneFocused else Color.Transparent)
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(horizontal = 10.dp)
+    ) {
+        Icon(
+            if (recent) androidx.compose.material.icons.Icons.Rounded.History else androidx.compose.material.icons.Icons.Rounded.Search,
+            contentDescription = null,
+            tint = ink.copy(alpha = if (focused) 0.7f else 0.5f),
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(text, color = ink, fontFamily = GlassFamily, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}

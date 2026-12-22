@@ -198,15 +198,37 @@ fun PlayerScreen(
         }
     }
 
+    // The series for its episodes, the film itself otherwise
+    val titleKey = remember(movieId, mediaType) {
+        if (mediaType.equals("series", true)) movieId.split(":").let { parts -> if (parts.size >= 3) parts.dropLast(2).joinToString(":") else movieId } else movieId
+    }
     var resumeNotice by remember(movieId) { mutableStateOf<String?>(null) }
+    // (Neon Tokyo OS: where it was picked up, so the player can offer Start over)
+    var resumedAtMs by remember(movieId) { mutableStateOf(0L) }
     LaunchedEffect(movieId, videoUrl, backendType) {
         if (videoUrl.isBlank()) return@LaunchedEffect // Wait for torrent stream URL
-        val (resumePosition, rewound) = viewModel.getResumePoint(movieId)
+        val (savedPosition, rewound) = viewModel.getResumePoint(movieId)
+        // (Neon Tokyo OS test hook: the CI's test file picked up again at a given spot)
+        val resumePosition = com.lumera.app.os.OsPlayerPreview.resumeAtMs
+            .takeIf { com.lumera.app.os.NeonOs.active && it > 0L && videoUrl == com.lumera.app.os.OsPlayerPreview.testFile }
+            ?: savedPosition
         if (resumePosition > 0L && !isTrailer) {
             resumeNotice = "Picking up at ${clockFor(resumePosition)}" + if (rewound) " · 10 s back into the scene" else ""
+            resumedAtMs = resumePosition
+        }
+        // Neon Tokyo OS: what the box's Now Playing names and shows for this title
+        if (com.lumera.app.os.NeonOs.active && !isTrailer) {
+            val meta = NowPlayingMeta.forId(titleKey)
+            val episode = episodes.firstOrNull { it.id == movieId }
+            com.lumera.app.ui.player.os.FilmSession.describe(
+                title = episode?.title?.takeIf { it.isNotBlank() && it != "Episode" } ?: title,
+                show = seriesTitle ?: meta?.name?.takeIf { mediaType.equals("series", true) },
+                art = episode?.thumbnail ?: meta?.background ?: meta?.poster ?: poster
+            )
         }
         // Only the share watched is known (Trakt, another device): go there once the length is
         val resumeFraction = viewModel.getResumeFraction(movieId)
+        if (resumeFraction > 0f && !isTrailer) resumedAtMs = 1L
         playbackController.load(
             PlayerLoadRequest(
                 mediaUrl = videoUrl,
@@ -313,10 +335,6 @@ fun PlayerScreen(
         }
     }
 
-    // The series for its episodes, the film itself otherwise
-    val titleKey = remember(movieId, mediaType) {
-        if (mediaType.equals("series", true)) movieId.split(":").let { parts -> if (parts.size >= 3) parts.dropLast(2).joinToString(":") else movieId } else movieId
-    }
     val accent = remember(titleKey) {
         NowPlayingMeta.accent?.takeIf { NowPlayingMeta.forId(titleKey) != null }?.let { androidx.compose.ui.graphics.Color(it) }
     }
@@ -387,6 +405,7 @@ fun PlayerScreen(
             accentOverride = accent,
             titleKey = titleKey,
             notice = resumeNotice,
+            resumedAtMs = resumedAtMs,
             cinemaLightsAvailable = lightsAvailable,
             cinemaLightsOn = lightsOn,
             onCinemaLightsChange = { on ->

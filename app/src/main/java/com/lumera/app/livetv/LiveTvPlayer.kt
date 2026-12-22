@@ -79,7 +79,7 @@ import java.util.concurrent.TimeUnit
 private const val BANNER_MS = 5_000L
 private const val RETRIES = 3
 
-private val streamHttp by lazy {
+internal val streamHttp by lazy {
     OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
@@ -115,6 +115,11 @@ fun LiveTvPlayer(
     var buffering by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf<String?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }
+    // Neon Tokyo OS: the channel list over the picture (Left), the row its plate is on, and the key
+    // whose release the list already answered (so it never reaches the player or the dialog)
+    var listOpen by remember { mutableStateOf(false) }
+    var listAt by remember { mutableIntStateOf(0) }
+    var eatUp by remember { mutableIntStateOf(-1) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val focus = remember { FocusRequester() }
     val channel = channels[index.coerceIn(0, channels.size - 1)]
@@ -275,8 +280,44 @@ fun LiveTvPlayer(
                 .background(Color.Black)
                 .focusRequester(focus)
                 .onPreviewKeyEvent { e ->
+                    val code = e.nativeKeyEvent.keyCode
+                    if (e.type == KeyEventType.KeyUp && code == eatUp) {
+                        eatUp = -1
+                        return@onPreviewKeyEvent true
+                    }
+                    if (listOpen) {
+                        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent true
+                        val n = channels.size
+                        when (code) {
+                            AndroidKeyEvent.KEYCODE_DPAD_UP, AndroidKeyEvent.KEYCODE_CHANNEL_UP -> listAt = (listAt - 1 + n) % n
+                            AndroidKeyEvent.KEYCODE_DPAD_DOWN, AndroidKeyEvent.KEYCODE_CHANNEL_DOWN -> listAt = (listAt + 1) % n
+                            AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER, AndroidKeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                                if (e.nativeKeyEvent.repeatCount == 0) {
+                                    Log.i("NeonLive", "list: tune ${channels[listAt].name}")
+                                    index = listAt
+                                    listOpen = false
+                                    banner = true
+                                    poke = System.currentTimeMillis()
+                                    eatUp = code
+                                }
+                            }
+                            AndroidKeyEvent.KEYCODE_BACK, AndroidKeyEvent.KEYCODE_ESCAPE,
+                            AndroidKeyEvent.KEYCODE_DPAD_RIGHT, AndroidKeyEvent.KEYCODE_DPAD_LEFT -> {
+                                listOpen = false
+                                eatUp = code
+                            }
+                        }
+                        return@onPreviewKeyEvent true
+                    }
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when (e.nativeKeyEvent.keyCode) {
+                    if (code == AndroidKeyEvent.KEYCODE_DPAD_LEFT && com.lumera.app.os.NeonOs.active && channels.size > 1) {
+                        Log.i("NeonLive", "list: open at ${channel.name}")
+                        listAt = index
+                        listOpen = true
+                        banner = false
+                        return@onPreviewKeyEvent true
+                    }
+                    when (code) {
                         AndroidKeyEvent.KEYCODE_DPAD_UP, AndroidKeyEvent.KEYCODE_CHANNEL_DOWN -> { zap(-1); true }
                         AndroidKeyEvent.KEYCODE_DPAD_DOWN, AndroidKeyEvent.KEYCODE_CHANNEL_UP -> { zap(1); true }
                         AndroidKeyEvent.KEYCODE_DPAD_LEFT, AndroidKeyEvent.KEYCODE_DPAD_RIGHT, AndroidKeyEvent.KEYCODE_INFO -> {
@@ -314,14 +355,18 @@ fun LiveTvPlayer(
                 modifier = Modifier.fillMaxSize()
             )
 
+            val os = com.lumera.app.os.NeonOs.active
             if (buffering && problem == null) {
+                // Neon Tokyo OS: the thin white ring of the film player, not the app's magenta one
                 CircularProgressIndicator(
-                    color = NeonPalette.Magenta,
-                    modifier = Modifier.align(Alignment.Center).size(48.dp)
+                    color = if (os) Color.White.copy(alpha = 0.85f) else NeonPalette.Magenta,
+                    strokeWidth = if (os) 2.5.dp else 4.dp,
+                    modifier = Modifier.align(Alignment.Center).size(if (os) 40.dp else 48.dp)
                 )
             }
 
-            toast?.let {
+            if (os) toast?.let { OsLiveToast(it, Modifier.align(Alignment.TopCenter).padding(top = 40.dp)) }
+            else toast?.let {
                 Text(
                     it,
                     color = NeonPalette.Text,
@@ -343,7 +388,16 @@ fun LiveTvPlayer(
                 exit = fadeOut() + slideOutVertically { it / 3 },
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) {
-                Banner(channel, guide[channel.epgId], now, isFavourite(channel), problem, index + 1, channels.size)
+                if (os) OsLiveBanner(channel, guide[channel.epgId], now, isFavourite(channel), problem, index + 1, channels.size)
+                else Banner(channel, guide[channel.epgId], now, isFavourite(channel), problem, index + 1, channels.size)
+            }
+
+            AnimatedVisibility(
+                visible = os && listOpen,
+                enter = fadeIn(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(220)) { -it / 12 },
+                exit = fadeOut(androidx.compose.animation.core.tween(160)) + androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(180)) { -it / 12 }
+            ) {
+                OsChannelList(channels, listAt, index, guide, now, isFavourite)
             }
         }
     }
