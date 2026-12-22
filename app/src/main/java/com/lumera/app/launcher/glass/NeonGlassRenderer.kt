@@ -149,7 +149,10 @@ internal class NeonGlassRenderer private constructor() {
                 ticking = false
                 return
             }
-            tick()
+            // While Home's own frames draw the glass ([drawNow], panes moving: once a vsync), this
+            // callback's draw would be a second full relit pass in the same 16 ms; the film's new
+            // frame goes in with Home's next one instead. Once the panes rest it draws again.
+            if (SystemClock.elapsedRealtime() - askedDrawAt >= ASKED_SKIP_MS) tick()
             // No screen to draw on (Home behind an app, the screen off) and no film frame waiting:
             // the vsync callbacks stop, rather than wake this thread 60 times a second for hours;
             // a new surface ([attach]) or a film frame starts them again ([wake])
@@ -404,7 +407,15 @@ internal class NeonGlassRenderer private constructor() {
         panes.set(data)
     }
 
-    private val drawTick = Runnable { if (!released) tick() }
+    private val drawTick = Runnable {
+        if (released) return@Runnable
+        val before = drawnAt
+        tick()
+        if (drawnAt != before) askedDrawAt = drawnAt
+    }
+
+    // (GL thread) when [drawNow] last drew a frame (elapsedRealtime)
+    private var askedDrawAt = 0L
 
     /** Draws the glass now if the panes moved, rather than at the GL thread's next vsync. */
     fun drawNow() {
@@ -1104,6 +1115,9 @@ internal class NeonGlassRenderer private constructor() {
 
         /** The sizes the relit film can be drawn at, of the screen's; [tideLevel] picks one. */
         private val TIDE_SCALES = floatArrayOf(1f, 0.75f, 0.5f)
+
+        /** A vsync this soon after a frame drawn for Home's own frame draws nothing (ms: a vsync and a half). */
+        private const val ASKED_SKIP_MS = 25L
 
         /** A frame this late at the 95th percentile means the film behind Home stutters. */
         private const val TIDE_LATE_MS = 18
