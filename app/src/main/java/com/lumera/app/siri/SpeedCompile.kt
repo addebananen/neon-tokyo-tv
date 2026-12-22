@@ -39,7 +39,12 @@ object SpeedCompile {
                 val os = com.lumera.app.os.NeonOs.active
                 if (os && !com.lumera.app.os.RootShell.granted) return@thread
                 if (!os && !ShizukuBridge.granted()) return@thread
-                val out = (if (os) com.lumera.app.os.RootShell.run("cmd package compile -m speed -f ${app.packageName}", 15 * 60_000L)
+                // (and, done, the Magisk module's own mark for this APK, in the form its service.sh
+                // writes it: the module would otherwise compile the same version again next boot)
+                val pkg = app.packageName
+                val mark = "{ [ -d /data/adb/neon-os ] && apk=\"\$(pm path $pkg | head -n 1 | cut -d: -f2)\" && " +
+                    "[ -n \"\$apk\" ] && echo \"\$apk \$(stat -c %Y \"\$apk\")\" > /data/adb/neon-os/compiled; true; }"
+                val out = (if (os) com.lumera.app.os.RootShell.run("cmd package compile -m speed -f $pkg && $mark", 15 * 60_000L)
                     else ShizukuBridge.run("cmd package compile -m speed-profile -f ${app.packageName}")) ?: return@thread
                 Log.i(TAG, "compile for version $version: ${out.trim().take(200)}")
                 if (out.contains("Success", ignoreCase = true)) prefs.edit().putLong(DONE_VERSION, version).apply()

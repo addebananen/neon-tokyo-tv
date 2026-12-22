@@ -50,9 +50,13 @@ object DecoderManager {
             .sortedBy { if (isSoftware(it.name) || it.softwareOnly) 1 else 0 }
     }
 
+    private val reported = java.util.concurrent.atomic.AtomicBoolean(false)
+
     /** Writes the report on a background thread; safe to call at every start. */
     fun report(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        // (once per process: the box's decoders don't change between two Home screens)
+        if (!reported.compareAndSet(false, true)) return
         val app = context.applicationContext
         Thread({
             runCatching {
