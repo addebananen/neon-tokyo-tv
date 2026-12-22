@@ -1008,11 +1008,13 @@ fun DeckButton(
     compact: Boolean = false,
     badge: String? = null,
     busy: Boolean = false,
+    /** The disc's own size, where a row sets it (Now Playing's nine buttons). */
+    disc: androidx.compose.ui.unit.Dp? = null,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "btn")
-    val size = if (compact) (if (big) 58.dp else 46.dp) else if (big) 64.dp else 52.dp
+    val size = disc ?: if (compact) (if (big) 58.dp else 46.dp) else if (big) 64.dp else 52.dp
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
       Box {
         Box(

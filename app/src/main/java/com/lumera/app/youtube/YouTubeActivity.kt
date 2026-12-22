@@ -193,7 +193,9 @@ class YouTubeActivity : ComponentActivity() {
                                 homeRows = { model.home.value.rows }
                             )
                             YtScreen.NowPlaying -> YtMusicScreen(
-                                active = arriving,
+                                // (Neon Tokyo OS: a menu or the party's card over it keeps the focus: the
+                                // screen stops calling it back to Play until they close)
+                                active = arriving && !(NeonOs.active && (com.lumera.app.youtube.ui.YtCardMenu.shown.collectAsState().value != null || model.partySheet.collectAsState().value)),
                                 onBack = { onBackPressedDispatcher.onBackPressed() },
                                 onSearch = { model.popTo { it == YtScreen.NowPlaying }; model.openSearch() },
                                 onShowVideo = { watch() },
@@ -302,9 +304,12 @@ class YouTubeActivity : ComponentActivity() {
     /** Neon Tokyo OS: what was picked in a card's menu (OK held on it). */
     private fun cardAction(video: YtVideo, action: com.lumera.app.youtube.ui.CardAction) {
         android.util.Log.i("NeonYouTube", "card menu: $action ${video.id}")
+        val place = com.lumera.app.youtube.ui.YtCardMenu.place
         closeCardMenu()
         when (action) {
-            com.lumera.app.youtube.ui.CardAction.Play, com.lumera.app.youtube.ui.CardAction.Open -> openCard(video, null, false)
+            // (a song in Up next plays from there, the queue kept as picking it would)
+            com.lumera.app.youtube.ui.CardAction.Play -> if (place == com.lumera.app.youtube.ui.YtCardMenu.Place.Queue) YtPlayback.pickFromQueue(this, video) else openCard(video, null, false)
+            com.lumera.app.youtube.ui.CardAction.Open -> openCard(video, null, false)
             com.lumera.app.youtube.ui.CardAction.Listen -> openCard(video, null, true)
             com.lumera.app.youtube.ui.CardAction.PlayNext -> {
                 YtPlayback.enqueue(this, video, next = true)
@@ -329,6 +334,20 @@ class YouTubeActivity : ComponentActivity() {
             }
             // (the menu opens the playlists in its own place)
             com.lumera.app.youtube.ui.CardAction.SaveToPlaylist -> {}
+            // (a song card listened to starts with nothing queued, so YouTube's radio follows it)
+            com.lumera.app.youtube.ui.CardAction.StartRadio -> {
+                if (place == com.lumera.app.youtube.ui.YtCardMenu.Place.Card) openCard(video, null, true)
+                else YtPlayback.startRadio(this, video)
+                model.toast("Radio from ${com.lumera.app.youtube.CoverRules.query(video.title, video.channel)?.second ?: video.title}")
+            }
+            com.lumera.app.youtube.ui.CardAction.MoveUp -> YtPlayback.moveInQueue(video.id, -1)
+            com.lumera.app.youtube.ui.CardAction.MoveDown -> YtPlayback.moveInQueue(video.id, 1)
+            com.lumera.app.youtube.ui.CardAction.Remove -> {
+                YtPlayback.removeFromQueue(video.id)
+                model.toast("Removed from the queue")
+            }
+            com.lumera.app.youtube.ui.CardAction.Dislike -> YtPlayback.toggleDislike()
+            com.lumera.app.youtube.ui.CardAction.Party -> if (YtParty.info.value == null) YtParty.start(this) else model.partySheet.value = true
         }
     }
 

@@ -656,6 +656,22 @@ if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 8; else slee
 yshot ytm-now-playing
 key DPAD_DOWN; sleep 2
 yshot ytm-now-playing-down
+# Step 4: the music's own modes and menus. Up to the bar and down again lands on Play; two to the
+# right is Repeat (once: the queue round), four to the left Shuffle (on), then More (the song's
+# menu: radio, party, dislike, playlist, artist); right of More is the queue, where OK held on a
+# song opens its own menu (play now, move, remove, a radio from it)
+key DPAD_UP DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 1.5
+yshot ytm-repeat
+key DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_CENTER; sleep 1.5
+yshot ytm-shuffle
+key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 2
+yshot ytm-more
+key BACK; sleep 1.5
+key DPAD_RIGHT; sleep 1
+adb shell input keyevent --longpress DPAD_CENTER; sleep 1.5
+yshot ytm-queue-menu
+key BACK; sleep 1.5
+adb logcat -d -s NeonYouTube:I | grep -E "repeat|shuffle|card menu|radio" | tail -n 12 > "$OUT/ytm-modes.txt" 2>&1 || true
 # The song's words (the pane's choice is kept; the hook picks it for the shot)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez lyrics true > /dev/null 2>&1
 sleep 8

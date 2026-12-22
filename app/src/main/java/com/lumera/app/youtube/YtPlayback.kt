@@ -108,7 +108,10 @@ data class YtNowPlaying(
     /** Neon Tokyo OS: the video ended and this one starts when the countdown runs out (YouTube's autoplay card). */
     val countdown: YtCountdown? = null,
     /** Neon Tokyo OS: where the last skipped segment began, so the skip can be taken back. */
-    val skippedFrom: Long = -1L
+    val skippedFrom: Long = -1L,
+    /** Neon Tokyo OS: the music's repeat (off, the queue round, this song) and shuffle, kept from song to song. */
+    val repeat: YtRepeat = YtRepeat.Off,
+    val shuffled: Boolean = false
 ) {
     val ownQueue: Boolean get() = queued > 0
     /** Music, or a song's video on screen: plays on behind other apps, and what follows is a song too. */
@@ -116,6 +119,9 @@ data class YtNowPlaying(
 }
 
 data class YtChapter(val title: String, val startMs: Long)
+
+/** Neon Tokyo OS: what happens at the end of a song: the queue goes on, comes round again, or the song plays again. */
+enum class YtRepeat { Off, All, One }
 
 /** The video that plays next by itself, and when (uptime ms), as YouTube's end-of-video card counts down. */
 data class YtCountdown(val next: YtVideo, val at: Long, val lengthMs: Long)
@@ -321,6 +327,7 @@ object YtPlayback {
             }
         })
         exo = player
+        if (_state.value.repeat == YtRepeat.One) player.repeatMode = Player.REPEAT_MODE_ONE
         // (a player made again after a release keeps the box's choices of level and output)
         if (outsideLevel != 1f) applyVolume()
         audioOutput?.let { player.setPreferredAudioDevice(it) }
@@ -386,8 +393,17 @@ object YtPlayback {
      * Plays [video]. [queue] is what follows it (a playlist, the rest of a row); without one the
      * player follows YouTube's own "up next". [music] opens the music screen and plays sound only.
      */
-    fun play(context: Context, video: YtVideo, queue: List<YtVideo> = emptyList(), music: Boolean = video.kind == YtVideo.Kind.Music) {
+    fun play(context: Context, video: YtVideo, given: List<YtVideo> = emptyList(), music: Boolean = video.kind == YtVideo.Kind.Music, fresh: Boolean = true) {
         val player = player(context)
+        // Neon Tokyo OS: the repeat and shuffle chosen stay on for what plays next; a playlist
+        // started afresh while shuffle is on plays mixed, as YouTube Music does
+        // (songs only: a video never loops or mixes because of a choice made for the music)
+        val os = com.lumera.app.os.NeonOs.active
+        val repeatNow = if (os && music) musicRepeat else YtRepeat.Off
+        val shuffleNow = os && music && musicShuffle
+        val queue = if (shuffleNow && fresh && given.size > 1) given.shuffled().also { unshuffled = given.map { v -> v.id } } else given
+        if (fresh && !shuffleNow) unshuffled = null
+        if (os) player.repeatMode = if (repeatNow == YtRepeat.One) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         YtEngine.init(context)
         stopJob?.cancel()
         saveNow()
@@ -411,7 +427,9 @@ object YtPlayback {
             addedBy = keep.filterKeys { id -> id == video.id || queue.any { it.id == id } },
             queued = queue.size,
             qualityPick = qualityPick,
-            speed = if (music) 1f else speed
+            speed = if (music) 1f else speed,
+            repeat = repeatNow,
+            shuffled = shuffleNow
         )
         // the speed picked stays for the videos that follow in this sitting, as on YouTube; songs play at 1
         player.setPlaybackSpeed(if (music) 1f else speed)
@@ -1161,6 +1179,7 @@ object YtPlayback {
             // (Neon Tokyo OS: never back to what just played; each song's own suggestions often hold the last one)
             val played = if (com.lumera.app.os.NeonOs.active) s.history.map { it.id }.toHashSet() else emptySet()
             val radio = (listOfNotNull(next) + suggestions).distinctBy { it.id }.filterNot { it.id in played }.take(40)
+                .let { r -> if (s.shuffled && !s.ownQueue) r.shuffled() else r }
             val upNext = if (s.ownQueue) (s.upNext.take(s.queued) + radio.filterNot { r -> s.upNext.take(s.queued).any { it.id == r.id } }).take(200)
             else radio
             s.copy(
@@ -1208,7 +1227,13 @@ object YtPlayback {
         val nextVideo = s.upNext.firstOrNull() ?: return
         val by = s.addedBy
         val left = (s.queued - 1).coerceAtLeast(0)
-        playInMode(context, nextVideo, s.upNext.drop(1).take(left))
+        var queue = s.upNext.drop(1).take(left)
+        // Neon Tokyo OS: with repeat on for the queue, the song that ends goes round to its back
+        val current = s.video
+        if (com.lumera.app.os.NeonOs.active && s.repeat == YtRepeat.All && s.queued > 0 && current != null && current.id != nextVideo.id && queue.none { it.id == current.id }) {
+            queue = queue + current
+        }
+        playInMode(context, nextVideo, queue)
         _state.update { it.copy(addedBy = by.filterKeys { id -> id == nextVideo.id || it.upNext.any { v -> v.id == id } }) }
     }
 
@@ -1238,6 +1263,90 @@ object YtPlayback {
         if (s.queued > 1) s.copy(upNext = s.upNext.take(s.queued).shuffled() + s.upNext.drop(s.queued)) else s.copy(upNext = s.upNext.shuffled())
     }
 
+    /** Neon Tokyo OS: the order of the songs before shuffle mixed them, to put back when it goes off. */
+    private var unshuffled: List<String>? = null
+
+    /** Neon Tokyo OS: the music's repeat and shuffle, kept for the songs that follow (videos keep neither). */
+    private var musicRepeat = YtRepeat.Off
+    private var musicShuffle = false
+
+    /**
+     * Neon Tokyo OS: shuffle as YouTube Music has it, a mode: on, what is queued is mixed (and a
+     * playlist started while it is on plays mixed); off, the songs still to come go back in their order.
+     */
+    fun toggleShuffle() {
+        val s = _state.value
+        musicShuffle = !s.shuffled
+        if (!s.shuffled) {
+            unshuffled = s.upNext.map { it.id }
+            shuffle()
+            _state.update { it.copy(shuffled = true) }
+        } else {
+            val order = unshuffled.orEmpty().withIndex().associate { (i, id) -> id to i }
+            _state.update { now ->
+                fun inOrder(list: List<YtVideo>) = list.sortedBy { order[it.id] ?: Int.MAX_VALUE }
+                val own = now.upNext.take(now.queued)
+                now.copy(upNext = inOrder(own) + inOrder(now.upNext.drop(now.queued)), shuffled = false)
+            }
+            unshuffled = null
+        }
+        Log.i("NeonYouTube", "shuffle ${if (_state.value.shuffled) "on" else "off"}")
+    }
+
+    /**
+     * Neon Tokyo OS: repeat goes round as on YouTube Music: off, the queue, this song. With the
+     * queue, what shows in Up next becomes the round (YouTube's own picks included), so it is the
+     * same songs each time round.
+     */
+    fun cycleRepeat() {
+        val s = _state.value
+        val mode = when (s.repeat) { YtRepeat.Off -> YtRepeat.All; YtRepeat.All -> YtRepeat.One; YtRepeat.One -> YtRepeat.Off }
+        musicRepeat = mode
+        _state.update { now ->
+            if (mode == YtRepeat.All && now.queued == 0 && now.upNext.isNotEmpty()) {
+                val round = now.upNext.take(25)
+                now.copy(repeat = mode, upNext = round, queued = round.size)
+            } else now.copy(repeat = mode)
+        }
+        exo?.repeatMode = if (mode == YtRepeat.One) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        Log.i("NeonYouTube", "repeat $mode")
+    }
+
+    /**
+     * Neon Tokyo OS: a radio from [video], as YouTube Music's "Start radio": the queue gives way
+     * to YouTube's picks from it. The song playing keeps playing when it is the one asked for.
+     */
+    fun startRadio(context: Context, video: YtVideo) {
+        val s = _state.value
+        Log.i("NeonYouTube", "radio from ${video.id}")
+        if (s.video?.id != video.id) {
+            play(context, video, emptyList(), music = true)
+            return
+        }
+        _state.update { it.copy(upNext = emptyList(), queued = 0, addedBy = it.addedBy.filterKeys { id -> id == video.id }) }
+        scope.launch { applyMetadata(YtEngine.metadata(video)) }
+    }
+
+    /**
+     * Neon Tokyo OS: a song picked in Up next plays now. From your own queue, what came after it
+     * stays queued; from YouTube's picks after it, your queue stays and comes next.
+     */
+    fun pickFromQueue(context: Context, video: YtVideo) {
+        val now = _state.value
+        val at = now.upNext.indexOfFirst { it.id == video.id }
+        val keep = if (at in 0 until now.queued) now.upNext.drop(at + 1).take((now.queued - at - 1).coerceAtLeast(0))
+            else now.upNext.take(now.queued)
+        play(context, video, keep, true, fresh = false)
+    }
+
+    /** Neon Tokyo OS: a song you queued, one place up ([by] -1) or down (+1) among your own. */
+    fun moveInQueue(videoId: String, by: Int) = _state.update { s ->
+        val idx = s.upNext.indexOfFirst { it.id == videoId }
+        val to = idx + by
+        if (idx !in 0 until s.queued || to !in 0 until s.queued) s
+        else s.copy(upNext = s.upNext.toMutableList().apply { add(to, removeAt(idx)) })
+    }
+
     fun removeFromQueue(videoId: String) = _state.update { s ->
         val idx = s.upNext.indexOfFirst { it.id == videoId }
         if (idx < 0) s else s.copy(upNext = s.upNext.filterIndexed { i, _ -> i != idx }, queued = if (idx < s.queued) s.queued - 1 else s.queued)
@@ -1260,6 +1369,11 @@ object YtPlayback {
         // Neon Tokyo OS: a video that ends shows what comes next and counts down first, as YouTube
         // does (Back stays, OK plays it now); songs and a queue of one's own go straight on
         val nextVideo = s.upNext.firstOrNull()
+        // (repeat on with one song and nothing after it: that song again)
+        if (com.lumera.app.os.NeonOs.active && s.repeat == YtRepeat.All && nextVideo == null) {
+            exo?.let { it.seekTo(0); it.play() }
+            return
+        }
         if (com.lumera.app.os.NeonOs.active && !s.songMode && s.queued == 0 && nextVideo != null && YtSettings.get(ctx).autoplay) {
             val length = 8_000L
             val countdown = YtCountdown(nextVideo, android.os.SystemClock.uptimeMillis() + length, length)
@@ -1389,7 +1503,7 @@ object YtPlayback {
      */
     fun playInMode(context: Context, video: YtVideo, queue: List<YtVideo> = emptyList()) {
         val s = _state.value
-        play(context, video, queue, s.songMode)
+        play(context, video, queue, s.songMode, fresh = false)
         if (s.songMode && !s.music) watch()
     }
 

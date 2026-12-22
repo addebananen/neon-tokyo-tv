@@ -60,16 +60,25 @@ import kotlinx.coroutines.launch
 object YtCardMenu {
     val shown = MutableStateFlow<YtVideo?>(null)
 
-    fun ask(video: YtVideo) {
+    /** Where the menu was asked from: a card, the song playing (Now Playing's More), or a song in Up next. */
+    enum class Place { Card, Playing, Queue }
+    var place = Place.Card
+        private set
+
+    fun ask(video: YtVideo, from: Place = Place.Card) {
+        place = from
         shown.value = video
-        android.util.Log.i("NeonYouTube", "card menu: ${video.kind} ${video.id}")
+        android.util.Log.i("NeonYouTube", "card menu: ${video.kind} ${video.id} ($from)")
     }
 
     fun close() { shown.value = null }
 }
 
 /** What the card menu does; the screen that shows it carries each one out. */
-enum class CardAction { Play, Listen, PlayNext, AddToQueue, WatchLater, SaveToPlaylist, Channel, NotInterested, Open, SaveToLibrary }
+enum class CardAction {
+    Play, Listen, PlayNext, AddToQueue, WatchLater, SaveToPlaylist, Channel, NotInterested, Open, SaveToLibrary,
+    StartRadio, MoveUp, MoveDown, Remove, Dislike, Party
+}
 
 private class Hold { var job: Job? = null; var fired = false }
 
@@ -106,8 +115,38 @@ internal fun Modifier.holdForMenu(onHold: () -> Unit): Modifier {
     }
 }
 
-/** The actions a card offers, by its kind and by what plays now. */
-private fun actionsFor(video: YtVideo, playing: Boolean, signedIn: Boolean): List<Pair<CardAction, String>> = buildList {
+/**
+ * The actions a card offers, by its kind and by what plays now; and by where the menu was
+ * asked: the song playing, from Now
+ * Playing's More (radio, party, dislike, playlist, artist); a song in Up next (play it now, its
+ * place in your queue, out of it, a radio from it).
+ */
+private fun actionsFor(
+    video: YtVideo, playing: Boolean, signedIn: Boolean, place: YtCardMenu.Place,
+    now: com.lumera.app.youtube.YtNowPlaying, party: Boolean
+): List<Pair<CardAction, String>> = buildList {
+    val artist = video.channelId != null && video.channel.isNotBlank()
+    if (place == YtCardMenu.Place.Playing) {
+        add(CardAction.StartRadio to "Start radio from this song")
+        add(CardAction.Party to if (party) "Party options" else "Start a party")
+        add(CardAction.Dislike to if (now.disliked) "Remove dislike" else "Dislike")
+        if (signedIn) add(CardAction.SaveToPlaylist to "Save to playlist")
+        if (artist) add(CardAction.Channel to "Go to ${video.channel}")
+        return@buildList
+    }
+    if (place == YtCardMenu.Place.Queue) {
+        val at = now.upNext.indexOfFirst { it.id == video.id }
+        val own = at in 0 until now.queued
+        add(CardAction.Play to "Play now")
+        if (at != 0) add(CardAction.PlayNext to "Play next")
+        if (own && at > 0) add(CardAction.MoveUp to "Move up")
+        if (own && at < now.queued - 1) add(CardAction.MoveDown to "Move down")
+        if (at >= 0) add(CardAction.Remove to "Remove from queue")
+        add(CardAction.StartRadio to "Start radio from this song")
+        if (signedIn) add(CardAction.SaveToPlaylist to "Save to playlist")
+        if (artist) add(CardAction.Channel to "Go to ${video.channel}")
+        return@buildList
+    }
     when (video.kind) {
         YtVideo.Kind.Channel -> add(CardAction.Open to "Open the channel")
         YtVideo.Kind.Playlist -> {
@@ -125,7 +164,8 @@ private fun actionsFor(video: YtVideo, playing: Boolean, signedIn: Boolean): Lis
                 add(CardAction.WatchLater to "Save to Watch later")
                 add(CardAction.SaveToPlaylist to "Save to playlist")
             }
-            if (video.channelId != null && video.channel.isNotBlank()) add(CardAction.Channel to "Go to ${video.channel}")
+            if (video.kind == YtVideo.Kind.Music) add(CardAction.StartRadio to "Start radio")
+            if (artist) add(CardAction.Channel to "Go to ${video.channel}")
             if (video.raw?.feedbackToken != null) add(CardAction.NotInterested to "Not interested")
         }
     }
@@ -151,7 +191,11 @@ fun CardMenuSheet(video: YtVideo?, onAction: (YtVideo, CardAction) -> Unit) {
             modifier = Modifier.align(Alignment.BottomEnd)
         ) {
             val v = last ?: return@AnimatedVisibility
-            val actions = remember(v.key, now.video != null, account != null) { actionsFor(v, now.video != null, account != null) }
+            val party by com.lumera.app.youtube.YtParty.info.collectAsState()
+            val place = YtCardMenu.place
+            val actions = remember(v.key, place, now.video != null, account != null, now.upNext, now.queued, now.disliked, party != null) {
+                actionsFor(v, now.video != null, account != null, place, now, party != null)
+            }
             val first = remember { FocusRequester() }
             var inside by remember { mutableStateOf(false) }
             // (OK was still held when the panel came: its repeats and its lift must not press a row)
