@@ -582,9 +582,13 @@ grep -q "fetched snes9x" "$OUT/retro-cores.txt" || echo "::warning::the box fetc
 # would (a SNES cartridge, a zip holding a GBA game, a PlayStation BIOS), each told apart by what
 # it is; the row then has the new game first
 v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
+st0=$(adb logcat -d -s HomeVeil:I | grep -c " still ")
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es gamedrop 1 > /dev/null 2>&1
 for _ in $(seq 1 40); do adb logcat -d -s GameDrop:I | grep -q "open " && break; sleep 0.5; done
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$v0" ] && break; sleep 0.5; done
+# (round 53: shot before Home's blurred still was in, Home stood sharp under the sheet's words:
+# until a new still is said, at most 20 s more)
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s HomeVeil:I | grep -c " still ")" -gt "$st0" ] && break; sleep 0.5; done
 sleep 3
 shot games-add
 drop_url=$(adb logcat -d -s GameDrop:I | grep -o "open http://[^ ]*" | tail -n 1 | sed 's/^open //')
@@ -1054,7 +1058,16 @@ key DPAD_CENTER; sleep 3
 cc_shot games-capture-full
 key BACK; sleep 3
 # Down asks before the capture goes; Back keeps it and leaves the viewer open
-key DPAD_DOWN; sleep 3
+# (round 53: the ask never showed in the shot: wait for the viewer's word, once more at most)
+asks0=$(adb logcat -d -s HomeCaptures:I | grep -c "asking to delete")
+key DPAD_DOWN
+for _ in $(seq 1 24); do [ "$(adb logcat -d -s HomeCaptures:I | grep -c "asking to delete")" -gt "$asks0" ] && break; sleep 0.5; done
+if [ "$(adb logcat -d -s HomeCaptures:I | grep -c "asking to delete")" -le "$asks0" ]; then
+  echo "::warning::Down never asked to delete the capture; pressing it again"
+  key DPAD_DOWN
+  for _ in $(seq 1 24); do [ "$(adb logcat -d -s HomeCaptures:I | grep -c "asking to delete")" -gt "$asks0" ] && break; sleep 0.5; done
+fi
+sleep 4
 cc_shot games-capture-delete-ask
 key BACK; sleep 3
 key BACK; sleep 3

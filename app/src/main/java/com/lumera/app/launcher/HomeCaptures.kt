@@ -272,7 +272,8 @@ internal fun CaptureViewer(
         }
         for (i in listOf(at, at + 1, at - 1)) {
             val c = captures.getOrNull(i) ?: continue
-            if (c.uri in whole) continue
+            // (one already read as a neighbour says so too: the CI waits for the word)
+            if (c.uri in whole) { if (i == at) android.util.Log.i("HomeCaptures", "shown ${i + 1}"); continue }
             // A clip: its small copy under it until it plays (the player reads the file itself)
             if (c.clip) {
                 if (!pictures.containsKey(c.uri)) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { captureThumb(context, c.uri) }?.let { pictures[c.uri] = it }
@@ -358,7 +359,10 @@ internal fun CaptureViewer(
                             true
                         }
                         Key.DirectionDown -> {
-                            if (!asking) { full = false; asking = true; deleteLit = false; failed = false }
+                            if (!asking) {
+                                full = false; asking = true; deleteLit = false; failed = false
+                                android.util.Log.i("HomeCaptures", "asking to delete ${at + 1}")
+                            }
                             true
                         }
                         else -> false

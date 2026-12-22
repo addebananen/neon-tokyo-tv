@@ -90,7 +90,7 @@ const BASE = "{{BASE}}";
 const ENDINGS = "{{ENDINGS}}".split(",");
 const BIOS = /^(scph\d+[a-z]?|psxonpsp660|ps1_rom|gba_bios|gb_bios|gbc_bios|sgb_bios|disksys|bios7|bios9|firmware|syscard\d|neogeo|bios_cd_[eju]|dc_boot|dc_flash)\.(bin|rom|zip)$/i;
 const queue = [];
-let sending = false, sent = 0, refused = 0;
+let sending = false, sent = 0, refused = 0, already = 0;
 
 function size(n) {
   if (n >= 1e9) return (n / 1e9).toFixed(1) + " GB";
@@ -122,12 +122,38 @@ function next() {
   if (sending) return;
   const item = queue.shift();
   if (!item) {
-    if (sent || refused) say(sent + (sent === 1 ? " game is" : " games are") + " on the TV" + (refused ? " · " + refused + " couldn't be added" : ""));
+    if (sent || refused || already) say(
+      (sent || !already ? sent + (sent === 1 ? " game is" : " games are") + " on the TV" : "") +
+      (already ? (sent || !already ? " · " : "") + already + (already === 1 ? " was" : " were") + " there already" : "") +
+      (refused ? " · " + refused + " couldn't be added" : ""));
     return;
   }
   sending = true;
   const { f, row } = item;
   const state = row.querySelector(".state"), bar = row.querySelector(".bar i");
+  // (one of the same name and size already on the TV isn't sent again)
+  state.textContent = "Checking";
+  fetch(BASE + "/have?name=" + encodeURIComponent(f.name) + "&size=" + f.size, { cache: "no-store" })
+    .then(r => r.json())
+    .then(r => {
+      if (r.have) {
+        state.className = "state ok";
+        state.textContent = "Already on the TV";
+        bar.style.width = "100%";
+        if (r.console) {
+          const pill = document.createElement("span");
+          pill.className = "pill";
+          pill.textContent = r.console.toUpperCase();
+          row.querySelector(".name").appendChild(pill);
+        }
+        already++;
+        sending = false;
+        next();
+      } else upload(f, row, state, bar);
+    })
+    .catch(() => upload(f, row, state, bar));
+}
+function upload(f, row, state, bar) {
   const xhr = new XMLHttpRequest();
   xhr.open("POST", BASE + "/game");
   xhr.setRequestHeader("x-name", encodeURIComponent(f.name));

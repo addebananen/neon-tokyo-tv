@@ -78,11 +78,20 @@ internal fun GameDropSheet(onClose: () -> Unit) {
     var arrivals by remember { mutableStateOf(emptyList<GameDropServer.Arrival>()) }
     var onBox by remember { mutableStateOf(0) }
     val server = remember { arrayOfNulls<GameDropServer>(1) }
+    var receiving by remember { mutableStateOf(false) }
     val listener = remember {
         object : GameDropServer.Listener {
             override fun onOpened() { if (!opened) { opened = true; android.util.Log.i("GameDrop", "page opened") } }
             override fun onChanged(files: List<GameDropServer.Arrival>) { arrivals = files }
+            override fun onReceiving(now: Boolean) { receiving = now }
         }
+    }
+    // (the screen kept on while a file arrives: the screensaver coming over the sheet half way
+    // through a big disc would leave the box looking idle while it works)
+    val view = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(receiving) {
+        view.keepScreenOn = receiving
+        onDispose { view.keepScreenOn = false }
     }
     LaunchedEffect(Unit) {
         val started = withContext(Dispatchers.IO) { GameDropServer.start(context, listener) }

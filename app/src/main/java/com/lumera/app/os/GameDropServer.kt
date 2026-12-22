@@ -29,6 +29,8 @@ class GameDropServer(
         fun onOpened()
         /** What has arrived and is arriving changed; on the main thread. */
         fun onChanged(files: List<Arrival>)
+        /** A file started or stopped arriving; on the main thread. */
+        fun onReceiving(now: Boolean) {}
     }
 
     /** One file sent: how far it has come, and what the box made of it. */
@@ -62,6 +64,9 @@ class GameDropServer(
             } else plain(Response.Status.NOT_FOUND, "Not found")
             "/status" -> json(status())
             "/game" -> if (session.method == Method.POST) receive(session) else plain(Response.Status.NOT_FOUND, "Not found")
+            // (asked by the page before it sends a file: one of the same name and size already here
+            // isn't sent again, a 4 GB disc picked twice no longer crosses the network twice)
+            "/have" -> json(have(session.parameters["name"]?.firstOrNull().orEmpty(), session.parameters["size"]?.firstOrNull()?.toLongOrNull() ?: -1L))
             "/skyline.webp" -> resource(R.drawable.nt_skyline, "image/webp")
             "/outfit.ttf" -> resource(R.font.outfit_medium, "font/ttf")
             else -> plain(Response.Status.NOT_FOUND, "Not found")
@@ -85,9 +90,42 @@ class GameDropServer(
         main.post { listener.onChanged(copy) }
     }
 
+    private fun have(name: String, size: Long): String {
+        val clean = GameDrop.safeName(name)
+        val same = if (clean.isBlank() || size <= 0L) null else GameDrop.list(context).firstOrNull { it.name == clean && it.size == size }
+        return JSONObject().put("have", same != null).put("console", same?.kind?.folder ?: JSONObject.NULL).toString()
+    }
+
+    /**
+     * The box kept awake while a file arrives: a 4 GB disc over Wi-Fi takes minutes, and the box
+     * going to sleep, or its Wi-Fi resting, under it would stop it half way.
+     */
+    private fun <T> awake(block: () -> T): T {
+        val power = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+        val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+        val cpu = runCatching { power?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "NeonTokyo:GameDrop")?.apply { setReferenceCounted(false); acquire(30 * 60_000L) } }.getOrNull()
+        @Suppress("DEPRECATION")
+        val net = runCatching {
+            wifi?.createWifiLock(
+                if (android.os.Build.VERSION.SDK_INT >= 29) android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY else android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF,
+                "NeonTokyo:GameDrop"
+            )?.apply { setReferenceCounted(false); acquire() }
+        }.getOrNull()
+        main.post { listener.onReceiving(true) }
+        try {
+            return block()
+        } finally {
+            runCatching { if (cpu?.isHeld == true) cpu.release() }
+            runCatching { if (net?.isHeld == true) net.release() }
+            main.post { listener.onReceiving(false) }
+        }
+    }
+
     /** One game: its name in "x-name" (encoded as a page's encodeURIComponent does), its bytes the body. */
     @Synchronized
-    private fun receive(session: IHTTPSession): Response {
+    private fun receive(session: IHTTPSession): Response = awake { receiveAwake(session) }
+
+    private fun receiveAwake(session: IHTTPSession): Response {
         val name = runCatching { java.net.URLDecoder.decode(session.headers["x-name"].orEmpty(), "UTF-8") }.getOrNull()
             ?.takeIf { it.isNotBlank() } ?: return early(plain(Response.Status.BAD_REQUEST, "The file had no name"))
         val total = session.headers["content-length"]?.toLongOrNull() ?: return early(plain(Response.Status.BAD_REQUEST, "The file's size wasn't said"))

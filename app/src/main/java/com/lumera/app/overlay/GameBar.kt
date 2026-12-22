@@ -57,6 +57,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
@@ -639,6 +640,7 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
     // (said once per opening when the menu has really been drawn all the way in: the CI waits for it)
     val told = remember(on) { booleanArrayOf(false) }
     val contrast = com.lumera.app.os.OsAccess.contrast
+    val slotsShown by animateFloatAsState(if (m.slotsFor != null) 1f else 0f, tween(if (m.slotsFor != null) 260 else 160, easing = FastOutSlowInEasing), label = "slots")
     Box(
         Modifier
             .fillMaxSize()
@@ -648,13 +650,28 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
                     android.util.Log.i("GameBar", "drawn")
                 }
                 val a = enter.coerceIn(0f, 1f) * (if (contrast) 1.15f else 1f)
+                // (round 53's shots: what was behind read through the name and the cards, the
+                // screen's own words colliding with the menu's; night down to the name's foot,
+                // the middle still clear for the paused moment, the cards on a deep foot)
                 drawRect(
                     Brush.verticalGradient(
-                        0f to Night.copy(alpha = (0.78f * a).coerceAtMost(1f)),
-                        0.2f to Night.copy(alpha = 0.34f * a),
-                        0.42f to Night.copy(alpha = 0.22f * a),
-                        0.6f to Night.copy(alpha = (0.7f * a).coerceAtMost(1f)),
-                        1f to Night.copy(alpha = (0.94f * a).coerceAtMost(1f))
+                        0f to Night.copy(alpha = (0.9f * a).coerceAtMost(1f)),
+                        0.2f to Night.copy(alpha = (0.78f * a).coerceAtMost(1f)),
+                        0.3f to Night.copy(alpha = 0.4f * a),
+                        0.42f to Night.copy(alpha = 0.3f * a),
+                        0.58f to Night.copy(alpha = (0.8f * a).coerceAtMost(1f)),
+                        1f to Night.copy(alpha = (0.96f * a).coerceAtMost(1f))
+                    )
+                )
+                // (the save slots open over the middle: it goes deeper with them, so their
+                // pictures stand on night and never on the game's own picture)
+                if (slotsShown > 0.01f) drawRect(
+                    Brush.verticalGradient(
+                        0.22f to Color.Transparent,
+                        0.34f to Night.copy(alpha = 0.6f * slotsShown * a),
+                        0.6f to Night.copy(alpha = 0.6f * slotsShown * a),
+                        0.68f to Color.Transparent,
+                        startY = 0f, endY = size.height
                     )
                 )
                 // (the game's own colour, faint, rising from the foot behind the cards)
@@ -704,7 +721,6 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
                 .fillMaxWidth()
                 .padding(start = com.lumera.app.launcher.Side, end = com.lumera.app.launcher.Side, bottom = 26.dp)
         ) {
-            val slotsShown by animateFloatAsState(if (m.slotsFor != null) 1f else 0f, tween(if (m.slotsFor != null) 260 else 160, easing = FastOutSlowInEasing), label = "slots")
             if (slotsShown > 0.01f) {
                 Column(Modifier.graphicsLayer {
                     alpha = slotsShown * enter.coerceIn(0f, 1f)
@@ -723,11 +739,17 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
                     Spacer(Modifier.height(20.dp))
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                m.acts.forEachIndexed { i, act ->
-                    // (the cards rise in one after another as the menu opens)
-                    val rise = if (still) 1f else ((enter - i * 0.045f) / (1f - i * 0.045f)).coerceIn(0f, 1f)
-                    ActCard(act, m, focused = !m.focus.slots && m.focus.index == i, open = (act == GameBar.Act.Save && m.slotsFor == GameBar.SlotsFor.Save) || (act == GameBar.Act.Load && m.slotsFor == GameBar.SlotsFor.Load), glow = glow, rise = rise, still = still)
+            // (round 53: eight cards of 100 dp ran 20 dp past the keylines and the last, squeezed,
+            // cut "Quit game" short: each as wide as the row allows, at most 100)
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val n = m.acts.size.coerceAtLeast(1)
+                val cardWidth = ((maxWidth - 10.dp * (n - 1)) / n).coerceAtMost(100.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    m.acts.forEachIndexed { i, act ->
+                        // (the cards rise in one after another as the menu opens)
+                        val rise = if (still) 1f else ((enter - i * 0.045f) / (1f - i * 0.045f)).coerceIn(0f, 1f)
+                        ActCard(act, m, focused = !m.focus.slots && m.focus.index == i, open = (act == GameBar.Act.Save && m.slotsFor == GameBar.SlotsFor.Save) || (act == GameBar.Act.Load && m.slotsFor == GameBar.SlotsFor.Load), glow = glow, rise = rise, still = still, width = cardWidth)
+                    }
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -779,7 +801,7 @@ private fun GameMark(m: MenuState) {
 
 /** One card along the foot: its mark at the top, its word at the foot, what it says now under it. */
 @Composable
-private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Boolean, glow: Color, rise: Float, still: Boolean) {
+private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Boolean, glow: Color, rise: Float, still: Boolean, width: androidx.compose.ui.unit.Dp = 100.dp) {
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 160 else 110, easing = FastOutSlowInEasing), label = "actLit")
     val scale by animateFloatAsState(if (focused && !still) 1.07f else 1f, spring(dampingRatio = 0.72f, stiffness = 520f), label = "actScale")
     val shape = RoundedCornerShape(20.dp)
@@ -793,7 +815,7 @@ private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Bool
         GameBar.Act.Clip -> act.words to "Last 30 s"
         GameBar.Act.Resume -> act.words to if (m.shown.playstation) "Circle" else "B"
         GameBar.Act.Switcher -> act.words to if (m.shown.playstation) "Square" else "X"
-        GameBar.Act.Quit -> if (asking) "Quit?" to "OK again" else act.words to "Saved as it goes"
+        GameBar.Act.Quit -> if (asking) "Quit?" to "OK again" else act.words to "Saves first"
         GameBar.Act.Home -> act.words to "Game waits"
     }
     val onPlate = lit > 0.5f
@@ -805,7 +827,7 @@ private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Bool
     }
     Box(
         Modifier
-            .size(100.dp, 92.dp)
+            .size(width, 92.dp)
             .graphicsLayer {
                 scaleX = scale; scaleY = scale
                 transformOrigin = TransformOrigin(0.5f, 1f)
@@ -816,7 +838,7 @@ private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Bool
             .clip(shape)
             .background(lerp(Color.White.copy(alpha = if (open) 0.16f else 0.09f), Color.White.copy(alpha = 0.96f), lit))
             .border(1.dp, Color.White.copy(alpha = if (open) 0.42f else 0.12f * (1f - lit)), shape)
-            .padding(start = 13.dp, end = 10.dp, top = 12.dp, bottom = 10.dp)
+            .padding(start = 12.dp, end = 8.dp, top = 12.dp, bottom = 10.dp)
     ) {
         NeonGlyph(act.glyph, markColour, Modifier.size(24.dp).align(Alignment.TopStart), plain = true)
         if (act == GameBar.Act.Save && m.retro?.said == "Saved") {
