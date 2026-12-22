@@ -44,15 +44,10 @@
       <div class="npTitle" id="npTitle">Inget spelas just nu</div>
       <div class="npArtist" id="npArtist">Lägg till den första låten!</div>
       <div class="bar"><i id="npBar"></i></div>
-      <div id="npVote" class="vote" hidden></div>
     </div>
-    <button id="skip" class="icon" aria-label="Hoppa över" data-ta="skip">⏭<i id="skipCount" class="skipCount" hidden></i></button>
+    <button id="skip" class="icon" aria-label="Hoppa över" data-ta="skip">⏭</button>
   </section>
 
-  <!-- Reactions: they float up on the TV and on every phone (TVs that take them only) -->
-  <div id="reacts" class="reacts" hidden>
-    <button data-e="🔥">🔥</button><button data-e="❤️">❤️</button><button data-e="😂">😂</button><button data-e="🙌">🙌</button><button data-e="🕺">🕺</button><button data-e="💯">💯</button>
-  </div>
   <div id="lock" class="lock" hidden data-t="lockBanner">Värden har pausat nya låtar en stund</div>
 
   <div class="panes">
@@ -113,7 +108,6 @@
 
 <div id="toast" class="toast" role="status"></div>
 <div id="offline" class="offline" hidden data-t="connecting">Ansluter…</div>
-<div id="flyLayer" class="flyLayer" aria-hidden="true"></div>
 
 <script type="module" src="party.js"></script>
 </body>

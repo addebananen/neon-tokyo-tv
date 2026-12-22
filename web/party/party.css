@@ -143,23 +143,6 @@ h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex;
 .toast.show { transform: translate(-50%, 0); }
 .offline { position: fixed; left: 50%; bottom: calc(92px + var(--safe-b)); transform: translateX(-50%); padding: 7px 14px; border-radius: 99px; background: rgba(255,196,107,.16); color: var(--sun); font-size: 13px; border: 1px solid rgba(255,196,107,.35); }
 
-/* Reactions: a bar of six under Now playing; what anyone sends floats up the right side */
-.reacts { display: flex; justify-content: space-between; gap: 6px; margin: 10px 16px 0; padding: 6px; border-radius: 22px; background: var(--panel); border: 1px solid var(--line); animation: rise .45s var(--spring) both; }
-.reacts button { flex: 1; height: 44px; border-radius: 16px; font-size: 24px; line-height: 1; transition: transform .25s var(--spring), background .2s; }
-.reacts button:active { transform: scale(.82); background: rgba(255,255,255,.08); }
-.flyLayer { position: fixed; inset: 0; pointer-events: none; z-index: 15; overflow: hidden; }
-.fly { position: absolute; display: flex; flex-direction: column; align-items: center; animation: fly 2.8s cubic-bezier(.2,.7,.3,1) forwards; }
-.fly b { font-size: 34px; line-height: 1; font-weight: 400; filter: drop-shadow(0 4px 10px rgba(0,0,0,.35)); }
-.fly span { font-size: 11px; font-weight: 600; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.8); margin-top: 2px; max-width: 90px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@keyframes fly { 0% { opacity: 0; transform: translate(0, 0) scale(.5); } 10% { opacity: 1; transform: translate(0, -24px) scale(1.15); }
-  20% { transform: translate(calc(var(--sway) * .5), -60px) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--sway), -46vh) scale(.95); } }
-/* A vote to skip: who asked, and a dot for each vote it takes */
-.vote { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--sun); font-weight: 600; white-space: nowrap; overflow: hidden; }
-.vote span { overflow: hidden; text-overflow: ellipsis; }
-.vote i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.22); }
-.vote i.on { background: var(--pink); box-shadow: 0 0 8px var(--pink); }
-#skip { position: relative; }
-.skipCount { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--pink); color: #fff; font: 600 11px/18px Outfit, sans-serif; font-style: normal; }
 .lock { margin: 10px 16px 0; padding: 10px 14px; border-radius: 16px; background: rgba(255,196,107,.12); border: 1px solid rgba(255,196,107,.3); color: var(--sun); font-size: 14px; text-align: center; }
 .add:disabled { opacity: .35; }
 

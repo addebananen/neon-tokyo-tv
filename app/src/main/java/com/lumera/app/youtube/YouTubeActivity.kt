@@ -221,8 +221,6 @@ class YouTubeActivity : ComponentActivity() {
                         val asked by com.lumera.app.youtube.ui.YtCardMenu.shown.collectAsState()
                         com.lumera.app.youtube.ui.CardMenuSheet(asked) { v, a -> cardAction(v, a) }
                     }
-                    // Neon Tokyo OS: the guests' reactions float up the right edge, over any screen
-                    if (NeonOs.active) com.lumera.app.youtube.ui.PartyReactions(Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 96.dp))
                     val partyOpen by model.partySheet.collectAsState()
                     LaunchedEffect(partyOpen) { if (partyOpen && YtParty.info.value == null) YtParty.start(this@YouTubeActivity) }
                     com.lumera.app.youtube.ui.PartySheet(partyOpen, onClose = {

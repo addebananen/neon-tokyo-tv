@@ -8,11 +8,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.firstOrNull
@@ -73,10 +70,9 @@ object YtParty {
         val online: Boolean,
         val lastEvent: String? = null,
         /** Neon Tokyo OS: the host's rules and the guests by name, for the party's own sheet. */
-        val skip: SkipRule = SkipRule.Vote,
+        val skip: SkipRule = SkipRule.Anyone,
         val paused: Boolean = false,
         val turns: Boolean = true,
-        val vote: Vote? = null,
         val people: List<Person> = emptyList(),
         /** Neon Tokyo OS: only phones that scan the QR get in (the typed code is turned away). */
         val scanOnly: Boolean = false
@@ -89,26 +85,12 @@ object YtParty {
     private val _info = MutableStateFlow<Info?>(null)
     val info: StateFlow<Info?> = _info.asStateFlow()
 
-    /** Neon Tokyo OS: who may skip a song from a phone. With a vote, half the guests (at least two) have to ask. */
-    enum class SkipRule { Anyone, Vote, TvOnly }
-
-    /** Guests asking to skip the song playing: [need] of them skip it. */
-    data class Vote(val songId: String, val names: List<String>, val need: Int)
+    /** Neon Tokyo OS: who may skip a song from a phone: any guest at once, or only the TV. (No votes: Adrian 2026-12-22.) */
+    enum class SkipRule { Anyone, TvOnly }
 
     /** A guest seen in the last five minutes, with the songs of theirs still to come. */
     data class Person(val id: String, val name: String, val songs: Int)
 
-    /** Neon Tokyo OS: a guest's reaction, to float up on the TV. */
-    data class Reaction(val emoji: String, val name: String, val at: Long = System.currentTimeMillis())
-
-    private val _reactions = MutableSharedFlow<Reaction>(extraBufferCapacity = 24)
-    val reactions: SharedFlow<Reaction> = _reactions.asSharedFlow()
-
-    /** What a phone may send: the reactions bar on the party page. */
-    val EMOJI = listOf("\uD83D\uDD25", "\u2764\uFE0F", "\uD83D\uDE02", "\uD83D\uDE4C", "\uD83D\uDD7A", "\uD83D\uDCAF")
-
-    private var voters = LinkedHashMap<String, String>()
-    private var voteSong: String? = null
     private val removed = HashSet<String>()
 
     private var scope: CoroutineScope? = null
@@ -122,7 +104,7 @@ object YtParty {
     private val knocks = HashMap<String, Long>()
     private var app: Context? = null
 
-    private class Guest(var name: String, var seen: Long, val adds: ArrayDeque<Long> = ArrayDeque(), val reacts: ArrayDeque<Long> = ArrayDeque())
+    private class Guest(var name: String, var seen: Long, val adds: ArrayDeque<Long> = ArrayDeque())
     private val guests = LinkedHashMap<String, Guest>()
     private val seenMessages = object : LinkedHashMap<String, Boolean>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?) = size > 400
@@ -174,7 +156,8 @@ object YtParty {
         val rules = ctx.getSharedPreferences("neon_party_rules", Context.MODE_PRIVATE)
         val info = Info(
             code, if (sec != null) "$PAGE#$code.$sec" else "$PAGE#$code", emptyList(), online = false,
-            skip = runCatching { SkipRule.valueOf(rules.getString("skip", null) ?: "Vote") }.getOrDefault(SkipRule.Vote),
+            // (a "Vote" kept from before votes were taken out reads as Anyone)
+            skip = runCatching { SkipRule.valueOf(rules.getString("skip", null) ?: "Anyone") }.getOrDefault(SkipRule.Anyone),
             turns = rules.getBoolean("turns", true),
             scanOnly = sec != null && rules.getBoolean("scan", false)
         )
@@ -184,7 +167,7 @@ object YtParty {
         scope = s
         // A random client id: public brokers can list who is connected, and the room code must not show there
         clients = BROKERS.map { uri -> connect(uri, "nt-" + randomHex(8)) }
-        s.launch { YtPlayback.state.collectLatest { delay(300); watchPlayer(); dropOldVote(); publishState() } }
+        s.launch { YtPlayback.state.collectLatest { delay(300); watchPlayer(); publishState() } }
         s.launch {
             while (isActive) {
                 delay(15_000)
@@ -232,8 +215,6 @@ object YtParty {
         guests.clear()
         lists.clear()
         removed.clear()
-        voters.clear()
-        voteSong = null
         lobby = null
         lobbyBase = ""
         secret = null
@@ -246,7 +227,6 @@ object YtParty {
     fun setSkipRule(rule: SkipRule) {
         _info.value = _info.value?.copy(skip = rule)
         app?.getSharedPreferences("neon_party_rules", Context.MODE_PRIVATE)?.edit()?.putString("skip", rule.name)?.apply()
-        voters.clear(); updateVote()
         Log.i("NeonYouTube", "party skip rule $rule")
         publishState(force = true)
     }
@@ -280,7 +260,6 @@ object YtParty {
         val theirs = YtPlayback.state.value.let { s -> s.upNext.take(s.queued).filter { s.addedBy[it.id] == g.name } }
         theirs.forEach { YtPlayback.removeFromQueue(it.id) }
         reply(id, JSONObject().put("op", "removed"))
-        voters.remove(id); updateVote()
         event(osEn("${g.name} är inte med längre", "${g.name} left the party"))
         Log.i("NeonYouTube", "party removed ${g.name} and ${theirs.size} songs")
         publishState(force = true)
@@ -475,9 +454,8 @@ object YtParty {
         o.put("q", q)
         o.put("g", JSONArray(activeGuests()))
         if (NeonOs.active) _info.value?.let { i ->
-            o.put("rule", when (i.skip) { SkipRule.Anyone -> "any"; SkipRule.Vote -> "vote"; SkipRule.TvOnly -> "tv" })
+            o.put("rule", when (i.skip) { SkipRule.Anyone -> "any"; SkipRule.TvOnly -> "tv" })
             if (i.paused) o.put("lock", true)
-            i.vote?.let { v -> o.put("sk", JSONObject().put("n", v.names.size).put("need", v.need).put("who", JSONArray(v.names))) }
         }
         val text = o.toString()
         // The position moves every time; skip sending when nothing but that changed recently
@@ -535,14 +513,14 @@ object YtParty {
         guest.name = name
         guest.seen = System.currentTimeMillis()
         lastActivityAt = guest.seen
-        if (isNew) { event(osEn("$name är med", "$name joined")); updateVote(); publishState() }
+        if (isNew) { event(osEn("$name är med", "$name joined")); publishState() }
         val ctx = app ?: return
         when (m.optString("op")) {
             "hello" -> {
                 reply(g, JSONObject().put("op", "welcome"))
                 if (!isNew) publishState()
             }
-            "bye" -> { guests.remove(g); voters.remove(g); updateGuests(); updateVote(); publishState() }
+            "bye" -> { guests.remove(g); updateGuests(); publishState() }
             "add" -> {
                 val id = m.optString("id")
                 if (!ID.matches(id)) return
@@ -578,50 +556,17 @@ object YtParty {
                 reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", items))
             }
             "skip" -> {
-                val playing = YtPlayback.state.value.video ?: return
-                // Neon Tokyo OS: the host decides who skips: anyone, a vote of the guests, or only the TV
-                val rule = if (NeonOs.active) _info.value?.skip ?: SkipRule.Vote else SkipRule.Anyone
+                if (YtPlayback.state.value.video == null) return
+                // Neon Tokyo OS: the host decides who skips: any guest at once, or only the TV
+                val rule = if (NeonOs.active) _info.value?.skip ?: SkipRule.Anyone else SkipRule.Anyone
                 if (rule == SkipRule.TvOnly) { note(g, "tvonly", "Bara TV:n hoppar över låtar i kväll", "Only the TV skips songs tonight"); return }
-                // A song asked for by its own guest goes at once; so does any song while 1 guest is here
-                val need = votesNeeded()
-                if (rule == SkipRule.Vote && need > 1 && YtPlayback.state.value.addedBy[playing.id] != name) {
-                    if (voteSong != playing.id) { voters.clear(); voteSong = playing.id }
-                    voters[g] = name
-                    updateVote()
-                    val v = _info.value?.vote
-                    if (v != null && v.names.size < v.need) {
-                        event(osEn("$name vill hoppa över (${v.names.size} av ${v.need})", "$name wants to skip (${v.names.size} of ${v.need})"))
-                        note(g, "voted", "Din röst räknas: ${v.names.size} av ${v.need}", "Vote counted: ${v.names.size} of ${v.need}", JSONObject().put("n", v.names.size).put("need", v.need))
-                        publishState(force = true)
-                        return
-                    }
-                    voters.clear(); updateVote()
-                    lastSkipAt = System.currentTimeMillis()
-                    event(osEn("Överröstad: hoppar över", "Voted off: skipping"))
-                    Log.i("NeonYouTube", "party skip by vote")
-                    YtPlayback.next(ctx)
-                    return
-                }
                 // One skip per eight seconds for the whole party: two guests pressing at once skip one song, not two
                 val now = System.currentTimeMillis()
                 if (now - lastSkipAt < 8_000) { note(g, "skipped", "Någon hoppade precis över", "Someone just skipped"); return }
                 lastSkipAt = now
                 event(osEn("$name hoppade över", "$name skipped"))
+                Log.i("NeonYouTube", "party skip by $name")
                 YtPlayback.next(ctx)
-            }
-            "react" -> {
-                if (!NeonOs.active) return
-                val e = m.optString("e")
-                if (e !in EMOJI) return
-                // At most one a second and 20 a minute from each phone: a party, not a flood
-                val now = System.currentTimeMillis()
-                while (guest.reacts.isNotEmpty() && now - guest.reacts.first() > 60_000) guest.reacts.removeFirst()
-                if (guest.reacts.size >= 20 || (guest.reacts.lastOrNull()?.let { now - it < 900 } == true)) return
-                guest.reacts.addLast(now)
-                _reactions.tryEmit(Reaction(e, name))
-                Log.i("NeonYouTube", "party reaction from $name")
-                // Every phone sees it float up too
-                send("fx", JSONObject().put("e", e).put("n", name).put("g", g))
             }
         }
     }
@@ -634,26 +579,6 @@ object YtParty {
     }
 
     private fun paused() = NeonOs.active && _info.value?.paused == true
-
-    /** Half the guests here now, rounded up, and never fewer than two (one guest alone skips at once). */
-    private fun votesNeeded(): Int {
-        val n = guests.values.count { it.seen > System.currentTimeMillis() - 5 * 60_000 }
-        return if (n <= 1) 1 else maxOf(2, (n + 1) / 2)
-    }
-
-    private fun updateVote() {
-        val song = voteSong
-        val playing = YtPlayback.state.value.video?.id
-        _info.value = _info.value?.copy(
-            vote = if (song != null && song == playing && voters.isNotEmpty()) Vote(song, voters.values.toList(), votesNeeded()) else null
-        )
-    }
-
-    /** A new song: the votes against the last one are gone. */
-    private fun dropOldVote() {
-        val playing = YtPlayback.state.value.video?.id
-        if (voteSong != null && voteSong != playing) { voters.clear(); voteSong = null; updateVote() }
-    }
 
     private val ID = Regex("[A-Za-z0-9_-]{11}")
 

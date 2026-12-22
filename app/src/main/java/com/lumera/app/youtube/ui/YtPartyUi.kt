@@ -3,8 +3,6 @@ package com.lumera.app.youtube.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -35,8 +33,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,25 +43,21 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lumera.app.youtube.YtParty
 import kotlinx.coroutines.delay
-import kotlin.math.PI
-import kotlin.math.sin
 
 /**
  * Neon Tokyo OS: the party's own sheet. The code to join stays at the left, as it was; at the
- * right the host runs the night: who may skip, whether guests take turns, a pause on new songs,
- * and the guests themselves (OK twice takes one out, with their songs still to come).
+ * right the host runs the night: who may skip (any guest, or only the TV), whether guests take
+ * turns, a pause on new songs, who gets in, and the guests themselves (OK twice takes one out,
+ * with their songs still to come).
  */
 @Composable
 internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
@@ -106,17 +98,12 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     val p = party
                     Eyebrow("TONIGHT\u2019S RULES")
-                    val skip = p?.skip ?: YtParty.SkipRule.Vote
+                    val skip = p?.skip ?: YtParty.SkipRule.Anyone
                     PickRow(PickItem(0, "Skipping", when (skip) {
-                        YtParty.SkipRule.Vote -> "By vote"
-                        YtParty.SkipRule.Anyone -> "Anyone"
+                        YtParty.SkipRule.Anyone -> "Any guest"
                         YtParty.SkipRule.TvOnly -> "Only this TV"
                     }), on = false, more = false, modifier = Modifier) {
-                        YtParty.setSkipRule(when (skip) {
-                            YtParty.SkipRule.Vote -> YtParty.SkipRule.Anyone
-                            YtParty.SkipRule.Anyone -> YtParty.SkipRule.TvOnly
-                            YtParty.SkipRule.TvOnly -> YtParty.SkipRule.Vote
-                        })
+                        YtParty.setSkipRule(if (skip == YtParty.SkipRule.Anyone) YtParty.SkipRule.TvOnly else YtParty.SkipRule.Anyone)
                     }
                     PickRow(PickItem(1, "Guests\u2019 songs", if (p?.turns != false) "Take turns" else "As they come"), on = false, more = false, modifier = Modifier) {
                         YtParty.setTurns(p?.turns == false)
@@ -132,13 +119,11 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                     }
                     // What the three rows mean tonight, in one line under them
                     val people = p?.people.orEmpty()
-                    val need = if (people.size <= 1) 1 else maxOf(2, (people.size + 1) / 2)
                     Text(
                         when {
                             joinFocused && p?.scanOnly == true -> "Only a phone that scans the QR gets in; the code alone won\u2019t."
                             joinFocused -> "A typed code asks the TV, which lets the phone in."
                             p?.paused == true -> "Guests can\u2019t add songs until you open it again."
-                            skip == YtParty.SkipRule.Vote -> if (need <= 1) "One guest skips at once; with more here, half of them have to ask." else "$need guests have to ask before a song is skipped."
                             skip == YtParty.SkipRule.Anyone -> "Any guest skips the song at once."
                             else -> "Phones can\u2019t skip; the remote still can."
                         },
@@ -217,89 +202,6 @@ private fun CodeCard(info: YtParty.Info) {
                 style = Yt.body(13.sp, if (e != null) Yt.Sun else Yt.Muted, FontWeight.Medium),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp)
             )
-        }
-    }
-}
-
-private class Bubble(val id: Long, val reaction: YtParty.Reaction, val x: Float, val wobble: Float)
-
-/**
- * Neon Tokyo OS: guests' reactions float up the right edge, each with its sender's name, over
- * whatever is on screen; a vote to skip shows under them while it lasts.
- */
-@Composable
-internal fun PartyReactions(modifier: Modifier = Modifier) {
-    val party by YtParty.info.collectAsState()
-    val bubbles = remember { mutableStateListOf<Bubble>() }
-    LaunchedEffect(Unit) {
-        var next = 0L
-        YtParty.reactions.collect { r ->
-            val n = next++
-            bubbles.add(Bubble(n, r, x = ((n * 37) % 5 - 2) * 18f, wobble = 0.8f + (n % 3) * 0.35f))
-            if (bubbles.size > 16) bubbles.removeAt(0)
-        }
-    }
-    Column(modifier.width(260.dp), horizontalAlignment = Alignment.End) {
-        Box(Modifier.width(200.dp).height(340.dp)) {
-            bubbles.forEach { b -> key(b.id) { Floating(b, Modifier.align(Alignment.BottomCenter)) { bubbles.remove(b) } } }
-        }
-        AnimatedVisibility(party?.vote != null, enter = fadeIn(tween(200)) + slideInVertically { it / 2 }, exit = fadeOut(tween(220))) {
-            var last by remember { mutableStateOf(party?.vote) }
-            party?.vote?.let { last = it }
-            last?.let { VotePill(it) }
-        }
-    }
-}
-
-@Composable
-private fun Floating(b: Bubble, modifier: Modifier, onDone: () -> Unit) {
-    val t = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { t.animateTo(1f, tween(3200, easing = LinearEasing)); onDone() }
-    val rise = with(LocalDensity.current) { 300.dp.toPx() }
-    val sway = with(LocalDensity.current) { 12.dp.toPx() }
-    val shift = with(LocalDensity.current) { b.x.dp.toPx() }
-    Column(
-        modifier.graphicsLayer {
-            val p = t.value
-            // Up fast then slower, a sway as it goes, a pop at the start and a fade at the top
-            val up = FastOutSlowInEasing.transform(p)
-            translationY = -rise * up
-            translationX = shift + sin(p * 2f * PI.toFloat() * b.wobble) * sway
-            val pop = if (p < 0.12f) 0.5f + 0.65f * (p / 0.12f) else if (p < 0.22f) 1.15f - 0.15f * ((p - 0.12f) / 0.1f) else 1f
-            scaleX = pop; scaleY = pop
-            alpha = if (p < 0.06f) p / 0.06f else if (p > 0.7f) ((1f - p) / 0.3f).coerceIn(0f, 1f) else 1f
-        },
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(b.reaction.emoji, style = TextStyle(fontSize = 42.sp))
-        Text(
-            b.reaction.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            style = Yt.body(12.sp, Color.White, FontWeight.SemiBold).copy(shadow = Shadow(Color.Black.copy(alpha = 0.8f), blurRadius = 8f))
-        )
-    }
-}
-
-/** "Sara and Erik want to skip" with a dot for each vote it takes. */
-@Composable
-private fun VotePill(v: YtParty.Vote) {
-    val who = when (v.names.size) {
-        1 -> "${v.names[0]} wants to skip"
-        2 -> "${v.names[0]} and ${v.names[1]} want to skip"
-        else -> "${v.names[0]} and ${v.names.size - 1} more want to skip"
-    }
-    Row(
-        Modifier
-            .padding(top = 8.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(Color(0xF0141416))
-            .border(1.dp, Yt.Glow.copy(alpha = 0.3f), RoundedCornerShape(22.dp))
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(who, style = Yt.body(13.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        Spacer(Modifier.width(10.dp))
-        repeat(v.need) { i ->
-            Box(Modifier.padding(start = if (i > 0) 4.dp else 0.dp).size(8.dp).clip(CircleShape).background(if (i < v.names.size) Yt.Glow else Color.White.copy(alpha = 0.25f)))
         }
     }
 }

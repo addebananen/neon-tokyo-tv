@@ -29,17 +29,16 @@ const WORDS = {
     tvAway: 'TV:N ÄR INTE ANSLUTEN', tvBack: (n) => (n === 1 ? 'TV:n är tillbaka, din låt är skickad' : `TV:n är tillbaka, ${n} låtar skickade`),
     ended: 'Partyt är slut. Tack för låtarna!', removed: 'Värden tog bort dig från partyt.', scanOnly: 'Värden släpper bara in den som skannar QR-koden på TV:n i kväll.', waitingTv: 'Väntar på TV:n… stämmer koden?', leave: 'Lämna partyt och gå med i ett annat rum?',
     here: (n, names) => `${n} med · ${names}`, nowPlaying: 'SPELAS NU', paused: 'PAUSAD', pickedBy: (n) => `VALD AV ${n}`, nothing: 'Inget spelas just nu',
-    addFirst: 'Lägg till den första låten!', toTv: 'Ansluter till TV:n…', skipAsk: (t) => `Hoppa över ”${t}”?`, voteAsk: (t) => `Rösta för att hoppa över ”${t}”?`,
+    addFirst: 'Lägg till den första låten!', toTv: 'Ansluter till TV:n…', skipAsk: (t) => `Hoppa över ”${t}”?`,
     add: 'Lägg till', songAway: 'TV:n är inte ansluten. Låten skickas när den är tillbaka', songLater: 'Ingen anslutning just nu. Låten skickas så fort den är tillbaka',
     plays: (t) => `Spelas härnäst: ${t}`, sent: (t) => `Skickad: ${t}`, queuedAt: (p, t) => `I kön som nr ${p}: ${t}`, playingNow: (t) => `Spelas nu: ${t}`,
     searching: 'Söker…', noAnswer: 'TV:n svarade inte. Är den på?', noHits: 'Inga träffar', emptyQueue: 'Kön är tom. Sök och lägg till något!', thenYt: 'Sen väljer YouTube',
     loading: 'Hämtar…', emptyList: 'Tom spellista', libHint: 'TV:ns gillade låtar och spellistor visas här när värden är inloggad.', liked: 'Gillade låtar', songs: (n) => `${n} låtar`,
     noLink: 'Ingen länk hittades', onlyLinks: 'Bara Spotify- och YouTube-länkar', linkAway: 'TV:n är inte ansluten. Länken skickas när den är tillbaka',
     linkLater: 'Skickas så fort anslutningen är tillbaka', linkSent: 'Skickad till TV:n…', pasteHere: 'Klistra in länken i rutan', lockBanner: 'Värden har pausat nya låtar en stund',
-    wants: (names, n) => `${names} vill hoppa över`, of: (n, need) => `${n} av ${need}`, and: 'och', more: (n) => `${n} till`,
     notes: { slow: 'Lugn, lugn! Vänta en stund innan du lägger till fler.', paused: 'Värden har pausat nya låtar en stund', looking: 'Letar upp låten…',
       album: 'Det är ett album eller en spellista. Dela en enskild låt.', missing: 'Hittade ingen låt i länken', tvonly: 'Bara TV:n hoppar över låtar i kväll',
-      skipped: 'Någon hoppade precis över', voted: (m) => `Din röst räknas: ${m.n} av ${m.need}` },
+      skipped: 'Någon hoppade precis över' },
   },
   en: {
     lede: 'Add songs to the TV from your phone. The code is on the TV.', lblCode: 'Room code', lblName: 'Your name', namePh: 'So others see who picked the song',
@@ -51,17 +50,16 @@ const WORDS = {
     tvAway: 'THE TV IS OFFLINE', tvBack: (n) => (n === 1 ? 'The TV is back, your song is sent' : `The TV is back, ${n} songs sent`),
     ended: 'The party is over. Thanks for the songs!', removed: 'The host took you out of the party.', scanOnly: 'Tonight the host lets in only phones that scan the QR code on the TV.', waitingTv: 'Waiting for the TV… is the code right?', leave: 'Leave the party and join another room?',
     here: (n, names) => `${n} here · ${names}`, nowPlaying: 'NOW PLAYING', paused: 'PAUSED', pickedBy: (n) => `PICKED BY ${n}`, nothing: 'Nothing playing right now',
-    addFirst: 'Add the first song!', toTv: 'Connecting to the TV…', skipAsk: (t) => `Skip “${t}”?`, voteAsk: (t) => `Vote to skip “${t}”?`,
+    addFirst: 'Add the first song!', toTv: 'Connecting to the TV…', skipAsk: (t) => `Skip “${t}”?`,
     add: 'Add', songAway: 'The TV is offline. The song goes out when it’s back', songLater: 'No connection right now. The song goes out as soon as it’s back',
     plays: (t) => `Plays next: ${t}`, sent: (t) => `Sent: ${t}`, queuedAt: (p, t) => `In the queue at #${p}: ${t}`, playingNow: (t) => `Playing now: ${t}`,
     searching: 'Searching…', noAnswer: 'The TV didn’t answer. Is it on?', noHits: 'No results', emptyQueue: 'The queue is empty. Search and add something!', thenYt: 'Then YouTube picks',
     loading: 'Loading…', emptyList: 'Empty playlist', libHint: 'The TV’s liked songs and playlists show here when the host is signed in.', liked: 'Liked songs', songs: (n) => `${n} songs`,
     noLink: 'No link found', onlyLinks: 'Only Spotify and YouTube links', linkAway: 'The TV is offline. The link goes out when it’s back',
     linkLater: 'Goes out as soon as the connection is back', linkSent: 'Sent to the TV…', pasteHere: 'Paste the link in the box', lockBanner: 'The host paused adding songs for now',
-    wants: (names, n) => `${names} ${n === 1 ? 'wants' : 'want'} to skip`, of: (n, need) => `${n} of ${need}`, and: 'and', more: (n) => `${n} more`,
     notes: { slow: 'Easy! Wait a little before adding more.', paused: 'The host paused adding songs for now', looking: 'Finding the song…',
       album: 'That’s an album or a playlist. Share a single song.', missing: 'No song found in that link', tvonly: 'Only the TV skips songs tonight',
-      skipped: 'Someone just skipped', voted: (m) => `Vote counted: ${m.n} of ${m.need}` },
+      skipped: 'Someone just skipped' },
   },
 };
 const T = WORDS[LANG];
@@ -199,7 +197,7 @@ class Room {
     r.base = 'neontokyo/party/' + [...await sha('neon-topic|' + code)].map((x) => x.toString(16).padStart(2, '0')).join('').slice(0, 24);
     r.h = handlers;
     r.clients = BROKERS.map((u) => new Mqtt(u, (t, p, retained) => r.arrived(t, p, retained), () => r.h.state(r.online)));
-    for (const c of r.clients) for (const t of ['state', 'lib', 'tv', 'fx', 'out/' + guestId]) c.subscribe(r.base + '/' + t);
+    for (const c of r.clients) for (const t of ['state', 'lib', 'tv', 'out/' + guestId]) c.subscribe(r.base + '/' + t);
     return r;
   }
   get online() { return this.clients.some((c) => c.up); }
@@ -214,7 +212,6 @@ class Room {
       if (msg.m) { if (this.seen.has(msg.m)) return; this.seen.add(msg.m); if (this.seen.size > 300) this.seen.delete(this.seen.values().next().value); }
       if (kind === 'state') this.h.roomState(msg, retained);
       else if (kind === 'lib') this.h.lib(msg);
-      else if (kind === 'fx') { if (!retained) this.h.fx(msg); }
       else this.h.reply(msg);
     } catch { if (kind === 'state') this.h.wrong(); }
   }
@@ -397,7 +394,6 @@ async function join(code) {
       renderQueue();
     },
     lib: (l) => { lib = l; renderLib(); },
-    fx: (f) => { if (f.g !== guestId) fly(f.e, f.n); },
     reply: onReply,
     wrong: () => {},
   });
@@ -468,7 +464,7 @@ function renderNow(changed = false) {
 
 $('skip').addEventListener('click', () => {
   if (!state?.np) return;
-  if (!confirm(state.rule === 'vote' ? T.voteAsk(state.np.t) : T.skipAsk(state.np.t))) return;
+  if (!confirm(T.skipAsk(state.np.t))) return;
   // A skip that cannot go out within 10 s is dropped: it would land on a later song
   room?.send('skip', {}, 10000); buzz(20);
 });
@@ -524,49 +520,12 @@ function onReply(m) {
   }
 }
 
-// ---- The host's rules: who skips, a pause on new songs, reactions (TVs that send rules only) ----
+// ---- The host's rules: who skips, a pause on new songs (TVs that send rules only) ----
 function renderRules() {
-  const rule = state?.rule;
-  $('skip').hidden = rule === 'tv';
-  $('reacts').hidden = !rule;
+  $('skip').hidden = state?.rule === 'tv';
   $('lock').hidden = !state?.lock;
   document.querySelectorAll('.add').forEach((b) => { if (!b.classList.contains('done')) b.disabled = !!state?.lock; });
-  const sk = state?.sk;
-  const count = $('skipCount');
-  count.hidden = !sk; if (sk) count.textContent = sk.n;
-  const v = $('npVote');
-  v.hidden = !sk || !state?.np;
-  if (sk && state?.np) {
-    const who = sk.who || [];
-    const names = who.length <= 2 ? who.join(` ${T.and} `) : `${who[0]} ${T.and} ${T.more(who.length - 1)}`;
-    v.innerHTML = `<span>${esc(T.wants(names, who.length))} · ${esc(T.of(sk.n, sk.need))}</span>` +
-      Array.from({ length: sk.need }, (_, i) => `<i class="${i < sk.n ? 'on' : ''}"></i>`).join('');
-  }
 }
-
-// A reaction: from a button here it floats from the button, from others up the right side
-function fly(e, name, from) {
-  const layer = $('flyLayer');
-  if (layer.childElementCount > 18) layer.firstElementChild.remove();
-  const el = document.createElement('div');
-  el.className = 'fly';
-  const r = from?.getBoundingClientRect();
-  const x = r ? r.left + r.width / 2 - 20 : window.innerWidth * (0.5 + Math.random() * 0.36);
-  const y = r ? r.top - 10 : window.innerHeight * 0.8;
-  el.style.left = x + 'px'; el.style.top = y + 'px';
-  el.style.setProperty('--sway', (Math.random() * 50 - 25).toFixed(0) + 'px');
-  el.innerHTML = `<b>${esc(e)}</b>` + (name ? `<span>${esc(name)}</span>` : '');
-  layer.append(el);
-  el.addEventListener('animationend', () => el.remove());
-}
-let reactAt = 0;
-document.querySelectorAll('#reacts button').forEach((b) => b.addEventListener('click', () => {
-  // As the TV takes them: one a second at most
-  if (!room || Date.now() - reactAt < 950) return;
-  reactAt = Date.now();
-  fly(b.dataset.e, '', b); buzz(8);
-  room.send('react', { e: b.dataset.e }, 5000);
-}));
 
 function ask(op, extra) {
   return new Promise((resolve) => {
@@ -722,7 +681,7 @@ function demo() {
   $('join').hidden = true; $('party').hidden = false;
   $('roomCode').textContent = 'KX7-42M'; $('dot').classList.add('on'); $('offline').hidden = true;
   const now = Date.now();
-  state = { host: 'Adrian', g: ['Adrian', 'Sara', 'Erik', 'Moa'], rule: 'vote', sk: { n: 1, need: 2, who: ['Erik'] },
+  state = { host: 'Adrian', g: ['Adrian', 'Sara', 'Erik', 'Moa'], rule: 'any',
     np: { id: '9Gj47G2e1Jc', t: 'Plastic Love', c: 'Mariya Takeuchi', by: 'Sara', p: 92000, dur: 474000, pl: true, at: now },
     q: [{ id: 'Q6ttKWKQx5o', t: 'Mayonaka no Door', c: 'Miki Matsubara', by: 'Erik', m: 1 }, { id: 'eDdUMyG7tM0', t: 'Sparkle', c: 'Tatsuro Yamashita', by: 'Moa', m: 1 },
       { id: 'JXu3Z4u0VPs', t: 'Stay With Me', c: 'Miki Matsubara' }, { id: 'GHdj-vZQXl0', t: 'Fly-Day Chinatown', c: 'Yasuha' }] };
@@ -734,8 +693,6 @@ function demo() {
     .forEach((s, i) => $('results').append(songRow(s, i, { add: true })));
   lib = { liked: state.q, lists: [{ id: 'a', t: LANG === 'sv' ? 'Fredagsmys' : 'Friday night', s: T.songs(48), th: thumb('eDdUMyG7tM0') }, { id: 'b', t: 'Synthwave', s: T.songs(112), th: thumb('GHdj-vZQXl0') }, { id: 'c', t: 'Gym', s: T.songs(35), th: thumb('JXu3Z4u0VPs') }] };
   renderLib();
-  // Two reactions in the air, as when the party is going
-  setTimeout(() => { fly('🔥', 'Sara'); fly('🙌', 'Moa'); }, 300);
 }
 // The party page's own small worker (network first): guests always get the newest page, and it
 // still opens on a bad connection. It does not install the whole Neon Tokyo web app on their phone.
