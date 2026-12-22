@@ -13,7 +13,7 @@ use crate::amps::InputClean;
 use crate::dsp::{db_to_gain, gain_to_db, Biquad, Kind, Smooth};
 use crate::params::{self as p, Params};
 use crate::rig::Rig;
-use crate::safety::{HowlGuard, Safety, Speakers};
+use crate::safety::{HowlGuard, HowlMemory, Safety, Speakers};
 use crate::testsrc::TestSource;
 
 // ---- meters: f32 in atomics. "Taken" ones hold the most since the last read.
@@ -250,6 +250,9 @@ pub struct Shared {
     pub notes: NoteQueue,
     grid: GridCell,
     metro_restart: AtomicU32,
+    /// The howl guard's hold and strikes as the last stream left them, and when (kept over a
+    /// restart; only touched when an engine is made or dropped, never on the audio thread).
+    howl_memory: std::sync::Mutex<Option<(HowlMemory, std::time::Instant)>>,
 }
 
 impl Shared {
@@ -268,6 +271,7 @@ impl Shared {
             notes: NoteQueue::new(),
             grid: GridCell::new(),
             metro_restart: AtomicU32::new(0),
+            howl_memory: std::sync::Mutex::new(None),
         })
     }
     pub fn sample_rate(&self) -> f32 {
@@ -662,6 +666,13 @@ impl Engine {
             told: [0; 3],
             shared,
         };
+        // a loop the last stream's guard caught is still held (an output change, a restart)
+        let mem = *e.shared.howl_memory.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some((m, at)) = mem {
+            e.howl.recall(m, at.elapsed().as_secs_f32() * 1000.0);
+            e.duck = e.howl.gain_now();
+            e.safety.set_duck_now(e.duck);
+        }
         e.apply_params();
         e
     }
@@ -707,9 +718,13 @@ impl Engine {
         self.monitor.to(if prm.on(p::MONITOR) { 1.0 } else { 0.0 });
         // (the instrument's level is applied here, so the click keeps its own; the safety chain
         // gets 0 dB and the ceiling)
-        self.safety.set_level(0.0, prm.get(p::CEILING_DB));
-        self.ceiling = db_to_gain(prm.get(p::CEILING_DB));
-        self.safety.set_speakers(Speakers::from(prm.get(p::SPEAKERS)));
+        // headphones: never over -12 dBFS, whatever the ceiling asked (held here too, not only
+        // by the app)
+        let spk = Speakers::from(prm.get(p::SPEAKERS));
+        let ceil = if matches!(spk, Speakers::Headphones) { prm.get(p::CEILING_DB).min(-12.0) } else { prm.get(p::CEILING_DB) };
+        self.safety.set_level(0.0, ceil);
+        self.ceiling = db_to_gain(ceil);
+        self.safety.set_speakers(spk);
         self.safety.set_mute(prm.on(p::MUTE));
         let tm = prm.get(p::TEST_SOURCE).round() as u32;
         if tm != self.test_mode {
@@ -748,7 +763,10 @@ impl Engine {
         }
         let b = input[base + 1];
         let b = if b.is_finite() { b } else { 0.0 };
-        (a * g0 + b * g1, a.abs().max(b.abs()))
+        // (the level and the clip count of the input this instrument is on: a guitar on input 2
+        // never sets the bass's level on input 1)
+        let pk = (if w0 > 0.5 { a.abs() } else { 0.0 }).max(if w1 > 0.5 { b.abs() } else { 0.0 });
+        (a * g0 + b * g1, pk)
     }
 
     /// One block. `input` holds `in_ch` interleaved channels (empty or 0 channels = silence);
@@ -885,7 +903,15 @@ impl Engine {
         for b in self.dec.iter_mut() {
             b.reset();
         }
-        self.duck = 1.0;
-        self.safety.set_duck(1.0);
+        // (the guard keeps a loop it caught held down over the change)
+        self.duck = self.howl.gain_now();
+        self.safety.set_duck_now(self.duck);
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        // (the guard's hold and strikes for the next stream; dropped off the audio thread)
+        *self.shared.howl_memory.lock().unwrap_or_else(|p| p.into_inner()) = Some((self.howl.memory(), std::time::Instant::now()));
     }
 }

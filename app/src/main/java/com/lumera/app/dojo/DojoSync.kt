@@ -52,9 +52,15 @@ internal class DojoSync(val demo: Boolean) {
         private set
     var uneven by mutableStateOf(false)
         private set
+    /** The plucks came this much before the clicks: rushing, not a delay (ms), or null. */
+    var earlyMs by mutableStateOf<Int?>(null)
+        private set
     var doneAt by mutableLongStateOf(0L)
         private set
     var waiting by mutableStateOf(false)
+        private set
+    private val leak = ClickLeak()
+    var leaking by mutableStateOf(false)
         private set
     /** The output it measures (its kind's name) and what it is called. */
     val kind = kindNow()
@@ -83,6 +89,11 @@ internal class DojoSync(val demo: Boolean) {
         if (demo && !queued) queueDemo()
         val sr = Jam.sampleRate()
         for (o in onsets) {
+            // the click leaking back through a headset adapter: found in the count-in, left out
+            val period = (DojoClick.periodFrames() ?: 0.0).toFloat().coerceAtLeast(1f)
+            val oBeat = b - (Jam.frame() - o.frame) / period
+            if (!demo && oBeat < 3.7f) { if (leak.countIn(o, sr.toFloat())) leaking = leak.leaking; continue }
+            if (!demo && leak.isClick(o, sr.toFloat())) continue
             var best = -1
             var bestMs = Float.MAX_VALUE
             for (i in 0 until beats) {
@@ -106,7 +117,10 @@ internal class DojoSync(val demo: Boolean) {
         // too spread to trust (half the plucks more than 45 ms from the middle one)
         val spread = got.map { abs(it - med) }.sorted()[got.size / 2]
         if (spread > 45f) { uneven = true; return }
-        val ms = med.roundToInt().coerceIn(-150, 400)
+        // early is the player rushing (no output plays early): said, never kept, or every
+        // groove would count rushing as right on
+        if (med < -20f) { earlyMs = (-med).roundToInt(); return }
+        val ms = med.roundToInt().coerceIn(0, 400)
         resultMs = ms
         if (!demo) DojoProgress.setSync(kind, ms)
         DojoSound.play(DojoSound.Fx.Complete)
@@ -231,8 +245,12 @@ internal fun SyncScreen(t: DojoSync) {
             Spread(t, accent, Modifier.width(560.dp).height(54.dp))
             Spacer(Modifier.weight(1f))
             Say(
-                if (t.doneAt > 0L) "OK to measure again · Back when you’re done" else "Back to stop",
-                12.sp, color = Faint
+                when {
+                    t.leaking -> "The adapter lets the click back in: it is left out"
+                    t.doneAt > 0L -> "OK to measure again · Back when you’re done"
+                    else -> "Back to stop"
+                },
+                12.sp, color = if (t.leaking) Amber else Faint
             )
         }
     }
@@ -248,7 +266,12 @@ private fun SyncResult(t: DojoSync, accent: Color, now: () -> Long) {
         modifier = Modifier.graphicsLayer { alpha = p; val s = 0.85f + 0.15f * p; scaleX = s; scaleY = s }
     ) {
         val ms = t.resultMs
-        if (t.uneven || ms == null) {
+        val early = t.earlyMs
+        if (early != null) {
+            Say("You play $early ms early", 34.sp, font = Display, color = Amber)
+            Spacer(Modifier.height(6.dp))
+            Say("Nothing taken out · wait for each click · OK to try again", 15.sp, color = Soft)
+        } else if (t.uneven || ms == null) {
             Say("Too uneven to tell", 34.sp, font = Display, color = Amber)
             Spacer(Modifier.height(6.dp))
             Say("Pluck right on each click · OK to try again", 15.sp, color = Soft)
@@ -256,9 +279,8 @@ private fun SyncResult(t: DojoSync, accent: Color, now: () -> Long) {
             Say(DojoSync.msText(ms), 64.sp, font = Display, glow = accent)
             Say(
                 when {
-                    abs(ms) < 12 -> "${t.label}: right on time, nothing to take out"
-                    ms > 0 -> "${t.label} plays you $ms ms late · taken out of every groove"
-                    else -> "You play ${-ms} ms early here · taken out of every groove"
+                    ms < 12 -> "${t.label}: right on time, nothing to take out"
+                    else -> "${t.label} plays you $ms ms late · taken out of every groove"
                 },
                 15.sp, color = Soft, font = Heavy
             )

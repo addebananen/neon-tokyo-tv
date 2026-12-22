@@ -175,6 +175,12 @@ internal object Jam {
 
     private fun prefs() = app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** A card's stream is being opened (on the engine's thread); each open has its token. */
+    private var starting = false
+    private var startToken = 0
+    /** A lost stream is being opened again (the service and the "Live" stay). */
+    private var recovering = false
+
     // ---------------------------------------------------------------- start and stop
 
     /**
@@ -185,6 +191,7 @@ internal object Jam {
         init(context)
         val c = app ?: return
         if (live && !simulated) return
+        if (starting) return
         // (the demo gives way to a real card)
         if (simulated) stop("a sound card instead of the demo")
         if (c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -199,6 +206,8 @@ internal object Jam {
             return
         }
         Log.i(TAG, "start ($why): ${r.inName} -> ${r.outName}")
+        // (until the service has opened it: a second start, a second plug event, waits)
+        starting = true
         JamService.start(c)
     }
 
@@ -210,12 +219,29 @@ internal object Jam {
         val c = app ?: return done(false)
         val r = route ?: JamDevices.route(c, outPick).also { route = it }
         val h = handle
+        // the new output's speakers and ceiling before its stream opens (headphones never get a
+        // moment of the last output's level)
+        speakers = speakersFor(r.outKind, r.output)
+        pushGlobals()
+        // (a stop while it opens wins: the stream it opened is closed again)
+        val token = ++startToken
+        starting = true
         work.execute {
             val code = JamNative.nativeStart(h, r.input?.id ?: 0, r.output?.id ?: 0, 48_000, true)
             val err = if (code != 0) JamNative.nativeLastError(h) else null
             val info = IntArray(12)
             if (code == 0) JamNative.nativeDeviceInfo(h, info)
             main.post {
+                if (token != startToken) {
+                    // stopped while it opened (closed again), or a newer opening took its place
+                    // (that one closed this stream itself: nothing to do)
+                    Log.i(TAG, "stopped while it started")
+                    if (code == 0 && !starting) work.execute { JamNative.nativeStop(h) }
+                    done(false)
+                    return@post
+                }
+                starting = false
+                recovering = false
                 if (code != 0) {
                     Log.w(TAG, "the card didn't start: $err")
                     problem = JamProblem.Failed
@@ -228,8 +254,6 @@ internal object Jam {
                 // the card's own inputs (a shared stream always opens two, even on a mono adapter)
                 val hw = r.input?.channelCounts?.maxOrNull() ?: 0
                 inputs = if (hw >= 2 || (hw == 0 && info[1] >= 2 && r.input?.productName?.toString()?.contains("2i2", true) == true)) 2 else if (hw == 0) info[1].coerceIn(1, 2) else 1
-                speakers = speakersFor(r.outKind)
-                pushGlobals()
                 applyInput()
                 Log.i(TAG, "inputs $inputs, listening to ${inputName(inputNow())}")
                 problem = if (r.outKind.tooSlow) JamProblem.Bluetooth else null
@@ -245,6 +269,7 @@ internal object Jam {
 
     /** The service could not come to the front (Android can refuse a microphone service): said. */
     internal fun serviceFailed() {
+        starting = false
         problem = JamProblem.Failed
         JamWidgets.banner("Bass couldn’t start", "Open Bass in Control Center to start it")
         JamWidgets.publish()
@@ -275,8 +300,11 @@ internal object Jam {
 
     /** Stops playing (the panel's Stop, an unplug); YouTube gets its sound back. */
     fun stop(why: String) {
-        if (!live) return
+        if (!live && !starting) return
         Log.i(TAG, "stop ($why)")
+        startToken++
+        starting = false
+        recovering = false
         val h = handle
         // (the engine fades out over a few ms before the stream ends: no step, no pop)
         work.execute { JamNative.nativeStop(h) }
@@ -454,15 +482,37 @@ internal object Jam {
     fun changeSpeakers(s: Int) {
         speakers = s.coerceIn(0, 2)
         val kind = route?.outKind ?: outPick ?: OutKind.Card
-        prefs()?.edit()?.putInt("speakers_${kind.name}", speakers)?.apply()
+        val ed = prefs()?.edit()
+        ed?.putInt("speakers_${kind.name}", speakers)
+        route?.output?.let { d -> speakerKey(kind, d)?.let { ed?.putInt(it, speakers) } }
+        ed?.apply()
         set(JamP.SPEAKERS, speakers.toFloat())
         set(JamP.CEILING_DB, ceilingNow)
         if (live) musicBus(true)
     }
 
     /** An output's speakers: as set there, else small speakers (a TV, a jack, Bluetooth are never told they are a hi-fi). */
-    private fun speakersFor(kind: OutKind): Int =
-        prefs()?.getInt("speakers_${kind.name}", if (kind == OutKind.Card) (prefs()?.getInt("speakers", 1) ?: 1) else 1) ?: 1
+    private fun speakersFor(kind: OutKind, out: android.media.AudioDeviceInfo? = null): Int {
+        val p = prefs() ?: return 1
+        out?.let { d -> speakerKey(kind, d)?.let { k -> if (p.contains(k)) return p.getInt(k, 1) } }
+        // a headset adapter or headphones: headphones until told otherwise (never a hi-fi's level
+        // into the ears because another card was a hi-fi)
+        if (out?.type in HEADSET_OUTS) return 0
+        return p.getInt("speakers_${kind.name}", if (kind == OutKind.Card) p.getInt("speakers", 1) else 1)
+    }
+
+    /** Each output device keeps its own speakers (the Scarlett's monitors, the iRig adapter's headphones). */
+    private fun speakerKey(kind: OutKind, d: android.media.AudioDeviceInfo): String? {
+        val name = d.productName?.toString()?.lowercase()?.filter { it.isLetterOrDigit() }?.take(24)
+        return if (name.isNullOrEmpty()) null else "speakers_${kind.name}_${d.type}_$name"
+    }
+
+    private val HEADSET_OUTS = setOf(
+        android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
+        android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+        android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
+        26, // TYPE_BLE_HEADSET
+    )
 
     fun pickOutput(context: Context, k: OutKind) {
         outPick = k
@@ -475,7 +525,7 @@ internal object Jam {
             engineUp { ok -> if (!ok) stop("output change failed") }
         } else {
             route = JamDevices.route(context, k)
-            speakers = speakersFor(k)
+            speakers = speakersFor(k, route?.output)
             pushGlobals()
         }
     }
@@ -540,6 +590,37 @@ internal object Jam {
         return TuneFrom(true, n)
     }
 
+    private val fromBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var fromLast: FromReading? = null
+    private var fromSeq = 0L
+
+    /** A [tuneFrom] reading done on the engine's thread: which frame it was asked from, its number. */
+    internal class FromReading(val frame: Long, val seq: Long, val r: TuneFrom)
+
+    /**
+     * Asks [tuneFrom] on the engine's thread (the pitch search is too heavy for the main thread
+     * every 20 ms); [tuneFromLast] has it a moment later. An ask while one runs is dropped.
+     */
+    fun tuneFromAsk(frame: Long, lo: Float, hi: Float) {
+        if (handle == 0L || !live) return
+        if (!fromBusy.compareAndSet(false, true)) return
+        val h = handle
+        work.execute {
+            try {
+                val out = FloatArray(4)
+                JamNative.nativeTunerFrom(h, frame, lo, hi, out)
+                val r = if (out[2] < 0f) TuneFrom(false, null)
+                else TuneFrom(true, if (out[0] > 0f && out[2] >= 0.88f) noteOf(out[1], out[0]) else null)
+                fromLast = FromReading(frame, ++fromSeq, r)
+            } finally {
+                fromBusy.set(false)
+            }
+        }
+    }
+
+    /** The latest [tuneFromAsk] reading for [frame], or null. */
+    internal fun tuneFromLast(frame: Long): FromReading? = fromLast?.takeIf { it.frame == frame }
+
     /** The tuner now (also fills [note]); between the instrument's lowest and highest. */
     fun tune(): JamNote? {
         if (handle == 0L || !live) return null
@@ -588,17 +669,26 @@ internal object Jam {
         meters = JamMeters(db(m[JamP.M_IN_PEAK]), db(m[JamP.M_OUT_PEAK]), m[JamP.M_OUT_RMS_DB], -m[JamP.M_LIMIT_DB], -m[JamP.M_COMP_DB], m[JamP.M_GATE] > 0.5f, m[JamP.M_DUCK_DB], m[JamP.M_CPU])
         if (watching > 0) tuneLater()
         val st = JamNative.nativeState(handle)
-        if (st and JamP.S_DISCONNECTED != 0 || st and JamP.S_ERROR != 0) {
+        if (!simulated && !recovering && !starting && (st and JamP.S_DISCONNECTED != 0 || st and JamP.S_ERROR != 0)) {
             // (a stream lost: once more on the same card, or stop if it is gone)
             val c = app
-            stop("stream lost")
             val t = SystemClock.uptimeMillis()
             while (restarts.isNotEmpty() && t - restarts.first() > 30_000L) restarts.removeFirst()
             when {
-                c == null || JamDevices.input(c) == null -> problem = JamProblem.Unplugged
+                c == null || JamDevices.input(c) == null -> { stop("stream lost"); problem = JamProblem.Unplugged }
                 // (a flaky cable or hub: three tries, then it says so instead of clicking on and on)
-                restarts.size >= 3 -> { problem = JamProblem.Failed; JamWidgets.banner(JamProblem.Failed.title, JamProblem.Failed.detail); JamWidgets.publish() }
-                else -> { restarts.addLast(t); main.postDelayed({ start(c, "after a lost stream") }, 400L) }
+                restarts.size >= 3 -> { stop("stream lost"); problem = JamProblem.Failed; JamWidgets.banner(JamProblem.Failed.title, JamProblem.Failed.detail); JamWidgets.publish() }
+                else -> {
+                    // opened again in place: the microphone service stays in the front (Android
+                    // may refuse to start it again from the background)
+                    restarts.addLast(t)
+                    recovering = true
+                    Log.i(TAG, "stream lost: opening it again")
+                    val h = handle
+                    work.execute { JamNative.nativeStop(h) }
+                    route = JamDevices.route(c, outPick)
+                    main.postDelayed({ if (recovering && live) engineUp { ok -> if (!ok) stop("couldn’t open it again") } }, 400L)
+                }
             }
             return
         }
@@ -640,7 +730,8 @@ internal object Jam {
             if (on) {
                 // the music and the instrument together stay under full scale (the mixer would
                 // clip): the slider's 100 % is the most there is room for over the ceiling
-                val room = (0.95f - 10f.pow(ceilingNow / 20f)).coerceIn(0.3f, 1f)
+                // (a high ceiling leaves YouTube little: at -1 dB a whisper, never a clip)
+                val room = (0.95f - 10f.pow(ceilingNow / 20f)).coerceIn(0.05f, 1f)
                 com.lumera.app.youtube.YtPlayback.setMusicLevel(music * room)
                 // YouTube on the same output as the instrument, whichever it is (with a sound
                 // card plugged in, Android would otherwise send it there even with the bass on the TV)

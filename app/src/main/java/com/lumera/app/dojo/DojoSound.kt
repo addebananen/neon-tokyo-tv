@@ -1,8 +1,6 @@
 package com.lumera.app.dojo
 
 import android.content.Context
-import android.media.AudioAttributes
-import android.media.SoundPool
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -13,8 +11,8 @@ import kotlin.math.roundToInt
 /**
  * Bass Dojo's sounds: the reward bells (they climb a pentatonic scale as the combo grows), stars,
  * the level and belt fanfares, and the piano and bass that play the questions (recorded samples,
- * every third semitone, the notes between played from the nearest one retuned). The sounds go to
- * the same speakers as the bass; all of them are mastered far under the bass mode's ceiling.
+ * every third semitone, the notes between played from the nearest one retuned), mixed by
+ * [DojoMixer] on the bass's own output and under its ceiling.
  */
 internal object DojoSound {
     enum class Fx(val file: String, val volume: Float) {
@@ -29,43 +27,49 @@ internal object DojoSound {
     private val PIANO = intArrayOf(33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84)
     private val NAMES = arrayOf("C", "Cs", "D", "Ds", "E", "F", "Fs", "G", "Gs", "A", "As", "B")
 
-    private var pool: SoundPool? = null
-    private val fx = HashMap<Fx, Int>()
-    private val bass = HashMap<Int, Int>()
-    private val piano = HashMap<Int, Int>()
-    private val ready = java.util.Collections.synchronizedSet(HashSet<Int>())
+    private val fx = java.util.concurrent.ConcurrentHashMap<Fx, DojoMixer.Clip>()
+    private val bass = java.util.concurrent.ConcurrentHashMap<Int, DojoMixer.Clip>()
+    private val piano = java.util.concurrent.ConcurrentHashMap<Int, DojoMixer.Clip>()
     private val main = Handler(Looper.getMainLooper())
     private const val TOKEN = "dojo-play"
+    @Volatile private var loaded = false
+    private var loader: Thread? = null
 
+    /** Decodes the sounds once (on their own thread: a second or two) and starts the mixer. */
     fun init(context: Context) {
-        if (pool != null) return
-        val p = SoundPool.Builder()
-            .setMaxStreams(24)
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-            .build()
-        p.setOnLoadCompleteListener { _, id, status -> if (status == 0) ready.add(id) }
-        val assets = context.assets
-        fun load(path: String): Int? = runCatching { assets.openFd(path).use { p.load(it, 1) } }
-            .onFailure { Log.w("DojoSound", "no $path") }.getOrNull()
-        for (f in Fx.values()) load("dojo/fx/${f.file}.ogg")?.let { fx[f] = it }
-        for (m in BASS) load("dojo/inst/bass-${NAMES[m % 12]}${m / 12 - 1}.mp3")?.let { bass[m] = it }
-        for (m in PIANO) load("dojo/inst/piano-${NAMES[m % 12]}${m / 12 - 1}.mp3")?.let { piano[m] = it }
-        pool = p
+        val assets = context.applicationContext.assets
+        if (!loaded && loader == null) {
+            loader = Thread({
+                fun load(path: String): DojoMixer.Clip? = runCatching { assets.openFd(path).use { DojoMixer.decode(it) } }
+                    .onFailure { Log.w("DojoSound", "no $path") }.getOrNull()
+                for (f in Fx.values()) load("dojo/fx/${f.file}.ogg")?.let { fx[f] = it }
+                for (m in BASS) load("dojo/inst/bass-${NAMES[m % 12]}${m / 12 - 1}.mp3")?.let { bass[m] = it }
+                for (m in PIANO) load("dojo/inst/piano-${NAMES[m % 12]}${m / 12 - 1}.mp3")?.let { piano[m] = it }
+                loaded = true
+                loader = null
+                Log.i("DojoSound", "${fx.size + bass.size + piano.size} sounds ready")
+            }, "dojo-sounds").apply { start() }
+        }
+        route()
+        DojoMixer.start()
     }
 
+    /** The sounds follow the bass: its output, its ceiling. */
+    fun route() {
+        DojoMixer.device = com.lumera.app.jam.Jam.route?.output
+        DojoMixer.ceiling = 10f.pow(com.lumera.app.jam.Jam.ceilingNow / 20f)
+    }
+
+    /** The mixer stops (the Dojo left); the decoded sounds stay for the next time. */
     fun release() {
         main.removeCallbacksAndMessages(TOKEN)
-        pool?.release()
-        pool = null
-        fx.clear(); bass.clear(); piano.clear(); ready.clear()
+        DojoMixer.stop()
     }
 
     fun play(f: Fx, gain: Float = 1f, rate: Float = 1f) {
-        val p = pool ?: return
-        val id = fx[f] ?: return
-        if (id !in ready) return
-        val v = f.volume * gain * room()
-        p.play(id, v, v, 1, 0, rate)
+        val c = fx[f] ?: return
+        route()
+        DojoMixer.play(c, f.volume * gain * room(), rate)
     }
 
     /** The bell for a hit, a step higher with every few notes in a row. */
@@ -77,27 +81,26 @@ internal object DojoSound {
 
     /** One note of the piano or the bass ("keys" or "bass"), [vel] 0..1. */
     fun note(inst: String, midi: Int, vel: Float) {
-        val p = pool ?: return
         val set = if (inst == "bass") BASS else PIANO
-        val ids = if (inst == "bass") bass else piano
+        val clips = if (inst == "bass") bass else piano
         val near = set.minByOrNull { kotlin.math.abs(it - midi) } ?: return
-        val id = ids[near] ?: return
-        if (id !in ready) return
-        // (SoundPool plays from half to double speed: a semitone or two either way is clean)
+        val c = clips[near] ?: return
+        // (a semitone or two either way of the recorded note, retuned, is clean)
         val rate = 2f.pow((midi - near) / 12f).coerceIn(0.5f, 2f)
-        val v = (if (inst == "bass") 0.95f else 0.55f) * vel.coerceIn(0f, 1f) * room()
-        p.play(id, v, v, 2, 0, rate)
+        route()
+        DojoMixer.play(c, (if (inst == "bass") 0.95f else 0.55f) * vel.coerceIn(0f, 1f) * room(), rate)
     }
 
     /**
-     * The Dojo's own sounds go round the engine's limiter (Android mixes them), so they follow
-     * its ceiling: full at -6 dB, half at -12 dB and on headphones, never over full.
+     * The Dojo's sounds go round the engine (Android mixes them in), so they follow its ceiling:
+     * their level with it, and the mixer's own limiter holds the peaks under it.
      */
-    private fun room(): Float = 10f.pow((com.lumera.app.jam.Jam.ceilingNow + 6f) / 20f).coerceIn(0.1f, 1f)
+    private fun room(): Float = 10f.pow((com.lumera.app.jam.Jam.ceilingNow + 2f) / 20f).coerceIn(0.1f, 1f)
 
     /** Plays a question's sounds at [bpm] (beats in [Theory.Play.t]); [done] after the last. */
     fun perform(plays: List<Theory.Play>, bpm: Float, done: (() -> Unit)? = null) {
-        stop()
+        // (what was queued goes; what rings, a bell for the last answer, rings on)
+        main.removeCallbacksAndMessages(TOKEN)
         val beat = 60_000f / bpm
         val start = SystemClock.uptimeMillis() + 60
         for (e in plays) {
@@ -108,7 +111,10 @@ internal object DojoSound {
         if (done != null) main.postAtTime({ done() }, TOKEN, start + (end * beat).roundToInt())
     }
 
-    fun stop() = main.removeCallbacksAndMessages(TOKEN)
+    fun stop() {
+        main.removeCallbacksAndMessages(TOKEN)
+        DojoMixer.silence()
+    }
 
     /** How long [plays] take at [bpm], ms. */
     fun length(plays: List<Theory.Play>, bpm: Float): Long = ((plays.maxOfOrNull { it.t + it.dur } ?: 0f) * 60_000f / bpm).toLong()

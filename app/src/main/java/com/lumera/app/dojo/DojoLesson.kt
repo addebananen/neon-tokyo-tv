@@ -297,6 +297,10 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
     /** The lesson can't start: the engine isn't playing (the screen says why). */
     var waiting by mutableStateOf(false)
         private set
+    private val leak = ClickLeak()
+    /** The sound card's adapter leaks the click into its input (left out; the screen says so). */
+    var leaking by mutableStateOf(false)
+        private set
     private var queued = false
     private var counted = -1
 
@@ -364,6 +368,11 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
         val c = b.toInt()
         if (c != counted && c in 0..3) { counted = c }
         for (o in onsets) {
+            // the click leaking back through a headset adapter is not a pluck
+            val period0 = (DojoClick.periodFrames() ?: 0.0).toFloat().coerceAtLeast(1f)
+            val oBeat = b - (Jam.frame() - o.frame) / period0
+            if (!demo && oBeat < 3.7f) { if (leak.countIn(o, sr.toFloat())) { leaking = leak.leaking; continue } }
+            else if (!demo && leak.isClick(o, sr.toFloat())) continue
             var best: Hit? = null
             var bestMs = Float.MAX_VALUE
             for (h in hits) {

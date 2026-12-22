@@ -35,6 +35,7 @@ internal class DojoEar {
     private var readings = 0
     private var started = false
     private var lastTry = 0L
+    private var lastSeq = -1L
 
     /** Starts listening from now (what came before is not this question's). */
     fun reset() {
@@ -71,7 +72,13 @@ internal class DojoEar {
             val stale = now - p.frame > (0.45f * sr).toLong()
             if (now - lastTry >= (0.02f * sr).toLong()) {
                 lastTry = now
-                val r = Jam.tuneFrom(p.frame + (0.015f * sr).toLong(), LOW_HZ, HIGH_HZ)
+                // (read on the engine's thread: the last reading asked for this pluck, a new
+                // one asked for the next look)
+                val from = p.frame + (0.015f * sr).toLong()
+                val got = Jam.tuneFromLast(from)?.takeIf { it.seq != lastSeq }
+                Jam.tuneFromAsk(from, LOW_HZ, HIGH_HZ)
+                if (got != null) lastSeq = got.seq
+                val r = got?.r ?: com.lumera.app.jam.TuneFrom(false, null)
                 val m = r.note?.midi?.roundToInt() ?: -1
                 if (r.ready && m >= 0) {
                     if (m == candidate) readings++ else { candidate = m; readings = 1 }
@@ -159,5 +166,45 @@ internal object DojoClick {
     fun periodFrames(): Double? {
         Jam.grid(grid)
         return grid[3].takeIf { grid[0] > 0.5 && it > 0.0 }
+    }
+}
+
+/**
+ * A cheap USB headset adapter leaks its own headphone side into its input, so the click itself
+ * comes back as a "pluck" right on the beat (every groove Perfect without playing). The count-in
+ * tells: when three of its four clicks come back that way, plucks that quiet and that close to a
+ * click are the click, and are left out.
+ */
+internal class ClickLeak {
+    private var heard = 0
+    private var db = -200f
+    /** The adapter leaks the click (said on the screen). */
+    var leaking = false
+        private set
+
+    private fun msFromClick(o: Onset, sr: Float): Float? {
+        val period = DojoClick.periodFrames() ?: return null
+        val f0 = (DojoClick.frameOf(0f) ?: return null) - DojoClick.shiftFrames
+        val n = Math.round((o.frame - f0) / period).toFloat()
+        // (the click as the card itself sends it back: no output delay of the sync test in it)
+        val f = (DojoClick.frameOf(n) ?: return null) - DojoClick.shiftFrames
+        return (o.frame - f) * 1000f / sr
+    }
+
+    /** An onset in the count-in (beat < 4): true when it was the click coming back. */
+    fun countIn(o: Onset, sr: Float): Boolean {
+        val ms = msFromClick(o, sr) ?: return false
+        if (ms !in -3f..8f) return false
+        heard++
+        db = maxOf(db, o.db)
+        if (heard >= 3) leaking = true
+        return true
+    }
+
+    /** An onset while playing: true when it is the leaked click, not a pluck. */
+    fun isClick(o: Onset, sr: Float): Boolean {
+        if (!leaking) return false
+        val ms = msFromClick(o, sr) ?: return false
+        return ms in -3f..8f && o.db < db + 10f
     }
 }

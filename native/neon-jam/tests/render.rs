@@ -110,6 +110,31 @@ fn every_mode_stays_under_the_ceiling_with_a_hot_input() {
 }
 
 #[test]
+fn headphones_never_get_more_than_minus_12() {
+    // the app asks for a -1 dB ceiling with headphones as the output: the engine holds -12 itself
+    let mut run = Run::new();
+    presets::apply(&run.sh.params, &presets::BASS[6]);
+    run.set(p::TEST_SOURCE, 1.0);
+    run.set(p::IN_GAIN_DB, 24.0);
+    run.set(p::LEVEL_DB, 6.0);
+    run.set(p::CEILING_DB, -1.0);
+    run.set(p::SPEAKERS, 0.0);
+    // (the app sets the output's settings before the stream opens: the engine starts with them)
+    run.e = Engine::new(run.sh.clone(), SR);
+    run.e.open();
+    run.render(3.0, None);
+    let pk = run.peak(0);
+    assert!(pk <= db_to_gain(-12.0) * 1.0001, "headphones got {:.2} dBFS", gain_to_db(pk));
+    // and switched to headphones while playing: down to -12 within a tenth of a second
+    run.set(p::SPEAKERS, 2.0);
+    run.render(1.0, None);
+    run.set(p::SPEAKERS, 0.0);
+    let at = run.render(2.0, None);
+    let pk = run.peak(at + (0.1 * SR) as usize);
+    assert!(pk <= db_to_gain(-12.0) * 1.0001, "after the switch headphones got {:.2} dBFS", gain_to_db(pk));
+}
+
+#[test]
 fn broken_and_clipping_input_never_reaches_the_speakers() {
     let mut run = Run::new();
     presets::apply(&run.sh.params, &presets::BASS[6]);
@@ -255,33 +280,84 @@ fn a_feedback_loop_is_caught() {
     assert!(run.sh.counter(C_HOWL) >= 1, "the howl was not caught");
 }
 
-#[test]
-fn a_quiet_feedback_loop_is_caught_and_held_when_it_returns() {
-    // an iRig on a headset jack, the speakers close: the loop loses 30 dB, the fuzz gains it back,
-    // the input sits near -45 dBFS and the output stays at the top
-    let mut run = Run::new();
-    presets::apply(&run.sh.params, &presets::BASS[6]);
-    run.set(p::LEVEL_DB, 6.0);
-    let mut out = vec![0f32; BLOCK * 2];
+/// A quiet loop (an iRig on a headset jack, the speakers close: the loop loses 30 dB, the fuzz
+/// gains it back, the input near -45 dBFS, the output at the top), started by one note. Returns
+/// each 10 ms block's output peak and the blocks where the guard caught it.
+fn quiet_loop(run: &mut Run, secs: f32, kick: bool, seed: &mut u32, out: &mut Vec<f32>) -> (Vec<f32>, Vec<usize>) {
     let mut inp = vec![0f32; BLOCK];
-    let mut seed = 7u32;
-    let mut first = None;
-    for b in 0..(40.0 * SR / BLOCK as f32) as usize {
+    let mut peaks = Vec::new();
+    let mut caught = Vec::new();
+    let mut last = run.sh.counter(C_HOWL);
+    for b in 0..(secs * SR / BLOCK as f32) as usize {
         for j in 0..BLOCK {
-            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
-            let noise = ((seed >> 9) as f32 / (1u32 << 22) as f32 - 1.0) * 1e-4;
+            *seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            let noise = ((*seed >> 9) as f32 / (1u32 << 22) as f32 - 1.0) * 1e-4;
             // (a note starts it, then only the loop keeps it going)
-            let kick = if b < 25 { 0.2 * ((b * BLOCK + j) as f32 * 41.2 * std::f32::consts::TAU / SR).sin() } else { 0.0 };
-            inp[j] = (0.1 * out[2 * j]).clamp(-0.006, 0.006) + noise + kick;
+            let k = if kick && b < 25 { 0.2 * ((b * BLOCK + j) as f32 * 41.2 * std::f32::consts::TAU / SR).sin() } else { 0.0 };
+            // (close enough that the loop rings on even while the guard holds it down 24 dB)
+            inp[j] = (1.0 * out[2 * j]).clamp(-0.006, 0.006) + noise + k;
         }
-        run.e.process(&inp, 1, &mut out, 2, BLOCK);
-        if first.is_none() && run.sh.counter(C_HOWL) >= 1 {
-            first = Some(b);
+        run.e.process(&inp, 1, out, 2, BLOCK);
+        peaks.push(out.iter().fold(0f32, |m, v| m.max(v.abs())));
+        let c = run.sh.counter(C_HOWL);
+        if c > last {
+            caught.push(b);
+            last = c;
         }
     }
-    assert!(first.map_or(false, |b| (b * BLOCK) as f32 / SR < 6.0), "the quiet loop was not caught within 6 s ({first:?})");
-    // (caught once, back within 30 s, then held down: it never comes back every 5 s)
-    assert!(run.sh.counter(C_HOWL) <= 3, "caught {} times in 40 s", run.sh.counter(C_HOWL));
+    (peaks, caught)
+}
+
+fn quiet_loop_run() -> Run {
+    let run = Run::new();
+    presets::apply(&run.sh.params, &presets::BASS[6]);
+    run.set(p::LEVEL_DB, 6.0);
+    run
+}
+
+#[test]
+fn a_quiet_feedback_loop_is_caught_and_held_when_it_returns() {
+    let mut run = quiet_loop_run();
+    let mut out = vec![0f32; BLOCK * 2];
+    let mut seed = 7u32;
+    let secs = 150.0;
+    let (peaks, caught) = quiet_loop(&mut run, secs, true, &mut seed, &mut out);
+    let at = |b: usize| (b * BLOCK) as f32 / SR;
+    assert!(!caught.is_empty() && at(caught[0]) < 6.0, "the quiet loop was not caught within 6 s ({caught:?})");
+    assert!(caught.len() >= 2, "caught only {caught:?}");
+    // once caught twice, it never reaches the top again: no louder than 12 dB under the ceiling
+    // for the rest of the 150 s (round 2's critic: the third catch let it back for 1.5 s)
+    // (from half a second after it: the turn-down glides in over 30 ms, the meter's blocks lag)
+    let after = caught[1] + 50;
+    let worst = peaks[after..].iter().fold(0f32, |m, v| m.max(*v));
+    let ceiling = db_to_gain(-6.0);
+    assert!(
+        gain_to_db(worst / ceiling) <= -11.5,
+        "after the 2nd catch the loop came back to {:.1} dB under the ceiling (catches at {:?} s)",
+        gain_to_db(worst / ceiling),
+        caught.iter().map(|b| at(*b)).collect::<Vec<_>>()
+    );
+    // and in all 150 s, under 4 s at the top
+    let top = peaks.iter().filter(|v| **v > ceiling * db_to_gain(-3.0)).count() as f32 * BLOCK as f32 / SR;
+    assert!(top < 4.0, "{top:.1} s at the top");
+}
+
+#[test]
+fn the_guard_remembers_a_loop_over_a_restart() {
+    let mut run = quiet_loop_run();
+    let mut out = vec![0f32; BLOCK * 2];
+    let mut seed = 11u32;
+    let (_, caught) = quiet_loop(&mut run, 12.0, true, &mut seed, &mut out);
+    assert!(caught.len() >= 2, "caught {caught:?}");
+    // the stream restarts (an output change): a new engine on the same shared state, the loop
+    // still there
+    // (the old engine goes first, as the driver closes one stream before it opens the next)
+    drop(std::mem::replace(&mut run.e, Engine::new(Shared::new(), SR)));
+    run.e = Engine::new(run.sh.clone(), SR);
+    run.e.open();
+    let (peaks, _) = quiet_loop(&mut run, 20.0, true, &mut seed, &mut out);
+    let worst = peaks.iter().fold(0f32, |m, v| m.max(*v));
+    assert!(gain_to_db(worst / db_to_gain(-6.0)) <= -11.5, "after the restart the loop rang at {:.1} dB under the ceiling", gain_to_db(worst / db_to_gain(-6.0)));
 }
 
 #[test]

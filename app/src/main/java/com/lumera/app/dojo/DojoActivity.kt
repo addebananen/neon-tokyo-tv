@@ -63,6 +63,7 @@ internal object DojoNav {
  */
 class DojoActivity : ComponentActivity() {
     private var startedSim = false
+    private var wasGuitar = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,9 +72,6 @@ class DojoActivity : ComponentActivity() {
         com.lumera.app.os.NeonOs.fullScreen(this)
         Jam.init(this)
         DojoProgress.init(this)
-        DojoSound.init(this)
-        // the Dojo is a bass school: the bass mode's bass sounds while it is open
-        Jam.pickInstrument(false)
         if (Jam.cardIn && !Jam.live) Jam.start(this, "Bass Dojo")
         handle(intent)
         setContent { DojoRoot() }
@@ -101,10 +99,35 @@ class DojoActivity : ComponentActivity() {
         (DojoNav.screen as? DojoNav.Screen.Sync)?.test?.let { if (it.doneAt == 0L) { it.stop(); DojoNav.screen = DojoNav.Screen.Home } }
     }
 
+    override fun onStart() {
+        super.onStart()
+        DojoSound.init(this)
+        // the Dojo is a bass school: the bass mode's bass sounds while it is open (the guitar
+        // comes back when it is left)
+        wasGuitar = Jam.guitar
+        Jam.pickInstrument(false)
+    }
+
+    /**
+     * Out of sight (Home, another app): the mixer and the demo bass stop (the Control Center
+     * would otherwise say "Live · demo" over Home); a tuner or a sync test left goes back home.
+     */
+    override fun onStop() {
+        super.onStop()
+        if (current !== this) return
+        DojoSound.release()
+        if (wasGuitar) { Jam.pickInstrument(true); wasGuitar = false }
+        if (startedSim && Jam.simulated) Jam.stop("Bass Dojo left")
+        startedSim = false
+        when (DojoNav.screen) {
+            is DojoNav.Screen.Tune, is DojoNav.Screen.Sync -> DojoNav.screen = DojoNav.Screen.Home
+            else -> {}
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         if (current === this) current = null
-        DojoSound.release()
         if (startedSim && Jam.simulated) Jam.stop("Bass Dojo closed")
     }
 
@@ -119,8 +142,12 @@ class DojoActivity : ComponentActivity() {
         if (i.hasExtra("focus")) DojoNav.homeFocus = i.getIntExtra("focus", 1).coerceIn(0, DojoData.SKILLS.size - 1)
         when (i.getStringExtra("open")) {
             "home" -> DojoNav.screen = DojoNav.Screen.Home
-            "levels" -> if (skill != null) { DojoNav.levelFocus = i.getIntExtra("level", 0); DojoNav.screen = DojoNav.Screen.Levels(skill) }
-            "lesson" -> if (skill != null) play(skill, i.getIntExtra("level", 0))
+            // (the activity is exported: a level that isn't there is ignored, never a crash)
+            "levels" -> if (skill != null && skill.levels.isNotEmpty()) {
+                DojoNav.levelFocus = i.getIntExtra("level", 0).coerceIn(0, skill.levels.size - 1)
+                DojoNav.screen = DojoNav.Screen.Levels(skill)
+            }
+            "lesson" -> if (skill != null && i.getIntExtra("level", 0) in skill.levels.indices) play(skill, i.getIntExtra("level", 0))
             "tuner" -> tune()
             "sync" -> sync()
         }
@@ -314,6 +341,12 @@ private fun LessonLoop(lesson: Lesson) {
         ear.reset()
         while (!lesson.done) {
             withFrameMillis { }
+            // a sound card came while the demo played: the lesson starts again, for real
+            if (lesson.demo && Jam.live && !Jam.simulated) {
+                lesson.stop()
+                DojoActivity.current?.play(lesson.skill, lesson.index)
+                break
+            }
             onsets.clear(); notes.clear()
             ear.poll(onsets, notes)
             lesson.tick(onsets, notes)
@@ -331,6 +364,7 @@ private fun SyncLoop(t: DojoSync) {
         ear.reset()
         while (t.doneAt == 0L) {
             withFrameMillis { }
+            if (t.demo && Jam.live && !Jam.simulated) { t.stop(); DojoActivity.current?.sync(); break }
             onsets.clear(); notes.clear()
             ear.poll(onsets, notes)
             t.tick(onsets)
@@ -343,6 +377,7 @@ private fun TunerLoop(t: Tuner) {
     LaunchedEffect(t) {
         while (true) {
             withFrameMillis { }
+            if (t.demo && Jam.live && !Jam.simulated) { DojoActivity.current?.tune(); break }
             t.tick()
         }
     }

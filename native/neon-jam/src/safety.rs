@@ -133,6 +133,12 @@ impl Safety {
             self.ceiling.jump(ceiling);
         } else {
             self.level.to(level);
+            // down quickly (headphones just chosen), up gently
+            if ceiling < self.ceiling.target() {
+                self.ceiling.set_time(self.sr, 8.0);
+            } else {
+                self.ceiling.set_time(self.sr, 30.0);
+            }
             self.ceiling.to(ceiling);
         }
     }
@@ -172,6 +178,11 @@ impl Safety {
     /// The feedback guard's turn-down (1 = none).
     pub fn set_duck(&mut self, g: f32) {
         self.duck.to(g.clamp(0.0, 1.0));
+    }
+
+    /// The same, at once (a stream that starts while the guard holds a loop down).
+    pub fn set_duck_now(&mut self, g: f32) {
+        self.duck.jump(g.clamp(0.0, 1.0));
     }
 
     pub fn reset(&mut self) {
@@ -263,32 +274,142 @@ impl Safety {
 pub struct HowlGuard {
     hist: [f32; 160],
     n: usize,
+    /// Time left at [hold_db], ms.
     hold_ms: f32,
     /// How deep the hold turns down, dB (deeper when the loop came back).
     hold_db: f32,
-    /// Time since the last catch, ms (a second catch within 30 s means the loop is still there).
+    /// After a hold: time left rising from [hold_db] to [cap_db], ms.
+    ramp_ms: f32,
+    /// The most let through after a hold that wasn't the first (dB, <= 0), held for
+    /// [probation_ms] then eased back to 0 over its last 5 s.
+    cap_db: f32,
+    probation_ms: f32,
+    /// Time since the level was last fully back, ms (a catch within 30 s of it is the loop again).
     since_ms: f32,
+    /// Catches in a row, each within 30 s of the last one's end.
+    strikes: u32,
     pinned: u32,
     /// How many times it has stepped in (for the panel's note).
     pub caught: u32,
 }
 
+/// What the guard knows, kept over a stream restart (an output change, a recovery) so a loop it
+/// already knows is not let through at full level again.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HowlMemory {
+    pub hold_ms: f32,
+    pub hold_db: f32,
+    pub ramp_ms: f32,
+    pub cap_db: f32,
+    pub probation_ms: f32,
+    pub since_ms: f32,
+    pub strikes: u32,
+}
+
 impl HowlGuard {
     pub fn new() -> Self {
-        HowlGuard { hist: [-120.0; 160], n: 0, hold_ms: 0.0, hold_db: -24.0, since_ms: 1.0e9, pinned: 0, caught: 0 }
+        HowlGuard {
+            hist: [-120.0; 160],
+            n: 0,
+            hold_ms: 0.0,
+            hold_db: -24.0,
+            ramp_ms: 0.0,
+            cap_db: 0.0,
+            probation_ms: 0.0,
+            since_ms: 1.0e9,
+            strikes: 0,
+            pinned: 0,
+            caught: 0,
+        }
+    }
+
+    /// The hold, the cap and the strikes, for the next stream.
+    pub fn memory(&self) -> HowlMemory {
+        HowlMemory {
+            hold_ms: self.hold_ms,
+            hold_db: self.hold_db,
+            ramp_ms: self.ramp_ms,
+            cap_db: self.cap_db,
+            probation_ms: self.probation_ms,
+            since_ms: self.since_ms,
+            strikes: self.strikes,
+        }
+    }
+
+    /// Takes up where the last stream's guard was, [away_ms] later.
+    pub fn recall(&mut self, m: HowlMemory, away_ms: f32) {
+        let away = away_ms.max(0.0);
+        self.hold_db = m.hold_db;
+        self.cap_db = m.cap_db;
+        self.strikes = m.strikes;
+        self.hold_ms = (m.hold_ms - away).max(0.0);
+        let mut left = (away - m.hold_ms).max(0.0);
+        if m.hold_ms > 0.0 && self.hold_ms <= 0.0 {
+            // the hold ran out while no stream played: rise from it as if it just had
+            self.ramp_ms = 2000.0;
+            left = 0.0;
+        } else {
+            self.ramp_ms = (m.ramp_ms - left).max(0.0);
+            left = (left - m.ramp_ms).max(0.0);
+        }
+        self.probation_ms = if self.hold_ms > 0.0 || self.ramp_ms > 0.0 { m.probation_ms } else { (m.probation_ms - left).max(0.0) };
+        self.since_ms = if self.hold_ms > 0.0 || self.ramp_ms > 0.0 || self.probation_ms > 0.0 { 0.0 } else { m.since_ms + away };
+    }
+
+    /// The turn-down it holds now, as a gain (for a stream starting in the middle of a hold).
+    pub fn gain_now(&self) -> f32 {
+        if self.hold_ms > 0.0 {
+            return db_to_gain(self.hold_db);
+        }
+        let db = if self.ramp_ms > 0.0 {
+            self.cap_db + (self.hold_db - self.cap_db) * (self.ramp_ms / 2000.0).clamp(0.0, 1.0)
+        } else if self.probation_ms > 0.0 {
+            if self.probation_ms <= 5000.0 { self.cap_db * (self.probation_ms / 5000.0) } else { self.cap_db }
+        } else {
+            0.0
+        };
+        db_to_gain(db)
+    }
+
+    /// The turn-down now, dB (<= 0), after a hold.
+    fn after_db(&mut self) -> f32 {
+        if self.ramp_ms > 0.0 {
+            self.ramp_ms -= 10.0;
+            let k = (self.ramp_ms / 2000.0).clamp(0.0, 1.0);
+            return self.cap_db + (self.hold_db - self.cap_db) * k;
+        }
+        if self.probation_ms > 0.0 {
+            self.probation_ms -= 10.0;
+            return if self.probation_ms <= 5000.0 { self.cap_db * (self.probation_ms / 5000.0).max(0.0) } else { self.cap_db };
+        }
+        0.0
     }
 
     /// Fed every 10 ms with the input's loudness (dB), the limiter's turn-down (dB, <= 0) and how
-    /// far the output's peak stayed under the ceiling (dB, >= 0). Returns the duck gain (1 = none).
+    /// far the output's peak (before this guard's own turn-down) stayed under the ceiling (dB,
+    /// >= 0). Returns the duck gain (1 = none).
     pub fn tick(&mut self, in_db: f32, limiter_db: f32, headroom_db: f32) -> f32 {
         let i = self.n % self.hist.len();
         self.hist[i] = in_db;
         self.n += 1;
-        self.since_ms += 10.0;
         if self.hold_ms > 0.0 {
             self.hold_ms -= 10.0;
-            let d = self.hold_db;
-            return if self.hold_ms > 2000.0 { db_to_gain(d) } else { db_to_gain(d * (self.hold_ms / 2000.0).max(0.0)) };
+            if self.hold_ms <= 0.0 {
+                self.ramp_ms = 2000.0;
+            }
+            self.pinned = 0;
+            return db_to_gain(self.hold_db);
+        }
+        // the way back up (and the cap after a second catch): watched all the time, a loop that
+        // returns while it rises is caught again
+        let now_db = self.after_db();
+        if now_db < -0.01 {
+            self.since_ms = 0.0;
+        } else {
+            self.since_ms += 10.0;
+            if self.since_ms >= 30_000.0 {
+                self.strikes = 0;
+            }
         }
         // (the output up at the top: the limiter holding it, or a fuzz's own ceiling near it)
         let hot = limiter_db < -3.0 || headroom_db < 6.0;
@@ -298,7 +419,7 @@ impl HowlGuard {
             self.pinned = 0;
         }
         if self.n < 110 {
-            return 1.0;
+            return db_to_gain(now_db);
         }
         // the last second: always loud, mostly growing, 6 dB more now than a second ago
         let at = |k: usize| self.hist[(self.n - 1 - k) % self.hist.len()];
@@ -330,24 +451,33 @@ impl HowlGuard {
         };
         if growing || stuck {
             self.caught += 1;
-            // once: 5 s at -24 dB; back within 30 s: the loop is still there, 30 s at -40 dB
-            let again = self.since_ms < 30_000.0;
-            self.since_ms = 0.0;
+            // once: 5 s at -24 dB, then all the way back. Back within 30 s of that: the loop is
+            // still there, 30 s at -40 dB, then 35 s no louder than -12 dB (-20 from the third
+            // time on) before it eases back: a loop that needs the last 12 dB to ring dies there.
+            self.strikes = if self.since_ms < 30_000.0 { self.strikes + 1 } else { 1 };
+            let again = self.strikes >= 2;
             self.hold_db = if again { -40.0 } else { -24.0 };
             self.hold_ms = if again { 30_000.0 } else { 5000.0 };
+            self.cap_db = match self.strikes {
+                0 | 1 => 0.0,
+                2 => -12.0,
+                _ => -20.0,
+            };
+            self.probation_ms = if again { 35_000.0 } else { 0.0 };
+            self.ramp_ms = 0.0;
+            self.since_ms = 0.0;
             self.pinned = 0;
             return db_to_gain(self.hold_db);
         }
-        1.0
+        db_to_gain(now_db)
     }
 
+    /// Clears what it heard (a device change), not what it caught: a hold and its strikes stay.
     pub fn reset(&mut self) {
-        self.hist = [-120.0; 160];
-        self.n = 0;
-        self.hold_ms = 0.0;
-        self.hold_db = -24.0;
-        self.since_ms = 1.0e9;
-        self.pinned = 0;
+        let (caught, m) = (self.caught, self.memory());
+        *self = HowlGuard::new();
+        self.recall(m, 0.0);
+        self.caught = caught;
     }
 }
 

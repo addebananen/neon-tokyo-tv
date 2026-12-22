@@ -151,6 +151,18 @@ struct Duplex {
     fading: bool,
     /// The input's last sample per channel (for [fill_short]).
     last_in: [f32; 2],
+    /// The input's own burst (USB input lands in chunks of it).
+    in_burst: i32,
+    /// Drift: the lowest input fill over the current quarter second, the frames counted in it,
+    /// the frames still to drop (a few per correction, crossfaded) and a ramp in after a big skip.
+    trough: i64,
+    win: usize,
+    pending_drop: i64,
+    ramp_in: usize,
+    /// Frames in a row with no input at all (a stalled input is an error, not a silent "Live").
+    starved: usize,
+    /// The input failed: the sound fades out, then the callback stops.
+    failing: bool,
 }
 
 // (the raw stream pointers are only used by the callback thread and by stop() after the callback ended)
@@ -206,6 +218,9 @@ fn render(d: &mut Duplex, data: *mut c_void, n: usize) {
     d.tune_buffer();
     if d.fading && d.engine.faded() {
         d.fade.store(2, Ordering::Release);
+        if d.failing {
+            d.stopping.store(true, Ordering::Release);
+        }
     }
 }
 
@@ -245,41 +260,115 @@ impl Duplex {
             self.cushion -= 1;
             return 0;
         }
-        // Two clocks (an iRig adapter in, the TV out; or the Scarlett in, HDMI out) drift apart:
-        // when the input runs ahead, what piled up beyond a burst of slack is skipped, so the
-        // delay never creeps up; when it runs behind, the short block is held and faded
-        // ([fill_short]), never a step to zero.
+        // Two clocks (an iRig adapter in, the TV out; or the Scarlett in, HDMI out) drift apart.
+        // The input lands in chunks, so the fill at one moment says nothing: what counts is the
+        // lowest it got over a quarter second. Above two bursts of slack, the excess goes a few
+        // frames at a time, each drop crossfaded over 32 frames (no splice to hear); a pile-up
+        // (after a stall) goes at once, the sound ramped in from where it was. When the input
+        // runs behind, the short block is held and faded ([fill_short]), never a step to zero.
+        let mut drop = 0usize;
         if self.discard == 0 && self.burst > 0 {
             let avail = call!(self.api, AAudioStream_getFramesWritten(self.input)) - call!(self.api, AAudioStream_getFramesRead(self.input));
-            let slack = 2 * self.burst as i64;
-            if avail > k as i64 + slack {
-                let skip = (avail - k as i64 - self.burst as i64).min(k as i64) as i32;
-                if skip > 0 {
-                    call!(self.api, AAudioStream_read(self.input, ptr, skip, 0));
-                    self.shared.add_counter(C_DRIFT, skip as u64);
+            self.trough = self.trough.min(avail);
+            self.win += k;
+            if self.win as f32 >= self.engine.sample_rate() * 0.25 {
+                let slack = 2 * self.burst.max(self.in_burst) as i64;
+                let excess = self.trough - k as i64 - slack;
+                if excess > 0 {
+                    self.pending_drop = excess;
                 }
+                self.trough = i64::MAX;
+                self.win = 0;
+            }
+            if self.pending_drop > (self.engine.sample_rate() * 0.01) as i64 {
+                let mut left = self.pending_drop;
+                while left > 0 {
+                    let c = left.min(k as i64) as i32;
+                    let r = call!(self.api, AAudioStream_read(self.input, ptr, c, 0));
+                    if r <= 0 {
+                        break;
+                    }
+                    left -= r as i64;
+                    self.shared.add_counter(C_DRIFT, r as u64);
+                }
+                self.pending_drop = 0;
+                self.ramp_in = 32;
+            } else if self.pending_drop > 0 {
+                drop = self.pending_drop.min(4) as usize;
+                self.pending_drop -= drop as i64;
             }
         }
-        let r = call!(self.api, AAudioStream_read(self.input, ptr, k as i32, 0));
+        let r = call!(self.api, AAudioStream_read(self.input, ptr, (k + drop) as i32, 0));
         if r < 0 {
             // the way in failed while the way out still runs: said, so the app starts again
-            // (never "Live" with a silent input)
+            // (never "Live" with a silent input), the sound faded out first (no step to zero)
             self.shared.set_state(S_DISCONNECTED, r == -899);
             self.shared.set_state(S_ERROR, r != -899);
-            self.stopping.store(true, Ordering::Release);
+            self.fail();
             return 0;
         }
-        let got = r as usize;
+        let mut got = r as usize;
         if self.discard > 0 {
             self.discard -= 1;
             return 0;
         }
+        // nothing at all for 300 ms: the input stalled (an adapter that stopped sending)
+        if got == 0 {
+            self.starved += k;
+            if self.starved as f32 > self.engine.sample_rate() * 0.3 && !self.failing {
+                self.shared.set_state(S_ERROR, true);
+                self.fail();
+            }
+            return 0;
+        }
+        self.starved = 0;
         if !self.in_float {
             for i in 0..got * self.in_ch {
                 self.in_f[i] = self.in_i[i] as f32 * (1.0 / 32_768.0);
             }
         }
+        let ch = self.in_ch;
+        if drop > 0 {
+            if got <= drop {
+                return 0;
+            }
+            // the frames slide `drop` ahead: the first 32 cross from where the stream was to
+            // where it now is (read ahead of where it writes, so in place is safe)
+            let n = got - drop;
+            let m = n.min(32);
+            for i in 0..n {
+                for c in 0..ch {
+                    let new = self.in_f[(i + drop) * ch + c];
+                    self.in_f[i * ch + c] = if i < m {
+                        let w = (i + 1) as f32 / (m + 1) as f32;
+                        self.in_f[i * ch + c] * (1.0 - w) + new * w
+                    } else {
+                        new
+                    };
+                }
+            }
+            self.shared.add_counter(C_DRIFT, drop as u64);
+            got = n;
+        }
+        if self.ramp_in > 0 {
+            // after a big skip: in from the last sample heard
+            let m = got.min(self.ramp_in);
+            for i in 0..m {
+                let w = (i + 1) as f32 / (m + 1) as f32;
+                for c in 0..ch.min(2) {
+                    let v = &mut self.in_f[i * ch + c];
+                    *v = self.last_in[c] * (1.0 - w) + *v * w;
+                }
+            }
+            self.ramp_in = 0;
+        }
         got
+    }
+
+    /// The input failed: fade out (the callback stops once faded), the app restarts it.
+    fn fail(&mut self) {
+        self.failing = true;
+        let _ = self.fade.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire);
     }
 
     /// The input's frames past `got` (a short read): each channel's last sample held and faded
@@ -485,6 +574,13 @@ impl Driver {
             fade: fade.clone(),
             fading: false,
             last_in: [0.0; 2],
+            in_burst: 0,
+            trough: i64::MAX,
+            win: 0,
+            pending_drop: 0,
+            ramp_in: 0,
+            starved: 0,
+            failing: false,
         }));
         let fail = |msg: String, d: *mut Duplex| -> Result<Driver, String> {
             unsafe {
@@ -558,8 +654,10 @@ impl Driver {
             dd.out_ch = info.out_channels.max(1) as usize;
             dd.in_float = info.in_float;
             dd.out_float = info.out_float;
-            dd.in_f = vec![0.0; cap * dd.in_ch];
-            dd.in_i = vec![0; cap * dd.in_ch];
+            // (room for a few frames more than a block: a drift correction reads them in one go)
+            dd.in_f = vec![0.0; (cap + 8) * dd.in_ch];
+            dd.in_i = vec![0; (cap + 8) * dd.in_ch];
+            dd.in_burst = call!(api, AAudioStream_getFramesPerBurst(input)).max(1);
             dd.out_f = vec![0.0; cap * dd.out_ch];
             dd.burst = burst;
             dd.xruns = call!(api, AAudioStream_getXRunCount(out));

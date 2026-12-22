@@ -422,6 +422,10 @@ private fun GrooveLessonUi(l: GrooveLesson) {
                 if (judged < 3) "Play on the click" else if (abs(m) < 6f) "Right in the pocket" else if (m > 0) "${m.roundToInt()} ms behind the beat" else "${(-m).roundToInt()} ms ahead of the beat",
                 13.sp, color = if (judged >= 3 && abs(m) < 12f) Mint else Soft, font = Heavy
             )
+            if (l.leaking) {
+                Spacer(Modifier.width(18.dp))
+                Say("The adapter lets the click back in: it is left out", 12.sp, color = Amber)
+            }
         }
     }
 }
