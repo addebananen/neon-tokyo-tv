@@ -948,8 +948,20 @@ overlay gamebar
 for _ in $(seq 1 60); do adb logcat -d -s GameBar:I | grep -q "drawn" && break; sleep 0.5; done
 adb logcat -d -s GameBar:I | grep -q "drawn" || echo "::warning::the game bar never said it was drawn"
 sleep 5
+# (the bar down again where it went meanwhile: run 51075177162's closed 8 s after it was drawn, the
+# ANR watcher's UI dump having taken Accessibility over, and every step after it found no bar)
+bar_up() {
+  adb logcat -d -s GameBar:I | grep -E "open over|closed" | tail -n 1 | grep -q "open over" && return 0
+  echo "::warning::the game bar had closed ($1); opening it again"
+  local d0; d0=$(adb logcat -d -s GameBar:I | grep -c "drawn")
+  overlay gamebar
+  for _ in $(seq 1 60); do [ "$(adb logcat -d -s GameBar:I | grep -c "drawn")" -gt "$d0" ] && break; sleep 0.5; done
+  sleep 4
+}
+bar_up "before its shot"
 cc_shot game-bar
 # R1 in the bar: the volume a step up, said where "Hold PS: Home" was
+bar_up "before R1"
 v0=$(adb logcat -d -s GameBar:I | grep -c "volume up")
 overlay gamebar:vol
 # (the shot once the bar has taken the step: run 50456553880 shot the bar before it, no level shown)
@@ -957,6 +969,7 @@ for _ in $(seq 1 20); do [ "$(adb logcat -d -s GameBar:I | grep -c "volume up")"
 sleep 4
 cc_shot game-bar-volume
 # R2 over a classic game: saved where it is (RetroArch takes the bar's commands; the stand-in says so)
+bar_up "before R2"
 overlay gamebar:save
 for _ in $(seq 1 20); do adb logcat -d -s GameBar:I | grep -q "classic: SAVE_STATE" && break; sleep 0.5; done
 adb logcat -d -s GameBar:I | grep -q "classic: SAVE_STATE" || echo "::warning::R2 in the game bar never saved the classic game"
@@ -974,6 +987,7 @@ menu_slots() {
   [ "$(adb logcat -d -s GameBar:I | grep -c "slots shown")" -gt "$n0" ] || echo "::warning::the game menu's $1 slots never showed"
   sleep 5
 }
+bar_up "before the menu's keys"
 menu_key DPAD_RIGHT
 menu_slots save
 cc_shot game-menu-save-slots
