@@ -156,6 +156,8 @@ done
 adb shell am start -W -a android.settings.SETTINGS > /dev/null 2>&1; sleep 3
 r=$(start_home); warm=$(total "$r")
 md "- Home cold:$cold · Home from another app (running): ${warm:-?}"
+# (the emulator draws in software: these budgets catch a step back, not the box's own numbers)
+[ "${warm:-0}" -gt 400 ] 2>/dev/null && warn "Home from another app took ${warm} ms (budget 400 ms on the emulator)"
 echo "Home cold:$cold warm ${warm:-?}"
 
 # The film app: its first start, past the profile it asks for (as the 4K pass does it)
@@ -381,6 +383,9 @@ md "- Behind another app, by thread: ${behind_top:-none}"
 md "- The glass meanwhile: ${home_glass:-said nothing}"
 awk -v b="$behind" 'BEGIN { exit !(b > 8) }' && fail "the OS app used ${behind}% of a core behind another app (it should be about nothing)"
 awk -v b="$behind" 'BEGIN { exit !(b > 2 && b <= 8) }' && warn "the OS app used ${behind}% of a core behind another app"
+# Home left alone with a tile in focus: the scenes come to rest 20 s after the last key (FocusRest),
+# so a settled Home costs the glass and little else (run 51082319792 measured 7.2% before that)
+awk -v b="$home_idle" 'BEGIN { exit !(b > 4) }' && warn "Home settled used ${home_idle}% of a core with nothing moving (budget 4%): ${home_top:-}"
 md ""
 md "## The relit film drawn smaller (what a slow chip gets)"
 md ""
