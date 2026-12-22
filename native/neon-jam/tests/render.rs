@@ -1,0 +1,299 @@
+//! Offline renders of the whole engine: every mode, hot input, broken input, a feedback loop,
+//! the click, the tuner and note starts. What the speakers would get is checked sample by sample.
+
+use std::sync::Arc;
+use std::time::Instant;
+
+use neon_jam::dsp::{db_to_gain, gain_to_db};
+use neon_jam::engine::*;
+use neon_jam::params as p;
+use neon_jam::pitch::{midi_of, Pitch};
+use neon_jam::presets::{self, Preset};
+
+const SR: f32 = 48_000.0;
+const BLOCK: usize = 192;
+
+struct Run {
+    sh: Arc<Shared>,
+    e: Engine,
+    l: Vec<f32>,
+    r: Vec<f32>,
+}
+
+impl Run {
+    fn new() -> Run {
+        let sh = Shared::new();
+        let mut e = Engine::new(sh.clone(), SR);
+        e.open();
+        Run { sh, e, l: Vec::new(), r: Vec::new() }
+    }
+    fn set(&self, i: usize, v: f32) {
+        self.sh.params.set(i, v);
+    }
+    /// Renders `secs` with `input` (mono) or the test source; returns where it started.
+    fn render(&mut self, secs: f32, input: Option<&dyn Fn(usize) -> f32>) -> usize {
+        let n = (secs * SR) as usize;
+        let at = self.l.len();
+        let mut out = vec![0f32; BLOCK * 2];
+        let mut inp = vec![0f32; BLOCK];
+        let mut i = 0;
+        while i < n {
+            let k = BLOCK.min(n - i);
+            if let Some(f) = input {
+                for j in 0..k {
+                    inp[j] = f(at + i + j);
+                }
+                self.e.process(&inp[..k], 1, &mut out[..k * 2], 2, k);
+            } else {
+                self.e.process(&[], 0, &mut out[..k * 2], 2, k);
+            }
+            for j in 0..k {
+                self.l.push(out[2 * j]);
+                self.r.push(out[2 * j + 1]);
+            }
+            i += k;
+        }
+        at
+    }
+    fn peak(&self, from: usize) -> f32 {
+        self.l[from..].iter().chain(self.r[from..].iter()).fold(0f32, |m, v| m.max(v.abs()))
+    }
+    /// Loudness as ears hear it (ITU-R BS.1770 K-weighting at 48 kHz), dB.
+    fn loudness(&self, from: usize, to: usize) -> f32 {
+        let k = |x: &[f32]| -> f64 {
+            let (b1, a1) = ([1.53512485958697, -2.69169618940638, 1.19839281085285], [-1.69065929318241, 0.73248077421585]);
+            let (b2, a2) = ([1.0, -2.0, 1.0], [-1.99004745483398, 0.99007225036621]);
+            let (mut z1, mut z2, mut w1, mut w2) = ([0f64; 2], [0f64; 2], [0f64; 2], [0f64; 2]);
+            let mut acc = 0.0;
+            for (i, v) in x.iter().enumerate() {
+                let v = *v as f64;
+                let y = b1[0] * v + b1[1] * z1[0] + b1[2] * z1[1] - a1[0] * z2[0] - a1[1] * z2[1];
+                z1 = [v, z1[0]];
+                z2 = [y, z2[0]];
+                let o = b2[0] * y + b2[1] * w1[0] + b2[2] * w1[1] - a2[0] * w2[0] - a2[1] * w2[1];
+                w1 = [y, w1[0]];
+                w2 = [o, w2[0]];
+                if i >= from {
+                    acc += o * o;
+                }
+            }
+            acc
+        };
+        let s = k(&self.l[..to]) + k(&self.r[..to]);
+        (10.0 * (s / (to - from) as f64).log10() - 0.691) as f32
+    }
+}
+
+fn all_modes() -> Vec<&'static Preset> {
+    presets::BASS.iter().chain(presets::GUITAR.iter()).collect()
+}
+
+#[test]
+fn every_mode_stays_under_the_ceiling_with_a_hot_input() {
+    for ceiling in [-6.0f32, -1.0] {
+        for pr in all_modes() {
+            let mut run = Run::new();
+            presets::apply(&run.sh.params, pr);
+            run.set(p::TEST_SOURCE, if pr.guitar { 2.0 } else { 1.0 });
+            run.set(p::IN_GAIN_DB, 24.0);
+            run.set(p::LEVEL_DB, 6.0);
+            run.set(p::CEILING_DB, ceiling);
+            run.set(p::SPEAKERS, 2.0);
+            run.render(4.0, None);
+            let pk = run.peak(0);
+            let c = db_to_gain(ceiling);
+            assert!(run.l.iter().chain(run.r.iter()).all(|v| v.is_finite()), "{}: not finite", pr.name);
+            assert!(pk <= c * 1.0001, "{} ({} dB): peak {:.2} dB", pr.name, ceiling, gain_to_db(pk));
+            assert_eq!(run.sh.counter(C_CLAMPED), 0, "{}: the limiter alone must hold it", pr.name);
+        }
+    }
+}
+
+#[test]
+fn broken_and_clipping_input_never_reaches_the_speakers() {
+    let mut run = Run::new();
+    presets::apply(&run.sh.params, &presets::BASS[6]);
+    run.set(p::LEVEL_DB, 6.0);
+    run.set(p::IN_GAIN_DB, 24.0);
+    let f = |i: usize| match i % 1000 {
+        0 => f32::NAN,
+        1 => f32::INFINITY,
+        2 => -1e30,
+        _ => if (i / 4800) % 2 == 0 { 1.0 } else { -1.0 },
+    };
+    run.render(3.0, Some(&f));
+    assert!(run.l.iter().chain(run.r.iter()).all(|v| v.is_finite()));
+    assert!(run.peak(0) <= db_to_gain(-6.0) * 1.0001);
+    assert!(run.sh.counter(C_IN_CLIP) > 0, "the clipping input is noticed");
+}
+
+#[test]
+fn modes_are_level_matched() {
+    let mut table = Vec::new();
+    let mut all = Vec::new();
+    for guitar in [false, true] {
+        let mut lv = Vec::new();
+        for pr in presets::list(guitar) {
+            let mut run = Run::new();
+            presets::apply(&run.sh.params, pr);
+            run.set(p::TEST_SOURCE, if guitar { 2.0 } else { 1.0 });
+            run.set(p::LEVEL_DB, 0.0);
+            run.set(p::CEILING_DB, -1.0);
+            run.set(p::SPEAKERS, 2.0);
+            run.render(6.0, None);
+            let db = run.loudness((1.0 * SR) as usize, (6.0 * SR) as usize);
+            lv.push(db);
+            table.push(format!("{:7} {:9} {:6.2} LUFS, peak {:6.2} dB", if guitar { "guitar" } else { "bass" }, pr.name, db, gain_to_db(run.peak(SR as usize))));
+        }
+        let mut s = lv.clone();
+        s.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let mid = s[s.len() / 2];
+        for (pr, db) in presets::list(guitar).iter().zip(lv.iter()) {
+            eprintln!("{} {} off by {:+.2} (vol now {:+.2})", if guitar { "guitar" } else { "bass" }, pr.key, db - mid, pr.set.iter().find(|(i, _)| *i == p::PRESET_VOL_DB).map(|v| v.1).unwrap_or(0.0));
+        }
+        all.push((guitar, lv, mid));
+    }
+    for t in table {
+        eprintln!("{t}");
+    }
+    for (guitar, lv, mid) in all {
+        for (pr, db) in presets::list(guitar).iter().zip(lv.iter()) {
+            assert!((db - mid).abs() <= 1.0, "{} is {:+.2} dB from the others", pr.name, db - mid);
+        }
+    }
+}
+
+#[test]
+fn notes_are_heard_on_time_and_only_once() {
+    let mut run = Run::new();
+    presets::apply(&run.sh.params, &presets::BASS[1]);
+    run.set(p::TEST_SOURCE, 3.0);
+    // a bass line: low B, legato eighths on one note, octaves, a run up, guitar range at the end
+    let notes: Vec<(f32, f32)> = vec![
+        (23.0, 0.5), (28.0, 1.0), (28.0, 1.25), (28.0, 1.5), (28.0, 1.75), (40.0, 2.0), (28.0, 2.25), (31.0, 2.5), (33.0, 2.625),
+        (35.0, 2.75), (36.0, 2.875), (38.0, 3.0), (43.0, 3.5), (55.0, 4.0), (59.0, 4.125), (64.0, 4.25), (76.0, 4.5),
+    ];
+    for (m, t) in notes.iter() {
+        assert!(run.sh.notes.push(*m, (t * SR) as u64));
+    }
+    run.render(5.5, None);
+    let mut on = Vec::new();
+    run.sh.onsets.read_since(0, &mut on);
+    let got: Vec<f64> = on.iter().map(|(f, _)| *f as f64 / SR as f64).collect();
+    eprintln!("onsets: {:?}", got.iter().map(|t| format!("{t:.4}")).collect::<Vec<_>>());
+    assert_eq!(got.len(), notes.len(), "one start per note");
+    for ((m, t), g) in notes.iter().zip(got.iter()) {
+        let d = (g - *t as f64) * 1000.0;
+        assert!((-0.5..=6.0).contains(&d), "note {m} at {t}: heard {d:+.2} ms off");
+    }
+}
+
+#[test]
+fn the_tuner_hears_the_note_played() {
+    let mut run = Run::new();
+    presets::apply(&run.sh.params, &presets::BASS[0]);
+    run.set(p::TEST_SOURCE, 3.0);
+    let mut pitch = Pitch::new(4096);
+    let rate = SR / SCOPE_DECIMATE as f32;
+    let mut buf = vec![0f32; 2048];
+    for m in [23.0f32, 28.0, 33.0, 38.0, 43.0, 45.5, 52.0, 59.0, 64.0, 71.0, 76.0] {
+        let now = run.sh.frame();
+        run.sh.notes.push(m, now + 10);
+        run.render(0.35, None);
+        run.sh.scope.latest(&mut buf);
+        let (rd, _) = pitch.detect(&buf, rate, 28.0, 1400.0);
+        let rd = rd.unwrap_or_else(|| panic!("no pitch for {m}"));
+        let cents = (midi_of(rd.hz) - m) * 100.0;
+        assert!(cents.abs() < 8.0, "midi {m}: {cents:+.1} cents (clarity {:.2})", rd.clarity);
+    }
+}
+
+#[test]
+fn the_click_lands_on_its_grid() {
+    let mut run = Run::new();
+    run.set(p::MONITOR, 0.0);
+    run.set(p::METRO_BPM, 120.0);
+    run.set(p::METRO_LEVEL_DB, -6.0);
+    run.set(p::METRO_ON, 1.0);
+    run.render(3.2, None);
+    let g = run.sh.grid();
+    assert!(g.on && (g.period - 24_000.0).abs() < 1e-6, "{g:?}");
+    let lat = run.sh.round_trip() as f64; // the safety chain's hold-back (no device here)
+    let mut starts = Vec::new();
+    let mut quiet = 0;
+    for (i, v) in run.l.iter().enumerate() {
+        if v.abs() > 0.004 {
+            if quiet > 2400 {
+                starts.push(i);
+            }
+            quiet = 0;
+        } else {
+            quiet += 1;
+        }
+    }
+    assert!(starts.len() >= 5, "{starts:?}");
+    for (k, s) in starts.iter().enumerate() {
+        let want = g.anchor + (k as u64 + g.beat) as f64 * g.period + lat;
+        assert!((*s as f64 - want).abs() <= 3.0, "click {k} at {s}, grid says {want}");
+    }
+}
+
+#[test]
+fn a_feedback_loop_is_caught() {
+    let mut run = Run::new();
+    presets::apply(&run.sh.params, &presets::BASS[6]);
+    run.set(p::LEVEL_DB, 6.0);
+    // the output leaking back into the input, three times louder, a block later
+    let mut out = vec![0f32; BLOCK * 2];
+    let mut inp = vec![0f32; BLOCK];
+    let mut seed = 3u32;
+    let mut worst = 0f32;
+    for _ in 0..(6.0 * SR / BLOCK as f32) as usize {
+        for j in 0..BLOCK {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            let noise = ((seed >> 9) as f32 / (1u32 << 22) as f32 - 1.0) * 1e-4;
+            inp[j] = 3.0 * out[2 * j] + noise;
+        }
+        run.e.process(&inp, 1, &mut out, 2, BLOCK);
+        for v in out.iter() {
+            worst = worst.max(v.abs());
+        }
+    }
+    assert!(worst <= db_to_gain(-6.0) * 1.0001, "{worst}");
+    assert!(run.sh.counter(C_HOWL) >= 1, "the howl was not caught");
+}
+
+#[test]
+fn switching_instrument_and_mode_never_jumps() {
+    let mut run = Run::new();
+    presets::apply(&run.sh.params, &presets::BASS[1]);
+    run.set(p::TEST_SOURCE, 1.0);
+    run.set(p::CEILING_DB, -1.0);
+    run.render(2.0, None);
+    let steady = run.peak(SR as usize);
+    let mut worst = 0f32;
+    for (k, pr) in [&presets::GUITAR[0], &presets::BASS[6], &presets::GUITAR[7], &presets::BASS[0], &presets::GUITAR[8]].iter().enumerate() {
+        presets::apply(&run.sh.params, pr);
+        run.set(p::TEST_SOURCE, if pr.guitar { 2.0 } else { 1.0 });
+        let at = run.render(0.08, None);
+        worst = worst.max(run.peak(at));
+        run.render(1.0 + k as f32 * 0.1, None);
+    }
+    // (the switch dips the sound, it never pops above the playing)
+    assert!(worst <= steady * 1.6 && worst <= db_to_gain(-1.0), "switch peak {:.2} dB vs playing {:.2} dB", gain_to_db(worst), gain_to_db(steady));
+}
+
+#[test]
+fn heavy_modes_run_far_faster_than_real_time() {
+    for pr in [&presets::GUITAR[8], &presets::GUITAR[7], &presets::BASS[7], &presets::BASS[6]] {
+        let mut run = Run::new();
+        presets::apply(&run.sh.params, pr);
+        run.set(p::TEST_SOURCE, if pr.guitar { 2.0 } else { 1.0 });
+        run.set(p::METRO_ON, 1.0);
+        let t = Instant::now();
+        run.render(10.0, None);
+        let rt = t.elapsed().as_secs_f32() / 10.0;
+        eprintln!("{} {}: {:.2}% of real time", if pr.guitar { "guitar" } else { "bass" }, pr.name, rt * 100.0);
+        assert!(rt < 0.08, "{} takes {:.1}% of real time", pr.name, rt * 100.0);
+    }
+}
