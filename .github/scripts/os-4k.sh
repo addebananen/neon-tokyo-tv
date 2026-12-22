@@ -22,7 +22,7 @@ shot() {
   # (never a shot of the system's "isn't responding" dialog: the watcher answers it with Wait, and
   # the shot waits for it to go, then for the screen under it to be drawn again)
   # (SHOT_NOW=1: something that stays only seconds, a banner, is shot at once)
-  if [ -z "$SHOT_NOW" ]; then
+  if [ -z "${SHOT_NOW:-}" ]; then
     for w in $(seq 1 12); do adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding" || break; sleep 2; done
     [ "$w" -gt 1 ] && sleep 3
   fi
