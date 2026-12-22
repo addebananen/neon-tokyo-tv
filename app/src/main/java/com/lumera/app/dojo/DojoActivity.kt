@@ -48,7 +48,7 @@ internal object DojoNav {
     fun resultChoices(lesson: Lesson, r: DojoProgress.Result): List<Pair<String, () -> Unit>> {
         val out = ArrayList<Pair<String, () -> Unit>>()
         val nextOpen = lesson.index + 1 < lesson.skill.levels.size && DojoProgress.levelOpen(lesson.skill, lesson.index + 1)
-        if (r.stars > 0 && nextOpen) out += "Next level" to { DojoActivity.current?.play(lesson.skill, lesson.index + 1) }
+        if (r.stars > 0 && nextOpen) out += "Next: ${lesson.skill.levels[lesson.index + 1].name}" to { DojoActivity.current?.play(lesson.skill, lesson.index + 1) }
         out += "Play again" to { DojoActivity.current?.play(lesson.skill, lesson.index) }
         out += "Levels" to { levelFocus = lesson.index; screen = Screen.Levels(lesson.skill) }
         return out

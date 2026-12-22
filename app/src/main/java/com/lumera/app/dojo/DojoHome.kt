@@ -122,7 +122,7 @@ private fun BeltLine() {
             Spacer(Modifier.width(6.dp))
             Column {
                 Say("${DojoProgress.streak}", 20.sp, font = Digits, color = if (DojoProgress.streak > 0) Amber else Faint)
-                Say(if (DojoProgress.streak == 1) "day in a row" else "days in a row", 10.sp, color = Faint)
+                Say(if (DojoProgress.streak == 1) "day in a row" else "days in a row", 12.sp, color = Soft)
             }
         }
         Spacer(Modifier.width(26.dp))
@@ -135,7 +135,7 @@ private fun BeltLine() {
             Spacer(Modifier.width(8.dp))
             Column {
                 Say(if (DojoProgress.today >= DojoProgress.DAILY_GOAL) "Goal done" else "Today", 12.sp, font = Heavy, color = if (DojoProgress.today >= DojoProgress.DAILY_GOAL) Mint else Color.White)
-                Say("${DojoProgress.DAILY_GOAL} lessons a day", 10.sp, color = Faint)
+                Say("${DojoProgress.DAILY_GOAL} lessons a day", 12.sp, color = Soft)
             }
         }
     }
@@ -185,12 +185,12 @@ private fun SkillCard(s: Skill, focused: Boolean) {
             Spacer(Modifier.weight(1f))
             Say(s.name, 16.sp, font = Heavy)
             Spacer(Modifier.height(4.dp))
-            if (s.id == "tune") Say("Before you play", 11.sp, color = Soft)
+            if (s.id == "tune") Say("Before you play", 12.sp, color = Soft)
             else if (s.id == "sync") {
                 val ms = DojoProgress.syncMs(DojoSync.kindNow())
-                Say(if (ms != null) "${DojoSync.outLabel()} · ${DojoSync.msText(ms)}" else "Once for each output", 11.sp, color = if (ms != null) s.color else Soft, font = if (ms != null) Digits else Text)
+                Say(if (ms != null) "${DojoSync.outLabel()} · ${DojoSync.msText(ms)}" else "Once for each output", 12.sp, color = if (ms != null) s.color else Soft, font = if (ms != null) Digits else Text)
             }
-            else if (!open) Say("Locked", 11.sp, color = Faint)
+            else if (!open) Say("Locked", 12.sp, color = Soft)
             else Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(12.dp).drawBehind { star(center, size.minDimension / 2f, if (stars > 0) Gold else null, if (stars > 0) Gold else Faint, 1.dp.toPx()) })
                 Spacer(Modifier.width(5.dp))
@@ -223,7 +223,7 @@ private fun FocusLine(s: Skill) {
                 13.sp, color = if (open) Soft else Amber
             )
         }
-        Say("1–${Jam.modes.size.coerceAtLeast(8)} change the bass sound", 11.sp, color = Faint)
+        Say("1–${Jam.modes.size.coerceAtLeast(8)} change the bass sound", 12.sp, color = Soft)
     }
 }
 
@@ -247,11 +247,14 @@ internal fun LevelsScreen(s: Skill) {
                 Say(s.line, 16.sp, color = Soft)
                 Spacer(Modifier.height(18.dp))
                 val stars = DojoProgress.starsOf(s)
+                // the skill's stars: one gold star, the count, a bar filling to all of them
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Stars(minOf(3, stars * 3 / (s.levels.size * 3).coerceAtLeast(1)), Modifier.width(78.dp).height(22.dp))
+                    Stars(1, Modifier.width(22.dp).height(22.dp), of = 1)
                     Spacer(Modifier.width(10.dp))
-                    Say("$stars of ${s.levels.size * 3} stars", 14.sp, color = Gold, font = Heavy)
+                    Say("$stars / ${s.levels.size * 3} stars", 16.sp, color = Gold, font = Heavy)
                 }
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.width(220.dp).height(6.dp).drawBehind { bar(stars / (s.levels.size * 3f).coerceAtLeast(1f), Gold) })
                 Spacer(Modifier.height(14.dp))
                 val lv = s.levels.getOrNull(DojoNav.levelFocus)
                 lv?.tip?.let { Say(it, 13.sp, color = Faint, lines = 4) }
@@ -296,6 +299,6 @@ private fun LevelRow(s: Skill, i: Int, lv: Level, focused: Boolean) {
             Say(lv.name, 16.sp, font = Heavy, color = ink)
             Say(if (open) lv.goal else "Get a star in level $i first", 12.sp, color = lerp(Soft, Ink.copy(alpha = 0.6f), lit))
         }
-        Stars(stars, Modifier.width(70.dp).height(18.dp))
+        Stars(stars, Modifier.width(70.dp).height(18.dp), onPlate = lit)
     }
 }

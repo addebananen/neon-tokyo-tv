@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
@@ -75,12 +76,18 @@ internal fun Say(
     lines: Int = 1,
     spacing: TextUnit = TextUnit.Unspecified,
 ) {
+    // (dark words, on a white plate in focus, carry no shadow: it would smear them)
+    val dark = glow == null && (color.red + color.green + color.blue) / 3f < 0.45f && color.alpha > 0.5f
     BasicText(
         text, modifier, maxLines = lines, overflow = TextOverflow.Ellipsis,
         style = TextStyle(
             color = color, fontSize = size, fontFamily = font, textAlign = align, letterSpacing = spacing,
             lineHeight = if (lines > 1) size * 1.3f else TextUnit.Unspecified,
-            shadow = if (glow != null) Shadow(glow.copy(alpha = 0.8f), Offset.Zero, 22f) else Shadow(Color.Black.copy(alpha = 0.5f), Offset(0f, 2f), 8f)
+            shadow = when {
+                glow != null -> Shadow(glow.copy(alpha = 0.8f), Offset.Zero, 22f)
+                dark -> null
+                else -> Shadow(Color.Black.copy(alpha = 0.5f), Offset(0f, 2f), 8f)
+            }
         )
     )
 }
@@ -140,16 +147,17 @@ internal fun DrawScope.star(center: Offset, r: Float, fill: Color?, ring: Color,
 }
 
 @Composable
-internal fun Stars(lit: Int, modifier: Modifier, of: Int = 3) {
+internal fun Stars(lit: Int, modifier: Modifier, of: Int = 3, onPlate: Float = 0f) {
     Box(modifier.drawBehind {
         val r = size.height / 2f
         val gap = (size.width - of * 2 * r) / (of - 1).coerceAtLeast(1)
         for (i in 0 until of) {
             val c = Offset(r + i * (2 * r + gap), r)
             if (i < lit) {
-                drawCircle(Gold.copy(alpha = 0.18f), r * 1.25f, c)
-                star(c, r, Gold, Gold, r * 0.12f)
-            } else star(c, r, null, Color.White.copy(alpha = 0.28f), r * 0.1f)
+                drawCircle(Gold.copy(alpha = 0.18f * (1f - onPlate)), r * 1.25f, c)
+                // (on a white plate the gold gets a dark rim, or it melts into it)
+                star(c, r, Gold, lerp(Gold, Color(0xFF8A5A00), onPlate), r * (0.12f + 0.06f * onPlate))
+            } else star(c, r, null, lerp(Color.White.copy(alpha = 0.28f), Color(0xFF0B0D12).copy(alpha = 0.4f), onPlate), r * (0.1f + 0.04f * onPlate))
         }
     })
 }

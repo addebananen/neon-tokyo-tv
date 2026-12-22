@@ -45,8 +45,12 @@ adb logcat -d -s NeonJam:* | head -n 20 >> "$j_log"
 grep -q "no engine" "$j_log" && fail "bass mode: the engine's library didn't load: $(grep "no engine" "$j_log" | head -1)"
 
 # Plays (the demo bass): a banner says so (the mode, briefly), Home's Today row gets the bass card
+b_drawn() { adb logcat -d -s OsBanner:I | grep -c "drawn"; }
+# (a banner is shot once the OS says it is drawn all the way in)
+b_wait() { local b0=$1; for _ in $(seq 1 30); do [ "$(b_drawn)" -gt "$b0" ] && break; sleep 0.5; done; }
+b0=$(b_drawn)
 jam --es mode bass:2 --es jam sim
-sleep 1
+b_wait "$b0"
 j_shot jam-banner-live
 sleep 10
 # (plain screencaps all through: a uiautomator dump would drop the overlay service)
@@ -67,8 +71,9 @@ j_shot jam-song-hud2
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
 sleep 8
 # the banner when a sound card is plugged in
+b0=$(b_drawn)
 jam --es banner card
-sleep 1
+b_wait "$b0"
 j_shot jam-banner-card
 sleep 5
 adb logcat -d -s NeonJam:I | grep -q "simulated" || fail "bass mode: the demo never started"
@@ -156,7 +161,7 @@ j_shot dojo-note-wrong
 for _ in $(seq 1 40); do adb logcat -d -s BassDojo:I | grep -q "result" && break; sleep 1; done
 # (once its stars have all landed: the software GPU draws slowly)
 for _ in $(seq 1 30); do adb logcat -d -s BassDojo:I | grep -q "stars landed" && break; sleep 0.5; done
-sleep 2
+sleep 3
 j_shot dojo-note-result
 # Groove, the rock groove at 90: the count-in, the highway mid-bar, the result
 dojo --es open lesson --es skill groove --ei level 2
@@ -168,7 +173,7 @@ sleep 5
 j_shot dojo-groove-play2
 for _ in $(seq 1 30); do adb logcat -d -s BassDojo:I | grep -c "result" | grep -q 2 && break; sleep 1; done
 for _ in $(seq 1 30); do [ "$(adb logcat -d -s BassDojo:I | grep -c "stars landed")" -ge 2 ] && break; sleep 0.5; done
-sleep 2
+sleep 3
 j_shot dojo-groove-result
 # Root grooves: the chord, the root, in time
 dojo --es open lesson --es skill roots --ei level 0

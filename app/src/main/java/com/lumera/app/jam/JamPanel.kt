@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -463,7 +464,7 @@ internal object JamPanel {
         out += JLine.Head("h-lvl", "Input level")
         out += JLine.Action("autolevel", if (Jam.leveling) "Listening… play your loudest" else "Set it for me", if (Jam.leveling) "5 seconds" else "Play for 5 seconds: the input finds its level") { Jam.autoLevel() }
         out += JLine.Slider("ingain", "Input", { Jam.inGainDb }, -12f, 24f, 1f, { "${if (it > 0f) "+" else ""}${it.roundToInt()} dB" }, { Jam.setInGain(it) }, 0f)
-        out += JLine.Head("h-spk", "Speakers")
+        out += JLine.Head("h-spk", "What you listen on")
         val spk = listOf("Headphones" to "Down to 20 Hz · never over −12 dB", "TV or small speakers" to "Nothing under 55 Hz", "Hi-fi or a bass amp" to "Down to the low B, 28 Hz")
         spk.forEachIndexed { i, (label, detail) -> out += JLine.Pick("spk-$i", label, detail, { Jam.speakers == i }) { Jam.changeSpeakers(i) } }
         out += JLine.Slider("ceiling", "Never louder than", { Jam.ceilingDb }, -24f, -1f, 1f, { dbText(it) }, { Jam.setCeiling(it) })
@@ -561,10 +562,9 @@ private fun MainPage() {
         Spacer(Modifier.height(14.dp))
         ModeGrid(accent)
         val focusMode = if (JamPanel.row == JamRow.Modes) Jam.modes.getOrNull(JamPanel.col) else Jam.current
-        if (Jam.problem == null) {
-            Spacer(Modifier.height(6.dp))
-            Words(focusMode?.what ?: "", 11.sp, Soft, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
-        }
+        // (a warning takes the song line's place at the same height: nothing under it moves)
+        Spacer(Modifier.height(6.dp))
+        Words(focusMode?.what ?: "", 11.sp, Soft, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
         Spacer(Modifier.height(12.dp))
         Pedals()
         Spacer(Modifier.height(12.dp))
@@ -629,15 +629,26 @@ private fun Header(accent: Color) {
 @Composable
 private fun ProblemBox(p: JamProblem) {
     Row(
-        Modifier.fillMaxWidth().drawBehind {
-            drawRoundRect(WarnAmber.copy(alpha = 0.14f), cornerRadius = CornerRadius(12.dp.toPx()))
-            drawRoundRect(WarnAmber.copy(alpha = 0.35f), cornerRadius = CornerRadius(12.dp.toPx()), style = Stroke(1.dp.toPx()))
-        }.padding(horizontal = 10.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().height(38.dp).drawBehind {
+            drawRoundRect(WarnAmber.copy(alpha = 0.14f), cornerRadius = CornerRadius(14.dp.toPx()))
+            drawRoundRect(WarnAmber.copy(alpha = 0.35f), cornerRadius = CornerRadius(14.dp.toPx()), style = Stroke(1.dp.toPx()))
+        }.padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // a warning sign: an amber triangle with its mark
+        Box(Modifier.size(18.dp).drawBehind {
+            val w = size.width
+            val tri = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w / 2f, 1.dp.toPx()); lineTo(w - 0.5.dp.toPx(), size.height - 1.5.dp.toPx()); lineTo(0.5.dp.toPx(), size.height - 1.5.dp.toPx()); close()
+            }
+            drawPath(tri, WarnAmber)
+            drawLine(Ink, Offset(w / 2f, size.height * 0.36f), Offset(w / 2f, size.height * 0.64f), 2.dp.toPx(), StrokeCap.Round)
+            drawCircle(Ink, 1.2.dp.toPx(), Offset(w / 2f, size.height * 0.78f))
+        })
+        Spacer(Modifier.width(9.dp))
         Column {
-            Words(p.title, 12.5.sp, WarnAmber)
-            Words(p.detail, 11.sp, Soft)
+            Words(p.title, 12.sp, WarnAmber)
+            Words(p.detail, 10.5.sp, Soft)
         }
     }
 }
@@ -682,6 +693,8 @@ private fun Meter(accent: Color) {
                         Brush.horizontalGradient(0f to accent.copy(alpha = 0.75f), 0.82f to accent, 1f to Color.White, endX = size.width),
                         size = Size(w, size.height), cornerRadius = r
                     )
+                    // the ceiling: the track's end, marked (nothing ever goes past it)
+                    drawRect(Color.White.copy(alpha = 0.55f), Offset(size.width - 2.dp.toPx(), -3.dp.toPx()), Size(2.dp.toPx(), size.height + 6.dp.toPx()))
                     // the peak, held for a second
                     val now = System.nanoTime() / 1e9f
                     if (level >= hold[0] || now - hold[1] > 1.2f) { hold[0] = level; hold[1] = now }
@@ -692,12 +705,14 @@ private fun Meter(accent: Color) {
             Spacer(Modifier.width(8.dp))
             // the limiter's lamp: amber while it holds the sound under the ceiling
             val lamp by animateFloatAsState(if (limiting) 1f else 0f, tween(if (limiting) 40 else 400), label = "JamLamp")
+            // (it says "Limiting" while it holds the sound down: the speakers' guard at work)
             Box(
-                Modifier.drawBehind {
+                Modifier.width(74.dp).drawBehind {
                     drawRoundRect(lerpColor(Color.White.copy(alpha = 0.12f), WarnAmber, lamp), cornerRadius = CornerRadius(size.height / 2f))
-                }.padding(horizontal = 7.dp, vertical = 2.dp)
+                }.padding(vertical = 2.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Words("Max ${dbText(ceil)}", 10.sp, if (lamp > 0.5f) Ink else Soft, numbers = true, shade = false)
+                Words(if (lamp > 0.5f) "Limiting" else "Max ${dbText(ceil)}", 10.sp, if (lamp > 0.5f) Ink else Soft, numbers = lamp <= 0.5f, shade = false)
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -726,7 +741,7 @@ private fun SongLine(accent: Color, focused: Boolean) {
     Row(
         Modifier
             .fillMaxWidth()
-            .height(36.dp)
+            .height(38.dp)
             .ccPane(RoundedCornerShape(14.dp), { lit })
             .drawBehind {
                 if (!told[0] && (lit - (if (focused) 1f else 0f)).let { it * it } < 0.01f) {
@@ -755,7 +770,7 @@ private fun SongNow(chord: SongChord, accent: Color, plate: Boolean) {
             ChordName(chord, 17.sp, accent, ink = ink, glow = !plate)
             Words(JamSong.key?.name ?: "", 8.5.sp, ink.copy(alpha = 0.6f), shade = !plate)
         }
-        SongNeck(chord, Jam.guitar, accent, JamSong.changedAt, Modifier.weight(1f).height(30.dp), frets = 7, ink = ink, played = playedPc())
+        SongNeck(chord, Jam.guitar, accent, JamSong.changedAt, Modifier.weight(1f).height(34.dp), ink = ink, played = playedPc())
     }
 }
 

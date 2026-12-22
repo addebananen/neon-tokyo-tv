@@ -17,7 +17,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** The song's chord now: its root (0 = C), quality (0 major, 1 minor, 2 augmented, 3 flat five), and its name as the key spells it. */
-internal data class SongChord(val root: Int, val q: Int, val name: String) {
+internal data class SongChord(val root: Int, val q: Int, val name: String, val rootName: String = name) {
     /** The chord's notes, root first (pitch classes). */
     val tones: IntArray get() = when (q) {
         1 -> intArrayOf(root, (root + 3) % 12, (root + 7) % 12)
@@ -52,6 +52,9 @@ internal object JamSong {
         private set
     /** The last chord heard, kept through a quiet bar (the corner card fades on it). */
     var held by mutableStateOf<SongChord?>(null)
+        private set
+    /** The chords before this one, oldest first (at most three). */
+    var recent by mutableStateOf<List<String>>(emptyList())
         private set
     /** When the chord last changed (the views animate from it). */
     var changedAt by mutableLongStateOf(0L)
@@ -116,6 +119,7 @@ internal object JamSong {
         chord = null
         key = null
         held = null
+        recent = emptyList()
         if (had) JamWidgets.publish()
         JamSongHud.update()
     }
@@ -140,9 +144,12 @@ internal object JamSong {
         val k = if (kr in 0..11) SongKey(kr, out[3] > 0.5f, keyName(kr, out[3] > 0.5f)) else null
         val r = out[0].toInt()
         val alive = out[6] > 0.5f
-        val c = if (r in 0..11 && alive) SongChord(r, out[1].toInt(), chordName(r, out[1].toInt(), k)) else null
+        val c = if (r in 0..11 && alive) SongChord(r, out[1].toInt(), chordName(r, out[1].toInt(), k), noteName(r, k)) else null
         if (k != key) key = k
         if (c != chord) {
+            // (the chords just before, newest last: "F · C · Am" under the chord)
+            val was = held
+            if (c != null && was != null && was.name != c.name) recent = (recent + was.name).takeLast(3)
             chord = c
             if (c != null) held = c
             changedAt = android.os.SystemClock.uptimeMillis()

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +42,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,9 +76,11 @@ internal fun LessonScreen(lesson: Lesson) {
                     is NoteLesson -> NoteLessonUi(lesson)
                     is GrooveLesson -> GrooveLessonUi(lesson)
                 }
-                JudgePop(lesson, Modifier.align(Alignment.TopCenter).padding(top = if (lesson is GrooveLesson) 4.dp else 0.dp))
             }
         }
+        // the judgement word has its own place: the header's free middle, never over the
+        // question or the scale's name under it
+        JudgePop(lesson, Modifier.align(Alignment.TopCenter).padding(top = 30.dp).height(44.dp))
         lesson.result?.let { ResultsCard(lesson, it) }
     }
 }
@@ -142,7 +147,7 @@ private fun JudgePop(lesson: Lesson, modifier: Modifier) {
     val j = lesson.judge ?: return
     val at = lesson.judgeAt
     val now = clockMs()
-    Box(modifier.graphicsLayer {
+    Box(modifier.wrapContentHeight(unbounded = true).graphicsLayer {
         val t = (now() - at) / 1000f
         val inP = (t / 0.12f).coerceIn(0f, 1f)
         val s = if (t < 0.12f) 0.6f + 0.6f * inP else 1.2f - 0.2f * ((t - 0.12f) / 0.2f).coerceIn(0f, 1f)
@@ -150,7 +155,7 @@ private fun JudgePop(lesson: Lesson, modifier: Modifier) {
         alpha = if (t < 0.7f) 1f else (1f - (t - 0.7f) / 0.35f).coerceIn(0f, 1f)
         translationY = -12.dp.toPx() * (t / 1f).coerceIn(0f, 1f)
     }) {
-        Say(j.word, 34.sp, color = j.color, font = Display, glow = j.color, align = TextAlign.Center)
+        Say(j.word, 30.sp, color = j.color, font = Display, glow = j.color, align = TextAlign.Center)
     }
 }
 
@@ -437,6 +442,9 @@ private fun GrooveLessonUi(l: GrooveLesson) {
 @Composable
 private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
     val now = clockMs()
+    // (root grooves: each note says what to play on it, the root's name)
+    val words = androidx.compose.ui.text.rememberTextMeasurer()
+    val laid = remember { HashMap<String, androidx.compose.ui.text.TextLayoutResult>() }
     Canvas(modifier) {
         now()
         val b = l.beatNow
@@ -466,6 +474,11 @@ private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
                 j == null -> {
                     drawCircle(accent.copy(alpha = 0.25f), 17.dp.toPx(), c)
                     drawCircle(accent, 17.dp.toPx(), c, style = Stroke(3.dp.toPx()))
+                    val name = h.label?.takeIf { l.chart != null && it.isNotEmpty() }
+                    if (name != null) {
+                        val t = laid.getOrPut(name) { words.measure(name, TextStyle(color = Color.White, fontSize = 15.sp, fontFamily = Heavy)) }
+                        drawText(t, topLeft = Offset(c.x - t.size.width / 2f, c.y - t.size.height / 2f))
+                    }
                 }
                 j == Judge.Miss -> drawCircle(Color.White.copy(alpha = 0.15f), 12.dp.toPx(), c, style = Stroke(2.dp.toPx()))
                 else -> {
@@ -484,7 +497,7 @@ private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
     if (l.chart != null) {
         val bar = ((l.beatNow - 4f) / 4f).toInt().coerceIn(0, l.bars - 1)
         val hit = l.hits.firstOrNull { it.judge == null && it.beat >= 4f + bar * 4 }
-        Say("Next: ${hit?.label ?: "–"}${hit?.chord?.let { "  ($it)" } ?: ""}", 14.sp, color = Soft, font = Heavy)
+        Say("Next: ${hit?.label ?: "–"}${hit?.chord?.takeIf { it != hit.label }?.let { "  ($it)" } ?: ""}", 14.sp, color = Soft, font = Heavy)
     }
 }
 
@@ -506,12 +519,22 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
             DojoSound.play(listOf(DojoSound.Fx.Star0, DojoSound.Fx.Star1, DojoSound.Fx.Star2)[i])
         }
         kotlinx.coroutines.delay(250)
-        if (r.beltUp) DojoSound.play(DojoSound.Fx.BeltUp) else if (r.stars > 0) DojoSound.play(DojoSound.Fx.Complete)
+        if (r.stars > 0) DojoSound.play(DojoSound.Fx.Complete)
         // (the CI shoots the card once they have all landed)
         android.util.Log.i("BassDojo", "stars landed ${r.stars}")
     }
+    // in turn: the stars, then the XP counting up, then (its own moment) a new belt
     val xpShown = remember { Animatable(0f) }
-    LaunchedEffect(r) { kotlinx.coroutines.delay(900); xpShown.animateTo(r.xp.toFloat(), tween(1_100, easing = FastOutSlowInEasing)) }
+    val beltIn = remember { Animatable(0f) }
+    LaunchedEffect(r) {
+        kotlinx.coroutines.delay(500L + 420L * r.stars + 150L)
+        xpShown.animateTo(r.xp.toFloat(), tween(1_000, easing = FastOutSlowInEasing))
+        if (r.beltUp) {
+            kotlinx.coroutines.delay(200)
+            DojoSound.play(DojoSound.Fx.BeltUp)
+            beltIn.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 260f))
+        }
+    }
     val now = clockMs()
     Box(Modifier.fillMaxSize().drawBehind { drawRect(Night.copy(alpha = 0.72f * enter.value)) }, contentAlignment = Alignment.Center) {
         Column(
@@ -526,9 +549,9 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Say(
-                // (FLAWLESS only when it was: three stars with a miss in them is SUPERB)
+                // (FLAWLESS only when it was: every note, on time; three stars with a slip is SUPERB)
                 when {
-                    r.stars == 3 && lesson.accuracy >= 0.97f -> "FLAWLESS"
+                    r.stars == 3 && lesson.accuracy >= 0.995f -> "FLAWLESS"
                     r.stars == 3 -> "SUPERB"
                     r.stars == 2 -> "GREAT JOB"
                     r.stars == 1 -> "LEVEL CLEARED"
@@ -558,7 +581,8 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                 }
             })
             Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(34.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+                Stat("SCORE", "${lesson.points}")
                 Stat("ACCURACY", "${(lesson.accuracy * 100).roundToInt()} %")
                 Stat("BEST COMBO", "×${lesson.bestCombo}")
                 if (lesson is GrooveLesson) Stat("TIMING", if (abs(lesson.meanMs) < 1f) "±0 ms" else "${if (lesson.meanMs > 0) "+" else "−"}${abs(lesson.meanMs).roundToInt()} ms")
@@ -581,7 +605,20 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
             if (r.beltUp) {
                 Spacer(Modifier.height(10.dp))
                 val t = now() / 1000f
-                Say("NEW BELT: ${belt.name.uppercase()}", 20.sp, font = Display, color = belt.color, glow = belt.color, modifier = Modifier.graphicsLayer { val s = 1f + 0.04f * sin(t * 4f); scaleX = s; scaleY = s })
+                // the belt's own moment, once the XP has counted up: it lands big with its knot
+                val b = beltIn.value
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = b.coerceIn(0f, 1f)
+                        val s = (0.6f + 0.4f * b) * (1f + 0.03f * sin(t * 4f) * b.coerceIn(0f, 1f))
+                        scaleX = s; scaleY = s
+                    }
+                ) {
+                    BeltKnot(belt.color, Modifier.size(width = 54.dp, height = 26.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Say("NEW BELT: ${belt.name.uppercase()}", 22.sp, font = Display, color = belt.color.takeIf { it.luminanceOk() } ?: Color.White, glow = belt.color)
+                }
             } else if (r.newBest && r.stars > 0) {
                 Spacer(Modifier.height(10.dp))
                 Say("New best", 13.sp, color = Gold, font = Heavy)

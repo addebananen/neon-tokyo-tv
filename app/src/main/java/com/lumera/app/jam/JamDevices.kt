@@ -25,7 +25,7 @@ internal enum class OutKind(val label: String) {
     Analog("Analog out"),
     Optical("Optical"),
     Bluetooth("Bluetooth"),
-    Other("Speakers");
+    Other("Other speakers");
 
     /** Bluetooth's delay (150 ms and more) makes playing along impossible: the panel says so. */
     val tooSlow: Boolean get() = this == Bluetooth

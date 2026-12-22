@@ -166,7 +166,8 @@ private fun TodayCard(modifier: Modifier) {
                         Spacer(Modifier.width(8.dp))
                         Box(Modifier.padding(bottom = 6.dp)) { CardWords(JamSong.key?.name ?: "", 10.sp, alpha = 0.6f) }
                     }
-                    SongNeck(chord, Jam.guitar, accent, JamSong.changedAt, Modifier.fillMaxWidth().height(16.dp), frets = 7, played = playedPc())
+                    val before = JamSong.recent
+                    CardWords(if (before.isEmpty()) "Song chords" else before.joinToString(" · ") + " ·", 10.sp, alpha = 0.5f)
                 }
                 return@Row
             }
