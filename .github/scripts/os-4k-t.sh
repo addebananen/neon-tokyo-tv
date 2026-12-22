@@ -88,6 +88,9 @@ shot themes-wake-played
 adb shell input keyevent DPAD_LEFT
 sleep 6
 shot themes-wake-played-back
+t_walk wake:day 3
+sleep 4
+shot themes-wake-day
 t_walk wake:off 3
 sleep 2
 t_tab sound 3 sound

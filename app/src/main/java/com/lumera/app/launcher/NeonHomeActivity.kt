@@ -188,7 +188,8 @@ class NeonHomeActivity : ComponentActivity() {
     private fun playOsIntro(style: String? = null, held: Float? = null, shown: () -> Unit = {}) {
         if (osIntro != null) { shown(); return }
         HomeMotion.load(this)
-        val wakeStyle = style ?: HomeMotion.wakeStyle
+        // ("Follows the day": the neon sign by day, the rising tide after sunset)
+        val wakeStyle = wakeForNow(style ?: HomeMotion.wakeStyle)
         val tide = wakeStyle == "tide"
         // (the old set warming up: the theme picker's "Old TV")
         val crt = wakeStyle == "crt"

@@ -637,6 +637,12 @@ private fun wakePicks(): List<ThemePick> {
             "A point of light in the dark glass draws out into a line, the picture opens out of it bright and settles as an old set warms up, the greeting in the corner in the set's own green letters.",
             listOf("Retro", "Its own sound"), group, wake = "crt"
         ),
+        // (the wake for the hour: round t1 asked for one that knows the evening)
+        ThemePick(
+            "wake:day", "Follows the day", "Follows the day",
+            "The neon sign while the sun is up, the rising tide after it has set: the box wakes bright by day and quietly in the evening, by itself.",
+            listOf("By the sun", "Neon sign", "Rising tide"), group, wake = "day"
+        ),
         ThemePick(
             "wake:off", "Straight to Home", "Straight to Home",
             "No intro at all: Home is there the moment the box wakes.",
@@ -1164,8 +1170,9 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
 
 /** A wake played full screen from the picker, as the box will wake: Home behind, the greeting by name. */
 @Composable
-private fun WakePreview(style: String, skip: Boolean, onDone: () -> Unit) {
+private fun WakePreview(chosen: String, skip: Boolean, onDone: () -> Unit) {
     val context = LocalContext.current
+    val style = remember(chosen) { wakeForNow(chosen) }
     val greeting = remember { com.lumera.app.os.OsGreeting.say(com.lumera.app.os.OsProfilesWake.nameFor(context)).uppercase() }
     val night = Color(0xFF030B1F)
     when (style) {
@@ -1465,6 +1472,7 @@ private fun SoundSample(voice: com.lumera.app.os.OsSounds.Voice, playing: Boolea
 private fun WakeSample(style: String, theme: OsTheme, playing: Boolean) {
     // (at rest, each holds its telling moment: the old set's picture half open and glaring)
     // (the old set at rest: its bright line across the dark glass, round t1 found the half-open glare a washed band)
+    if (style == "day") { WakeDaySample(theme); return }
     val still = when (style) { "tide" -> 0.5f; "crt" -> 0.15f; else -> 1f }
     val clock = remember(style) { Animatable(still) }
     LaunchedEffect(playing) {
@@ -1495,6 +1503,39 @@ private fun WakeSample(style: String, theme: OsTheme, playing: Boolean) {
         }
     }
 }
+
+/** "Follows the day" drawn small: the neon sign on the day's side of a slant, the rising tide on the night's. */
+@Composable
+private fun WakeDaySample(theme: OsTheme) {
+    val night = remember {
+        androidx.compose.foundation.shape.GenericShape { sz, _ ->
+            moveTo(sz.width * 0.6f, 0f); lineTo(sz.width, 0f); lineTo(sz.width, sz.height); lineTo(sz.width * 0.36f, sz.height); close()
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        NeonSignSample { 1f }
+        Box(Modifier.fillMaxSize().clip(night)) {
+            ThemePicture(OsThemes.firstOrNull { it.key == "deepblue:night" } ?: theme)
+            TideSample { 0.5f }
+        }
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            drawLine(
+                Brush.linearGradient(listOf(Color.White.copy(alpha = 0f), Color.White.copy(alpha = 0.7f), Color.White.copy(alpha = 0f)), Offset(w * 0.6f, 0f), Offset(w * 0.36f, h)),
+                Offset(w * 0.6f, 0f), Offset(w * 0.36f, h), 1.4.dp.toPx()
+            )
+            val m = Offset(w * 0.86f, h * 0.2f)
+            val mr = 5.dp.toPx()
+            drawCircle(Color(0xFFE6EEFF).copy(alpha = 0.25f), mr * 1.9f, m)
+            drawCircle(Color(0xFFE6EEFF), mr, m)
+            drawCircle(Color(0xFF0B1630), mr * 0.86f, Offset(m.x + mr * 0.5f, m.y - mr * 0.28f))
+        }
+    }
+}
+
+/** The wake "Follows the day" plays now: the neon sign while the sun is up, the rising tide after it has set. */
+internal fun wakeForNow(style: String): String = if (style != "day") style else if (OsDayNight.nightNow()) "tide" else "neon"
 
 /**
  * Day & night drawn small, split along a slant (round t1: one look at a time read as any other
