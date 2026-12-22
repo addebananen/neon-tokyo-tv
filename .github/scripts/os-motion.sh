@@ -969,6 +969,17 @@ ask("next", {"videoId": "BSTsnWoslP4", "playlistId": "RDAMVMBSTsnWoslP4", "isAud
 ask("browse", {"browseId": "UCEPMVbUzImPl4p8k4LkGevA"}, "artist")
 ask("browse", {"browseId": "MPREb_eEpQf8QskKl"}, "album")
 ask("search", {"query": "queen", "params": "EgWKAQIIAWoSEAUQChAEEAkQAxAQEA4QFRAR"}, "search-songs")
+# (a song's Related tab, the third tab of the radio's answer)
+try:
+    with gzip.open(f"{out}/radio.json.gz") as f:
+        rel = json.load(f)
+    tabs = find(rel, "watchNextTabbedResultsRenderer") or {}
+    ids = [((t.get("tabRenderer") or {}).get("endpoint") or {}).get("browseEndpoint", {}).get("browseId") for t in tabs.get("tabs", [])]
+    rid = next((i for i in ids if i and i.startswith("MPTRt")), None)
+    if rid: ask("browse", {"browseId": rid}, "related")
+    else: print("related: no MPTRt tab")
+except Exception as e:
+    print("related failed:", e)
 PYRAW
 # (with the name a song card hands over, so the page shows it rather than the loading bars)
 # (and four songs of one's own after it, so Up next is pictured as a queue: the cloud emulator often
@@ -1041,6 +1052,15 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez lyrics 
 sleep 8
 yshot ytm-lyrics
 adb logcat -d -s NeonLyrics:I | tail -n 3 > "$OUT/ytm-lyrics.txt" 2>&1 || true
+# The song's Related (YouTube Music's third tab): songs like it, playlists, artists like this one
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez related true > /dev/null 2>&1
+sleep 7
+yshot ytm-related
+adb logcat -d -s NeonYtMusic:I NeonYouTube:I | grep -E "related for|Related shown" | tail -n 3 > "$OUT/ytm-related.txt" 2>&1 || true
+grep -qE "related for .*: [1-9][0-9]* shelves" "$OUT/ytm-related.txt" || echo "::warning::Now Playing's Related tab got no shelves from YouTube Music"
+# (back to the words for the rest shot: the pane's choice of them is kept)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez lyrics true > /dev/null 2>&1
+sleep 3
 # Now Playing at rest (after 45 s with no key; the hook asks at once): the song has the screen,
 # its words' line when they are timed; the first key only wakes it
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez rest true > /dev/null 2>&1

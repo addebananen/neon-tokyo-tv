@@ -207,7 +207,8 @@ class YouTubeActivity : ComponentActivity() {
                                 onBack = { onBackPressedDispatcher.onBackPressed() },
                                 onSearch = { model.popTo { it == YtScreen.NowPlaying }; model.openSearch() },
                                 onShowVideo = { watch() },
-                                onPartyOptions = { model.partySheet.value = true }
+                                onPartyOptions = { model.partySheet.value = true },
+                                onOpen = { v -> openCard(v, null, true) }
                             )
                             YtScreen.SignIn -> YtSignInScreen(onDone = { model.pop(); model.tab.value = YtTab.Home; model.resetAll() })
                             YtScreen.LinkPhone -> com.lumera.app.youtube.ui.YtLinkPhoneScreen()
@@ -566,6 +567,12 @@ class YouTubeActivity : ComponentActivity() {
             if (model.stack.value.lastOrNull() != YtScreen.NowPlaying && YtPlayback.state.value.video != null) model.push(YtScreen.NowPlaying)
             YtSettings.get(this).showLyrics = true
             lifecycleScope.launch { delay(700); com.lumera.app.youtube.ui.lyricsAsked.tryEmit(Unit) }
+        }
+        // Neon Tokyo OS test hook: Now Playing's pane on the song's Related (the CI's shot of it)
+        if (com.lumera.app.os.NeonOs.active && intent?.getBooleanExtra("related", false) == true) {
+            intent.removeExtra("related")
+            if (model.stack.value.lastOrNull() != YtScreen.NowPlaying && YtPlayback.state.value.video != null) model.push(YtScreen.NowPlaying)
+            lifecycleScope.launch { delay(700); com.lumera.app.youtube.ui.relatedAsked.tryEmit(Unit) }
         }
         // Neon Tokyo OS test hook: Now Playing at rest (the CI's shot of it)
         if (com.lumera.app.os.NeonOs.active && intent?.getBooleanExtra("rest", false) == true) {

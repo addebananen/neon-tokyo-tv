@@ -130,6 +130,13 @@ class YtMusicParseTest {
     }
 
     @Test
+    fun relatedTabOfASong() {
+        // (the tabs of a real "next" answer, 2026-12-22: Up next, Lyrics MPLYt…, Related MPTRt…)
+        assertEquals("MPTRt_wUbiMNbaE6O", YtMusicParse.relatedId(load("radio-tabs-2026.json")))
+        assertEquals(null, YtMusicParse.relatedId(load("radio.json")))
+    }
+
+    @Test
     fun homeMoodChipsWithoutPodcasts() {
         // (YouTube Music's signed-out home of 2026-12-22: Podcasts, Relax, Workout, Energize...)
         val moods = YtMusicParse.moods(load("home-moods-2026.json"))

@@ -469,7 +469,7 @@ fun YtCard(
  * What a list is called on its card: in the OS an album, single or EP says so, as its own line
  * under it already does (round 20: albums wore a PLAYLIST badge); else "PLAYLIST".
  */
-private fun playlistWord(video: YtVideo): String {
+internal fun playlistWord(video: YtVideo): String {
     if (com.lumera.app.os.NeonOs.active) {
         val first = video.subtitle.split('·', '•').firstOrNull()?.trim()?.lowercase().orEmpty()
         when (first) {

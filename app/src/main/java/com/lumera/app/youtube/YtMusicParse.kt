@@ -115,6 +115,17 @@ object YtMusicParse {
      * into Songs, Videos, Albums, Artists and Playlists (YouTube Music's own order), where the
      * first of them stood (episodes, podcasts and people's profiles are left out of music).
      */
+    /** The "next" answer's Related tab: the browse id of the song's related page (MPTRt…), or null. */
+    fun relatedId(root: JsonElement): String? {
+        var found: String? = null
+        walk(root) { key, value ->
+            if (found != null) return@walk false
+            if (key == "browseId" && value.isJsonPrimitive && value.asString.startsWith("MPTRt")) { found = value.asString; return@walk false }
+            true
+        }
+        return found
+    }
+
     fun shelves(root: JsonElement): List<Shelf> {
         val out = mutableListOf<Shelf>()
         val loose = mutableListOf<Item>()

@@ -109,6 +109,7 @@ object YtMusicApi {
         val ask = "\"videoId\":${quote(videoId)},\"playlistId\":${quote("RDAMVM$videoId")},\"isAudioOnly\":true," +
             "\"enablePersistentPlaylistPanel\":true,\"tunerSettingValue\":\"AUTOMIX_SETTING_NORMAL\""
         val root = post("next", ask) ?: return@withContext emptyList()
+        YtMusicParse.relatedId(root)?.let { relatedIds[videoId] = it }
         var items = YtMusicParse.queue(root)
         val key = YtMusicParse.radioContinuation(root)
         if (items.size < 40 && key != null) post("next?ctoken=$key&continuation=$key&type=next", ask)?.let { more ->
@@ -117,6 +118,25 @@ object YtMusicApi {
         val songs = items.mapNotNull { videoOf(it) }.filter { it.id != videoId }
         Log.i(TAG, "radio from $videoId: ${songs.size} songs (${songs.take(3).joinToString { "${it.title} / ${it.channel}" }})")
         songs
+    }
+
+    private val relatedIds = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val relatedRows = java.util.concurrent.ConcurrentHashMap<String, List<YtRow>>()
+
+    /**
+     * Neon Tokyo OS: a song's Related, as YouTube Music's Now Playing has it: songs you might
+     * also like, playlists with it, artists like this one. Read once per song; empty when none.
+     */
+    suspend fun related(videoId: String): List<YtRow> = withContext(Dispatchers.IO) {
+        relatedRows[videoId]?.let { return@withContext it }
+        val id = relatedIds[videoId] ?: post("next", "\"videoId\":${quote(videoId)},\"isAudioOnly\":true")?.let { YtMusicParse.relatedId(it) }
+        if (id == null) { Log.i(TAG, "related for $videoId: no Related tab"); return@withContext emptyList() }
+        relatedIds[videoId] = id
+        val root = post("browse", "\"browseId\":${quote(id)}") ?: return@withContext emptyList()
+        val rows = rowsOf(YtMusicParse.shelves(root)).map { r -> r.copy(items = r.items.filter { it.id != videoId }) }.filter { it.items.isNotEmpty() }
+        Log.i(TAG, "related for $videoId: ${rows.size} shelves (${rows.joinToString { "${it.title} ${it.items.size}" }})")
+        if (rows.isNotEmpty()) relatedRows[videoId] = rows
+        rows
     }
 
     /**
