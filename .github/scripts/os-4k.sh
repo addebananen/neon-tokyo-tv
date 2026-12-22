@@ -981,7 +981,7 @@ shown0=$(adb logcat -d -s OsBanner:I | grep -c "drawn")
 overlay capture
 for _ in $(seq 1 30); do adb logcat -d -s GameCapture:I | grep -q "kept" && break; sleep 0.5; done
 adb logcat -d -s GameCapture:I | tail -n 2 >> "$OUT/cc-panes.txt"
-adb logcat -d -s GameCapture:I | grep -q "kept RetroArch" || echo "::warning::the game bar's capture kept nothing"
+adb logcat -d -s GameCapture:I | grep -q "kept Super Mario World" || echo "::warning::the game bar's capture kept nothing"
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s OsBanner:I | grep -c "drawn")" -gt "$shown0" ] && break; sleep 0.5; done
 sleep 4
 cc_shot capture-banner
@@ -999,7 +999,7 @@ overlay control:main "AirPods Pro,Erika AirPods,JBL Flip 6"; sleep 7; overlay of
 shown0=$(adb logcat -d -s OsBanner:I | grep -c "drawn")
 overlay clip
 for _ in $(seq 1 60); do adb logcat -d -s GameClips:I | grep -qE "kept|no clip" && break; sleep 0.5; done
-adb logcat -d -s GameClips:I | grep -q " kept RetroArch" || echo "::warning::Instant replay kept no clip"
+adb logcat -d -s GameClips:I | grep -q " kept Super Mario World" || echo "::warning::Instant replay kept no clip"
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s OsBanner:I | grep -c "drawn")" -gt "$shown0" ] && break; sleep 0.5; done
 sleep 4
 cc_shot clip-banner

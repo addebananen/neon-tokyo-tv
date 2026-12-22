@@ -366,7 +366,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                             var index = 0
                             groups.forEach { (group, list) ->
                                 item(key = "head:$group", span = { GridItemSpan(maxLineSpan) }) {
-                                    GroupHead(group, list.count { !(it.pc?.isFrontEnd ?: false) }, list.first())
+                                    GroupHead(group, list.count { !(it.pc?.isFrontEnd ?: false) }, list.first(), list.mapNotNull { g -> g.pc?.takeIf { it.isFrontEnd }?.let { g.title } })
                                 }
                                 list.forEach { g ->
                                     val i = index++
@@ -401,7 +401,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                     // them (its own heading may have gone up with the rows above)
                     val pinned = focused?.takeIf { inCovers && grid.canScrollBackward }?.let { f -> groups.entries.firstOrNull { e -> e.value.any { it.key == f.key } } }
                     if (pinned != null) Box(Modifier.align(Alignment.TopStart).padding(start = Side, end = Side, top = 6.dp)) {
-                        GroupHead(pinned.key, pinned.value.count { !(it.pc?.isFrontEnd ?: false) }, pinned.value.first())
+                        GroupHead(pinned.key, pinned.value.count { !(it.pc?.isFrontEnd ?: false) }, pinned.value.first(), pinned.value.mapNotNull { g -> g.pc?.takeIf { it.isFrontEnd }?.let { g.title } })
                     }
                     // What the keys do: at the foot left, as on every sheet (round 42: they stood on
                     // the game's picture, up by the shelves)
@@ -423,7 +423,8 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                                     )
                                 }
                             }
-                            .padding(start = Side, bottom = 14.dp, top = 8.dp),
+                            // (the keys on the line every games sheet says them on: games critic round 2 found them 13 px lower here)
+                            .padding(start = Side, bottom = 24.dp, top = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(26.dp)
                     ) {
                         if (inCovers && shown.isNotEmpty()) {
@@ -558,7 +559,7 @@ private fun ShelfPill(label: String, count: Int, chosen: Boolean, modifier: Modi
 
 /** A group's name over its covers: the PC ("On Gaming PC") or the console, and how many. */
 @Composable
-private fun GroupHead(group: String, count: Int, any: AnyGame) {
+private fun GroupHead(group: String, count: Int, any: AnyGame, waysIn: List<String> = emptyList()) {
     val name = when {
         group == LATELY -> group
         any.shelf == Shelf.Pc -> "On $group"
@@ -570,8 +571,10 @@ private fun GroupHead(group: String, count: Int, any: AnyGame) {
         Spacer(Modifier.width(9.dp))
         BasicText(name, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = Color.White.copy(alpha = 0.92f)))
         Spacer(Modifier.width(8.dp))
+        // (a PC's desktop and Big Picture are on its shelf, last, but no games: named after the
+        // count, so the count and the tiles agree; visual critic games round 2)
         if (count > 0) BasicText(
-            if (count == 1) "1 game" else "$count games",
+            (if (count == 1) "1 game" else "$count games") + if (waysIn.isEmpty()) "" else " · " + waysIn.joinToString(" and "),
             style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f))
         )
     }

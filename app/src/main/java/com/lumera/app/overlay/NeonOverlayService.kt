@@ -219,11 +219,11 @@ class NeonOverlayService : AccessibilityService() {
                     openGameBar(intent.getStringExtra("pkg") ?: "com.retroarch", -1, idleMs = 25_000L)
                 }
                 // The game bar's Create, for the CI: the screen kept as a picture (of whatever shows)
-                "capture" -> if (com.lumera.app.os.NeonOs.active) captureGame(intent.getStringExtra("game") ?: "RetroArch", holdMs = 25_000L)
+                "capture" -> if (com.lumera.app.os.NeonOs.active) captureGame(intent.getStringExtra("game") ?: DEMO_GAME, holdMs = 25_000L)
                 // Instant replay for the CI: Android's yes (the emulator's app-op says it without a
                 // dialog), recorded at once whatever is in front; then the last seconds kept as a clip
                 "replay:test" -> if (com.lumera.app.os.NeonOs.active) GameClips.turnOn(this@NeonOverlayService, quiet = true, test = true)
-                "clip" -> if (com.lumera.app.os.NeonOs.active) clipGame(intent.getStringExtra("game") ?: "RetroArch", holdMs = 25_000L)
+                "clip" -> if (com.lumera.app.os.NeonOs.active) clipGame(intent.getStringExtra("game") ?: DEMO_GAME, holdMs = 25_000L)
                 "replay:off" -> if (com.lumera.app.os.NeonOs.active) GameClips.setSeconds(this@NeonOverlayService, 0)
                 "gamebar:off" -> gameBar?.close()
                 // The bar's R1, for the CI: the volume a step up, said in the bar
@@ -994,6 +994,8 @@ class NeonOverlayService : AccessibilityService() {
 
     companion object {
         private const val TAG = "NeonOverlay"
+        /** The CI's stand-in game, by the name the game menu gives it, for a capture or clip it asks for. */
+        private const val DEMO_GAME = "Super Mario World"
         private const val ACTION_ADB = "com.neontokyo.tv.OVERLAY"
         private const val CONSOLE_WAIT_MS = 8_000L
         private const val DIAGNOSTICS_MAX_MS = 5 * 60_000L

@@ -276,7 +276,9 @@ internal fun CaptureViewer(
             if (c.uri in whole) { if (i == at) android.util.Log.i("HomeCaptures", "shown ${i + 1}"); continue }
             // A clip: its small copy under it until it plays (the player reads the file itself)
             if (c.clip) {
-                if (!pictures.containsKey(c.uri)) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { captureThumb(context, c.uri) }?.let { pictures[c.uri] = it }
+                // (the system's small copy, else a frame of the clip read here: games critic
+                // round 2 found a clip's room flat, with no picture to light it)
+                if (!pictures.containsKey(c.uri)) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { captureThumb(context, c.uri) ?: clipFrame(context, c.uri) }?.let { pictures[c.uri] = it }
                 whole += c.uri
                 if (i == at) android.util.Log.i("HomeCaptures", "shown ${i + 1} (clip)")
                 continue
@@ -387,10 +389,12 @@ internal fun CaptureViewer(
                     // (round 52: still a flat field: the picture spread 1.3 times over the whole
                     // screen, so its colours reach the edges and the words' column, softer and a
                     // touch brighter, the night over it lighter but for a pool behind the words)
-                    modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.3f; scaleY = 1.3f; alpha = 0.4f * (1f - fullShown) }.blur(80.dp)
+                    modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.3f; scaleY = 1.3f; alpha = 0.62f * (1f - fullShown) }.blur(80.dp)
                 )
             }
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xFF04070F).copy(alpha = 0.24f), 0.6f to Color(0xFF04070F).copy(alpha = 0.3f), 0.74f to Color(0xFF04070F).copy(alpha = 0.5f), 1f to Color(0xFF04070F).copy(alpha = 0.5f))))
+            // (games critic round 2: the room still read nearly flat, about a fifth of the picture's
+            // light; now about a third, the night deeper only behind the words)
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xFF04070F).copy(alpha = 0.16f), 0.6f to Color(0xFF04070F).copy(alpha = 0.22f), 0.74f to Color(0xFF04070F).copy(alpha = 0.46f), 1f to Color(0xFF04070F).copy(alpha = 0.5f))))
             val band = 78.dp
             val words = 176.dp
             val w = minOf(maxWidth - Side * 2 - words - 24.dp, (maxHeight - 88.dp - band) * (16f / 9f))
@@ -566,6 +570,17 @@ private fun captureThumb(context: android.content.Context, uri: android.net.Uri)
     if (android.os.Build.VERSION.SDK_INT < 29) null else runCatching {
         context.contentResolver.loadThumbnail(uri, android.util.Size(1280, 720), null).asImageBitmap()
     }.getOrNull()
+
+/** A frame a second into a clip, at 1280 wide (where the system keeps no small copy of it). */
+private fun clipFrame(context: android.content.Context, uri: android.net.Uri): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
+    val reader = android.media.MediaMetadataRetriever()
+    try {
+        reader.setDataSource(context, uri)
+        val frame = if (android.os.Build.VERSION.SDK_INT >= 27) reader.getScaledFrameAtTime(1_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 1280, 720)
+        else reader.getFrameAtTime(1_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+        frame?.asImageBitmap()
+    } finally { reader.release() }
+}.getOrNull()
 
 /** A capture decoded at no more than the screen's width (a 4K picture on a 4K screen whole). */
 private fun decodeCapture(context: android.content.Context, uri: android.net.Uri): androidx.compose.ui.graphics.ImageBitmap? = runCatching {

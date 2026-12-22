@@ -101,7 +101,7 @@ internal class GameBar(private val context: Context, private val actions: Action
         Resume("Resume", Glyph.Play),
         Save("Save", Glyph.Download),
         Load("Load", Glyph.Layers),
-        Restart("Restart", Glyph.Update),
+        Restart("Restart", Glyph.Restart),
         Screenshot("Screenshot", Glyph.Picture),
         Clip("Save a clip", Glyph.Replay),
         Mode("Game mode", Glyph.Pulse),
@@ -696,14 +696,17 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
                 // (round 53's shots: what was behind read through the name and the cards, the
                 // screen's own words colliding with the menu's; night down to the name's foot,
                 // the middle still clear for the paused moment, the cards on a deep foot)
+                // (games critic round 2: the screen's own words still read under the name and
+                // through the cards: night all but whole there, the middle at under half)
                 drawRect(
                     Brush.verticalGradient(
-                        0f to Night.copy(alpha = (0.9f * a).coerceAtMost(1f)),
-                        0.2f to Night.copy(alpha = (0.78f * a).coerceAtMost(1f)),
-                        0.3f to Night.copy(alpha = 0.4f * a),
-                        0.42f to Night.copy(alpha = 0.3f * a),
-                        0.58f to Night.copy(alpha = (0.8f * a).coerceAtMost(1f)),
-                        1f to Night.copy(alpha = (0.96f * a).coerceAtMost(1f))
+                        0f to Night.copy(alpha = (0.95f * a).coerceAtMost(1f)),
+                        0.21f to Night.copy(alpha = (0.88f * a).coerceAtMost(1f)),
+                        0.29f to Night.copy(alpha = 0.5f * a),
+                        0.5f to Night.copy(alpha = 0.44f * a),
+                        0.64f to Night.copy(alpha = (0.88f * a).coerceAtMost(1f)),
+                        0.7f to Night.copy(alpha = (0.94f * a).coerceAtMost(1f)),
+                        1f to Night.copy(alpha = (0.97f * a).coerceAtMost(1f))
                     )
                 )
                 // (the save slots open over the middle: it goes deeper with them, so their
@@ -711,8 +714,8 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
                 if (slotsShown > 0.01f) drawRect(
                     Brush.verticalGradient(
                         0.22f to Color.Transparent,
-                        0.34f to Night.copy(alpha = 0.6f * slotsShown * a),
-                        0.6f to Night.copy(alpha = 0.6f * slotsShown * a),
+                        0.32f to Night.copy(alpha = 0.72f * slotsShown * a),
+                        0.62f to Night.copy(alpha = 0.72f * slotsShown * a),
                         0.68f to Color.Transparent,
                         startY = 0f, endY = size.height
                     )
@@ -740,7 +743,9 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
         ) {
             GameMark(m)
             Spacer(Modifier.width(18.dp))
-            Column(Modifier.widthIn(max = 460.dp)) {
+            // (the volume joins the header while it is turned: the name gives it room; games
+            // critic round 2)
+            Column(Modifier.widthIn(max = if (m.volume != null) 360.dp else 460.dp)) {
                 BasicText(
                     if (m.retro?.paused == true) "PAUSED" else "IN GAME",
                     style = style(11f, 1f, true, lerp(glow, Color.White, 0.45f)).copy(letterSpacing = 1.8.sp)
@@ -851,14 +856,17 @@ private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Bool
     val asking = (act == GameBar.Act.Restart && m.asked == "restart") || (act == GameBar.Act.Quit && m.asked == "quit")
     val (word, under) = when (act) {
         GameBar.Act.Mode -> act.words to if (m.mode == OsGames.Mode.Auto) "On" else "Off"
-        GameBar.Act.Save -> act.words to (m.retro?.said ?: if (m.shown.playstation) "R2" else "RT")
-        GameBar.Act.Load -> act.words to if (m.shown.playstation) "L2" else "LT"
-        GameBar.Act.Restart -> if (asking) "Restart?" to "OK again" else act.words to "From the start"
-        GameBar.Act.Screenshot -> act.words to if (m.shown.playstation) "Create" else "Select"
+        // (games critic round 2: the buttons were said three times, on the cards, in the hints
+        // and on the pad; each card's second line now says what it does or how it stands, the
+        // buttons are the hints' own)
+        GameBar.Act.Save -> act.words to (m.retro?.said ?: "Into a slot")
+        GameBar.Act.Load -> act.words to "From a slot"
+        GameBar.Act.Restart -> if (asking) "Restart?" to "Press again" else act.words to "From the start"
+        GameBar.Act.Screenshot -> act.words to "To Captures"
         GameBar.Act.Clip -> act.words to "Last 30 s"
-        GameBar.Act.Resume -> act.words to if (m.shown.playstation) "Circle" else "B"
-        GameBar.Act.Switcher -> act.words to if (m.shown.playstation) "Square" else "X"
-        GameBar.Act.Quit -> if (asking) "Quit?" to "OK again" else act.words to when {
+        GameBar.Act.Resume -> act.words to "Back to it"
+        GameBar.Act.Switcher -> act.words to "Other apps"
+        GameBar.Act.Quit -> if (asking) "Quit?" to "Press again" else act.words to when {
             m.retro != null -> "Saves first"
             // (Dolphin keeps the game's own saves only: what wasn't saved in the game is left)
             m.shown.pkg == com.lumera.app.os.RetroLibrary.DOLPHIN -> "Save in it first"
@@ -884,6 +892,8 @@ private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Bool
             }
             .shadow((14f * lit).dp, shape, ambientColor = glow, spotColor = glow)
             .clip(shape)
+            // (a plate of night under the glass: what lies behind never reads through a card)
+            .background(Night.copy(alpha = 0.62f * (1f - lit)))
             .background(lerp(Color.White.copy(alpha = if (open) 0.16f else 0.09f), Color.White.copy(alpha = 0.96f), lit))
             .border(1.dp, Color.White.copy(alpha = if (open) 0.42f else 0.12f * (1f - lit)), shape)
             .padding(start = 12.dp, end = 8.dp, top = 12.dp, bottom = 10.dp)
@@ -896,7 +906,7 @@ private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Bool
             BasicText(word, style = style(13.5f, 1f, true, if (asking && !onPlate) Warm else ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicText(
                 under,
-                style = style(10.5f, if (onPlate) 0.62f else 0.52f, false, if (asking) (if (onPlate) Color(0xFFB0560B) else Warm) else ink),
+                style = style(10.5f, if (asking) 1f else if (onPlate) 0.62f else 0.52f, false, if (asking) (if (onPlate) Color(0xFFB4461E) else Warm) else ink),
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
@@ -921,7 +931,9 @@ private fun SlotCard(slot: RetroSaves.Slot, kind: GameBar.SlotsFor?, focused: Bo
             Modifier
                 .fillMaxWidth()
                 .height(99.dp)
-                .shadow((16f * lit).dp, shape, ambientColor = glow, spotColor = glow)
+                // (a shadow under the see-through empty slot showed inside it as a dark box: games
+                // critic round 2; only a picture casts one)
+                .shadow(if (slot.picture != null) (16f * lit).dp else 0.dp, shape, ambientColor = glow, spotColor = glow)
                 .clip(shape)
                 .background(Color.White.copy(alpha = 0.06f))
                 .drawBehind {
@@ -962,7 +974,7 @@ private fun SlotCard(slot: RetroSaves.Slot, kind: GameBar.SlotsFor?, focused: Bo
         }
         BasicText(
             when {
-                asked -> "Save over it? OK again"
+                asked -> "Save over it? Press again"
                 saved -> "Saved just now"
                 slot.empty -> if (kind == GameBar.SlotsFor.Save) "Empty · save here" else "Empty"
                 else -> com.lumera.app.os.RetroSaveFiles.whenSaid(slot.at, System.currentTimeMillis(), java.util.TimeZone.getDefault().getOffset(slot.at).toLong())
