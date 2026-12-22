@@ -16,6 +16,9 @@ on:
         description: "Build the Magisk module"
         type: boolean
         default: true
+      health:
+        description: "Health pass (starts, soak, leaks, idle CPU, StrictMode): yes, no, or auto (the OS and speed branches)"
+        default: auto
   # (on a push, the head commit's message may pick the parts: "[os-ci 4k:a,t motion:none module:yes]";
   # no tag runs every part, as before; see the plan job)
   push:
@@ -29,6 +32,7 @@ on:
       # (each thread's own part of the passes, in a file of its own)
       - .github/scripts/os-4k-*.sh
       - .github/scripts/os-motion-*.sh
+      - .github/scripts/os-health.sh
       - app/**
       - third_party/airplay/**
       - tools/sk3/magisk/**
@@ -57,6 +61,7 @@ jobs:
       four_k: ${{ steps.p.outputs.four_k }}
       motion: ${{ steps.p.outputs.motion }}
       module: ${{ steps.p.outputs.module }}
+      health: ${{ steps.p.outputs.health }}
     steps:
       - id: p
         env:
@@ -65,6 +70,7 @@ jobs:
           IN_4K: ${{ inputs.four_k }}
           IN_MOTION: ${{ inputs.motion }}
           IN_MODULE: ${{ inputs.module }}
+          IN_HEALTH: ${{ inputs.health }}
           MSG: ${{ github.event.head_commit.message }}
         run: |
           # "a,b, t" -> ["a","b","t"]; none / empty -> []
@@ -77,8 +83,13 @@ jobs:
           }
           k=a,b,c; m=a,b,c; mod=false
           [ "$BRANCH" = claude/project-thread-a33w5v ] && mod=true
+          # The health pass (part p): on the OS branch and the speed/bugs branch; others ask for it
+          # with health:yes in the tag (or the dispatch's input)
+          h=false
+          case "$BRANCH" in claude/project-thread-a33w5v|claude/project-thread-m8yh7o) h=true ;; esac
           if [ "$EVENT" = workflow_dispatch ]; then
             k="${IN_4K:-a,b,c}"; m="${IN_MOTION:-a,b,c}"; mod="${IN_MODULE:-true}"
+            case "${IN_HEALTH:-auto}" in yes|true) h=true ;; no|false) h=false ;; esac
           else
             tag=$(printf '%s' "$MSG" | grep -o '\[os-ci [^]]*\]' | head -n 1 | tr -d '[]' || true)
             for w in $tag; do
@@ -87,13 +98,16 @@ jobs:
                 motion:*) m="${w#motion:}" ;;
                 module:yes) mod=true ;;
                 module:no) mod=false ;;
+                health:yes) h=true ;;
+                health:no) h=false ;;
               esac
             done
           fi
           echo "four_k=$(tojson "$k")" >> "$GITHUB_OUTPUT"
           echo "motion=$(tojson "$m")" >> "$GITHUB_OUTPUT"
           echo "module=$mod" >> "$GITHUB_OUTPUT"
-          echo "4K parts: $(tojson "$k") · motion parts: $(tojson "$m") · module: $mod" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "health=$h" >> "$GITHUB_OUTPUT"
+          echo "4K parts: $(tojson "$k") · motion parts: $(tojson "$m") · module: $mod · health: $h" | tee -a "$GITHUB_STEP_SUMMARY"
 
   apk:
     runs-on: ubuntu-latest
@@ -465,11 +479,76 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
+  # The health pass (part p, .github/scripts/os-health.sh): starts, a soak with the app's own
+  # memory/thread/file/leak numbers per round, CPU while idle and behind another app, StrictMode,
+  # freezes, crashes and ANRs. Android 12 as on the SK3, at 1080p (the box's 960x540 dp): faster
+  # than the 4K image and nothing here is about pixels. Its files go with the 4K screens (HEALTH-p.md)
+  health:
+    needs: [plan, apk]
+    if: needs.plan.outputs.health == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: neon-tokyo-os-apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: airplay-x86_64
+          path: airplay-x86_64
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prepare test APK
+        run: |
+          APK=$(ls neon-tokyo-os-*.apk | head -1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          cp "$APK" stripped.apk
+          zip -q -d stripped.apk 'lib/*' 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.MF' || true
+          if ls airplay-x86_64/*.so > /dev/null 2>&1; then
+            mkdir -p lib/x86_64 && cp airplay-x86_64/*.so lib/x86_64/ && zip -q -0 stripped.apk lib/x86_64/*.so
+          fi
+          "$BT/zipalign" -f 4 stripped.apk aligned.apk
+          keytool -genkeypair -keystore test.jks -storepass android -keypass android -alias test \
+            -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Neon Tokyo OS Test"
+          "$BT/apksigner" sign --ks test.jks --ks-pass pass:android --key-pass pass:android --out neon-os-test.apk aligned.apk
+      - name: Health pass
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 31
+          target: default
+          arch: x86_64
+          profile: tv_1080p
+          ram-size: 4096M
+          disk-size: 4096M
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash .github/scripts/os-health.sh neon-os-test.apk os-shots
+      - name: Keep the health files
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p os-shots
+          [ -e os-shots/FAILURES.txt ] && mv os-shots/FAILURES.txt os-shots/FAILURES-p.txt
+          [ -e os-shots/HEALTH-p.md ] && cat os-shots/HEALTH-p.md >> "$GITHUB_STEP_SUMMARY"
+          true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: os-4k-p
+          path: os-shots
+          if-no-files-found: ignore
+          retention-days: 3
+
   # All the parts' screenshots and clips together on their branches, as one pass gave them before
   screens:
-    needs: [four-k, motion]
+    needs: [four-k, motion, health]
     # Publish whatever parts ran, but not when the build failed and both were skipped
-    if: always() && (needs.four-k.result != 'skipped' || needs.motion.result != 'skipped')
+    if: always() && (needs.four-k.result != 'skipped' || needs.motion.result != 'skipped' || needs.health.result != 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

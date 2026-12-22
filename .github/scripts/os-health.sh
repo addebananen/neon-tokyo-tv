@@ -1,0 +1,257 @@
+#!/usr/bin/env bash
+# Neon Tokyo OS health pass (CI part "p"): not how the OS looks but how it holds up. On an
+# Android 12 emulator (the SK3's Android) at the box's 960x540 dp:
+#   - cold and warm starts of Home and the film app (am start -W);
+#   - a soak: Home, the Control Center, Settings, the theme picker, the film app, YouTube, the
+#     Games tab, over and over, with the app's own numbers after each round (memory after two
+#     collections, threads by name, open files, activities alive, activities kept after they
+#     were destroyed), and a font-size change that rebuilds every screen (a leaked screen stays);
+#   - idle: what the app costs in CPU with Home settled, and with another app in front (should
+#     be about nothing);
+#   - StrictMode (main-thread disk/network/slow calls, leaked closables and receivers), the main
+#     thread's freezes, crashes and ANRs, all with readable stacks (the OS build keeps its names).
+# Writes HEALTH-p.md (the summary) and the raw logs; FAILURES.txt gets crashes, leaked screens and
+# a busy app behind another one. The app's side: app/src/main/java/com/lumera/app/os/OsHealth.kt.
+# Usage: os-health.sh <apk> <out dir>
+set -u
+APK="$1"
+OUT="$2"
+PKG=com.neontokyo.os
+HOME_ACT="$PKG/com.lumera.app.launcher.NeonHomeActivity"
+FILMS_ACT="$PKG/com.lumera.app.MainActivity"
+YT_ACT="$PKG/com.lumera.app.youtube.YouTubeActivity"
+CYCLES="${HEALTH_CYCLES:-6}"
+mkdir -p "$OUT"
+: > "$OUT/FAILURES.txt"
+: > "$OUT/health-samples.txt"
+SUMMARY="$OUT/HEALTH-p.md"
+: > "$SUMMARY"
+fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
+warn() { echo "::warning::$*"; echo "- WARN: $*" >> "$OUT/health-warnings.txt"; }
+md() { echo "$*" >> "$SUMMARY"; }
+key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.6; done; }
+pid() { adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}'; }
+screen_has() { timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "$1"; }
+wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 1; done; return 1; }
+hlog() { adb logcat -d -s NeonHealth:I 2>/dev/null | tr -d '\r'; }
+resumed() { adb shell dumpsys activity activities 2>/dev/null | grep -m 1 -E 'mResumedActivity|ResumedActivity:' | tr -d '\r'; }
+overlay() { adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show "$1" > /dev/null 2>&1; }
+
+# The app's own numbers: a sample line (memory after two GCs, threads, files, activities, leaks)
+sample() {
+  local n0 i
+  n0=$(hlog | grep -c "sample $1 ")
+  adb shell am broadcast -a com.neontokyo.os.HEALTH --es do sample --es label "$1" > /dev/null 2>&1
+  for i in $(seq 1 60); do [ "$(hlog | grep -c "sample $1 ")" -gt "$n0" ] && break; sleep 0.5; done
+  local line; line=$(hlog | grep "sample $1 " | tail -n 1 | sed 's/.*NeonHealth: //')
+  if [ -n "$line" ]; then
+    echo "$line" | tee -a "$OUT/health-samples.txt"
+    hlog | grep "threads $1:" | tail -n 1 | sed 's/.*NeonHealth: //' >> "$OUT/health-threads.txt"
+  else
+    warn "no health sample for $1 (the app's probe didn't answer)"
+  fi
+}
+# field <name> <sample line>: one number from a sample line
+field() { echo "$2" | tr ' ' '\n' | sed -n "s/^$1=//p" | head -n 1; }
+
+# CPU the app's process has used so far (clock ticks, 100 a second)
+cpu_ticks() {
+  local p; p=$(pid)
+  [ -n "$p" ] || { echo 0; return; }
+  adb shell cat "/proc/$p/stat" 2>/dev/null | tr -d '\r' | awk '{print $14 + $15}'
+}
+
+# The system's "isn't responding" dialog answered with Wait, as someone at the TV would; each one
+# noted with where the app's main thread stood (the image is a debug build: su reads /data/anr)
+anr_watch() {
+  while sleep 3; do
+    adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding" || continue
+    timeout 20 adb shell uiautomator dump /sdcard/anr.xml > /dev/null 2>&1
+    b=$(adb shell cat /sdcard/anr.xml 2>/dev/null | grep -o 'text="Wait"[^>]*bounds="[^"]*"' | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | head -n 1)
+    [ -n "$b" ] || continue
+    set -- $(echo "$b" | sed 's/\]\[/ /; s/[][]//g; s/,/ /g')
+    adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+    echo "$(date +%T) answered Wait" >> "$OUT/health-anr.txt"
+    if [ "$(grep -c answered "$OUT/health-anr.txt")" -le 6 ]; then
+      f=$(adb shell su 0 sh -c "'ls -t /data/anr/ | head -n 1'" 2>/dev/null | tr -d '\r')
+      [ -n "$f" ] && { echo "=== $(date +%T) $f"; adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | awk 'NR<=4 || /^Subject/ {print} /^"main"/ {p=1} p {print; n++} n>60 {exit}'; } >> "$OUT/health-anr-traces.txt"
+    fi
+  done
+}
+
+adb install -r -g "$APK" > "$OUT/health-install.txt" 2>&1 || { fail "install: $(cat "$OUT/health-install.txt")"; exit 1; }
+# Before the app's first start: StrictMode and the probe on (OsHealth reads it as it starts)
+adb shell setprop debug.neon.health 1
+adb shell wm size 1920x1080
+adb shell wm density 320
+adb shell settings put system font_scale 1.0
+adb logcat -G 16M > /dev/null 2>&1 || true
+adb logcat -c
+anr_watch &
+ANR_WATCH=$!
+trap 'kill $ANR_WATCH 2>/dev/null' EXIT
+
+md "# Neon Tokyo OS health pass"
+md ""
+md "Android $(adb shell getprop ro.build.version.release | tr -d '\r') emulator, $(adb shell wm size | tail -n 1 | tr -d '\r'), density $(adb shell wm density | tail -n 1 | sed 's/.*: //' | tr -d '\r'). Software GPU: frame times mean nothing here; start times, memory, threads, leaks, StrictMode and CPU behind other apps do."
+md ""
+
+# --- 1. Starts ---------------------------------------------------------------------------------
+start_home() { adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n "$HOME_ACT" 2>/dev/null | tr -d '\r'; }
+total() { echo "$1" | sed -n 's/^TotalTime: //p' | head -n 1; }
+md "## Starts (ms to the first frame, am start -W)"
+md ""
+cold=""
+for i in 1 2 3; do
+  adb shell am force-stop "$PKG"; sleep 4
+  r=$(start_home); echo "$r" > "$OUT/health-start-home-$i.txt"
+  cold="$cold $(total "$r")"
+  # (the first start also brings the wake intro and the glass up: settle before the next)
+  sleep 16
+done
+key HOME; sleep 2
+r=$(start_home); warm=$(total "$r")
+md "- Home cold:$cold · Home warm (already running): ${warm:-?}"
+echo "Home cold:$cold warm ${warm:-?}"
+
+# The film app: its first start, past the profile it asks for (as the 4K pass does it)
+r=$(adb shell am start -W -n "$FILMS_ACT" 2>/dev/null | tr -d '\r'); films_first=$(total "$r")
+sleep 10
+if screen_has "Create First Profile\\|Create profile"; then
+  for _ in 1 2 3; do key DPAD_CENTER; wait_for "call you" 6 && break; done
+  sleep 3
+  for _ in 1 2 3; do
+    adb shell input text "Adrian"; sleep 2
+    screen_has 'text="Adrian"' && break
+    sleep 2
+  done
+  key ENTER; sleep 2
+  screen_has "Enter Name" && { key ENTER; sleep 2; }
+  key DPAD_CENTER; sleep 2
+  key DPAD_CENTER; sleep 4
+fi
+wait_for "Continue\\|Popular\\|Trending\\|Top\\|Search" 40 || warn "the film app showed no rows at its first start"
+start_home > /dev/null; sleep 4
+r=$(adb shell am start -W -n "$FILMS_ACT" 2>/dev/null | tr -d '\r'); films_warm=$(total "$r")
+sleep 6
+r=$(adb shell am start -W -n "$YT_ACT" 2>/dev/null | tr -d '\r'); yt_first=$(total "$r")
+sleep 8
+md "- Film app first start: ${films_first:-?} · again (in memory): ${films_warm:-?} · YouTube first start: ${yt_first:-?}"
+md ""
+
+# --- 2. Soak ----------------------------------------------------------------------------------------
+# The overlay service (Control Center, key filter), as on the box
+adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
+adb shell settings put secure accessibility_enabled 1
+for _ in $(seq 1 30); do adb logcat -d -s NeonOverlay:I | grep -q Connected && break; sleep 1; done
+start_home > /dev/null; sleep 8
+sample base
+
+cycle() {
+  start_home > /dev/null; sleep 4
+  key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_LEFT DPAD_UP
+  overlay control:main; sleep 5; overlay off; sleep 2
+  adb shell am start -n "$HOME_ACT" --es panel settings > /dev/null 2>&1; sleep 5; key DPAD_DOWN DPAD_DOWN; key BACK; sleep 2
+  adb shell am start -n "$HOME_ACT" --es panel themes > /dev/null 2>&1; sleep 6; key DPAD_RIGHT DPAD_RIGHT; key BACK; sleep 2
+  adb shell am start -n "$FILMS_ACT" > /dev/null 2>&1; sleep 7
+  key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_DOWN; sleep 2
+  # Back out of the film app all the way (its screens are finished, not only covered)
+  for _ in 1 2 3 4; do case "$(resumed)" in *MainActivity*) key BACK; sleep 1.5 ;; *) break ;; esac; done
+  adb shell am start -n "$YT_ACT" > /dev/null 2>&1; sleep 7
+  key DPAD_RIGHT DPAD_DOWN DPAD_RIGHT; sleep 2
+  for _ in 1 2 3 4; do case "$(resumed)" in *YouTubeActivity*) key BACK; sleep 1.5 ;; *) break ;; esac; done
+  adb shell am start -n "$HOME_ACT" --es tab games > /dev/null 2>&1; sleep 5; key DPAD_DOWN DPAD_RIGHT; key BACK; sleep 2
+  start_home > /dev/null; sleep 3
+}
+for i in $(seq 1 "$CYCLES"); do
+  cycle
+  sample "round$i"
+  # Halfway: every screen rebuilt (a font-size change), so a screen something still holds stays
+  if [ "$i" -eq 2 ]; then
+    adb shell am start -n "$FILMS_ACT" > /dev/null 2>&1; sleep 6
+    adb shell am start -n "$YT_ACT" > /dev/null 2>&1; sleep 6
+    start_home > /dev/null; sleep 3
+    adb shell settings put system font_scale 1.15; sleep 6
+    adb shell settings put system font_scale 1.0; sleep 8
+    sample rebuilt
+  fi
+done
+
+# --- 3. Idle ----------------------------------------------------------------------------------------
+start_home > /dev/null; sleep 25
+t0=$(cpu_ticks); sleep 60; t1=$(cpu_ticks)
+home_idle=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.1f", (b - a) / 60 }')
+# Another app in front (the system's Settings): the OS app should then cost about nothing
+adb shell am start -a android.settings.SETTINGS > /dev/null 2>&1; sleep 25
+t0=$(cpu_ticks); sleep 60; t1=$(cpu_ticks)
+behind=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.1f", (b - a) / 60 }')
+threads_behind=$(adb shell ls "/proc/$(pid)/task" 2>/dev/null | wc -l)
+start_home > /dev/null; sleep 4
+echo "idle: Home settled ${home_idle}% of a core, behind another app ${behind}%"
+
+# --- 4. What went wrong ----------------------------------------------------------------------------
+adb shell am broadcast -a com.neontokyo.os.HEALTH --es do strict > /dev/null 2>&1; sleep 3
+hlog > "$OUT/health-log.txt"
+adb logcat -d -s NeonStrict:W 2>/dev/null | tr -d '\r' > "$OUT/health-strict.txt"
+adb logcat -d -b crash 2>/dev/null | tr -d '\r' > "$OUT/health-crashes.txt"
+adb logcat -d -s NeonHealth:W 2>/dev/null | tr -d '\r' | grep -A30 "STALL" > "$OUT/health-stalls.txt" || true
+adb shell cat "/sdcard/Android/data/$PKG/files/health/journal.txt" > "$OUT/health-journal.txt" 2>/dev/null \
+  || adb shell su 0 cat "/data/media/0/Android/data/$PKG/files/health/journal.txt" > "$OUT/health-journal.txt" 2>/dev/null || true
+adb shell dumpsys meminfo "$PKG" > "$OUT/health-meminfo.txt" 2>&1
+crashes=$(grep -c "Process: $PKG," "$OUT/health-crashes.txt" || true)
+anrs=$(grep -c answered "$OUT/health-anr.txt" 2>/dev/null || true)
+stalls=$(grep -c "STALL" "$OUT/health-stalls.txt" || true)
+kinds=$(grep -c "^.*NeonHealth: strict [0-9]*x " "$OUT/health-log.txt" || true)
+
+# --- 5. The summary ----------------------------------------------------------------------------------
+md "## Memory and resources per round (after two full GCs)"
+md ""
+md "| round | PSS MB | Java MB | native MB | graphics MB | threads | open files | activities | leaked |"
+md "|---|---|---|---|---|---|---|---|---|"
+while read -r line; do
+  label=$(echo "$line" | awk '{print $2}')
+  mb() { awk -v k="$(field "$1" "$line")" 'BEGIN { if (k == "" || k < 0) print "?"; else printf "%.0f", k / 1024 }'; }
+  md "| $label | $(mb pss) | $(mb java) | $(mb native) | $(mb graphics) | $(field threads "$line") | $(field fds "$line") | $(field activities "$line") | $(field leaked "$line") |"
+done < "$OUT/health-samples.txt"
+md ""
+# Growth from round 2 (warmed up) to the last round
+first=$(grep "^sample round2 " "$OUT/health-samples.txt" | head -n 1)
+last=$(grep "^sample round$CYCLES " "$OUT/health-samples.txt" | head -n 1)
+if [ -n "$first" ] && [ -n "$last" ]; then
+  dpss=$(( ($(field pss "$last") - $(field pss "$first")) / 1024 ))
+  djava=$(( ($(field java "$last") - $(field java "$first")) / 1024 ))
+  dthreads=$(( $(field threads "$last") - $(field threads "$first") ))
+  dfds=$(( $(field fds "$last") - $(field fds "$first") ))
+  md "Growth from round 2 to round $CYCLES: PSS ${dpss} MB, Java ${djava} MB, threads ${dthreads}, open files ${dfds}."
+  [ "$dthreads" -gt 12 ] && fail "threads grew by $dthreads over $((CYCLES - 2)) rounds (a thread leak: see health-threads.txt)"
+  [ "$dfds" -gt 40 ] && fail "open files grew by $dfds over $((CYCLES - 2)) rounds (a file/socket leak)"
+  [ "$djava" -gt 24 ] && warn "the Java heap grew by $djava MB over $((CYCLES - 2)) rounds"
+  [ "$dpss" -gt 80 ] && warn "PSS grew by $dpss MB over $((CYCLES - 2)) rounds"
+else
+  warn "no round 2 / round $CYCLES samples to compare"
+fi
+leaks=$(grep -h "leaked " "$OUT/health-log.txt" | grep -v "leaked=0" | sed 's/.*NeonHealth: //' | sort -u)
+if [ -n "$leaks" ]; then
+  fail "screens kept alive after they were destroyed: $(echo "$leaks" | tr '\n' ' ')"
+fi
+md ""
+md "## Idle (CPU of one core, averaged over 60 s)"
+md ""
+md "- Home settled: ${home_idle}% · behind another app: ${behind}% (threads then: $threads_behind)"
+awk -v b="$behind" 'BEGIN { exit !(b > 8) }' && fail "the OS app used ${behind}% of a core behind another app (it should be about nothing)"
+awk -v b="$behind" 'BEGIN { exit !(b > 2 && b <= 8) }' && warn "the OS app used ${behind}% of a core behind another app"
+md ""
+md "## Problems"
+md ""
+md "- Crashes of the OS app: $crashes · ANRs answered: ${anrs:-0} · main-thread freezes (> 5 s on the emulator): $stalls · StrictMode kinds: $kinds"
+[ "${crashes:-0}" -gt 0 ] && fail "the OS app crashed $crashes time(s): $(grep -A3 "Process: $PKG," "$OUT/health-crashes.txt" | head -4 | tr '\n' ' ')"
+md ""
+md "### StrictMode, most frequent (count, where: main = main thread, vm = leaks)"
+md ""
+md '```'
+grep "NeonHealth: strict [0-9]*x " "$OUT/health-log.txt" | sed 's/.*NeonHealth: strict //' | head -n 25 >> "$SUMMARY"
+md '```'
+md ""
+md "First stack of each kind: health-strict.txt. Freezes: health-stalls.txt. Threads by name per round: health-threads.txt. The app's own journal: health-journal.txt."
+cat "$SUMMARY"
+[ -s "$OUT/FAILURES.txt" ] && exit 1 || exit 0
