@@ -151,12 +151,28 @@ object NeonGlass {
                 polling = false
                 return
             }
-            r.setPanes(collect(v))
+            val p = collect(v)
+            r.setPanes(p)
             lean?.invoke()?.let { (o, sc) -> r.setLean(o.x, o.y, sc) } ?: r.setLean(0f, 0f, 1f)
             r.drawNow()
+            // Neon Tokyo OS: panes that have stood still for half a second stop the watch too: a
+            // pane only moves when Home's window draws, and its next draw ([preDraw]) starts the
+            // watch again (the speed critic, round 4: a settled Home ran this every vsync, 24
+            // getLocation and 48 localToWindow a frame on the main thread)
+            if (p === polledLast) stillFrames++ else stillFrames = 0
+            polledLast = p
+            if (com.lumera.app.os.NeonOs.active && stillFrames >= STILL_FRAMES) {
+                polling = false
+                stillFrames = 0
+                return
+            }
             Choreographer.getInstance().postFrameCallback(this)
         }
     }
+    // (main thread) how many polls in a row found the panes where they were
+    private var stillFrames = 0
+    private var polledLast: FloatArray? = null
+    private const val STILL_FRAMES = 30
 
     private var last = FloatArray(0)
     private var loggedAt = 0L

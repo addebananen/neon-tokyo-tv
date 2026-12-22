@@ -4075,7 +4075,11 @@ private fun TideStill(alpha: () -> Float) {
         // (only while Home is in sight: the light moves over minutes, not behind an app)
         stillLife.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                value = com.lumera.app.launcher.glass.DeepBlueTide.turn()
+                // (a new value, and so a new frame of Home, only when the light has moved enough
+                // to see: every 2 s it recomposed for a step too small to see, speed critic round 4)
+                val next = com.lumera.app.launcher.glass.DeepBlueTide.turn()
+                val was = value
+                if (next.from != was.from || next.to != was.to || next.dayLook != was.dayLook || kotlin.math.abs(next.f - was.f) >= 0.004) value = next
                 delay(2_000)
             }
         }

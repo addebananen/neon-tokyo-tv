@@ -91,9 +91,11 @@ private var stillsTold = 0
 
 /** How soon after a sheet has settled Home's light is kept as a still, and how often it is taken again. */
 private const val StillAfterMs = 320L
-// (Home under the blur changes little on its own: a still is not cheap to take, and a change told
-// through [HomeSheets.touch] shows at once anyway)
-private const val StillEveryMs = 4000L
+// (Home under the blur changes little on its own: a still is not cheap to take (a 4K blur drawn
+// live for two frames, then read back on the main thread), and a change told through
+// [HomeSheets.touch] shows at once anyway; taken again once a minute only for the hour's light.
+// The speed critic, round 4: every 4 s under an open Settings, one took 5.9 s on the emulator)
+private const val StillEveryMs = 60_000L
 // (long enough for a look's picture to be read and Home to cross into it)
 private const val StillLiveMs = 1600L
 
@@ -102,8 +104,8 @@ private const val StillLiveMs = 1600L
  * panel, a game's options), drawn as soft light: blurred well past reading, its colours kept
  * deep, so it shines through the sheet and not a word of it competes with the sheet's own.
  * The blur is worked at a quarter of the screen's size and drawn back up. Once the sheet has
- * settled, Home is kept as a still at that size, taken again every [StillEveryMs] (a look picked
- * in the welcome still comes through): the blur then has one unchanging picture to work, which
+ * settled, Home is kept as a still at that size, taken again when Home says it changed (a look
+ * picked in the welcome comes through) and every [StillEveryMs]: the blur then has one unchanging picture to work, which
  * the box draws once and keeps, rather than all of Home blurred again each frame under a sheet
  * whose own focus has to move smoothly. [amount] 0..1 crosses from Home as it is to the blurred
  * light (live while it crosses); at 0 Home is drawn untouched. Before Android 12 (no blur) Home

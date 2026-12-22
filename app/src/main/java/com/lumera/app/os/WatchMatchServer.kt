@@ -413,6 +413,7 @@ class WatchMatchServer(
         }
 
         /** Starts a room for the phone remote ahead of the TV's sheet; its address, or null. Not on the main thread. */
+        @Synchronized
         fun startAhead(context: Context): String? {
             address?.let { return it }
             val started = start(context, null) ?: return null
@@ -437,8 +438,9 @@ class WatchMatchServer(
             val ip = com.lumera.app.remote_input.NetworkUtils.getLocalIpAddress() ?: return null
             val token = String(CharArray(5) { TOKEN_CHARS[random.nextInt(TOKEN_CHARS.length)] })
             for (port in PORT_START..PORT_END) {
+                var s: WatchMatchServer? = null
                 try {
-                    val s = WatchMatchServer(port, context.applicationContext, token, listener)
+                    s = WatchMatchServer(port, context.applicationContext, token, listener)
                     s.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
                     s.choose("movie")
                     address = "http://$ip:$port/$token"
@@ -447,6 +449,8 @@ class WatchMatchServer(
                     continue
                 } catch (e: Exception) {
                     android.util.Log.w(TAG, "port $port: ${e.message}")
+                    // (one that started and then failed is not left listening)
+                    runCatching { s?.stop() }
                 }
             }
             return null

@@ -297,7 +297,23 @@ internal class NeonGlassRenderer private constructor() {
     private val dropLater = Runnable { if (window == EGL14.EGL_NO_SURFACE && !released) dropTargets() }
 
     // (registered while this renderer lives, so a renderer let go isn't kept by the list)
-    private val onLow: () -> Unit = { handler.post(dropLater) }
+    private val onLow: () -> Unit = { handler.post(dropLow) }
+
+    /**
+     * The box ran low with Home away: the screen-sized targets go, and the sea's depth texture
+     * too (29.5 MB; read again as Home comes back, the film shown without depth for that moment:
+     * the speed critic, round 4, found it kept for good).
+     */
+    private val dropLow = Runnable {
+        if (window != EGL14.EGL_NO_SURFACE || released) return@Runnable
+        dropTargets()
+        if (depthTex[0] != 0) {
+            GLES20.glDeleteTextures(1, depthTex, 0)
+            depthTex[0] = 0
+            depthAsked = false
+            Log.i(TAG, "tide depth freed while Home is away (memory low)")
+        }
+    }
 
     init {
         com.lumera.app.os.OsMemory.onLow(onLow)

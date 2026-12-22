@@ -261,7 +261,7 @@ object DeepBlueTide {
     }
 
     /** The two looks the hour lies between, how far from the first to the second, and the day's own look. */
-    class Turn(val from: String, val to: String, val f: Double, val dayLook: String, val rise: Double, val set: Double)
+    data class Turn(val from: String, val to: String, val f: Double, val dayLook: String, val rise: Double, val set: Double)
 
     /** Where in the day's looks [millis] falls (or the look [test] names, held). */
     fun turn(millis: Long = System.currentTimeMillis()): Turn {

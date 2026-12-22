@@ -175,11 +175,13 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     private val _mainHandler = Handler(Looper.getMainLooper())
     // (Neon Tokyo: the receiver starts on a thread of its own. Its start (native init, the key
     // file, every codec listed with an EGL context, the port, mDNS) held Home's main thread for
-    // 5 s at boot. Stopping stays on the main thread, where the video player lives; the lock
-    // keeps a stop from running into a start half done.)
+    // 5 s at boot. Stopping stays on the main thread, unless a start is still running: then it
+    // goes in right after it on this thread; the lock keeps a stop from running into a start
+    // half done.)
     private val _serverThread = HandlerThread("airplay-server").apply { start() }
     private val _serverHandler = Handler(_serverThread.looper)
-    private val _startLock = Any()
+    // (a lock that can be tried: the main thread does not wait out a start running on the server's thread)
+    private val _startLock = java.util.concurrent.locks.ReentrantLock()
     @Volatile private var _destroyed = false
     @Volatile private var _coverArtBytes: ByteArray? = null
     private var mediaSession: MediaSessionCompat? = null
@@ -394,7 +396,10 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         }
     }
 
-    private fun _startServer(ensureServiceStarted: Boolean) = synchronized(_startLock) { _startServerLocked(ensureServiceStarted) }
+    private fun _startServer(ensureServiceStarted: Boolean) {
+        _startLock.lock()
+        try { _startServerLocked(ensureServiceStarted) } finally { _startLock.unlock() }
+    }
 
     private fun _startServerLocked(ensureServiceStarted: Boolean) {
         if (_destroyed) return
@@ -582,7 +587,23 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         _startOffMain(ensureServiceStarted = false, startId = null)
     }
 
-    private fun _shutdown() = synchronized(_startLock) { _shutdownLocked() }
+    private fun _shutdown() {
+        // Neon Tokyo OS: on the main thread while a start still runs on the server's own thread
+        // (5 s at boot), the stop goes in right after that start, on that thread, rather than hold
+        // Home's main thread for the rest of the start (the speed critic, round 4)
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            if (!_startLock.tryLock()) {
+                _serverHandler.post {
+                    _startLock.lock()
+                    try { _shutdownLocked() } finally { _startLock.unlock() }
+                }
+                return
+            }
+        } else {
+            _startLock.lock()
+        }
+        try { _shutdownLocked() } finally { _startLock.unlock() }
+    }
 
     private fun _shutdownLocked() {
         audioRenderer.detachEngine()
