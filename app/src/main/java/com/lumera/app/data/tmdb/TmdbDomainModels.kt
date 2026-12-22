@@ -69,7 +69,9 @@ data class TmdbMetaPreview(
     val releaseInfo: String?,
     val rating: Double?,
     /** How many have rated it (a person's best-known work first on their page); 0 when unknown. */
-    val votes: Int = 0
+    val votes: Int = 0,
+    /** On a person's page: who they played in it, or their job on it ("Paul Atreides", "Director"). */
+    val role: String? = null
 )
 
 /**
@@ -94,7 +96,9 @@ data class TmdbPersonHit(
     val name: String,
     val photo: String?,
     val department: String?,
-    val knownFor: String?
+    val knownFor: String?,
+    /** Up to three of their best known titles, short ("Spider-Man", not its subtitle). */
+    val knownForTitles: List<String> = emptyList()
 )
 
 /**

@@ -1684,11 +1684,15 @@ fun BasePlayerScaffold(
         // seconds once the film is on screen (OK there plays it from the beginning)
         val startOverRequester = remember { FocusRequester() }
         var startOverOffered by remember(playbackController) { mutableStateOf(false) }
+        // (how long the offer stands, run out along the pill's foot as Skip intro's part is, critic
+        // film round 7: it went with no warning)
+        val startOverLeft = remember(playbackController) { androidx.compose.animation.core.Animatable(0f) }
         LaunchedEffect(osStartEnded, resumedAtMs) {
             if (!com.lumera.app.os.NeonOs.active || isTrailer || resumedAtMs <= 0L || !osStartEnded) return@LaunchedEffect
             startOverOffered = true
             android.util.Log.i("NeonMoments", "start over offered at $resumedAtMs")
-            delay(9_000L)
+            startOverLeft.snapTo(0f)
+            startOverLeft.animateTo(1f, tween(9_000, easing = androidx.compose.animation.core.LinearEasing))
             startOverOffered = false
         }
         AnimatedVisibility(
@@ -1700,19 +1704,33 @@ fun BasePlayerScaffold(
                 .align(Alignment.BottomEnd)
                 .offset { androidx.compose.ui.unit.IntOffset(0, -buttonBottomPadding.value.roundToPx()) }
         ) {
-            if (com.lumera.app.os.NeonOs.active) PlayerPillButton(
-                label = "Start over",
-                icon = Icons.Default.Replay,
-                onClick = {
-                    startOverOffered = false
-                    playbackController.seekTo(0L)
-                    notify("From the beginning")
-                },
-                focusRequester = startOverRequester,
-                requestFocusOnShow = !showControls,
-                modifier = Modifier.padding(end = PlayerEdge - 32.dp),
-                growFrom = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)
-            )
+            if (com.lumera.app.os.NeonOs.active) Column(horizontalAlignment = Alignment.End) {
+                // where it was picked up, so the offer says what it would undo
+                Text(
+                    "Resumed at ${formatTime(resumedAtMs)}",
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 8f)),
+                    modifier = Modifier
+                        .padding(end = PlayerEdge + 4.dp)
+                        .offset(y = 24.dp)
+                )
+                PlayerPillButton(
+                    label = "Start over",
+                    icon = Icons.Default.Replay,
+                    onClick = {
+                        startOverOffered = false
+                        playbackController.seekTo(0L)
+                        notify("From the beginning")
+                    },
+                    focusRequester = startOverRequester,
+                    requestFocusOnShow = !showControls,
+                    modifier = Modifier.padding(end = PlayerEdge - 32.dp),
+                    growFrom = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f),
+                    progress = { startOverLeft.value }
+                )
+            }
         }
         // (test hook: the CI's file stands in for a third episode in a row, and the player asks)
         LaunchedEffect(osStartEnded) {
@@ -2388,7 +2406,9 @@ private fun BoxScope.OsTrackPopover(
             modifier = Modifier
                 .width(280.dp)
                 .heightIn(max = 340.dp)
-                .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(28.dp))
+                // (the controls' deep night: at half black the film's orange and pink came through
+                // behind the grey words, critic film round 7)
+                .background(Color(0xE8081120), RoundedCornerShape(28.dp))
                 .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
                 .onPreviewKeyEvent { onKey(); false }
                 .padding(12.dp)

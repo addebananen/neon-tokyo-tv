@@ -570,7 +570,7 @@ fun LiveTvPlayer(
                     while (pausedSince != 0L) { tick = System.currentTimeMillis(); delay(1_000) }
                 }
                 val behind = behindMs + if (pausedSince != 0L) (tick - pausedSince).coerceAtLeast(0L) else 0L
-                OsLiveBehind(paused = pausedSince != 0L, behindMs = behind, modifier = Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp))
+                OsLiveBehind(paused = pausedSince != 0L, behindMs = behind, modifier = Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp), key = !banner)
             }
             if (os && typed.isNotEmpty()) {
                 val n = typed.toIntOrNull()

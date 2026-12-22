@@ -704,15 +704,18 @@ internal fun NextUpCard(
             )
             if (os) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                 // Neon Tokyo OS: the countdown, then Back as a key the remote has, as in the OS's own hints
-                Text(
-                    // (short, so both keys fit the line beside it)
-                    // ("Paused" read as the film's state, round 6)
-                    text = if (running) "In $countdownSeconds s" else "Countdown stopped",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.72f),
-                    maxLines = 1
-                )
-                Spacer(Modifier.width(10.dp))
+                // (only once stopped: while it runs the ring beside the card counts, and "In 7 s"
+                // counted a second time, critic film round 7)
+                if (!running) {
+                    Text(
+                        // ("Paused" read as the film's state, round 6)
+                        text = "Countdown stopped",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.72f),
+                        maxLines = 1
+                    )
+                    Spacer(Modifier.width(10.dp))
+                }
                 // (OK plays it now: said too, as the reminder and the film end say both keys,
                 // critic film round 4)
                 if (running) {

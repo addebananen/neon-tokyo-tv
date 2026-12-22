@@ -565,7 +565,8 @@ fun LiveTvScreen(
                         // changes, critic film round 4)
                         Box {
                             Text("Groups, favourites, search", color = Color.Transparent, fontSize = 13.sp, maxLines = 1)
-                            Text(if (guideShift > 0L) "Back towards now" else "Groups, favourites, search", color = Color.White.copy(alpha = 0.62f), fontSize = 13.sp, maxLines = 1)
+                            // ("Earlier" as the live banner's "◀ ▶ Earlier, later" says it, critic film round 7)
+                            Text(if (guideShift > 0L) "Earlier" else "Groups, favourites, search", color = Color.White.copy(alpha = 0.62f), fontSize = 13.sp, maxLines = 1)
                         }
                         Spacer(Modifier.width(18.dp))
                         Box(
@@ -900,9 +901,12 @@ fun LiveTvScreen(
             },
             onDismiss = { channelMenu = null },
             // (OS: the channel at the menu's head, its number, logo and what is on now)
+            // (with the guide moved later, the programme the menu's reminder is about: "On now"
+            // over "Remind me · 22:04 Overtime" named two programmes, critic film round 7)
             subtitle = if (osGuide) {
                 val t = System.currentTimeMillis()
-                guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.let { "On now  ·  ${it.title}" }
+                if (guideShift > 0L && remindable != null) "Later  ·  ${hhmm(remindable.start)} ${remindable.title}"
+                else guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.let { "On now  ·  ${it.title}" }
             } else null,
             logo = if (osGuide) channel.logo else null
         )

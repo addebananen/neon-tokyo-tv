@@ -1586,7 +1586,9 @@ private fun CastRow(
     // it always, and a row of short names stood over a hole, critic film round 4); a long name
     // laid out later turns it on for the row
     var namesWrap by remember(leadingCrew, cast) {
-        mutableStateOf((leadingCrew + cast.take(20)).any { it.name.length > 15 })
+        // (round 7: from 16 letters, "Timothée Chalamet" put the whole row on two lines though
+        // he fits on one at 11 sp; a name laid out too wide still turns it on)
+        mutableStateOf((leadingCrew + cast.take(20)).any { it.name.length > 19 })
     }
     CompositionLocalProvider(LocalBringIntoViewSpec provides pivotSpec) {
         LazyRow(
@@ -1686,7 +1688,7 @@ private fun CastCard(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.width(if (com.lumera.app.os.NeonOs.active) 100.dp else 80.dp)
+            modifier = Modifier.width(if (com.lumera.app.os.NeonOs.active) 104.dp else 80.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -1719,6 +1721,8 @@ private fun CastCard(
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = if (com.lumera.app.os.NeonOs.active) nameSize.sp else 11.sp,
                     lineHeight = 15.sp,
+                    // (OS: no tracking, the small label's .5 sp cost a long name its last letter)
+                    letterSpacing = if (com.lumera.app.os.NeonOs.active) 0.sp else MaterialTheme.typography.labelSmall.letterSpacing,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 ),
                 color = if (isFocused) Color.White else textColor.copy(alpha = 0.85f),
@@ -1825,7 +1829,10 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
             AsyncImage(
                 model = studio.logo,
                 contentDescription = studio.name,
-                modifier = Modifier
+                // (OS: every logo fitted in one box, 60 % of the tile wide and 45 % high, so a
+                // wordmark like FX no longer fills its tile while a tall one stays tiny beside it,
+                // critic film round 7)
+                modifier = if (osGlass) Modifier.size(width = 84.dp, height = 25.dp) else Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 contentScale = ContentScale.Fit,
@@ -1834,7 +1841,9 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
         } else {
             Text(
                 text = studio.name,
-                style = MaterialTheme.typography.labelMedium,
+                // (OS: a name with no logo as big as a logo stands, not a 12 sp label, round 7)
+                style = if (osGlass) MaterialTheme.typography.labelMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
+                    else MaterialTheme.typography.labelMedium,
                 color = if (osGlass) Color.White.copy(alpha = if (isFocused) 1f else 0.85f) else if (isFocused) accentColor else Color.Black,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

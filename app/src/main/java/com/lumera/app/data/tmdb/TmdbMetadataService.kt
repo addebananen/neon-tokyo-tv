@@ -379,7 +379,11 @@ class TmdbMetadataService @Inject constructor(
                         name = r.name!!.trim(),
                         photo = buildImageUrl(r.profilePath, "w185"),
                         department = r.knownForDepartment?.trim()?.takeIf { it.isNotEmpty() },
-                        knownFor = r.knownFor.orEmpty().firstNotNullOfOrNull { (it.title ?: it.name)?.trim()?.takeIf { t -> t.isNotEmpty() } }
+                        knownFor = r.knownFor.orEmpty().firstNotNullOfOrNull { (it.title ?: it.name)?.trim()?.takeIf { t -> t.isNotEmpty() } },
+                        knownForTitles = r.knownFor.orEmpty()
+                            .mapNotNull { (it.title ?: it.name)?.substringBefore(':')?.trim()?.takeIf { t -> t.isNotEmpty() } }
+                            .distinct()
+                            .take(3)
                     )
                 }
                 .toList()
@@ -631,6 +635,14 @@ class TmdbMetadataService @Inject constructor(
 
     // ── Private helpers ──
 
+    /** "Paul Atreides" from "Paul Atreides (voice)"; nothing for themselves or no name. */
+    private fun roleOf(raw: String?): String? {
+        val r = raw?.substringBefore(" (")?.substringBefore(" / ")?.trim().orEmpty()
+        if (r.isEmpty()) return null
+        if (r.lowercase() in setOf("self", "himself", "herself", "themselves")) return null
+        return r
+    }
+
     private fun mapCredits(
         cast: List<TmdbPersonCreditCast>,
         crew: List<TmdbPersonCreditCrew>,
@@ -656,7 +668,8 @@ class TmdbMetadataService @Inject constructor(
                     description = credit.overview?.takeIf { it.isNotBlank() },
                     releaseInfo = year,
                     rating = credit.voteAverage,
-                    votes = credit.voteCount ?: 0
+                    votes = credit.voteCount ?: 0,
+                    role = roleOf(credit.character)
                 )
             }
 
@@ -678,7 +691,8 @@ class TmdbMetadataService @Inject constructor(
                     description = credit.overview?.takeIf { it.isNotBlank() },
                     releaseInfo = year,
                     rating = credit.voteAverage,
-                    votes = credit.voteCount ?: 0
+                    votes = credit.voteCount ?: 0,
+                    role = roleOf(credit.job)
                 )
             }
 

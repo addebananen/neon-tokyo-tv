@@ -164,9 +164,25 @@ internal fun OsLiveBanner(
                             if (fromStart != 0L && on.start == fromStart) {
                                 // (played from its start: the white mark where the picture is, the
                                 // cyan to where live is)
+                                // (cyan as far as the picture is, the stretch on to live a quieter
+                                // white with a cyan tick at live: cyan ahead of the mark read as
+                                // already watched, critic film round 7)
                                 Box(Modifier.width(180.dp), contentAlignment = Alignment.CenterStart) {
-                                    Progress(on.progress(now), Modifier.fillMaxWidth())
                                     val at = on.progress(now - behindMs)
+                                    val live = on.progress(now)
+                                    Progress(at, Modifier.fillMaxWidth())
+                                    if (live > at) Box(
+                                        Modifier
+                                            .offset(x = 180.dp * at)
+                                            .size(width = 180.dp * (live - at), height = 3.dp)
+                                            .background(Color.White.copy(alpha = 0.4f), RoundedCornerShape(2.dp))
+                                    )
+                                    if (live < 1f) Box(
+                                        Modifier
+                                            .offset(x = 180.dp * live - 1.dp)
+                                            .size(width = 2.dp, height = 10.dp)
+                                            .background(NeonPalette.Cyan, RoundedCornerShape(1.dp))
+                                    )
                                     Box(
                                         Modifier
                                             .offset(x = 180.dp * at - 5.dp)
@@ -219,8 +235,9 @@ internal fun OsLiveBanner(
             }
             Spacer(Modifier.width(32.dp))
             // The time now and where in the list, then the keys, their chips on one left line
-            // (critic round 1: no clock, and the right-aligned hints made a ragged column)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // (critic round 1: no clock, and the right-aligned hints made a ragged column; film
+            // round 7: as wide as its words, it stood at another x on every banner)
+            Column(Modifier.width(264.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(hhmm(now), style = words(20.sp, Color.White, FontWeight.SemiBold))
                     Spacer(Modifier.width(12.dp))
@@ -389,7 +406,7 @@ internal fun OsLiveToast(text: String, modifier: Modifier = Modifier) {
  * how far behind) and the key that goes back to now.
  */
 @Composable
-internal fun OsLiveBehind(paused: Boolean, behindMs: Long, modifier: Modifier = Modifier) {
+internal fun OsLiveBehind(paused: Boolean, behindMs: Long, modifier: Modifier = Modifier, key: Boolean = true) {
     val shape = RoundedCornerShape(999.dp)
     val s = (behindMs / 1000L).coerceAtLeast(0L)
     val time = "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
@@ -413,8 +430,12 @@ internal fun OsLiveBehind(paused: Boolean, behindMs: Long, modifier: Modifier = 
             if (paused) "Paused  ·  $time" else "$time behind live",
             style = words(15.sp, Color.White, FontWeight.Medium)
         )
-        Spacer(Modifier.width(14.dp))
-        KeyHint("▶", "Live", column = false)
+        // (the key only while the banner, which says "▶ Back to live" itself, is away: the two
+        // said it twice in other words, critic film round 7)
+        if (key) {
+            Spacer(Modifier.width(14.dp))
+            KeyHint("▶", "Back to live", column = false)
+        }
     }
 }
 

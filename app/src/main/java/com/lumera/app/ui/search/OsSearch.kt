@@ -730,7 +730,7 @@ private fun OsPeopleHits(people: List<com.lumera.app.data.tmdb.TmdbPersonHit>, o
             )
             Spacer(Modifier.width(8.dp))
             Text(p.name, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
-            val about = p.knownFor ?: when (p.department) { "Acting" -> "Acting"; "Directing" -> "Director"; "Writing" -> "Writer"; else -> p.department }
+            val about = p.knownFor ?: osRoleOf(p.department)
             if (about != null) {
                 Spacer(Modifier.width(8.dp))
                 Text(about, color = if (focused) Color(0xFF55607A) else Color.White.copy(alpha = 0.5f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
@@ -1074,7 +1074,9 @@ private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, art: 
     Box(
         modifier
             .fillMaxWidth()
-            .height(150.dp)
+            // (as tall as a film's top result: at 150 dp the rows under it jumped while typing
+            // turned a title into a name, critic film round 7)
+            .height(190.dp)
             .neonFocus(focused, shape, lift = 1.03f, breathe = false)
             .clip(shape)
             .background(Brush.horizontalGradient(0f to Color(0xFF0E2140), 1f to Color(0xFF0A1530)))
@@ -1102,7 +1104,7 @@ private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, art: 
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopCenter,
                 modifier = Modifier
-                    .size(104.dp)
+                    .size(128.dp)
                     .clip(RoundedCornerShape(50))
                     .background(Color.White.copy(alpha = 0.1f))
                     .border(2.dp, Color.White.copy(alpha = if (focused) 0.9f else 0.25f), RoundedCornerShape(50))
@@ -1113,11 +1115,30 @@ private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, art: 
                 Spacer(Modifier.height(6.dp))
                 Text(person.name, fontFamily = GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
-                val what = when (person.department) { "Acting", null -> "Acting"; "Directing" -> "Director"; "Writing" -> "Writer"; else -> person.department }
-                val facts = listOfNotNull(what, person.knownFor?.let { "Known for $it" })
+                // "Actor  ·  Spider-Man, Dune, Euphoria": the work, not "Known for" and one long
+                // title cut short (critic film round 7)
+                val what = osRoleOf(person.department) ?: "Actor"
+                val work = person.knownForTitles.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: person.knownFor
+                val facts = listOfNotNull(what, work)
                 Text(facts.joinToString("  ·  "), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+    }
+}
+
+/** What a person does, as a word for them: "Actor", "Director" (TMDB says "Acting", "Directing"). */
+internal fun osRoleOf(department: String?): String? {
+    val d = department?.trim().orEmpty()
+    return when (d) {
+        "" -> null
+        "Acting" -> "Actor"
+        "Directing" -> "Director"
+        "Writing" -> "Writer"
+        "Production" -> "Producer"
+        "Sound" -> "Composer"
+        "Camera" -> "Cinematographer"
+        "Editing" -> "Editor"
+        else -> d
     }
 }
 

@@ -128,8 +128,9 @@ internal fun OsTitleMenuSheet(
             .fillMaxSize()
             .graphicsLayer { alpha = appear.value.coerceIn(0f, 1f) }
             // (the page under it dimmed further, the card opaque: the rows read through it,
-            // critic film round 5)
-            .background(Color(0xE0050B1E))
+            // critic film round 5; round 7: at 88 % the page's logo still read above the card,
+            // and a blur is not drawn on every box's Android)
+            .background(Color(0xF2050B1E))
             .onPreviewKeyEvent { e ->
                 // Back closes the menu, nothing under it
                 if (e.key == Key.Back || e.key == Key.Escape) {

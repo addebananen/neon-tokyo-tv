@@ -129,7 +129,7 @@ internal fun OsFilmEnd(
             if (rating_) {
                 Spacer(Modifier.height(20.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    EndKey("OK", if (rating != 0) "Change or take back" else "Rate it")
+                    EndKey("OK", if (rating != 0) "Change rating" else "Rate it")
                     EndKey("▼", "More like this")
                 }
             } else picked?.let { p ->

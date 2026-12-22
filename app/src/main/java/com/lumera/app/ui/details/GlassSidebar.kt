@@ -118,7 +118,9 @@ fun GlassSidebarScaffold(
                     .padding(top = 36.dp, end = com.lumera.app.ui.player.base.PlayerEdge, bottom = 36.dp)
                     .width(panelWidth)
                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
-                    .background(Color.Black.copy(alpha = 0.55f))
+                    // (Neon Tokyo OS: the controls' deep night, so the film's colours never tint
+                    // the grey words in it, critic film round 7)
+                    .background(if (com.lumera.app.os.NeonOs.active) Color(0xE8081120) else Color.Black.copy(alpha = 0.55f))
                     .border(1.dp, Color.White.copy(alpha = 0.18f), androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
                     .pointerInput(Unit) { detectTapGestures { } }
                     .padding(panelPadding)
@@ -130,7 +132,8 @@ fun GlassSidebarScaffold(
                     .width(panelWidth)
                     // (Neon Tokyo OS: the night of the OS's menus, not a black slab, round 6)
                     .background(if (com.lumera.app.os.NeonOs.active) Brush.horizontalGradient(
-                        0f to Color(0xE60A1426), 0.3f to Color(0xF20A1426), 1f to Color(0xFA081120)
+                        // (all but opaque: the page's story and chips read through at .9, round 7)
+                        0f to Color(0xF70A1426), 0.3f to Color(0xFB0A1426), 1f to Color(0xFE081120)
                     ) else Brush.horizontalGradient(
                         colorStops = arrayOf(
                             0.0f to Color(0xCC000000),

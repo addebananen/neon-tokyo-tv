@@ -66,6 +66,9 @@ internal val GUIDE_CELL: Dp = 200.dp
 // (160 dp: about two hours across the line with the groups folded, as the TV guides show it;
 // critic round 2 found 85 minutes too little to plan by)
 internal val GUIDE_HALF_HOUR: Dp = 160.dp
+
+/** Narrower than this a programme's block has no room for its name (17 minutes of the line). */
+private val GUIDE_NAMED: Dp = 90.dp
 /** How far past the start of the line programmes are looked at; more than ever fits on it. */
 private const val GUIDE_REACH = 4 * 60 * 60_000L
 private const val HALF_HOUR = 30 * 60_000L
@@ -399,8 +402,9 @@ internal fun OsGuideRow(
                         val onNow = p.isOn(now)
                         val plate = if (p.isOn(at)) lit else 0f
                         // a block too narrow for its name (the tail of one that began before the line)
-                        // recedes, so it never reads as an empty box with its title missing
-                        val nameless = x1 - x0 < 70.dp.toPx()
+                        // recedes, so it never reads as an empty box with its title missing (under
+                        // 90 dp: one that starts in it says only when, critic film round 7)
+                        val nameless = x1 - x0 < GUIDE_NAMED.toPx()
                         val base = (if (onNow) 0.13f else 0.06f) * (if (nameless && !onNow) 0.5f else 1f)
                         drawRoundRect(
                             lerp(Color.White.copy(alpha = base + 0.06f * lit), Ice, plate),
@@ -470,9 +474,11 @@ internal fun OsGuideRow(
                     // the guide (critic round 1: only stubs showed) without striking a title
                     // (round 3: it ran through "Shibuya After Dark"); not on the white plate of the
                     // row in focus, whose bar says it there
-                    val faint = line.copy(alpha = 0.5f * (1f - lit))
-                    drawRect(faint, topLeft = Offset(xn, 0f), size = Size(2f, 5.dp.toPx()))
-                    drawRect(faint, topLeft = Offset(xn, h - 13.dp.toPx()), size = Size(2f, 13.dp.toPx()))
+                    // (round 7: at .5 and 13 dp up from the foot it read as running on through
+                    // "1 h 19 min left": .4, and only as high as the programme's own bar)
+                    val faint = line.copy(alpha = 0.4f * (1f - lit))
+                    drawRect(faint, topLeft = Offset(xn, 0f), size = Size(2f, 4.dp.toPx()))
+                    drawRect(faint, topLeft = Offset(xn, h - 9.dp.toPx()), size = Size(2f, 9.dp.toPx()))
                 }
         ) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -484,8 +490,24 @@ internal fun OsGuideRow(
                     val x0 = guideX(opens(p), start).coerceAtLeast(0.dp)
                     val x1 = if (runsOn(p, tail)) w else guideX(p.stop, start).coerceAtMost(w)
                     val bw = x1 - x0
-                    // too narrow for more than a letter and its dots: the block alone says something is on
-                    if (bw < 70.dp) continue
+                    // too narrow for its name: one that starts in it says only when, so no block on
+                    // the row is an empty box (critic film round 7); narrower still, the block alone
+                    if (bw < GUIDE_NAMED) {
+                        if (bw >= 46.dp && p.start >= start) Text(
+                            hhmm(p.start),
+                            color = Color.White.copy(alpha = 0.5f),
+                            fontSize = 12.sp,
+                            lineHeight = 15.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier
+                                .offset(x = x0)
+                                .width(bw)
+                                .align(Alignment.CenterStart)
+                        )
+                        continue
+                    }
                     Column(
                         Modifier
                             .offset(x = x0)

@@ -175,17 +175,19 @@ private fun CastDetailContent(
             )
     )
 
+    // (OS: a little closer together, so the filmography's captions stand clear of the frame's foot)
+    val osPage = com.lumera.app.os.NeonOs.active
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = 48.dp)
+            .padding(top = if (osPage) 40.dp else 48.dp)
     ) {
         // Hero: photo + bio side by side
         Box(modifier = Modifier.padding(start = 48.dp, end = 48.dp)) {
             HeroSection(person, accentColor, textColor)
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(if (osPage) 12.dp else 20.dp))
 
         // Filmography
         val allCredits = remember(person) {
@@ -260,7 +262,8 @@ private fun HeroSection(person: TmdbPersonDetail, accentColor: Color, textColor:
                 overflow = TextOverflow.Ellipsis
             )
 
-            person.knownFor?.let {
+            // (Neon Tokyo OS: "Actor", not TMDB's "Acting", critic film round 7)
+            (if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.search.osRoleOf(person.knownFor) else person.knownFor)?.let {
                 Text(
                     text = it,
                     style = MaterialTheme.typography.bodyMedium,
@@ -345,7 +348,8 @@ private fun FilmographySection(
         LazyRow(
             state = rememberLazyListState(),
             // (OS: room for the poster in focus to grow to the right)
-            horizontalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 14.dp else 10.dp),
+            // (round 7: 24 dp as the home rows, 8 px between posters read as one strip)
+            horizontalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 24.dp else 10.dp),
             contentPadding = PaddingValues(start = startPad, end = endPadding)
         ) {
             itemsIndexed(credits, key = { i, it -> "${it.tmdbId}_$i" }) { index, item ->
@@ -385,6 +389,38 @@ private fun FilmographyCard(
     val os = com.lumera.app.os.NeonOs.active
     val scale by animateFloatAsState(if (isFocused) (if (os) 1.08f else 1.05f) else 1f, label = "filmScale")
 
+    // Neon Tokyo OS: who they were in it and when under each poster, "Paul Atreides · 2024"
+    // (critic film round 7: a strip of posters with no words said nothing of their part)
+    if (os) {
+        Column(Modifier.width(120.dp)) {
+            FilmographyPoster(item, accentColor, cardShape, isFocused, scale, os, interactionSource, modifier, onClick)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                listOfNotNull(item.role, item.releaseInfo?.takeIf { it.isNotBlank() }).joinToString("  ·  ").ifEmpty { item.name },
+                color = textColor.copy(alpha = if (isFocused) 0.92f else 0.6f),
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        return
+    }
+    FilmographyPoster(item, accentColor, cardShape, isFocused, scale, os, interactionSource, modifier, onClick)
+}
+
+@Composable
+private fun FilmographyPoster(
+    item: TmdbMetaPreview,
+    accentColor: Color,
+    cardShape: androidx.compose.ui.graphics.Shape,
+    isFocused: Boolean,
+    scale: Float,
+    os: Boolean,
+    interactionSource: MutableInteractionSource,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
     Box(
         modifier = modifier
             .width(120.dp)
