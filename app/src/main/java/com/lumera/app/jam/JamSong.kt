@@ -125,12 +125,10 @@ internal object JamSong {
     private val look: Runnable = object : Runnable {
         override fun run() {
             if (!looking) return
-            val h = handle
-            Jam.onEngine {
-                val out = FloatArray(8)
-                JamNative.nativeSongLook(h, out)
-                main.post { took(out) }
-            }
+            // (the ear looks by itself as the music comes in: this only reads its latest, cheap
+            // enough for the main thread, and never late however busy the screen is)
+            val out = FloatArray(8)
+            runCatching { JamNative.nativeSongLook(handle, out) }.onSuccess { took(out) }
             main.postDelayed(this, LOOK_MS)
         }
     }

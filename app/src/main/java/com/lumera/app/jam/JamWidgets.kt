@@ -156,12 +156,24 @@ private fun TodayCard(modifier: Modifier) {
                 BassMark(accent, Modifier.size(42.dp), guitar = Jam.guitar)
             }
             Spacer(Modifier.width(11.dp))
+            val chord = if (live && JamSong.enabled) JamSong.chord ?: JamSong.held else null
+            if (chord != null) {
+                // a song plays: the card becomes its chord, large, with the key (Home's chord view)
+                Column(Modifier.weight(1f)) {
+                    CardWords("${if (Jam.guitar) "Guitar" else "Bass"} · ${Jam.current?.name ?: ""}", 11.sp, alpha = 0.75f)
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        ChordName(chord, 25.sp, accent, font = look.font)
+                        Spacer(Modifier.width(8.dp))
+                        Box(Modifier.padding(bottom = 6.dp)) { CardWords(JamSong.key?.name ?: "", 10.sp, alpha = 0.6f) }
+                    }
+                    SongNeck(chord, Jam.guitar, accent, JamSong.changedAt, Modifier.fillMaxWidth().height(16.dp), frets = 7, played = playedPc())
+                }
+                return@Row
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 CardWords(if (Jam.guitar) "Guitar" else "Bass", 13.sp, bold = true)
-                val chord = if (live) JamSong.chord else null
                 CardWords(
                     when {
-                        live && chord != null -> "${Jam.current?.name ?: ""} · ${chord.name}"
                         live -> Jam.current?.name ?: ""
                         Jam.problem != null -> Jam.problem!!.title
                         else -> "Sound card ready"

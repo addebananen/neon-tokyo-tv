@@ -97,6 +97,8 @@ class NeonHomeActivity : ComponentActivity() {
         super.onResume()
         // Neon Tokyo OS: back on Home means back to the UI's 4K60, whatever a film or app left behind
         if (com.lumera.app.os.NeonOs.active) {
+            // (the bass mode's chord card stays off Home: the Today card says the chord there)
+            com.lumera.app.jam.JamSongHud.homeInFront = true
             com.lumera.app.os.HdmiModeOwner.home(this)
             // A mode picked in the Control Center's Picture page shows at once behind it
             com.lumera.app.os.DisplayPrefs.onChange = { runOnUiThread { com.lumera.app.os.HdmiModeOwner.home(this) } }
@@ -135,6 +137,7 @@ class NeonHomeActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         com.lumera.app.os.DisplayPrefs.onChange = null
+        if (com.lumera.app.os.NeonOs.active) com.lumera.app.jam.JamSongHud.homeInFront = false
     }
 
     override fun onStop() {

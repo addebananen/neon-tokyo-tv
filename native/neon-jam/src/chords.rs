@@ -269,6 +269,12 @@ pub struct SongEar {
     /// Looks since a sample that wasn't silence came in.
     quiet_looks: u32,
     heard: bool,
+    /// Looks by itself every 220 ms of the music fed (the OS: never late because the screen is busy).
+    pub auto: bool,
+    since: usize,
+    last: SongLook,
+    /// The music's samples fed in all (at the look rate): how far the music has come.
+    pub fed: u64,
 }
 
 impl SongEar {
@@ -304,6 +310,10 @@ impl SongEar {
             cand_n: 0,
             quiet_looks: 99,
             heard: false,
+            auto: false,
+            since: 0,
+            last: SongLook::default(),
+            fed: 0,
         };
         e.set_rate(48_000.0);
         e
@@ -341,9 +351,16 @@ impl SongEar {
         self.cand = None;
         self.cand_n = 0;
         self.quiet_looks = 99;
+        self.since = 0;
+        self.last = SongLook::default();
         for b in self.lp.iter_mut() {
             b.reset();
         }
+    }
+
+    /// What the last look found (with [auto] on, the looks the music itself paced).
+    pub fn latest(&self) -> SongLook {
+        self.last
     }
 
     /// Music in: `frames` frames of `ch` interleaved channels at `sr`, as `get(i)` gives sample i.
@@ -370,6 +387,14 @@ impl SongEar {
                 self.ring[self.w] = y;
                 self.w = (self.w + 1) % LOOK;
                 self.filled = (self.filled + 1).min(LOOK);
+                self.fed += 1;
+                if self.auto {
+                    self.since += 1;
+                    if self.since as f32 >= 0.22 * self.look_rate() {
+                        self.since = 0;
+                        self.last = self.look();
+                    }
+                }
             }
         }
     }

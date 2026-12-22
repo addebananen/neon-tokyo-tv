@@ -23,6 +23,8 @@ j_open() { local d0; d0=$(j_drawn); jam --es jam panel "$@"; for _ in $(seq 1 40
 j_close() { jam --es jam close; sleep 3; }
 # a page or a line in focus inside the open panel; the software GPU takes a while to draw it
 j_show() { jam "$@"; sleep 7; }
+# the song line in a new state (focus, the switch): until the panel says it is drawn so
+j_song() { local want=$1 d0; shift; d0=$(adb logcat -d -s JamPanel:I | grep -c "drawn song $want"); jam "$@"; for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn song $want")" -gt "$d0" ] && break; sleep 0.5; done; sleep 3; }
 # another page: until the panel says that page is drawn, then the glass
 j_page() { local want=$1 d0; shift; d0=$(adb logcat -d -s JamPanel:I | grep -c "drawn $want"); jam "$@"; for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn $want")" -gt "$d0" ] && break; sleep 0.5; done; sleep 8; glass_caught_up 20 > /dev/null || true; }
 cc_drawn() { adb logcat -d -s ControlCenter:I | grep -c "drawn"; }
@@ -51,12 +53,19 @@ sleep 10
 j_shot jam-home-today
 # The song's chords (the music app's chord view): a demo song (C Am F G, 2 s each) in the ear YouTube's
 # sound reaches; its chord in a corner card over the screen, on Home's card and the Control Center's tile
+# (Home's Today card says the chord itself; the corner card shows over an app, here YouTube)
 jam --es song demo
+for _ in $(seq 1 40); do adb logcat -d -s JamSong:I | grep -q "chord" && break; sleep 0.5; done
+sleep 8
+j_shot jam-home-chord
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1
 for _ in $(seq 1 40); do adb logcat -d -s JamSongHud:I | grep -q "shown" && break; sleep 0.5; done
-sleep 6
+sleep 10
 j_shot jam-song-hud
-sleep 3
+sleep 4
 j_shot jam-song-hud2
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+sleep 8
 # the banner when a sound card is plugged in
 jam --es banner card
 sleep 1
@@ -80,11 +89,11 @@ sleep 3
 j_open
 j_shot jam-panel-bass
 # the song line in focus (its chord, the key, the root on the neck), then its switch off: the tuner again
-j_show --es page main --ei focus 1
+j_song "focused chords on" --es page main --ei focus 1
 j_shot jam-panel-song
-j_show --es chords off
+j_song "focused chords off" --es chords off
 j_shot jam-panel-chords-off
-j_show --es chords on
+j_song "focused chords on" --es chords on
 j_show --es mode bass:7 --es page main --ei focus 2
 j_shot jam-panel-bass-fuzz
 j_show --es page main --ei focus 3

@@ -23,6 +23,8 @@ pub struct Host {
     tuner: Mutex<(Pitch, Vec<f32>)>,
     /// The chord view's ear on the music (YouTube's samples come in on its player's thread).
     song: Arc<Mutex<SongEar>>,
+    /// When music last came in (none for 1.5 s: no chord, the music has stopped).
+    song_fed_at: Arc<Mutex<Option<std::time::Instant>>>,
     song_demo: Mutex<Option<(Arc<AtomicBool>, std::thread::JoinHandle<()>)>>,
 }
 
@@ -55,7 +57,13 @@ impl Host {
             shared: Shared::new(),
             sim: Mutex::new(None),
             tuner: Mutex::new((Pitch::new(TUNER_WINDOW), vec![0.0; TUNER_WINDOW])),
-            song: Arc::new(Mutex::new(SongEar::new())),
+            song: Arc::new(Mutex::new({
+                // (it looks as the music comes in: on YouTube's thread, paced by the music itself)
+                let mut e = SongEar::new();
+                e.auto = true;
+                e
+            })),
+            song_fed_at: Arc::new(Mutex::new(None)),
             song_demo: Mutex::new(None),
         }
     }
@@ -150,19 +158,29 @@ impl Host {
     /// The music playing, in (interleaved, at its own rate).
     pub fn song_feed_i16(&self, sr: f32, ch: usize, data: &[i16]) {
         self.song.lock().unwrap_or_else(|e| e.into_inner()).feed_i16(sr, ch, data);
+        *self.song_fed_at.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
     }
 
     pub fn song_feed_f32(&self, sr: f32, ch: usize, data: &[f32]) {
         self.song.lock().unwrap_or_else(|e| e.into_inner()).feed_f32(sr, ch, data);
+        *self.song_fed_at.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
     }
 
-    /// One look of the chord view (every 220 ms while it shows).
+    /// The chord view's latest look (its ear looks by itself as the music comes in; read as
+    /// often as the screen likes). No music for 1.5 s: no chord.
     pub fn song_look(&self) -> SongLook {
-        self.song.lock().unwrap_or_else(|e| e.into_inner()).look()
+        let mut l = self.song.lock().unwrap_or_else(|e| e.into_inner()).latest();
+        let fresh = self.song_fed_at.lock().unwrap_or_else(|e| e.into_inner()).map_or(false, |t| t.elapsed().as_secs_f32() < 1.5);
+        if !fresh {
+            l.alive = false;
+            l.chord = None;
+        }
+        l
     }
 
     pub fn song_reset(&self) {
         self.song.lock().unwrap_or_else(|e| e.into_inner()).reset();
+        *self.song_fed_at.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 
     /// The demo song into the chord view's ear, in real time (on: true), or stopped.
@@ -178,6 +196,7 @@ impl Host {
         let stop = Arc::new(AtomicBool::new(false));
         let st = stop.clone();
         let song = self.song.clone();
+        let fed_at = self.song_fed_at.clone();
         let t = std::thread::Builder::new().name("neon-jam-song".into()).spawn(move || {
             let sr = 48_000.0;
             let mut demo = SongDemo::new(sr);
@@ -187,6 +206,7 @@ impl Host {
             while !st.load(Ordering::Acquire) {
                 demo.fill(&mut buf);
                 song.lock().unwrap_or_else(|e| e.into_inner()).feed_f32(sr, 1, &buf);
+                *fed_at.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
                 n += 1;
                 let due = t0 + std::time::Duration::from_millis(n * 10);
                 let now = std::time::Instant::now();

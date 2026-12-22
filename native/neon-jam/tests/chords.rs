@@ -144,3 +144,42 @@ fn the_demo_song_is_heard_as_c_am_f_g() {
     }
     assert_eq!(looks.last().unwrap().2, Some(Key { root: 0, minor: false }));
 }
+
+/// In the OS the ear looks by itself as the music comes in, and the screen reads it whenever it
+/// can (a busy 4K screen: every few hundred ms, unevenly). Every chord of the demo song is still
+/// heard, in order, about when it plays.
+#[test]
+fn the_ear_paces_its_own_looks_however_seldom_it_is_read() {
+    use neon_jam::chords::SongDemo;
+    let mut e = SongEar::new();
+    e.auto = true;
+    let mut demo = SongDemo::new(SR);
+    let mut seen: Vec<(u8, Quality)> = Vec::new();
+    let mut r = 12345u32;
+    let mut t = 0f32;
+    let mut next_read = 0.3f32;
+    // blocks of uneven size, as a player hands them over
+    while t < 4.0 * 2.0 * 2.0 {
+        r = r.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        let n = 256 + (r >> 16) as usize % 2048;
+        let mut buf = vec![0f32; n];
+        demo.fill(&mut buf);
+        e.feed_f32(SR, 1, &buf);
+        t += n as f32 / SR;
+        if t >= next_read {
+            // read 0.2 to 1.2 s apart
+            next_read = t + 0.2 + ((r >> 8) % 1000) as f32 / 1000.0;
+            if let Some(c) = e.latest().chord {
+                if seen.last().map_or(true, |&(root, q)| root != c.root || q != c.q) {
+                    seen.push((c.root, c.q));
+                }
+            }
+        }
+    }
+    let want = [(0u8, Quality::Major), (9, Quality::Minor), (5, Quality::Major), (7, Quality::Major)];
+    for w in want {
+        assert!(seen.contains(&w), "never heard {w:?}; heard {seen:?}");
+    }
+    assert!(seen.len() >= 6, "the chords should come round twice: {seen:?}");
+    assert_eq!(e.latest().key, Some(Key { root: 0, minor: false }));
+}

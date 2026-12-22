@@ -79,8 +79,10 @@ internal fun SongNeck(chord: SongChord?, guitar: Boolean, accent: Color, changed
         val n = open.size
         val left = 10.dp.toPx()
         val right = size.width - 6.dp.toPx()
-        val top = 7.dp.toPx()
-        val bottom = size.height - 7.dp.toPx()
+        // (a short neck, as in the panel's line, keeps its strings apart: less room above and below)
+        val edge = minOf(7.dp.toPx(), size.height * 0.13f)
+        val top = edge
+        val bottom = size.height - edge
         // the open string's place sits left of the nut
         fun x(f: Int) = if (f == 0) left - 4.dp.toPx() else left + (f - 0.5f) * (right - left) / frets
         fun xf(f: Int) = left + f * (right - left) / frets
@@ -102,7 +104,7 @@ internal fun SongNeck(chord: SongChord?, guitar: Boolean, accent: Color, changed
         val t = ((now - changedAt) / 420f).coerceIn(0f, 1f)
         val pop = if (t < 1f) 1f + 0.35f * kotlin.math.sin(t * Math.PI).toFloat() else 1f
         val tones = c.tones
-        val r = (if (guitar) 3.4f else 4.6f).dp.toPx()
+        val r = minOf((if (guitar) 3.4f else 4.6f).dp.toPx(), (bottom - top) / (n - 1) * 0.46f)
         for (s in 0 until n) for (f in 0..frets) {
             val pc = (open[s] + f) % 12
             val i = tones.indexOf(pc)
@@ -123,7 +125,7 @@ internal fun SongNeck(chord: SongChord?, guitar: Boolean, accent: Color, changed
 
 /** The chord's name, large, changing with a short lift (the old one goes up, the new one rises in). */
 @Composable
-internal fun ChordName(chord: SongChord?, size: TextUnit, accent: Color, modifier: Modifier = Modifier, ink: Color = Color.White, glow: Boolean = true) {
+internal fun ChordName(chord: SongChord?, size: TextUnit, accent: Color, modifier: Modifier = Modifier, ink: Color = Color.White, glow: Boolean = true, font: androidx.compose.ui.text.font.FontFamily = Body) {
     AnimatedContent(
         targetState = chord?.name ?: "–",
         transitionSpec = {
@@ -135,7 +137,7 @@ internal fun ChordName(chord: SongChord?, size: TextUnit, accent: Color, modifie
     ) { name ->
         BasicText(
             name, maxLines = 1, overflow = TextOverflow.Clip,
-            style = TextStyle(color = ink, fontSize = size, fontFamily = Body, shadow = if (glow) Shadow(accent.copy(alpha = 0.85f), Offset.Zero, 18f) else null)
+            style = TextStyle(color = ink, fontSize = size, fontFamily = font, shadow = if (glow) Shadow(accent.copy(alpha = 0.85f), Offset.Zero, 18f) else null)
         )
     }
 }
@@ -152,13 +154,17 @@ internal object JamSongHud {
     private var window: OverlayWindow? = null
     private var hidePending = false
 
+    /** Home is in front: its Today card shows the chord itself (and the clock is in this corner). */
+    @Volatile var homeInFront = false
+        set(v) { if (field != v) { field = v; main.post { update() } } }
+
     /** YouTube's title and controls (or a menu) are up in that corner: the card fades aside. */
     var covered by mutableStateOf(false)
     private val hideLater = Runnable { hidePending = false; hide() }
 
     /** Shows or hides it as things are now (main thread; on every look). */
     fun update() {
-        val allowed = JamSong.listening && !JamPanel.isOpen && !JamWidgets.ownFlash
+        val allowed = JamSong.listening && !JamPanel.isOpen && !JamWidgets.ownFlash && !homeInFront
         when {
             allowed && JamSong.chord != null -> {
                 if (hidePending) { main.removeCallbacks(hideLater); hidePending = false }

@@ -700,7 +700,7 @@ private fun Meter(accent: Color) {
                 Words("Max ${dbText(ceil)}", 10.sp, if (lamp > 0.5f) Ink else Soft, numbers = true, shade = false)
             }
         }
-        Spacer(Modifier.height(7.dp))
+        Spacer(Modifier.height(6.dp))
         val p = Jam.problem
         if (p != null) {
             LaunchedEffect(p) { JamPanel.songLineGone() }
@@ -721,11 +721,19 @@ private fun SongLine(accent: Color, focused: Boolean) {
     val lit by animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 1f, stiffness = 700f), label = "JamSongLine")
     val plate = lit > 0.5f
     val chord = if (JamSong.enabled) JamSong.chord else null
+    // (says once it is drawn in a new state: the CI shoots it then)
+    val told = remember(focused, JamSong.enabled) { booleanArrayOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
-            .height(32.dp)
+            .height(36.dp)
             .ccPane(RoundedCornerShape(14.dp), { lit })
+            .drawBehind {
+                if (!told[0] && (lit - (if (focused) 1f else 0f)).let { it * it } < 0.01f) {
+                    told[0] = true
+                    android.util.Log.i("JamPanel", "drawn song ${if (focused) "focused" else "rest"} chords ${if (JamSong.enabled) "on" else "off"}")
+                }
+            }
             .padding(start = 12.dp, end = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -742,12 +750,12 @@ private fun SongLine(accent: Color, focused: Boolean) {
 private fun SongNow(chord: SongChord, accent: Color, plate: Boolean) {
     val ink = if (plate) Ink else Color.White
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Words("Song", 11.sp, ink.copy(alpha = 0.7f), shade = !plate)
-        Spacer(Modifier.width(8.dp))
-        ChordName(chord, 16.sp, accent, Modifier.width(50.dp), ink = ink, glow = !plate)
-        SongNeck(chord, Jam.guitar, accent, JamSong.changedAt, Modifier.weight(1f).height(26.dp), frets = 7, ink = ink, played = playedPc())
-        Spacer(Modifier.width(6.dp))
-        Words(JamSong.key?.name ?: "", 10.sp, ink.copy(alpha = 0.55f), shade = !plate)
+        // the chord large, its key under it; then where it lies on the neck
+        Column(Modifier.width(66.dp)) {
+            ChordName(chord, 17.sp, accent, ink = ink, glow = !plate)
+            Words(JamSong.key?.name ?: "", 8.5.sp, ink.copy(alpha = 0.6f), shade = !plate)
+        }
+        SongNeck(chord, Jam.guitar, accent, JamSong.changedAt, Modifier.weight(1f).height(30.dp), frets = 7, ink = ink, played = playedPc())
     }
 }
 
