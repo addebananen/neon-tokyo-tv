@@ -173,6 +173,8 @@ object RemoteActions {
             RemoteSearch.type(text)
             return "neon"
         }
+        // (the OS's own keys on the TV: a profile's name, YouTube's search)
+        if (PhoneRemote.neonInFront && PhoneTyping.type(text, submit)) return "neon"
         val service = NeonOverlayService.current ?: return "service"
         return if (service.typeInto(text, submit)) "field" else "none"
     }

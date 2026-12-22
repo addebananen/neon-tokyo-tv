@@ -87,6 +87,11 @@ internal fun OsNameSheet(
         if (clean.isNotEmpty()) onDone(clean) else onClose()
     }
     LaunchedEffect(Unit) { Log.i("OsName", "open $title") }
+    // A phone's keyboard types the name too: it comes up by itself on a phone with the remote open
+    com.lumera.app.remote_input.phone.PhoneTypes(name, hint = title, onSubmit = { done() }) { typed ->
+        name = typed.replace(Regex("[^\\p{L} '-]"), "").take(maxLength)
+        Log.i("OsName", "typed from the phone")
+    }
     OverASheet()
     Dialog(
         onDismissRequest = onClose,

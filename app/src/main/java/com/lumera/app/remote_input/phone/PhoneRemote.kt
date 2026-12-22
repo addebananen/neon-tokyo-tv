@@ -304,11 +304,18 @@ object PhoneRemote {
             appLabel(pkg)?.let { addProperty("appLabel", it) }
         }
         val f = field
+        val own = PhoneTyping.target
         when {
             RemoteSearch.visible && neonInFront -> add("field", JsonObject().apply {
                 addProperty("text", RemoteSearch.query)
                 addProperty("hint", "Search films and series")
                 addProperty("target", "neon")
+            })
+            own != null && neonInFront -> add("field", JsonObject().apply {
+                addProperty("text", runCatching { own.text() }.getOrDefault(""))
+                addProperty("hint", own.hint)
+                addProperty("target", "own")
+                own.app?.let { addProperty("app", it) }
             })
             f != null -> add("field", JsonObject().apply {
                 addProperty("text", if (f.password) "" else f.text)
