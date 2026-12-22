@@ -6,7 +6,9 @@ name: Neon Tokyo OS
 on:
   workflow_dispatch:
   push:
-    branches: [claude/project-thread-a33w5v]
+    # every thread's branch (2026-12-22: six threads work on the OS side by side; each run is its
+    # own, and publishes its screens to a branch of its own, see the screens job)
+    branches: ['claude/project-thread-*']
     paths:
       - .github/workflows/neon-os.yml
       - .github/scripts/os-4k.sh
@@ -428,5 +430,11 @@ jobs:
               git commit -q -m "$3, run ${{ github.run_number }}"
               git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "$2" )
           }
-          publish four-k os-4k-screens "Neon Tokyo OS 4K screenshots"
-          publish motion os-motion-screens "Neon Tokyo OS motion clips"
+          # The OS branch publishes to os-4k-screens / os-motion-screens; another thread's branch
+          # to the same names ending in its own (os-4k-screens-<end of its branch name>)
+          B="${{ github.ref_name }}"
+          S=""
+          [ "$B" = claude/project-thread-a33w5v ] || S="-${B##*/}"
+          S="${S#-project-thread}"
+          publish four-k "os-4k-screens$S" "Neon Tokyo OS 4K screenshots ($B)"
+          publish motion "os-motion-screens$S" "Neon Tokyo OS motion clips ($B)"
