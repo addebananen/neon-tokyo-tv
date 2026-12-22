@@ -137,6 +137,21 @@ class YtMusicParseTest {
     }
 
     @Test
+    fun relatedPageShelves() {
+        // (a real Related page of 2026-12-22, three items a shelf: songs you might also like,
+        // playlists, other performances, similar artists, the artist's own; the "About" text is no shelf)
+        val shelves = YtMusicParse.shelves(load("related-2026.json"))
+        val titles = shelves.map { it.title }
+        assertTrue(titles.toString(), titles.containsAll(listOf("You might also like", "Recommended playlists", "Similar artists")))
+        val like = shelves.first { it.title == "You might also like" }
+        assertTrue(like.items.isNotEmpty() && like.items.all { it.videoId != null && it.title.isNotBlank() })
+        val artists = shelves.first { it.title == "Similar artists" }
+        assertTrue(artists.items.all { it.type == YtMusicParse.Type.Artist && it.browseId?.startsWith("UC") == true })
+        val lists = shelves.first { it.title == "Recommended playlists" }
+        assertTrue(lists.items.all { it.browseId != null })
+    }
+
+    @Test
     fun homeMoodChipsWithoutPodcasts() {
         // (YouTube Music's signed-out home of 2026-12-22: Podcasts, Relax, Workout, Energize...)
         val moods = YtMusicParse.moods(load("home-moods-2026.json"))

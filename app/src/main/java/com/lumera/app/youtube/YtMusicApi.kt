@@ -130,7 +130,11 @@ object YtMusicApi {
      */
     suspend fun related(videoId: String): List<YtRow> = withContext(Dispatchers.IO) {
         relatedRows[videoId]?.let { return@withContext it }
-        val id = relatedIds[videoId] ?: post("next", "\"videoId\":${quote(videoId)},\"isAudioOnly\":true")?.let { YtMusicParse.relatedId(it) }
+        // (asked as the radio is: a bare "next" for the song came back without its Related tab in
+        // run 387, while the radio's ask with the song's own mix carries it)
+        val ask = "\"videoId\":${quote(videoId)},\"playlistId\":${quote("RDAMVM$videoId")},\"isAudioOnly\":true," +
+            "\"enablePersistentPlaylistPanel\":true,\"tunerSettingValue\":\"AUTOMIX_SETTING_NORMAL\""
+        val id = relatedIds[videoId] ?: post("next", ask)?.let { YtMusicParse.relatedId(it) }
         if (id == null) { Log.i(TAG, "related for $videoId: no Related tab"); return@withContext emptyList() }
         relatedIds[videoId] = id
         val root = post("browse", "\"browseId\":${quote(id)}") ?: return@withContext emptyList()

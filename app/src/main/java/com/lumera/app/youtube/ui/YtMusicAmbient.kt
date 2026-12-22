@@ -20,15 +20,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -125,6 +128,26 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                             drawRect(Color.White.copy(alpha = 0.85f), size = size.copy(width = size.width * f))
                         }
                     )
+                }
+            }
+            // A party going on keeps its code on the screen at rest, so a guest who comes late can
+            // still join without waking the TV (looks critic round 5: the code went with the buttons)
+            val party by com.lumera.app.youtube.YtParty.info.collectAsState()
+            party?.let { p ->
+                Row(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 64.dp, bottom = 48.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.36f))
+                        .padding(start = 18.dp, end = 22.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (p.online) Color(0xFF3DFFA8) else Yt.Sun))
+                    Spacer(Modifier.width(10.dp))
+                    Text("JOIN THE PARTY", style = YtType.eyebrow(11.sp, Color.White.copy(alpha = 0.7f)))
+                    Spacer(Modifier.width(12.dp))
+                    Text(p.pretty, style = YtType.display(24.sp, Color.White), maxLines = 1, softWrap = false)
                 }
             }
         }

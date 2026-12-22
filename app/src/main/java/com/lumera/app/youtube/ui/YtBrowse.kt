@@ -523,7 +523,15 @@ fun FeedScreen(
     // as deep made leaving YouTube take two presses, the first seeming to do nothing.
     val firstRow = if (hero) 1 else 0
     val deep by remember(firstRow) { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > firstRow } }
-    androidx.activity.compose.BackHandler(enabled = deep) {
+    // (only while this feed is what shows: under Now Playing, a screen or a sheet, a feed scrolled
+    // down took every Back for itself; run 387's Back never closed the song's menu or the party's
+    // sheet over Now Playing, as the music tab under them had scrolled past its mood chips)
+    val tabsShown = LocalTabsShown.current
+    val menuNow by YtCardMenu.shown.collectAsState()
+    val partyNow by model.partySheet.collectAsState()
+    val addNow by model.pendingAdd.collectAsState()
+    val uncovered = !com.lumera.app.os.NeonOs.active || (tabsShown && menuNow == null && !partyNow && addNow == null)
+    androidx.activity.compose.BackHandler(enabled = deep && uncovered) {
         scope.launch {
             list.animateScrollToItem(0)
             runCatching { first.requestFocus() }

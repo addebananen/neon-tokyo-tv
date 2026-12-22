@@ -237,7 +237,7 @@ class YouTubeActivity : ComponentActivity() {
                     }
                     if (NeonOs.active) Box(sheetBack) {
                         val asked by com.lumera.app.youtube.ui.YtCardMenu.shown.collectAsState()
-                        com.lumera.app.youtube.ui.CardMenuSheet(asked) { v, a -> cardAction(v, a) }
+                        com.lumera.app.youtube.ui.CardMenuSheet(asked, scrim = top != YtScreen.Player) { v, a -> cardAction(v, a) }
                     }
                     val partyOpen by model.partySheet.collectAsState()
                     LaunchedEffect(partyOpen) { if (partyOpen && YtParty.info.value == null) YtParty.start(this@YouTubeActivity) }

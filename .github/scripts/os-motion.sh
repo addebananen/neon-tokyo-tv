@@ -895,7 +895,9 @@ for i in $(seq 1 20); do
   adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -qE "music moods: [1-9]" && break
   sleep 2
 done
-key DPAD_UP DPAD_UP; sleep 1
+# (three rows up from Top charts: run 387's two stopped on the first row, under the chips, and
+# played its second song)
+key DPAD_UP DPAD_UP DPAD_UP; sleep 1
 key DPAD_RIGHT DPAD_CENTER; sleep 9
 shot ytm-mood
 adb logcat -d -s NeonYouTube:I NeonYtMusic:I 2>/dev/null | grep -E "music mood|home \(" | tail -n 4 > "$OUT/ytm-mood.txt" || true
@@ -1011,11 +1013,20 @@ grep -q "music radio from fJ9rUzIMcZQ" "$OUT/ytm-radio.txt" || echo "::warning::
 key DPAD_UP DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 1.5
 yshot ytm-repeat
 key DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_CENTER; sleep 1.5
+# (the artist's Shuffle above left shuffle on as the mode, as YouTube Music does: then this press
+# put it off, as in run 387, and one more puts it on for the shot)
+if adb logcat -d -s NeonYouTube:I | grep -E "NeonYouTube: shuffle (on|off)" | tail -n 1 | grep -q "shuffle off"; then
+  key DPAD_CENTER; sleep 1.5
+fi
 yshot ytm-shuffle
 key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 2
 yshot ytm-more
+# (counted from here: run 387's check was met by a YouTube card's menu much earlier, while this
+# Back was taken by the music tab's rows under Now Playing)
+cmb=$(adb logcat -d -s NeonYouTube:I | grep -c "card menu: closed by Back" || true)
 key BACK; sleep 1.5
-adb logcat -d -s NeonYouTube:I | grep -q "card menu: closed by Back" || echo "::warning::Back did not close the song's menu over Now Playing (run 369 picked its radio instead)"
+cma=$(adb logcat -d -s NeonYouTube:I | grep -c "card menu: closed by Back" || true)
+if [ "${cma:-0}" -le "${cmb:-0}" ]; then echo "::warning::Back did not close the song's menu over Now Playing (run 369 and 387 picked its radio instead)"; fi
 key DPAD_RIGHT; sleep 1
 adb shell input keyevent --longpress DPAD_CENTER; sleep 1.5
 yshot ytm-queue-menu
@@ -1045,7 +1056,12 @@ sleep 2
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez party true > /dev/null 2>&1
 sleep 4
 yshot ytm-party-host
+# Back puts the host's sheet away (counted from here: run 387's Back was taken by the music tab's
+# rows under Now Playing, and the sheet stayed over the skip and the words)
+psb=$(adb logcat -d -s NeonYouTube:I | grep -c "party sheet: closed by Back" || true)
 key BACK; sleep 2
+psa=$(adb logcat -d -s NeonYouTube:I | grep -c "party sheet: closed by Back" || true)
+if [ "${psa:-0}" -le "${psb:-0}" ]; then echo "::warning::Back did not close the party's sheet (run 369 and 387: it stayed over the music)"; fi
 pg '{"op":"skip","g":"gerik00002","n":"Erik"}'; sleep 3
 yshot ytm-party-skipped
 adb logcat -d -s NeonYouTube:I | grep -E "party" | tail -n 24 > "$OUT/ytm-party.txt" 2>&1 || true
@@ -1055,10 +1071,9 @@ adb logcat -d -s NeonYouTube:I | grep -q "party: Moa's play-next waits its turn"
 adb logcat -d -s NeonYouTube:I | grep -q "party unqueue by Sara" || echo "::warning::A guest could not take back their own song"
 adb logcat -d -s NeonYouTube:I | grep -q "party unqueue by Erik" && echo "::warning::A guest took back someone else's song"
 adb logcat -d -s NeonYouTube:I | grep -qE "party search \"plastic love\": [1-9]" || echo "::warning::A guest's search found no songs on YouTube Music"
-# The song's words (the pane's choice is kept; the hook picks it for the shot); Back first puts
-# the party's sheet away (run 352's words and rest shots were of the sheet)
-key BACK; sleep 1.5
-adb logcat -d -s NeonYouTube:I | grep -q "party sheet: closed by Back" || echo "::warning::Back did not close the party's sheet (run 369: it stayed over the music)"
+# The song's words (the pane's choice is kept; the hook picks it for the shot); a sheet Back
+# left up gets one more Back first (run 352's words and rest shots were of the sheet)
+if [ "${psa:-0}" -le "${psb:-0}" ]; then key BACK; sleep 1.5; fi
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez lyrics true > /dev/null 2>&1
 sleep 8
 yshot ytm-lyrics

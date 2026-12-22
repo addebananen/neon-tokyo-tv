@@ -189,7 +189,12 @@ private fun actionsFor(
  * actions under it. Back closes it. (No dim over what is behind: the page, or the video, stays.)
  */
 @Composable
-fun CardMenuSheet(video: YtVideo?, onAction: (YtVideo, CardAction) -> Unit) {
+fun CardMenuSheet(
+    video: YtVideo?,
+    /** Neon Tokyo OS: a shade from the panel's side over the screen behind (never over a playing video) */
+    scrim: Boolean = false,
+    onAction: (YtVideo, CardAction) -> Unit
+) {
     val now by YtPlayback.state.collectAsState()
     val account by com.lumera.app.youtube.YtEngine.account.collectAsState()
     // (kept on screen while the panel slides away)
@@ -197,6 +202,20 @@ fun CardMenuSheet(video: YtVideo?, onAction: (YtVideo, CardAction) -> Unit) {
     if (video != null) last = video
     var playlists by remember(video?.key) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
+        // (Neon Tokyo OS: the menu stood bare over Now Playing's buttons and the cards, which read as
+        // still in play: looks critic round 5. A shade from its side sets it apart, as tvOS does;
+        // never over the video player, which is never dimmed)
+        if (com.lumera.app.os.NeonOs.active && scrim) AnimatedVisibility(
+            video != null && !playlists,
+            enter = fadeIn(tween(220)), exit = fadeOut(tween(200)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(
+                0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.10f),
+                0.45f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.32f),
+                1f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.66f)
+            )))
+        }
         AnimatedVisibility(
             video != null && !playlists,
             enter = fadeIn(tween(160)) + slideInHorizontally(tween(300)) { it / 6 },
