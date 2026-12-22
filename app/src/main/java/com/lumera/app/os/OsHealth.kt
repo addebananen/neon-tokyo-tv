@@ -1,0 +1,420 @@
+package com.lumera.app.os
+
+import android.app.Activity
+import android.app.ActivityManager
+import android.app.Application
+import android.app.ApplicationExitInfo
+import android.content.BroadcastReceiver
+import android.content.ComponentCallbacks2
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
+import android.os.Build
+import android.os.Bundle
+import android.os.Debug
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.StrictMode
+import android.os.SystemClock
+import android.util.Log
+import android.util.LruCache
+import androidx.core.content.ContextCompat
+import com.lumera.app.BuildConfig
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Neon Tokyo OS's health journal: what went wrong on the box, kept on the box, so a crash, a
+ * freeze or a memory squeeze that happened while nobody was looking can be read afterwards
+ * (`adb pull /sdcard/Android/data/com.neontokyo.os/files/health/`, or the day-1 scripts).
+ *
+ * - a crash, written whole before the process goes;
+ * - why the process last ended (Android's own record: an ANR with the main thread's stack, a
+ *   native crash, killed for memory);
+ * - a freeze: the main thread not answering for [STALL_MS] (a TV shows it as a stuck picture
+ *   and keys that do nothing), with where it stood;
+ * - memory pressure from the system, and the image caches let go then ([OsMemory]).
+ *
+ * For the CI only (`setprop debug.neon.health 1` before the app starts): StrictMode on (disk,
+ * network and slow calls on the main thread; leaked closables, receivers and activities), and a
+ * probe the test asks for numbers with (`am broadcast -a com.neontokyo.os.HEALTH --es do sample`):
+ * memory, threads, open files, activities kept alive after they were destroyed.
+ *
+ * OS app only; the Google TV app never runs any of it. Nothing here runs on the main thread but
+ * the StrictMode switch and a one-line post the watchdog times.
+ */
+object OsHealth {
+    private const val TAG = "NeonHealth"
+    private const val STRICT_TAG = "NeonStrict"
+    const val ACTION = "com.neontokyo.os.HEALTH"
+    private const val PREFS = "neon_os_health"
+    private const val SEEN_EXIT = "seen_exit_at"
+    /** A main thread that hasn't answered for this long is a freeze someone at the TV sees. */
+    private const val STALL_MS = 1_500L
+    /** The emulator draws in software and stalls for seconds by itself: only its long ones count. */
+    private const val STALL_MS_EMULATOR = 5_000L
+    private const val TICK_MS = 500L
+    private const val JOURNAL_MAX = 256 * 1024
+    private const val MAX_STALLS = 40
+    private const val MAX_STRICT_KINDS = 300
+
+    @Volatile private var started = false
+    @Volatile private var dir: File? = null
+    private lateinit var app: Application
+    private val io = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "neon-health").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
+    }
+    private val main = Handler(Looper.getMainLooper())
+    private val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
+
+    /** Activities alive, and when the destroyed ones were destroyed (0 while alive). */
+    private val activities = WeakHashMap<Activity, Long>()
+    private val strict = ConcurrentHashMap<String, AtomicInteger>()
+    private val strictTotal = AtomicInteger()
+    private val stallKinds = ConcurrentHashMap<String, AtomicInteger>()
+    private val stalls = AtomicInteger()
+
+    /** True in the CI's health pass (debug.neon.health=1). */
+    @Volatile var testing = false
+        private set
+
+    /** When an activity of the OS last came to the front (uptime ms): someone is at the TV. */
+    @Volatile var lastActiveAt = 0L
+        private set
+
+    /** Home has been on the screen in this process (the module's boot guard reads its mark). */
+    @Volatile private var homeMarked = false
+
+    fun start(application: Application) {
+        if (!NeonOs.active || started) return
+        // Only the app's own process (not ACRA's report sender, which starts after a crash)
+        if (Build.VERSION.SDK_INT >= 28 && Application.getProcessName() != application.packageName) return
+        started = true
+        app = application
+        lastActiveAt = SystemClock.uptimeMillis()
+        crashes()
+        track()
+        application.registerComponentCallbacks(trim)
+        io.execute {
+            dir = runCatching { File(app.getExternalFilesDir(null) ?: app.filesDir, "health").apply { mkdirs() } }.getOrNull()
+            write("start pid ${android.os.Process.myPid()} ${processName()}")
+            if (Build.VERSION.SDK_INT >= 30) runCatching { exits() }.onFailure { Log.w(TAG, "exit reasons: ${it.message}") }
+            testing = prop("debug.neon.health") == "1"
+            if (testing) {
+                Log.i(TAG, "health pass: StrictMode and the probe are on")
+                main.post { strictMode() }
+                probe()
+            }
+            watchdog(if (emulator()) STALL_MS_EMULATOR else STALL_MS)
+        }
+    }
+
+    // --- the journal ---------------------------------------------------------------------------
+
+    private fun journal(): File? = dir ?: runCatching { File(app.filesDir, "health").apply { mkdirs() } }.getOrNull()
+
+    private fun line(text: String): String =
+        "${stamp(Date())} v${BuildConfig.VERSION_NAME} $text\n"
+
+    private fun stamp(d: Date): String = synchronized(time) { time.format(d) }
+
+    /** On the health thread: appends [text], keeping the file small (one older file kept). */
+    private fun write(text: String) {
+        val d = journal() ?: return
+        runCatching {
+            val f = File(d, "journal.txt")
+            if (f.length() > JOURNAL_MAX) f.renameTo(File(d, "journal.1.txt"))
+            f.appendText(line(text))
+        }
+    }
+
+    private fun note(text: String) {
+        Log.w(TAG, text)
+        io.execute { write(text) }
+    }
+
+    // --- crashes and how the process last ended ------------------------------------------------
+
+    private fun crashes() {
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, e ->
+            // Written here and now: the process is about to go
+            runCatching {
+                val d = journal()
+                if (d != null) File(d, "journal.txt").appendText(line("CRASH in ${thread.name}\n" + Log.getStackTraceString(e).take(12_000)))
+            }
+            if (before != null) before.uncaughtException(thread, e) else {
+                android.os.Process.killProcess(android.os.Process.myPid())
+                kotlin.system.exitProcess(10)
+            }
+        }
+    }
+
+    @androidx.annotation.RequiresApi(30)
+    private fun exits() {
+        val am = app.getSystemService(ActivityManager::class.java) ?: return
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val seen = prefs.getLong(SEEN_EXIT, 0L)
+        val list = am.getHistoricalProcessExitReasons(null, 0, 24).filter { it.timestamp > seen }.sortedBy { it.timestamp }
+        var newest = seen
+        for (info in list) {
+            newest = maxOf(newest, info.timestamp)
+            val why = reason(info.reason) ?: continue
+            val sb = StringBuilder("EXIT $why ${info.processName} at ${stamp(Date(info.timestamp))}")
+            sb.append(" pss ${info.pss / 1024} MB rss ${info.rss / 1024} MB importance ${info.importance}")
+            info.description?.takeIf { it.isNotBlank() }?.let { sb.append(" (").append(it.take(300)).append(')') }
+            if (info.reason == ApplicationExitInfo.REASON_ANR) {
+                runCatching { info.traceInputStream?.bufferedReader()?.use { r -> sb.append('\n').append(mainThreadOf(r.readText())) } }
+            }
+            note(sb.toString())
+        }
+        if (newest != seen) prefs.edit().putLong(SEEN_EXIT, newest).apply()
+    }
+
+    /** The ends worth knowing about; null for the ordinary ones (closed, updated, restarted on purpose). */
+    private fun reason(r: Int): String? = when (r) {
+        ApplicationExitInfo.REASON_ANR -> "ANR"
+        ApplicationExitInfo.REASON_CRASH -> "CRASH"
+        ApplicationExitInfo.REASON_CRASH_NATIVE -> "NATIVE_CRASH"
+        ApplicationExitInfo.REASON_LOW_MEMORY -> "LOW_MEMORY"
+        ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "EXCESSIVE_RESOURCES"
+        ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "INIT_FAILURE"
+        ApplicationExitInfo.REASON_SIGNALED -> "SIGNALED"
+        ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "DEPENDENCY_DIED"
+        else -> null
+    }
+
+    /** The "main" thread's block of an ANR trace (up to 60 lines). */
+    private fun mainThreadOf(trace: String): String {
+        val start = trace.indexOf("\n\"main\"")
+        if (start < 0) return trace.take(4_000)
+        return trace.substring(start + 1).lineSequence().take(60).joinToString("\n")
+    }
+
+    // --- freezes ---------------------------------------------------------------------------------
+
+    private fun watchdog(limit: Long) {
+        val power = app.getSystemService(PowerManager::class.java)
+        kotlin.concurrent.thread(name = "neon-watchdog", isDaemon = true, priority = Thread.MAX_PRIORITY - 1) {
+            while (true) {
+                try {
+                    if (power != null && !power.isInteractive) { Thread.sleep(5_000); continue }
+                    val answered = booleanArrayOf(false)
+                    val askedAt = SystemClock.uptimeMillis()
+                    main.post { synchronized(answered) { answered[0] = true } }
+                    Thread.sleep(TICK_MS)
+                    if (synchronized(answered) { answered[0] }) continue
+                    var stack: Array<StackTraceElement>? = null
+                    while (!synchronized(answered) { answered[0] }) {
+                        val waited = SystemClock.uptimeMillis() - askedAt
+                        if (stack == null && waited >= limit) stack = Looper.getMainLooper().thread.stackTrace
+                        if (waited > 120_000L) break
+                        Thread.sleep(50)
+                    }
+                    stack?.let { stalled(SystemClock.uptimeMillis() - askedAt, it) }
+                } catch (e: InterruptedException) {
+                    return@thread
+                } catch (e: Throwable) {
+                    Log.w(TAG, "watchdog: ${e.message}")
+                    runCatching { Thread.sleep(5_000) }
+                }
+            }
+        }
+    }
+
+    private fun stalled(ms: Long, stack: Array<StackTraceElement>) {
+        val kind = signature(stack, 3)
+        val seen = stallKinds.getOrPut(kind) { AtomicInteger() }.incrementAndGet()
+        if (stalls.incrementAndGet() > MAX_STALLS && seen > 1) return
+        if (seen > 3 && seen % 10 != 0) return
+        note("STALL $ms ms (seen $seen x) main thread at:\n" + stack.take(28).joinToString("\n") { "    at $it" })
+    }
+
+    /** The first [n] frames that are the app's own (else the first frames at all), as one key. */
+    private fun signature(stack: Array<StackTraceElement>, n: Int): String {
+        val own = stack.filter { it.className.startsWith("com.lumera.") }
+        return (own.ifEmpty { stack.toList() }).take(n).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+    }
+
+    // --- memory ----------------------------------------------------------------------------------
+
+    private val trim = object : ComponentCallbacks2 {
+        override fun onTrimMemory(level: Int) {
+            OsMemory.trim(level)
+            // (the ones that say the box itself is short; UI_HIDDEN and the cached-app levels are routine)
+            if (level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+                level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE) {
+                note("MEMORY trim level $level (${OsMemory.size()} caches trimmed)")
+            }
+        }
+
+        override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+        @Deprecated("Deprecated in Java")
+        override fun onLowMemory() {
+            OsMemory.trim(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+            note("MEMORY low")
+        }
+    }
+
+    // --- activities --------------------------------------------------------------------------------
+
+    private fun track() {
+        app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                synchronized(activities) { activities[activity] = 0L }
+            }
+
+            override fun onActivityResumed(activity: Activity) {
+                lastActiveAt = SystemClock.uptimeMillis()
+                if (!homeMarked && activity.javaClass.name == HOME) {
+                    homeMarked = true
+                    // The module's boot guard (service.sh): Home really came up on this boot, marked
+                    // with the kernel's id for the boot (no clock to trust right after a boot)
+                    io.execute {
+                        runCatching {
+                            File(app.filesDir, "home-ok").writeText(File("/proc/sys/kernel/random/boot_id").readText().trim())
+                        }
+                    }
+                }
+            }
+
+            override fun onActivityDestroyed(activity: Activity) {
+                synchronized(activities) { activities[activity] = SystemClock.uptimeMillis() }
+            }
+
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        })
+    }
+
+    /** Activities destroyed more than 5 s ago that something still holds (call after a GC). */
+    private fun leaked(): List<String> {
+        val now = SystemClock.uptimeMillis()
+        return synchronized(activities) {
+            activities.entries.filter { it.value > 0L && now - it.value > 5_000L }.map { it.key.javaClass.simpleName }
+        }
+    }
+
+    // --- the CI's health pass -------------------------------------------------------------------
+
+    private fun strictMode() {
+        if (Build.VERSION.SDK_INT < 28) return
+        StrictMode.setThreadPolicy(
+            StrictMode.ThreadPolicy.Builder()
+                .detectDiskReads().detectDiskWrites().detectNetwork().detectCustomSlowCalls()
+                .detectResourceMismatches().detectUnbufferedIo()
+                .penaltyListener(io) { v -> violation("main", v) }
+                .build()
+        )
+        StrictMode.setVmPolicy(
+            StrictMode.VmPolicy.Builder()
+                .detectLeakedClosableObjects().detectLeakedRegistrationObjects().detectActivityLeaks()
+                .detectLeakedSqlLiteObjects().detectFileUriExposure()
+                .penaltyListener(io) { v -> violation("vm", v) }
+                .build()
+        )
+    }
+
+    private fun violation(where: String, v: Throwable) {
+        strictTotal.incrementAndGet()
+        val kind = "$where ${v.javaClass.simpleName} " + signature(v.stackTrace, 4)
+        if (strict.size >= MAX_STRICT_KINDS && kind !in strict) return
+        val n = strict.getOrPut(kind) { AtomicInteger() }.incrementAndGet()
+        if (n == 1) {
+            val frames = v.stackTrace.dropWhile { !it.className.startsWith("com.lumera.") }.ifEmpty { v.stackTrace.toList() }
+            Log.w(STRICT_TAG, "$kind\n" + (v.message?.take(200)?.let { "  $it\n" } ?: "") + frames.take(24).joinToString("\n") { "    at $it" })
+        }
+    }
+
+    private fun probe() {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                val label = intent.getStringExtra("label") ?: "now"
+                when (intent.getStringExtra("do")) {
+                    "sample" -> io.execute { sample(label) }
+                    "strict" -> io.execute { strictSummary() }
+                }
+            }
+        }
+        // (DUMP: only the shell and the system may ask, as for the overlay's test hooks)
+        ContextCompat.registerReceiver(app, receiver, IntentFilter(ACTION), "android.permission.DUMP", main, ContextCompat.RECEIVER_EXPORTED)
+    }
+
+    /** One line of numbers after two full collections, then the leaks and the busiest threads. */
+    private fun sample(label: String) {
+        val rt = Runtime.getRuntime()
+        repeat(2) { rt.gc(); System.runFinalization(); Thread.sleep(250) }
+        val mi = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }
+        val gfx = mi.getMemoryStat("summary.graphics")?.toIntOrNull() ?: -1
+        val javaKb = (rt.totalMemory() - rt.freeMemory()) / 1024
+        val nativeKb = Debug.getNativeHeapAllocatedSize() / 1024
+        val tasks = File("/proc/self/task").listFiles().orEmpty()
+        val fds = File("/proc/self/fd").list()?.size ?: -1
+        val alive = synchronized(activities) { activities.values.count { it == 0L } }
+        val leaks = leaked()
+        Log.i(TAG, "sample $label pss=${mi.totalPss} java=$javaKb native=$nativeKb graphics=$gfx threads=${tasks.size} fds=$fds " +
+            "activities=$alive leaked=${leaks.size} strict=${strict.size}/${strictTotal.get()} stalls=${stalls.get()}")
+        if (leaks.isNotEmpty()) Log.w(TAG, "leaked $label: ${leaks.joinToString(",")}")
+        // Threads by name (numbers dropped): a name that keeps growing is a thread leak
+        val names = tasks.mapNotNull { runCatching { File(it, "comm").readText().trim() }.getOrNull() }
+            .groupingBy { it.replace(Regex("[-_ #]*\\d+$"), "").ifBlank { "?" } }.eachCount()
+            .entries.sortedByDescending { it.value }.take(12)
+        Log.i(TAG, "threads $label: " + names.joinToString(", ") { "${it.key}=${it.value}" })
+    }
+
+    private fun strictSummary() {
+        Log.i(TAG, "strict ${strict.size} kinds, ${strictTotal.get()} in all")
+        strict.entries.sortedByDescending { it.value.get() }.take(40).forEach { Log.i(TAG, "strict ${it.value.get()}x ${it.key}") }
+        stallKinds.entries.sortedByDescending { it.value.get() }.take(20).forEach { Log.i(TAG, "stall ${it.value.get()}x ${it.key}") }
+    }
+
+    // --- small helpers --------------------------------------------------------------------------------
+
+    private fun prop(name: String): String =
+        runCatching { ProcessBuilder("getprop", name).start().inputStream.bufferedReader().use { it.readText().trim() } }.getOrDefault("")
+
+    private fun emulator(): Boolean = Build.HARDWARE.contains("ranchu") || Build.HARDWARE.contains("goldfish")
+
+    private fun processName(): String = if (Build.VERSION.SDK_INT >= 28) Application.getProcessName() else ""
+
+    private const val HOME = "com.lumera.app.launcher.NeonHomeActivity"
+}
+
+/**
+ * The OS's own image caches, let go of when the box runs short of memory (Coil's cache trims
+ * itself). Halved when the system says memory is getting low, emptied when it is critical, so a
+ * film or a game in front keeps its memory and Neon is not the app Android kills for it. Home
+ * hidden behind an app (UI_HIDDEN) keeps them: going back to Home must stay instant. OS app only.
+ */
+object OsMemory {
+    private val caches = CopyOnWriteArrayList<LruCache<*, *>>()
+
+    /** Puts [cache] on the list; returns it, so a cache's declaration can end in `.let(OsMemory::keep)`. */
+    fun <T : LruCache<*, *>> keep(cache: T): T {
+        if (NeonOs.active) caches += cache
+        return cache
+    }
+
+    fun size(): Int = caches.size
+
+    internal fun trim(level: Int) {
+        when {
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL || level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE ->
+                caches.forEach { it.evictAll() }
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW || level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE ->
+                caches.forEach { it.trimToSize(it.maxSize() / 2) }
+        }
+    }
+}
