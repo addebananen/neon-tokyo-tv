@@ -168,7 +168,7 @@ sealed interface YtScreen {
     data class MusicPage(val id: String, val title: String) : YtScreen
 }
 
-enum class YtTab(val label: String) { Search(osEn("Sök", "Search")), Home(osEn("Hem", "Home")), Subscriptions(osEn("Prenumerationer", "Subscriptions")), Music(osEn("Musik", "Music")), Library(osEn("Bibliotek", "Library")), Account(osEn("Konto", "Account")) }
+enum class YtTab(val label: String) { Search(osEn("Sök", "Search")), Home(osEn("Hem", "Home")), Shorts("Shorts"), Subscriptions(osEn("Prenumerationer", "Subscriptions")), Music(osEn("Musik", "Music")), Library(osEn("Bibliotek", "Library")), Account(osEn("Konto", "Account")) }
 
 /**
  * What the YouTube screens show, kept for the whole visit so going back and forth between tabs is

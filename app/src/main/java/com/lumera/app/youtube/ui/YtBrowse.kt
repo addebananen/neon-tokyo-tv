@@ -47,6 +47,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Subscriptions
@@ -151,6 +152,8 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                         YtTab.Library -> FeedScreen(model, model.library, open, hero = true, music = false, empty = osEn("Logga in för att se ditt bibliotek", "Sign in to see your library"), onSignIn = if (account == null) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
                         YtTab.Search -> YtSearch(model, open)
                         YtTab.Account -> YtAccountScreen(model, account)
+                        // (Shorts is never a page: its rail button opens the Shorts player)
+                        YtTab.Shorts -> FeedScreen(model, model.home, open, hero = true, music = false, empty = osEn("Inga videor just nu", "No videos right now"))
                     }
                     }
                 }
@@ -180,7 +183,17 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                     )
                 }
             })
-            YtRail(tab, account, onOpen = { railOpen = it }, onPick = { model.tab.value = it }, onSearchClick = { model.openSearch() })
+            val shortsScope = rememberCoroutineScope()
+            YtRail(tab, account, onOpen = { railOpen = it }, onPick = { picked ->
+                if (picked != YtTab.Shorts) { model.tab.value = picked; return@YtRail }
+                // Neon Tokyo OS: Shorts opens straight into the Shorts player, as on YouTube's TV app
+                shortsScope.launch {
+                    val row = model.homeExtras.value.shorts ?: runCatching { com.lumera.app.youtube.YtEngine.shorts() }.getOrNull()
+                    val first = row?.items?.firstOrNull { it.playable } ?: return@launch
+                    android.util.Log.i("NeonYouTube", "shorts tab: ${row.items.size} shorts")
+                    open(if (first.isShorts) first else first.copy(isShorts = true), row, false)
+                }
+            }, onSearchClick = { model.openSearch() })
         }
         MiniPlayer(Modifier.align(Alignment.BottomEnd).padding(28.dp), onOpen = { model.push(it) })
     }
@@ -194,6 +207,7 @@ private data class RailItem(val tab: YtTab, val icon: ImageVector)
 private val railItems = listOf(
     RailItem(YtTab.Search, Icons.Rounded.Search),
     RailItem(YtTab.Home, Icons.Rounded.Home),
+    RailItem(YtTab.Shorts, Icons.Rounded.Bolt),
     RailItem(YtTab.Subscriptions, Icons.Rounded.Subscriptions),
     RailItem(YtTab.Music, Icons.Rounded.LibraryMusic),
     RailItem(YtTab.Library, Icons.Rounded.VideoLibrary),
@@ -256,7 +270,7 @@ private fun YtRail(selected: YtTab, account: YtAccount?, onOpen: (Boolean) -> Un
             )
         }
         Spacer(Modifier.height(18.dp))
-        railItems.filter { it.tab != YtTab.Account }.forEach { item ->
+        railItems.filter { it.tab != YtTab.Account && (it.tab != YtTab.Shorts || com.lumera.app.os.NeonOs.active) }.forEach { item ->
             RailButton(item, selected == item.tab, labels, account, onPick, Modifier.focusRequester(requesters.getValue(item.tab)), onSearchClick)
         }
         Spacer(Modifier.weight(1f))
