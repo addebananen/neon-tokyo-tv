@@ -248,9 +248,20 @@ private fun rememberForecast(on: Boolean): Forecast? {
     LaunchedEffect(on, lifecycle, version) {
         if (!on) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var retry = 15_000L
             while (true) {
-                HomeWeather.forecast(context)?.let { forecast = it }
-                delay(HomeWeather.FRESH_MS)
+                val got = HomeWeather.forecast(context)
+                got?.let { forecast = it }
+                // Neon Tokyo OS: a fetch that failed (the box just woke and its Wi-Fi is not up yet)
+                // is tried again soon, a little later each time, not half an hour on
+                val fresh = got != null && System.currentTimeMillis() - got.now.at < HomeWeather.FRESH_MS
+                if (com.lumera.app.os.NeonOs.active && !fresh) {
+                    delay(retry)
+                    retry = (retry * 2).coerceAtMost(HomeWeather.FRESH_MS)
+                } else {
+                    retry = 15_000L
+                    delay(HomeWeather.FRESH_MS)
+                }
             }
         }
     }
@@ -789,7 +800,8 @@ private fun BoxScope.WeatherCard(forecast: Forecast, color: Color, focused: Bool
                             Spacer(Modifier.width(2.dp))
                             // (Neon Tokyo OS: a size the eye can read from the sofa, in the words'
                             // white: critic h1 read 11 dp marks in the weather's colours as dashes)
-                            if (os) NeonGlyph(HomeWeather.glyph(hour.kind, hour.day), Color.White.copy(alpha = 0.85f), Modifier.size(14.dp), plain = true)
+                            // (h3: a cloud drawn 14 dp across stood only ~9 px tall: 17 dp)
+                            if (os) NeonGlyph(HomeWeather.glyph(hour.kind, hour.day), Color.White.copy(alpha = 0.85f), Modifier.size(17.dp), plain = true)
                             else NeonGlyph(HomeWeather.glyph(hour.kind, hour.day), weatherColor(hour.kind, hour.day), Modifier.size(11.dp), plain = true)
                             Spacer(Modifier.width(2.dp))
                             Words("${hour.celsius}°", if (os) 10.5.sp else 9.5.sp, alpha = 0.85f)

@@ -133,11 +133,16 @@ key BACK; sleep 4
 
 # The app switcher: what plays is said beside its card's name (a stand-in video playing in the
 # OS's own YouTube, whose card is the newest)
+# h_switcher: until the switcher says its cards are on screen (a cold start on the 4K emulator
+# took over 18 s: run 51066155817 shot Home), then a few seconds for the stack to settle
+h_switcher() { local _; for _ in $(seq 1 80); do [ "$(adb logcat -d -s AppSwitcher:I | grep -c "shown")" -gt "$1" ] && break; sleep 0.5; done; sleep 5; }
 adb shell am force-stop "$PKG"
+sw0=$(adb logcat -d -s AppSwitcher:I | grep -c "shown")
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es switcher "com.android.tv.settings,com.android.vending,neon.youtube" --es nowplaying video > /dev/null 2>&1
-sleep 18
+h_switcher "$sw0"
 shot switcher-playing
-key DPAD_LEFT; sleep 3
+# (the stack slides on the slow emulator for a few seconds: h2 caught it half way)
+key DPAD_LEFT; sleep 7
 shot switcher-side
 key BACK; sleep 3
 
@@ -154,8 +159,9 @@ shot all-apps-extra
 adb logcat -d -s HomeExtraApps:I | tail -n 2 >> "$h_log"
 adb logcat -d -s HomeExtraApps:I | grep -q "stand-in registered" || echo "::warning::the stand-in app inside Neon Tokyo never registered"
 adb shell am force-stop "$PKG"
+sw0=$(adb logcat -d -s AppSwitcher:I | grep -c "shown")
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es extra demo --es switcher "com.android.tv.settings,neon.demo" > /dev/null 2>&1
-sleep 18
+h_switcher "$sw0"
 shot switcher-extra
 key BACK; sleep 3
 

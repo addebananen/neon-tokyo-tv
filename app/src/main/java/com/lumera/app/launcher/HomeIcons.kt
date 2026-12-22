@@ -131,17 +131,25 @@ internal object AppArt {
 
     /** The icon or banner of [packageName], or null when the app has none (or is not on the TV). */
     suspend fun load(context: Context, packageName: String, banner: Boolean): ImageBitmap? {
+        cache.get(key(packageName, banner))?.let { return it }
+        return withContext(Dispatchers.IO) { loadNow(context, packageName, banner) }
+    }
+
+    /**
+     * [load] on the calling thread: for the OS's own icon, read from its own package in a few
+     * milliseconds, so its Home tile is whole on the very first frame (critic h3: the Neon Tokyo
+     * tile stood empty for seconds on a cold start).
+     */
+    fun loadNow(context: Context, packageName: String, banner: Boolean): ImageBitmap? {
         val key = key(packageName, banner)
         cache.get(key)?.let { return it }
-        return withContext(Dispatchers.IO) {
-            val pm = context.packageManager
-            val drawable = runCatching {
-                if (banner) pm.getApplicationBanner(packageName) ?: pm.getLeanbackLaunchIntentForPackage(packageName)?.let { pm.getActivityBanner(it) }
-                else pm.getApplicationIcon(packageName)
-            }.getOrNull()
-            val image = drawable?.let { runCatching { toBitmap(it, if (banner) 640 else 192, if (banner) 360 else 192) }.getOrNull() }
-            image?.ready()?.also { cache.put(key, it) }
-        }
+        val pm = context.packageManager
+        val drawable = runCatching {
+            if (banner) pm.getApplicationBanner(packageName) ?: pm.getLeanbackLaunchIntentForPackage(packageName)?.let { pm.getActivityBanner(it) }
+            else pm.getApplicationIcon(packageName)
+        }.getOrNull()
+        val image = drawable?.let { runCatching { toBitmap(it, if (banner) 640 else 192, if (banner) 360 else 192) }.getOrNull() }
+        return image?.ready()?.also { cache.put(key, it) }
     }
 
     /** Sent to the graphics chip now, off the main thread, so the first frame that shows it doesn't wait for it. */
@@ -313,6 +321,7 @@ private fun Modifier.osIconGlass(big: Dp, lit: () -> Float): Modifier = this
 private fun rememberAppArt(packages: List<String>, banner: Boolean): Art {
     val context = LocalContext.current
     val ready = packages.firstNotNullOfOrNull { AppArt.cached(it, banner) }
+        ?: if (com.lumera.app.os.NeonOs.active && !banner && context.packageName in packages) remember { AppArt.loadNow(context, context.packageName, false) } else null
     val art by produceState(Art(ready, ready != null || packages.isEmpty()), packages, banner) {
         if (!value.done) value = Art(packages.firstNotNullOfOrNull { AppArt.load(context, it, banner) }, true)
     }

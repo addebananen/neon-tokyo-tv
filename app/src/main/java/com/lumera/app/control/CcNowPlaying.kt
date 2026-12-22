@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -355,14 +356,15 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
         Box(
             coverMod.drawBehind {
                 val c = Offset(size.width / 2f, size.height * 0.6f)
-                // (one strength for both shapes: the wide frame's light was barely there)
+                // (one strength for both shapes: the wide frame's light was barely there; critic h3
+                // still measured it at +4..13 on the panel: brighter)
                 val r = size.width * (if (wide) 0.66f else 0.8f)
                 // squashed so it is gone a little above the cover's top
                 val ky = ((c.y + 12.dp.toPx()) / r).coerceAtMost(1f)
                 scale(1f, ky, pivot = c) {
                     drawCircle(
                         Brush.radialGradient(
-                            0f to glow.copy(alpha = if (wide) 0.46f else 0.38f), 0.5f to glow.copy(alpha = if (wide) 0.2f else 0.17f), 1f to Color.Transparent,
+                            0f to glow.copy(alpha = if (wide) 0.62f else 0.52f), 0.5f to glow.copy(alpha = if (wide) 0.27f else 0.23f), 1f to Color.Transparent,
                             center = c, radius = r
                         ),
                         radius = r, center = c
@@ -422,7 +424,7 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
         // as the front page's tile draws it; both lead somewhere, so both end in the arrow
         NowRow(Glyph.Play, "Open $app", null, focus == NowRules.Key.Open, pane, chevron = true, mark = { AppMark(track, Modifier.size(30.dp), plate = false) })
         Spacer(Modifier.height(6.dp))
-        val out = model.connected?.name ?: model.wired?.let { if (it.inUse == com.lumera.app.launcher.WiredOutput.Hdmi) "Soundbar" else null } ?: "TV Speakers"
+        val out = model.connected?.name ?: model.wired?.let { if (it.inUse == com.lumera.app.launcher.WiredOutput.Hdmi) "Soundbar" else null } ?: "TV speakers"
         NowRow(soundGlyph(model), "Sound output", out, focus == NowRules.Key.Sound, pane, chevron = true)
         Spacer(Modifier.height(6.dp))
     }
@@ -468,9 +470,11 @@ private fun RoundKey(key: NowRules.Key, playing: Boolean, focused: Boolean, pres
     ) {
         val ink = { lerp(Color.White, Ink, lit) }
         when (key) {
-            NowRules.Key.Play -> NeonGlyph(if (playing) Glyph.Pause else Glyph.Play, ink, Modifier.size(22.dp).padding(start = if (playing) 0.dp else 2.dp), plain = true)
-            NowRules.Key.Previous -> NeonGlyph(Glyph.Previous, ink, Modifier.size(17.dp), plain = true)
-            NowRules.Key.Next -> NeonGlyph(Glyph.Next, ink, Modifier.size(17.dp), plain = true)
+            // (filled, as tvOS draws its transport: critic h3 found the outlined play a hairline
+            // beside the heavier skip keys)
+            NowRules.Key.Play -> SolidMark(if (playing) Mark.Pause else Mark.Play, ink, Modifier.size(21.dp).padding(start = if (playing) 0.dp else 2.dp))
+            NowRules.Key.Previous -> SolidMark(Mark.Previous, ink, Modifier.size(16.dp))
+            NowRules.Key.Next -> SolidMark(Mark.Next, ink, Modifier.size(16.dp))
             NowRules.Key.Back -> Skip(back = true, ink, Modifier.size(24.dp))
             NowRules.Key.Ahead -> Skip(back = false, ink, Modifier.size(24.dp))
             else -> Unit
@@ -585,6 +589,42 @@ private fun AppMark(track: Track, modifier: Modifier, plate: Boolean = true) {
             }
         }
     }
+}
+
+private enum class Mark { Play, Pause, Previous, Next }
+
+/** A transport mark drawn filled, its corners softly rounded. */
+@Composable
+private fun SolidMark(mark: Mark, ink: () -> Color, modifier: Modifier) {
+    Spacer(
+        modifier.drawWithCache {
+            val w = size.width
+            val h = size.height
+            fun tri(x0: Float, x1: Float, top: Float, foot: Float) = Path().apply {
+                moveTo(x0 * w, top * h); lineTo(x1 * w, 0.5f * h); lineTo(x0 * w, foot * h); close()
+            }
+            val shapes = when (mark) {
+                Mark.Play -> listOf(tri(0.2f, 0.88f, 0.1f, 0.9f))
+                Mark.Pause -> listOf(
+                    Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0.18f * w, 0.1f * h, 0.4f * w, 0.9f * h, CornerRadius(0.07f * w))) },
+                    Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0.6f * w, 0.1f * h, 0.82f * w, 0.9f * h, CornerRadius(0.07f * w))) }
+                )
+                Mark.Previous -> listOf(
+                    tri(0.86f, 0.3f, 0.14f, 0.86f),
+                    Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0.12f * w, 0.14f * h, 0.26f * w, 0.86f * h, CornerRadius(0.05f * w))) }
+                )
+                Mark.Next -> listOf(
+                    tri(0.14f, 0.7f, 0.14f, 0.86f),
+                    Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0.74f * w, 0.14f * h, 0.88f * w, 0.86f * h, CornerRadius(0.05f * w))) }
+                )
+            }
+            val soften = Stroke(width = 0.08f * w, join = StrokeJoin.Round)
+            onDrawBehind {
+                val c = ink()
+                shapes.forEach { drawPath(it, c); drawPath(it, c, style = soften) }
+            }
+        }
+    )
 }
 
 /** The cover's strongest colour, lifted to glow; null for a grey cover. */
