@@ -27,6 +27,20 @@ object Catchup {
         return now - programme.start <= channel.archiveDays * 86_400_000L
     }
 
+    /** Whether [programme], over or on now, can be played again off [channel]'s archive at [now]. */
+    fun canReplay(channel: IptvChannel, programme: Programme?, now: Long): Boolean {
+        if (programme == null || channel.catchup.isNullOrBlank() || channel.archiveDays <= 0) return false
+        if (programme.start <= 0L || programme.stop <= programme.start || programme.start >= now) return false
+        return now - programme.start <= channel.archiveDays * 86_400_000L
+    }
+
+    /** What [channel] showed before [now] that its archive still keeps, the latest first. */
+    fun earlier(channel: IptvChannel, programmes: List<Programme>?, now: Long, max: Int = 8): List<Programme> =
+        programmes.orEmpty()
+            .filter { it.stop <= now && canReplay(channel, it, now) }
+            .sortedByDescending { it.start }
+            .take(max)
+
     /** Where [programme] on [channel] plays from its start, or null when the channel keeps none. */
     fun url(channel: IptvChannel, programme: Programme, now: Long): String? {
         val template = channel.catchup?.takeIf { it.isNotBlank() } ?: return null

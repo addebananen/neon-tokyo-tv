@@ -73,8 +73,11 @@ internal fun OsLiveBanner(
     reminded: (Programme) -> Boolean = { false }
 ) {
     val nowNext = remember(programmes, now) { programmes?.nowNext(now) }
-    val on = nowNext?.now
-    val next = nowNext?.next
+    // (played off the archive: the programme playing, which may be over on live already)
+    val played = remember(programmes, fromStart) { if (fromStart != 0L) programmes?.firstOrNull { it.start == fromStart } else null }
+    val earlier = played != null && played.stop <= now
+    val on = played ?: nowNext?.now
+    val next = if (earlier) null else nowNext?.next
     val upcoming = remember(programmes, now) { programmes.orEmpty().filter { it.start > now }.sortedBy { it.start } }
     val later = if (ahead > 0 && problem == null) upcoming.getOrNull(ahead - 1) else null
     // The keys are said on the first few banners only; after that the clock and the place in the
@@ -109,7 +112,7 @@ internal fun OsLiveBanner(
                         if (favourite) append("  ·  ★")
                         if (later != null) append(if (ahead == 1) "  ·  NEXT" else "  ·  LATER")
                         if (later != null && reminded(later)) append("  ·  REMINDER SET")
-                        if (later == null && fromStart != 0L) append("  ·  FROM THE START")
+                        if (later == null && fromStart != 0L) append(if (earlier) "  ·  FROM EARLIER" else "  ·  FROM THE START")
                     },
                     style = words(13.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.SemiBold).copy(letterSpacing = 1.4.sp),
                     maxLines = 1,
@@ -173,7 +176,8 @@ internal fun OsLiveBanner(
                                 }
                             } else Progress(on.progress(now), Modifier.width(180.dp))
                             Spacer(Modifier.width(14.dp))
-                            Text(leftOf(on.stop - now), style = words(15.sp, Color.White.copy(alpha = 0.8f)))
+                            // (played off the archive: what is left of it where the picture is)
+                            Text(leftOf(on.stop - (if (fromStart != 0L && on.start == fromStart) now - behindMs else now)), style = words(15.sp, Color.White.copy(alpha = 0.8f)))
                         }
                         // What follows on a line of its own, whole (beside the times it was cut to
                         // "Next 09:44 H…", critic round 1)

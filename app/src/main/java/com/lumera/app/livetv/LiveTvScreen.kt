@@ -40,6 +40,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.NotificationAdd
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PlaylistRemove
@@ -151,6 +152,10 @@ fun LiveTvScreen(
     // and that ask, which the player answers once it is up)
     var menuList by remember { mutableStateOf<List<IptvChannel>>(emptyList()) }
     var startOverNext by remember { mutableStateOf(false) }
+    // (OS: "Earlier on" a channel: the channel whose past is listed, and the start of the programme
+    // chosen there, which the player plays off the archive once it is up)
+    var earlierMenu by remember { mutableStateOf<IptvChannel?>(null) }
+    var replayNext by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     var listMenu by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf<IptvChannel?>(null) }
     var showHidden by remember { mutableStateOf(false) }
@@ -812,9 +817,11 @@ fun LiveTvScreen(
             onClose = {
                 playing = null
                 startOverNext = false
+                replayNext = 0L
                 now = System.currentTimeMillis()
             },
-            startOver = startOverNext
+            startOver = startOverNext,
+            replayFrom = replayNext
         )
     }
 
@@ -854,6 +861,11 @@ fun LiveTvScreen(
                 guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.takeIf { Catchup.canStartOver(channel, it, t) }
             }
         }
+        // (OS: what it showed before that its archive still keeps, a list of its own; not with the
+        // time line moved on, as "Watch from the start")
+        val earlierShows = remember(channel, guide, guideShift) {
+            if (!osGuide || guideShift > 0L) emptyList() else Catchup.earlier(channel, guide[channel.epgId], System.currentTimeMillis())
+        }
         ChoiceDialog(
             title = channel.name,
             choices = buildList<Pair<String, () -> Unit>> {
@@ -863,6 +875,12 @@ fun LiveTvScreen(
                         android.util.Log.i("NeonLive", "menu: watch ${channel.name} from the start")
                         startOverNext = true
                         playing = among to among.indexOf(channel)
+                    })
+                }
+                if (earlierShows.isNotEmpty()) {
+                    add("Earlier on ${channel.name}" to {
+                        android.util.Log.i("NeonLive", "menu: earlier on ${channel.name}, ${earlierShows.size} kept")
+                        earlierMenu = channel
                     })
                 }
                 remindable?.let { p ->
@@ -887,6 +905,26 @@ fun LiveTvScreen(
                 guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.let { "On now  ·  ${it.title}" }
             } else null,
             logo = if (osGuide) channel.logo else null
+        )
+    }
+
+    earlierMenu?.let { channel ->
+        val t = remember(channel) { System.currentTimeMillis() }
+        val shows = remember(channel, guide) { Catchup.earlier(channel, guide[channel.epgId], t) }
+        ChoiceDialog(
+            title = "Earlier on ${channel.name}",
+            choices = shows.map { p ->
+                "${hhmm(p.start)}  ·  ${p.title}" to {
+                    val among = menuList.takeIf { channel in it } ?: listOf(channel)
+                    android.util.Log.i("NeonLive", "earlier: ${channel.name} ${hhmm(p.start)}")
+                    startOverNext = false
+                    replayNext = p.start
+                    playing = among to among.indexOf(channel)
+                }
+            },
+            onDismiss = { earlierMenu = null },
+            subtitle = "From the channel\u2019s archive",
+            logo = channel.logo
         )
     }
 
@@ -1433,6 +1471,9 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
     val ink = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.88f), Color(0xFF0A1726), lit)
     val icon = when {
         label.startsWith("Watch from the start") -> Icons.Rounded.Replay
+        label.startsWith("Earlier on ") -> Icons.Rounded.History
+        // (a programme from the archive: "18:00  ·  Morning Skate")
+        label.length > 5 && label[2] == ':' && label[0].isDigit() -> Icons.Rounded.Replay
         label.startsWith("Remind me") -> Icons.Rounded.NotificationAdd
         label.startsWith("Cancel reminder") -> Icons.Rounded.NotificationsOff
         label == "Add to Favourites" -> Icons.Rounded.StarBorder

@@ -80,4 +80,23 @@ class CatchupTest {
         assertFalse(Catchup.canStartOver(channel.copy(catchup = null), programme, now))
         assertFalse(Catchup.canStartOver(channel, null, now))
     }
+
+    @Test
+    fun `earlier lists what the archive still keeps, the latest first`() {
+        val hour = 3_600_000L
+        val kept = IptvChannel("h", "Hockey Live", "Sport", "", "http://tv.example/h.ts", "h", 4, archiveDays = 1, catchup = "http://tv.example/h.ts?utc={utc}")
+        val bare = kept.copy(archiveDays = 0, catchup = null)
+        val shows = listOf(
+            Programme(now - 30 * hour, now - 29 * hour, "Too old"),
+            Programme(now - 3 * hour, now - 2 * hour, "Morning Skate"),
+            Programme(now - 2 * hour, now - hour, "SHL Classics"),
+            Programme(now - hour, now + hour, "On now"),
+            Programme(now + hour, now + 2 * hour, "Later")
+        )
+        assertEquals(listOf("SHL Classics", "Morning Skate"), Catchup.earlier(kept, shows, now).map { it.title })
+        assertTrue(Catchup.earlier(bare, shows, now).isEmpty())
+        assertTrue(Catchup.canReplay(kept, shows[3], now))
+        assertFalse(Catchup.canReplay(kept, shows[4], now))
+        assertFalse(Catchup.canReplay(kept, shows[0], now))
+    }
 }

@@ -104,7 +104,9 @@ fun LiveTvPlayer(
     onChannel: (IptvChannel) -> Unit,
     onClose: () -> Unit,
     /** OS: play what is on the first channel from its start, off the provider's archive. */
-    startOver: Boolean = false
+    startOver: Boolean = false,
+    /** OS: the start of a programme the first channel showed earlier, played off its archive (0: none). */
+    replayFrom: Long = 0L
 ) {
     if (channels.isEmpty()) {
         LaunchedEffect(Unit) { onClose() }
@@ -176,6 +178,7 @@ fun LiveTvPlayer(
     // over"; 0 while live). It plays on behind live, as after a pause, until Right or its end
     var fromStart by remember { mutableLongStateOf(0L) }
     var startOverAsked by remember { mutableStateOf(startOver) }
+    var replayAsked by remember { mutableLongStateOf(replayFrom) }
     // Neon Tokyo OS: Right on the banner looks ahead along the channel's programmes (1 next, 2 the
     // one after...); OK there sets a reminder; Left steps back, and from now opens the list
     var ahead by remember { mutableIntStateOf(0) }
@@ -202,11 +205,13 @@ fun LiveTvPlayer(
 
     // OS: what is on [target] now, played from its start off the archive (the "N min behind
     // live" mark tells how far back; Right, or the programme's end, goes back to now)
-    fun playFromStart(target: IptvChannel): Boolean {
+    // ([at]: the start of a programme over already, from "Earlier on" in the guide's menu)
+    fun playFromStart(target: IptvChannel, at: Long = 0L): Boolean {
         val t = System.currentTimeMillis()
-        val on = guide[target.epgId]?.firstOrNull { it.isOn(t) }
-        if (!Catchup.canStartOver(target, on, t)) return false
-        val url = Catchup.url(target, on!!, t) ?: return false
+        val on = if (at != 0L) guide[target.epgId]?.firstOrNull { it.start == at }?.takeIf { Catchup.canReplay(target, it, t) }
+            else guide[target.epgId]?.firstOrNull { it.isOn(t) }?.takeIf { Catchup.canStartOver(target, it, t) }
+        if (on == null) return false
+        val url = Catchup.url(target, on, t) ?: return false
         pausedSince = 0L
         problem = null
         buffering = true
@@ -216,7 +221,7 @@ fun LiveTvPlayer(
         player.prepare()
         player.play()
         // (the name and the time only, never the address: it holds the login)
-        Log.i("NeonLive", "start over: ${target.name} from ${hhmm(on.start)} (${behindMs / 60_000} min back)")
+        Log.i("NeonLive", "${if (at != 0L) "replay" else "start over"}: ${target.name} from ${hhmm(on.start)} (${behindMs / 60_000} min back)")
         return true
     }
 
@@ -315,7 +320,12 @@ fun LiveTvPlayer(
         Log.i("LiveTvPlayer", "tuned to ${channel.name}")
         banner = true
         poke = System.currentTimeMillis()
-        if (startOverAsked) {
+        if (replayAsked != 0L) {
+            val at = replayAsked
+            replayAsked = 0L
+            startOverAsked = false
+            if (!playFromStart(channel, at)) toast = "This programme can't be played again"
+        } else if (startOverAsked) {
             startOverAsked = false
             if (!playFromStart(channel)) toast = "This programme can't be played from the start"
         }

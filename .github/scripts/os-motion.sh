@@ -471,6 +471,10 @@ with open(out + "/guide.xml", "w") as f:
         f.write('<channel id="%s"><display-name>%s</display-name></channel>\n' % (cid, name))
     for cid, _, _ in chans:
         at = now - random.choice([10, 25, 40, 55]) * 60
+        if cid == "hockey":
+            # (what it showed before, which its archive keeps: "Earlier on Hockey Live")
+            for back, title in ((100, "Morning Skate"), (50, "SHL Classics")):
+                f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at - back * 60), t(at - (back - 50) * 60), cid, title))
         i = 0
         while at < now + 5 * 3600:
             length = random.choice([30, 45, 60, 60, 90, 120]) * 60
@@ -567,6 +571,19 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb logcat -d -s NeonLive:* | tail -n 10 > "$OUT/live-list-log.txt"
   grep -q "digits: 4 -> " "$OUT/live-list-log.txt" || echo "::warning::Live TV never tuned a typed channel number"
   grep -q "list: tune" "$OUT/live-list-log.txt" || echo "::warning::The Live TV channel list never tuned a channel"
+  key BACK; sleep 2
+  # Back in the guide: the top row, then down to the hockey channel; OK held opens its menu, where
+  # "Earlier on Hockey Live" (under "Watch from the start") lists what it showed before off its
+  # archive; OK plays the latest of them from its start (logged, no shot), Back leaves it
+  quick DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 1
+  key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
+  adb logcat -c
+  hold_keys 23 1.4; sleep 1.5
+  key DPAD_DOWN; sleep 0.5
+  key DPAD_CENTER; sleep 1.5
+  key DPAD_CENTER; sleep 4
+  adb logcat -d -s NeonLive:* | grep "earlier\|replay" | tail -n 4 > "$OUT/live-earlier-log.txt"
+  grep -q "replay: Hockey Live from" "$OUT/live-earlier-log.txt" || echo "::warning::Earlier on a channel never played a programme off its archive"
   key BACK; sleep 2
 fi
 key BACK; sleep 1; key BACK; sleep 1
