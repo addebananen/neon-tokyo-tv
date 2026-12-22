@@ -261,6 +261,17 @@ adb shell dumpsys meminfo "$PKG" > "$OUT/health-meminfo.txt" 2>&1
 crashes=$(grep -c "Process: $PKG," "$OUT/health-crashes.txt" || true)
 anrs=$(grep -c answered "$OUT/health-anr.txt" 2>/dev/null || true)
 stalls=$(grep -c "STALL" "$OUT/health-stalls.txt" || true)
+# Android's own dump of every thread at the first freezes, taken while the main thread was still
+# stuck (OsHealth asks for it with SIGQUIT): RenderThread and the glass's GL thread with native stacks
+dumped=$(adb logcat -d -s NeonHealth:W 2>/dev/null | grep -c "full thread dump asked" || true)
+if [ "${dumped:-0}" -gt 0 ]; then
+  for f in $(adb shell su 0 sh -c "'ls -t /data/anr/ | grep ^trace_ | head -n $dumped'" 2>/dev/null | tr -d '\r'); do
+    { echo "=== $f"; adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | awk '
+        NR <= 3 { print }
+        /^"/ { p = ($0 ~ /^"(main|RenderThread|NeonGlass|hwuiTask[0-9]*|GLThread[^"]*)"/); n = 0 }
+        p && n < 45 { print; n++ }'; } >> "$OUT/health-stall-dumps.txt"
+  done
+fi
 kinds=$(grep -c "^.*NeonHealth: strict [0-9]*x " "$OUT/health-log.txt" || true)
 # (exceptions the OS's long-lived scopes caught instead of crashing: OsHealth.guard)
 caught=$(grep -c "NeonHealth: CAUGHT in " "$OUT/health-log.txt" || true)
@@ -387,6 +398,7 @@ md '```'
 grep "NeonHealth: strict [0-9]*x " "$OUT/health-log.txt" | sed 's/.*NeonHealth: strict //' | head -n 25 >> "$SUMMARY"
 md '```'
 md ""
-md "First stack of each kind: health-strict.txt. Freezes: health-stalls.txt. Threads by name per round: health-threads.txt. The app's own journal: health-journal.txt."
+md "First stack of each kind: health-strict.txt. Freezes: health-stalls.txt (Android's own dumps of the first ones, RenderThread included: health-stall-dumps.txt)."
+md "Threads by name per round: health-threads.txt. The app's own journal: health-journal.txt."
 cat "$SUMMARY"
 [ -s "$OUT/FAILURES.txt" ] && exit 1 || exit 0

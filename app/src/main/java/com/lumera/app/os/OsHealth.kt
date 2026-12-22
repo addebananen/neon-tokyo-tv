@@ -69,6 +69,7 @@ object OsHealth {
     private const val JOURNAL_MAX = 256 * 1024
     private const val MAX_STALLS = 40
     private const val MAX_STRICT_KINDS = 300
+    private const val MAX_DUMPS = 4
     private val OWN = listOf("com.lumera.", "io.github.jqssun.", "fi.iki.elonen.")
     /** Native calls a thread sits in while it has nothing to do (see [idle]). */
     private val IDLE_WAITS = setOf("nativePollOnce", "poll", "recvfromBytes", "accept", "socketAccept", "socketRead0", "epollWait", "waitForMessage")
@@ -240,14 +241,23 @@ object OsHealth {
                     Thread.sleep(TICK_MS)
                     if (synchronized(answered) { answered[0] }) continue
                     var stack: Array<StackTraceElement>? = null
+                    var besides: List<String> = emptyList()
                     while (!synchronized(answered) { answered[0] }) {
                         val waited = SystemClock.uptimeMillis() - askedAt
-                        if (stack == null && waited >= limit) stack = Looper.getMainLooper().thread.stackTrace
+                        if (stack == null && waited >= limit) {
+                            // (all taken while the main thread is still stuck: after it, the threads
+                            // it waited on have moved on too)
+                            stack = Looper.getMainLooper().thread.stackTrace
+                            if (testing && SystemClock.uptimeMillis() >= quietUntil) {
+                                besides = others()
+                                fullDump()
+                            }
+                        }
                         if (waited > 120_000L) break
                         Thread.sleep(50)
                     }
                     if (SystemClock.uptimeMillis() < quietUntil) continue
-                    stack?.let { stalled(SystemClock.uptimeMillis() - askedAt, it) }
+                    stack?.let { stalled(SystemClock.uptimeMillis() - askedAt, it, besides) }
                 } catch (e: InterruptedException) {
                     return@thread
                 } catch (e: Throwable) {
@@ -258,30 +268,43 @@ object OsHealth {
         }
     }
 
-    private fun stalled(ms: Long, stack: Array<StackTraceElement>) {
+    private fun stalled(ms: Long, stack: Array<StackTraceElement>, besides: List<String>) {
         val kind = signature(stack, 3)
         val seen = stallKinds.getOrPut(kind) { AtomicInteger() }.incrementAndGet()
         if (stalls.incrementAndGet() > MAX_STALLS && seen > 1) return
         if (seen > 3 && seen % 10 != 0) return
         note("STALL $ms ms (seen $seen x) main thread at:\n" + stack.take(28).joinToString("\n") { "    at $it" })
-        others()
+        // (one log line each: logcat cuts a message past 4 KB)
+        besides.forEach { Log.w(TAG, it) }
     }
 
     /**
      * In the test only: the app's other busy threads at a freeze (the glass's GL thread, a
      * renderer, a lock holder), as the main thread's own stack often only shows it waiting.
      */
-    private fun others() {
-        if (!testing) return
+    private fun others(): List<String> {
+        if (!testing) return emptyList()
         val main = Looper.getMainLooper().thread
         val me = Thread.currentThread()
-        runCatching {
+        return runCatching {
             Thread.getAllStackTraces().entries
                 .filter { (t, st) -> t !== main && t !== me && st.isNotEmpty() && t.state != Thread.State.WAITING && t.state != Thread.State.TIMED_WAITING && !idle(st[0]) }
                 .take(12)
-                // (one log line each: logcat cuts a message past 4 KB)
-                .forEach { (t, st) -> Log.w(TAG, "beside it: thread ${t.name} (${t.state})\n" + st.take(12).joinToString("\n") { "    at $it" }) }
-        }
+                .map { (t, st) -> "beside it: thread ${t.name} (${t.state})\n" + st.take(12).joinToString("\n") { "    at $it" } }
+        }.getOrDefault(emptyList())
+    }
+
+    private val dumps = AtomicInteger()
+
+    /**
+     * In the test only, the first few freezes: Android's own dump of every thread, native ones
+     * included (hwui's RenderThread, which a main thread stuck in nSyncAndDrawFrame waits on and
+     * which Java can't see), written under /data/anr for the health pass to read.
+     */
+    private fun fullDump() {
+        if (dumps.incrementAndGet() > MAX_DUMPS) return
+        Log.w(TAG, "freeze: full thread dump asked of Android (SIGQUIT)")
+        runCatching { android.os.Process.sendSignal(android.os.Process.myPid(), android.os.Process.SIGNAL_QUIT) }
     }
 
     /**
