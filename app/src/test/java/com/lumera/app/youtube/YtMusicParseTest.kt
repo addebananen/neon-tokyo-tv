@@ -73,6 +73,26 @@ class YtMusicParseTest {
     }
 
     @Test
+    fun looseSearchResultsGatheredByKind() {
+        // YouTube Music's real answer for "queen" (CI, December 2026, trimmed): the top result's card,
+        // then every result in a section of its own, kinds mixed
+        val shelves = YtMusicParse.shelves(load("search-2026.json"))
+        assertEquals(listOf("Top result", "Songs", "Videos", "Albums", "Artists", "Playlists"), shelves.map { it.title })
+        assertEquals(4, shelves[0].items.size)
+        assertEquals("UCEPMVbUzImPl4p8k4LkGevA", shelves[0].items[0].browseId)
+        assertEquals("BSTsnWoslP4", shelves[0].items[1].videoId)
+        val songs = shelves[1].items
+        assertEquals("b72gdhV_rXM", songs[0].videoId)
+        assertTrue(songs.all { it.type == YtMusicParse.Type.Song && it.videoId != null })
+        assertTrue(shelves[2].items.any { it.videoId == "fJ9rUzIMcZQ" })
+        assertEquals("MPREb", shelves[3].items[0].browseId!!.take(5))
+        assertEquals("Queen", shelves[3].items[0].artist)
+        // (podcast episodes and people's profiles are not music)
+        val all = shelves.flatMap { it.items }
+        assertTrue(all.none { it.videoId == "ue7VsUtsm9M" || it.title.startsWith("Queen the gbola") })
+    }
+
+    @Test
     fun timesAndPictures() {
         assertEquals(355_000L, YtMusicParse.msOf("5:55"))
         assertEquals(3_723_000L, YtMusicParse.msOf("1:02:03"))

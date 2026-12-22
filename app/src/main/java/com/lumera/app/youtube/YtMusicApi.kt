@@ -77,9 +77,11 @@ object YtMusicApi {
         }
         val own = rows.size
         // A short home is filled out with YouTube Music's new albums and charts
-        if (rows.size < 8) for (extra in listOf("FEmusic_new_releases", "FEmusic_charts")) {
+        // (the new releases page opens on an untitled grid, its weekly list and mix: "New releases")
+        if (rows.size < 8) for ((extra, name) in listOf("FEmusic_new_releases" to "New releases", "FEmusic_charts" to "Charts")) {
             val page = post("browse", "\"browseId\":\"$extra\"") ?: continue
-            rows += rowsOf(YtMusicParse.shelves(page)).filter { r -> rows.none { it.title == r.title } }.take(4)
+            val shelves = YtMusicParse.shelves(page).map { if (it.title.isBlank()) it.copy(title = name) else it }
+            rows += rowsOf(shelves).filter { r -> rows.none { it.title == r.title } && !r.title.contains("podcast", ignoreCase = true) }.take(4)
         }
         Log.i(TAG, "home: ${rows.size} shelves, $own of the home's own in ${parts + 1} parts (${rows.joinToString { it.title }})")
         rows
@@ -187,11 +189,20 @@ object YtMusicApi {
 
     private fun quote(s: String): String = com.google.gson.JsonPrimitive(s).toString()
 
+    /**
+     * Who YouTube Music takes us for: the visitor id of its first answer, sent with every later
+     * request as the web player does. A page's next part belongs to the visitor it was made for:
+     * asked for as a stranger, the home's continuation came back empty.
+     */
+    @Volatile private var visitor: String? = null
+
     /** Posts to YouTube Music's web API; [fields] goes in the body after the client. Null on any failure. */
     private fun post(endpoint: String, fields: String?): com.google.gson.JsonElement? = runCatching {
         val body = buildString {
             append("{\"context\":{\"client\":{\"clientName\":\"WEB_REMIX\",\"clientVersion\":\"").append(version)
-            append("\",\"hl\":\"en\",\"gl\":\"").append(region).append("\"},\"user\":{}}")
+            append("\",\"hl\":\"en\",\"gl\":\"").append(region).append('"')
+            visitor?.let { append(",\"visitorData\":").append(quote(it)) }
+            append("},\"user\":{}}")
             if (fields != null) append(',').append(fields)
             append('}')
         }
@@ -203,10 +214,13 @@ object YtMusicApi {
             .header("Referer", "https://music.youtube.com/")
             .header("X-YouTube-Client-Name", "67")
             .header("X-YouTube-Client-Version", version)
+            .apply { visitor?.let { header("X-Goog-Visitor-Id", it) } }
             .build()
         http.newCall(request).execute().use { r ->
             if (!r.isSuccessful) { Log.w(TAG, "$endpoint: HTTP ${r.code}"); return@use null }
-            YtMusicParse.parse(r.body?.string().orEmpty())
+            YtMusicParse.parse(r.body?.string().orEmpty())?.also { root ->
+                if (visitor == null) visitor = YtMusicParse.visitorOf(root)
+            }
         }
     }.onFailure { Log.w(TAG, "$endpoint failed: ${it.message}") }.getOrNull()
 }

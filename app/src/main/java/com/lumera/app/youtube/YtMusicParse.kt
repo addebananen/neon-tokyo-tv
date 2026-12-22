@@ -95,10 +95,24 @@ object YtMusicParse {
         return Page(title, subtitle, artist, thumb, description, shelves, continuation(root))
     }
 
-    /** Every shelf on the page, in order; empty ones left out. */
+    /**
+     * Every shelf on the page, in order; empty ones left out. A search (since late 2026) answers
+     * with each result in a section of its own and no shelves: those loose results are gathered
+     * into Songs, Videos, Albums, Artists and Playlists (YouTube Music's own order), where the
+     * first of them stood (episodes, podcasts and people's profiles are left out of music).
+     */
     fun shelves(root: JsonElement): List<Shelf> {
         val out = mutableListOf<Shelf>()
+        val loose = mutableListOf<Item>()
+        var looseAt = -1
         walk(root) { key, value ->
+            if (key == "itemSectionRenderer" && value.isJsonObject) {
+                val bare = value.asJsonObject.arr("contents")?.filter { it.obj()?.has("musicResponsiveListItemRenderer") == true }.orEmpty()
+                if (bare.isEmpty()) return@walk true
+                if (looseAt < 0) looseAt = out.size
+                loose += bare.mapNotNull { item(it) }
+                return@walk false
+            }
             if (key !in SHELVES || !value.isJsonObject) return@walk true
             val shelf = value.asJsonObject
             val title = shelfTitle(key, shelf)
@@ -110,8 +124,18 @@ object YtMusicParse {
             if (items.isNotEmpty()) out += Shelf(title, items)
             false
         }
+        if (loose.isNotEmpty()) {
+            val kinds = loose.filter { it.type != Type.Other }.groupBy { it.type }
+            out.addAll(looseAt.coerceIn(0, out.size), KIND_TITLES.mapNotNull { (type, title) -> kinds[type]?.let { Shelf(title, it) } })
+        }
         return out
     }
+
+    private val KIND_TITLES = mapOf(
+        Type.Song to "Songs", Type.Video to "Videos", Type.Album to "Albums", Type.Artist to "Artists", Type.Playlist to "Playlists"
+    )
+    /** Results that aren't music: a podcast's episode, a podcast, a person's own channel. */
+    private val NOT_MUSIC = setOf("episode", "podcast", "profile")
 
     private fun shelfTitle(key: String, shelf: JsonObject): String {
         if (key == "musicCardShelfRenderer") return text(shelf.obj("header")?.obj("musicCardShelfHeaderBasicRenderer")?.get("title")).ifBlank { "Top result" }
@@ -198,6 +222,7 @@ object YtMusicParse {
     }
 
     private fun typeOf(pageType: String?, videoId: String?, nav: JsonObject?, firstWord: String?): Type {
+        if (firstWord?.trim()?.lowercase() in NOT_MUSIC) return Type.Other
         when (pageType) {
             "MUSIC_PAGE_TYPE_ALBUM", "MUSIC_PAGE_TYPE_AUDIOBOOK" -> return Type.Album
             "MUSIC_PAGE_TYPE_PLAYLIST" -> return Type.Playlist
@@ -208,6 +233,7 @@ object YtMusicParse {
             return when (kind) {
                 "MUSIC_VIDEO_TYPE_ATV" -> Type.Song
                 "MUSIC_VIDEO_TYPE_OMV", "MUSIC_VIDEO_TYPE_UGC", "MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC" -> Type.Video
+                "MUSIC_VIDEO_TYPE_PODCAST_EPISODE" -> Type.Other
                 else -> TYPE_WORDS[firstWord?.trim()?.lowercase()] ?: Type.Song
             }
         }
@@ -286,6 +312,10 @@ object YtMusicParse {
     // ── JSON helpers ─────────────────────────────────────────────────────────────────
 
     /** The words of a text object: its runs joined, or its simple text. */
+    /** The visitor id YouTube gave this answer (responseContext.visitorData), or null. */
+    fun visitorOf(root: JsonElement): String? =
+        root.obj()?.obj("responseContext")?.str("visitorData")?.takeIf { it.isNotBlank() }
+
     fun text(el: JsonElement?): String {
         val o = el?.obj() ?: return ""
         o.str("simpleText")?.let { return it }
