@@ -152,6 +152,7 @@ internal fun AppSwitcher(
             val pm = appContext.packageManager
             pkgs.mapNotNull { pkg ->
                 if (pkg == RecentApps.NEON_YOUTUBE) return@mapNotNull SwitcherEntry(pkg, YOUTUBE_NAME)
+                HomeExtraApps.of(pkg)?.let { return@mapNotNull SwitcherEntry(pkg, it.label) }
                 val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
                 when {
                     info != null -> SwitcherEntry(pkg, runCatching { pm.getApplicationLabel(info).toString() }.getOrDefault(pkg))
@@ -550,10 +551,13 @@ private fun CardHeader(app: SwitcherEntry, now: Track? = null, front: () -> Floa
                 // The OS's own YouTube on a box without the YouTube app has no icon to borrow: it
                 // shows its own red mark there rather than an empty slot (critic h2)
                 val ownMark = app.packageName == RecentApps.NEON_YOUTUBE && art == null
-                val shownIcon by animateFloatAsState(if (icon != null || ownMark) 1f else 0f, tween(200), label = "switcherIcon")
+                // (an app inside Neon Tokyo, the Dojo: its own icon)
+                val extra = HomeExtraApps.of(app.packageName)
+                val shownIcon by animateFloatAsState(if (icon != null || ownMark || extra != null) 1f else 0f, tween(200), label = "switcherIcon")
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = shownIcon }.background(if (ownMark) Color(0xFF1C0D12) else Color.White.copy(alpha = 0.12f)))
                 icon?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = shownIcon }) }
                 if (ownMark) NeonGlyph(Glyph.YouTube, YOUTUBE_RED, Modifier.fillMaxSize().padding(9.dp), plain = true)
+                if (extra != null) ExtraIcon(extra, 40.dp, Modifier.graphicsLayer { alpha = shownIcon })
             }
             Spacer(Modifier.width(14.dp))
             BasicText(
@@ -794,7 +798,7 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
                 // No banner either: the app's own icon, large, on a night lit in the icon's colour
                 // (its name is over the card already, so it isn't written in it a second time)
                 2 -> icon?.let { IconStandIn(it, null, shrink = { abs(side()).coerceAtMost(1f) }) }
-                else -> IconStandIn(null, app.label.takeIf { osIcon.second }, ownYouTube = app.packageName == RecentApps.NEON_YOUTUBE)
+                else -> IconStandIn(null, app.label.takeIf { osIcon.second }, ownYouTube = app.packageName == RecentApps.NEON_YOUTUBE, extra = HomeExtraApps.of(app.packageName))
             }
         } else when {
             picture != null -> Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -866,9 +870,9 @@ private fun Modifier.toneNight(tone: Color): Modifier {
  * tile in its place, once the TV has answered.
  */
 @Composable
-private fun IconStandIn(icon: ImageBitmap?, mark: String?, ownYouTube: Boolean = false, shrink: () -> Float = { 0f }) {
+private fun IconStandIn(icon: ImageBitmap?, mark: String?, ownYouTube: Boolean = false, shrink: () -> Float = { 0f }, extra: ExtraApp? = null) {
     val look = LocalHomeLook.current
-    val tone = remember(icon) { icon?.let { iconTone(it) } } ?: if (ownYouTube) YOUTUBE_RED else look.accent
+    val tone = remember(icon) { icon?.let { iconTone(it) } } ?: extra?.color ?: if (ownYouTube) YOUTUBE_RED else look.accent
     Box(
         Modifier
             .fillMaxSize()
@@ -896,6 +900,9 @@ private fun IconStandIn(icon: ImageBitmap?, mark: String?, ownYouTube: Boolean =
         } else if (ownYouTube) {
             // The OS's own YouTube with Google's app not on the box: YouTube's sign, as on its Home tile
             NeonGlyph(Glyph.YouTube, YOUTUBE_RED, Modifier.size(ICON_FACE))
+        } else if (extra != null) {
+            // An app inside Neon Tokyo: its own icon, as on its Home tile
+            ExtraIcon(extra, ICON_FACE, Modifier.graphicsLayer { val k = 1f - 0.28f * shrink(); scaleX = k; scaleY = k })
         } else if (mark != null) {
             Box(
                 Modifier
@@ -982,6 +989,7 @@ private val YOUTUBE_RED = Color(0xFFFF4D6D)
 
 /** The package whose icon and banner a card shows: the OS's own YouTube has Google's YouTube's, when it is on the box. */
 private fun artOf(context: android.content.Context, key: String): String? {
+    if (HomeExtraApps.of(key) != null) return null
     if (key != RecentApps.NEON_YOUTUBE) return key
     return HomeCatalog.YouTube.packages.firstOrNull { pkg ->
         runCatching { context.packageManager.getApplicationInfo(pkg, 0) }.isSuccess
@@ -991,6 +999,7 @@ private fun artOf(context: android.content.Context, key: String): String? {
 /** A card's name on its very first frame, before the list is read (the TV's own name for the app). */
 private fun labelOf(context: android.content.Context, key: String): String {
     if (key == RecentApps.NEON_YOUTUBE) return YOUTUBE_NAME
+    HomeExtraApps.of(key)?.let { return it.label }
     val pm = context.packageManager
     return runCatching { pm.getApplicationLabel(pm.getApplicationInfo(key, 0)).toString() }.getOrDefault(key)
 }

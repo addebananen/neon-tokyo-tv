@@ -325,6 +325,8 @@ class NeonHomeActivity : ComponentActivity() {
         TopShelfDemo.on = preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("shelf") == "demo"
         MusicShelfDemo.on = preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("shelf") == "music"
         YtShelf.demo = preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("shelf") == "youtube"
+        // The CI's stand-in app inside Neon Tokyo (the bass thread's Dojo registers the real one)
+        if (preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("extra") == "demo") HomeExtraApps.demo()
         // The CI's Games tab (Neon Tokyo OS): opened on it, with two made-up controllers (the emulator has none)
         com.lumera.app.os.OsGames.demo = preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("games") == "demo"
         if (preview && com.lumera.app.os.NeonOs.active && intent.getStringExtra("tab") == "games") HomeGamesHook.open = true

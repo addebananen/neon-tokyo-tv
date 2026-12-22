@@ -141,6 +141,24 @@ key DPAD_LEFT; sleep 3
 shot switcher-side
 key BACK; sleep 3
 
+# An app inside Neon Tokyo (the bass thread's Dojo registers itself; a stand-in here): its own tile
+# after the four on Home, a place in All apps, and a card of its own in the app switcher
+adb shell am force-stop "$PKG"
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es extra demo > /dev/null 2>&1
+sleep 16
+shot home-extra
+key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; sleep 3
+shot home-extra-focus
+key DPAD_UP; sleep 2; key DPAD_RIGHT; sleep 5
+shot all-apps-extra
+adb logcat -d -s HomeExtraApps:I | tail -n 2 >> "$h_log"
+adb logcat -d -s HomeExtraApps:I | grep -q "stand-in registered" || echo "::warning::the stand-in app inside Neon Tokyo never registered"
+adb shell am force-stop "$PKG"
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es extra demo --es switcher "com.android.tv.settings,neon.demo" > /dev/null 2>&1
+sleep 18
+shot switcher-extra
+key BACK; sleep 3
+
 # The YouTube tile's Top Shelf: with the remote brought onto the YouTube tile, Home's picture
 # becomes YouTube's (four of Blender's open films stand in for a feed here)
 adb shell am force-stop "$PKG"
