@@ -57,11 +57,14 @@ object GameDrop {
     private val A2600 = Kind("Atari 2600", "Atari - 2600")
     private val A7800 = Kind("Atari 7800", "Atari - 7800")
     private val LYNX = Kind("Lynx", "Atari - Lynx")
+    // (its player is fetched by the box, so its games can be sent too; function critic 3)
+    private val WS = Kind("WonderSwan", "Bandai - WonderSwan")
+    private val WSC = Kind("WonderSwan Color", "Bandai - WonderSwan Color")
     private val ARCADE = Kind("Arcade", "FBNeo - Arcade Games")
     val BIOS = Kind(BIOS_FOLDER, "")
 
     /** Every kind, by folder: what the library reads the folders back as. */
-    val KINDS: List<Kind> = listOf(NES, FDS, SNES, N64, GB, GBC, GBA, NDS, VB, GC, WII, MD, SMS, GG, S32X, PS1, PSP, PCE, NGP, A2600, A7800, LYNX, ARCADE)
+    val KINDS: List<Kind> = listOf(NES, FDS, SNES, N64, GB, GBC, GBA, NDS, VB, GC, WII, MD, SMS, GG, S32X, PS1, PSP, PCE, NGP, A2600, A7800, LYNX, WS, WSC, ARCADE)
 
     fun kindOfFolder(folder: String): Kind? = KINDS.firstOrNull { it.folder.equals(folder, ignoreCase = true) }
 
@@ -75,7 +78,8 @@ object GameDrop {
         "pbp" to PS1, "ccd" to PS1,
         "cso" to PSP,
         "pce" to PCE, "ngp" to NGP, "ngc" to NGP,
-        "a26" to A2600, "a78" to A7800, "lnx" to LYNX
+        "a26" to A2600, "a78" to A7800, "lnx" to LYNX,
+        "ws" to WS, "wsc" to WSC
     )
 
     /** Endings that say a disc, a dump or an archive, read further by their first bytes. */

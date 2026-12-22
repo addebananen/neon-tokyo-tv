@@ -121,10 +121,22 @@ object RetroCommand {
      * Consoles light enough for the box to run twice over, so RetroArch runs a frame ahead and a
      * press shows a frame (16 ms) sooner: the 8- and 16-bit consoles and the handhelds before the DS.
      */
-    private val AHEAD = setOf("NES", "SNES", "Game Boy", "GB Color", "GBA", "Mega Drive", "Master System", "Game Gear", "PC Engine", "Atari 2600")
+    // (not the GBA: mGBA run twice over each frame is too much for the box's small cores;
+    // function critic 3)
+    private val AHEAD = setOf("NES", "SNES", "Game Boy", "GB Color", "Mega Drive", "Master System", "Game Gear", "PC Engine", "Atari 2600")
 
     /** Handhelds: their small screens scaled by whole steps, every pixel the same size on the TV. */
     private val HANDHELDS = setOf("Game Boy", "GB Color", "GBA", "Game Gear", "DS")
+
+    /**
+     * The 2D TV consoles: by whole steps too (a Super Nintendo's 224 lines at 4.82 times on a
+     * 1080 picture made rows of 4 and 5 pixels that shimmer as it scrolls), RetroArch's "smart"
+     * pick filling the height where only the overscan is cut (5 times, 216 of 224 lines).
+     */
+    private val PIXEL_TV = setOf("NES", "Famicom Disk", "SNES", "Mega Drive", "Master System", "PC Engine", "Atari 2600", "Atari 7800", "Neo Geo Pocket", "Virtual Boy")
+
+    /** Whether [console]'s picture is scaled by whole steps. */
+    fun wholeSteps(console: String?): Boolean = console in HANDHELDS || console in PIXEL_TV
 
     /** Whether [console] runs a frame ahead. */
     fun runsAhead(console: String?): Boolean = console in AHEAD
@@ -190,7 +202,10 @@ object RetroCommand {
         appendLine("audio_latency = \"64\"")
         // Sharp pixels, never smeared; a handheld's small screen by whole steps
         appendLine("video_smooth = \"false\"")
-        appendLine("video_scale_integer = \"${console in HANDHELDS}\"")
+        appendLine("video_scale_integer = \"${wholeSteps(console)}\"")
+        // (RetroArch's "smart" whole steps: one step more where only the overscan is cut, so a
+        // 240-line console fills a 1080 picture; builds before it read none and take fewer steps)
+        appendLine("video_scale_integer_scaling = \"2\"")
         // The saves and save states beside the games, one folder, named by the game (the OS's game
         // menu shows the save states with their pictures)
         appendLine("savefile_directory = \"$saves\"")
@@ -199,8 +214,12 @@ object RetroCommand {
         appendLine("sort_savefiles_by_content_enable = \"false\"")
         appendLine("sort_savestates_enable = \"false\"")
         appendLine("sort_savestates_by_content_enable = \"false\"")
-        // Quit from the OS's menu at once, no "press again"
+        // Quit from the OS's menu at once, no "press again" (and the older builds' name for it)
         appendLine("confirm_quit = \"false\"")
+        appendLine("quit_press_twice = \"false\"")
+        // The game's own saves (its battery) written every 10 s while it plays, so a game the box
+        // stops (the app switcher's close, a power cut) loses 10 s at most, never the session
+        appendLine("autosave_interval = \"10\"")
         // Each core's options in one file the box starts with what plays best on a TV
         // ([RetroStage.coreOptionsText]: a DS's two screens side by side, its touch on a stick)
         if (coreOptions != null) {

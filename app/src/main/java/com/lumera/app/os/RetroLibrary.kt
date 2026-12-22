@@ -306,7 +306,19 @@ object RetroLibrary {
      */
     fun dropped(context: Context) {
         val app = context.applicationContext
-        kotlin.concurrent.thread(name = "retro-sent") {
+        // (one read 2 s after the last game of a batch, not one per file: a folder of 500 games
+        // read the whole library, as root, 500 times over; function critic 3)
+        synchronized(dropLane) {
+            dropNext?.cancel(false)
+            dropNext = dropLane.schedule(Runnable { readSent(app) }, 2, java.util.concurrent.TimeUnit.SECONDS)
+        }
+    }
+
+    private val dropLane = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "retro-sent").apply { isDaemon = true } }
+    private var dropNext: java.util.concurrent.ScheduledFuture<*>? = null
+
+    private fun readSent(app: Context) {
+        run {
             readAt = 0L
             val l = load(app, freshMs = 0L)
             val sent = l.games.filter { it.path.startsWith(GameDrop.ROOT_PATH) }
@@ -458,10 +470,18 @@ object RetroLibrary {
         if (engine != null) {
             // (Dolphin: to the front while it runs, as a fresh start would end the game in it
             // unsaved; else the game started)
+            // (function critic 3: Dolphin's launcher entry is not the intent its game was started
+            // with, so Android put a new game list on top of the running game; the same intent
+            // again, without clearing the task, brings that task forward as it is, and where
+            // Dolphin isn't running it starts the game, so it needs no root to tell)
             kotlin.concurrent.thread(name = "retro-continue") {
-                val running = RootShell.run("pidof ${RootShell.quote(engine)} >/dev/null && echo up || echo down", 3_000)?.contains("up") == true
-                val open = if (running) app.packageManager.getLeanbackLaunchIntentForPackage(engine) ?: app.packageManager.getLaunchIntentForPackage(engine) else null
-                if (open != null) runCatching { app.startActivity(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } else play(app, game)
+                val down = RootShell.possible && RootShell.run("pidof ${RootShell.quote(engine)} >/dev/null && echo up || echo down", 3_000)?.contains("down") == true
+                if (down) play(app, game)
+                else {
+                    val ok = runCatching { app.startActivity(ownIntent(app, game, engine, fresh = false)) }.isSuccess
+                    Log.i(TAG, "continue ${game.name}: $engine to the front ($ok)")
+                    if (!ok) play(app, game)
+                }
             }
             return
         }
@@ -483,27 +503,35 @@ object RetroLibrary {
         val ready = runCatching { DolphinTune.ensure(context, engine, game.console.short) }
             .onFailure { Log.w(TAG, "pads for $engine: ${it.message}") }.getOrDefault(true)
         val uri = GameDrop.uriOf(context, game.path)
+        val intent = ownIntent(context, game, engine, fresh = true, uri = uri)
+        val started = runCatching { context.startActivity(intent) }.isSuccess
+        Log.i(TAG, "play ${game.name} (${game.console.short}) in $engine by ${if (uri != null) "its address" else "its path"} started=$started")
+        if (started) remember(context, game, engine)
+        if (started && !ready && !again) firstRun(context, game, engine)
+        return started
+    }
+
+    /**
+     * The intent [game] starts with in [engine]: its front door, the game's own address (let read)
+     * and its path. [fresh]: a new start (it reads the game handed over only as it is created);
+     * else the same intent bringing a running game's task forward as it is.
+     */
+    private fun ownIntent(context: Context, game: Game, engine: String, fresh: Boolean, uri: android.net.Uri? = GameDrop.uriOf(context, game.path)): Intent {
         val pm = context.packageManager
         // (the TV's own front door where the box is a TV to Android, else the phone's: both start
         // a game handed to them)
         val door = (if (pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) pm.getLeanbackLaunchIntentForPackage(engine) else null)?.component
             ?: pm.getLaunchIntentForPackage(engine)?.component
             ?: ComponentName(engine, "$engine.ui.main.MainActivity")
-        val intent = Intent(Intent.ACTION_MAIN).apply {
+        return Intent(Intent.ACTION_MAIN).apply {
             component = door
             if (uri != null) {
                 data = uri
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             putExtra("AutoStartFile", game.path)
-            // (a new start each time: it reads the game handed over only as it is created)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            addFlags(if (fresh) Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP else Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        val started = runCatching { context.startActivity(intent) }.isSuccess
-        Log.i(TAG, "play ${game.name} (${game.console.short}) in $engine by ${if (uri != null) "its address" else "its path"} started=$started")
-        if (started) remember(context, game, engine)
-        if (started && !ready && !again) firstRun(context, game, engine)
-        return started
     }
 
     /**
@@ -567,7 +595,9 @@ object RetroLibrary {
         if (core != null && staged == null && game.path.startsWith("${GameDrop.ROOT_PATH}/") && !readsSharedStorage(context, game.pkg)) {
             Log.i(TAG, "play ${game.name}: not staged, and ${game.pkg} can't read shared storage")
             if (RootShell.possible) gettingReady(context, game, "Couldn't get ${game.name} ready", "The box may be out of room · free some and play again", holdMs = 7_000L, glyph = com.lumera.app.launcher.Glyph.Bin)
-            else gettingReady(context, game, "Allow Neon Tokyo OS once", "Magisk asks on the TV · then play again", holdMs = 9_000L, glyph = com.lumera.app.launcher.Glyph.Lock)
+            // (root was turned down: Magisk keeps that answer and won't ask again by itself, so the
+            // banner says where to change it; function critic 3)
+            else gettingReady(context, game, "Allow Neon Tokyo OS in Magisk", "Magisk › Superuser · then play again", holdMs = 9_000L, glyph = com.lumera.app.launcher.Glyph.Lock)
             return false
         }
         val intent = Intent(Intent.ACTION_MAIN).apply {
@@ -651,6 +681,9 @@ object RetroLibrary {
         if (!NeonOs.active || OsGames.demo || !RootShell.possible) return
         if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("saves_in_$pkg", null) == null) return
         kotlin.concurrent.thread(name = "retro-saves-copy") {
+            // (after RetroArch has written them: as it closes, or within its 10 s autosave where
+            // the game was only left paused; function critic 3 found the copy one session behind)
+            Thread.sleep(12_000L)
             val ok = RootShell.run(RetroStage.savesSync(pkg, SAVES_COPY, restore = false) + "echo synced", 20_000)?.contains("synced") == true
             Log.i(TAG, "saves of $pkg copied beside the games: $ok")
         }

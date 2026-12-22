@@ -855,7 +855,8 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
             g.pc != null -> listOfNotNull(playedWords(PcLibrary.playedAt(context, g.pc)) ?: "Not played from here yet", "In HDR".takeIf { g.pc.hdr })
             g.classic != null -> listOfNotNull(
                 playedWords(if (RetroLibrary.lastGame(context)?.path == g.classic.path) RetroLibrary.lastAt(context) else 0L),
-                "Picks up where you left it"
+                // (RetroArch's moment kept as it is left; Dolphin keeps only the game's own saves)
+                "Picks up where you left it".takeIf { RetroLibrary.ownEngine(g.classic.console.short) == null }
             )
             g.app != null -> listOfNotNull(OsGames.playLine(context, g.app.packageName))
             else -> emptyList()

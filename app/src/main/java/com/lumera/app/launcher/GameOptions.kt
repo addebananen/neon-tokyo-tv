@@ -127,8 +127,10 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
             note = "Starts it in ${if (dolphin) "Dolphin" else "RetroArch"}, set for your controller") { onPlay() },
         OsSetRow("classic:engine", "Plays in", engine, kind = RowKind.Info, glyph = Glyph.Arcade,
             note = if (dolphin) "Dolphin plays GameCube and Wii games best on this box" else "RetroArch's ${game.console.name} engine, chosen by itself"),
-        OsSetRow("classic:resume", "Picks up where you left it", if (dolphin) "In Dolphin" else "On", kind = RowKind.Info, glyph = Glyph.Replay,
-            note = if (dolphin) "Dolphin keeps its own saves" else "Saved as you quit and loaded as it starts"),
+        // (Dolphin keeps no moment of its own as a game is left: only the game's own saves, on its
+        // memory card or the Wii's memory; function critic 3)
+        OsSetRow("classic:resume", if (dolphin) "Saves" else "Picks up where you left it", if (dolphin) "The game's own" else "On", kind = RowKind.Info, glyph = Glyph.Replay,
+            note = if (dolphin) "Save in the game as you would on the console; Dolphin keeps them" else "Saved as you quit and loaded as it starts"),
         OsSetRow("classic:cover", "Find its cover again", null, kind = RowKind.Act, glyph = Glyph.Picture,
             note = "Looks it up again in libretro's lists, by its name and its own bytes") {
             Thread { com.lumera.app.os.RetroLibrary.findArtAgain(context.applicationContext, game) }.start()

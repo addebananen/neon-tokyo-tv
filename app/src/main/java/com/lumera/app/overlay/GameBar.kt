@@ -234,7 +234,7 @@ internal class GameBar(private val context: Context, private val actions: Action
         if (pausedByBar) {
             pausedByBar = false
             // (asked first: a toggle on a game already going again would pause it with no menu)
-            if (!OsGames.demo) kotlin.concurrent.thread(name = "retro-resume") {
+            if (!OsGames.demo) retroLane.execute {
                 if (com.lumera.app.os.RetroCommand.status()?.paused == true) com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE")
             }
         }
@@ -378,9 +378,20 @@ internal class GameBar(private val context: Context, private val actions: Action
                 // (no resume first: the game goes, saved as it is left, and Home comes)
                 pausedByBar = false
                 heldIn = null
-                retroDo("QUIT")
                 close()
-                actions.home()
+                android.util.Log.i("GameBar", "classic: QUIT")
+                if (OsGames.demo) { actions.home(); return }
+                // (function critic 3: an older RetroArch takes the command as its quit key and asks
+                // for a second press on a screen the OS keeps quiet: once more while it still
+                // answers; Home only once it has gone, its saves written as it closed)
+                retroLane.execute {
+                    com.lumera.app.os.RetroCommand.send("QUIT")
+                    Thread.sleep(1_200L)
+                    if (com.lumera.app.os.RetroCommand.status() != null) com.lumera.app.os.RetroCommand.send("QUIT")
+                    var waits = 0
+                    while (waits++ < 6 && com.lumera.app.os.RetroCommand.status() != null) Thread.sleep(500L)
+                    main.post { actions.home() }
+                }
             }
             null -> Unit
         }
@@ -398,7 +409,7 @@ internal class GameBar(private val context: Context, private val actions: Action
         if (hold && !OsGames.demo) main.postDelayed({
             // (the menu opened again meanwhile: it owns the pause now, and carries on as it goes)
             if (isOpen) pausedByBar = true
-            else kotlin.concurrent.thread(name = "retro-resume") { com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE") }
+            else retroLane.execute { com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE") }
         }, SHOT_HOLD_MS)
     }
 
@@ -498,7 +509,7 @@ internal class GameBar(private val context: Context, private val actions: Action
                 if (!isOpen || shown.value?.pkg != pkg) return@post
                 if (!status.paused) {
                     pausedByBar = true
-                    kotlin.concurrent.thread(name = "retro-pause") { com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE") }
+                    retroLane.execute { com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE") }
                 }
                 // (RetroArch plays another game than the one started last from Home: its saves
                 // aren't that game's, so the slots go unknown)
@@ -522,7 +533,7 @@ internal class GameBar(private val context: Context, private val actions: Action
 
     private fun retroDo(command: String) {
         android.util.Log.i("GameBar", "classic: $command")
-        if (!OsGames.demo) kotlin.concurrent.thread(name = "retro-command") { com.lumera.app.os.RetroCommand.send(command) }
+        if (!OsGames.demo) retroLane.execute { com.lumera.app.os.RetroCommand.send(command) }
     }
 
     /**
@@ -550,6 +561,9 @@ internal class GameBar(private val context: Context, private val actions: Action
     }
 
     companion object {
+        /** RetroArch's commands one after another on one thread, in the order they were asked (pause, then save, never the other way round). */
+        private val retroLane = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "retro-lane").apply { isDaemon = true } }
+
         /** How long the menu stays untouched over a game that goes on under it. */
         const val IDLE_MS = 12_000L
         /** How long Create is held for a clip rather than a screenshot. */
@@ -580,7 +594,7 @@ internal class GameBar(private val context: Context, private val actions: Action
             heldIn = null
             heldAway = false
             android.util.Log.i("GameBar", "back in $pkg: the game carries on")
-            if (!OsGames.demo) kotlin.concurrent.thread(name = "retro-resume") {
+            if (!OsGames.demo) retroLane.execute {
                 if (com.lumera.app.os.RetroCommand.status()?.paused == true) com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE")
             }
         }
