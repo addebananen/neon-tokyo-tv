@@ -1018,6 +1018,20 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
         if (NeonOs.active) Text("Add songs with Search & queue", style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp))
         else Text(osEn("Tryck på Sök & köa för att lägga till låtar medan musiken spelar", "Press Search & queue to add songs while the music plays"), style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(bottom = 8.dp))
     }
+    val shown = now.upNext.take(60).distinctBy { it.id }
+    if (NeonOs.active) {
+        // Neon Tokyo OS: a list that showed its top shows the new top after a shuffle or a move
+        // (keyed rows would follow the old first song down the list and leave the view there)
+        val head = shown.firstOrNull()?.id
+        var lastHead by remember { mutableStateOf(head) }
+        LaunchedEffect(head) {
+            val was = lastHead
+            lastHead = head
+            // (after the list has laid the new order out, which is when it has followed the old song)
+            androidx.compose.runtime.withFrameNanos { }
+            if (was != null && head != was && list.firstVisibleItemIndex > 0 && shown.indexOfFirst { it.id == was } == list.firstVisibleItemIndex) list.scrollToItem(0)
+        }
+    }
     LazyColumn(
         state = list,
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1026,7 +1040,7 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
         modifier = Modifier.osBottomFade(56.dp) { list.canScrollForward }
     ) {
         // Keyed by song, so a new song slides the others down with a spring instead of redrawing all
-        itemsIndexed(now.upNext.take(60).distinctBy { it.id }, key = { _, v -> v.id }) { i, v ->
+        itemsIndexed(shown, key = { _, v -> v.id }) { i, v ->
             Column(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = tween(160), placementSpec = spring(dampingRatio = 0.72f, stiffness = 420f, visibilityThreshold = IntOffset.VisibilityThreshold))) {
                 if (i == now.queued && now.queued > 0) {
                     Text(osEn("Sen spelar YouTube", "Then YouTube plays"), style = YtType.eyebrow(10.sp, Yt.Muted), modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))

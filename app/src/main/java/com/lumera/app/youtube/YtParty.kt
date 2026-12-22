@@ -106,6 +106,11 @@ object YtParty {
 
     private class Guest(var name: String, var seen: Long, val adds: ArrayDeque<Long> = ArrayDeque())
     private val guests = LinkedHashMap<String, Guest>()
+    /**
+     * Neon Tokyo OS: who queued each song, by the phone's own id (video id -> guest id). Names
+     * are only shown: two guests called the same, or one who changed name, stay apart here.
+     */
+    private val owner = HashMap<String, String>()
     private val seenMessages = object : LinkedHashMap<String, Boolean>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?) = size > 400
     }
@@ -213,6 +218,7 @@ object YtParty {
         s?.launch { delay(4_000); s.coroutineContext[Job]?.cancel() }
         app?.getSharedPreferences("neon_party", Context.MODE_PRIVATE)?.edit()?.clear()?.apply()
         guests.clear()
+        owner.clear()
         lists.clear()
         removed.clear()
         lobby = null
@@ -257,8 +263,8 @@ object YtParty {
         val g = guests[id] ?: return
         removed += id
         guests.remove(id)
-        val theirs = YtPlayback.state.value.let { s -> s.upNext.take(s.queued).filter { s.addedBy[it.id] == g.name } }
-        theirs.forEach { YtPlayback.removeFromQueue(it.id) }
+        val theirs = YtPlayback.state.value.let { s -> s.upNext.take(s.queued).filter { ownedBy(s, it.id) == ownerKey(id, g.name) } }
+        theirs.forEach { YtPlayback.removeFromQueue(it.id); owner.remove(it.id) }
         reply(id, JSONObject().put("op", "removed"))
         event(osEn("${g.name} är inte med längre", "${g.name} left the party"))
         Log.i("NeonYouTube", "party removed ${g.name} and ${theirs.size} songs")
@@ -456,6 +462,9 @@ object YtParty {
         if (NeonOs.active) _info.value?.let { i ->
             o.put("rule", when (i.skip) { SkipRule.Anyone -> "any"; SkipRule.TvOnly -> "tv" })
             if (i.paused) o.put("lock", true)
+            // The page hides "Play next" while guests take turns, and offers to take back one's own songs
+            if (i.turns) o.put("turns", true)
+            o.put("unq", 1)
         }
         val text = o.toString()
         // The position moves every time; skip sending when nothing but that changed recently
@@ -555,6 +564,21 @@ object YtParty {
                 row?.items?.filter { it.playable }?.take(100)?.forEach { items.put(song(it)) }
                 reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", items))
             }
+            "unqueue" -> {
+                // Neon Tokyo OS: a guest takes back a song of their own that hasn't played yet
+                if (!NeonOs.active) return
+                val id = m.optString("id")
+                val s = YtPlayback.state.value
+                val v = s.upNext.take(s.queued).firstOrNull { it.id == id }
+                if (v == null || owner[id] != g) { note(g, "notyours", "Bara den som lade till låten kan ta bort den", "Only whoever added a song can take it out"); return }
+                YtPlayback.removeFromQueue(id)
+                owner.remove(id)
+                reply(g, JSONObject().put("op", "note").put("k", "unqueued").put("text", osEn("Borttagen ur kön", "Taken out of the queue")).put("id", id))
+                event(osEn("$name tog bort ${v.title.take(40)}", "$name took out ${v.title.take(40)}"))
+                Log.i("NeonYouTube", "party unqueue by $name: $id")
+                updateGuests()
+                publishState(force = true)
+            }
             "skip" -> {
                 if (YtPlayback.state.value.video == null) return
                 // Neon Tokyo OS: the host decides who skips: any guest at once, or only the TV
@@ -584,9 +608,13 @@ object YtParty {
 
     private fun add(ctx: Context, g: String, v: YtVideo, next: Boolean, name: String) {
         // Neon Tokyo OS: with "take turns" on, a guest's song waits behind one from each other
-        // guest instead of after everything they queued before
-        val at = if (NeonOs.active && !next && _info.value?.turns == true) turnSlot(name) else null
-        if (at != null) YtPlayback.enqueueAt(ctx, v, at, name) else YtPlayback.enqueue(ctx, v, next, name)
+        // guest instead of after everything they queued before; "Play next" can't jump the turns
+        // (the page hides it then, an older page may still ask)
+        val turns = NeonOs.active && _info.value?.turns == true
+        if (NeonOs.active) owner[v.id] = g
+        if (turns && next) Log.i("NeonYouTube", "party: $name's play-next waits its turn")
+        val at = if (turns) turnSlot(g, name) else null
+        if (at != null) YtPlayback.enqueueAt(ctx, v, at, name) else YtPlayback.enqueue(ctx, v, next && !turns, name)
         val pos = YtPlayback.state.value.upNext.indexOfFirst { it.id == v.id } + 1
         reply(g, JSONObject().put("op", "added").put("id", v.id).put("t", v.title).put("pos", pos))
         event(osEn("$name la till ${v.title.take(40)}", "$name added ${v.title.take(40)}"))
@@ -594,13 +622,22 @@ object YtParty {
         publishState()
     }
 
-    /** Where [name]'s next song goes so the guests take turns: see [PartyTurns]. */
-    private fun turnSlot(name: String): Int? {
+    /** Where guest [g]'s next song goes so the guests take turns: see [PartyTurns]. */
+    private fun turnSlot(g: String, name: String): Int? {
         val s = YtPlayback.state.value
         if (s.video == null) return null
-        val queued = s.upNext.take(s.queued).map { s.addedBy[it.id] }
-        return PartyTurns.slot(queued, name)
+        val queued = s.upNext.take(s.queued).map { ownedBy(s, it.id) }
+        return PartyTurns.slot(queued, ownerKey(g, name))
     }
+
+    /**
+     * Who queued [videoId], as a key: the phone's id on the OS (see [owner]), the name otherwise
+     * (and for a song queued before the OS kept ids). Null: the TV's own.
+     */
+    private fun ownedBy(s: YtNowPlaying, videoId: String): String? =
+        if (NeonOs.active) owner[videoId] ?: s.addedBy[videoId]?.let { "n:$it" } else s.addedBy[videoId]
+
+    private fun ownerKey(g: String, name: String): String = if (NeonOs.active) g else name
 
     /** At most 25 songs per guest per ten minutes, so nobody floods the queue. */
     private fun allow(g: Guest): Boolean {
@@ -625,9 +662,11 @@ object YtParty {
 
     private fun updateGuests() {
         val s = YtPlayback.state.value
-        val own = s.upNext.take(s.queued).mapNotNull { s.addedBy[it.id] }.groupingBy { it }.eachCount()
+        // Songs that have played are forgotten here once the list grows
+        if (owner.size > 120) owner.keys.retainAll(s.upNext.map { it.id }.toSet() + listOfNotNull(s.video?.id))
+        val own = s.upNext.take(s.queued).mapNotNull { ownedBy(s, it.id) }.groupingBy { it }.eachCount()
         val cutoff = System.currentTimeMillis() - 5 * 60_000
-        val people = guests.entries.filter { it.value.seen > cutoff }.map { (id, g) -> Person(id, g.name, own[g.name] ?: 0) }
+        val people = guests.entries.filter { it.value.seen > cutoff }.map { (id, g) -> Person(id, g.name, own[ownerKey(id, g.name)] ?: 0) }
         _info.value = _info.value?.copy(guests = activeGuests(), people = people)
     }
 

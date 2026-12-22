@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.lumera.app.youtube.YtEngine
+import com.lumera.app.youtube.YtPlayback
 import com.lumera.app.youtube.YtRow
 import com.lumera.app.youtube.YtScreen
 import com.lumera.app.youtube.YtVideo
@@ -131,7 +132,10 @@ internal fun ChannelHeader(screen: YtScreen.Channel, rows: List<YtRow>, onPlayAl
                     if (account != null && on != null) TextChip(if (on) "Subscribed" else "Subscribe", lit = false) {
                         subscribed = !on
                         Log.i("NeonYouTube", "channel ${if (on) "unsubscribe" else "subscribe"} ${screen.channelId}")
-                        scope.launch { YtEngine.subscribe(screen.channelId, !on) }
+                        scope.launch {
+                            // What YouTube didn't take goes back on screen, with a word why
+                            if (!YtEngine.subscribe(screen.channelId, !on)) { subscribed = on; YtPlayback.say("YouTube didn\u2019t take it, try again") }
+                        }
                     }
                 }
             }

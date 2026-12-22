@@ -98,6 +98,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.foundation.gestures.animateScrollBy
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 
 /** Opens a card: plays a video or song, or goes into a channel or playlist. */
@@ -741,7 +742,9 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
     LaunchedEffect(screen) {
         val rows = mutableListOf<YtRow>()
         runCatching {
-            com.lumera.app.youtube.YtEngine.channel(screen.channelId).collect { chunk ->
+            // (OS: the flow ends at 16 rows; return@collect only left one chunk and the rest kept coming)
+            val flow = com.lumera.app.youtube.YtEngine.channel(screen.channelId)
+            (if (com.lumera.app.os.NeonOs.active) flow.takeWhile { rows.size < 16 } else flow).collect { chunk ->
                 rows += chunk
                 feed.value = Feed(rows.toList().take(16), loading = true, loadedAt = 1)
                 if (rows.size >= 16) return@collect

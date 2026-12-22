@@ -162,17 +162,30 @@ object YtEngine {
             .onFailure { Log.w(TAG, "History not saved", it) }
     }
 
-    suspend fun like(video: YtVideo, on: Boolean) = io {
-        runCatching { (if (on) items.setLikeObserve(video.raw) else items.removeLikeObserve(video.raw)).blockingSubscribe() }
+    /**
+     * What a like or dislike is sent for. Neon Tokyo OS: a song from YouTube Music's own pages, an
+     * album or the party has no engine item of its own (raw is null, and the engine read its id
+     * off null and failed without a word); a bare one carrying the id does.
+     */
+    private fun actionItem(video: YtVideo): MediaItem? = video.raw
+        ?: if (com.lumera.app.os.NeonOs.active && video.id.isNotEmpty()) com.liskovsoft.youtubeapi.service.data.YouTubeMediaItem().apply { videoId = video.id } else null
+
+    /** True when YouTube took it (signed out, or no answer: false). */
+    suspend fun like(video: YtVideo, on: Boolean): Boolean = io {
+        runCatching { (if (on) items.setLikeObserve(actionItem(video)) else items.removeLikeObserve(actionItem(video))).blockingSubscribe() }
+            .onFailure { Log.w(TAG, "Like ${video.id} not taken", it) }.isSuccess
     }
 
-    suspend fun subscribe(channelId: String, on: Boolean) = io {
+    /** True when YouTube took it. */
+    suspend fun subscribe(channelId: String, on: Boolean): Boolean = io {
         runCatching { (if (on) items.subscribeObserve(channelId) else items.unsubscribeObserve(channelId)).blockingSubscribe() }
+            .onFailure { Log.w(TAG, "Subscribe $channelId not taken", it) }.isSuccess
     }
 
-    /** Neon Tokyo OS: a thumbs down (or taken back); a like and a dislike never stand together. */
-    suspend fun dislike(video: YtVideo, on: Boolean) = io {
-        runCatching { (if (on) items.setDislikeObserve(video.raw) else items.removeDislikeObserve(video.raw)).blockingSubscribe() }
+    /** Neon Tokyo OS: a thumbs down (or taken back); a like and a dislike never stand together. True when YouTube took it. */
+    suspend fun dislike(video: YtVideo, on: Boolean): Boolean = io {
+        runCatching { (if (on) items.setDislikeObserve(actionItem(video)) else items.removeDislikeObserve(actionItem(video))).blockingSubscribe() }
+            .onFailure { Log.w(TAG, "Dislike ${video.id} not taken", it) }.isSuccess
     }
 
     /** Neon Tokyo OS: the dislikes YouTube no longer shows, counted by Return YouTube Dislike (null: unknown). */

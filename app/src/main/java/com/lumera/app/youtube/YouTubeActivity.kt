@@ -228,6 +228,10 @@ class YouTubeActivity : ComponentActivity() {
                         lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() } }
                     })
                     val toast by model.toast.collectAsState()
+                    // Neon Tokyo OS: the player's own few words (a like that needs an account) in the same toast
+                    if (NeonOs.active) LaunchedEffect(Unit) {
+                        YtPlayback.state.map { it.note }.distinctUntilChanged().collect { n -> if (n != null) model.toast(n.first) }
+                    }
                     QueueToast(toast, Modifier.align(Alignment.TopCenter).padding(top = 28.dp))
                 }
             }

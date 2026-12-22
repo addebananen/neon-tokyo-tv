@@ -71,6 +71,8 @@ data class YtNowPlaying(
     val segments: List<YtSegment> = emptyList(),
     /** The last skipped segment's kind and when, for the skip toast. */
     val skipped: Pair<String, Long>? = null,
+    /** Neon Tokyo OS: a short word for the toast (a like that needs an account, one YouTube refused) and when. */
+    val note: Pair<String, Long>? = null,
     val showVideo: Boolean = true,
     /** Started as a song (from music), not as a video: leaving its video goes back to listening. */
     val startedAsMusic: Boolean = false,
@@ -1298,6 +1300,21 @@ object YtPlayback {
         val at = if (next) 0 else queued
         val queue = rest.toMutableList().apply { add(at, video) }
         _state.update { it.copy(upNext = queue, queued = queued + 1, addedBy = if (by != null) it.addedBy + (video.id to by) else it.addedBy) }
+        startIfStopped(context)
+    }
+
+    /**
+     * Neon Tokyo OS: a song added once the last one had ended (autoplay off, YouTube's own
+     * suggestions left unplayed) or while a song that failed sits on its error page: the queue
+     * goes on with it, rather than waiting in a queue nothing plays.
+     */
+    private fun startIfStopped(context: Context) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        val p = exo ?: return
+        val stopped = p.playbackState == Player.STATE_ENDED || (_state.value.problem != null && !p.isPlaying)
+        if (!stopped || _state.value.queued == 0) return
+        Log.i("NeonYouTube", "queue had stopped: the added song plays")
+        next(context)
     }
 
     /**
@@ -1313,6 +1330,7 @@ object YtPlayback {
         val queued = (if (idx in 0 until s.queued) s.queued - 1 else s.queued).coerceAtMost(rest.size)
         val queue = rest.toMutableList().apply { add(at.coerceIn(0, queued), video) }
         _state.update { it.copy(upNext = queue, queued = queued + 1, addedBy = if (by != null) it.addedBy + (video.id to by) else it.addedBy) }
+        startIfStopped(context)
     }
 
     /** Mixes up what is queued, keeping the current song playing. */
@@ -1549,8 +1567,21 @@ object YtPlayback {
         val s = _state.value
         val video = s.video ?: return
         val on = !s.disliked
+        if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null) { say("Sign in to rate videos and songs"); return }
         _state.update { it.copy(disliked = on, liked = if (on) false else it.liked) }
-        scope.launch { YtEngine.dislike(video, on) }
+        scope.launch {
+            // Neon Tokyo OS: what YouTube didn't take is taken back on screen too
+            if (!YtEngine.dislike(video, on) && com.lumera.app.os.NeonOs.active) {
+                _state.update { if (it.video?.id == video.id) it.copy(disliked = s.disliked, liked = s.liked) else it }
+                say("YouTube didn\u2019t take it, try again")
+            }
+        }
+    }
+
+    /** Neon Tokyo OS: a few words in the player's and Now Playing's toast. */
+    fun say(text: String) {
+        Log.i("NeonYouTube", "note: $text")
+        _state.update { it.copy(note = text to System.currentTimeMillis()) }
     }
 
     /** Neon Tokyo OS: the dislike count from Return YouTube Dislike, once per video. */
@@ -1657,6 +1688,18 @@ object YtPlayback {
      * Plays [video] the way things play now: listening stays listening, a song's video shown
      * stays on screen as a song (Back still returns to listening), a video stays a video.
      */
+    /**
+     * Neon Tokyo OS: the video on the error page, asked for again: the songs queued by hand stay
+     * queued (and who added them), YouTube's own suggestions come again with it rather than
+     * turning into a queue someone made.
+     */
+    fun retry(context: Context) {
+        val s = _state.value
+        val v = s.video ?: return
+        Log.i("NeonYouTube", "retry ${v.id}: ${s.queued} queued by hand kept")
+        playInMode(context, v, s.upNext.take(s.queued))
+    }
+
     fun playInMode(context: Context, video: YtVideo, queue: List<YtVideo> = emptyList()) {
         val s = _state.value
         play(context, video, queue, s.songMode, fresh = false)
@@ -1678,15 +1721,30 @@ object YtPlayback {
     fun toggleLike() {
         val s = _state.value
         val video = s.video ?: return
+        val os = com.lumera.app.os.NeonOs.active
+        // Neon Tokyo OS: signed out, a like can't be kept: said so, not shown as done
+        if (os && YtEngine.account.value == null) { say("Sign in to like videos and songs"); return }
         _state.update { it.copy(liked = !s.liked, disliked = if (!s.liked) false else it.disliked) }
-        scope.launch { YtEngine.like(video, !s.liked) }
+        scope.launch {
+            if (!YtEngine.like(video, !s.liked) && os) {
+                _state.update { if (it.video?.id == video.id) it.copy(liked = s.liked, disliked = s.disliked) else it }
+                say("YouTube didn\u2019t take it, try again")
+            }
+        }
     }
 
     fun toggleSubscribe() {
         val s = _state.value
         val channelId = s.channelId ?: return
+        val os = com.lumera.app.os.NeonOs.active
+        if (os && YtEngine.account.value == null) { say("Sign in to subscribe"); return }
         _state.update { it.copy(subscribed = !s.subscribed) }
-        scope.launch { YtEngine.subscribe(channelId, !s.subscribed) }
+        scope.launch {
+            if (!YtEngine.subscribe(channelId, !s.subscribed) && os) {
+                _state.update { if (it.channelId == channelId) it.copy(subscribed = s.subscribed) else it }
+                say("YouTube didn\u2019t take it, try again")
+            }
+        }
     }
 
     private var stopJob: Job? = null

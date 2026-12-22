@@ -759,6 +759,11 @@ pg '{"op":"knock","g":"glea000004","n":"Lea","l":"en"}'
 pg '{"op":"add","g":"gsara00001","n":"Sara","id":"9Gj47G2e1Jc","t":"Plastic Love","c":"Mariya Takeuchi"}'
 pg '{"op":"add","g":"gsara00001","n":"Sara","id":"eDdUMyG7tM0","t":"Sparkle","c":"Tatsuro Yamashita"}'
 pg '{"op":"add","g":"gerik00002","n":"Erik","id":"Q6ttKWKQx5o","t":"Mayonaka no Door","c":"Miki Matsubara"}'
+# while the guests take turns a phone's "Play next" waits its turn; a guest takes back a song of
+# their own, and can't take back someone else's
+pg '{"op":"add","g":"gmoa000003","n":"Moa","id":"GHdj-vZQXl0","t":"Fly-Day Chinatown","c":"Yasuha","next":true}'
+pg '{"op":"unqueue","g":"gerik00002","n":"Erik","id":"9Gj47G2e1Jc"}'
+pg '{"op":"unqueue","g":"gsara00001","n":"Sara","id":"eDdUMyG7tM0"}'
 sleep 2
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez party true > /dev/null 2>&1
 sleep 4
@@ -769,6 +774,9 @@ yshot ytm-party-skipped
 adb logcat -d -s NeonYouTube:I | grep -E "party" | tail -n 24 > "$OUT/ytm-party.txt" 2>&1 || true
 adb logcat -d -s NeonYouTube:I | grep -q "party knock from Lea: in" || echo "::warning::A typed code's knock was not let in (party lobby)"
 adb logcat -d -s NeonYouTube:I | grep -q "party skip by Erik" || echo "::warning::A guest's skip did not skip the song at once"
+adb logcat -d -s NeonYouTube:I | grep -q "party: Moa's play-next waits its turn" || echo "::warning::A guest's Play next jumped the turns"
+adb logcat -d -s NeonYouTube:I | grep -q "party unqueue by Sara" || echo "::warning::A guest could not take back their own song"
+adb logcat -d -s NeonYouTube:I | grep -q "party unqueue by Erik" && echo "::warning::A guest took back someone else's song"
 # The song's words (the pane's choice is kept; the hook picks it for the shot)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez lyrics true > /dev/null 2>&1
 sleep 8

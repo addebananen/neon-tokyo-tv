@@ -574,7 +574,8 @@ fun YtPlayerScreen(
         ) {
             UpNextShelf(now.upNext) { v ->
                 upNext = false
-                if (now.songMode) YtPlayback.playInMode(context, v, now.upNext.dropWhile { it != v }.drop(1))
+                // (OS: only the songs queued by hand after it stay queued; YouTube's own suggestions come again with it)
+                if (now.songMode) YtPlayback.playInMode(context, v, if (os) now.upNext.take(now.queued).drop(now.upNext.indexOf(v) + 1) else now.upNext.dropWhile { it != v }.drop(1))
                 else YtPlayback.play(context, v, emptyList(), false)
             }
         }
@@ -603,7 +604,7 @@ fun YtPlayerScreen(
         }
 
         // (Neon Tokyo OS: put away while more videos are shown over it, back when they go)
-        if (!(os && browseShown)) now.problem?.let { why -> ProblemPanel(why, now.video, onRetry = { now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) }) }
+        if (!(os && browseShown)) now.problem?.let { why -> ProblemPanel(why, now.video, onRetry = { if (os) YtPlayback.retry(context) else now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) }) }
     }
 }
 
