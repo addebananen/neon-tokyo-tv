@@ -218,18 +218,20 @@ private fun OsPill(text: String, onClick: () -> Unit, modifier: Modifier = Modif
         contentAlignment = Alignment.Center,
         modifier = modifier
             .graphicsLayer { scaleX = lift; scaleY = lift }
-            .height(56.dp)
-            .widthIn(min = 220.dp)
-            .clip(RoundedCornerShape(28.dp))
+            // (the size of the OS's other lead pills, a title page's Play and the player's
+            // Continue watching: at 56 dp and 220 wide it stood a size above them, critic film round 3)
+            .height(50.dp)
+            .widthIn(min = 180.dp)
+            .clip(RoundedCornerShape(25.dp))
             .background(if (focused) Color(0xFFF4FBFF) else Color(0x330B1A33))
-            .border(1.dp, Color.White.copy(alpha = if (focused) 0f else 0.18f), RoundedCornerShape(28.dp))
+            .border(1.dp, Color.White.copy(alpha = if (focused) 0f else 0.18f), RoundedCornerShape(25.dp))
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-            .padding(horizontal = 34.dp)
+            .padding(horizontal = 30.dp)
     ) {
         Text(
             text,
-            fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+            fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
             color = if (focused) Color(0xFF0B1220) else Color.White
         )
     }

@@ -355,6 +355,38 @@ class TmdbMetadataService @Inject constructor(
     }
 
     /**
+     * The people whose name fits a search, for the OS search's People line: only the known ones
+     * with a face (search/person lists hundreds of namesakes), and only where a word of the name
+     * starts with what was typed ("dune" finds no "Kirsten Dunst").
+     */
+    suspend fun searchPeople(query: String, limit: Int = 5): List<TmdbPersonHit> = withContext(Dispatchers.IO) {
+        val q = query.trim()
+        if (q.length < 3) return@withContext emptyList()
+        val words = q.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        runCatching {
+            tmdbApi.searchPerson(apiKey, q, "en-US").body()?.results.orEmpty()
+                .asSequence()
+                .filter { !it.profilePath.isNullOrBlank() && !it.name.isNullOrBlank() && (it.popularity ?: 0.0) >= 2.0 }
+                .filter { r ->
+                    val parts = r.name!!.lowercase().split(Regex("[\\s.\\-']+"))
+                    words.all { w -> parts.any { it.startsWith(w) } }
+                }
+                .sortedByDescending { it.popularity ?: 0.0 }
+                .take(limit)
+                .map { r ->
+                    TmdbPersonHit(
+                        tmdbId = r.id,
+                        name = r.name!!.trim(),
+                        photo = buildImageUrl(r.profilePath, "w185"),
+                        department = r.knownForDepartment?.trim()?.takeIf { it.isNotEmpty() },
+                        knownFor = r.knownFor.orEmpty().firstNotNullOfOrNull { (it.title ?: it.name)?.trim()?.takeIf { t -> t.isNotEmpty() } }
+                    )
+                }
+                .toList()
+        }.getOrDefault(emptyList())
+    }
+
+    /**
      * Fetch person detail with filmography.
      */
     suspend fun fetchPersonDetail(

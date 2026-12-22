@@ -14,6 +14,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -223,6 +226,9 @@ fun BasePlayerScaffold(
     onSleepNow: (() -> Unit)? = null,
     /** Neon Tokyo OS: where this title was picked up again (0 from the start): offers Start over. */
     resumedAtMs: Long = 0L,
+    /** Neon Tokyo OS: what to offer when a film's credits roll, and opening one of them. */
+    filmEndItems: List<com.lumera.app.data.tmdb.TmdbMetaPreview> = emptyList(),
+    onFilmEndOpen: ((com.lumera.app.data.tmdb.TmdbMetaPreview) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -284,6 +290,14 @@ fun BasePlayerScaffold(
     var barSeekPreviewMs by remember { mutableStateOf<Long?>(null) }
     var barSeekSignal by remember { mutableIntStateOf(0) }
     var pendingPreviewSeekPosition by remember { mutableStateOf<Long?>(null) }
+    // (OS: the presses of Left/Right since the last pause in them, for the side's "−20 s")
+    var seekStackMs by remember { mutableLongStateOf(0L) }
+    var seekStackSignal by remember { mutableIntStateOf(0) }
+    LaunchedEffect(seekStackSignal) {
+        if (seekStackSignal == 0) return@LaunchedEffect
+        delay(1_400)
+        seekStackMs = 0L
+    }
     var hideControlsSignal by remember { mutableIntStateOf(0) }
     var hideSeekOverlaySignal by remember { mutableIntStateOf(0) }
     var interactionSignal by remember { mutableIntStateOf(0) }
@@ -442,6 +456,18 @@ fun BasePlayerScaffold(
 
     // Neon Tokyo OS: after three episodes that followed on by themselves, ask before the next
     var askStillWatching by remember(playbackController) { mutableStateOf(false) }
+
+    // Neon Tokyo OS: a film's credits rolling: the film steps into the corner over "More like
+    // this" (OsFilmEnd); Back gives the credits the screen again, for good
+    var filmEndDismissed by remember(playbackController) { mutableStateOf(false) }
+    val filmEndOpen = com.lumera.app.os.NeonOs.active && !isTrailer && onFilmEndOpen != null &&
+        filmEndItems.isNotEmpty() && nextEpisodeInfo == null && !mediaType.equals("series", ignoreCase = true) &&
+        isNearCompletion && !filmEndDismissed && !hasError && !askStillWatching
+    val filmEnd by animateFloatAsState(
+        if (filmEndOpen) 1f else 0f,
+        tween(if (filmEndOpen) 700 else 420, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        label = "filmEnd"
+    )
     fun followOn() {
         if (com.lumera.app.os.NeonOs.active) {
             if (com.lumera.app.ui.player.os.StillWatching.shouldAsk) {
@@ -586,6 +612,10 @@ fun BasePlayerScaffold(
 
     fun handleBackAction() {
         when {
+            filmEndOpen -> {
+                filmEndDismissed = true
+                android.util.Log.i("NeonMoments", "film end put away")
+            }
             askStillWatching -> {
                 askStillWatching = false
                 onBack()
@@ -660,6 +690,13 @@ fun BasePlayerScaffold(
             .coerceAtLeast(0L)
             .coerceAtMost(maxDuration)
         pendingPreviewSeekPosition = target
+        // Neon Tokyo OS: how far the presses have gone, stacked at that side ("−10 s", "−20 s"…);
+        // a press the other way starts it over
+        if (com.lumera.app.os.NeonOs.active) {
+            if (seekStackMs != 0L && (seekStackMs > 0L) != (deltaMs > 0L)) seekStackMs = 0L
+            seekStackMs += target - basePosition
+            seekStackSignal++
+        }
         showSeekOverlayTemporarily()
     }
 
@@ -723,7 +760,7 @@ fun BasePlayerScaffold(
             val target = returnFocusTo ?: if (com.lumera.app.os.NeonOs.active) seekBarFocusRequester else playPauseFocusRequester
             returnFocusTo = null
             runCatching { target.requestFocus() }
-        } else if (!showControls && !panelOpen) {
+        } else if (!showControls && !panelOpen && !filmEndOpen) {
             runCatching { containerFocusRequester.requestFocus() }
         }
     }
@@ -732,7 +769,7 @@ fun BasePlayerScaffold(
     // moment passed) the focus must come back to the player, or the next press does nothing
     LaunchedEffect(overlayVisible, showPlayNextButton, showSkipIntro, showSkipRecap) {
         if (overlayVisible || showPlayNextButton || showSkipIntro || showSkipRecap) return@LaunchedEffect
-        if (showControls || panelOpen || hasError || episodeSwitchOpen) return@LaunchedEffect
+        if (showControls || panelOpen || hasError || episodeSwitchOpen || filmEndOpen) return@LaunchedEffect
         if (showSubtitleOffsetBar || showSubtitleSizeBar || showSubtitleDelayBar || showSubtitleColorBar || showAudioDelayBar) return@LaunchedEffect
         runCatching { containerFocusRequester.requestFocus() }
     }
@@ -806,7 +843,7 @@ fun BasePlayerScaffold(
                 if (hasError) return@onKeyEvent false
                 // (the question's two buttons take Left/Right and OK themselves)
                 if (askStillWatching) return@onKeyEvent false
-                if (panelOpen || episodeSwitchOpen) return@onKeyEvent false
+                if (panelOpen || episodeSwitchOpen || filmEndOpen) return@onKeyEvent false
 
                 if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_UP) {
                     when (keyEvent.nativeKeyEvent.keyCode) {
@@ -908,9 +945,19 @@ fun BasePlayerScaffold(
             renderSurface = renderSurface,
             modifier = Modifier.fillMaxSize().then(
                 if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer {
-                    val k = 1f - OS_RECEDE * recede
-                    scaleX = k
-                    scaleY = k
+                    if (filmEnd > 0.001f) {
+                        // the credits roll on in the top left corner, over what to watch next
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                        val k = 1f - (1f - com.lumera.app.ui.player.os.FILM_END_SCALE) * filmEnd
+                        scaleX = k
+                        scaleY = k
+                        translationX = PlayerEdge.toPx() * filmEnd
+                        translationY = com.lumera.app.ui.player.os.FilmEndTop.toPx() * filmEnd
+                    } else {
+                        val k = 1f - OS_RECEDE * recede
+                        scaleX = k
+                        scaleY = k
+                    }
                 } else Modifier
             )
         )
@@ -1094,6 +1141,22 @@ fun BasePlayerScaffold(
                     scheduleHideControls()
                 }
             )
+        }
+
+        // Neon Tokyo OS: Left/Right with the controls hidden say at that side how far they went,
+        // stacking on each press ("−10 s", "−20 s"), as the TV apps' skip marks do
+        val stackShown = com.lumera.app.os.NeonOs.active && seekStackMs != 0L && !showControls && !panelOpen && uiState.errorMessage.isNullOrBlank()
+        var stackLast by remember { mutableLongStateOf(0L) }
+        if (seekStackMs != 0L) stackLast = seekStackMs
+        AnimatedVisibility(
+            visible = stackShown,
+            enter = fadeIn(animationSpec = tween(120)) + scaleIn(initialScale = 0.86f, animationSpec = tween(160)),
+            exit = fadeOut(animationSpec = tween(260)),
+            modifier = Modifier
+                .align(if (stackLast < 0L) Alignment.CenterStart else Alignment.CenterEnd)
+                .padding(horizontal = 120.dp)
+        ) {
+            OsSeekStack(stackLast)
         }
 
         AnimatedVisibility(
@@ -1605,7 +1668,7 @@ fun BasePlayerScaffold(
             startOverOffered = false
         }
         AnimatedVisibility(
-            visible = startOverOffered && !showSkipIntro && !showSkipRecap && !overlayVisible && !askStillWatching && !hasError &&
+            visible = startOverOffered && !filmEndOpen && !showSkipIntro && !showSkipRecap && !overlayVisible && !askStillWatching && !hasError &&
                 !com.lumera.app.os.OsPlayerPreview.on,
             enter = fadeIn(animationSpec = tween(300)),
             exit = fadeOut(animationSpec = tween(200)),
@@ -1639,7 +1702,7 @@ fun BasePlayerScaffold(
         }
         // When it goes, the focus comes back to the player (or the next press would do nothing)
         LaunchedEffect(startOverOffered) {
-            if (!startOverOffered && !showControls && !panelOpen && !askStillWatching) runCatching { containerFocusRequester.requestFocus() }
+            if (!startOverOffered && !showControls && !panelOpen && !askStillWatching && !filmEndOpen) runCatching { containerFocusRequester.requestFocus() }
         }
 
         // Neon Tokyo OS test hook: the Skip intro pill and the Up next card over a loose test file
@@ -1691,6 +1754,21 @@ fun BasePlayerScaffold(
                     fallbackArt = logoUrl ?: pauseInfo?.logoUrl
                 )
             }
+        }
+        // Neon Tokyo OS: the credits roll on in the corner over what to watch next
+        if (filmEnd > 0.01f && filmEndItems.isNotEmpty()) {
+            com.lumera.app.ui.player.os.OsFilmEnd(
+                title = pauseInfo?.title ?: title,
+                items = filmEndItems,
+                onOpen = { item -> onFilmEndOpen?.invoke(item) },
+                modifier = Modifier.graphicsLayer { alpha = filmEnd }
+            )
+        }
+        LaunchedEffect(filmEndOpen) {
+            if (filmEndOpen) {
+                showControls = false
+                activePanel = PlayerPanel.NONE
+            } else if (filmEndDismissed) runCatching { containerFocusRequester.requestFocus() }
         }
         if (goodNight) GoodNightOverlay(accent)
         if (askStillWatching) {
@@ -4688,6 +4766,34 @@ private fun normalizeEpisodeLine(rawTitle: String): String? {
     val episodeTitle = match.groupValues[3].trim()
     // (Neon Tokyo OS: one way of naming an episode, "S2 E5 · Name", as Up next and the page write it)
     return if (com.lumera.app.os.NeonOs.active) "S$season E$episode · $episodeTitle" else "S$season E$episode - $episodeTitle"
+}
+
+/** OS: how far Left/Right went, at that side of the picture: a glass disc with the arrows and "−20 s". */
+@Composable
+private fun OsSeekStack(ms: Long) {
+    val back = ms < 0L
+    val secs = kotlin.math.abs(ms) / 1000L
+    val label = if (secs >= 60L) "${secs / 60}:${(secs % 60).toString().padStart(2, '0')}" else "$secs s"
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .size(112.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(Color(0x8C06101F))
+            .border(1.dp, Color.White.copy(alpha = 0.18f), androidx.compose.foundation.shape.CircleShape)
+    ) {
+        Icon(
+            if (back) Icons.Rounded.FastRewind else Icons.Rounded.FastForward, contentDescription = null,
+            tint = Color.White, modifier = Modifier.size(30.dp)
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            (if (back) "\u2212" else "+") + label,
+            color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+            fontFamily = com.lumera.app.ui.theme.GlassFamily
+        )
+    }
 }
 
 private fun adaptiveSeekDeltaMs(repeatCount: Int): Long {

@@ -385,10 +385,14 @@ key DPAD_LEFT; sleep 1
 for i in 1 2 3 4; do adb shell input keyevent DEL; sleep 0.4; done
 sleep 7
 shot search-discover
-for k in z q x j; do adb shell input text "$k"; sleep 0.4; done
-sleep 4
-shot search-nothing
-for i in 1 2 3 4; do adb shell input keyevent DEL; sleep 0.3; done
+# A person: a line of the people whose name fits (face, name, what they're known for) over the
+# titles; OK opens their page. (No shot of the "nothing found" note any more: part b ends at 70)
+for k in z e n d a y a; do adb shell input text "$k"; sleep 0.4; done
+sleep 6
+shot search-person
+adb logcat -d -s OsSearch:I | grep "people:" | tail -n 2 > "$OUT/search-people.txt"
+[ -s "$OUT/search-people.txt" ] || echo "::warning::the search found no people for zendaya"
+for i in 1 2 3 4 5 6 7; do adb shell input keyevent DEL; sleep 0.3; done
 # The apps on the box are found too, on one line over the titles
 for k in y o u; do adb shell input text "$k"; sleep 0.4; done
 sleep 5
@@ -510,6 +514,13 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   key BACK; sleep 2
 fi
 key BACK; sleep 1; key BACK; sleep 1
+# The one search finds the live channels too, with what is on them now (logged, no shot)
+adb logcat -c
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_search news > /dev/null 2>&1
+sleep 6
+adb logcat -d -s OsSearch:I | grep "channels:" | tail -n 2 > "$OUT/search-live.txt"
+grep -q "News 24" "$OUT/search-live.txt" || echo "::warning::the search never found the live channel News 24"
+key BACK; sleep 1
 kill "$IPTV" 2> /dev/null
 adb reverse --remove tcp:8091 > /dev/null 2>&1
 
@@ -583,7 +594,6 @@ PY
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent DPAD_RIGHT; sleep 1.5
   adb shell input keyevent DPAD_CENTER; sleep 2.5
-  pshot player-audio
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent DPAD_DOWN; sleep 1.5
   for k in 1 2 3 4; do adb shell input keyevent DPAD_RIGHT; sleep 0.3; done
@@ -645,6 +655,17 @@ PY
   moment "still watching asked" 20 || echo "::warning::the player never asked Still watching?"
   sleep 2
   pshot player-still-watching
+  adb shell input keyevent BACK; sleep 2
+  adb shell input keyevent BACK; sleep 2
+  # A film's credits (the hook starts the file at 5:30 of its 6:00, the end's 95 % a few seconds
+  # on): the film steps into the corner over "More like this", the first poster in focus
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" --el nt_resume_at 330000 > /dev/null 2>&1
+  for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
+  moment "film end shown" 30 || echo "::warning::a film's end never offered More like this"
+  sleep 2.5
+  pshot player-film-end
+  adb logcat -d -s NeonMoments:I | grep "film end" | tail -n 4 > "$OUT/film-end-log.txt"
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent BACK; sleep 2
   adb reverse --remove tcp:8090 > /dev/null 2>&1
