@@ -1096,13 +1096,19 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     }
 
     private fun promoteToForeground() {
-        ServiceCompat.startForeground(
-            this,
-            NOTIFICATION_ID,
-            buildNotification(),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-        )
-        foregroundStarted = true
+        try {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                buildNotification(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            )
+            foregroundStarted = true
+        } catch (e: IllegalStateException) {
+            // Neon Tokyo OS: started as an ordinary service while Home was in front, and Home
+            // had gone by now: it stays an ordinary service rather than take the OS process down
+            Log.w(TAG, "not in the foreground: ${e.message}")
+        }
     }
 
     private fun shouldLaunchOnConnect(): Boolean {
@@ -1215,7 +1221,17 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
             if (p[Prefs.SERVER_NAME] != name) Prefs.SERVER_NAME.write(p, name)
             if (current?.serverState?.value == ServerState.RUNNING) return
             val intent = Intent(context, AirPlayService::class.java).setAction(ACTION_START_SERVER)
-            ContextCompat.startForegroundService(context, intent)
+            // Neon Tokyo OS: started from Home in front, as an ordinary service: it still goes
+            // foreground in onStartCommand, but without Android's 10 s deadline, which a main
+            // thread held up at boot (or the CI emulator's 12 s software draw) turned into a crash
+            // of the whole OS process. From the background, where only the foreground start is
+            // allowed, as before.
+            val started = try {
+                context.startService(intent) != null
+            } catch (e: IllegalStateException) {
+                false
+            }
+            if (!started) ContextCompat.startForegroundService(context, intent)
         }
 
         /** Stops the receiver: phones no longer list the box. */
