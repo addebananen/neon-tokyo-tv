@@ -28,31 +28,42 @@ esac
 
 # Boot guard, second half: a boot counts as good once Neon Home has really been on the screen
 # (the app writes this boot's id in its files the first time Home comes up), or after 10 minutes
-# in which it never crashed. A Home that crashes over and over (3 crashes, from 90 s on) is not a
-# good boot: the box's own launcher takes the Home button for this boot, so the box stays usable,
-# and the counter stays: three such boots in a row switch the module off.
+# in which it never crashed. A Home that crashes over and over (3 crashes, from 90 s on: Java,
+# native, or killed for not answering) is not a good boot: the box's own launcher takes the Home
+# button for this boot, so the box stays usable, and the counter stays: three such boots in a row
+# switch the module off. The watch goes on for the whole 10 minutes after Home came up as well: a
+# Home that crashes over and over once up gets the same hand-back (the boot itself was good).
 (
   data="$(dumpsys package "$pkg" 2>/dev/null | sed -n 's/^ *dataDir=//p' | head -n 1)"
   [ -n "$data" ] || data="/data/user/0/$pkg"
   boot="$(cat /proc/sys/kernel/random/boot_id)"
   waited=0
+  up=""
   while [ "$waited" -lt 600 ]; do
-    if [ "$(cat "$data/files/home-ok" 2>/dev/null)" = "$boot" ]; then
+    if [ -z "$up" ] && [ "$(cat "$data/files/home-ok" 2>/dev/null)" = "$boot" ]; then
+      up=$waited
       echo 0 > "$state/boots"
       log "Neon Home came up (${waited}s after the checks began)"
-      exit 0
     fi
-    crashes=$(logcat -b crash -d 2>/dev/null | grep -c "Process: $pkg,")
+    java=$(logcat -b crash -d 2>/dev/null | grep -c "Process: $pkg,")
+    native=$(logcat -b crash -d 2>/dev/null | grep -c ">>> $pkg <<<")
+    anr=$(logcat -b events -d 2>/dev/null | grep "am_anr" | grep -c "$pkg")
+    crashes=$((java + native + anr))
     if [ "$waited" -ge 90 ] && [ "$crashes" -ge 3 ]; then
       pm disable "$pkg/$pkg.NeonHome" > /dev/null 2>&1
       cmd role remove-role-holder android.app.role.HOME "$pkg" > /dev/null 2>&1
       am start -a android.intent.action.MAIN -c android.intent.category.HOME > /dev/null 2>&1
-      log "Neon Home crashed $crashes times and never came up: the box's own launcher has Home for this boot (boots=$(cat "$state/boots"))"
+      if [ -n "$up" ]; then
+        log "Neon Home came up but then crashed $crashes times (java $java, native $native, not answering $anr): the box's own launcher has Home for this boot"
+      else
+        log "Neon Home crashed $crashes times (java $java, native $native, not answering $anr) and never came up: the box's own launcher has Home for this boot (boots=$(cat "$state/boots"))"
+      fi
       exit 0
     fi
     sleep 5
     waited=$((waited + 5))
   done
+  [ -n "$up" ] && exit 0
   echo 0 > "$state/boots"
   log "Neon Home not seen in 10 min, but no crash: boot counted as good"
 ) &

@@ -44,6 +44,7 @@ case "$t $*" in
   "dumpsys activity activities") cat "$ROOT/top" 2>/dev/null ;;
   "dumpsys package com.neontokyo.os") echo "    dataDir=$ROOT/data/user/0/com.neontokyo.os" ;;
   "logcat -b crash -d") cat "$ROOT/crashes" 2>/dev/null ;;
+  "logcat -b events -d") cat "$ROOT/anrs" 2>/dev/null ;;
   "wm size") echo "Physical size: 3840x2160" ;;
   "wm density") echo "Physical density: 240" ;;
 esac
@@ -116,7 +117,7 @@ run service.sh
 expect "the boot is not counted as good" [ "$(cat "$ROOT/data/adb/neon-os/boots")" = "2" ]
 expect "Neon Home switched off for this boot" has "$ROOT/calls" "pm disable com.neontokyo.os/com.neontokyo.os.NeonHome"
 expect "the HOME role handed back" has "$ROOT/calls" "cmd role remove-role-holder android.app.role.HOME com.neontokyo.os"
-expect "the log says why" has "$ROOT/data/adb/neon-os/log" "crashed 3 times"
+expect "the log says why" has "$ROOT/data/adb/neon-os/log" "crashed 3 times (java 3, native 0"
 run post-fs-data.sh
 expect "the third bad boot switches the module off" [ -f "$ROOT/data/adb/modules/neon-os/disable" ]
 expect "and the counter starts over" [ "$(cat "$ROOT/data/adb/neon-os/boots")" = "0" ]
@@ -135,6 +136,27 @@ echo "an-older-boot" > "$ROOT/data/user/0/com.neontokyo.os/files/home-ok"
 printf 'Process: com.neontokyo.os, PID: 1\nProcess: com.neontokyo.os, PID: 2\nProcess: com.neontokyo.os, PID: 3\n' > "$ROOT/crashes"
 run service.sh
 expect "an old mark is not this boot's" bash -c "grep -q 'crashed 3 times' '$ROOT/data/adb/neon-os/log'"
+
+echo "== 5b. Home came up, then crashes over and over (native crashes and a kill for not answering)"
+fresh lateloop
+echo 1 > "$ROOT/data/adb/neon-os/boots"
+cp "$ROOT/boot_id" "$ROOT/data/user/0/com.neontokyo.os/files/home-ok"
+printf '*** *** ***\npid: 1, tid: 1, name: RenderThread  >>> com.neontokyo.os <<<\n*** *** ***\npid: 2, tid: 2, name: neon  >>> com.neontokyo.os <<<\n' > "$ROOT/crashes"
+echo "12-22 10:00:00.000  1000  1000 I am_anr  : [0,3,com.neontokyo.os,952647236,Input dispatching timed out]" > "$ROOT/anrs"
+run service.sh
+expect "the boot itself counted as good" [ "$(cat "$ROOT/data/adb/neon-os/boots")" = "0" ]
+expect "Home handed back for this boot after it came up" has "$ROOT/calls" "pm disable com.neontokyo.os/com.neontokyo.os.NeonHome"
+expect "the log names the kinds" has "$ROOT/data/adb/neon-os/log" "came up but then crashed 3 times (java 0, native 2, not answering 1)"
+
+echo "== 5c. Home came up and stays up: watched 10 minutes, nothing done"
+fresh calm
+echo 1 > "$ROOT/data/adb/neon-os/boots"
+cp "$ROOT/boot_id" "$ROOT/data/user/0/com.neontokyo.os/files/home-ok"
+printf 'Process: com.neontokyo.os, PID: 1\n' > "$ROOT/crashes"
+run service.sh
+expect "one crash is not a loop" bash -c "! grep -q 'pm disable' '$ROOT/calls'"
+expect "came up, logged once" [ "$(grep -c 'came up' "$ROOT/data/adb/neon-os/log")" = "1" ]
+expect "no 'not seen' line after it came up" bash -c "! grep -q 'not seen in 10 min' '$ROOT/data/adb/neon-os/log'"
 
 echo "== 6. OS app missing"
 fresh missing
