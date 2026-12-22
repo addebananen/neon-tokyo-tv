@@ -1,5 +1,7 @@
 package com.lumera.app.launcher
 
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedContent
@@ -307,7 +309,12 @@ private fun ProfileCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var focused by remember { mutableStateOf(false) }
+    var focusedHere by remember { mutableStateOf(false) }
+    // (the Surface's own word on its focus as well: round t3's shot had the face focused in the
+    // window's tree and still drawn as the others, so either one lifts it)
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focusedSurface by interaction.collectIsFocusedAsState()
+    val focused = focusedHere || focusedSurface
     val osLift by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 220 else 150), label = "FaceLift")
     val osFace = 1f + 0.12f * osLift
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(if (OsPicker) 132.dp else 104.dp)) {
@@ -317,7 +324,8 @@ private fun ProfileCard(
             // Neon Tokyo OS: the faces not in focus step back (tvOS)
             // (hasFocus: the Surface's own focus sits a node below this one, so isFocused never
             // said so here; round t2 found the face in focus drawn as the others, unlifted)
-            modifier = modifier.size(if (OsPicker) 108.dp else 84.dp).onFocusChanged { focused = it.hasFocus }
+            interactionSource = interaction,
+            modifier = modifier.size(if (OsPicker) 108.dp else 84.dp).onFocusChanged { focusedHere = it.hasFocus }
                 .then(
                     // The face itself comes forward (scaled here, so the round clip never cuts it) on a
                     // soft round shadow drawn under it; the Surface's own glow drew an octagon
@@ -383,11 +391,15 @@ private fun ProfileCard(
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun AddCard(look: HomeLook, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
+    var focusedHere by remember { mutableStateOf(false) }
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focusedSurface by interaction.collectIsFocusedAsState()
+    val focused = focusedHere || focusedSurface
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(if (OsPicker) 132.dp else 104.dp)) {
         Surface(
             onClick = onClick,
-            modifier = Modifier.size(if (OsPicker) 108.dp else 84.dp).onFocusChanged { focused = it.hasFocus },
+            interactionSource = interaction,
+            modifier = Modifier.size(if (OsPicker) 108.dp else 84.dp).onFocusChanged { focusedHere = it.hasFocus },
             shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
             scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsPicker) 1.14f else 1.1f),
             colors = if (OsPicker) ClickableSurfaceDefaults.colors(containerColor = Color.White.copy(alpha = 0.07f), contentColor = Color.White.copy(alpha = 0.7f), focusedContainerColor = Color.White.copy(alpha = 0.92f), focusedContentColor = Color(0xFF14161C))
