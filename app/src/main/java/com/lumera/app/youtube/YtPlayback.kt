@@ -1384,6 +1384,28 @@ object YtPlayback {
         scope.launch { applyMetadata(YtEngine.metadata(video)) }
     }
 
+    private var queueRefresh: Job? = null
+
+    /**
+     * Neon Tokyo OS: the phone's YouTube app changed its queue ("Play next", "Add to queue"; the
+     * lounge's TYPE_UPDATE_PLAYLIST with the queue's [playlistId]): up next is read again for the
+     * video playing, from that list (else its own). Quick changes in a row are read once.
+     */
+    fun refreshQueue(playlistId: String?) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        val v = _state.value.video ?: return
+        val list = playlistId?.takeIf { it.isNotBlank() } ?: v.playlistId ?: return
+        queueRefresh?.cancel()
+        queueRefresh = scope.launch {
+            delay(600)
+            val meta = YtEngine.metadata(v.copy(playlistId = list)) ?: return@launch
+            // (another video may have started meanwhile: its own up next stands)
+            if (_state.value.video?.id != v.id) return@launch
+            applyMetadata(meta)
+            Log.i("NeonYouTube", "queue from the phone: up next read again from $list (${_state.value.upNext.size} after it)")
+        }
+    }
+
     /**
      * Neon Tokyo OS: a song picked in Up next plays now. From your own queue, what came after it
      * stays queued; from YouTube's picks after it, your queue stays and comes next.
