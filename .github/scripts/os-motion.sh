@@ -542,6 +542,10 @@ record yt-motion 175
 key DPAD_DOWN
 quick DPAD_RIGHT DPAD_RIGHT
 sleep 1.5
+# OK held on a card: what you can do with it (play, listen, queue, save, the channel)
+adb shell input keyevent --longpress DPAD_CENTER; sleep 1.5
+yshot yt-card-menu
+key BACK; sleep 1
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video dQw4w9WgXcQ --es title "'Rick Astley - Never Gonna Give You Up (Official Video)'" --es channel "'Rick Astley'" > /dev/null 2>&1
 if [ ${#YTS[@]} -gt 0 ]; then
   ytn=$((ytn + 1)); standin_wait "$ytn" 3
@@ -585,6 +589,19 @@ if [ ${#YTS[@]} -gt 0 ]; then
   yshot yt-stats
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez stats false > /dev/null 2>&1
   sleep 1
+  # More (the last button, two past the subtitles button): thumbs down with its count, the
+  # description, the comments
+  adb shell input keyevent 175; sleep 1.5
+  key BACK; sleep 1
+  key DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 1.5
+  yshot yt-more
+  key DPAD_DOWN DPAD_CENTER; sleep 1.5
+  yshot yt-description
+  key BACK; sleep 1
+  key DPAD_DOWN DPAD_CENTER; sleep 5
+  yshot yt-comments
+  key BACK BACK; sleep 1
+  key BACK; sleep 1.5
   { adb logcat -d -s NeonYouTube:I | grep -E "stand-in|speed|quality|frame rate|sound|picture" | tail -n 14
     adb logcat -d -s NeonMode:I | tail -n 4; } > "$OUT/yt-standin.txt" 2>&1 || true
 fi
@@ -612,6 +629,15 @@ yshot yt-browse-deep
 key BACK; sleep 2.5
 yshot yt-browse-back
 adb logcat -d -s YtPlayer:I | grep "browse" > "$OUT/yt-browse.txt" 2>&1 || true
+if [ ${#YTS[@]} -gt 0 ]; then
+  # The video's last seconds: when it ends, what comes next counts down (OK plays it now)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true > /dev/null 2>&1
+  sleep 6
+  yshot yt-countdown
+  key DPAD_CENTER; sleep 5
+  yshot yt-countdown-next
+  adb logcat -d -s NeonYouTube:I | grep -E "card menu|up next|comments|playlists|skip undone" | tail -n 10 > "$OUT/yt-actions.txt" 2>&1 || true
+fi
 record_end yt-motion
 
 # YouTube Music: the music tab, then a song in Now Playing (playing the stand-in's sound, its clock

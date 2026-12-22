@@ -96,7 +96,19 @@ data class YtNowPlaying(
     val audioTracks: List<YtAv.Track> = emptyList(),
     val audioTrack: String? = null,
     /** Neon Tokyo OS: the volume YouTube's loudness asks for (1: as it is; loud videos lower). */
-    val loudness: Float = 1f
+    val loudness: Float = 1f,
+    /** Neon Tokyo OS: thumbs down, and the counts (likes from YouTube, dislikes from Return YouTube Dislike). */
+    val disliked: Boolean = false,
+    val likeCount: String = "",
+    val dislikeCount: String = "",
+    /** Neon Tokyo OS: the key of the video's comments (null: none, or turned off). */
+    val commentsKey: String? = null,
+    /** Neon Tokyo OS: the video is in Watch later (null: not known yet). */
+    val inWatchLater: Boolean? = null,
+    /** Neon Tokyo OS: the video ended and this one starts when the countdown runs out (YouTube's autoplay card). */
+    val countdown: YtCountdown? = null,
+    /** Neon Tokyo OS: where the last skipped segment began, so the skip can be taken back. */
+    val skippedFrom: Long = -1L
 ) {
     val ownQueue: Boolean get() = queued > 0
     /** Music, or a song's video on screen: plays on behind other apps, and what follows is a song too. */
@@ -104,6 +116,9 @@ data class YtNowPlaying(
 }
 
 data class YtChapter(val title: String, val startMs: Long)
+
+/** The video that plays next by itself, and when (uptime ms), as YouTube's end-of-video card counts down. */
+data class YtCountdown(val next: YtVideo, val at: Long, val lengthMs: Long)
 
 /**
  * YouTube's thumbnails along a video (its storyboard): sheets of [cols] x [rows] small pictures,
@@ -408,6 +423,9 @@ object YtPlayback {
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()
         val settings = YtSettings.get(context)
+        countdownJob?.cancel()
+        fetchDislikes(video)
+        if (!music) fetchWatchLater(video)
         standInNow = false
         // (Neon Tokyo OS: the sound track and loudness are the new video's own, set once its streams are known)
         audioWanted = null
@@ -1122,6 +1140,10 @@ object YtPlayback {
                 published = meta.publishedDate.orEmpty(),
                 description = meta.description.orEmpty(),
                 liked = meta.likeStatus == MediaItemMetadata.LIKE_STATUS_LIKE,
+                disliked = meta.likeStatus == MediaItemMetadata.LIKE_STATUS_DISLIKE,
+                likeCount = meta.likeCount.orEmpty(),
+                dislikeCount = meta.dislikeCount.orEmpty().ifBlank { s.dislikeCount },
+                commentsKey = meta.commentsKey?.takeIf { it.isNotBlank() },
                 subscribed = meta.isSubscribed,
                 chapters = meta.chapters.orEmpty().map { YtChapter(it.title.orEmpty(), it.startTimeMs) },
                 upNext = upNext
@@ -1201,7 +1223,96 @@ object YtPlayback {
 
     private fun onEnded() {
         saveNow()
-        app?.let { next(it, auto = true) }
+        val ctx = app ?: return
+        val s = _state.value
+        // Neon Tokyo OS: a video that ends shows what comes next and counts down first, as YouTube
+        // does (Back stays, OK plays it now); songs and a queue of one's own go straight on
+        val nextVideo = s.upNext.firstOrNull()
+        if (com.lumera.app.os.NeonOs.active && !s.songMode && s.queued == 0 && nextVideo != null && YtSettings.get(ctx).autoplay) {
+            val length = 8_000L
+            val countdown = YtCountdown(nextVideo, android.os.SystemClock.uptimeMillis() + length, length)
+            _state.update { it.copy(countdown = countdown) }
+            Log.i("NeonYouTube", "up next in ${length / 1000} s: ${nextVideo.id}")
+            countdownJob?.cancel()
+            countdownJob = scope.launch {
+                delay(length)
+                if (_state.value.countdown == countdown) playCountdown()
+            }
+            return
+        }
+        next(ctx, auto = true)
+    }
+
+    private var countdownJob: Job? = null
+
+    /** Neon Tokyo OS: the counted-down video, now. */
+    fun playCountdown() {
+        val ctx = app ?: return
+        countdownJob?.cancel()
+        if (_state.value.countdown == null) return
+        _state.update { it.copy(countdown = null) }
+        next(ctx, auto = true)
+    }
+
+    /** Neon Tokyo OS: the countdown stops; the ended video stays, to play again or leave. */
+    fun cancelCountdown() {
+        countdownJob?.cancel()
+        if (_state.value.countdown != null) {
+            _state.update { it.copy(countdown = null) }
+            Log.i("NeonYouTube", "up next: cancelled")
+        }
+    }
+
+    /** Neon Tokyo OS: thumbs down, or taken back (a like goes, as on YouTube). */
+    fun toggleDislike() {
+        val s = _state.value
+        val video = s.video ?: return
+        val on = !s.disliked
+        _state.update { it.copy(disliked = on, liked = if (on) false else it.liked) }
+        scope.launch { YtEngine.dislike(video, on) }
+    }
+
+    /** Neon Tokyo OS: the dislike count from Return YouTube Dislike, once per video. */
+    private fun fetchDislikes(video: YtVideo) {
+        if (!com.lumera.app.os.NeonOs.active || video.isLive) return
+        scope.launch {
+            val n = YtEngine.dislikes(video.id) ?: return@launch
+            _state.update { if (it.video?.id == video.id) it.copy(dislikeCount = n) else it }
+        }
+    }
+
+    /** Neon Tokyo OS: whether the video is in Watch later, asked once it plays. */
+    private fun fetchWatchLater(video: YtVideo) {
+        if (!com.lumera.app.os.NeonOs.active || YtEngine.account.value == null) return
+        scope.launch {
+            val wl = YtEngine.playlistsFor(video.id).firstOrNull { it.id == "WL" } ?: return@launch
+            _state.update { if (it.video?.id == video.id) it.copy(inWatchLater = wl.has) else it }
+        }
+    }
+
+    /** Neon Tokyo OS: the video into Watch later, or out of it. */
+    fun toggleWatchLater() {
+        val s = _state.value
+        val video = s.video ?: return
+        val on = s.inWatchLater != true
+        _state.update { it.copy(inWatchLater = on) }
+        scope.launch {
+            if (!YtEngine.keepIn("WL", video.id, on)) _state.update { if (it.video?.id == video.id) it.copy(inWatchLater = !on) else it }
+        }
+    }
+
+    /** Neon Tokyo OS: Watch later changed from the playlists list (YouTube already told). */
+    fun markWatchLater(on: Boolean) = _state.update { it.copy(inWatchLater = on) }
+
+    /** Neon Tokyo OS: back to where the skipped segment began; it is not skipped again this time. */
+    fun undoSkip() {
+        val player = exo ?: return
+        val from = _state.value.skippedFrom
+        if (from < 0) return
+        skippedOnce += from
+        player.seekTo(from)
+        _state.update { it.copy(skipped = null, skippedFrom = -1L) }
+        Log.i("NeonYouTube", "skip undone: back to ${from / 1000}s")
     }
 
     /** Shows or hides the picture; with it off only the sound streams (the music screen, and Neon Home). */
@@ -1265,7 +1376,7 @@ object YtPlayback {
     fun toggleLike() {
         val s = _state.value
         val video = s.video ?: return
-        _state.update { it.copy(liked = !s.liked) }
+        _state.update { it.copy(liked = !s.liked, disliked = if (!s.liked) false else it.disliked) }
         scope.launch { YtEngine.like(video, !s.liked) }
     }
 
@@ -1339,7 +1450,9 @@ object YtPlayback {
         skippedOnce += hit.startMs
         val target = if (player.duration != C.TIME_UNSET) hit.endMs.coerceAtMost(player.duration - 500) else hit.endMs
         player.seekTo(target)
-        _state.update { it.copy(skipped = hit.category to System.currentTimeMillis()) }
+        _state.update { it.copy(skipped = hit.category to System.currentTimeMillis(), skippedFrom = hit.startMs) }
+        // (the skip can be taken back for a while, from the controls)
+        scope.launch { delay(15_000); _state.update { if (it.skippedFrom == hit.startMs) it.copy(skippedFrom = -1L) else it } }
     }
 
     private fun saveNow() {

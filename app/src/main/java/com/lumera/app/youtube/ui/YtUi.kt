@@ -330,6 +330,8 @@ fun YtCard(
                     if (it.isFocused) { focusSink(selfRequester); onFocused() }
                 }
             }
+            // Neon Tokyo OS: OK held opens what you can do with the card (YtCardMenu)
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(video) } else Modifier)
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) {
         Box(

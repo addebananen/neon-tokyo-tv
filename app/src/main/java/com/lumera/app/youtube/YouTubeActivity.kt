@@ -84,6 +84,7 @@ class YouTubeActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (model.pendingAdd.value != null) { closeAddSheet(); return }
+                if (com.lumera.app.youtube.ui.YtCardMenu.shown.value != null) { closeCardMenu(); return }
                 if (model.partySheet.value) { model.partySheet.value = false; return }
                 val top = model.stack.value.lastOrNull()
                 if (top == YtScreen.Player) {
@@ -207,6 +208,11 @@ class YouTubeActivity : ComponentActivity() {
                     val pending by model.pendingAdd.collectAsState()
                     val queued by remember { derivedQueued() }.collectAsState(0)
                     AddToQueueSheet(pending?.first, queued, onChoice = { c -> choose(c) }, onDismiss = { closeAddSheet() })
+                    // Neon Tokyo OS: OK held on a card
+                    if (NeonOs.active) {
+                        val asked by com.lumera.app.youtube.ui.YtCardMenu.shown.collectAsState()
+                        com.lumera.app.youtube.ui.CardMenuSheet(asked) { v, a -> cardAction(v, a) }
+                    }
                     val partyOpen by model.partySheet.collectAsState()
                     LaunchedEffect(partyOpen) { if (partyOpen && YtParty.info.value == null) YtParty.start(this@YouTubeActivity) }
                     com.lumera.app.youtube.ui.PartySheet(partyOpen, onClose = {
@@ -287,6 +293,44 @@ class YouTubeActivity : ComponentActivity() {
     }
 
     private fun derivedQueued() = YtPlayback.state.map { it.queued }.distinctUntilChanged()
+
+    private fun closeCardMenu() {
+        com.lumera.app.youtube.ui.YtCardMenu.close()
+        lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() } }
+    }
+
+    /** Neon Tokyo OS: what was picked in a card's menu (OK held on it). */
+    private fun cardAction(video: YtVideo, action: com.lumera.app.youtube.ui.CardAction) {
+        android.util.Log.i("NeonYouTube", "card menu: $action ${video.id}")
+        closeCardMenu()
+        when (action) {
+            com.lumera.app.youtube.ui.CardAction.Play, com.lumera.app.youtube.ui.CardAction.Open -> openCard(video, null, false)
+            com.lumera.app.youtube.ui.CardAction.Listen -> openCard(video, null, true)
+            com.lumera.app.youtube.ui.CardAction.PlayNext -> {
+                YtPlayback.enqueue(this, video, next = true)
+                model.toast("Plays next")
+            }
+            com.lumera.app.youtube.ui.CardAction.AddToQueue -> {
+                YtPlayback.enqueue(this, video, next = false)
+                model.toast("Added to queue  ·  #${YtPlayback.state.value.queued}")
+            }
+            com.lumera.app.youtube.ui.CardAction.WatchLater -> lifecycleScope.launch {
+                val ok = YtEngine.keepIn("WL", video.id, true)
+                if (ok && YtPlayback.state.value.video?.id == video.id) YtPlayback.markWatchLater(true)
+                model.toast(if (ok) "Saved to Watch later" else "YouTube didn't save it, try again")
+            }
+            com.lumera.app.youtube.ui.CardAction.Channel -> video.channelId?.let { model.push(YtScreen.Channel(it, video.channel)) }
+            com.lumera.app.youtube.ui.CardAction.NotInterested -> lifecycleScope.launch {
+                val ok = YtEngine.notInterested(video)
+                model.toast(if (ok) "Got it: fewer videos like this" else "YouTube didn't take it, try again")
+            }
+            com.lumera.app.youtube.ui.CardAction.SaveToLibrary -> lifecycleScope.launch {
+                model.toast(if (YtEngine.savePlaylist(video)) "Saved to your library" else "YouTube didn't save it, try again")
+            }
+            // (the menu opens the playlists in its own place)
+            com.lumera.app.youtube.ui.CardAction.SaveToPlaylist -> {}
+        }
+    }
 
     private fun closeAddSheet() {
         model.pendingAdd.value = null
@@ -376,6 +420,11 @@ class YouTubeActivity : ComponentActivity() {
         if (com.lumera.app.os.NeonOs.active && intent?.hasExtra("stats") == true) {
             com.lumera.app.youtube.ui.statsForNerds.value = intent.getBooleanExtra("stats", false)
             intent.removeExtra("stats")
+        }
+        // Neon Tokyo OS test hook: the video's last seconds (the CI's shot of the countdown to the next)
+        if (com.lumera.app.os.NeonOs.active && intent?.getBooleanExtra("seek_end", false) == true) {
+            intent.removeExtra("seek_end")
+            YtPlayback.playerOrNull?.let { p -> if (p.duration > 5_000) p.seekTo(p.duration - 2_500) }
         }
         // Neon Tokyo OS test hook: Now Playing's pane on the song's words (the CI's lyrics shot)
         if (com.lumera.app.os.NeonOs.active && intent?.getBooleanExtra("lyrics", false) == true) {
