@@ -10,7 +10,6 @@ use crate::fx::{Chorus, Octave, PingPong, Reverb, Room};
 use crate::params::{self as p, Params};
 
 pub struct Rig {
-    sr: f32,
     pub guitar: bool,
     pending_guitar: bool,
     switch: Smooth,
@@ -47,7 +46,6 @@ pub struct Rig {
 impl Rig {
     pub fn new(sr: f32) -> Self {
         Rig {
-            sr,
             guitar: false,
             pending_guitar: false,
             switch: Smooth::new(1.0, sr, 6.0),
@@ -89,7 +87,6 @@ impl Rig {
             return;
         }
         self.last_gen = gen;
-        let sr = self.sr;
         let guitar = prm.on(p::INSTRUMENT);
         if guitar != self.guitar {
             // (down for a few ms, swapped, back up: no click between the two chains)
@@ -134,7 +131,6 @@ impl Rig {
         self.reverb.set(Room::from(prm.get(p::REVERB_TYPE)), prm.get(p::REVERB_SIZE));
         self.reverb_wet.to(if prm.on(p::REVERB_ON) { prm.get(p::REVERB_MIX) * 1.4 } else { 0.0 });
         self.vol.to(db_to_gain(prm.get(p::PRESET_VOL_DB)));
-        let _ = sr;
     }
 
     /// Gain reduction of the compressor now (dB, 0 or less), for its pedal's meter.
@@ -222,18 +218,32 @@ impl Rig {
         let v = self.vol.tick() * sw;
         (l * v, r * v)
     }
+}
 
-    /// The tone curve of the amp as set now (dB at each frequency), for the panel.
-    pub fn curve(&self, freqs: &[f32], out: &mut [f32]) {
-        for (i, f) in freqs.iter().enumerate() {
-            if i >= out.len() {
-                break;
-            }
-            out[i] = if self.guitar {
-                self.gtr_amp.response_db(*f)
-            } else {
-                self.bass_amp.response_db(*f) + self.bass_cab.response_db(*f)
-            };
+/// The amp's tone curve for the settings as they stand (dB at each frequency), for the panel's
+/// drawing: worked out on the caller's thread with its own amp, never touching the audio's.
+pub fn tone_curve(prm: &Params, sr: f32, freqs: &[f32], out: &mut [f32]) {
+    if prm.on(p::INSTRUMENT) {
+        let mut a = GuitarAmp::new(sr);
+        a.set(
+            prm.get(p::AMP_MODEL).round() as usize,
+            prm.get(p::AMP_GAIN),
+            prm.get(p::AMP_BASS),
+            prm.get(p::AMP_MID),
+            prm.get(p::AMP_TREBLE),
+            prm.get(p::AMP_PRESENCE),
+        );
+        for (o, f) in out.iter_mut().zip(freqs.iter()) {
+            *o = a.response_db(*f);
+        }
+    } else {
+        let mut a = BassAmp::new(sr);
+        a.set(prm.get(p::AMP_GAIN), prm.get(p::AMP_BASS), prm.get(p::AMP_MID), prm.get(p::AMP_TREBLE));
+        let mut c = BassCab::new(sr);
+        c.set(prm.get(p::CAB_TONE));
+        let cab = prm.on(p::CAB_ON);
+        for (o, f) in out.iter_mut().zip(freqs.iter()) {
+            *o = a.response_db(*f) + if cab { c.response_db(*f) } else { 0.0 };
         }
     }
 }

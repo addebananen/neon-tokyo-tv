@@ -1,0 +1,571 @@
+//! The sound card, through Android's AAudio, as one full-duplex stream: the output's callback
+//! reads what the input has gathered (never waiting for it) and plays the engine's answer in the
+//! same breath, the way Oboe's FullDuplexStream does. AAudio is reached with dlopen, so nothing
+//! links against a newer Android than the app's.
+
+#![allow(unused_unsafe)]
+
+use std::ffi::{c_void, CStr};
+use std::os::raw::{c_char, c_int};
+use std::ptr;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+use crate::engine::{Engine, Shared, C_XRUNS, S_DISCONNECTED, S_ERROR, S_EXCLUSIVE, S_RUNNING};
+
+type Stream = c_void;
+type Builder = c_void;
+type DataCb = extern "C" fn(*mut Stream, *mut c_void, *mut c_void, i32) -> i32;
+type ErrorCb = extern "C" fn(*mut Stream, *mut c_void, i32);
+
+const DIRECTION_OUTPUT: i32 = 0;
+const DIRECTION_INPUT: i32 = 1;
+const SHARING_EXCLUSIVE: i32 = 0;
+const SHARING_SHARED: i32 = 1;
+const FORMAT_I16: i32 = 1;
+const FORMAT_FLOAT: i32 = 2;
+const PERF_LOW_LATENCY: i32 = 12;
+const USAGE_GAME: i32 = 14;
+const CONTENT_MUSIC: i32 = 2;
+const PRESET_UNPROCESSED: i32 = 9;
+const PRESET_VOICE_PERFORMANCE: i32 = 10;
+const CALLBACK_CONTINUE: i32 = 0;
+const STATE_STOPPING: i32 = 9;
+const CLOCK_MONOTONIC: i32 = 1;
+
+extern "C" {
+    fn dlopen(filename: *const c_char, flag: c_int) -> *mut c_void;
+    fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+}
+const RTLD_NOW: c_int = 2;
+
+macro_rules! api {
+    ($($name:ident : fn($($arg:ty),*) -> $ret:ty, $req:literal;)*) => {
+        #[allow(non_snake_case)]
+        struct Api { $($name: Option<unsafe extern "C" fn($($arg),*) -> $ret>,)* }
+        impl Api {
+            fn load() -> Option<Api> {
+                unsafe {
+                    let h = dlopen(b"libaaudio.so\0".as_ptr() as *const c_char, RTLD_NOW);
+                    if h.is_null() {
+                        return None;
+                    }
+                    let api = Api { $($name: {
+                        let p = dlsym(h, concat!(stringify!($name), "\0").as_ptr() as *const c_char);
+                        if p.is_null() { None } else { Some(std::mem::transmute::<*mut c_void, unsafe extern "C" fn($($arg),*) -> $ret>(p)) }
+                    },)* };
+                    // (everything marked needed must be there; the rest is Android 9+)
+                    $( if $req && api.$name.is_none() { return None; } )*
+                    Some(api)
+                }
+            }
+        }
+    };
+}
+
+api! {
+    AAudio_createStreamBuilder: fn(*mut *mut Builder) -> i32, true;
+    AAudio_convertResultToText: fn(i32) -> *const c_char, true;
+    AAudioStreamBuilder_setDeviceId: fn(*mut Builder, i32) -> (), true;
+    AAudioStreamBuilder_setDirection: fn(*mut Builder, i32) -> (), true;
+    AAudioStreamBuilder_setSharingMode: fn(*mut Builder, i32) -> (), true;
+    AAudioStreamBuilder_setSampleRate: fn(*mut Builder, i32) -> (), true;
+    AAudioStreamBuilder_setChannelCount: fn(*mut Builder, i32) -> (), true;
+    AAudioStreamBuilder_setFormat: fn(*mut Builder, i32) -> (), true;
+    AAudioStreamBuilder_setPerformanceMode: fn(*mut Builder, i32) -> (), true;
+    AAudioStreamBuilder_setDataCallback: fn(*mut Builder, Option<DataCb>, *mut c_void) -> (), true;
+    AAudioStreamBuilder_setErrorCallback: fn(*mut Builder, Option<ErrorCb>, *mut c_void) -> (), true;
+    AAudioStreamBuilder_setUsage: fn(*mut Builder, i32) -> (), false;
+    AAudioStreamBuilder_setContentType: fn(*mut Builder, i32) -> (), false;
+    AAudioStreamBuilder_setInputPreset: fn(*mut Builder, i32) -> (), false;
+    AAudioStreamBuilder_openStream: fn(*mut Builder, *mut *mut Stream) -> i32, true;
+    AAudioStreamBuilder_delete: fn(*mut Builder) -> i32, true;
+    AAudioStream_requestStart: fn(*mut Stream) -> i32, true;
+    AAudioStream_requestStop: fn(*mut Stream) -> i32, true;
+    AAudioStream_close: fn(*mut Stream) -> i32, true;
+    AAudioStream_waitForStateChange: fn(*mut Stream, i32, *mut i32, i64) -> i32, true;
+    AAudioStream_getState: fn(*mut Stream) -> i32, true;
+    AAudioStream_read: fn(*mut Stream, *mut c_void, i32, i64) -> i32, true;
+    AAudioStream_getSampleRate: fn(*mut Stream) -> i32, true;
+    AAudioStream_getChannelCount: fn(*mut Stream) -> i32, true;
+    AAudioStream_getFormat: fn(*mut Stream) -> i32, true;
+    AAudioStream_getSharingMode: fn(*mut Stream) -> i32, true;
+    AAudioStream_getFramesPerBurst: fn(*mut Stream) -> i32, true;
+    AAudioStream_getBufferSizeInFrames: fn(*mut Stream) -> i32, true;
+    AAudioStream_setBufferSizeInFrames: fn(*mut Stream, i32) -> i32, true;
+    AAudioStream_getBufferCapacityInFrames: fn(*mut Stream) -> i32, true;
+    AAudioStream_getXRunCount: fn(*mut Stream) -> i32, true;
+    AAudioStream_getDeviceId: fn(*mut Stream) -> i32, true;
+    AAudioStream_getPerformanceMode: fn(*mut Stream) -> i32, true;
+    AAudioStream_getFramesWritten: fn(*mut Stream) -> i64, true;
+    AAudioStream_getFramesRead: fn(*mut Stream) -> i64, true;
+    AAudioStream_getTimestamp: fn(*mut Stream, i32, *mut i64, *mut i64) -> i32, true;
+}
+
+macro_rules! call {
+    ($api:expr, $name:ident ( $($a:expr),* )) => {
+        unsafe { ($api.$name.expect(stringify!($name)))($($a),*) }
+    };
+}
+
+/// What was opened, for the panel's "Sound card" line and the logs.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Info {
+    pub sample_rate: i32,
+    pub in_channels: i32,
+    pub out_channels: i32,
+    pub burst: i32,
+    pub buffer: i32,
+    pub in_exclusive: bool,
+    pub out_exclusive: bool,
+    pub in_float: bool,
+    pub out_float: bool,
+    pub in_device: i32,
+    pub out_device: i32,
+    pub low_latency: bool,
+}
+
+/// Lives behind the callback's user pointer: touched only on the audio thread once started.
+struct Duplex {
+    api: Arc<Api>,
+    input: *mut Stream,
+    output: *mut Stream,
+    engine: Engine,
+    shared: Arc<Shared>,
+    in_ch: usize,
+    out_ch: usize,
+    in_float: bool,
+    out_float: bool,
+    in_f: Vec<f32>,
+    in_i: Vec<i16>,
+    out_f: Vec<f32>,
+    drain: u32,
+    cushion: u32,
+    discard: u32,
+    burst: i32,
+    xruns: i32,
+    checks: u32,
+    stopping: Arc<AtomicBool>,
+}
+
+// (the raw stream pointers are only used by the callback thread and by stop() after the callback ended)
+unsafe impl Send for Duplex {}
+
+extern "C" fn on_audio(_s: *mut Stream, user: *mut c_void, data: *mut c_void, frames: i32) -> i32 {
+    let d = unsafe { &mut *(user as *mut Duplex) };
+    let n = frames.max(0) as usize;
+    if d.stopping.load(Ordering::Acquire) {
+        d.silence(data, n);
+        return CALLBACK_CONTINUE;
+    }
+    let mut done = 0;
+    while done < n {
+        // (a callback bigger than the buffers is worked through in pieces)
+        let k = (n - done).min(d.out_f.len() / d.out_ch.max(1)).min(d.in_f.len() / d.in_ch.max(1));
+        if k == 0 {
+            break;
+        }
+        let got = d.read_input(k);
+        let in_n = got * d.in_ch;
+        for v in d.in_f[in_n..k * d.in_ch].iter_mut() {
+            *v = 0.0;
+        }
+        let out_ch = d.out_ch;
+        let (inp, out) = (&d.in_f[..k * d.in_ch], &mut d.out_f[..k * out_ch]);
+        d.engine.process(inp, d.in_ch, out, out_ch, k);
+        d.write_output(data, done, k);
+        done += k;
+    }
+    if done < n {
+        d.silence_from(data, done, n);
+    }
+    d.tune_buffer();
+    CALLBACK_CONTINUE
+}
+
+extern "C" fn on_error(_s: *mut Stream, user: *mut c_void, err: i32) {
+    // (never close a stream here: the app hears the flag and starts again from its own thread)
+    let d = unsafe { &*(user as *const Duplex) };
+    d.stopping.store(true, Ordering::Release);
+    d.shared.set_state(S_DISCONNECTED, err == -899);
+    d.shared.set_state(S_ERROR, err != -899);
+    d.shared.set_state(S_RUNNING, false);
+}
+
+impl Duplex {
+    /// Reads up to `k` frames of input without waiting, after the start-up rounds: drain what
+    /// piled up before the output ran, give the input a burst of cushion, drop a few more rounds
+    /// while both settle. Returns the frames read.
+    fn read_input(&mut self, k: usize) -> usize {
+        if self.input.is_null() || self.in_ch == 0 {
+            return 0;
+        }
+        let ptr: *mut c_void = if self.in_float { self.in_f.as_mut_ptr() as *mut c_void } else { self.in_i.as_mut_ptr() as *mut c_void };
+        if self.drain > 0 {
+            let mut total = 0;
+            loop {
+                let r = call!(self.api, AAudioStream_read(self.input, ptr, k as i32, 0));
+                if r <= 0 {
+                    break;
+                }
+                total += r;
+            }
+            if total > 0 {
+                self.drain -= 1;
+            }
+            return 0;
+        }
+        if self.cushion > 0 {
+            self.cushion -= 1;
+            return 0;
+        }
+        let r = call!(self.api, AAudioStream_read(self.input, ptr, k as i32, 0));
+        let got = r.max(0) as usize;
+        if self.discard > 0 {
+            self.discard -= 1;
+            return 0;
+        }
+        if !self.in_float {
+            for i in 0..got * self.in_ch {
+                self.in_f[i] = self.in_i[i] as f32 * (1.0 / 32_768.0);
+            }
+        }
+        got
+    }
+
+    fn write_output(&mut self, data: *mut c_void, at: usize, k: usize) {
+        let ch = self.out_ch;
+        if self.out_float {
+            let out = unsafe { std::slice::from_raw_parts_mut((data as *mut f32).add(at * ch), k * ch) };
+            out.copy_from_slice(&self.out_f[..k * ch]);
+        } else {
+            let out = unsafe { std::slice::from_raw_parts_mut((data as *mut i16).add(at * ch), k * ch) };
+            for (o, v) in out.iter_mut().zip(self.out_f.iter()) {
+                *o = (v.clamp(-1.0, 1.0) * 32_767.0) as i16;
+            }
+        }
+    }
+
+    fn silence(&mut self, data: *mut c_void, n: usize) {
+        self.silence_from(data, 0, n);
+    }
+
+    fn silence_from(&mut self, data: *mut c_void, from: usize, n: usize) {
+        let ch = self.out_ch;
+        unsafe {
+            if self.out_float {
+                ptr::write_bytes((data as *mut f32).add(from * ch), 0, (n - from) * ch);
+            } else {
+                ptr::write_bytes((data as *mut i16).add(from * ch), 0, (n - from) * ch);
+            }
+        }
+    }
+
+    /// Every ~50 callbacks: a missed block grows the output buffer by one burst (as Oboe's
+    /// latency tuner), so it settles at the smallest size this box can keep up with.
+    fn tune_buffer(&mut self) {
+        self.checks += 1;
+        if self.checks < 50 {
+            return;
+        }
+        self.checks = 0;
+        let x = call!(self.api, AAudioStream_getXRunCount(self.output));
+        if x > self.xruns {
+            self.shared.add_counter(C_XRUNS, (x - self.xruns) as u64);
+            self.xruns = x;
+            let size = call!(self.api, AAudioStream_getBufferSizeInFrames(self.output));
+            let cap = call!(self.api, AAudioStream_getBufferCapacityInFrames(self.output));
+            if size + self.burst <= cap {
+                call!(self.api, AAudioStream_setBufferSizeInFrames(self.output, size + self.burst));
+            }
+        }
+    }
+}
+
+/// The running stream pair.
+pub struct Driver {
+    api: Arc<Api>,
+    duplex: *mut Duplex,
+    stopping: Arc<AtomicBool>,
+    pub info: Info,
+}
+
+unsafe impl Send for Driver {}
+unsafe impl Sync for Driver {}
+
+fn text(api: &Api, r: i32) -> String {
+    let p = call!(api, AAudio_convertResultToText(r));
+    if p.is_null() {
+        return format!("{r}");
+    }
+    unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn open(api: &Api, dir: i32, device: i32, sr: i32, ch: i32, exclusive: bool, cb: Option<(DataCb, ErrorCb, *mut c_void)>) -> Result<*mut Stream, i32> {
+    let mut b: *mut Builder = ptr::null_mut();
+    let r = call!(api, AAudio_createStreamBuilder(&mut b));
+    if r < 0 {
+        return Err(r);
+    }
+    call!(api, AAudioStreamBuilder_setDirection(b, dir));
+    call!(api, AAudioStreamBuilder_setDeviceId(b, device));
+    call!(api, AAudioStreamBuilder_setSharingMode(b, if exclusive { SHARING_EXCLUSIVE } else { SHARING_SHARED }));
+    call!(api, AAudioStreamBuilder_setPerformanceMode(b, PERF_LOW_LATENCY));
+    call!(api, AAudioStreamBuilder_setFormat(b, FORMAT_FLOAT));
+    if sr > 0 {
+        call!(api, AAudioStreamBuilder_setSampleRate(b, sr));
+    }
+    if ch > 0 {
+        call!(api, AAudioStreamBuilder_setChannelCount(b, ch));
+    }
+    if dir == DIRECTION_OUTPUT {
+        if let Some(f) = api.AAudioStreamBuilder_setUsage {
+            unsafe { f(b, USAGE_GAME) };
+        }
+        if let Some(f) = api.AAudioStreamBuilder_setContentType {
+            unsafe { f(b, CONTENT_MUSIC) };
+        }
+    } else if let Some(f) = api.AAudioStreamBuilder_setInputPreset {
+        // (no voice processing at all: the cable's sound as it is)
+        unsafe { f(b, PRESET_UNPROCESSED) };
+    }
+    if let Some((d, e, user)) = cb {
+        call!(api, AAudioStreamBuilder_setDataCallback(b, Some(d), user));
+        call!(api, AAudioStreamBuilder_setErrorCallback(b, Some(e), user));
+    }
+    let mut s: *mut Stream = ptr::null_mut();
+    let r = call!(api, AAudioStreamBuilder_openStream(b, &mut s));
+    call!(api, AAudioStreamBuilder_delete(b));
+    if r < 0 || s.is_null() {
+        // (some boxes refuse UNPROCESSED for a USB card: try the music preset before giving up)
+        if dir == DIRECTION_INPUT && api.AAudioStreamBuilder_setInputPreset.is_some() && cb.is_none() {
+            let mut b: *mut Builder = ptr::null_mut();
+            if call!(api, AAudio_createStreamBuilder(&mut b)) >= 0 {
+                call!(api, AAudioStreamBuilder_setDirection(b, dir));
+                call!(api, AAudioStreamBuilder_setDeviceId(b, device));
+                call!(api, AAudioStreamBuilder_setSharingMode(b, SHARING_SHARED));
+                call!(api, AAudioStreamBuilder_setPerformanceMode(b, PERF_LOW_LATENCY));
+                call!(api, AAudioStreamBuilder_setFormat(b, FORMAT_FLOAT));
+                if sr > 0 {
+                    call!(api, AAudioStreamBuilder_setSampleRate(b, sr));
+                }
+                unsafe { (api.AAudioStreamBuilder_setInputPreset.unwrap())(b, PRESET_VOICE_PERFORMANCE) };
+                let mut s2: *mut Stream = ptr::null_mut();
+                let r2 = call!(api, AAudioStreamBuilder_openStream(b, &mut s2));
+                call!(api, AAudioStreamBuilder_delete(b));
+                if r2 >= 0 && !s2.is_null() {
+                    return Ok(s2);
+                }
+            }
+        }
+        return Err(if r < 0 { r } else { -1 });
+    }
+    Ok(s)
+}
+
+fn close(api: &Api, s: *mut Stream) {
+    if s.is_null() {
+        return;
+    }
+    call!(api, AAudioStream_requestStop(s));
+    let mut next = 0;
+    let st = call!(api, AAudioStream_getState(s));
+    if st == STATE_STOPPING {
+        call!(api, AAudioStream_waitForStateChange(s, STATE_STOPPING, &mut next, 500_000_000));
+    }
+    call!(api, AAudioStream_close(s));
+}
+
+impl Driver {
+    /// Opens the pair and starts. `in_device`/`out_device` are Android AudioDeviceInfo ids (0 =
+    /// the system's choice); the output's rate is the one both use.
+    pub fn start(shared: Arc<Shared>, in_device: i32, out_device: i32, want_sr: i32, exclusive: bool) -> Result<Driver, String> {
+        let api = Arc::new(Api::load().ok_or_else(|| "AAudio is not on this box".to_string())?);
+        let stopping = Arc::new(AtomicBool::new(false));
+        // the duplex first (the output's callback needs its address), its streams after
+        let d = Box::into_raw(Box::new(Duplex {
+            api: api.clone(),
+            input: ptr::null_mut(),
+            output: ptr::null_mut(),
+            engine: Engine::new(shared.clone(), if want_sr > 0 { want_sr as f32 } else { 48_000.0 }),
+            shared: shared.clone(),
+            in_ch: 0,
+            out_ch: 2,
+            in_float: true,
+            out_float: true,
+            in_f: Vec::new(),
+            in_i: Vec::new(),
+            out_f: Vec::new(),
+            drain: 20,
+            cushion: 1,
+            discard: 30,
+            burst: 0,
+            xruns: 0,
+            checks: 0,
+            stopping: stopping.clone(),
+        }));
+        let fail = |msg: String, d: *mut Duplex| -> Result<Driver, String> {
+            unsafe {
+                close(&(*d).api, (*d).output);
+                close(&(*d).api, (*d).input);
+                drop(Box::from_raw(d));
+            }
+            Err(msg)
+        };
+        let out = match open(&api, DIRECTION_OUTPUT, out_device, want_sr, 2, exclusive, Some((on_audio, on_error, d as *mut c_void))) {
+            Ok(s) => s,
+            Err(_) if exclusive => match open(&api, DIRECTION_OUTPUT, out_device, want_sr, 2, false, Some((on_audio, on_error, d as *mut c_void))) {
+                Ok(s) => s,
+                Err(r) => return fail(format!("output: {}", text(&api, r)), d),
+            },
+            Err(r) => return fail(format!("output: {}", text(&api, r)), d),
+        };
+        let sr = call!(api, AAudioStream_getSampleRate(out));
+        let input = match open(&api, DIRECTION_INPUT, in_device, sr, 0, exclusive, None) {
+            Ok(s) => s,
+            Err(_) if exclusive => match open(&api, DIRECTION_INPUT, in_device, sr, 0, false, None) {
+                Ok(s) => s,
+                Err(r) => {
+                    unsafe { (*d).output = out };
+                    return fail(format!("input: {}", text(&api, r)), d);
+                }
+            },
+            Err(r) => {
+                unsafe { (*d).output = out };
+                return fail(format!("input: {}", text(&api, r)), d);
+            }
+        };
+        let info = Info {
+            sample_rate: sr,
+            in_channels: call!(api, AAudioStream_getChannelCount(input)),
+            out_channels: call!(api, AAudioStream_getChannelCount(out)),
+            burst: call!(api, AAudioStream_getFramesPerBurst(out)),
+            buffer: 0,
+            in_exclusive: call!(api, AAudioStream_getSharingMode(input)) == SHARING_EXCLUSIVE,
+            out_exclusive: call!(api, AAudioStream_getSharingMode(out)) == SHARING_EXCLUSIVE,
+            in_float: call!(api, AAudioStream_getFormat(input)) == FORMAT_FLOAT,
+            out_float: call!(api, AAudioStream_getFormat(out)) == FORMAT_FLOAT,
+            in_device: call!(api, AAudioStream_getDeviceId(input)),
+            out_device: call!(api, AAudioStream_getDeviceId(out)),
+            low_latency: call!(api, AAudioStream_getPerformanceMode(out)) == PERF_LOW_LATENCY,
+        };
+        let in_rate = call!(api, AAudioStream_getSampleRate(input));
+        if in_rate != sr {
+            unsafe {
+                (*d).input = input;
+                (*d).output = out;
+            }
+            return fail(format!("the card's input runs at {in_rate} Hz and its output at {sr} Hz"), d);
+        }
+        let fmt_ok = |f: i32| f == FORMAT_FLOAT || f == FORMAT_I16;
+        if !fmt_ok(call!(api, AAudioStream_getFormat(input))) || !fmt_ok(call!(api, AAudioStream_getFormat(out))) {
+            unsafe {
+                (*d).input = input;
+                (*d).output = out;
+            }
+            return fail("an unknown sample format".into(), d);
+        }
+        // the smallest buffer that holds: two bursts to start, the tuner grows it on a missed block
+        let burst = info.burst.max(16);
+        call!(api, AAudioStream_setBufferSizeInFrames(out, burst * 2));
+        let cap = call!(api, AAudioStream_getBufferCapacityInFrames(out)).max(burst * 4).max(1024) as usize;
+        unsafe {
+            let dd = &mut *d;
+            dd.input = input;
+            dd.output = out;
+            dd.in_ch = info.in_channels.max(1) as usize;
+            dd.out_ch = info.out_channels.max(1) as usize;
+            dd.in_float = info.in_float;
+            dd.out_float = info.out_float;
+            dd.in_f = vec![0.0; cap * dd.in_ch];
+            dd.in_i = vec![0; cap * dd.in_ch];
+            dd.out_f = vec![0.0; cap * dd.out_ch];
+            dd.burst = burst;
+            dd.xruns = call!(api, AAudioStream_getXRunCount(out));
+            if (dd.engine.sample_rate() - sr as f32).abs() > 0.5 {
+                dd.engine = Engine::new(shared.clone(), sr as f32);
+            }
+            dd.engine.open();
+        }
+        // input first, so it is gathering when the output asks
+        let r = call!(api, AAudioStream_requestStart(input));
+        if r < 0 {
+            return fail(format!("input start: {}", text(&api, r)), d);
+        }
+        let r = call!(api, AAudioStream_requestStart(out));
+        if r < 0 {
+            return fail(format!("output start: {}", text(&api, r)), d);
+        }
+        shared.set_state(S_DISCONNECTED, false);
+        shared.set_state(S_ERROR, false);
+        shared.set_state(S_EXCLUSIVE, info.in_exclusive && info.out_exclusive);
+        shared.set_state(S_RUNNING, true);
+        let mut info = info;
+        info.buffer = call!(api, AAudioStream_getBufferSizeInFrames(out));
+        Ok(Driver { api, duplex: d, stopping, info })
+    }
+
+    /// Round trip as the streams' clocks tell it, frames: what the output still holds plus what the
+    /// input has gathered but not been read. None until both have a timestamp.
+    pub fn measure(&self) -> Option<(f32, f32)> {
+        let d = unsafe { &*self.duplex };
+        let (mut pos, mut t) = (0i64, 0i64);
+        let now = {
+            // (a timespec: two C longs, 32 or 64 bits by the build)
+            let mut ts = std::mem::MaybeUninit::<[std::os::raw::c_long; 2]>::uninit();
+            extern "C" {
+                fn clock_gettime(clk: c_int, tp: *mut c_void) -> c_int;
+            }
+            unsafe {
+                clock_gettime(CLOCK_MONOTONIC, ts.as_mut_ptr() as *mut c_void);
+                let ts = ts.assume_init();
+                ts[0] as i64 * 1_000_000_000 + ts[1] as i64
+            }
+        };
+        let sr = self.info.sample_rate.max(1) as f64;
+        if call!(self.api, AAudioStream_getTimestamp(d.output, CLOCK_MONOTONIC, &mut pos, &mut t)) < 0 {
+            return None;
+        }
+        let written = call!(self.api, AAudioStream_getFramesWritten(d.output));
+        // (frames written but not yet heard, as of now)
+        let out_frames = (written - pos) as f64 - (now - t) as f64 * sr / 1e9;
+        if call!(self.api, AAudioStream_getTimestamp(d.input, CLOCK_MONOTONIC, &mut pos, &mut t)) < 0 {
+            return None;
+        }
+        let read = call!(self.api, AAudioStream_getFramesRead(d.input));
+        // (frames the card has taken in but we have not read yet, as of now)
+        let in_frames = (pos - read) as f64 + (now - t) as f64 * sr / 1e9;
+        let o = out_frames.max(0.0) as f32;
+        let i = in_frames.max(0.0) as f32;
+        d.shared.set_device_latency((o + i) as u32);
+        Some((i, o))
+    }
+
+    pub fn buffer_frames(&self) -> i32 {
+        let d = unsafe { &*self.duplex };
+        call!(self.api, AAudioStream_getBufferSizeInFrames(d.output))
+    }
+
+    pub fn stop(&mut self) {
+        if self.duplex.is_null() {
+            return;
+        }
+        self.stopping.store(true, Ordering::Release);
+        unsafe {
+            let d = &mut *self.duplex;
+            d.shared.set_state(S_RUNNING, false);
+            // (the output first: its callback is the one that reads the input)
+            close(&self.api, d.output);
+            close(&self.api, d.input);
+            drop(Box::from_raw(self.duplex));
+        }
+        self.duplex = ptr::null_mut();
+    }
+}
+
+impl Drop for Driver {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}

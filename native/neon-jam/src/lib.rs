@@ -6,6 +6,7 @@ pub mod amps;
 pub mod dsp;
 pub mod engine;
 pub mod fx;
+pub mod host;
 pub mod params;
 pub mod pitch;
 pub mod presets;
