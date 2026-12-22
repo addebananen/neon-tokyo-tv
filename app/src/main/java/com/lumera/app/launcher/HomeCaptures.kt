@@ -380,10 +380,13 @@ internal fun CaptureViewer(
                 val pic = u?.let { pictures[it] }
                 if (pic != null) Image(
                     pic, contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().blur(72.dp).graphicsLayer { alpha = 0.34f * (1f - fullShown) }
+                    // (round 52: still a flat field: the picture spread 1.3 times over the whole
+                    // screen, so its colours reach the edges and the words' column, softer and a
+                    // touch brighter, the night over it lighter but for a pool behind the words)
+                    modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.3f; scaleY = 1.3f; alpha = 0.4f * (1f - fullShown) }.blur(80.dp)
                 )
             }
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xFF04070F).copy(alpha = 0.35f), 0.7f to Color(0xFF04070F).copy(alpha = 0.5f), 1f to Color(0xFF04070F).copy(alpha = 0.62f))))
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xFF04070F).copy(alpha = 0.24f), 0.6f to Color(0xFF04070F).copy(alpha = 0.3f), 0.74f to Color(0xFF04070F).copy(alpha = 0.5f), 1f to Color(0xFF04070F).copy(alpha = 0.5f))))
             val band = 78.dp
             val words = 176.dp
             val w = minOf(maxWidth - Side * 2 - words - 24.dp, (maxHeight - 88.dp - band) * (16f / 9f))
@@ -465,7 +468,8 @@ internal fun CaptureViewer(
                     val quiet = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, lineHeight = 21.sp, color = Color.White.copy(alpha = 0.66f))
                     when {
                         asking -> BasicText(
-                            if (c.clip) "Delete this clip? It can\u2019t be brought back." else "Delete this capture? It can\u2019t be brought back.",
+                            // (the question a line of its own: round 52 found "It" left alone at the end of the first)
+                            if (c.clip) "Delete this clip?\nIt can\u2019t be brought back." else "Delete this capture?\nIt can\u2019t be brought back.",
                             style = quiet.copy(color = Color.White.copy(alpha = 0.85f))
                         )
                         failed -> BasicText(if (c.clip) "Couldn\u2019t delete this clip" else "Couldn\u2019t delete this capture", style = quiet)

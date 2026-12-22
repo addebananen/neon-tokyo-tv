@@ -1039,7 +1039,13 @@ done
 sleep 3
 cc_shot games-clip-paused
 key DPAD_RIGHT
-for _ in $(seq 1 30); do adb logcat -d -s HomeCaptures:I | grep -qE "shown 2$" && break; sleep 0.5; done
+for _ in $(seq 1 30); do adb logcat -d -s HomeCaptures:I | grep -qE "shown 2( \(small\))?$" && break; sleep 0.5; done
+# (round 52: the press was lost and the still's shots showed the clip: once more, at most)
+if ! adb logcat -d -s HomeCaptures:I | grep -qE "shown 2( \(small\))?$"; then
+  echo "::warning::Right never browsed to the still; pressing it again"
+  key DPAD_RIGHT
+  for _ in $(seq 1 30); do adb logcat -d -s HomeCaptures:I | grep -qE "shown 2( \(small\))?$" && break; sleep 0.5; done
+fi
 sleep 4
 cc_shot games-capture-view
 adb logcat -d | grep -E "HomeCaptures|MediaProvider" | tail -12 || true

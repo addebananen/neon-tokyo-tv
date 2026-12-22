@@ -286,7 +286,9 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                 // (round 47: 26 dp less, with the shelves' row 4 dp less, so the second row of
                 // covers peeks at the foot and the view reads as one that goes on)
                 // (round 48: the next row showed only its heading in All and Classic: 12 dp less again)
-                Box(Modifier.fillMaxWidth().height(152.dp).padding(start = Side, end = Side, top = 18.dp)) {
+                // (round 52: its eyebrow stood at y 28 of 720, over the title-safe line: the words
+                // 16 dp lower, the room taken from inside them, so the covers stay where they were)
+                Box(Modifier.fillMaxWidth().height(152.dp).padding(start = Side, end = Side, top = 34.dp)) {
                     hero?.let { g -> HeroWords(g, finder.found.toList(), pads) }
                 }
                 // The shelves, and what the keys do
@@ -466,9 +468,12 @@ private fun Modifier.coversFade(topOn: () -> Boolean): Modifier =
             // (round 51: the row above the one in focus peeked out cut hard under the shelves;
             // scrolled, the band over the focused row is clear of covers, the group's name pinned
             // there instead, and the covers come in just over the focused row's rim)
+            // (round 52: the row above still showed its rims at y 34 dp, 30% through the ramp:
+            // clear down to 35.5 dp, the row above's foot being at 46 - 12, then in by 38, where
+            // the focused cover's top stands at 1.08 times its size)
             val t = 44.dp.toPx()
             if (topOn()) drawRect(
-                Brush.verticalGradient(0f to Color.Transparent, 0.68f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = t),
+                Brush.verticalGradient(0f to Color.Transparent, 0.807f to Color.Transparent, 0.864f to Color.Black, 1f to Color.Black, startY = 0f, endY = t),
                 size = androidx.compose.ui.geometry.Size(size.width, t),
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
             )
@@ -863,22 +868,22 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
             style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, letterSpacing = 1.2.sp, color = lerp(g.color, Color.White, 0.45f), shadow = OnPicture),
             maxLines = 1
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(2.dp))
         // (every logo in the one box on the keyline, cut to its ink when it was kept: Steam's
         // float in a clear field and came out small and uneven, round 42)
-        Box(Modifier.height(68.dp).width(340.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.height(58.dp).width(340.dp), contentAlignment = Alignment.CenterStart) {
             if (logo != null) {
                 Image(logo, g.title, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, modifier = Modifier.fillMaxSize())
             } else {
                 BasicText(
                     g.title,
-                    style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 29.sp, lineHeight = 32.sp, color = Color.White, shadow = OnPicture),
+                    style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 28.sp, lineHeight = 29.sp, color = Color.White, shadow = OnPicture),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             BasicText(does, style = words, maxLines = 1)
             if (pads.isNotEmpty()) {
@@ -898,7 +903,7 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
             }
         }
         if (facts.isNotEmpty()) {
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(1.dp))
             BasicText(
                 facts,
                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.68f), shadow = OnPicture),
