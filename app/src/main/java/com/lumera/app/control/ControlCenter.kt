@@ -180,13 +180,15 @@ class CcModel {
         val now = System.currentTimeMillis()
         all.forEachIndexed { i, n ->
             if (i == 0 && noticesNew > 0) add(CcRow("h:new", "NEW", header = true))
-            if (i == noticesNew && noticesNew > 0) add(CcRow("h:earlier", "EARLIER", header = true))
+            // (all of them seen: they still stand under a heading, as the banners' switches do: critic h3)
+            if (i == noticesNew) add(CcRow("h:earlier", "EARLIER", header = true))
             add(
                 CcRow(
                     "notice:${n.at}:$i", n.title,
                     // An app's: its name small over the title, as its banner has it (critic h1: the
                     // icon alone did not say whose; h2: the name before the words cut them at 28
-                    // letters), its words under it. The time stands at the right
+                    // letters), its time at the end of that line, its words under the title, all
+                    // of them in focus (h3). The box's own: the time stands at the right
                     n.detail,
                     CcRow.Kind.Note, glyph = n.glyph, pkg = n.pkg,
                     eyebrow = n.app?.takeIf { n.pkg != null && it != n.title },
@@ -297,7 +299,7 @@ class CcModel {
         // (named for where the sound comes out, so it never reads as the Bluetooth speakers' group
         // again further down: round 22 saw two SPEAKERS headers and the soundbar under neither)
         if (com.lumera.app.os.NeonOs.active) list += CcRow("h:wired", "TV & HDMI", header = true)
-        list += listOf(CcRow("tv", "TV Speakers", if (now == null && !onHdmi) "Playing now" else null, CcRow.Kind.Tv, checked = now == null && !onHdmi))
+        list += listOf(CcRow("tv", if (com.lumera.app.os.NeonOs.active) "TV speakers" else "TV Speakers", if (now == null && !onHdmi) "Playing now" else null, CcRow.Kind.Tv, checked = now == null && !onHdmi))
         if (offerHdmi || w?.hdmiOn == true) {
             val arc = if (w?.earc == true) "HDMI eARC" else "HDMI ARC"
             val detail = when {

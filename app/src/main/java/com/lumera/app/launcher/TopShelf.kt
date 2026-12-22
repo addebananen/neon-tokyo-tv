@@ -225,6 +225,15 @@ internal fun TopShelf(
                     val c3 = Offset(size.width * 0.9f, size.height * 0.07f)
                     val r3 = size.width * 0.2f
                     drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.52f), 0.6f to Color.Black.copy(alpha = 0.26f), 1f to Color.Transparent, center = c3, radius = r3), radius = r3, center = c3)
+                    // and right under the clock and the date, wider than tall (critic h3: a video
+                    // thumbnail's own lettering stood behind "13:37"), and a little night at the
+                    // right edge, where a picture's logo was cut off beside the buttons
+                    val c6 = Offset(size.width * 0.13f, size.height * 0.13f)
+                    val r6 = size.width * 0.22f
+                    withTransform({ scale(1.5f, 1f, pivot = c6) }) {
+                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.42f), 0.55f to Color.Black.copy(alpha = 0.2f), 1f to Color.Transparent, center = c6, radius = r6), radius = r6, center = c6)
+                    }
+                    drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.4f), startX = size.width * 0.9f, endX = size.width))
                     // and a long soft band along the tabs, so no face or lit figure stands right
                     // behind "Home  All apps  Games" (round 43: the tabs sat over people): a circle
                     // of night drawn wide, deepest under the tabs, gone by the middle of the screen

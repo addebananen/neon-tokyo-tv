@@ -52,6 +52,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -173,6 +174,15 @@ internal fun AppSwitcher(
     val apps = (entries ?: leftEntry?.let { listOf(it) })?.filter { it.packageName !in gone }?.let { list ->
         if (leftEntry == null || leftEntry.packageName in gone || list.lastOrNull()?.packageName == left) list
         else list.filter { it.packageName != left } + (list.firstOrNull { it.packageName == left } ?: leftEntry)
+    }
+    // (said once its cards are on screen: the CI waits for it, as a cold start on the slow
+    // emulator took over 18 s and its shots caught Home)
+    val listed = entries != null
+    LaunchedEffect(listed) {
+        if (!listed) return@LaunchedEffect
+        androidx.compose.runtime.withFrameNanos { }
+        androidx.compose.runtime.withFrameNanos { }
+        android.util.Log.i("AppSwitcher", "shown ${apps?.size ?: 0} cards")
     }
     var focusKey by remember { mutableStateOf<String?>(null) }
     var closing by remember { mutableStateOf<String?>(null) }
@@ -460,6 +470,9 @@ internal fun AppSwitcher(
                     CardFace(
                         app = app,
                         fresh = from?.takeIf { it.key == app.packageName }?.picture,
+                        // (what plays there, when the card has no picture of its own yet: critic h3
+                        // saw a playing video's card as its icon on a plain slab)
+                        playing = nowTrack?.takeIf { SwitcherRules.plays(app.packageName, it.packageName, it.tag, appContext.packageName) }?.art,
                         height = cardH,
                         // (the app fading into Home is no card in focus: no lit edge till the switcher opens)
                         front = { (1f - abs(dState.value).coerceAtMost(1f)) * (if (NeonOs.active && newest && grows) shown.value else 1f) },
@@ -642,7 +655,7 @@ private fun PlayingBars(color: Color) {
  * whole screen as its app opens, when its corners and edge go.
  */
 @Composable
-private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: () -> Float, flat: () -> Float, fresh: ImageBitmap? = null, side: () -> Float = { 0f }) {
+private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: () -> Float, flat: () -> Float, fresh: ImageBitmap? = null, side: () -> Float = { 0f }, playing: android.graphics.Bitmap? = null) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
     val shotsVersion by RecentApps.shots.collectAsState()
@@ -651,7 +664,9 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
         value = RecentApps.shot(context, app.packageName) ?: value
     }
     // The app as it was left a moment ago, whole (Neon Tokyo OS), over any older picture of it
-    val picture = fresh ?: shot
+    // (a video's own frame, wide as the card; a song's square cover stays with the app's icon)
+    val playingPicture = remember(playing) { playing?.takeIf { NeonOs.active && it.width >= it.height * 13 / 10 }?.asImageBitmap() }
+    val picture = fresh ?: shot ?: playingPicture
     val art = remember(app.packageName) { artOf(context, app.packageName) }
     val banner by produceState<ImageBitmap?>(art?.let { AppArt.cached(it, true) }, art, picture == null) {
         if (picture == null && value == null && art != null) value = AppArt.load(context, art, banner = true)
