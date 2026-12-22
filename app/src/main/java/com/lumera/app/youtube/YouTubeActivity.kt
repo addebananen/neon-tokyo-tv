@@ -85,6 +85,7 @@ class YouTubeActivity : ComponentActivity() {
         CoverArt.init(this)
         model = YtModel(lifecycleScope)
         applyIntent(intent)
+        if (NeonOs.active) watchNetwork()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -665,7 +666,34 @@ class YouTubeActivity : ComponentActivity() {
         }
     }
 
+    /** Neon Tokyo OS: the network's return, which takes up again what failed without it. */
+    private var netWatch: android.net.ConnectivityManager.NetworkCallback? = null
+
+    /**
+     * Neon Tokyo OS: when the network comes back, a page that couldn't load loads again, and a
+     * video stopped on its error page is asked for again, without a press.
+     */
+    private fun watchNetwork() {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                lifecycleScope.launch {
+                    delay(1_500)
+                    if (model.refreshIfFailed(model.tab.value)) android.util.Log.i("NeonYouTube", "network back: ${model.tab.value} loads again")
+                    val s = YtPlayback.state.value
+                    if (s.problem != null && s.video != null) {
+                        android.util.Log.i("NeonYouTube", "network back: ${s.video.id} asked for again")
+                        YtPlayback.retry(this@YouTubeActivity)
+                    }
+                }
+            }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(cb); netWatch = cb }
+    }
+
     override fun onDestroy() = timed("onDestroy") {
+        netWatch?.let { cb -> runCatching { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
+        netWatch = null
         super.onDestroy()
         // A party ends only from its own button (or after hours of silence), never because the host
         // paused and went Home; the player lets go of the decoder only when nothing plays or waits.

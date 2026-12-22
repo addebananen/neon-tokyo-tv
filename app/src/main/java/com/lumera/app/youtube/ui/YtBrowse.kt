@@ -547,6 +547,8 @@ fun FeedScreen(
             state.rows.isEmpty() -> {
                 if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) })
                 if (com.lumera.app.os.NeonOs.active && onSignIn != null && state.error == null) SignInNote(empty, onSignIn)
+                // Neon Tokyo OS: a page that failed offers to try again (and loads by itself when the network returns)
+                else if (com.lumera.app.os.NeonOs.active && state.error != null) RetryNote(state.error!!) { model.refresh(model.tab.value) }
                 else EmptyNote(state.error ?: empty)
             }
             // With the header on top, the first row's cards rest exactly where they are drawn (under
@@ -843,4 +845,16 @@ private fun musicSquare(music: Boolean, row: com.lumera.app.youtube.YtRow): Bool
     if (!music || first?.kind == YtVideo.Kind.Channel) return false
     if (com.lumera.app.os.NeonOs.active && first?.kind == YtVideo.Kind.Video && row.title.contains("video", ignoreCase = true)) return false
     return true
+}
+
+/** Neon Tokyo OS: why a page shows nothing, and Try again under it (the focus starts there). */
+@Composable
+private fun RetryNote(why: String, onRetry: () -> Unit) {
+    val again = remember { FocusRequester() }
+    LaunchedEffect(why) { delay(120); runCatching { again.requestFocus() } }
+    Column(Modifier.padding(horizontal = Yt.Gutter, vertical = 40.dp)) {
+        Text(why, style = Yt.body(16.sp, Yt.Muted))
+        Spacer(Modifier.height(16.dp))
+        TextChip("Try again", lit = true, modifier = Modifier.focusRequester(again)) { onRetry() }
+    }
 }

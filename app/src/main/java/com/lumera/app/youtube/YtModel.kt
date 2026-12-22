@@ -278,6 +278,17 @@ class YtModel(private val scope: CoroutineScope) {
         ensure(tab.value)
     }
 
+    /** Neon Tokyo OS: a tab whose page failed and shows nothing loads again (true: it does). */
+    fun refreshIfFailed(t: YtTab): Boolean {
+        val f = when (t) {
+            YtTab.Home -> home; YtTab.Music -> music; YtTab.Library -> library; YtTab.Subscriptions -> subscriptions
+            else -> return false
+        }
+        if (f.value.rows.isNotEmpty() || f.value.error == null || f.value.loading) return false
+        refresh(t)
+        return true
+    }
+
     fun refresh(t: YtTab) {
         val flow = when (t) {
             YtTab.Home -> home; YtTab.Music -> music; YtTab.Library -> library; YtTab.Subscriptions -> subscriptions
