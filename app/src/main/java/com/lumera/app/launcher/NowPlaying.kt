@@ -36,7 +36,9 @@ data class Track(
     /** What the app lets others do with it ([PlaybackState]'s ACTION_ flags; 0 when it says nothing). */
     val actions: Long = 0L,
     /** The media session's own tag: tells the box's own players apart, which share one package. */
-    val tag: String? = null
+    val tag: String? = null,
+    /** The title after this one in the app's queue, where it shares its queue (a song's playlist). */
+    val upNext: String? = null
 ) {
     /** Where it is now, worked out from the last position the app gave. */
     fun positionNow(uptime: Long = android.os.SystemClock.elapsedRealtime()): Long {
@@ -169,6 +171,13 @@ internal class NowPlayingHub private constructor(private val context: Context) {
     private inner class Watched(val controller: MediaController) : MediaController.Callback() {
         var meta: MediaMetadata? = runCatching { controller.metadata }.getOrNull()
         var state: PlaybackState? = runCatching { controller.playbackState }.getOrNull()
+        // (asked once and then told: a queue is copied across processes, so never on each report)
+        var queue: List<android.media.session.MediaSession.QueueItem>? = runCatching { controller.queue }.getOrNull()
+
+        override fun onQueueChanged(queue: MutableList<android.media.session.MediaSession.QueueItem>?) {
+            this.queue = queue
+            refresh()
+        }
 
         override fun onMetadataChanged(metadata: MediaMetadata?) {
             meta = metadata
@@ -282,7 +291,11 @@ internal class NowPlayingHub private constructor(private val context: Context) {
             positionAt = state?.lastPositionUpdateTime ?: 0L,
             speed = state?.playbackSpeed?.takeIf { it > 0f } ?: 1f,
             actions = state?.actions ?: 0L,
-            tag = runCatching { w.controller.tag }.getOrNull()
+            tag = runCatching { w.controller.tag }.getOrNull(),
+            upNext = w.queue?.let { q ->
+                val at = q.indexOfFirst { it.queueId == state?.activeQueueItemId }
+                if (at >= 0) q.getOrNull(at + 1)?.description?.title?.toString()?.trim()?.takeIf { it.isNotEmpty() } else null
+            }
         )
         val before = _track.value
         if (before != null && same(before, next)) return

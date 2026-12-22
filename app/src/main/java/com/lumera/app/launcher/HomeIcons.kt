@@ -213,51 +213,24 @@ internal fun BoxScope.GlassFace(
     // The sign takes the app's full colour in focus (a washed mix read as faded on the frost)
     val toBrand = 1f
     val ink = { lerp(Color.White.copy(alpha = 0.94f), brand, if (look.brandInFocus) lit() * toBrand else 0f) }
+    // Neon Tokyo OS: an app inside Neon Tokyo (the bass thread's Dojo) has no icon on the TV to
+    // read: its own, in its colour, drawn as an app's own icon is on the glass
+    HomeExtraApps.of(packages.singleOrNull())?.let { extra ->
+        if (osGlassIcon) {
+            val big = size * 1.45f
+            Box(Modifier.align(Alignment.Center).size(big).osIconGlass(big, lit)) { ExtraIcon(extra, big) }
+        } else {
+            ExtraIcon(extra, size, Modifier.align(Alignment.Center).graphicsLayer { translationY = -1.5f * density * lit() })
+        }
+        return
+    }
     @Composable
     fun Sign(art: Art) {
         val image = art.image
         when {
             image != null && osGlassIcon -> {
                 val big = size * 1.45f
-                val iconShape = RoundedCornerShape(big * 0.24f)
-                Box(
-                    Modifier
-                        .align(Alignment.Center)
-                        .size(big)
-                        .graphicsLayer {
-                            val l = lit()
-                            translationY = -2.5f * density * l
-                            val sc = 1f + 0.03f * l
-                            scaleX = sc
-                            scaleY = sc
-                        }
-                        .clip(iconShape)
-                        .drawWithContent {
-                            drawContent()
-                            val l = lit()
-                            // Glass over the icon: light pooled along the top, a soft dark floor
-                            drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.30f + 0.10f * l), 0.42f to Color.Transparent, 0.8f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.16f)))
-                            // A diagonal glint that rides across as the focus lands
-                            if (l > 0f) {
-                                val x = this.size.width * (-0.6f + 1.9f * l)
-                                drawRect(
-                                    Brush.linearGradient(
-                                        0f to Color.Transparent, 0.5f to Color.White.copy(alpha = 0.22f * (1f - (l - 0.5f).let { it * it } * 2f)), 1f to Color.Transparent,
-                                        start = Offset(x - this.size.width * 0.35f, 0f), end = Offset(x + this.size.width * 0.35f, this.size.height)
-                                    )
-                                )
-                            }
-                            // The glass edge: bright at the top, fading down the sides
-                            val w = 1.2f * density
-                            drawRoundRect(
-                                Brush.verticalGradient(0f to Color.White.copy(alpha = 0.75f), 0.5f to Color.White.copy(alpha = 0.18f), 1f to Color.White.copy(alpha = 0.35f)),
-                                topLeft = Offset(w / 2, w / 2),
-                                size = Size(this.size.width - w, this.size.height - w),
-                                cornerRadius = CornerRadius(big.toPx() * 0.24f - w / 2),
-                                style = Stroke(w)
-                            )
-                        }
-                ) {
+                Box(Modifier.align(Alignment.Center).size(big).osIconGlass(big, lit)) {
                     Image(bitmap = image, contentDescription = name, contentScale = ContentScale.Crop, colorFilter = filter, modifier = Modifier.fillMaxSize())
                 }
             }
@@ -296,6 +269,45 @@ internal fun BoxScope.GlassFace(
     }
 }
 
+/**
+ * Neon Tokyo OS: an icon on liquid glass, [big] across: it rises a touch as the focus lands
+ * ([lit]), with light pooled along its top, a glint that rides across and a bright glass edge.
+ */
+private fun Modifier.osIconGlass(big: Dp, lit: () -> Float): Modifier = this
+    .graphicsLayer {
+        val l = lit()
+        translationY = -2.5f * density * l
+        val sc = 1f + 0.03f * l
+        scaleX = sc
+        scaleY = sc
+    }
+    .clip(RoundedCornerShape(big * 0.24f))
+    .drawWithContent {
+        drawContent()
+        val l = lit()
+        // Glass over the icon: light pooled along the top, a soft dark floor
+        drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.30f + 0.10f * l), 0.42f to Color.Transparent, 0.8f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.16f)))
+        // A diagonal glint that rides across as the focus lands
+        if (l > 0f) {
+            val x = this.size.width * (-0.6f + 1.9f * l)
+            drawRect(
+                Brush.linearGradient(
+                    0f to Color.Transparent, 0.5f to Color.White.copy(alpha = 0.22f * (1f - (l - 0.5f).let { it * it } * 2f)), 1f to Color.Transparent,
+                    start = Offset(x - this.size.width * 0.35f, 0f), end = Offset(x + this.size.width * 0.35f, this.size.height)
+                )
+            )
+        }
+        // The glass edge: bright at the top, fading down the sides
+        val w = 1.2f * density
+        drawRoundRect(
+            Brush.verticalGradient(0f to Color.White.copy(alpha = 0.75f), 0.5f to Color.White.copy(alpha = 0.18f), 1f to Color.White.copy(alpha = 0.35f)),
+            topLeft = Offset(w / 2, w / 2),
+            size = Size(this.size.width - w, this.size.height - w),
+            cornerRadius = CornerRadius(big.toPx() * 0.24f - w / 2),
+            style = Stroke(w)
+        )
+    }
+
 /** The first of [packages] that has art of that kind, read off the main thread. */
 @Composable
 private fun rememberAppArt(packages: List<String>, banner: Boolean): Art {
@@ -333,6 +345,11 @@ internal fun BoxScope.AppArtFace(
     val filter = remember(tint, color) { tint.filter(color) }
     val glow = tint.glow(color)
     val face = IconFace(filter, glow, motion)
+    // (Neon Tokyo OS: an app inside Neon Tokyo, its own icon whatever the pack)
+    HomeExtraApps.of(packages.singleOrNull())?.let { extra ->
+        ExtraIcon(extra, if (big) 56.dp else 36.dp, Modifier.align(Alignment.Center))
+        return
+    }
     when (pack) {
         IconPack.Neon -> fallback()
         IconPack.Banner -> {

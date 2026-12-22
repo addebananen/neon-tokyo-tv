@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -53,7 +54,9 @@ internal data class BannerNote(
     /** What was kept, small (a capture or a clip): shown in place of the sign's disc. */
     val thumb: androidx.compose.ui.graphics.ImageBitmap? = null,
     /** Another app's notification: that app's icon, in the disc in place of the sign. */
-    val icon: androidx.compose.ui.graphics.ImageBitmap? = null
+    val icon: androidx.compose.ui.graphics.ImageBitmap? = null,
+    /** ...and that app's name, small over the title (critic h1: the icon alone did not say whose). */
+    val app: String? = null
 )
 
 internal object OsBanners {
@@ -65,6 +68,9 @@ internal object OsBanners {
 
     /** The CI's slow emulator takes seconds to draw a 4K window: it asks for app banners to stay (0: as on the box). */
     @Volatile var testHoldMs = 0L
+
+    /** The banner last drawn all the way in: its hold starts then. */
+    val drawn = kotlinx.coroutines.flow.MutableStateFlow<BannerNote?>(null)
 
     /** A banner is in the top right corner: Home's buttons there step back for it (as for the Control Center). */
     var over by mutableStateOf(false)
@@ -122,6 +128,7 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                 .drawBehind {
                     if (shown && !told[0] && enter > 0.98f) {
                         told[0] = true
+                        OsBanners.drawn.value = note
                         android.util.Log.i("OsBanner", "drawn ${note.title}")
                     }
                 }
@@ -180,7 +187,17 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                 }
             }
             Spacer(Modifier.width(13.dp))
-            Column {
+            // (an app's words may run long: the banner stops growing at a width and its body takes
+            // a second line, as tvOS's do)
+            Column(Modifier.widthIn(max = 330.dp)) {
+                note.app?.takeIf { it.isNotBlank() && it != note.title }?.let {
+                    BasicText(
+                        it,
+                        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.58f)),
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
                 BasicText(
                     note.title,
                     style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.5.sp, color = Color.White),
@@ -189,7 +206,10 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                 // (the cell before its number, as on the Games cards and in the game bar: round 23)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val detail = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.66f))
-                    BasicText(note.detail + (if (note.battery != null) "  ·  " else ""), style = detail, maxLines = 1)
+                    BasicText(
+                        note.detail + (if (note.battery != null) "  ·  " else ""), style = detail,
+                        maxLines = if (note.app != null) 2 else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
                     note.battery?.let { level ->
                         com.lumera.app.launcher.BatteryMark(level, charging = false)
                         Spacer(Modifier.width(6.dp))

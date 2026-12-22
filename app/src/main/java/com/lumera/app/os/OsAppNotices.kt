@@ -63,6 +63,9 @@ object OsAppNotices {
         val n = runCatching { read(context, sbn, rankings) }.getOrNull() ?: return
         if (!keeps(n)) return
         sbn.notification.contentIntent?.let { opens[sbn.key] = it }
+        val actions = sbn.notification.actions.orEmpty()
+        val press = pressable(actions.map { Triple(it.title, it.actionIntent != null, !it.remoteInputs.isNullOrEmpty()) })
+        if (press.isEmpty()) buttons.remove(sbn.key) else buttons[sbn.key] = press.map { actions[it].title.toString().take(18) to actions[it].actionIntent }
         val app = appName(context, n.pkg)
         val title = n.title?.takeIf { it.isNotBlank() } ?: app
         val detail = n.text?.takeIf { it.isNotBlank() && it != title }
@@ -72,12 +75,36 @@ object OsAppNotices {
         if (!fresh) return
         val quiet = runCatching { com.lumera.app.control.Quiet.on(context) }.getOrDefault(false) || muted(context, n.pkg)
         Log.i(TAG, "kept from ${n.pkg}: $title${if (banners(n, quiet, again)) " (banner)" else ""}")
-        if (banners(n, quiet, again)) com.lumera.app.overlay.NeonOverlayService.appNotice(n.pkg, title, detail ?: app)
+        if (banners(n, quiet, again)) com.lumera.app.overlay.NeonOverlayService.appNotice(n.pkg, title, detail.orEmpty(), app)
+    }
+
+    /**
+     * Each kept notification's own buttons ("Watch now", "Mark as read"), by its key: the one a TV
+     * can press (no typed reply), for the Control Center's row. Gone with the app's notification.
+     */
+    private val buttons = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, List<Pair<String, PendingIntent>>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Pair<String, PendingIntent>>>?) = size > 60
+    })
+
+    /** The words of the buttons a TV can press, at most [MAX_BUTTONS]: no reply typed on a phone keyboard. */
+    fun pressable(actions: List<Triple<CharSequence?, Boolean, Boolean>>): List<Int> =
+        actions.withIndex().filter { (_, a) -> !a.first.isNullOrBlank() && a.second && !a.third }.map { it.index }.take(MAX_BUTTONS)
+
+    const val MAX_BUTTONS = 1
+
+    /** The buttons of the notification [key], while the app keeps it. */
+    fun buttonsOf(key: String?): List<String> = key?.let { buttons[it]?.map { b -> b.first } }.orEmpty()
+
+    /** Presses button [index] of notification [key]; false when it is gone or would not go. */
+    fun press(key: String, index: Int): Boolean {
+        val b = buttons[key]?.getOrNull(index) ?: return false
+        return runCatching { b.second.send() }.isSuccess.also { Log.i(TAG, "pressed ${b.first}: $it") }
     }
 
     /** The app took its notification back: its way in goes too (the notice stays in the list). */
     fun removed(sbn: StatusBarNotification) {
         opens.remove(sbn.key)
+        buttons.remove(sbn.key)
     }
 
     /**
@@ -103,6 +130,10 @@ object OsAppNotices {
         if (on) now += pkg else now -= pkg
         prefs(context).edit().putStringSet(MUTED, now).apply()
     }
+
+    /** The apps whose banners are off, with their names, for the Control Center's switches. */
+    fun mutedApps(context: Context): Map<String, String> =
+        prefs(context).getStringSet(MUTED, emptySet())!!.sorted().associateWith { appName(context, it) }
 
     private const val MUTED = "muted"
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("neon_os_app_notices", Context.MODE_PRIVATE)

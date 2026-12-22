@@ -411,6 +411,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         ContextCompat.registerReceiver(appContext, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         onDispose { appContext.unregisterReceiver(receiver) }
     }
+    // Neon Tokyo OS: an app inside Neon Tokyo that registers late is read into the list as it comes
+    val extrasCount = HomeExtraApps.apps.size
+    // (one there before the first reading is in it; the reading itself waits for Home to settle)
+    LaunchedEffect(extrasCount) { if (extrasCount > 0 && apps.isNotEmpty() && com.lumera.app.os.NeonOs.active) appsVersion++ }
     LaunchedEffect(appsVersion) {
         if (appsVersion == 0) return@LaunchedEffect
         val (all, favourites) = withContext(Dispatchers.IO) {
@@ -1701,7 +1705,9 @@ private fun WatchRow(
         // Neon Tokyo OS: the wide tiles span Home's whole width, margin to margin, so the row ends
         // where the buttons, Top Shelf and the music shelf above it end (four apps: about 200 dp each)
         com.lumera.app.os.NeonOs.active && slots.isNotEmpty() -> {
-            val w = ((screenW - Side * 2 - GlassGap(false) * (slots.size - 1)) / slots.size).coerceIn(GlassWide.first, 206.dp)
+            // (five or six still fit margin to margin, a little narrower: an app inside Neon Tokyo
+            // can join the four)
+            val w = ((screenW - Side * 2 - GlassGap(false) * (slots.size - 1)) / slots.size).coerceIn(if (slots.size > 4) 128.dp else GlassWide.first, 206.dp)
             w to GlassWide.second + (w - GlassWide.first) * 0.25f
         }
         else -> GlassWide
@@ -2108,7 +2114,7 @@ private fun AllApps(
     ) {
         itemsIndexed(apps, key = { _, app -> app.packageName }) { index, app ->
             val known = app.known
-            val ownColor = known?.color ?: HomeCatalog.monogramColor(app.label)
+            val ownColor = known?.color ?: HomeExtraApps.of(app.packageName)?.color ?: HomeCatalog.monogramColor(app.label)
             val color = look.tint(ownColor)
             NeonTile(
                 width = SmallTile.first,
@@ -2895,7 +2901,8 @@ private fun RoundButton(
 /** A button's sign, white, or dark on a white button in focus. */
 @Composable
 private fun ButtonGlyph(glyph: Glyph, ink: () -> Color) {
-    NeonGlyph(glyph, ink, Modifier.size(13.dp), plain = true)
+    // (Neon Tokyo OS: a size larger, critic h1 found the marks thin and faint over the sea's light)
+    NeonGlyph(glyph, ink, Modifier.size(if (com.lumera.app.os.NeonOs.active) 15.dp else 13.dp), plain = true)
 }
 
 /** Home or All apps. Pointing at a tab opens it, as on other TV home screens. */

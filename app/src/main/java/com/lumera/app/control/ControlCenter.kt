@@ -81,7 +81,11 @@ data class CcRow(
     /** A choice that steps on with each press: its value, written at the right in the OS, as a switch's On is. */
     val value: String? = null,
     /** Neon Tokyo OS: another app's notification: that app's package, for its own icon in the row. */
-    val pkg: String? = null
+    val pkg: String? = null,
+    /** Neon Tokyo OS: a notice's own buttons, Right from the row into them (its app's, then Clear). */
+    val chips: List<String> = emptyList(),
+    /** Neon Tokyo OS: a small line over the title (an app's notice: the app's name, as its banner has it). */
+    val eyebrow: String? = null
 ) {
     enum class Kind { Plain, Tv, Hdmi, Headphones, Earbuds, Speaker, Wifi, Profile, Timer, Settings, Note, Eq, Display, Film, Pulse, Theme }
 }
@@ -160,6 +164,12 @@ class CcModel {
     /** Neon Tokyo OS: how many of the notices were new as their page opened. */
     var noticesNew by mutableStateOf(0)
 
+    /** Neon Tokyo OS: which of the focused row's [CcRow.chips] has the focus (-1: the row itself). */
+    var chip by mutableStateOf(-1)
+
+    /** Neon Tokyo OS: the apps whose banners are off (package to name), read as the Notices page opens. */
+    var mutedApps by mutableStateOf(emptyMap<String, String>())
+
     /** Neon Tokyo OS: what happened, newest first, the new ones under their own heading; then a way to clear them. */
     private fun noticeRows(): List<CcRow> = buildList {
         val all = com.lumera.app.os.OsNotices.list
@@ -174,15 +184,39 @@ class CcModel {
             add(
                 CcRow(
                     "notice:${n.at}:$i", n.title,
-                    // (an app's own words, else its name: its icon says whose it is)
-                    listOfNotNull(n.detail ?: n.app, com.lumera.app.os.OsNotices.ago(n.at, now)).joinToString(" \u00b7 "),
+                    // An app's: its name small over the title, as its banner has it (critic h1: the
+                    // icon alone did not say whose; h2: the name before the words cut them at 28
+                    // letters), its words under it. The time stands at the right
+                    n.detail,
                     CcRow.Kind.Note, glyph = n.glyph, pkg = n.pkg,
+                    eyebrow = n.app?.takeIf { n.pkg != null && it != n.title },
+                    value = com.lumera.app.os.OsNotices.ago(n.at, now),
+                    // (its app's button a TV can press, then a way to clear just this one)
+                    chips = com.lumera.app.os.OsAppNotices.buttonsOf(n.key) + "Clear",
                     // OK takes it somewhere: the app, or the page about what it tells
                     opens = NoticeRules.goesTo(n.pkg, n.glyph) != NoticeRules.To.Nowhere
                 )
             )
         }
         add(CcRow("notices-clear", "Clear all", null, CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Cross))
+        bannerRows(all)
+    }
+
+    /**
+     * Neon Tokyo OS: under the notices, each app that spoke (and each one already quietened, so it
+     * can be turned back on after Clear all): its banners on or off. Its notifications are kept here
+     * either way; off, they come in quietly, as Google TV's per-app switch and tvOS's do.
+     */
+    private fun MutableList<CcRow>.bannerRows(all: List<com.lumera.app.os.OsNotices.Notice>) {
+        val apps = LinkedHashMap<String, String>()
+        all.forEach { n -> n.pkg?.let { apps.getOrPut(it) { n.app ?: it } } }
+        mutedApps.forEach { (pkg, name) -> apps.getOrPut(pkg) { name } }
+        if (apps.isEmpty()) return
+        add(CcRow("h:banners", "BANNERS", header = true))
+        apps.forEach { (pkg, name) ->
+            val on = pkg !in mutedApps
+            add(CcRow("mute:$pkg", name, if (on) "Shows over what you watch" else "Kept here quietly", CcRow.Kind.Note, toggle = on, pkg = pkg))
+        }
     }
 
     /** Neon Tokyo OS: the way to the theme picker, under the faces it dresses. */
@@ -754,9 +788,15 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             return
         }
         when (dir) {
-            Direction.Left -> back()
-            Direction.Right -> Unit
+            // (Neon Tokyo OS: a notice's buttons stand to the right of it: Right into them, Left
+            // back out to the row, then out of the page)
+            Direction.Left -> if (model.chip >= 0) { model.chip -= 1; sounds?.move() } else back()
+            Direction.Right -> {
+                val chips = model.rows.getOrNull(model.row)?.chips.orEmpty()
+                if (model.chip < chips.lastIndex) { model.chip += 1; sounds?.move() } else if (chips.isNotEmpty()) sounds?.edge()
+            }
             else -> {
+                model.chip = -1
                 val rows = model.rows
                 val next = nextRow(rows.map { !it.header }, model.row, if (dir == Direction.Down) 1 else -1)
                 if (next != model.row) {
@@ -810,6 +850,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         if (page == CcPage.Notices) {
             model.noticesNew = com.lumera.app.os.OsNotices.unread
             com.lumera.app.os.OsNotices.seen(service)
+            model.mutedApps = com.lumera.app.os.OsAppNotices.mutedApps(service)
         }
         if (page == CcPage.Playing) {
             if (model.track == null) return
@@ -818,6 +859,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             return
         }
         model.page = page
+        model.chip = -1
         if (page == CcPage.Wifi) net.scan()
         if (page == CcPage.Audio) readWired()
         refresh()
@@ -866,6 +908,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         }
         if (model.page == CcPage.Playing) return nowSelect()
         val row = model.rows.getOrNull(model.row)?.takeIf { !it.header } ?: return
+        if (model.chip >= 0 && row.key.startsWith("notice:")) return noticeChip(row, model.chip)
         when {
             row.key == "tv" || row.key == "hdmi" -> {
                 val to = if (row.key == "tv") WiredOutput.Speakers else WiredOutput.Hdmi
@@ -921,6 +964,15 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             }
             row.key == "notices-none" -> back()
             row.key.startsWith("notice:") -> openNotice(row.key)
+            row.key.startsWith("mute:") -> {
+                // The switch turns in place, the list stays
+                val pkg = row.key.removePrefix("mute:")
+                val quieten = pkg !in model.mutedApps
+                com.lumera.app.os.OsAppNotices.setMuted(service, pkg, quieten)
+                model.mutedApps = com.lumera.app.os.OsAppNotices.mutedApps(service)
+                model.rowPressed = row.key to SystemClock.uptimeMillis()
+                Log.i(TAG, "banners ${if (quieten) "off" else "on"} for $pkg")
+            }
             row.key == "pic-best" -> {
                 model.rowPressed = row.key to SystemClock.uptimeMillis()
                 // It may ask for root (Magisk asks Adrian once) and reads the system: off the main thread
@@ -964,11 +1016,44 @@ class ControlCenter(private val service: AccessibilityService, private val actio
      * Neon Tokyo OS: OK on a notice. An app's opens that app where the notification points (and
      * leaves the list, as it does on a phone); the box's own open the page about what they tell.
      */
-    private fun openNotice(key: String) {
+    /** The notice a row of the Notices page is ("notice:<at>:<index>"). */
+    private fun noticeOf(key: String): com.lumera.app.os.OsNotices.Notice? {
         val parts = key.split(':')
-        val at = parts.getOrNull(1)?.toLongOrNull() ?: return
+        val at = parts.getOrNull(1)?.toLongOrNull() ?: return null
         val list = com.lumera.app.os.OsNotices.list
-        val n = list.getOrNull(parts.getOrNull(2)?.toIntOrNull() ?: -1)?.takeIf { it.at == at } ?: list.firstOrNull { it.at == at } ?: return
+        return list.getOrNull(parts.getOrNull(2)?.toIntOrNull() ?: -1)?.takeIf { it.at == at } ?: list.firstOrNull { it.at == at }
+    }
+
+    /**
+     * Neon Tokyo OS: OK on one of a notice's buttons. Clear takes just that notice out of the list,
+     * the focus staying on the row that comes up into its place; the app's own button does what it
+     * says in the app (the notice goes, as a phone's does once acted on).
+     */
+    private fun noticeChip(row: CcRow, index: Int) {
+        val n = noticeOf(row.key) ?: return
+        val label = row.chips.getOrNull(index) ?: return
+        model.chip = -1
+        model.rowPressed = row.key to SystemClock.uptimeMillis()
+        val i = row.key.substringAfterLast(':').toIntOrNull() ?: -1
+        if (index == row.chips.lastIndex) {
+            Log.i(TAG, "notice cleared ${n.title}")
+            com.lumera.app.os.OsNotices.drop(service, n)
+            if (i in 0 until model.noticesNew) model.noticesNew -= 1
+            val rows = model.rows
+            val sel = rows.map { !it.header }
+            val at = model.row.coerceIn(0, (rows.size - 1).coerceAtLeast(0))
+            model.row = if (sel.getOrNull(at) == true) at else nextRow(sel, at, 1).takeIf { it != at } ?: nextRow(sel, at, -1)
+            return
+        }
+        Log.i(TAG, "notice ${n.title}: $label")
+        val key = n.key
+        closeNow()
+        if (key == null || !com.lumera.app.os.OsAppNotices.press(key, index)) Toast.makeText(service, "Couldn't do that", Toast.LENGTH_SHORT).show()
+        else com.lumera.app.os.OsNotices.drop(service, n)
+    }
+
+    private fun openNotice(key: String) {
+        val n = noticeOf(key) ?: return
         val to = NoticeRules.goesTo(n.pkg, n.glyph)
         Log.i(TAG, "notice ${n.title} -> $to")
         when (to) {

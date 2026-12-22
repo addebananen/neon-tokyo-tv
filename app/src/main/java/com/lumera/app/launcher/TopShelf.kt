@@ -106,7 +106,11 @@ internal fun TopShelf(
         // in memory when the crossfade starts instead of popping in one frame later
         val ok = context.imageLoader.execute(if (!e.background.isNullOrBlank()) shelfArt(context, e.background.orEmpty()) else ImageRequest.Builder(context).data(e.art).build()) is SuccessResult
         e.logo?.takeIf { it.isNotBlank() }?.let { logo ->
-            if (context.imageLoader.execute(ImageRequest.Builder(context).data(logo).build()) !is SuccessResult) noLogo = noLogo + e.id
+            // (Neon Tokyo OS: the very request the shelf draws its logo with, read in software and
+            // cut to its ink, so it is in memory when the title comes: critic h1 caught a title
+            // standing with no logo and no name while the shelf's own copy was still being made)
+            val ask = if (com.lumera.app.os.NeonOs.active) shelfLogo(context, logo) else ImageRequest.Builder(context).data(logo).build()
+            if (context.imageLoader.execute(ask) !is SuccessResult) noLogo = noLogo + e.id
         }
         if (ok) loaded = loaded + e.id else failed = failed + e.id
         return ok
@@ -292,6 +296,11 @@ internal fun TopShelf(
                 if (!posterBeside) Box(Modifier.height(logoH).riseIn(80, shown.id), contentAlignment = Alignment.BottomEnd) {
                     if (!shown.logo.isNullOrBlank() && shown.id !in noLogo) {
                         val logoContext = androidx.compose.ui.platform.LocalContext.current
+                        // (Neon Tokyo OS: a logo still coming after a moment leaves the name set in
+                        // type until it is there, so a title never stands nameless)
+                        var logoOk by remember(shown.id) { mutableStateOf(false) }
+                        var logoLate by remember(shown.id) { mutableStateOf(false) }
+                        if (com.lumera.app.os.NeonOs.active) LaunchedEffect(shown.id) { delay(700); logoLate = true }
                         // Neon Tokyo OS: a streak cut flat at the logo picture's edge (Interstellar's)
                         // fades out into the sky instead of stopping in a straight cut, and the
                         // logo is cropped to its ink so its right edge lines up with the words
@@ -305,10 +314,7 @@ internal fun TopShelf(
                         AsyncImage(
                             // Neon Tokyo OS: read in software so its ink can be looked at (its own
                             // cache key, or the hardware copy read ahead for the shelf comes back)
-                            model = if (com.lumera.app.os.NeonOs.active) remember(shown.logo) {
-                                ImageRequest.Builder(logoContext).data(shown.logo).allowHardware(false).memoryCacheKey("soft10:${shown.logo}")
-                                    .transformations(ShelfLogo).build()
-                            } else shown.logo,
+                            model = if (com.lumera.app.os.NeonOs.active) remember(shown.logo) { shelfLogo(logoContext, shown.logo.orEmpty()) } else shown.logo,
                             contentDescription = shown.name,
                             contentScale = ContentScale.Fit,
                             alignment = Alignment.BottomEnd,
@@ -316,6 +322,7 @@ internal fun TopShelf(
                             // A logo cut out of a picture (its own dark box round it) looks broken
                             // on the backdrop: the name is set in type instead
                             onSuccess = { ok ->
+                                logoOk = true
                                 if (com.lumera.app.os.NeonOs.active && boxedLogo(ok.result.drawable)) noLogo = noLogo + shown.id
                                 if (com.lumera.app.os.NeonOs.active) trail = (ok.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { shelfTrails[it] } ?: 0f
                             },
@@ -327,21 +334,11 @@ internal fun TopShelf(
                                 .graphicsLayer { translationX = size.width * trail }
                         )
                         }
+                        if (com.lumera.app.os.NeonOs.active && logoLate && !logoOk) ShelfTitle(shown.name, video)
                     } else {
                         // Neon Tokyo OS: with no logo, the title set plainly in the OS's own type, as the
                         // words under it are (round 33: a big tinted title read as a logo gone wrong)
-                        BasicText(
-                            shown.name,
-                            style = if (com.lumera.app.os.NeonOs.active) TextStyle(
-                                fontFamily = OutfitFamily, fontSize = if (video) 28.sp else 32.sp, lineHeight = if (video) 34.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
-                                fontWeight = FontWeight.Medium, color = Color.White,
-                                textAlign = if (video) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Unspecified,
-                                shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 18f)
-                            ) else TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White),
-                            // (a video's title is a sentence: two lines, the second cut at a word)
-                            maxLines = if (video) 2 else 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        ShelfTitle(shown.name, video)
                     }
                 }
                 // Neon Tokyo OS: beside a poster, the title in the OS's own type over the words
@@ -533,11 +530,48 @@ private const val CYCLE_MS = 7_000L
 
 /** A shelf backdrop at screen size at most, one memory key for the fetch and the drawing. */
 private fun shelfArt(context: android.content.Context, url: String): ImageRequest =
-    ImageRequest.Builder(context).data(url).size(1920, 1080).precision(coil.size.Precision.INEXACT).crossfade(false).build()
+    ImageRequest.Builder(context).data(url).size(1920, 1080).precision(coil.size.Precision.INEXACT).crossfade(false)
+        // (a video's thumbnail often carries a wide film's black bars inside it: critic h2 saw one
+        // as a hard black band under the clock; they are cut off, so the picture fills edge to edge)
+        .apply { if (url.contains("ytimg.com")) transformations(TrimBars) }
+        .build()
+
+/** Cuts off black letterbox bars baked into a picture (rows with nothing brighter than near black). */
+private object TrimBars : coil.transform.Transformation {
+    override val cacheKey = "trim-bars-v1"
+    override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
+        val w = input.width
+        val h = input.height
+        if (w < 16 || h < 16) return input
+        val step = (w / 64).coerceAtLeast(1)
+        val row = IntArray(w)
+        fun dark(y: Int): Boolean {
+            input.getPixels(row, 0, w, 0, y, w, 1)
+            var x = 0
+            while (x < w) {
+                val p = row[x]
+                val l = (android.graphics.Color.red(p) * 3 + android.graphics.Color.green(p) * 6 + android.graphics.Color.blue(p)) / 10
+                if (l > 30) return false
+                x += step
+            }
+            return true
+        }
+        var top = 0
+        while (top < h / 4 && dark(top)) top++
+        var bottom = 0
+        while (bottom < h / 4 && dark(h - 1 - bottom)) bottom++
+        // (only real bars: a few rows of a dark picture's edge stay)
+        if (top + bottom < h / 25) return input
+        // (a little more, past the bar's soft edge from the video's compression)
+        val cutTop = if (top > 0) (top + 2).coerceAtMost(h / 4) else 0
+        val cutBottom = if (bottom > 0) (bottom + 2).coerceAtMost(h / 4) else 0
+        return android.graphics.Bitmap.createBitmap(input, 0, cutTop, w, h - cutTop - cutBottom)
+    }
+}
 
 /** Neon Tokyo OS: the same picture as its colours alone, for under the rows. */
 private fun shelfSoft(context: android.content.Context, url: String): ImageRequest =
-    ImageRequest.Builder(context).data(url).size(320, 180).transformations(SoftArt).crossfade(false).build()
+    ImageRequest.Builder(context).data(url).size(320, 180).transformations(if (url.contains("ytimg.com")) listOf(TrimBars, SoftArt) else listOf(SoftArt)).crossfade(false).build()
 
 /** A picture's light and colours without its shapes: down to 24 x 14, then up again in steps. */
 private object SoftArt : coil.transform.Transformation {
@@ -568,6 +602,27 @@ private val shelfShades: MutableMap<android.graphics.Bitmap, Color> =
 
 /** The same colour by backdrop link, once its soft copy is drawn: the words' pool takes its shade. */
 private val shelfTints = androidx.compose.runtime.mutableStateMapOf<String, Color>()
+
+/** A title with no logo (or one still coming), set in type. */
+@Composable
+private fun ShelfTitle(name: String, video: Boolean) {
+    BasicText(
+        name,
+        style = if (com.lumera.app.os.NeonOs.active) TextStyle(
+            fontFamily = OutfitFamily, fontSize = if (video) 28.sp else 32.sp, lineHeight = if (video) 34.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+            fontWeight = FontWeight.Medium, color = Color.White,
+            textAlign = if (video) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Unspecified,
+            shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 18f)
+        ) else TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White),
+        // (a video's title is a sentence: two lines, the second cut at a word)
+        maxLines = if (video) 2 else 1,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+/** Neon Tokyo OS: a title logo as the shelf draws it: read in software (its ink is looked at) and cut to its ink. */
+private fun shelfLogo(context: android.content.Context, logo: String): ImageRequest =
+    ImageRequest.Builder(context).data(logo).allowHardware(false).memoryCacheKey("soft10:$logo").transformations(ShelfLogo).build()
 
 /** Neon Tokyo OS: the tallest a Top Shelf logo stands, so its top stays below the round buttons. */
 private val LogoUnderButtons = 64.dp

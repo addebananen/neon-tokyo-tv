@@ -42,6 +42,8 @@ object HomeApps {
         query(Intent.CATEGORY_LAUNCHER)
             .filter { ((it.activityInfo?.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM) == 0 }
             .forEach(::add)
+        // Neon Tokyo OS: the apps inside Neon Tokyo itself (an activity of its own each), as apps
+        HomeExtraApps.shown().forEach { extra -> if (extra.key !in apps) apps[extra.key] = InstalledApp(extra.key, extra.label, null) }
         return HomeCatalog.sortForAllApps(apps.values)
     }
 
@@ -112,6 +114,13 @@ object HomeApps {
     /** Opens the app with [packageName], or its Play Store page when it has gone from the TV. */
     fun open(context: Context, packageName: String) {
         if (openNeonYouTube(context, packageName)) return
+        HomeExtraApps.of(packageName)?.let { extra ->
+            runCatching { extra.open(context) }.onFailure {
+                Log.w(TAG, "Could not open ${extra.label}", it)
+                Toast.makeText(context, "${extra.label} could not open", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
         val intent = launchIntent(context, packageName)
         if (intent != null) {
             start(context, intent)
