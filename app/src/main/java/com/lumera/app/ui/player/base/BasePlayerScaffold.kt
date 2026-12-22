@@ -1707,13 +1707,14 @@ fun BasePlayerScaffold(
             if (com.lumera.app.os.NeonOs.active) Column(horizontalAlignment = Alignment.End) {
                 // where it was picked up, so the offer says what it would undo
                 Text(
-                    "Resumed at ${formatTime(resumedAtMs)}",
+                    // ("from", a place in the film: "at 2:00" read as a time of day, round 11)
+                    "Resumed from ${formatTime(resumedAtMs)}",
                     color = Color.White.copy(alpha = 0.72f),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     // (on a chip of night: bare words went under a bright scene, critic film round 9)
                     modifier = Modifier
-                        .padding(end = PlayerEdge - 4.dp)
+                        .padding(end = PlayerEdge)
                         .offset(y = 22.dp)
                         .background(Color(0xC7081120), RoundedCornerShape(999.dp))
                         .padding(horizontal = 10.dp, vertical = 3.dp)
@@ -4876,8 +4877,10 @@ private fun OsSeekStack(ms: Long) {
         modifier = Modifier
             .size(112.dp)
             .clip(androidx.compose.foundation.shape.CircleShape)
-            .background(Color(0x8C06101F))
-            .border(1.dp, Color.White.copy(alpha = 0.18f), androidx.compose.foundation.shape.CircleShape)
+            // (the navy glass of the player's other panels, near opaque: grey and see-through it
+            // took the film's colour, critic film round 11)
+            .background(Brush.verticalGradient(listOf(Color(0xF0142640), Color(0xF00A1426))))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))), androidx.compose.foundation.shape.CircleShape)
     ) {
         Icon(
             if (back) Icons.Rounded.FastRewind else Icons.Rounded.FastForward, contentDescription = null,

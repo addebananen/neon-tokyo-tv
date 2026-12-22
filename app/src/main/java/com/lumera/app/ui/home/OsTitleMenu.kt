@@ -181,11 +181,25 @@ internal fun OsTitleMenuSheet(
                     if (film) "Film" else "Series",
                     item.genres?.firstOrNull(),
                     item.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } },
-                    if (film) com.lumera.app.domain.SmartHome.runtimeMinutes(item.runtime)?.takeIf { it > 0 }?.let { com.lumera.app.ui.details.osLength(it) } else null,
-                    item.imdbRating?.trim()?.takeIf { r -> r.isNotEmpty() && r != "0" && r != "0.0" }?.let { "IMDb $it" }
+                    if (film) com.lumera.app.domain.SmartHome.runtimeMinutes(item.runtime)?.takeIf { it > 0 }?.let { com.lumera.app.ui.details.osLength(it) } else null
                 ).joinToString("  ·  ")
+                // (IMDb as its badge and the number, as the hero and the pause screen write it:
+                // "IMDb 8.1" in words was a third way, critic film round 11)
+                val imdb = item.imdbRating?.trim()?.takeIf { r -> r.isNotEmpty() && r != "0" && r != "0.0" }
                 Spacer(Modifier.height(4.dp))
-                Text(facts, color = Color.White.copy(alpha = 0.6f), fontFamily = GlassFamily, fontSize = 14.sp, maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(facts, color = Color.White.copy(alpha = 0.6f), fontFamily = GlassFamily, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (imdb != null) {
+                        if (facts.isNotEmpty()) Text("  ·  ", color = Color.White.copy(alpha = 0.6f), fontFamily = GlassFamily, fontSize = 14.sp)
+                        androidx.compose.foundation.Image(
+                            painter = androidx.compose.ui.res.painterResource(com.lumera.app.R.drawable.imdb_logo),
+                            contentDescription = "IMDb",
+                            modifier = Modifier.height(14.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(imdb, color = Color.White.copy(alpha = 0.86f), fontFamily = GlassFamily, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
                 actions.forEachIndexed { i, a ->
                     MenuRow(a, if (i == 0) Modifier.focusRequester(first) else Modifier)

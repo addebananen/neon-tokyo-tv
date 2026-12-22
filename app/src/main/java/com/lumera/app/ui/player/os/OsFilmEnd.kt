@@ -139,6 +139,24 @@ internal fun OsFilmEnd(
             }
             picked?.let { p -> Column(Modifier.alpha(if (rating_) 0.42f else 1f)) {
                 Spacer(Modifier.height(20.dp))
+                // (a still of the pick beside its words, so the column shows where OK goes: words
+                // alone read as notes about the film just seen, critic film round 11)
+                Row(verticalAlignment = Alignment.Top) {
+                p.backdrop?.takeIf { it.isNotBlank() }?.let { still ->
+                    AsyncImage(
+                        model = still,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .width(144.dp)
+                            .height(81.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.06f))
+                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                    )
+                    Spacer(Modifier.width(16.dp))
+                }
+                Column(Modifier.weight(1f)) {
                 Text(
                     p.name,
                     color = Color.White.copy(alpha = 0.96f),
@@ -165,8 +183,10 @@ internal fun OsFilmEnd(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                }
+                }
                 if (!rating_) {
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                         EndKey("OK", "Open its page")
                         EndKey("Back", "Watch the credits")

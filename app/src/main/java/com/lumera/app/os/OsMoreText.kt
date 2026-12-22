@@ -1,0 +1,185 @@
+package com.lumera.app.os
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.launch
+
+/** Where to cut a story so "…  More" fits on its last line: back to a space before [end]. */
+internal fun osMoreCut(text: String, end: Int, room: Int = 9): Int {
+    val stop = (end - room).coerceIn(0, text.length)
+    val space = text.lastIndexOf(' ', (stop - 1).coerceAtLeast(0))
+    return if (space > 0) space else stop
+}
+
+/**
+ * Neon Tokyo OS: a story in a few lines that, when it runs longer, ends in a cyan "More" and takes
+ * focus (a soft plate behind it, as Apple TV's synopsis); OK opens the whole of it on a glass sheet,
+ * Up and Down move through it, Back closes it. Short stories are plain text and take no focus.
+ */
+@Composable
+fun OsMoreText(
+    text: String,
+    heading: String,
+    style: TextStyle,
+    color: Color,
+    maxLines: Int,
+    modifier: Modifier = Modifier,
+    subheading: String? = null
+) {
+    // -1: the whole text fits; otherwise where it is cut for "…  More"
+    var cut by remember(text, maxLines) { mutableStateOf(-2) }
+    var focused by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }
+    val more = cut >= 0
+    val shown = if (!more) buildAnnotatedString { append(text) } else buildAnnotatedString {
+        append(text.substring(0, cut).trimEnd().trimEnd(',', ';', ':', '.'))
+        append("…  ")
+        withStyle(SpanStyle(color = if (focused) Color.White else com.lumera.app.ui.components.NeonPalette.Cyan, fontWeight = FontWeight.SemiBold)) { append("More") }
+    }
+    Text(
+        shown,
+        style = style,
+        color = if (focused) Color.White else color,
+        maxLines = maxLines,
+        overflow = if (more) TextOverflow.Clip else TextOverflow.Ellipsis,
+        onTextLayout = { r ->
+            // first pass: the text as it is; then, if "More" itself ran over, a word sooner
+            if (cut == -2) {
+                cut = if (r.hasVisualOverflow) osMoreCut(text, r.getLineEnd(maxLines - 1, visibleEnd = true)) else -1
+            } else if (cut > 0 && r.hasVisualOverflow) {
+                cut = osMoreCut(text, cut, room = 1)
+            }
+        },
+        modifier = modifier
+            .drawBehind {
+                if (focused) {
+                    val px = 12.dp.toPx(); val py = 8.dp.toPx()
+                    drawRoundRect(
+                        Color.White.copy(alpha = 0.1f),
+                        topLeft = Offset(-px, -py),
+                        size = Size(size.width + 2 * px, size.height + 2 * py),
+                        cornerRadius = CornerRadius(12.dp.toPx())
+                    )
+                }
+            }
+            .then(
+                if (more) Modifier
+                    .onFocusChanged {
+                        if (it.isFocused && !focused) android.util.Log.i("NeonMore", "focus $heading")
+                        focused = it.isFocused
+                    }
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        android.util.Log.i("NeonMore", "open $heading")
+                        open = true
+                    }
+                else Modifier
+            )
+    )
+    if (open) OsMoreSheet(heading, subheading, text) { open = false }
+}
+
+/** The whole story on the OS's navy glass, over a dimmed page. */
+@Composable
+private fun OsMoreSheet(heading: String, subheading: String?, text: String, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val scroll = rememberScrollState()
+        val scope = rememberCoroutineScope()
+        val focus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+        Box(Modifier.fillMaxSize().background(Color(0xB3040812)), contentAlignment = Alignment.Center) {
+            val shape = RoundedCornerShape(24.dp)
+            Column(
+                Modifier
+                    .width(720.dp)
+                    .heightIn(max = 440.dp)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF142640), Color(0xFF0A1426))), shape)
+                    .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))), shape)
+                    .padding(horizontal = 40.dp, vertical = 32.dp)
+            ) {
+                Text(heading, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                subheading?.takeIf { it.isNotBlank() }?.let {
+                    Spacer(Modifier.height(4.dp))
+                    Text(it, color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    text,
+                    color = Color.White.copy(alpha = 0.86f), fontSize = 17.sp, lineHeight = 26.sp,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .focusRequester(focus)
+                        .onPreviewKeyEvent { e ->
+                            if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            when (e.key) {
+                                Key.DirectionDown -> { scope.launch { scroll.animateScrollBy(180f) }; true }
+                                Key.DirectionUp -> { scope.launch { scroll.animateScrollBy(-180f) }; true }
+                                Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { onClose(); true }
+                                Key.DirectionLeft, Key.DirectionRight -> true
+                                else -> false
+                            }
+                        }
+                        .focusable()
+                        .verticalScroll(scroll)
+                )
+                Spacer(Modifier.height(18.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (scroll.maxValue > 0) {
+                        OsKeyHint("▲ ▼", "Read on")
+                        Spacer(Modifier.width(24.dp))
+                    }
+                    OsKeyHint("Back", "Close")
+                }
+            }
+        }
+    }
+}

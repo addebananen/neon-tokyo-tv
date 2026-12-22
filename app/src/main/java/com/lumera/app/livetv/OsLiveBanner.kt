@@ -375,8 +375,10 @@ internal fun OsLiveReminder(reminder: LiveReminders.Reminder, now: Long, canWatc
     Column(
         (if (inSlot) modifier else modifier.widthIn(max = 420.dp))
             .clip(shape)
-            .background(Night.copy(alpha = if (inSlot) 1f else 0.86f))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+            // (the navy glass of the OS's menus, its rim lit from above: near-black here read as a
+            // hole over the preview, critic film round 11)
+            .background(if (inSlot) Brush.verticalGradient(listOf(Color(0xFF142640), Color(0xFF0A1426))) else Brush.verticalGradient(listOf(Night.copy(alpha = 0.86f), Night.copy(alpha = 0.86f))))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))), shape)
             .padding(horizontal = if (inSlot) 14.dp else 22.dp, vertical = if (inSlot) 12.dp else 16.dp),
         verticalArrangement = Arrangement.Center
     ) {

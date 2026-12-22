@@ -283,11 +283,20 @@ private fun HeroSection(person: TmdbPersonDetail, accentColor: Color, textColor:
 
             person.biography?.let {
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
+                // (OS: a longer story ends in "More", which takes focus and opens the whole of it,
+                // critic film round 11: four lines and an ellipsis left the rest out of reach)
+                if (osHero) com.lumera.app.os.OsMoreText(
+                    text = it,
+                    heading = person.name,
+                    subheading = birthInfo.takeIf { b -> b.isNotEmpty() },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = textColor.copy(alpha = 0.8f),
+                    maxLines = 4
+                ) else Text(
                     text = it,
                     style = MaterialTheme.typography.bodyMedium,
                     color = textColor.copy(alpha = 0.8f),
-                    maxLines = if (osHero) 4 else 5,
+                    maxLines = 5,
                     overflow = TextOverflow.Ellipsis
                 )
             }

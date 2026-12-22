@@ -111,7 +111,9 @@ private fun osRankOf(badge: String?): String? =
 private fun OsRankSlot(rank: String?, card: @Composable () -> Unit) {
     Box(Modifier.width(ITEM_WIDTH + RANK_GUTTER)) {
         if (rank != null) OsRankNumeral(rank, Modifier.align(androidx.compose.ui.Alignment.BottomStart))
-        Box(Modifier.align(androidx.compose.ui.Alignment.BottomEnd).width(ITEM_WIDTH)) { card() }
+        Box(Modifier.align(androidx.compose.ui.Alignment.BottomEnd).width(ITEM_WIDTH)) {
+            androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.ui.components.LocalCardPinLeft provides true) { card() }
+        }
     }
 }
 

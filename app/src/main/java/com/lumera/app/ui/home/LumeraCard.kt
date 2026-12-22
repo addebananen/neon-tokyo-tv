@@ -68,6 +68,12 @@ import com.lumera.app.ui.theme.isGlass
 @OptIn(ExperimentalTvMaterial3Api::class)
 val LocalWatchedIds = compositionLocalOf { emptySet<String>() }
 
+/**
+ * Neon Tokyo OS: the cards inside grow to the right only, their left edge where it stood (a top
+ * list's poster beside its numeral: grown from its middle it covered the "1", critic film round 11).
+ */
+internal val LocalCardPinLeft = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @Composable
 fun LumeraCard(
     title: String,
@@ -102,7 +108,7 @@ fun LumeraCard(
                     // (a lift of 1.08 and a glow that keeps within a row's room: at 1.12 with a 26 dp
                     // shadow the poster in focus reached the next row's heading and its glow was cut
                     // square by the row, critic round 2)
-                    com.lumera.app.ui.motion.NeonMotion.enabled -> Modifier.neonFocus(isFocused, cardShape, lift = 1.08f, glow = MaterialTheme.colorScheme.primary, shadow = 14.dp)
+                    com.lumera.app.ui.motion.NeonMotion.enabled -> Modifier.neonFocus(isFocused, cardShape, lift = 1.08f, glow = MaterialTheme.colorScheme.primary, shadow = 14.dp, pinLeft = LocalCardPinLeft.current)
                     glass -> Modifier.glassLift(isFocused, cardShape)
                     else -> Modifier.graphicsLayer { clip = false }
                 }

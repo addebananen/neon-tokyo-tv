@@ -735,21 +735,36 @@ private fun DetailsScreenBody(
 
                 Spacer(modifier = Modifier.height(24.dp))
                 // Kept to the shaded left side so it stays readable over bright artwork
-                Synopsis(
+                // Neon Tokyo OS: three lines, kept within the shaded side over a pool of night
+                // (critic round 2: four lines ran out to x 790 onto sand and cloud); a longer story
+                // ends in "More", Up from Play, which opens the whole of it (critic film round 11)
+                if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsMoreText(
+                    text = remember(currentMovie.description) { com.lumera.app.ui.components.tidySynopsis(currentMovie.description ?: "") },
+                    heading = currentMovie.name,
+                    subheading = listOfNotNull(
+                        currentMovie.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } },
+                        currentMovie.genres?.take(2)?.joinToString(", ")?.takeIf { it.isNotBlank() }
+                    ).joinToString("  ·  "),
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 10f)
+                    ),
+                    color = textColor,
+                    maxLines = 3,
+                    modifier = Modifier
+                        .widthIn(max = 500.dp)
+                        .wordPool(0.6f, padStart = 40.dp, padEnd = 96.dp, padY = 22.dp)
+                        .entranceStep(2, heroPlayed)
+                ) else Synopsis(
                     text = currentMovie.description ?: "",
                     // A soft shade under the letters keeps them clear over bright artwork
                     style = MaterialTheme.typography.bodyLarge.copy(
                         shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 10f)
                     ),
                     color = textColor,
-                    // Neon Tokyo OS: three lines, kept within the shaded side over a pool of night
-                    // (critic round 2: four lines ran out to x 790 onto sand and cloud); the whole
-                    // story is in Information at the foot of the page
-                    maxLines = if (com.lumera.app.os.NeonOs.active) 3 else 4,
+                    maxLines = 4,
                     // About seventy letters a line, which reads easily from the sofa
                     modifier = Modifier
-                        .widthIn(max = if (com.lumera.app.os.NeonOs.active) 500.dp else 560.dp)
-                        .then(if (com.lumera.app.os.NeonOs.active) Modifier.wordPool(0.6f, padStart = 40.dp, padEnd = 96.dp, padY = 22.dp) else Modifier)
+                        .widthIn(max = 560.dp)
                         .entranceStep(2, heroPlayed)
                 )
                 Spacer(modifier = Modifier.height(32.dp))
@@ -1042,7 +1057,9 @@ private fun DetailsScreenBody(
                     item(key = "tmdb_cast") {
                         // (a series' are its creators: "Director & cast" read wrong on one, round 2)
                         val maker = if (type == "series") "Creators" else "Director"
-                        val title = if (leadingCrew.isNotEmpty() && castMembers.isNotEmpty()) "$maker & cast"
+                        // (OS: "and", as every other heading of the page says it, "Trailers and extras",
+                        // critic film round 11)
+                        val title = if (leadingCrew.isNotEmpty() && castMembers.isNotEmpty()) (if (com.lumera.app.os.NeonOs.active) "$maker and cast" else "$maker & cast")
                             else if (leadingCrew.isNotEmpty()) maker
                             else "Cast"
                         Column(modifier = firstSectionModifier().padding(top = 28.dp)) {
@@ -1079,8 +1096,11 @@ private fun DetailsScreenBody(
                 // Neon Tokyo OS: one "From" row, networks and studios together, the channel or
                 // studio first (critic film round 5: two thin rows read as a list of logos twice)
                 val osFrom = com.lumera.app.os.NeonOs.active
-                if (osFrom && (firstStudios.isNotEmpty() || secondStudios.isNotEmpty())) {
-                    val from = (firstStudios + secondStudios).distinctBy { it.name.lowercase() }.take(8)
+                // (a row only for two or more: one logo alone read as a stray tile, and Information
+                // already names the one studio, critic film round 11)
+                val osFromAll = (firstStudios + secondStudios).distinctBy { it.name.lowercase() }
+                if (osFrom && osFromAll.size >= 2) {
+                    val from = osFromAll.take(8)
                     // (a network's id and a studio's are counted apart at TMDB, so each keeps its own kind)
                     val fromKinds = from.map { c -> if (c in firstStudios) firstStudioKind else secondStudioKind }
                     item(key = "tmdb_studios_first") {

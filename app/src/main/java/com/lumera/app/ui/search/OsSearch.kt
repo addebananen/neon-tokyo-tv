@@ -1005,8 +1005,11 @@ private fun OsResults(
                 item(key = "person-known-title", span = { GridItemSpan(maxLineSpan) }) {
                     OsSectionLabel("Known for")
                 }
+                // (a name the row's others share drops it: "Spider-Man: Homecoming", "Spider-Man: No Way
+                // Home" read "Spider-Man: Homecomi…" and "Spider-Man: No Way H…", critic film round 11)
+                val shown = osRowNames(knownRow.map { it.first.name })
                 itemsIndexed(knownRow, key = { i, k -> "known:${k.first.id}#$i" }) { i, k ->
-                    OsPosterCell(k.first, i, remembered, personFirst, entryRequester, watchedIds, onFocusedIdChange, onClick, part = k.second)
+                    OsPosterCell(k.first, i, remembered, personFirst, entryRequester, watchedIds, onFocusedIdChange, onClick, part = k.second, shownName = shown.getOrNull(i))
                 }
             }
             if (rest.isNotEmpty()) item(key = "person-films-title", span = { GridItemSpan(maxLineSpan) }) {
@@ -1076,8 +1079,11 @@ private fun OsPosterCell(
     onFocusedIdChange: (String?) -> Unit,
     onClick: (MetaItem) -> Unit,
     /** In a person's "Known for" row: who they played in it, or their job on it. */
-    part: String? = null
+    part: String? = null,
+    /** The name as the row writes it, when shorter than the title's own. */
+    shownName: String? = null
 ) {
+    val name = shownName ?: m.name
     var focused by remember { mutableStateOf(false) }
     Column(Modifier.zIndex(if (focused) 1f else 0f)) {
         LumeraCard(
@@ -1096,9 +1102,9 @@ private fun OsPosterCell(
         Spacer(Modifier.height(10.dp))
         // A word too long for the cell's width steps the name down a size or two rather than
         // breaking inside the word ("Jodorowsky'" / "s Dune", critic film round 4)
-        var nameSize by remember(m.name) { mutableStateOf(13f) }
+        var nameSize by remember(name) { mutableStateOf(13f) }
         Text(
-            m.name,
+            name,
             fontFamily = GlassFamily, fontSize = nameSize.sp, fontWeight = FontWeight.Medium, lineHeight = 16.sp,
             color = Color.White.copy(alpha = if (focused) 0.96f else 0.74f),
             // (two lines, kept for every name so the year lines stand level: on one, four names
@@ -1107,7 +1113,7 @@ private fun OsPosterCell(
             onTextLayout = { r ->
                 if (r.lineCount > 1 && nameSize > 10.5f) {
                     val end = r.getLineEnd(0)
-                    if (end in 1 until m.name.length && !m.name[end - 1].isWhitespace() && !m.name[end].isWhitespace() && m.name[end - 1] != '-') nameSize -= 1f
+                    if (end in 1 until name.length && !name[end - 1].isWhitespace() && !name[end].isWhitespace() && name[end - 1] != '-') nameSize -= 1f
                 }
             },
             modifier = Modifier.padding(horizontal = 2.dp)
@@ -1115,7 +1121,8 @@ private fun OsPosterCell(
         Text(
             // (kind first, then year, as the top result and every facts line say it, round 6)
             // (in a person's row, their part in it, "Rue · 2019", as their page captions it)
-            listOfNotNull(part ?: if (m.type == "series") "Series" else "Film", year).joinToString(" · "),
+            // (the year first in a person's row, so a long part never cuts it, "2019 · Rue Bennett")
+            (if (part != null) listOfNotNull(year, part) else listOfNotNull(if (m.type == "series") "Series" else "Film", year)).joinToString(" · "),
             overflow = TextOverflow.Ellipsis,
             fontFamily = GlassFamily, fontSize = 11.sp, lineHeight = 14.sp,
             color = Color.White.copy(alpha = if (focused) 0.7f else 0.48f),
@@ -1259,6 +1266,16 @@ private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, art: 
 }
 
 /**
+ * Names for one row of posters: a "Prefix: " two or more of them share is left off, so "Spider-Man:
+ * Homecoming" and "Spider-Man: No Way Home" read "Homecoming" and "No Way Home"; the rest as they are.
+ */
+internal fun osRowNames(names: List<String>): List<String> {
+    fun head(n: String) = n.substringBefore(':', "").trim().takeIf { it.isNotEmpty() && n.substringAfter(':').isNotBlank() }
+    val shared = names.mapNotNull { head(it) }.groupingBy { it.lowercase() }.eachCount().filterValues { it >= 2 }.keys
+    return names.map { n -> head(n)?.takeIf { it.lowercase() in shared }?.let { n.substringAfter(':').trim() } ?: n }
+}
+
+/**
  * A person's best known work for the search's "Known for" row: what is out, with a poster, the
  * most rated first, never a talk show they were on as themselves (as their page orders it).
  */
@@ -1382,7 +1399,9 @@ private fun OsDoneKey(enabled: Boolean, onClick: () -> Unit, modifier: Modifier)
                     // a name is in: the way on is outlined in the OS's cyan, so it reads as the next
                     // step without looking chosen beside the key in focus (round 1: a filled cyan
                     // Next and the white key read as two things selected)
-                    enabled -> Color.White.copy(alpha = 0.08f)
+                    // (round 11: stronger than the letters' glass once a name is in, so it reads as
+                    // the way on, yet not the white of the key in focus)
+                    enabled -> Color.White.copy(alpha = 0.2f)
                     else -> Color.White.copy(alpha = 0.05f)
                 }
             )
@@ -1393,7 +1412,7 @@ private fun OsDoneKey(enabled: Boolean, onClick: () -> Unit, modifier: Modifier)
     ) {
         Text(
             "Next",
-            color = if (focused) Color(0xFF0A1530) else if (enabled) NeonPalette.Cyan else Color.White.copy(alpha = 0.35f),
+            color = if (focused) Color(0xFF0A1530) else if (enabled) Color.White else Color.White.copy(alpha = 0.35f),
             fontFamily = GlassFamily, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
         )
     }

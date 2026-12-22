@@ -359,6 +359,19 @@ open_title movie tt15239678 "Dune: Part Two"
 wait_for "Play\\|Resume" 30 || echo "::warning::the film's page never showed its Play button"
 sleep 6
 shot page-film
+# Up from Play: the story's "More" in focus (a soft plate behind it); OK opens the whole story on
+# glass, Back closes it, Down is Play again (bare screencaps for the critic, not numbered shots)
+key DPAD_UP; sleep 1.2
+if adb logcat -d -s NeonMore:I | grep -q "focus Dune"; then
+  adb exec-out screencap -p > "$OUT/page-film-story-focus.png"
+  key DPAD_CENTER; sleep 1.6
+  adb exec-out screencap -p > "$OUT/page-film-story.png"
+  key BACK; sleep 1.2
+  key DPAD_DOWN; sleep 1.5
+else
+  echo "::warning::Up from Play found no More at the end of the film's story"
+fi
+adb logcat -d -s NeonMore:I | tail -n 4 > "$OUT/story-more-log.txt"
 key DPAD_DOWN; sleep 2.5
 shot page-film-cast
 # OK on the second face (the first billed actor, past the director) opens their page: photo,
@@ -366,6 +379,16 @@ shot page-film-cast
 key DPAD_RIGHT; sleep 1
 key DPAD_CENTER; sleep 6
 shot page-person
+# Up from the posters: the end of their story, "More"; OK the whole of it, Back closes it
+key DPAD_UP; sleep 1.2
+if adb logcat -d -s NeonMore:I | grep -v "Dune" | grep -q "focus "; then
+  key DPAD_CENTER; sleep 1.6
+  adb exec-out screencap -p > "$OUT/page-person-story.png"
+  key BACK; sleep 1.2
+else
+  echo "::warning::Up on a person's page found no More at the end of their story"
+fi
+adb logcat -d -s NeonMore:I | tail -n 4 >> "$OUT/story-more-log.txt"
 key BACK; sleep 3
 key DPAD_DOWN DPAD_DOWN; sleep 2.5
 shot page-film-more

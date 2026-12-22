@@ -908,7 +908,8 @@ fun LiveTvScreen(
             // over "Remind me · 22:04 Overtime" named two programmes, critic film round 7)
             subtitle = if (osGuide) {
                 val t = System.currentTimeMillis()
-                if (guideShift > 0L && remindable != null) "Later  ·  ${hhmm(remindable.start)} ${remindable.title}"
+                // ("Later 00:28  ·  Overtime": the time with its word, as "On now  ·  title", round 11)
+                if (guideShift > 0L && remindable != null) "Later ${hhmm(remindable.start)}  ·  ${remindable.title}"
                 else guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.let { "On now  ·  ${it.title}" }
             } else null,
             logo = if (osGuide) channel.logo else null
