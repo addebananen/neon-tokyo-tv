@@ -2,6 +2,7 @@ package com.lumera.app.youtube
 
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -39,6 +40,12 @@ object YtMusicApi {
 
     /** What each page card leads to, by its id: kept as the cards are made, read when one is opened. */
     private val pages = java.util.concurrent.ConcurrentHashMap<String, YtMusicParse.Type>()
+
+    /** Neon Tokyo OS: the album each song read from YouTube Music is on, by the song's id (for "Go to album"). */
+    private val albums = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** The album page [videoId] is on, when YouTube Music linked it. */
+    fun albumOf(videoId: String): String? = albums[videoId]
 
     /** An album, playlist or artist card from YouTube Music (null: any other card). */
     fun pageOf(video: YtVideo): YtMusicParse.Type? = if (video.raw == null) pages[video.id] else null
@@ -114,7 +121,12 @@ object YtMusicApi {
         val songsAt = page.shelves.indexOfFirst { s -> s.items.count { it.videoId != null } >= s.items.size / 2 && s.items.first().videoId != null }
         val songs = if (songsAt >= 0) page.shelves[songsAt].items.map { item ->
             // (an album's own songs carry no picture and often no singer: the album's are theirs)
-            item.copy(thumb = item.thumb ?: page.thumb, artist = item.artist.ifBlank { page.artist })
+            item.copy(
+                thumb = item.thumb ?: page.thumb, artist = item.artist.ifBlank { page.artist },
+                // (an album's songs link neither their singer nor their album: the page's are theirs)
+                artistId = item.artistId ?: page.artistId.takeIf { item.artist.isBlank() || item.artist == page.artist },
+                albumId = item.albumId ?: browseId.takeIf { type == YtMusicParse.Type.Album }
+            )
         } else emptyList()
         val tracks = songs.mapNotNull { videoOf(it) }
         val rest = rowsOf(page.shelves.filterIndexed { i, _ -> i != songsAt || type == YtMusicParse.Type.Artist })
@@ -126,9 +138,25 @@ object YtMusicApi {
 
     /** Music search: YouTube Music's top result and its shelves of songs, albums, artists, videos, playlists. */
     suspend fun search(query: String): List<YtRow> = withContext(Dispatchers.IO) {
-        val root = post("search", "\"query\":${quote(query)}") ?: return@withContext emptyList()
-        rowsOf(YtMusicParse.shelves(root)).also { Log.i(TAG, "search '$query': ${it.joinToString { r -> "${r.title} ${r.items.size}" }}") }
+        kotlinx.coroutines.coroutineScope {
+            // (the mixed answer holds five songs or so: the Songs filter, asked beside it, holds about twenty)
+            val songsAsk = async { post("search", "\"query\":${quote(query)},\"params\":\"$SONGS_ONLY\"") }
+            val root = post("search", "\"query\":${quote(query)}")
+            val rows = root?.let { rowsOf(YtMusicParse.shelves(it)) }.orEmpty().toMutableList()
+            val songs = songsAsk.await()?.let { r -> rowsOf(YtMusicParse.shelves(r)).flatMap { it.items } }.orEmpty()
+                .filter { it.kind == YtVideo.Kind.Music }.distinctBy { it.id }.take(24)
+            val at = rows.indexOfFirst { it.title == "Songs" }
+            if (songs.size > (rows.getOrNull(at)?.items?.size ?: 0)) {
+                val row = YtRow("Songs", songs, null, 0)
+                if (at >= 0) rows[at] = row else rows.add(if (rows.firstOrNull()?.title == "Top result") 1 else 0, row)
+            }
+            Log.i(TAG, "search '$query': ${rows.joinToString { r -> "${r.title} ${r.items.size}" }}")
+            rows
+        }
     }
+
+    /** YouTube Music's own "Songs" chip on a search (the params its search answer gives that chip). */
+    private const val SONGS_ONLY = "EgWKAQIIAWoSEAUQChAEEAkQAxAQEA4QFRAR"
 
     /** A page read from YouTube Music: an album or playlist (its songs), or an artist (top songs and shelves). */
     data class MusicPage(
@@ -161,6 +189,7 @@ object YtMusicApi {
             else -> return null
         }
         if (item.videoId == null) pages[id] = item.type
+        if (item.videoId != null && item.albumId != null) albums[item.videoId] = item.albumId
         // a song's square album picture is its cover: the cover lookup need not guess it
         val art = item.thumb
         if (item.videoId != null && item.type == YtMusicParse.Type.Song && art != null && art.contains("googleusercontent.com")) CoverArt.given(item.videoId, art)

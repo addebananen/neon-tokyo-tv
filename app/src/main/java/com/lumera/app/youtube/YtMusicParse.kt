@@ -32,7 +32,9 @@ object YtMusicParse {
         val artistId: String?,
         val durationMs: Long,
         /** The song's place on its album (1, 2, …), 0 when not given. */
-        val index: Int = 0
+        val index: Int = 0,
+        /** The album the song is on, where the item links it (its MPRE… page). */
+        val albumId: String? = null
     )
 
     data class Shelf(val title: String, val items: List<Item>)
@@ -46,7 +48,9 @@ object YtMusicParse {
         val description: String,
         val shelves: List<Shelf>,
         /** The key for the next part of a long page (home, a long playlist), or null. */
-        val continuation: String?
+        val continuation: String?,
+        /** The page of the album's or playlist's artist, where the header links it. */
+        val artistId: String? = null
     )
 
     private val SHELVES = setOf(
@@ -79,10 +83,12 @@ object YtMusicParse {
         var artist = ""
         var thumb: String? = null
         var description = ""
+        var artistId: String? = null
         if (header != null) {
             title = text(header["title"])
             subtitle = text(header["subtitle"]).ifBlank { text(header["secondSubtitle"]) }
             artist = text(header["straplineTextOne"])
+            artistId = artistOf(runs(header["straplineTextOne"])).second ?: artistOf(runs(header["subtitle"])).second
             thumb = biggestThumb(header["thumbnail"] ?: header["foregroundThumbnail"] ?: header)
             description = text(header["description"]).ifBlank {
                 findFirst(header) { key, _ -> key == "musicDescriptionShelfRenderer" }?.let { text(it["description"]) }.orEmpty()
@@ -92,7 +98,7 @@ object YtMusicParse {
         if (title.isBlank()) {
             findFirst(root) { key, _ -> key == "musicDescriptionShelfRenderer" }?.let { description = description.ifBlank { text(it["description"]) } }
         }
-        return Page(title, subtitle, artist, thumb, description, shelves, continuation(root))
+        return Page(title, subtitle, artist, thumb, description, shelves, continuation(root), artistId)
     }
 
     /**
@@ -191,7 +197,8 @@ object YtMusicParse {
         if (title.isBlank() || (videoId == null && browseId == null)) return null
         val (artist, artistId) = artistOf(rest)
         val index = text(r.obj("index")).trim().toIntOrNull() ?: 0
-        return Item(title, cleanSubtitle(words, time), biggestThumb(r["thumbnail"]), videoId, browseId, type, artist, artistId, time?.let { msOf(it) } ?: 0L, index)
+        return Item(title, cleanSubtitle(words, time), biggestThumb(r["thumbnail"]), videoId, browseId, type, artist, artistId, time?.let { msOf(it) } ?: 0L, index,
+            albumId = if (videoId != null) albumOf(rest) else null)
     }
 
     /** The top result of a search: a card of its own shape. */
@@ -252,6 +259,13 @@ object YtMusicParse {
         return (name ?: "") to null
     }
 
+    /** The first run that leads to an album's page (a song's "… • A Night at the Opera • …"). */
+    private fun albumOf(runs: List<Pair<String, JsonObject?>>): String? = runs.firstNotNullOfOrNull { (_, nav) ->
+        val b = nav?.obj("browseEndpoint") ?: return@firstNotNullOfOrNull null
+        val type = b.obj("browseEndpointContextSupportedConfigs")?.obj("browseEndpointContextMusicConfig")?.str("pageType")
+        b.str("browseId")?.takeIf { type == "MUSIC_PAGE_TYPE_ALBUM" }
+    }
+
     /** "Song • Queen • A Night at the Opera • 5:55" → "Queen • A Night at the Opera": the time shows on its own. */
     private fun cleanSubtitle(words: String, time: String?): String {
         var parts = words.split(" • ").map { it.trim() }.filter { it.isNotEmpty() }
@@ -293,7 +307,8 @@ object YtMusicParse {
         val (artist, artistId) = artistOf(runs)
         val time = text(r["lengthText"]).trim().takeIf { TIME.matches(it) }
         return Item(title, cleanSubtitle(runs.joinToString("") { it.first }.trim(), time), biggestThumb(r["thumbnail"]), videoId, null,
-            typeOf(null, videoId, nav, null), artist.ifBlank { text(r["shortBylineText"]).trim() }, artistId, time?.let { msOf(it) } ?: 0L)
+            typeOf(null, videoId, nav, null), artist.ifBlank { text(r["shortBylineText"]).trim() }, artistId, time?.let { msOf(it) } ?: 0L,
+            albumId = albumOf(runs))
     }
 
     /** The key for the page's next part, where YouTube gives one. */

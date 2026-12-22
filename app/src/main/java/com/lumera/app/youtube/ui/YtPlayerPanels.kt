@@ -258,7 +258,9 @@ private fun CommentRow(c: YtComment, modifier: Modifier, onFocused: () -> Unit) 
 @Composable
 internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
     val play = remember { FocusRequester() }
-    LaunchedEffect(countdown) { repeat(10) { delay(60); runCatching { play.requestFocus() } } }
+    // (Neon Tokyo OS: over a video still playing, the card takes no focus: it only says what comes)
+    val passive = com.lumera.app.os.NeonOs.active && countdown.early
+    LaunchedEffect(countdown) { if (!passive) repeat(10) { delay(60); runCatching { play.requestFocus() } } }
     var left by remember(countdown) { mutableStateOf(1f) }
     LaunchedEffect(countdown) {
         while (true) {
@@ -304,7 +306,8 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
         Text(playerTitle(v.title), style = Yt.body(17.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (v.channel.isNotBlank()) Text(v.channel, style = Yt.body(14.sp, Yt.Muted), maxLines = 1)
         Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (passive) Text("Back to keep watching", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
+        else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TextChip("Play now", lit = true, modifier = Modifier.focusRequester(play)) { onPlay() }
             TextChip("Cancel") { onCancel() }
         }

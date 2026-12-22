@@ -756,17 +756,32 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
 fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, onPlayAll: (List<YtVideo>, Boolean) -> Unit = { _, _ -> }) {
     val feed = remember(screen) { MutableStateFlow(Feed(loading = true)) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(screen) {
+    // Neon Tokyo OS: Try again (or the network coming back) reads the channel afresh
+    var attempt by remember(screen) { mutableStateOf(0) }
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(screen) {
+        model.networkBack.collect { if (feed.value.rows.isEmpty() && !feed.value.loading) attempt++ }
+    }
+    LaunchedEffect(screen, attempt) {
+        if (attempt > 0) feed.value = Feed(loading = true)
         val rows = mutableListOf<YtRow>()
-        runCatching {
-            // (OS: the flow ends at 16 rows; return@collect only left one chunk and the rest kept coming)
-            val flow = com.lumera.app.youtube.YtEngine.channel(screen.channelId)
-            (if (com.lumera.app.os.NeonOs.active) flow.takeWhile { rows.size < 16 } else flow).collect { chunk ->
-                rows += chunk
-                feed.value = Feed(rows.toList().take(16), loading = true, loadedAt = 1)
-                if (rows.size >= 16) return@collect
+        val reader = launch {
+            runCatching {
+                // (OS: the flow ends at 16 rows; return@collect only left one chunk and the rest kept coming)
+                val flow = com.lumera.app.youtube.YtEngine.channel(screen.channelId)
+                (if (com.lumera.app.os.NeonOs.active) flow.takeWhile { rows.size < 16 } else flow).collect { chunk ->
+                    rows += chunk
+                    feed.value = Feed(rows.toList().take(16), loading = true, loadedAt = 1)
+                    if (rows.size >= 16) return@collect
+                }
             }
         }
+        // (OS: a channel that sends nothing in 15 s says so, with Try again, instead of grey rows for ever)
+        if (com.lumera.app.os.NeonOs.active) {
+            val waited = android.os.SystemClock.uptimeMillis()
+            while (reader.isActive && rows.isEmpty() && android.os.SystemClock.uptimeMillis() - waited < 15_000) delay(250)
+            if (reader.isActive && rows.isEmpty()) { reader.cancel(); android.util.Log.w("NeonYouTube", "channel ${screen.channelId}: nothing in 15 s") }
+        }
+        reader.join()
         feed.value = feed.value.copy(loading = false, error = if (rows.isEmpty()) osEn("Kanalen gick inte att öppna", "Couldn't open the channel") else null)
     }
     val state by feed.collectAsState()
@@ -787,7 +802,8 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
                 }
                 when {
                     state.rows.isEmpty() && state.loading -> item(key = "loading") { YtSkeletonRows() }
-                    state.rows.isEmpty() -> item(key = "empty") { EmptyNote(state.error ?: "This channel is empty") }
+                    state.rows.isEmpty() && state.error != null -> item(key = "empty") { RetryNote(state.error!!) { attempt++ } }
+                    state.rows.isEmpty() -> item(key = "empty") { EmptyNote("This channel is empty") }
                     else -> itemsIndexed(state.rows, key = { i, r -> "${r.title}#$i" }) { _, row ->
                         YtRowView(
                             row,

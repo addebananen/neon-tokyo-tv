@@ -278,6 +278,9 @@ class YtModel(private val scope: CoroutineScope) {
         ensure(tab.value)
     }
 
+    /** Neon Tokyo OS: the network came back (pages that failed, a channel or a music page, load again). */
+    val networkBack = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
     /** Neon Tokyo OS: a tab whose page failed and shows nothing loads again (true: it does). */
     fun refreshIfFailed(t: YtTab): Boolean {
         val f = when (t) {

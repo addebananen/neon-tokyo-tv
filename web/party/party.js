@@ -269,8 +269,9 @@ class Lobby {
     // knocks until the TV answers (a TV without a lobby never does: the old room answers then)
     l.timer = setInterval(() => l.send(), 3000);
     l.send();
-    // (after a minute and a half nobody answers: said so, rather than waiting on in silence)
-    l.stop = setTimeout(() => { const quiet = !l.done; l.close(); if (quiet) gaveUp?.(); }, 90000);
+    // (after half a minute nobody answers: said so, rather than waiting on in silence; a TV that
+    // is on answers a knock within seconds)
+    l.stop = setTimeout(() => { const quiet = !l.done; l.close(); if (quiet) gaveUp?.(); }, 30000);
     return l;
   }
   async send() {
@@ -518,7 +519,6 @@ async function addSong(s, next, btn) {
   const how = await room.send('add', { id: s.id, t: s.t, c: s.c || '', next });
   buzz();
   if (btn) { btn.textContent = '✓'; btn.classList.add('done'); }
-  mine.add(s.id); store.set('np_mine', JSON.stringify([...mine].slice(-200)));
   if (how === 'tv-away') toast(T.songAway);
   else if (how === 'later') { toast(T.songLater); room.kick(); }
   else toast(next ? T.plays(s.t) : T.sent(s.t));
@@ -526,7 +526,11 @@ async function addSong(s, next, btn) {
 
 function onReply(m) {
   if (m.op === 'results') { pending.get(m.r)?.(m.items || []); pending.delete(m.r); }
-  else if (m.op === 'added') { toast(m.pos > 0 ? T.queuedAt(m.pos, m.t) : T.playingNow(m.t)); buzz(25); }
+  else if (m.op === 'added') {
+    toast(m.pos > 0 ? T.queuedAt(m.pos, m.t) : T.playingNow(m.t)); buzz(25);
+    // a song is this phone's once the TV has taken it (its × to take it back shows then)
+    if (m.id) { mine.add(m.id); store.set('np_mine', JSON.stringify([...mine].slice(-200))); renderQueue(); }
+  }
   else if (m.op === 'note') {
     const k = T.notes[m.k]; toast(typeof k === 'function' ? k(m) : k || m.text);
     if (m.k === 'unqueued' && m.id) { mine.delete(m.id); store.set('np_mine', JSON.stringify([...mine])); }

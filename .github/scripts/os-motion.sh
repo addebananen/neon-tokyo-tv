@@ -885,6 +885,8 @@ key DPAD_DOWN; sleep 1.5
 shot ytm-artist-down
 key BACK; sleep 1.5
 adb logcat -d -s NeonYtMusic:I | tail -n 20 > "$OUT/ytm-music.txt" 2>&1 || true
+# (a search gives its songs a shelf of their own, filled from YouTube Music's Songs filter)
+grep -qE "search 'queen':.*Songs ([6-9]|[1-9][0-9])" "$OUT/ytm-music.txt" || echo "::warning::YouTube Music's search for queen gave fewer than 6 songs"
 # YouTube Music's own answers as they come today (home and its next part, a search, a radio), kept
 # gzipped for the parser's tests: the cloud machine that writes the parser can't reach the site
 mkdir -p "$OUT/ytm-raw"

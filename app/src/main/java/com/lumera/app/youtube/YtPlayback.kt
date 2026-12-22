@@ -353,6 +353,7 @@ object YtPlayback {
                 // Most stream errors heal with fresh streams; only one that does not is a problem to show
                 if (recover(error)) return
                 Log.w("NeonYouTube", "problem ${_state.value.video?.id}: player ${error.errorCodeName}", error)
+                problemCode = error.errorCode
                 _state.update { it.copy(loading = false, problem = osEn("Videon gick inte att spela (${error.errorCodeName})", "The video couldn't play (${error.errorCodeName})")) }
                 _state.value.video?.let { moveOnFromProblem(it) }
             }
@@ -433,6 +434,9 @@ object YtPlayback {
         val repeatNow = if (os && music) musicRepeat else YtRepeat.Off
         // (Shorts stay Shorts while what plays is one; any other video ends the run of them)
         if (!video.isShorts) shortsMode = false
+        // (a next video turned down once is offered again the next time anything plays)
+        countdownRefusedFor = null
+        problemCode = null
         val shortsNow = os && shortsMode && video.isShorts && !music
         val shuffleNow = os && music && musicShuffle
         // Neon Tokyo OS: the player already moved into this song by itself (gapless): it plays on
@@ -1209,6 +1213,15 @@ object YtPlayback {
         PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
     )
 
+    /** The player's error code behind the problem shown (null: the streams could not be read). */
+    @Volatile private var problemCode: Int? = null
+
+    /**
+     * Neon Tokyo OS: whether the network coming back could heal the problem shown: a stream that
+     * could not be read or a network error, not a video that is private, removed or undecodable.
+     */
+    fun problemMayHeal(): Boolean = _state.value.problem != null && problemCode.let { it == null || it in NETWORK_ERRORS }
+
     private val NETWORK_ERRORS = setOf(
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
@@ -1593,6 +1606,7 @@ object YtPlayback {
      */
     fun playShorts(context: Context, video: YtVideo, rest: List<YtVideo>) {
         shortsMode = true
+        shortsRow = null
         play(context, video, rest.filter { it.isShorts && it.playable && it.id != video.id }, music = false)
         Log.i("NeonYouTube", "shorts: ${video.id} with ${_state.value.queued} after it")
         moreShortsIfLow()
@@ -1622,7 +1636,15 @@ object YtPlayback {
         val s = _state.value
         if (!s.shorts || s.queued > 3 || shortsMoreJob?.isActive == true) return
         shortsMoreJob = scope.launch {
-            val more = runCatching { YtEngine.shorts() }.getOrNull()?.items.orEmpty().filter { it.playable }
+            // the shelf's next part (its continuation), else the shelf afresh; run 352's feed asked
+            // the first part again each time and ran dry once those were seen
+            var row = shortsRow?.let { r -> runCatching { YtEngine.more(r) }.getOrNull() }
+                ?: runCatching { YtEngine.shorts() }.getOrNull()
+            // (the shelf afresh holds the ones already played: then straight on to its next part)
+            val had = _state.value.let { now -> (now.upNext.take(now.queued) + now.history + listOfNotNull(now.video)).map { it.id }.toHashSet() }
+            if (row != null && row.items.all { it.id in had }) row = runCatching { YtEngine.more(row!!) }.getOrNull() ?: row
+            if (row != null) shortsRow = row
+            val more = row?.items.orEmpty().filter { it.playable }
             _state.update { now ->
                 if (!now.shorts) return@update now
                 val seen = (now.upNext.take(now.queued) + now.history + listOfNotNull(now.video)).map { it.id }.toHashSet()
@@ -1630,8 +1652,12 @@ object YtPlayback {
                 now.copy(upNext = now.upNext.take(now.queued) + add + now.upNext.drop(now.queued), queued = now.queued + add.size)
             }
             Log.i("NeonYouTube", "shorts: ${_state.value.queued} to come")
+            if (_state.value.shorts && _state.value.queued == 0) say("No more Shorts right now")
         }
     }
+
+    /** Neon Tokyo OS: the Shorts shelf read last, so the next ask goes on from where it ended. */
+    private var shortsRow: YtRow? = null
 
     fun previous(context: Context) {
         val player = exo ?: return
@@ -1668,7 +1694,9 @@ object YtPlayback {
         if (left > 10_000 || left < 1_500 || countdownRefusedFor == s.video.id) return
         val nextVideo = s.upNext.firstOrNull() ?: return
         if (s.songMode || s.queued > 0 || s.shorts || app?.let { YtSettings.get(it).autoplay } != true) return
-        _state.update { it.copy(countdown = YtCountdown(nextVideo, android.os.SystemClock.uptimeMillis() + left, left, early = true)) }
+        // (the count runs in the video's own time: at 1.5x its ten seconds pass in under seven)
+        val wall = (left / player.playbackParameters.speed.coerceAtLeast(0.1f)).toLong()
+        _state.update { it.copy(countdown = YtCountdown(nextVideo, android.os.SystemClock.uptimeMillis() + wall, wall, early = true)) }
         Log.i("NeonYouTube", "up next in ${left / 1000} s, over the video's end: ${nextVideo.id}")
     }
 

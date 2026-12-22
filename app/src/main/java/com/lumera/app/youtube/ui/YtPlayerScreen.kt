@@ -253,7 +253,9 @@ fun YtPlayerScreen(
     LaunchedEffect(seekAt) { if (seekAt > 0) { delay(1100); seekBubble = null } }
     // Neon Tokyo OS: the end's countdown takes the deck's place (run 326: its card lay over the
     // deck's buttons, both lit); Back from it brings the deck back
-    LaunchedEffect(now.countdown != null) { if (os && now.countdown != null && !browse) { controls = false; upNext = false } }
+    // (a count over a video still playing its last seconds takes nothing: the remote stays the
+    // player's, any key shows the deck as always, Back alone puts the count away)
+    LaunchedEffect(now.countdown != null) { if (os && now.countdown != null && now.countdown?.early != true && !browse) { controls = false; upNext = false } }
     LaunchedEffect(Unit) { runCatching { root.requestFocus() } }
     LaunchedEffect(browse) {
         if (!browse) browseDeep = false
@@ -330,15 +332,16 @@ fun YtPlayerScreen(
                 // (while more videos are browsed the countdown is out of sight: Back puts the rows
                 // away first and the countdown shows alone, as when a video ends with nothing over
                 // it; it used to cancel the unseen countdown and lay the deck over the rows)
-                if (now.countdown != null && browse && (e.key == Key.Back || e.key == Key.Escape)) {
+                val early = now.countdown?.early == true
+                if (now.countdown != null && !early && browse && (e.key == Key.Back || e.key == Key.Escape)) {
                     if (repeat == 0) { browse = false; controls = false; android.util.Log.i("YtPlayer", "browse: back to the video (it ended)") }
                     return@onPreviewKeyEvent true
                 }
-                if (now.countdown != null && !browse && (e.key == Key.Back || e.key == Key.Escape)) {
-                    if (repeat == 0) { YtPlayback.cancelCountdown(); controls = true }
+                if (now.countdown != null && !browse && (e.key == Key.Back || e.key == Key.Escape) && (!early || (!controls && !upNext && menu == null))) {
+                    if (repeat == 0) { YtPlayback.cancelCountdown(); if (!early) controls = true }
                     return@onPreviewKeyEvent true
                 }
-                if (now.countdown != null && !browse) return@onPreviewKeyEvent false
+                if (now.countdown != null && !early && !browse) return@onPreviewKeyEvent false
                 val sheet = upNext || menu != null || browse
                 val canShow = now.problem == null
                 fun show(onBar: Boolean = false) { if (!controls) { toBar[0] = onBar; controls = true } }
@@ -480,7 +483,8 @@ fun YtPlayerScreen(
             }
         }
 
-        SkipToast(now, Modifier.align(Alignment.TopEnd).padding(36.dp))
+        // (Neon Tokyo OS: under the clock while the deck shows; m-85 had it over the time)
+        SkipToast(now, Modifier.align(Alignment.TopEnd).padding(start = 36.dp, end = 36.dp, bottom = 36.dp, top = if (os && controls) 112.dp else 36.dp))
         // Neon Tokyo OS: an intro, recap or credits offered for skipping (a key shows the deck, its
         // "Skip intro" first in focus; OK there skips it)
         if (os) AskPill(now.asking.takeIf { !controls && menu == null && !browseShown }, Modifier.align(Alignment.BottomEnd).padding(end = 56.dp, bottom = 48.dp))
@@ -600,7 +604,8 @@ fun YtPlayerScreen(
 
         // Neon Tokyo OS: the video ended; what comes next counts down at the bottom right
         now.countdown?.let { c ->
-            if (os && !browseShown) UpNextCountdown(c, onPlay = { YtPlayback.playCountdown() }, onCancel = { YtPlayback.cancelCountdown(); controls = true }, modifier = Modifier.align(Alignment.BottomEnd))
+            // (over a video still playing, the count steps aside while the deck or a panel is up)
+            if (os && !browseShown && !(c.early && (controls || upNext || menu != null))) UpNextCountdown(c, onPlay = { YtPlayback.playCountdown() }, onCancel = { YtPlayback.cancelCountdown(); controls = true }, modifier = Modifier.align(Alignment.BottomEnd))
         }
 
         // (Neon Tokyo OS: put away while more videos are shown over it, back when they go)

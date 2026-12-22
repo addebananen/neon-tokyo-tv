@@ -249,6 +249,8 @@ object YtParty {
         _info.value = _info.value?.copy(turns = on)
         app?.getSharedPreferences("neon_party_rules", Context.MODE_PRIVATE)?.edit()?.putBoolean("turns", on)?.apply()
         Log.i("NeonYouTube", "party take turns $on")
+        // (the phones hear it at once: their Play next and the turns line follow it)
+        publishState(force = true)
     }
 
     /** Neon Tokyo OS: who gets in: anyone with the code (it knocks), or only phones that scan the QR. */
@@ -616,7 +618,8 @@ object YtParty {
         // guest instead of after everything they queued before; "Play next" can't jump the turns
         // (the page hides it then, an older page may still ask)
         val turns = NeonOs.active && _info.value?.turns == true
-        if (NeonOs.active) owner[v.id] = g
+        // (a song already waiting stays its first guest's: a second phone adding it again can't take it over)
+        if (NeonOs.active && YtPlayback.state.value.let { s -> s.upNext.take(s.queued).none { it.id == v.id } }) owner[v.id] = g
         if (turns && next) Log.i("NeonYouTube", "party: $name's play-next waits its turn")
         val at = if (turns) turnSlot(g, name) else null
         if (at != null) YtPlayback.enqueueAt(ctx, v, at, name) else YtPlayback.enqueue(ctx, v, next && !turns, name)

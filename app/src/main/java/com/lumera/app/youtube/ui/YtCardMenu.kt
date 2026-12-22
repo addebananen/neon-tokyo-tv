@@ -84,7 +84,9 @@ object YtCardMenu {
 /** What the card menu does; the screen that shows it carries each one out. */
 enum class CardAction {
     Play, Listen, PlayNext, AddToQueue, WatchLater, SaveToPlaylist, Channel, NotInterested, Open, SaveToLibrary,
-    StartRadio, MoveUp, MoveDown, Remove, Dislike, Party
+    StartRadio, MoveUp, MoveDown, Remove, Dislike, Party,
+    /** Neon Tokyo OS: the album a YouTube Music song is on. */
+    Album
 }
 
 private class Hold { var job: Job? = null; var fired = false }
@@ -133,11 +135,13 @@ private fun actionsFor(
     now: com.lumera.app.youtube.YtNowPlaying, party: Boolean
 ): List<Pair<CardAction, String>> = buildList {
     val artist = video.channelId != null && video.channel.isNotBlank()
+    val album = com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtMusicApi.albumOf(video.id) != null
     if (place == YtCardMenu.Place.Playing) {
         add(CardAction.StartRadio to "Start radio from this song")
         add(CardAction.Party to if (party) "Party options" else "Start a party")
         add(CardAction.Dislike to if (now.disliked) "Remove dislike" else "Dislike")
         if (signedIn) add(CardAction.SaveToPlaylist to "Save to playlist")
+        if (album) add(CardAction.Album to "Go to album")
         if (artist) add(CardAction.Channel to "Go to ${video.channel}")
         return@buildList
     }
@@ -151,6 +155,7 @@ private fun actionsFor(
         if (at >= 0) add(CardAction.Remove to "Remove from queue")
         add(CardAction.StartRadio to "Start radio from this song")
         if (signedIn) add(CardAction.SaveToPlaylist to "Save to playlist")
+        if (album) add(CardAction.Album to "Go to album")
         if (artist) add(CardAction.Channel to "Go to ${video.channel}")
         return@buildList
     }
@@ -172,6 +177,7 @@ private fun actionsFor(
                 add(CardAction.SaveToPlaylist to "Save to playlist")
             }
             if (video.kind == YtVideo.Kind.Music) add(CardAction.StartRadio to "Start radio")
+            if (album) add(CardAction.Album to "Go to album")
             if (artist) add(CardAction.Channel to "Go to ${video.channel}")
             if (video.raw?.feedbackToken != null) add(CardAction.NotInterested to "Not interested")
         }

@@ -358,7 +358,10 @@ data class YtVideo(
                 subtitle = item.secondTitle?.toString()?.trim().orEmpty(),
                 channel = item.author?.trim().orEmpty(),
                 channelId = item.channelId,
-                thumb = item.cardImageUrl,
+                // (Neon Tokyo OS: a video YouTube sends without a picture, many in a video's Up next,
+                // gets its own still from its id: run 352's Up next cards were blank)
+                thumb = item.cardImageUrl?.takeIf { it.isNotBlank() }
+                    ?: if (com.lumera.app.os.NeonOs.active && (kind == Kind.Video || kind == Kind.Music) && !item.videoId.isNullOrBlank()) "https://i.ytimg.com/vi/${item.videoId}/mqdefault.jpg" else item.cardImageUrl,
                 durationMs = item.durationMs,
                 badge = item.badgeText?.takeIf { it.isNotBlank() },
                 watchedPercent = item.percentWatched.coerceIn(0, 100),

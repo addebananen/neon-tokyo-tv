@@ -235,7 +235,10 @@ class YouTubeActivity : ComponentActivity() {
                     val toast by model.toast.collectAsState()
                     // Neon Tokyo OS: the player's own few words (a like that needs an account) in the same toast
                     if (NeonOs.active) LaunchedEffect(Unit) {
-                        YtPlayback.state.map { it.note }.distinctUntilChanged().collect { n -> if (n != null) model.toast(n.first) }
+                        YtPlayback.state.map { it.note }.distinctUntilChanged().collect { n ->
+                            // (a note said before this screen opened is old news: it is not said again)
+                            if (n != null && System.currentTimeMillis() - n.second < 3_000) model.toast(n.first)
+                        }
                     }
                     QueueToast(toast, Modifier.align(Alignment.TopCenter).padding(top = 28.dp))
                 }
@@ -343,7 +346,12 @@ class YouTubeActivity : ComponentActivity() {
                 if (ok && YtPlayback.state.value.video?.id == video.id) YtPlayback.markWatchLater(true)
                 model.toast(if (ok) "Saved to Watch later" else "YouTube didn't save it, try again")
             }
-            com.lumera.app.youtube.ui.CardAction.Channel -> video.channelId?.let { model.push(YtScreen.Channel(it, video.channel)) }
+            // (Neon Tokyo OS: a YouTube Music song's singer opens as YouTube Music's artist page)
+            com.lumera.app.youtube.ui.CardAction.Channel -> video.channelId?.let {
+                if (NeonOs.active && video.raw == null && video.kind == YtVideo.Kind.Music) model.push(YtScreen.MusicPage(it, video.channel))
+                else model.push(YtScreen.Channel(it, video.channel))
+            }
+            com.lumera.app.youtube.ui.CardAction.Album -> YtMusicApi.albumOf(video.id)?.let { model.push(YtScreen.MusicPage(it, "")) }
             com.lumera.app.youtube.ui.CardAction.NotInterested -> lifecycleScope.launch {
                 val ok = YtEngine.notInterested(video)
                 model.toast(if (ok) "Got it: fewer videos like this" else "YouTube didn't take it, try again")
@@ -679,12 +687,17 @@ class YouTubeActivity : ComponentActivity() {
     private fun watchNetwork() {
         val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
         val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            // (the callback answers once at once for the network already there: that is no return)
+            private var skip = cm.activeNetwork != null
             override fun onAvailable(network: android.net.Network) {
+                if (skip) { skip = false; return }
                 lifecycleScope.launch {
                     delay(1_500)
                     if (model.refreshIfFailed(model.tab.value)) android.util.Log.i("NeonYouTube", "network back: ${model.tab.value} loads again")
+                    model.networkBack.tryEmit(Unit)
                     val s = YtPlayback.state.value
-                    if (s.problem != null && s.video != null) {
+                    // (only a problem the network could have caused: a removed or private video stays as it is)
+                    if (s.problem != null && s.video != null && YtPlayback.problemMayHeal()) {
                         android.util.Log.i("NeonYouTube", "network back: ${s.video.id} asked for again")
                         YtPlayback.retry(this@YouTubeActivity)
                     }
