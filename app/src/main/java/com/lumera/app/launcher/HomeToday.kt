@@ -363,6 +363,17 @@ private sealed class TodayPanel {
 // ---- The row ----
 
 /**
+ * Neon Tokyo OS: a card another part of the OS puts first in the Today row while it is in use (the
+ * bass & guitar mode, com.lumera.app.jam), set from that part's own code. The card is its own:
+ * focus, glow and OK; the row gives it [width] and the row's height.
+ */
+internal object TodayExtra {
+    var shown by mutableStateOf(false)
+    var width by mutableStateOf(236.dp)
+    @Volatile var card: (@Composable (Modifier) -> Unit)? = null
+}
+
+/**
  * Today: the weather, the followed team's next game, what plays, and the home's lights, as cards
  * in a row under the apps. Each card is quiet until it has something to say, and only the card
  * in focus moves.
@@ -443,15 +454,22 @@ internal fun TodayRow(
     // (only once the sun's place is the weather's town: before, it gave another town's sunset,
     // then jumped, round 20)
     val showSky = os && TodayCard.Weather in cards && DeepBlueTide.changes.intValue >= 0 && DeepBlueTide.placeKnown
+    // Neon Tokyo OS: a mode in use puts its own card first (TodayExtra: the bass & guitar mode)
+    val extraCard = if (os && TodayExtra.shown) TodayExtra.card else null
+    val extra = extraCard != null
     val sky = if (showSky) remember(minute, sea, DeepBlueTide.changes.intValue) { OsSky.today(System.currentTimeMillis(), sea) } else null
+    // (the sky card keeps its place too while the sun's town is still being found: critic h1 saw
+    // the row grow from two cards to three)
+    val holdSky = waiting && sky == null && os && TodayCard.Weather in cards && !showLights
     val screenWide = LocalConfiguration.current.screenWidthDp
     val skyWidth = if (showLights) 236.dp else {
-        val taken = (if (showWeather || holdWeather) 251 else 0) + (if (showHockey || holdHockey) 251 else 0)
+        val taken = (if (showWeather || holdWeather) 251 else 0) + (if (showHockey || holdHockey) 251 else 0) +
+            (if (extra) TodayExtra.width.value.toInt() + 15 else 0)
         // (to the tiles' edge however many cards stand before it: capped, it left the row's end
         // empty when the weather was missing, round 18)
         (screenWide - 2 * Side.value.toInt() - taken).dp.coerceAtLeast(236.dp)
     }
-    if (!showWeather && !showHockey && !showMusic && !showLights && !holdWeather && !holdHockey) return
+    if (!showWeather && !showHockey && !showMusic && !showLights && !holdWeather && !holdHockey && !holdSky && !extra) return
 
     // Neon Tokyo OS: small cards of their own size, as tvOS keeps its glanceable bits quiet
     val fill = 1f
@@ -471,6 +489,7 @@ internal fun TodayRow(
                 .padding(start = TodayRoom, end = Side),
             horizontalArrangement = Arrangement.spacedBy(if (os) 15.dp else Gap)
         ) {
+            if (extraCard != null) key("extra") { extraCard(Modifier.width(TodayExtra.width).height(TodayHeight)) }
             if (holdWeather) key("weather") { TodayHold((if (os) 236.dp else 222.dp) * fill, shape) }
             if (showWeather && forecast != null) key("weather") {
                 val color = weatherColor(forecast.now.kind, forecast.now.day)
@@ -493,6 +512,7 @@ internal fun TodayRow(
                     onFocusRect = { onSpot(Spot(it, color)) }
                 ) { focused -> HockeyCard(hockeyNow, color, focused, minute) }
             }
+            if (holdSky) key("sky") { TodayHold(skyWidth, shape) }
             if (sky != null) key("sky") {
                 val color = OsSky.colour(sky.look)
                 NeonTile(
@@ -753,7 +773,10 @@ private fun BoxScope.WeatherCard(forecast: Forecast, color: Color, focused: Bool
                             val os = com.lumera.app.os.NeonOs.active
                             Words(java.text.SimpleDateFormat(if (os) "HH:mm" else "HH", java.util.Locale.getDefault()).format(hour.at), if (os) 10.5.sp else 9.5.sp, alpha = if (os) 0.7f else 0.55f)
                             Spacer(Modifier.width(2.dp))
-                            NeonGlyph(HomeWeather.glyph(hour.kind, hour.day), weatherColor(hour.kind, hour.day), Modifier.size(11.dp), plain = true)
+                            // (Neon Tokyo OS: a size the eye can read from the sofa, in the words'
+                            // white: critic h1 read 11 dp marks in the weather's colours as dashes)
+                            if (os) NeonGlyph(HomeWeather.glyph(hour.kind, hour.day), Color.White.copy(alpha = 0.85f), Modifier.size(14.dp), plain = true)
+                            else NeonGlyph(HomeWeather.glyph(hour.kind, hour.day), weatherColor(hour.kind, hour.day), Modifier.size(11.dp), plain = true)
                             Spacer(Modifier.width(2.dp))
                             Words("${hour.celsius}°", if (os) 10.5.sp else 9.5.sp, alpha = 0.85f)
                         }
@@ -1120,7 +1143,14 @@ private fun TeamBadge(team: HockeyTeam, modifier: Modifier) {
     // OS: the team's letters in a ring hold the crest's place until the crest has come, so a
     // slow crest never leaves a hole in the list (critic 2026-12-17)
     var shown by remember(team.icon) { mutableStateOf(false) }
-    Box(modifier, contentAlignment = Alignment.Center) {
+    // (Neon Tokyo OS: a faint disc of light behind every crest, so a dark one (Luleå's) still
+    // reads on the dark glass: critic h1)
+    Box(
+        modifier.then(if (com.lumera.app.os.NeonOs.active) Modifier.drawBehind {
+            drawCircle(Color.White.copy(alpha = 0.12f), radius = size.minDimension / 2f + 3.dp.toPx())
+        } else Modifier),
+        contentAlignment = Alignment.Center
+    ) {
         if (!failed) {
             if (com.lumera.app.os.NeonOs.active && !shown) TeamMark(team, Modifier.fillMaxSize(), alpha = 0.7f)
             val request = remember(team.icon) {

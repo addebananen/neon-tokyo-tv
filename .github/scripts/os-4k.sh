@@ -1219,7 +1219,9 @@ key BACK; sleep 1
 # (the film app first, past its first start and the profile choice: run 50660744445's search was
 # asked for under "Create First Profile" and never came)
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1
-sleep 10
+# (waits for the app's first screen, not a fixed 10 s: run 51020487908's intro outlasted them, the
+# profile steps were skipped, and the search and the room's Watch it met the welcome instead)
+wait_for "Create First Profile\\|Create profile\\|watching\\|Continue\\|Popular\\|Trending\\|Top" 40 || echo "::warning::the film app showed neither its welcome nor its rows in 40 s"
 if screen_has "Create First Profile\\|Create profile"; then
   # (the welcome's button takes the focus with the first key, so OK may need saying twice: run
   # 285's one press only lit it, and the rest of the steps typed into the welcome)
@@ -1234,6 +1236,7 @@ if screen_has "Create First Profile\\|Create profile"; then
   screen_has "Enter Name" && { key ENTER; sleep 2; }
   key DPAD_CENTER; sleep 2
   key DPAD_CENTER; sleep 4
+  screen_has "Create First Profile\\|Create profile\\|call you" && echo "::warning::the film app's first profile was not made: $(adb shell cat /sdcard/ui.xml 2>/dev/null | grep -o 'text="[^"]\+"' | head -n 6 | tr '\n' ' ')"
 fi
 screen_has "Continue\\|Popular\\|Trending\\|Top" || { key DPAD_CENTER; sleep 4; }
 wait_for "Continue\\|Popular\\|Trending\\|Top\\|Search" 40 || echo "::warning::the film app showed no rows before the search"
@@ -1353,6 +1356,12 @@ cat "$wm"
 key BACK; sleep 2
 fi
 
+
+# A thread's own part of the pass, in a file of its own (2026-12-22: the OS threads work side by
+# side): os-4k-<letter>.sh, run for that letter (e.g. "[os-ci 4k:h]" for os-4k-h.sh), after the
+# setup above; it numbers its own shots and starts Home itself
+own_part="$(dirname "$0")/os-4k-$PART.sh"
+if [ "$PART" != all ] && [ -f "$own_part" ]; then . "$own_part"; fi
 
 # Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then)
 if adb logcat -d | grep -q "AndroidRuntime: Process: com.neontokyo.os"; then
