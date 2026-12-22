@@ -489,11 +489,13 @@ internal class Tuner(val demo: Boolean) {
             var at = Jam.frame() + (sr * 0.8f).toLong()
             for (m in strings) {
                 Jam.testNote(m + 0.22f, at); at += (sr * 1.4f).toLong()
-                Jam.testNote(m.toFloat(), at); at += (sr * 2.2f).toLong()
+                Jam.testNote(m.toFloat(), at); at += (sr * 3.0f).toLong()
             }
         }
         val now = SystemClock.uptimeMillis()
-        val dt = if (lastAt == 0L) 0L else (now - lastAt).coerceAtMost(250L)
+        // (the time since the last reading, a long stall not counted whole; the smoothing goes by
+        // time too, so a slow frame reads as it should and not as a fraction of a step)
+        val dt = if (lastAt == 0L) 0L else (now - lastAt).coerceAtMost(400L)
         lastAt = now
         val n = Jam.note
         if (n == null) { slip(now); return }
@@ -510,7 +512,7 @@ internal class Tuner(val demo: Boolean) {
         val raw = (m - strings[i]) * 100f
         // another string: the reading starts afresh
         if (i != string) { string = i; cents = raw; held = 0L; hold = 0f; inTune = false }
-        else cents += (raw - cents) * 0.35f
+        else cents += (raw - cents) * (1f - kotlin.math.exp(-dt / 40f))
         inTune = if (inTune) abs(cents) <= 6f else abs(cents) <= 4f
         if (!inTune) { slip(now); return }
         slipSince = 0L
@@ -519,7 +521,8 @@ internal class Tuner(val demo: Boolean) {
         if (held >= 600L && !tuned[i]) {
             tuned[i] = true
             DojoSound.play(DojoSound.Fx.Tuned)
-            if (tuned.all { it }) { allAt = now; DojoSound.play(DojoSound.Fx.Complete) }
+            android.util.Log.i("BassDojo", "tuned ${Theory.STRING_NAMES[i]}")
+            if (tuned.all { it }) { allAt = now; DojoSound.play(DojoSound.Fx.Complete); android.util.Log.i("BassDojo", "all in tune") }
         }
     }
 

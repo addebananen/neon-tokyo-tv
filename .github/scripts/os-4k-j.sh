@@ -226,10 +226,13 @@ dojo --es open lesson --es skill echo --ei level 2
 sleep 10
 j_shot dojo-echo-play
 # Tune up: the needle, then every string in tune
+t0=$(d_count "all in tune")
 dojo --es open tuner
 sleep 4
 j_shot dojo-tuner
-sleep 16
+# (the demo tunes the four strings in about 18 s: then the next step, said under it)
+d_wait "all in tune" 35 "$t0" && sleep 2
+adb logcat -d -s BassDojo:I | grep "tuned " | tail -4 >> "$j_log"
 j_shot dojo-tuner-done
 # Play in sync: Home's last card, the clicks plucked (the demo bass about 90 ms late, as a TV
 # would let it be heard), then the delay measured
