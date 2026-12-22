@@ -1,6 +1,8 @@
 package com.lumera.app.control
 
 import android.view.KeyEvent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /** What a press of Home turns into while the Control Center listens for a hold. */
 enum class HomeStep {
@@ -68,7 +70,7 @@ class HomeHold(private val holdMs: Long = HOLD_MS) {
 }
 
 /** The buttons of the Control Center's front page. */
-enum class CcItem { Profile, Power, Wifi, Quiet, Audio, Sleep, Screensaver, Diagnostics, Gaming, Settings, AirPlay, Inputs, Bluetooth, Motion, Notices }
+enum class CcItem { Profile, Power, Wifi, Quiet, Audio, Sleep, Screensaver, Diagnostics, Gaming, Settings, AirPlay, Inputs, Bluetooth, Motion, Notices, NowPlaying }
 
 /** Where a button sits on the page's grid, in cells: four across, the header a row above. */
 data class CcCell(val item: CcItem, val x: Float, val y: Float, val w: Float, val h: Float) {
@@ -87,7 +89,22 @@ enum class Direction { Up, Down, Left, Right }
  */
 object CcLayout {
     /** The page's buttons; Neon Tokyo OS adds a row for what left Home's top bar (Apple's layout). */
-    val CELLS: List<CcCell> get() = if (com.lumera.app.os.NeonOs.active) BASE + OS_ROW else BASE
+    val CELLS: List<CcCell> get() = if (com.lumera.app.os.NeonOs.active) withNow(BASE + OS_ROW, playing) else BASE
+
+    /**
+     * Neon Tokyo OS: something plays on the box (a film, YouTube, music in any app), so Now Playing
+     * heads the page across its whole width, as tvOS 26's Control Center does, and the buttons step
+     * down under it. Set by the Control Center as it opens and while it shows.
+     */
+    var playing by androidx.compose.runtime.mutableStateOf(false)
+
+    /** How tall the Now Playing tile is, in rows: room for its cover beside two lines and the time. */
+    const val NOW_H = 1.5f
+
+    /** [cells] with Now Playing at the top when [playing], everything under the header a tile lower. */
+    fun withNow(cells: List<CcCell>, playing: Boolean): List<CcCell> =
+        if (!playing) cells
+        else listOf(CcCell(CcItem.NowPlaying, 0f, 0f, 4f, NOW_H)) + cells.map { if (it.y >= 0f) it.copy(y = it.y + NOW_H) else it }
 
     private val OS_ROW = listOf(
         CcCell(CcItem.AirPlay, 0f, 4f, 1f, 1f),
@@ -231,5 +248,23 @@ object SleepRules {
         val m = (s % 3600) / 60
         val sec = s % 60
         return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
+    }
+}
+
+/** Neon Tokyo OS: where OK on a notice in the Control Center goes. */
+object NoticeRules {
+    enum class To { App, Sound, Controllers, Captures, Phone, Nowhere }
+
+    /** Another app's notice opens that app; the box's own open the page about what they tell. */
+    fun goesTo(pkg: String?, glyph: com.lumera.app.launcher.Glyph): To {
+        if (pkg != null) return To.App
+        return when (glyph) {
+            com.lumera.app.launcher.Glyph.Earbuds, com.lumera.app.launcher.Glyph.Headphones,
+            com.lumera.app.launcher.Glyph.Speaker, com.lumera.app.launcher.Glyph.Bluetooth -> To.Sound
+            com.lumera.app.launcher.Glyph.Gamepad, com.lumera.app.launcher.Glyph.Xbox -> To.Controllers
+            com.lumera.app.launcher.Glyph.Picture, com.lumera.app.launcher.Glyph.Replay -> To.Captures
+            com.lumera.app.launcher.Glyph.Phone, com.lumera.app.launcher.Glyph.YouTube -> To.Phone
+            else -> To.Nowhere
+        }
     }
 }
