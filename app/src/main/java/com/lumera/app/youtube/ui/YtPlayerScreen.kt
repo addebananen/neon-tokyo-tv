@@ -1093,11 +1093,16 @@ private fun SeekBar(
     LaunchedEffect(previewing) { onPreview(previewing) }
     fun scrub(by: Long) {
         onSeek(by)
-        if (storyboard == null) return
+        if (storyboard == null) {
+            // (run 395's scrub shot had no picture over the bar: say why when there is none)
+            if (com.lumera.app.os.NeonOs.active) android.util.Log.i("YtPlayer", "scrub: no storyboard")
+            return
+        }
         val c = clock()
         val from = if (previewAt >= 0) previewAt else c.pos
         previewAt = (from + by).coerceIn(0L, c.dur.coerceAtLeast(0L))
         previewKey++
+        if (com.lumera.app.os.NeonOs.active) android.util.Log.i("YtPlayer", "scrub: picture at ${previewAt / 1000} s of ${c.dur / 1000} s, ${storyboard.at(previewAt)?.url?.let { "sheet ready" } ?: "no sheet for it"}")
     }
     Box(Modifier.fillMaxWidth().onSizeChanged { barWidth = it.width }) {
     val at = previewAt

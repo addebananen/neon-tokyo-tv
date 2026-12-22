@@ -70,11 +70,17 @@ object YtMusicApi {
         private set
 
     /** YouTube Music's home; with [mood], the home for that mood alone, as a chip on it shows. */
-    suspend fun home(mood: YtMusicParse.Mood? = null, onMoods: ((List<YtMusicParse.Mood>) -> Unit)? = null): List<YtRow> = withContext(Dispatchers.IO) {
+    suspend fun home(
+        mood: YtMusicParse.Mood? = null,
+        /** the first part's shelves, on the main thread, while the later parts are still asked for */
+        onFirst: ((List<YtRow>) -> Unit)? = null,
+        onMoods: ((List<YtMusicParse.Mood>) -> Unit)? = null
+    ): List<YtRow> = withContext(Dispatchers.IO) {
         val first = post("browse", "\"browseId\":\"FEmusic_home\"" + (mood?.let { ",\"params\":${quote(it.params)}" } ?: "")) ?: return@withContext emptyList()
         // (the chips are handed over with the first part: the rest of the home can take a while)
         if (mood == null) YtMusicParse.moods(first).takeIf { it.isNotEmpty() }?.let { moods = it; onMoods?.invoke(it) }
         val rows = rowsOf(YtMusicParse.shelves(first)).toMutableList()
+        if (onFirst != null && rows.isNotEmpty()) { val part = rows.toList(); withContext(Dispatchers.Main) { onFirst(part) } }
         var next = YtMusicParse.continuation(first)
         var parts = 0
         while (parts < 5 && rows.size < 12) {

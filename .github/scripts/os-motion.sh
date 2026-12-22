@@ -718,6 +718,9 @@ fi
 key DPAD_RIGHT; sleep 1.5
 quick DPAD_RIGHT DPAD_RIGHT
 yshot yt-scrub
+# (run 395's shot had no picture over the bar: what the bar said it showed)
+adb logcat -d -s YtPlayer:I | grep -E "scrub:" | tail -n 4 > "$OUT/yt-scrub.txt" 2>&1 || true
+grep -q "scrub: picture at" "$OUT/yt-scrub.txt" || echo "::warning::Scrubbing showed no picture over the bar ($(tr '\n' ' ' < "$OUT/yt-scrub.txt" | cut -c1-200))"
 sleep 2.5
 if [ ${#YTS[@]} -gt 0 ]; then
   # The remote's subtitles button opens the subtitles; English on, then the controls go and the

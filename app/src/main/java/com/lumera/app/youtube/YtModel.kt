@@ -525,20 +525,29 @@ class YtModel(private val scope: CoroutineScope) {
             // Neon Tokyo OS: YouTube Music's own home (quick picks, albums, mixes, charts) after
             // your own music, and the TV app's music rows (music videos) after that
             var musicHome = emptyList<YtRow>()
+            var ytmCame = false
             // (a mood picked: its shelves alone, as YouTube Music shows them under its chip)
             val mood = if (com.lumera.app.os.NeonOs.active) musicMood.value else null
             fun publish(loading: Boolean) {
                 val firstLiked = liked?.items?.firstOrNull()?.key
+                val tvRows = ytmCame || !com.lumera.app.os.NeonOs.active
                 val all = if (mood != null) musicHome else buildList {
                     liked?.let { add(it) }
                     playlists?.let { add(it) }
                     addAll(musicHome)
                     // The feed's own liked row would only repeat ours
-                    addAll(rows.filterNot { r -> liked != null && (HomeRows.likedTitle(r.title) || (firstLiked != null && r.items.firstOrNull()?.key == firstLiked)) })
+                    if (tvRows) addAll(rows.filterNot { r -> liked != null && (HomeRows.likedTitle(r.title) || (firstLiked != null && r.items.firstOrNull()?.key == firstLiked)) })
                 }
                 music.value = Feed(HomeRows.keepGrown(music.value.rows, all.take(24)), loading = loading, loadedAt = System.currentTimeMillis())
             }
             if (mood == null && !moodSwitch) publish(true)
+            // (Neon Tokyo OS: the TV's music videos wait for YouTube Music's own shelves, up to a few
+            // seconds, so the tab opens on music, not on a row of videos that the shelves then push
+            // down: looks critic round 6 opened on "Top 20 music videos")
+            val holdOff = if (com.lumera.app.os.NeonOs.active && mood == null) launch {
+                delay(7_000)
+                if (!ytmCame) { ytmCame = true; Log.i("NeonYouTube", "music: YouTube Music slow, the TV's rows go first"); publish(true) }
+            } else null
             val own = if (signedIn && mood == null) launch {
                 val all = runCatching { YtEngine.playlists() }.getOrNull()
                 val card = HomeRows.liked(all)
@@ -557,7 +566,9 @@ class YtModel(private val scope: CoroutineScope) {
             } else null
             val ytm = if (com.lumera.app.os.NeonOs.active) launch {
                 musicHome = runCatching {
-                    YtMusicApi.home(mood) { found ->
+                    YtMusicApi.home(mood, onFirst = { part ->
+                        if (mood == null && musicHome.isEmpty()) { musicHome = part; ytmCame = true; publish(true) }
+                    }) { found ->
                         // (shown at once, before the home's later parts and the TV's music rows)
                         if (musicMoods.value != found) {
                             musicMoods.value = found
@@ -565,6 +576,7 @@ class YtModel(private val scope: CoroutineScope) {
                         }
                     }
                 }.getOrDefault(emptyList())
+                ytmCame = true
                 if (mood == null && YtMusicApi.moods.isNotEmpty()) musicMoods.value = YtMusicApi.moods
                 // (a mood that didn't come keeps the shelves on screen and its chip goes back:
                 // critic round 4 saw a failed mood wipe the tab)
@@ -586,6 +598,8 @@ class YtModel(private val scope: CoroutineScope) {
             }.onFailure { Log.w(tag, "Music failed", it) }
             own?.join()
             ytm?.join()
+            holdOff?.cancel()
+            ytmCame = true
             if (mood != null && musicHome.isEmpty() && moodSwitch) return@launch
             publish(false)
             Log.i("NeonYouTube", "music rows=${music.value.rows.size} (YouTube Music ${musicHome.size})")
