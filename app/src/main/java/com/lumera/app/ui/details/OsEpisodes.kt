@@ -350,11 +350,12 @@ private fun OsEpisodeCard(
                     Modifier
                         .align(Alignment.Center)
                         .graphicsLayer { alpha = textLit; val s = 0.85f + 0.15f * textLit; scaleX = s; scaleY = s }
-                        .size(40.dp)
-                        .background(Color.Black.copy(alpha = 0.42f), CircleShape),
+                        // (one play mark with the trailers' own, disc and glyph, critic film round 9)
+                        .size(42.dp)
+                        .background(Color.Black.copy(alpha = 0.5f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
                 }
             }
         }
