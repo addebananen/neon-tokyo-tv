@@ -373,7 +373,7 @@ class NeonHomeActivity : ComponentActivity() {
             if (osIntro != null) OsWelcome.afterIntro = true else OsWelcome.step = 0
         }
         // The CI asks for one of the welcome's steps ("off" closes it)
-        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("welcome")) OsWelcome.step = intent.getStringExtra("welcome")?.toIntOrNull()
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("welcome")) OsWelcome.step = OsWelcome.stepOf(intent.getStringExtra("welcome"))
     }
 
     /** Deep Blue's light held at one look or hour, for the CI's pictures (Neon Tokyo OS). */
@@ -428,7 +428,7 @@ class NeonHomeActivity : ComponentActivity() {
             return
         }
         // The CI asks for one of the welcome's steps, "off" closes it (no other change)
-        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("welcome")) { OsWelcome.step = intent.getStringExtra("welcome")?.toIntOrNull(); return }
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("welcome")) { OsWelcome.step = OsWelcome.stepOf(intent.getStringExtra("welcome")); return }
         // The CI sets the OS's accessibility: "still", "contrast", "both" or "off" (no other change)
         if (com.lumera.app.os.NeonOs.active && intent.hasExtra("access")) {
             val a = intent.getStringExtra("access")

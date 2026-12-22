@@ -215,6 +215,10 @@ t_welcome 1 network; sleep 4
 shot welcome-network
 t_welcome 2 controllers; sleep 4
 shot welcome-controllers
+# (the name the first profile goes by, typed on the keys at the right; asked for by name: the
+# numbers stay the steps they were before it came)
+t_welcome you you; sleep 4
+shot welcome-you
 t_welcome 3 look; sleep 7
 shot welcome-look
 key DPAD_RIGHT; sleep 7

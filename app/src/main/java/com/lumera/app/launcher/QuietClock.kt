@@ -177,8 +177,12 @@ internal fun BoxScope.QuietClockFace(face: String, time: String, date: String, l
     val minute = time.substringAfter(':').toIntOrNull() ?: 0
     val driftX by animateFloatAsState(sin(minute * 0.71f) * 7f, tween(1600), label = "driftX")
     val driftY by animateFloatAsState(cos(minute * 1.37f) * 4f, tween(1600), label = "driftY")
+    // ...and late at night it glows lower, so a dark room isn't lit by it (11 pm to 6 am)
+    val hour = time.substringBefore(':').toIntOrNull() ?: 12
+    val night by animateFloatAsState(if (hour >= 23 || hour < 6) 0.62f else 1f, tween(4000), label = "nightDim")
     val drifting: GraphicsLayerScope.() -> Unit = {
         layer()
+        alpha *= night
         translationX += driftX.dp.toPx()
         translationY += driftY.dp.toPx()
     }

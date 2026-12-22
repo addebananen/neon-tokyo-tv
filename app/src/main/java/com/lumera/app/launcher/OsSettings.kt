@@ -197,6 +197,8 @@ internal fun OsSettingsSheet(
     var profileId by remember { mutableStateOf(ProfileOpen.id) }
     LaunchedEffect(profileId) { ProfileOpen.id = profileId }
     var profileSheet by remember { mutableStateOf<String?>(null) }
+    // The box's own name being typed (General › Name)
+    var namingBox by remember { mutableStateOf(false) }
     // (the list steps away while a sheet is laid over it)
     val under by androidx.compose.animation.core.animateFloatAsState(if (backingUp || SubSheet.on || profileSheet != null) 0f else 1f, tween(240), label = "OsSettingsUnder")
 
@@ -355,7 +357,8 @@ internal fun OsSettingsSheet(
                             },
                             profileId = profileId,
                             profileSheet = { profileSheet = it },
-                            closeProfile = { cameFromRow = "profiles:add"; choosing = null; page = OsSetPage.Profiles }
+                            closeProfile = { cameFromRow = "profiles:add"; choosing = null; page = OsSetPage.Profiles },
+                            nameBox = { namingBox = true }
                         ).map { r ->
                             // A row with values to choose from opens their list
                             if (r.choices == null) r else OsSetRow(
@@ -423,6 +426,15 @@ internal fun OsSettingsSheet(
     if (pairing) PadPair(over = true, onClose = { pairing = false })
     if (testing) PadTest(over = true, onClose = { testing = false })
     if (backingUp) OsBackupSheet(onClose = { backingUp = false })
+    if (namingBox) OsNameSheet(
+        title = "Name",
+        initial = deviceName(context),
+        face = null,
+        maxLength = 32,
+        extra = "0123456789\u2019",
+        onDone = { n -> nameBoxAs(context, n); namingBox = false; tick++ },
+        onClose = { namingBox = false }
+    )
     profileSheet?.let { which ->
         val hp = remember { HomeProfiles.get(context) }
         val list by hp.profiles.collectAsState()
@@ -475,7 +487,8 @@ private fun rowsOf(
     editProfile: (String) -> Unit,
     profileId: String?,
     profileSheet: (String) -> Unit,
-    closeProfile: () -> Unit
+    closeProfile: () -> Unit,
+    nameBox: () -> Unit
 ): List<OsSetRow> {
     // (read so that a change made here is shown at once)
     @Suppress("UNUSED_VARIABLE") val t = tick
@@ -530,8 +543,9 @@ private fun rowsOf(
             OsSetRow("page:${p.name}", p.title, value, glyph = p.glyph, note = p.blurb, act = { open(p) })
         }
         OsSetPage.General -> listOf(
-            OsSetRow("general:name", "Name", deviceName(context), glyph = Glyph.Tag, note = "What phones and speakers call this box, changed in Android’s About page") {
-                openAndroid(Settings.ACTION_DEVICE_INFO_SETTINGS)
+            // (typed here with the remote, round t1; Android's About page where the box may not write it)
+            OsSetRow("general:name", "Name", deviceName(context), glyph = Glyph.Tag, note = "What phones, speakers and AirPlay call this box") {
+                if (canNameBox(context)) nameBox() else openAndroid(Settings.ACTION_DEVICE_INFO_SETTINGS)
             },
             OsSetRow("general:language", "Language", Locale.getDefault().getDisplayLanguage(Locale.ENGLISH), glyph = Glyph.Globe, note = "The box’s own words are English; this sets Android’s and the apps'") {
                 openAndroid(Settings.ACTION_LOCALE_SETTINGS)
@@ -1160,6 +1174,20 @@ private fun pictureName(context: Context): String = runCatching {
         else -> DisplayPrefs.name(mode)
     }
 }.getOrDefault("Automatic")
+
+/** Whether the box may write its own name (a system app, as on the box). */
+private fun canNameBox(context: Context): Boolean =
+    context.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+/** The box's name for phones and speakers: Android's device name, and its Bluetooth name where allowed. */
+private fun nameBoxAs(context: Context, name: String) {
+    val ok = runCatching { Settings.Global.putString(context.contentResolver, Settings.Global.DEVICE_NAME, name) }.getOrDefault(false)
+    runCatching {
+        @Suppress("DEPRECATION", "MissingPermission")
+        android.bluetooth.BluetoothAdapter.getDefaultAdapter()?.setName(name)
+    }
+    Log.i("OsSettings", "box named $name${if (ok) "" else " (not allowed)"}")
+}
 
 private fun deviceName(context: Context): String =
     runCatching { Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) }.getOrNull()?.takeIf { it.isNotBlank() } ?: Build.MODEL
