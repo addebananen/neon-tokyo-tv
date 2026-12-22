@@ -111,7 +111,9 @@ data class YtNowPlaying(
     val skippedFrom: Long = -1L,
     /** Neon Tokyo OS: the music's repeat (off, the queue round, this song) and shuffle, kept from song to song. */
     val repeat: YtRepeat = YtRepeat.Off,
-    val shuffled: Boolean = false
+    val shuffled: Boolean = false,
+    /** Neon Tokyo OS: a Short played among Shorts: upright, looping, Up and Down for the one before and after. */
+    val shorts: Boolean = false
 ) {
     val ownQueue: Boolean get() = queued > 0
     /** Music, or a song's video on screen: plays on behind other apps, and what follows is a song too. */
@@ -400,10 +402,13 @@ object YtPlayback {
         // (songs only: a video never loops or mixes because of a choice made for the music)
         val os = com.lumera.app.os.NeonOs.active
         val repeatNow = if (os && music) musicRepeat else YtRepeat.Off
+        // (Shorts stay Shorts while what plays is one; any other video ends the run of them)
+        if (!video.isShorts) shortsMode = false
+        val shortsNow = os && shortsMode && video.isShorts && !music
         val shuffleNow = os && music && musicShuffle
         val queue = if (shuffleNow && fresh && given.size > 1) given.shuffled().also { unshuffled = given.map { v -> v.id } } else given
         if (fresh && !shuffleNow) unshuffled = null
-        if (os) player.repeatMode = if (repeatNow == YtRepeat.One) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        if (os) player.repeatMode = if (repeatNow == YtRepeat.One || shortsNow) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         YtEngine.init(context)
         stopJob?.cancel()
         saveNow()
@@ -429,6 +434,7 @@ object YtPlayback {
             qualityPick = qualityPick,
             speed = if (music) 1f else speed,
             repeat = repeatNow,
+            shorts = shortsNow,
             shuffled = shuffleNow
         )
         // the speed picked stays for the videos that follow in this sitting, as on YouTube; songs play at 1
@@ -542,7 +548,7 @@ object YtPlayback {
      * place of YouTube's streams, so the player, the corner video and Now Playing are pictured
      * while something plays. Everything else (names, channel, up next, chapters) is YouTube's.
      */
-    class StandIn(val url: String, val board: String?, val boardEachMs: Int, val vtt: String?)
+    class StandIn(val url: String, val board: String?, val boardEachMs: Int, val vtt: String?, val short: String? = null)
     @Volatile var standIn: StandIn? = null
     /** The stand-in plays now: its made-up 4K ladder stays as it is (the file has one size). */
     private var standInNow = false
@@ -551,7 +557,8 @@ object YtPlayback {
         standInNow = true
         val item = MediaItem.Builder()
             .setMediaId(video.id)
-            .setUri(sub.url)
+            // (a Short gets an upright stand-in of its own, where the CI made one)
+            .setUri(if (video.isShorts && sub.short != null) sub.short else sub.url)
             .setMediaMetadata(
                 MediaMetadata.Builder().setTitle(video.title).setArtist(video.channel)
                     .setArtworkUri(Uri.parse("https://i.ytimg.com/vi/${video.id}/hqdefault.jpg")).build()
@@ -1350,6 +1357,56 @@ object YtPlayback {
     fun removeFromQueue(videoId: String) = _state.update { s ->
         val idx = s.upNext.indexOfFirst { it.id == videoId }
         if (idx < 0) s else s.copy(upNext = s.upNext.filterIndexed { i, _ -> i != idx }, queued = if (idx < s.queued) s.queued - 1 else s.queued)
+    }
+
+    /** Neon Tokyo OS: Shorts are being played one after another (from a row of them). */
+    private var shortsMode = false
+    private var shortsMoreJob: Job? = null
+
+    /**
+     * Neon Tokyo OS: a Short from a row of them, as YouTube's TV app plays them: upright in the
+     * middle, looping, the rest of the row after it (Down), and more Shorts fetched as they run out.
+     */
+    fun playShorts(context: Context, video: YtVideo, rest: List<YtVideo>) {
+        shortsMode = true
+        play(context, video, rest.filter { it.isShorts && it.playable && it.id != video.id }, music = false)
+        Log.i("NeonYouTube", "shorts: ${video.id} with ${_state.value.queued} after it")
+        moreShortsIfLow()
+    }
+
+    /** Neon Tokyo OS: Down on a Short: the next one (more come from YouTube's Shorts as the row runs out). */
+    fun nextShort(context: Context) {
+        val s = _state.value
+        val nextOne = s.upNext.take(s.queued).firstOrNull()
+        if (nextOne == null) { moreShortsIfLow(); return }
+        playInMode(context, nextOne, s.upNext.drop(1).take(s.queued - 1))
+        Log.i("NeonYouTube", "shorts: next ${nextOne.id}")
+        moreShortsIfLow()
+    }
+
+    /** Neon Tokyo OS: Up on a Short: the one before, or this one from its start when it was the first. */
+    fun previousShort(context: Context) {
+        val s = _state.value
+        val back = s.history.firstOrNull()?.takeIf { it.isShorts }
+        if (back == null) { exo?.seekTo(0); return }
+        playInMode(context, back, listOfNotNull(s.video) + s.upNext.take(s.queued))
+        _state.update { it.copy(history = s.history.drop(1)) }
+        Log.i("NeonYouTube", "shorts: back to ${back.id}")
+    }
+
+    private fun moreShortsIfLow() {
+        val s = _state.value
+        if (!s.shorts || s.queued > 3 || shortsMoreJob?.isActive == true) return
+        shortsMoreJob = scope.launch {
+            val more = runCatching { YtEngine.shorts() }.getOrNull()?.items.orEmpty().filter { it.playable }
+            _state.update { now ->
+                if (!now.shorts) return@update now
+                val seen = (now.upNext.take(now.queued) + now.history + listOfNotNull(now.video)).map { it.id }.toHashSet()
+                val add = more.filter { it.id !in seen }.map { if (it.isShorts) it else it.copy(isShorts = true) }.take(20)
+                now.copy(upNext = now.upNext.take(now.queued) + add + now.upNext.drop(now.queued), queued = now.queued + add.size)
+            }
+            Log.i("NeonYouTube", "shorts: ${_state.value.queued} to come")
+        }
     }
 
     fun previous(context: Context) {

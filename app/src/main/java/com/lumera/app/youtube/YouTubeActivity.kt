@@ -437,6 +437,12 @@ class YouTubeActivity : ComponentActivity() {
         val queue = if ((asMusic || fromList) && row != null) row.items.dropWhile { it.key != video.key }.drop(1).filter { it.playable } else emptyList()
         mini.value = false
         miniGrowing.value = false
+        // Neon Tokyo OS: a Short plays as Shorts do, the rest of its row after it
+        if (NeonOs.active && video.isShorts && !asMusic) {
+            YtPlayback.playShorts(this, video, row?.items?.dropWhile { it.key != video.key }?.drop(1).orEmpty())
+            model.push(YtScreen.Player)
+            return
+        }
         YtPlayback.play(this, video, queue, asMusic)
         model.push(if (asMusic) YtScreen.NowPlaying else YtScreen.Player)
     }
@@ -452,7 +458,8 @@ class YouTubeActivity : ComponentActivity() {
             if (local(url)) {
                 val board = intent?.getStringExtra("standin_board")?.takeIf { local(it) }
                 val vtt = intent?.getStringExtra("standin_vtt")?.takeIf { local(it) }
-                YtPlayback.standIn = YtPlayback.StandIn(url, board, intent?.getIntExtra("standin_each", 8_000) ?: 8_000, vtt)
+                val short = intent?.getStringExtra("standin_short")?.takeIf { local(it) }
+                YtPlayback.standIn = YtPlayback.StandIn(url, board, intent?.getIntExtra("standin_each", 8_000) ?: 8_000, vtt, short)
                 android.util.Log.i("NeonYouTube", "stand-in on: $url board=${board != null} subtitles=${vtt != null}")
             }
         }
@@ -502,6 +509,12 @@ class YouTubeActivity : ComponentActivity() {
                 android.util.Log.i("NeonYtMusic", "$extra '$words': ${hit?.id ?: "nothing found"}")
                 if (hit != null) model.push(YtScreen.MusicPage(hit.id, hit.title))
             }
+        }
+        // Neon Tokyo OS test hook: Shorts as a row of them would play (`--es shorts "id|id|id"`)
+        if (com.lumera.app.os.NeonOs.active) intent?.getStringExtra("shorts")?.split('|')?.map { it.trim() }?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() }?.let { ids ->
+            val list = ids.map { YtVideo.bare(it).copy(isShorts = true, thumb = "https://i.ytimg.com/vi/$it/oardefault.jpg") }
+            YtPlayback.playShorts(this, list.first(), list.drop(1))
+            model.push(YtScreen.Player)
         }
         // Neon Tokyo OS test hook: a song straight to Now Playing (the CI's music pass)
         if (com.lumera.app.os.NeonOs.active) intent?.getStringExtra("music")?.let { id ->

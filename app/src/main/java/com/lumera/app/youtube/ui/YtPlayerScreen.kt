@@ -158,7 +158,8 @@ fun YtPlayerScreen(
     val player = remember { YtPlayback.player(context) }
     val now by YtPlayback.state.collectAsState()
 
-    var controls by remember { mutableStateOf(true) }
+    // (Neon Tokyo OS: a Short opens with its own words beside it rather than the controls over it)
+    var controls by remember { mutableStateOf(!(com.lumera.app.os.NeonOs.active && YtPlayback.state.value.shorts)) }
     var upNext by remember { mutableStateOf(false) }
     // Neon Tokyo OS: more videos to browse while this one plays on in a frame ([WatchMore])
     val os = com.lumera.app.os.NeonOs.active
@@ -348,6 +349,9 @@ fun YtPlayerScreen(
                         true
                     }
                     Key.DirectionUp -> when {
+                        // Neon Tokyo OS: Shorts go by Up and Down, as on YouTube's TV app (the one
+                        // place a key acts at once: the Short's own words stand beside it already)
+                        os && now.shorts && !sheet && !controls && canShow -> { if (repeat == 0) YtPlayback.previousShort(context); true }
                         upNext -> { upNext = false; controls = true; true }
                         // from the first row of more videos, the video is the whole screen again
                         browse -> {
@@ -362,6 +366,7 @@ fun YtPlayerScreen(
                     }
                     Key.DirectionDown -> when {
                         sheet -> false
+                        os && now.shorts && !controls && canShow -> { if (repeat == 0) YtPlayback.nextShort(context); true }
                         // Neon Tokyo OS: on a video that can't play, Down past its buttons goes on to
                         // more videos to pick another (the controls aren't there to show; Down did
                         // nothing at all on the problem page)
@@ -454,6 +459,9 @@ fun YtPlayerScreen(
         }
 
         SkipToast(now, Modifier.align(Alignment.TopEnd).padding(36.dp))
+
+        // Neon Tokyo OS: a Short's own words beside it while the controls are away
+        if (os && now.shorts && !controls && !browseShown && menu == null && now.problem == null && now.countdown == null) ShortsInfo(now, player)
 
         // Neon Tokyo OS: the stats sit at the top left while the controls are away (the title is there with them)
         AnimatedVisibility(

@@ -524,6 +524,7 @@ if [ -f ytstandin/standin.mp4 ]; then
   adb reverse tcp:8091 tcp:8091 > /dev/null
   YTS=(--es standin http://localhost:8091/standin.mp4 --es standin_board http://localhost:8091/board.jpg
        --ei standin_each "$(cat ytstandin/each.txt)" --es standin_vtt http://localhost:8091/standin.vtt)
+  [ -f ytstandin/short.mp4 ] && YTS+=(--es standin_short http://localhost:8091/short.mp4)
 else
   echo "::warning::no YouTube stand-in: the player shots show the cloud's problem page"
 fi
@@ -639,6 +640,18 @@ if [ ${#YTS[@]} -gt 0 ]; then
   adb logcat -d -s NeonYouTube:I | grep -E "card menu|up next|comments|playlists|skip undone" | tail -n 10 > "$OUT/yt-actions.txt" 2>&1 || true
 fi
 record_end yt-motion
+
+# Shorts (step 5): three as a row of them plays them, the upright stand-in looping in the middle,
+# the Short's words beside it; Down goes to the next one
+ytn=$(adb logcat -d -s NeonYouTube:I | grep -c 'stand-in for' || true)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es shorts "'jNQXAC9IVRw|9bZkp7q19f0|kJQP7kiw5Fk'" > /dev/null 2>&1
+if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 6; else sleep 12; fi
+yshot yt-shorts
+key DPAD_DOWN
+if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 6; else sleep 10; fi
+yshot yt-shorts-next
+key BACK; sleep 1.5
+adb logcat -d -s NeonYouTube:I | grep -E "shorts" | tail -n 8 > "$OUT/yt-shorts.txt" 2>&1 || true
 
 # YouTube Music: the music tab, then a song in Now Playing (playing the stand-in's sound, its clock
 # running, YouTube's own up next beside it), then its words
