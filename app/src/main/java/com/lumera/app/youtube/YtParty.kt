@@ -51,6 +51,11 @@ import javax.crypto.spec.SecretKeySpec
  * end the party; both sides reconnect on their own and the room stays the same for 12 hours.
  * Everything sent is encrypted with a key made from the room code (AES-GCM), and the topic name is
  * a hash of it, so the brokers only ever see noise.
+ *
+ * Neon Tokyo OS: the room's key is made from the code AND a secret that only the QR carries
+ * (#CODE.SECRET), so nobody can find the room by trying codes. A phone that types the code knocks
+ * in a lobby (its key stretched from the code with PBKDF2, slow to guess) and the TV hands it the
+ * secret, unless the host has made it "QR only".
  */
 object YtParty {
     private const val TAG = "YtParty"
@@ -72,7 +77,9 @@ object YtParty {
         val paused: Boolean = false,
         val turns: Boolean = true,
         val vote: Vote? = null,
-        val people: List<Person> = emptyList()
+        val people: List<Person> = emptyList(),
+        /** Neon Tokyo OS: only phones that scan the QR get in (the typed code is turned away). */
+        val scanOnly: Boolean = false
     ) {
         /** KX742M as KX7-42M, easier to read out loud. */
         val pretty: String get() = code.take(3) + "-" + code.drop(3)
@@ -108,6 +115,11 @@ object YtParty {
     private var clients = emptyList<MqttAsyncClient>()
     private var crypto: PartyCrypto? = null
     private var base = ""
+    /** Neon Tokyo OS: the lobby where a typed code knocks, and the room's secret it is handed. */
+    private var lobby: PartyCrypto? = null
+    private var lobbyBase = ""
+    private var secret: String? = null
+    private val knocks = HashMap<String, Long>()
     private var app: Context? = null
 
     private class Guest(var name: String, var seen: Long, val adds: ArrayDeque<Long> = ArrayDeque(), val reacts: ArrayDeque<Long> = ArrayDeque())
@@ -149,14 +161,22 @@ object YtParty {
         val ctx = context.applicationContext
         app = ctx
         val code = roomCode(ctx)
-        val c = PartyCrypto(code)
+        // (Neon Tokyo OS: the secret goes into the room's key and the QR's link; the Google TV
+        // app keeps the code-only room its released party page knows)
+        val sec = if (NeonOs.active) roomSecret(ctx) else null
+        secret = sec
+        val c = PartyCrypto(if (sec != null) "$code.$sec" else code)
         crypto = c
         base = "neontokyo/party/" + c.topic
+        lobby = null
+        lobbyBase = ""
+        knocks.clear()
         val rules = ctx.getSharedPreferences("neon_party_rules", Context.MODE_PRIVATE)
         val info = Info(
-            code, "$PAGE#$code", emptyList(), online = false,
+            code, if (sec != null) "$PAGE#$code.$sec" else "$PAGE#$code", emptyList(), online = false,
             skip = runCatching { SkipRule.valueOf(rules.getString("skip", null) ?: "Vote") }.getOrDefault(SkipRule.Vote),
-            turns = rules.getBoolean("turns", true)
+            turns = rules.getBoolean("turns", true),
+            scanOnly = sec != null && rules.getBoolean("scan", false)
         )
         _info.value = info
         lastActivityAt = System.currentTimeMillis()
@@ -175,7 +195,17 @@ object YtParty {
             }
         }
         s.launch { publishLibrary() }
-        Log.i("NeonYouTube", "party room ${info.pretty}")
+        // The lobby's key is stretched on purpose (slow to guess, a moment to make): made off the
+        // main thread, then listened to on every broker already connected
+        if (sec != null) s.launch {
+            val l = withContext(Dispatchers.Default) { PartyCrypto.lobby(code) }
+            if (crypto !== c) return@launch
+            lobby = l
+            lobbyBase = "neontokyo/lobby/" + l.topic
+            clients.forEach { client -> runCatching { if (client.isConnected) client.subscribe("$lobbyBase/knock", 1) } }
+            Log.i("NeonYouTube", "party lobby open")
+        }
+        Log.i("NeonYouTube", "party room ${info.pretty}${if (sec != null) " (QR carries the key)" else ""}")
         return info
     }
 
@@ -204,6 +234,10 @@ object YtParty {
         removed.clear()
         voters.clear()
         voteSong = null
+        lobby = null
+        lobbyBase = ""
+        secret = null
+        knocks.clear()
         _info.value = null
     }
 
@@ -229,6 +263,13 @@ object YtParty {
         _info.value = _info.value?.copy(turns = on)
         app?.getSharedPreferences("neon_party_rules", Context.MODE_PRIVATE)?.edit()?.putBoolean("turns", on)?.apply()
         Log.i("NeonYouTube", "party take turns $on")
+    }
+
+    /** Neon Tokyo OS: who gets in: anyone with the code (it knocks), or only phones that scan the QR. */
+    fun setScanOnly(on: Boolean) {
+        _info.value = _info.value?.copy(scanOnly = on)
+        app?.getSharedPreferences("neon_party_rules", Context.MODE_PRIVATE)?.edit()?.putBoolean("scan", on)?.apply()
+        Log.i("NeonYouTube", "party joining ${if (on) "QR only" else "code or QR"}")
     }
 
     /** A guest out of the party: their songs still to come go, and their phone is told. */
@@ -259,7 +300,33 @@ object YtParty {
     fun asIfFromPhone(json: String) {
         val m = runCatching { JSONObject(json) }.getOrNull() ?: return
         if (!m.has("m")) m.put("m", randomHex(6))
-        scope?.launch { handle(m) }
+        scope?.launch { if (m.optString("op") == "knock") knock(m) else handle(m) }
+    }
+
+    /**
+     * Neon Tokyo OS: a phone that typed the code knocks in the lobby; it is handed the room's
+     * secret (and from then on talks in the room itself), or told to scan the QR. A phone the host
+     * took out hears so here too.
+     */
+    private fun knock(m: JSONObject) {
+        val g = m.optString("g").take(40)
+        val sec = secret ?: return
+        if (g.isEmpty()) return
+        val now = System.currentTimeMillis()
+        // a phone knocks every few seconds until answered: once in 2 s is enough
+        if (now - (knocks[g] ?: 0L) < 2_000) return
+        knocks[g] = now
+        if (knocks.size > 300) knocks.keys.take(100).forEach { knocks.remove(it) }
+        val name = m.optString("n").trim().take(24).ifEmpty { "Guest" }
+        val answer = when {
+            g in removed -> JSONObject().put("op", "removed")
+            _info.value?.scanOnly == true -> JSONObject().put("op", "scan")
+            else -> JSONObject().put("op", "in").put("s", sec)
+        }
+        Log.i("NeonYouTube", "party knock from $name: ${answer.optString("op")}")
+        val l = lobby ?: return
+        val bytes = l.encrypt(answer.put("m", randomHex(6)).toString())
+        clients.forEach { runCatching { publishRaw(it, "$lobbyBase/to/$g", bytes, retained = false) } }
     }
 
     /** The same room for 12 hours, even if the app restarts in between; a new one after. */
@@ -270,8 +337,18 @@ object YtParty {
         if (old != null && System.currentTimeMillis() - made < TimeUnit.HOURS.toMillis(ROOM_HOURS)) return old
         val rnd = SecureRandom()
         val code = (1..6).map { ALPHABET[rnd.nextInt(ALPHABET.length)] }.joinToString("")
-        prefs.edit().putString("code", code).putLong("made", System.currentTimeMillis()).apply()
+        prefs.edit().putString("code", code).putLong("made", System.currentTimeMillis()).remove("secret").apply()
         return code
+    }
+
+    /** Neon Tokyo OS: the room's secret, 96 random bits in 16 URL-safe letters, kept with the code. */
+    private fun roomSecret(ctx: Context): String {
+        val prefs = ctx.getSharedPreferences("neon_party", Context.MODE_PRIVATE)
+        prefs.getString("secret", null)?.takeIf { it.length == 16 }?.let { return it }
+        val b = ByteArray(12).also { SecureRandom().nextBytes(it) }
+        val sec = android.util.Base64.encodeToString(b, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING)
+        prefs.edit().putString("secret", sec).apply()
+        return sec
     }
 
     /**
@@ -312,6 +389,7 @@ object YtParty {
             override fun connectComplete(reconnect: Boolean, serverURI: String?) {
                 Log.i(TAG, "connected $serverURI reconnect=$reconnect")
                 runCatching { client.subscribe("$base/in", 1) }
+                if (lobbyBase.isNotEmpty()) runCatching { client.subscribe("$lobbyBase/knock", 1) }
                 runCatching { publishRaw(client, "$base/tv", "1".toByteArray(), retained = true) }
                 scope?.launch { updateOnline(); publishState(); if (reconnect) publishLibrary() }
             }
@@ -321,6 +399,12 @@ object YtParty {
             }
             override fun messageArrived(topic: String?, message: MqttMessage?) {
                 val bytes = message?.payload ?: return
+                val l = lobby
+                if (l != null && topic != null && topic == "$lobbyBase/knock") {
+                    val knocked = runCatching { l.decrypt(bytes)?.let { JSONObject(it) } }.getOrNull() ?: return
+                    scope?.launch { knock(knocked) }
+                    return
+                }
                 val json = runCatching { crypto?.decrypt(bytes)?.let { JSONObject(it) } }.getOrNull() ?: return
                 scope?.launch { handle(json) }
             }
@@ -693,10 +777,29 @@ object YtParty {
  * key = SHA-256("neon-party|" + code), message = 12-byte IV + ciphertext with its 16-byte tag.
  * The topic is the first 24 hex digits of SHA-256("neon-topic|" + code).
  */
-internal class PartyCrypto(code: String) {
-    private val key = SecretKeySpec(sha256("neon-party|$code"), "AES")
-    val topic: String = sha256("neon-topic|$code").joinToString("") { "%02x".format(it) }.take(24)
+internal class PartyCrypto private constructor(keyBytes: ByteArray, val topic: String) {
+    constructor(code: String) : this(sha256("neon-party|$code"), hex(sha256("neon-topic|$code")).take(24))
+
+    private val key = SecretKeySpec(keyBytes, "AES")
     private val rnd = SecureRandom()
+
+    companion object {
+        /** PBKDF2 rounds for the lobby: the phones use the same (web/party/party.js LOBBY_ROUNDS). */
+        const val LOBBY_ROUNDS = 150_000
+
+        /**
+         * Neon Tokyo OS: the lobby a typed code knocks in. PBKDF2-SHA256 of the code (salt
+         * "neon-lobby") gives 44 bytes: the first 32 are the key, the next 12 the topic.
+         */
+        fun lobby(code: String): PartyCrypto {
+            val spec = javax.crypto.spec.PBEKeySpec(code.toCharArray(), "neon-lobby".toByteArray(Charsets.UTF_8), LOBBY_ROUNDS, 44 * 8)
+            val bits = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            return PartyCrypto(bits.copyOfRange(0, 32), hex(bits.copyOfRange(32, 44)))
+        }
+
+        private fun sha256(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8))
+        private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+    }
 
     fun encrypt(text: String): ByteArray {
         val iv = ByteArray(12).also { rnd.nextBytes(it) }
@@ -711,8 +814,6 @@ internal class PartyCrypto(code: String) {
         c.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, bytes, 0, 12))
         return String(c.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8)
     }
-
-    private fun sha256(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8))
 }
 
 /**

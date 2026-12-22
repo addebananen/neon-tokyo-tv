@@ -27,7 +27,7 @@ const WORDS = {
     how3: 'Spara den här sidan på hemskärmen, så finns Neon Party i dela-menyn på Android.', tabSearch: 'Sök', tabLink: 'Länk', playNextBtn: 'Spela härnäst', cancel: 'Avbryt',
     connecting: 'Ansluter…', codeSix: 'Koden har sex tecken, som KX7-42M', noCrypto: 'Den här webbläsaren saknar kryptering. Prova Safari eller Chrome.',
     tvAway: 'TV:N ÄR INTE ANSLUTEN', tvBack: (n) => (n === 1 ? 'TV:n är tillbaka, din låt är skickad' : `TV:n är tillbaka, ${n} låtar skickade`),
-    ended: 'Partyt är slut. Tack för låtarna!', removed: 'Värden tog bort dig från partyt.', waitingTv: 'Väntar på TV:n… stämmer koden?', leave: 'Lämna partyt och gå med i ett annat rum?',
+    ended: 'Partyt är slut. Tack för låtarna!', removed: 'Värden tog bort dig från partyt.', scanOnly: 'Värden släpper bara in den som skannar QR-koden på TV:n i kväll.', waitingTv: 'Väntar på TV:n… stämmer koden?', leave: 'Lämna partyt och gå med i ett annat rum?',
     here: (n, names) => `${n} med · ${names}`, nowPlaying: 'SPELAS NU', paused: 'PAUSAD', pickedBy: (n) => `VALD AV ${n}`, nothing: 'Inget spelas just nu',
     addFirst: 'Lägg till den första låten!', toTv: 'Ansluter till TV:n…', skipAsk: (t) => `Hoppa över ”${t}”?`, voteAsk: (t) => `Rösta för att hoppa över ”${t}”?`,
     add: 'Lägg till', songAway: 'TV:n är inte ansluten. Låten skickas när den är tillbaka', songLater: 'Ingen anslutning just nu. Låten skickas så fort den är tillbaka',
@@ -49,7 +49,7 @@ const WORDS = {
     how3: 'Add this page to your home screen and Neon Party shows up in Android’s share menu.', tabSearch: 'Search', tabLink: 'Link', playNextBtn: 'Play next', cancel: 'Cancel',
     connecting: 'Connecting…', codeSix: 'The code has six characters, like KX7-42M', noCrypto: 'This browser can’t encrypt. Try Safari or Chrome.',
     tvAway: 'THE TV IS OFFLINE', tvBack: (n) => (n === 1 ? 'The TV is back, your song is sent' : `The TV is back, ${n} songs sent`),
-    ended: 'The party is over. Thanks for the songs!', removed: 'The host took you out of the party.', waitingTv: 'Waiting for the TV… is the code right?', leave: 'Leave the party and join another room?',
+    ended: 'The party is over. Thanks for the songs!', removed: 'The host took you out of the party.', scanOnly: 'Tonight the host lets in only phones that scan the QR code on the TV.', waitingTv: 'Waiting for the TV… is the code right?', leave: 'Leave the party and join another room?',
     here: (n, names) => `${n} here · ${names}`, nowPlaying: 'NOW PLAYING', paused: 'PAUSED', pickedBy: (n) => `PICKED BY ${n}`, nothing: 'Nothing playing right now',
     addFirst: 'Add the first song!', toTv: 'Connecting to the TV…', skipAsk: (t) => `Skip “${t}”?`, voteAsk: (t) => `Vote to skip “${t}”?`,
     add: 'Add', songAway: 'The TV is offline. The song goes out when it’s back', songLater: 'No connection right now. The song goes out as soon as it’s back',
@@ -249,12 +249,63 @@ class Room {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Neon Tokyo OS TVs: the QR's link carries a secret as well as the code (#KX742M.Ab3dEf…), and the
+// room's key is made from both, so nobody finds the room by trying codes. A typed code knocks in
+// the lobby instead (its key stretched from the code with PBKDF2, slow to guess): the TV answers
+// with the secret, or asks for the QR. Older TVs answer in the code's own room, as before.
+// ---------------------------------------------------------------------------------------------
+const LOBBY_ROUNDS = 150000; // the same as the TV (PartyCrypto.LOBBY_ROUNDS)
+const SECRET = /^[A-Za-z0-9_-]{16}$/;
+const hex = (b) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+class Lobby {
+  static async knock(code, answered) {
+    const l = new Lobby();
+    const base = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveBits']);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('neon-lobby'), iterations: LOBBY_ROUNDS }, base, 44 * 8));
+    l.key = await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
+    l.base = 'neontokyo/lobby/' + hex(bits.slice(32, 44));
+    l.done = false;
+    l.clients = BROKERS.map((u) => new Mqtt(u, (t, p) => l.arrived(p, answered), () => {}));
+    for (const c of l.clients) c.subscribe(l.base + '/to/' + guestId);
+    // knocks until the TV answers (a TV without a lobby never does: the old room answers then)
+    l.timer = setInterval(() => l.send(), 3000);
+    l.send();
+    l.stop = setTimeout(() => l.close(), 90000);
+    return l;
+  }
+  async send() {
+    const msg = { op: 'knock', g: guestId, n: myName, l: LANG, m: Math.random().toString(36).slice(2, 12) };
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, this.key, enc.encode(JSON.stringify(msg))));
+    this.clients.forEach((c) => c.publish(this.base + '/knock', concat(iv, data), 1, 3000));
+  }
+  async arrived(payload, answered) {
+    if (this.done || payload.length < 29) return;
+    try {
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: payload.slice(0, 12) }, this.key, payload.slice(12));
+      const msg = JSON.parse(dec.decode(plain));
+      if (this.done) return;
+      this.done = true; this.close(); answered(msg);
+    } catch {}
+  }
+  close() { this.done = true; clearInterval(this.timer); clearTimeout(this.stop); this.clients?.forEach((c) => c.close()); }
+}
+/** The secret this phone was given for [code] (from the QR's link or a knock), if any. */
+function secretFor(code) {
+  const kept = store.get('np_secret', '');
+  return kept.startsWith(code + '.') && SECRET.test(kept.slice(7)) ? kept.slice(7) : '';
+}
+function keepSecret(code, secret) { if (SECRET.test(secret)) store.set('np_secret', code + '.' + secret); }
+const roomHash = (code) => '#' + code + (secretFor(code) ? '.' + secretFor(code) : '');
+
+// ---------------------------------------------------------------------------------------------
 // The page
 // ---------------------------------------------------------------------------------------------
 let guestId = store.get('np_g');
 if (!guestId) { guestId = 'g' + crypto.getRandomValues(new Uint32Array(2)).join('').slice(0, 14); store.set('np_g', guestId); }
 let myName = store.get('np_name', '');
 let room = null;
+let lobby = null;
 let state = null;
 let lib = null;
 let tvOnline = null;
@@ -279,6 +330,7 @@ function toast(text) {
 }
 
 function showJoin(note = '') {
+  lobby?.close(); lobby = null;
   $('party').hidden = true; $('join').hidden = false;
   const fromLink = normal(decodeURIComponent(location.hash.slice(1)));
   $('code').value = pretty(fromLink || store.get('np_code', ''));
@@ -303,16 +355,29 @@ $('joinForm').addEventListener('submit', (e) => {
   join(code);
 });
 
+let joins = 0;
 async function join(code) {
   if (!window.crypto?.subtle) { showJoin(T.noCrypto); return; }
-  room?.close();
+  const turn = ++joins;
+  room?.close(); room = null; lobby?.close(); lobby = null;
   state = null; lib = null; tvOnline = null;
   store.set('np_code', code);
-  if (location.hash.slice(1) !== code) history.replaceState(null, '', '#' + code);
+  const secret = secretFor(code);
+  if (location.hash !== roomHash(code)) history.replaceState(null, '', roomHash(code));
   $('join').hidden = true; $('party').hidden = false;
   $('roomCode').textContent = pretty(code);
   renderNow(); renderQueue(); renderLib();
-  room = await Room.open(code, {
+  // Only the code: knock in the lobby (an OS TV hands over the secret, and the room is opened
+  // again with it); the code's own room stays open meanwhile for a TV from before the lobby
+  if (!secret) {
+    Lobby.knock(code, (a) => {
+      if (store.get('np_code') !== code) return;
+      if (a.op === 'in' && SECRET.test(a.s || '')) { keepSecret(code, a.s); join(code); }
+      else if (a.op === 'scan') { store.del('np_code'); room?.close(); room = null; history.replaceState(null, '', location.pathname); showJoin(T.scanOnly); }
+      else if (a.op === 'removed') onReply(a);
+    }).then((l) => { if (store.get('np_code') === code && !secretFor(code)) lobby = l; else l.close(); }).catch(() => {});
+  }
+  const opened = await Room.open(secret ? code + '.' + secret : code, {
     state: (on) => { $('dot').classList.toggle('on', on && tvOnline !== false); $('offline').hidden = on; if (on) hello(); },
     tv: async (on) => {
       tvOnline = on; $('dot').classList.toggle('on', on && room.online);
@@ -336,6 +401,9 @@ async function join(code) {
     reply: onReply,
     wrong: () => {},
   });
+  // (a later join, the secret come from a knock, has taken over meanwhile: this one goes)
+  if (turn !== joins) { opened.close(); return; }
+  room = opened;
   // A code nobody uses: no TV answers within a while
   setTimeout(() => { if (room && !state && tvOnline !== true && room.online) $('npArtist').textContent = T.waitingTv; }, 6000);
 }
@@ -635,12 +703,15 @@ document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.ta
 // Shared from another app (Android, once saved to the home screen): ?text=…&url=…
 const params = new URLSearchParams(location.search);
 const shared = params.get('url') || params.get('text') || params.get('title');
-const code = normal(decodeURIComponent(location.hash.slice(1))) || store.get('np_code', '');
+const linkHash = decodeURIComponent(location.hash.slice(1));
+const code = normal(linkHash) || store.get('np_code', '');
+// The QR's link from an OS TV: #CODE.SECRET (the secret is kept for this code)
+if (code.length === 6 && normal(linkHash) === code) keepSecret(code, linkHash.split('.')[1] || '');
 if (location.hash === '#demo') {
   demo();
 } else if (code.length === 6 && myName) {
   join(code).then(() => {
-    if (shared) { tab('link'); const go = () => (room?.online ? sendLink(shared) : setTimeout(go, 500)); setTimeout(go, 800); history.replaceState(null, '', location.pathname + '#' + code); }
+    if (shared) { tab('link'); const go = () => (room?.online ? sendLink(shared) : setTimeout(go, 500)); setTimeout(go, 800); history.replaceState(null, '', location.pathname + roomHash(code)); }
   });
 } else {
   showJoin();

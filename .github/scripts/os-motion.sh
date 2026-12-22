@@ -739,6 +739,8 @@ pg() { adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es 
 pg '{"op":"hello","g":"gsara00001","n":"Sara","l":"en"}'; sleep 1
 pg '{"op":"hello","g":"gerik00002","n":"Erik","l":"en"}'
 pg '{"op":"hello","g":"gmoa000003","n":"Moa","l":"sv"}'
+# a phone that typed the code knocks in the lobby and is handed the room's secret (the QR carries it)
+pg '{"op":"knock","g":"glea000004","n":"Lea","l":"en"}'
 pg '{"op":"add","g":"gsara00001","n":"Sara","id":"9Gj47G2e1Jc","t":"Plastic Love","c":"Mariya Takeuchi"}'
 pg '{"op":"add","g":"gsara00001","n":"Sara","id":"eDdUMyG7tM0","t":"Sparkle","c":"Tatsuro Yamashita"}'
 pg '{"op":"add","g":"gerik00002","n":"Erik","id":"Q6ttKWKQx5o","t":"Mayonaka no Door","c":"Miki Matsubara"}'
@@ -758,7 +760,8 @@ sleep 1.5
 yshot ytm-party-vote
 pg '{"op":"skip","g":"gmoa000003","n":"Moa"}'; sleep 3
 yshot ytm-party-skipped
-adb logcat -d -s NeonYouTube:I | grep -E "party" | tail -n 20 > "$OUT/ytm-party.txt" 2>&1 || true
+adb logcat -d -s NeonYouTube:I | grep -E "party" | tail -n 24 > "$OUT/ytm-party.txt" 2>&1 || true
+adb logcat -d -s NeonYouTube:I | grep -q "party knock from Lea: in" || echo "::warning::A typed code's knock was not let in (party lobby)"
 # The song's words (the pane's choice is kept; the hook picks it for the shot)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez lyrics true > /dev/null 2>&1
 sleep 8

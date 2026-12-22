@@ -89,7 +89,8 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                 Column(Modifier.width(340.dp)) {
                     Text("Listen together", style = YtType.headline(26.sp))
                     Text(
-                        "Anyone with the code adds songs from their phone, Spotify links too.",
+                        if (party?.scanOnly == true) "Phones that scan the QR add songs, Spotify links too."
+                        else "Anyone with the code adds songs from their phone, Spotify links too.",
                         style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, bottom = 18.dp)
                     )
                     party?.let { CodeCard(it) } ?: Box(Modifier.fillMaxWidth().height(176.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 40.dp) }
@@ -123,11 +124,19 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                     PickRow(PickItem(2, "Adding songs", if (p?.paused == true) "Paused" else "Open"), on = false, more = false, modifier = Modifier) {
                         YtParty.setPaused(p?.paused != true)
                     }
+                    // Who gets in: the typed code (it knocks, the TV lets it in) or the QR alone
+                    var joinFocused by remember { mutableStateOf(false) }
+                    PickRow(PickItem(3, "Joining", if (p?.scanOnly == true) "QR only" else "Code or QR"), on = false, more = false,
+                        modifier = Modifier.onFocusChanged { joinFocused = it.isFocused }) {
+                        YtParty.setScanOnly(p?.scanOnly != true)
+                    }
                     // What the three rows mean tonight, in one line under them
                     val people = p?.people.orEmpty()
                     val need = if (people.size <= 1) 1 else maxOf(2, (people.size + 1) / 2)
                     Text(
                         when {
+                            joinFocused && p?.scanOnly == true -> "Only a phone that scans the QR gets in; the code alone won\u2019t."
+                            joinFocused -> "A typed code asks the TV, which lets the phone in."
                             p?.paused == true -> "Guests can\u2019t add songs until you open it again."
                             skip == YtParty.SkipRule.Vote -> if (need <= 1) "One guest skips at once; with more here, half of them have to ask." else "$need guests have to ask before a song is skipped."
                             skip == YtParty.SkipRule.Anyone -> "Any guest skips the song at once."
@@ -140,7 +149,7 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                     if (people.isEmpty()) {
                         Text("Nobody has joined yet. Scan the code with a phone camera.", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(start = 16.dp, top = 6.dp))
                     } else {
-                        LazyColumn(Modifier.heightIn(max = 148.dp)) {
+                        LazyColumn(Modifier.heightIn(max = 120.dp)) {
                             items(people, key = { it.id }) { person -> GuestRow(person) }
                         }
                     }
@@ -190,10 +199,14 @@ private fun CodeCard(info: YtParty.Info) {
                     // Green while the TV reaches the internet relay, amber while it reconnects
                     Box(Modifier.size(8.dp).clip(CircleShape).background(if (info.online) Color(0xFF3DFFA8) else Yt.Sun))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (info.online) "PARTY \u00B7 OPEN" else "PARTY \u00B7 CONNECTING", style = YtType.eyebrow(11.sp, Yt.Sun))
+                    Text(
+                        when { !info.online -> "PARTY \u00B7 CONNECTING"; info.scanOnly -> "PARTY \u00B7 QR ONLY"; else -> "PARTY \u00B7 OPEN" },
+                        style = YtType.eyebrow(11.sp, Yt.Sun)
+                    )
                 }
                 Spacer(Modifier.height(6.dp))
-                Text(info.pretty, style = YtType.display(40.sp, Yt.Text), maxLines = 1)
+                // (QR only: the code still names the room, dimmed: typing it isn't enough tonight)
+                Text(info.pretty, style = YtType.display(40.sp, if (info.scanOnly) Yt.Muted else Yt.Text), maxLines = 1)
                 Text(info.shortUrl, style = Yt.body(13.sp, Yt.Text, FontWeight.Medium), maxLines = 1)
             }
             if (qr != null) Image(qr.asImageBitmap(), null, Modifier.size(104.dp).clip(RoundedCornerShape(10.dp)))
