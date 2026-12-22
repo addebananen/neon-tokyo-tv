@@ -173,7 +173,6 @@ private fun TodayCard(modifier: Modifier) {
                         }
                     )
                 }
-                CardWords("OK opens the modes", 9.sp, alpha = if (focused) 0.6f else 0f)
             }
         }
     }

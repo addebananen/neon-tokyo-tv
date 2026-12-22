@@ -33,13 +33,13 @@ internal data class JamNote(val name: String, val octave: Int, val cents: Float,
 
 /** What the panel says needs doing (a one-line note under the header), or null. */
 internal enum class JamProblem(val title: String, val detail: String) {
-    NoCard("No sound card", "Plug your sound card or iRig adapter into the box’s USB"),
+    NoCard("No sound card", "Plug the sound card or iRig adapter into USB"),
     Permission("Allow the cable input", "Press OK to let the bass mode hear the sound card"),
     Failed("The sound card didn’t start", "Unplug it, plug it back in and press OK"),
     Unplugged("Sound card unplugged", "Plug it back in to keep playing"),
     Bluetooth("Bluetooth is too slow to play along", "Pick the sound card or the TV in Output"),
-    Clipping("The sound card’s input is too loud", "Turn the gain knob on your sound card down a little"),
-    Feedback("Feedback caught", "Turned down for a moment: move away from the speakers or lower Level"),
+    Clipping("Input too loud", "Turn the gain knob on the sound card down a little"),
+    Feedback("Feedback caught", "Turned down a moment: step back from the speakers"),
 }
 
 /**

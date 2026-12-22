@@ -23,25 +23,46 @@ j_open() { local d0; d0=$(j_drawn); jam --es jam panel "$@"; for _ in $(seq 1 40
 j_close() { jam --es jam close; sleep 3; }
 # a page or a line in focus inside the open panel; the software GPU takes a while to draw it
 j_show() { jam "$@"; sleep 7; }
+# another page: until the panel says that page is drawn, then the glass
+j_page() { local want=$1 d0; shift; d0=$(adb logcat -d -s JamPanel:I | grep -c "drawn $want"); jam "$@"; for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn $want")" -gt "$d0" ] && break; sleep 0.5; done; sleep 8; glass_caught_up 20 > /dev/null || true; }
+cc_drawn() { adb logcat -d -s ControlCenter:I | grep -c "drawn"; }
+# the Control Center's front page, asked again if a broadcast came while the service was binding
+cc_open() {
+  local d0; d0=$(cc_drawn)
+  adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show control:main > /dev/null 2>&1
+  for _ in $(seq 1 40); do [ "$(cc_drawn)" -gt "$d0" ] && break; sleep 0.5; done
+  if [ "$(cc_drawn)" -le "$d0" ]; then
+    adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show control:main > /dev/null 2>&1
+    for _ in $(seq 1 40); do [ "$(cc_drawn)" -gt "$d0" ] && break; sleep 0.5; done
+  fi
+}
 
 # The engine is there (the library loaded, the modes read from it)
 for _ in $(seq 1 20); do adb logcat -d -s NeonJam:* | grep -q . && break; sleep 1; done
 adb logcat -d -s NeonJam:* | head -n 20 >> "$j_log"
 grep -q "no engine" "$j_log" && fail "bass mode: the engine's library didn't load: $(grep "no engine" "$j_log" | head -1)"
 
-# Plays (the demo bass): a banner says so, Home's Today row gets the bass card
-SHOT_NOW=1
+# Plays (the demo bass): a banner says so (the mode, briefly), Home's Today row gets the bass card
 jam --es mode bass:2 --es jam sim
-sleep 3
+sleep 1
 j_shot jam-banner-live
-unset SHOT_NOW
-sleep 8
-shot jam-home-today
+sleep 10
+# (plain screencaps all through: a uiautomator dump would drop the overlay service)
+j_shot jam-home-today
+# the banner when a sound card is plugged in
+jam --es banner card
+sleep 1
+j_shot jam-banner-card
+sleep 5
 adb logcat -d -s NeonJam:I | grep -q "simulated" || fail "bass mode: the demo never started"
 
-# The Control Center: the bass tile under Now Playing, live
-adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show control:main > /dev/null 2>&1
-sleep 14
+# The Control Center: the bass tile under Now Playing, live (one opening unshot first, as the
+# main pass does: the first can say drawn and still not be on the screen)
+cc_open; sleep 4
+adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show off > /dev/null 2>&1
+sleep 3
+cc_open
+sleep 13
 glass_caught_up 20 > /dev/null || true
 j_shot jam-cc-tile
 adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show off > /dev/null 2>&1
@@ -54,12 +75,12 @@ j_show --es mode bass:7 --es page main --ei focus 1
 j_shot jam-panel-bass-fuzz
 j_show --es page main --ei focus 2
 j_shot jam-panel-pedals
-j_show --es page amp --ei focus 1
+j_page Amp --es page amp --ei focus 1
 j_shot jam-panel-amp
-j_show --es page output --ei focus 1
+j_page Output --es page output --ei focus 1
 j_shot jam-panel-output
-# A warning: the guard caught a loop (the panel says what it did)
-j_show --es page main --ei focus 1 --es problem feedback
+# A warning: the guard caught a loop (the panel says what it did, in the tuner's place)
+j_page Main --es page main --ei focus 1 --es problem feedback
 j_shot jam-panel-feedback
 j_show --es problem off
 j_close
@@ -80,7 +101,10 @@ jam --es mode bass:2
 # bass (no sound card here: the engine's own clock, the test source playing the notes asked)
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
 sleep 8
-shot dojo-home-tile
+# (its tile comes after the four favourites: the focus walks to it)
+for _ in 1 2 3 4; do adb shell input keyevent 22; sleep 1.5; done
+sleep 5
+j_shot dojo-home-tile
 dojo() { adb shell am start -n "$PKG/com.lumera.app.dojo.DojoActivity" "$@" > /dev/null 2>&1; }
 # a Dojo in use: some stars, 240 XP (the first lesson's XP takes it to the yellow belt)
 dojo --ez fresh true --es stars "notes:0:3,notes:1:2,groove:0:3,groove:1:1,echo:0:2,echo:1:1" --ei xp 240 --es open home --ei focus 1

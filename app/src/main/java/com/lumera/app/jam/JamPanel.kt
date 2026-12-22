@@ -455,13 +455,14 @@ internal fun JamPanelUi(shown: Boolean) {
         label = "JamIn"
     )
     Box(Modifier.fillMaxSize()) {
-        val told = remember(shown) { booleanArrayOf(false) }
+        val told = remember(shown) { arrayOfNulls<JamPage>(1) }
         // the right side dims a little, so the panel reads over a bright video; the video stays
         Box(
             Modifier.fillMaxSize().graphicsLayer { alpha = enter }.drawBehind {
-                if (shown && !told[0] && enter > 0.98f) {
-                    told[0] = true
-                    Log.i("JamPanel", "drawn ${JamPanel.page}")
+                val pg = JamPanel.page
+                if (shown && told[0] != pg && enter > 0.98f) {
+                    told[0] = pg
+                    Log.i("JamPanel", "drawn $pg")
                 }
                 drawRect(
                     Brush.horizontalGradient(
@@ -519,9 +520,11 @@ private fun MainPage() {
         Meter(accent)
         Spacer(Modifier.height(14.dp))
         ModeGrid(accent)
-        Spacer(Modifier.height(6.dp))
         val focusMode = if (JamPanel.row == JamRow.Modes) Jam.modes.getOrNull(JamPanel.col) else Jam.current
-        Words(focusMode?.what ?: "", 11.sp, Soft, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
+        if (Jam.problem == null) {
+            Spacer(Modifier.height(6.dp))
+            Words(focusMode?.what ?: "", 11.sp, Soft, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
+        }
         Spacer(Modifier.height(12.dp))
         Pedals()
         Spacer(Modifier.height(12.dp))
@@ -580,18 +583,21 @@ private fun Header(accent: Color) {
             }
         }
     }
-    Jam.problem?.let { p ->
-        Spacer(Modifier.height(8.dp))
-        Row(
-            Modifier.fillMaxWidth().drawBehind {
-                drawRoundRect(WarnAmber.copy(alpha = 0.14f), cornerRadius = CornerRadius(12.dp.toPx()))
-            }.padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Words(p.title, 12.5.sp, WarnAmber)
-                Words(p.detail, 11.sp, Soft)
-            }
+}
+
+/** A warning in the tuner's place (the panel keeps its height): what happened and what to do. */
+@Composable
+private fun ProblemBox(p: JamProblem) {
+    Row(
+        Modifier.fillMaxWidth().drawBehind {
+            drawRoundRect(WarnAmber.copy(alpha = 0.14f), cornerRadius = CornerRadius(12.dp.toPx()))
+            drawRoundRect(WarnAmber.copy(alpha = 0.35f), cornerRadius = CornerRadius(12.dp.toPx()), style = Stroke(1.dp.toPx()))
+        }.padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column {
+            Words(p.title, 12.5.sp, WarnAmber)
+            Words(p.detail, 11.sp, Soft)
         }
     }
 }
@@ -655,7 +661,8 @@ private fun Meter(accent: Color) {
             }
         }
         Spacer(Modifier.height(8.dp))
-        TunerLine(accent)
+        val p = Jam.problem
+        if (p != null) ProblemBox(p) else TunerLine(accent)
     }
 }
 
