@@ -599,12 +599,14 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   key BACK; sleep 2
 fi
 key BACK; sleep 1; key BACK; sleep 1
-# The one search finds the live channels too, with what is on them now (logged, no shot)
+# The one search finds the live channels too, with what is on them now, and the programmes on
+# them that fit ("News at Eight"; logged, no shot)
 adb logcat -c
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_search news > /dev/null 2>&1
 sleep 6
-adb logcat -d -s OsSearch:I | grep "channels:" | tail -n 2 > "$OUT/search-live.txt"
+adb logcat -d -s OsSearch:I | grep -E "channels:|programmes:" | tail -n 3 > "$OUT/search-live.txt"
 grep -q "News 24" "$OUT/search-live.txt" || echo "::warning::the search never found the live channel News 24"
+grep -q "programmes: .*News at Eight" "$OUT/search-live.txt" || echo "::warning::the search never found the programme News at Eight on TV"
 key BACK; sleep 1
 kill "$IPTV" 2> /dev/null
 adb reverse --remove tcp:8091 > /dev/null 2>&1

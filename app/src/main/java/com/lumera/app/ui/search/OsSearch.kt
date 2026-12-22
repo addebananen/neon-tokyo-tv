@@ -40,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -228,6 +229,20 @@ internal fun OsSearch(
         if (channelHits.isNotEmpty()) android.util.Log.i("OsSearch", "channels: ${channelHits.joinToString { it.name }}")
     }
 
+    // The programmes on those channels, on now and in the next hours, whose name fits ("hockey"
+    // finds tonight's match): OK on one that is on tunes it, on one later sets a reminder (critic
+    // film round 9: only the channels' names were found, never what is on them)
+    var showHits by remember { mutableStateOf(emptyList<Pair<com.lumera.app.livetv.IptvChannel, com.lumera.app.livetv.Programme>>()) }
+    LaunchedEffect(channels, guide, state.query) {
+        val q = state.query.trim()
+        if (q.length < 3 || channels.isEmpty() || guide.isEmpty()) { showHits = emptyList(); return@LaunchedEffect }
+        kotlinx.coroutines.delay(160)
+        showHits = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            osProgrammeHits(channels, guide, q, System.currentTimeMillis())
+        }
+        if (showHits.isNotEmpty()) android.util.Log.i("OsSearch", "programmes: ${showHits.joinToString { "${it.second.title} ${com.lumera.app.livetv.hhmm(it.second.start)} on ${it.first.name}" }}")
+    }
+
     fun openTube(v: com.lumera.app.youtube.YtVideo) {
         android.util.Log.i("OsSearch", "open youtube ${v.id}")
         RecentSearches.add(context, state.query)
@@ -404,6 +419,23 @@ internal fun OsSearch(
                         android.util.Log.i("OsSearch", "tune ${c.name}")
                         RecentSearches.add(context, state.query)
                         com.lumera.app.livetv.LiveTv.want(c.id)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
+                if (showHits.isNotEmpty()) {
+                    var reminded by remember(showHits) {
+                        mutableStateOf(showHits.filter { (c, p) -> com.lumera.app.livetv.LiveReminders.has(c.id, p.start) }.map { (c, p) -> c.id + "@" + p.start }.toSet())
+                    }
+                    OsProgrammeHits(showHits, reminded) { (c, p) ->
+                        RecentSearches.add(context, state.query)
+                        if (p.start <= System.currentTimeMillis()) {
+                            android.util.Log.i("OsSearch", "tune ${c.name} for ${p.title}")
+                            com.lumera.app.livetv.LiveTv.want(c.id)
+                        } else {
+                            val on = com.lumera.app.livetv.LiveReminders.toggle(com.lumera.app.livetv.LiveReminders.Reminder(c.id, c.name, p.title, p.start))
+                            android.util.Log.i("OsSearch", "reminder ${if (on) "on" else "off"}: ${p.title} on ${c.name}")
+                            reminded = if (on) reminded + (c.id + "@" + p.start) else reminded - (c.id + "@" + p.start)
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
                 }
@@ -775,6 +807,72 @@ private fun OsChannelHits(
             }
         }
     }, onOpen = onTune)
+}
+
+/**
+ * What is on the household's channels that fits the search: "On TV", each programme as a pill with
+ * its channel's mark, when it is on ("On now" or its start) and its name; a bell once a reminder
+ * is set for it.
+ */
+@Composable
+private fun OsProgrammeHits(
+    hits: List<Pair<com.lumera.app.livetv.IptvChannel, com.lumera.app.livetv.Programme>>,
+    reminded: Set<String>,
+    onOpen: (Pair<com.lumera.app.livetv.IptvChannel, com.lumera.app.livetv.Programme>) -> Unit
+) {
+    val now = remember(hits) { System.currentTimeMillis() }
+    OsHitLine("On TV", hits, pill = { (c, p), focused ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(width = 34.dp, height = 22.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF0B1426))
+            ) {
+                if (c.logo.isNotBlank()) AsyncImage(model = c.logo, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(2.dp))
+                else Text(c.name.take(1).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.width(8.dp))
+            val onNow = p.start <= now
+            Text(
+                if (onNow) "On now" else com.lumera.app.livetv.hhmm(p.start),
+                color = if (focused) Color(0xFF0B5A78) else com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f),
+                fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(p.title, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(c.name, color = if (focused) Color(0xFF55607A) else Color.White.copy(alpha = 0.5f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
+            if (c.id + "@" + p.start in reminded) {
+                Spacer(Modifier.width(6.dp))
+                androidx.compose.material3.Icon(
+                    Icons.Rounded.Notifications, contentDescription = "Reminder set",
+                    tint = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.8f),
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+    }, onOpen = onOpen)
+}
+
+/**
+ * The programmes on now or in the next 12 hours whose name fits [query], the best fits first and
+ * the same name only once (its next showing), said in the order they are on.
+ */
+internal fun osProgrammeHits(
+    channels: List<com.lumera.app.livetv.IptvChannel>,
+    guide: Map<String, List<com.lumera.app.livetv.Programme>>,
+    query: String,
+    now: Long,
+    most: Int = 6
+): List<Pair<com.lumera.app.livetv.IptvChannel, com.lumera.app.livetv.Programme>> {
+    val first = query.trim().lowercase().split(Regex("\\s+")).firstOrNull { it.isNotEmpty() } ?: return emptyList()
+    val until = now + 12 * 3_600_000L
+    val pool = ArrayList<Pair<com.lumera.app.livetv.IptvChannel, com.lumera.app.livetv.Programme>>()
+    for (c in channels) {
+        val shows = guide[c.epgId] ?: continue
+        for (p in shows) if (p.stop > now && p.start < until && p.title.contains(first, ignoreCase = true)) pool.add(c to p)
+    }
+    pool.sortBy { it.second.start }
+    return com.lumera.app.os.OneSearch.best(pool, query, most) { it.second.title }.sortedBy { it.second.start }
 }
 
 /** YouTube's videos for the search: "On YouTube" over one row of pictures, each opening in Neon YouTube. */
