@@ -894,20 +894,30 @@ python3 - "$OUT/ytm-raw" <<'PYRAW' || echo "::warning::YouTube Music's answers w
 import gzip, json, sys, time, urllib.request
 out = sys.argv[1]
 ver = "1." + time.strftime("%Y%m%d", time.gmtime(time.time() - 4 * 86400)) + ".01.00"
+visitor = None
 def ask(endpoint, fields, name):
-    body = {"context": {"client": {"clientName": "WEB_REMIX", "clientVersion": ver, "hl": "en", "gl": "SE"}, "user": {}}}
+    global visitor
+    client = {"clientName": "WEB_REMIX", "clientVersion": ver, "hl": "en", "gl": "SE"}
+    headers = {"Content-Type": "application/json", "Origin": "https://music.youtube.com",
+        "Referer": "https://music.youtube.com/", "X-YouTube-Client-Name": "67", "X-YouTube-Client-Version": ver,
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"}
+    # (one visitor for every ask after the first, as the app does: a page's next part is the visitor's)
+    if visitor:
+        client["visitorData"] = visitor
+        headers["X-Goog-Visitor-Id"] = visitor
+    body = {"context": {"client": client, "user": {}}}
     body.update(fields)
     req = urllib.request.Request("https://music.youtube.com/youtubei/v1/" + endpoint + ("&" if "?" in endpoint else "?") + "prettyPrint=false",
-        data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "Origin": "https://music.youtube.com",
-        "Referer": "https://music.youtube.com/", "X-YouTube-Client-Name": "67", "X-YouTube-Client-Version": ver,
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"})
+        data=json.dumps(body).encode(), headers=headers)
     try:
         raw = urllib.request.urlopen(req, timeout=20).read()
     except Exception as e:
         print(name, "failed:", e); return None
     with gzip.open(f"{out}/{name}.json.gz", "wb") as f: f.write(raw)
     print(name, len(raw), "bytes")
-    return json.loads(raw)
+    got = json.loads(raw)
+    if not visitor: visitor = (got.get("responseContext") or {}).get("visitorData")
+    return got
 def find(o, key):
     if isinstance(o, dict):
         for k, v in o.items():
@@ -929,6 +939,12 @@ ask("browse", {"browseId": "FEmusic_charts"}, "charts")
 ask("search", {"query": "queen"}, "search")
 ask("next", {"videoId": "fJ9rUzIMcZQ", "playlistId": "RDAMVMfJ9rUzIMcZQ", "isAudioOnly": True, "enablePersistentPlaylistPanel": True,
     "tunerSettingValue": "AUTOMIX_SETTING_NORMAL"}, "radio")
+# (a song's own radio, for its album links; an artist's page and an album's; the Songs filter)
+ask("next", {"videoId": "BSTsnWoslP4", "playlistId": "RDAMVMBSTsnWoslP4", "isAudioOnly": True, "enablePersistentPlaylistPanel": True,
+    "tunerSettingValue": "AUTOMIX_SETTING_NORMAL"}, "radio-song")
+ask("browse", {"browseId": "UCEPMVbUzImPl4p8k4LkGevA"}, "artist")
+ask("browse", {"browseId": "MPREb_eEpQf8QskKl"}, "album")
+ask("search", {"query": "queen", "params": "EgWKAQIIAWoSEAUQChAEEAkQAxAQEA4QFRAR"}, "search-songs")
 PYRAW
 # (with the name a song card hands over, so the page shows it rather than the loading bars)
 # (and four songs of one's own after it, so Up next is pictured as a queue: the cloud emulator often
