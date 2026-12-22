@@ -485,6 +485,7 @@ class YtModel(private val scope: CoroutineScope) {
         // (Neon Tokyo OS: a mood's shelves take the place of the rows on screen once they come,
         // so the chips and the focus on them stay put meanwhile)
         val moodSwitch = com.lumera.app.os.NeonOs.active && music.value.rows.isNotEmpty() && (musicMood.value != null || shownMood != null)
+        val moodBefore = shownMood
         shownMood = musicMood.value
         music.value = if (moodSwitch) music.value.copy(loading = true) else Feed(loading = true)
         jobs[music] = scope.launch {
@@ -530,6 +531,16 @@ class YtModel(private val scope: CoroutineScope) {
             val ytm = if (com.lumera.app.os.NeonOs.active) launch {
                 musicHome = runCatching { YtMusicApi.home(mood) }.getOrDefault(emptyList())
                 if (mood == null) musicMoods.value = YtMusicApi.moods
+                // (a mood that didn't come keeps the shelves on screen and its chip goes back:
+                // critic round 4 saw a failed mood wipe the tab)
+                if (mood != null && musicHome.isEmpty() && moodSwitch) {
+                    Log.w("NeonYouTube", "music mood ${mood.name}: YouTube Music sent nothing, the rows stay")
+                    YtPlayback.say("Couldn\u2019t load ${mood.name} right now")
+                    shownMood = moodBefore
+                    musicMood.value = moodBefore
+                    music.update { it.copy(loading = false) }
+                    return@launch
+                }
                 publish(true)
             } else null
             if (mood == null) runCatching {
@@ -540,6 +551,7 @@ class YtModel(private val scope: CoroutineScope) {
             }.onFailure { Log.w(tag, "Music failed", it) }
             own?.join()
             ytm?.join()
+            if (mood != null && musicHome.isEmpty() && moodSwitch) return@launch
             publish(false)
             Log.i("NeonYouTube", "music rows=${music.value.rows.size} (YouTube Music ${musicHome.size})")
             if (music.value.rows.isEmpty()) music.update { it.copy(error = osEn("Ingen musik kunde hämtas just nu", "Couldn't load music right now")) }

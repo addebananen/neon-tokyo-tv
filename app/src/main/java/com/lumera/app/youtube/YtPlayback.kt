@@ -448,6 +448,8 @@ object YtPlayback {
         appendedFormats = null
         val queue = if (shuffleNow && fresh && given.size > 1) given.shuffled().also { unshuffled = given.map { v -> v.id } } else given
         if (fresh && !shuffleNow) unshuffled = null
+        // (a song started afresh starts its own radio)
+        if (fresh) radioCarriedFor = null
         if (os) player.repeatMode = if (repeatNow == YtRepeat.One || shortsNow) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         YtEngine.init(context)
         stopJob?.cancel()
@@ -1311,6 +1313,7 @@ object YtPlayback {
         // Neon Tokyo OS: songs follow YouTube Music's own radio while one runs (the song playing is
         // in it); YouTube's video suggestions only stand in until it is read
         val musicRadioNow = if (os && _state.value.songMode) playing?.let { musicRadioAfter(it.id) } else null
+        val carried = os && _state.value.songMode && playing != null && musicRadioNow == null && radioCarriedFor == playing.id
         _state.update { s ->
             // A queue of one's own stays as it is, with YouTube's "up next" after it as a radio
             // (Neon Tokyo OS: never back to what just played; each song's own suggestions often hold the last one)
@@ -1324,7 +1327,7 @@ object YtPlayback {
             // shuffled order kept from song to song; reading on after the song in the radio's own
             // order dropped every unplayed song before it, and each song dealt the list anew)
             val shuffledRadio = os && s.songMode && s.shuffled && !s.ownQueue && musicRadioNow != null && musicRadio.size >= 3
-            val radio = if (shuffledRadio) {
+            val radio = if (carried) s.upNext.drop(s.queued).filterNot { it.id in played || it.id == s.video?.id } else if (shuffledRadio) {
                 val left = musicRadio.distinctBy { it.id }.filterNot { it.id in played || it.id == s.video?.id }
                 val leftIds = left.map { it.id }.toHashSet()
                 val kept = s.upNext.filter { it.id in leftIds }
@@ -1354,7 +1357,7 @@ object YtPlayback {
             )
         }
         // (a long queue of one's own, an album, needs no radio yet: asked for once it runs short)
-        if (os && playing != null && _state.value.songMode && _state.value.queued < 5 && (musicRadioNow == null || musicRadioNow.size < 5)) fetchMusicRadio(playing)
+        if (os && playing != null && !carried && _state.value.songMode && _state.value.queued < 5 && (musicRadioNow == null || musicRadioNow.size < 5)) fetchMusicRadio(playing)
     }
 
     /** Neon Tokyo OS: YouTube Music's radio running now: its seed song first, then its songs in order. */
@@ -1425,8 +1428,34 @@ object YtPlayback {
         if (com.lumera.app.os.NeonOs.active && s.repeat == YtRepeat.All && s.queued > 0 && current != null && current.id != nextVideo.id && queue.none { it.id == current.id }) {
             queue = queue + current
         }
+        // Neon Tokyo OS: the radio after the songs queued by hand goes on with the next song, at
+        // once (critic round 4: only the queued songs were kept, the radio came back only with the
+        // next song's details, and when those never came the music stopped after it)
+        val radioRest = if (com.lumera.app.os.NeonOs.active && s.songMode) s.upNext.drop(maxOf(s.queued, 1)) else emptyList()
+        carryRadio(nextVideo, radioRest)
         playInMode(context, nextVideo, queue)
+        keepRadio(nextVideo, radioRest)
         _state.update { it.copy(addedBy = by.filterKeys { id -> id == nextVideo.id || it.upNext.any { v -> v.id == id } }) }
+    }
+
+    /**
+     * Neon Tokyo OS: a song queued by hand that plays while YouTube Music's radio runs keeps that
+     * radio after it (the radio is not started anew from it: Queen's radio became a-ha's when
+     * Take On Me, queued, came up). Remembered here so its details don't swap the radio.
+     */
+    private var radioCarriedFor: String? = null
+
+    private fun carryRadio(video: YtVideo, radioRest: List<YtVideo>) {
+        radioCarriedFor = if (radioRest.isNotEmpty() && musicRadio.isNotEmpty() && musicRadioAfter(video.id) == null) video.id else null
+    }
+
+    private fun keepRadio(video: YtVideo, radioRest: List<YtVideo>) {
+        if (radioRest.isEmpty()) return
+        _state.update { now ->
+            if (now.video?.id != video.id) return@update now
+            val have = now.upNext.map { it.id }.toHashSet() + video.id
+            now.copy(upNext = (now.upNext + radioRest.filter { it.id !in have }.distinctBy { it.id }).take(200))
+        }
     }
 
     /**
@@ -1483,7 +1512,13 @@ object YtPlayback {
 
     /** Mixes up what is queued, keeping the current song playing. */
     fun shuffle() = _state.update { s ->
-        if (s.queued > 1) s.copy(upNext = s.upNext.take(s.queued).shuffled() + s.upNext.drop(s.queued)) else s.copy(upNext = s.upNext.shuffled())
+        // Neon Tokyo OS: the radio after a queue is mixed as well (critic round 4: it stayed in its
+        // order while the album before it mixed), and at a party the guests' turns keep their order
+        val os = com.lumera.app.os.NeonOs.active
+        val party = os && YtParty.info.value != null
+        val own = s.upNext.take(s.queued).let { if (party || it.size < 2) it else it.shuffled() }
+        val rest = s.upNext.drop(s.queued).let { if (os || s.queued <= 1) it.shuffled() else it }
+        if (!os && s.queued <= 1) s.copy(upNext = s.upNext.shuffled()) else s.copy(upNext = own + rest)
     }
 
     /** Neon Tokyo OS: the order of the songs before shuffle mixed them, to put back when it goes off. */
@@ -1675,7 +1710,10 @@ object YtPlayback {
         val s = _state.value
         val back = s.history.firstOrNull() ?: run { player.seekTo(0); return }
         val queue = listOfNotNull(s.video) + s.upNext.take(s.queued)
+        val radioRest = if (com.lumera.app.os.NeonOs.active && s.songMode) s.upNext.drop(s.queued).filterNot { it.id == back.id } else emptyList()
+        carryRadio(back, radioRest)
         playInMode(context, back, queue)
+        keepRadio(back, radioRest)
         _state.update { it.copy(history = s.history.drop(1)) }
     }
 
@@ -1995,7 +2033,9 @@ object YtPlayback {
                 val player = exo ?: break
                 if (!player.isPlaying) {
                     // (paused over its last seconds: the next video waits until it plays on)
-                    if (_state.value.countdown?.early == true && player.playbackState != Player.STATE_ENDED) _state.update { it.copy(countdown = null) }
+                    // (only a real pause: a rebuffer over the last seconds kept dropping the card and
+                    // dealing it again, "up next in 9 s" twice in a second in run 375's log)
+                    if (_state.value.countdown?.early == true && !player.playWhenReady && player.playbackState != Player.STATE_ENDED) _state.update { it.copy(countdown = null) }
                     break
                 }
                 skipSegments(player)

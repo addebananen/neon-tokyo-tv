@@ -170,7 +170,8 @@ class YouTubeActivity : ComponentActivity() {
                         // whatever card sat there. Read live, so a pop opens them at once.
                         .onPreviewKeyEvent { e -> model.stack.value.isNotEmpty() && e.key in COVERED_KEYS }
                         .focusProperties { enter = { if (model.stack.value.isNotEmpty()) FocusRequester.Cancel else FocusRequester.Default } }
-                        .focusGroup()
+                        .focusGroup(),
+                        onShorts = { v, row -> playNow(v, row, false) }
                     )
                     AnimatedContent(
                         top,
@@ -517,7 +518,13 @@ class YouTubeActivity : ComponentActivity() {
         // Neon Tokyo OS test hook: the stats for nerds over the video (the CI's stats shot)
         if (com.lumera.app.os.NeonOs.active && intent?.hasExtra("stats") == true) {
             com.lumera.app.youtube.ui.statsForNerds.value = intent.getBooleanExtra("stats", false)
+            if (intent.getBooleanExtra("stats", false)) com.lumera.app.youtube.ui.playerHookForTest.value = "deck"
             intent.removeExtra("stats")
+        }
+        // Neon Tokyo OS test hook: a player panel opened as its button would (`--es player_menu more`)
+        if (com.lumera.app.os.NeonOs.active) intent?.getStringExtra("player_menu")?.takeIf { it == "more" }?.let {
+            com.lumera.app.youtube.ui.playerHookForTest.value = it
+            intent.removeExtra("player_menu")
         }
         // Neon Tokyo OS test hook: a live video's chat on or off (`--ez chat true`)
         // Neon Tokyo OS, for CI: an intro (or another kind) offered for skipping in the video playing

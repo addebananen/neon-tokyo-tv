@@ -53,13 +53,6 @@ import com.lumera.app.youtube.YtPlayback
 import kotlinx.coroutines.delay
 
 /**
- * Neon Tokyo OS: a Short as YouTube's TV app shows one. The upright video stands in the middle
- * (the player fits it there); on the dark either side of it, never over it, who made it, its
- * words and its likes at the right, and at the left the Shorts mark and the way to the one
- * before (Up) and after (Down). A thin line under the video runs with it as it loops.
- */
-@Composable
-/**
  * Neon Tokyo OS: what a key shows beside a Short, in place of the long video's deck: Like,
  * Dislike, Comments and the channel, the focus on Like first.
  */
@@ -69,6 +62,12 @@ internal class ShortsActs(
     val onChannel: (() -> Unit)?
 )
 
+/**
+ * Neon Tokyo OS: a Short as YouTube's TV app shows one. The upright video stands in the middle
+ * (the player fits it there); on the dark either side of it, never over it, who made it, its
+ * words and its likes at the right, and at the left the Shorts mark and the way to the one
+ * before (Up) and after (Down). A thin line under the video runs with it as it loops.
+ */
 @Composable
 internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = Modifier, acts: ShortsActs? = null) {
     // The video's own shape and how far it is, read five times a second while this shows

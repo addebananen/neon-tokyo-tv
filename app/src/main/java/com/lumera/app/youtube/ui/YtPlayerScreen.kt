@@ -140,6 +140,12 @@ private const val MORE_CHAT = 102
 /** Neon Tokyo OS: YouTube's "stats for nerds" over the video (the gear's settings turn it on). */
 internal val statsForNerds = androidx.compose.runtime.mutableStateOf(false)
 
+/**
+ * Neon Tokyo OS test hooks (the CI): the deck put away so the stats show ("deck"), or a panel
+ * opened as its button would ("more"). Run 375's key walk to More landed on Next instead.
+ */
+internal val playerHookForTest = androidx.compose.runtime.mutableStateOf<String?>(null)
+
 /** How the player's position looks to the screen, read four times a second while controls show. */
 private data class Clock(val pos: Long = 0, val dur: Long = 0, val buffered: Long = 0, val playing: Boolean = false, val buffering: Boolean = false, val behindLive: Long = 0)
 
@@ -258,8 +264,11 @@ fun YtPlayerScreen(
     }
     // Controls fade away a few quiet seconds after the last button while playing; paused, or with
     // a panel open, they stay until Back or a choice
-    LaunchedEffect(controls, playing, upNext, menu) {
-        if (controls && playing && !upNext && menu == null) {
+    // (Neon Tokyo OS: buffering counts as playing, so a stream that rebuffers doesn't hold the
+    // deck up for good: run 375's subtitles shot still had it after seven seconds)
+    val goingOn by remember { derivedStateOf { clock.playing || (os && clock.buffering) } }
+    LaunchedEffect(controls, goingOn, upNext, menu) {
+        if (controls && goingOn && !upNext && menu == null) {
             androidx.compose.runtime.snapshotFlow { poke.longValue }.collectLatest {
                 delay(CONTROLS_HIDE_MS); controls = false; runCatching { root.requestFocus() }
             }
@@ -311,7 +320,18 @@ fun YtPlayerScreen(
         returnTo[0] = if (menu == Menu.Captions && !viaSettings) ccButton else if (menu == Menu.More || (viaSettings && parentMenu == Menu.More)) moreButton else gearButton
         menu = null
         viaSettings = false
-        controls = true
+        // Neon Tokyo OS: on a Short, its own buttons come back, never the long video's deck
+        // (critic round 4: Back from a Short's comments laid the deck over it, the focus on the gear)
+        if (os && now.shorts) shortsActs = true else controls = true
+    }
+    LaunchedEffect(playerHookForTest.value) {
+        val hook = playerHookForTest.value ?: return@LaunchedEffect
+        playerHookForTest.value = null
+        when (hook) {
+            "deck" -> if (menu == null) { controls = false; runCatching { root.requestFocus() } }
+            "more" -> openMenu(Menu.More)
+        }
+        android.util.Log.i("YtPlayer", "test hook: $hook")
     }
 
     fun seekBy(delta: Long) {
@@ -369,7 +389,18 @@ fun YtPlayerScreen(
                         k == Key.MediaPrevious || k == Key.MediaFastForward || k == Key.MediaRewind
                     val back = k == Key.Back || k == Key.Escape
                     when {
-                        media -> Unit
+                        // (media keys act at once, with no deck: play/pause, the Short before or
+                        // after, and ten seconds either way)
+                        media -> {
+                            if (repeat == 0) when (k) {
+                                Key.MediaNext -> YtPlayback.nextShort(context)
+                                Key.MediaPrevious -> YtPlayback.previousShort(context)
+                                Key.MediaFastForward -> seekBy(10_000)
+                                Key.MediaRewind -> seekBy(-10_000)
+                                else -> { player.playWhenReady = !player.playWhenReady }
+                            }
+                            return@onPreviewKeyEvent true
+                        }
                         k == Key.DirectionUp || k == Key.DirectionDown -> if (shortsActs) { shortsActs = false; runCatching { root.requestFocus() } }
                         back && shortsActs -> { if (repeat == 0) { shortsActs = false; runCatching { root.requestFocus() } }; return@onPreviewKeyEvent true }
                         back -> Unit
@@ -924,9 +955,11 @@ private fun ControlDeck(
                     derivedStateOf { if (now.countdown?.early == true) ((clock().dur - clock().pos) / 1000L).coerceAtLeast(0L) else -1L }
                 }
                 if (osDeck) Text(
-                    if (earlyLeft >= 0) "▾  Up next in $earlyLeft s" else osEn("▾  Härnäst", "▾  Up next"),
+                    // (and names what comes: critic round 4 read a count to nothing)
+                    if (earlyLeft >= 0) "▾  Up next in $earlyLeft s" + (now.countdown?.next?.title?.takeIf { it.isNotBlank() }?.let { "  \u00b7  $it" } ?: "") else osEn("▾  Härnäst", "▾  Up next"),
                     style = Yt.body(15.sp, Color.White.copy(alpha = 0.86f), FontWeight.Medium),
-                    modifier = Modifier
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 460.dp)
                         .graphicsLayer { alpha = hintIn }
                         .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 16.dp, vertical = 4.dp)
                         .focusProperties { canFocus = false }

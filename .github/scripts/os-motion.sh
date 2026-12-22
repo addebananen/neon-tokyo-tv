@@ -735,16 +735,17 @@ if [ ${#YTS[@]} -gt 0 ]; then
   # Stats for nerds (the gear's last row; handed over here as the rows differ per video): what
   # plays, the decoders, the TV's mode and the frame rate measured from the frames
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez stats true > /dev/null 2>&1
+  # (the hook puts the deck away too: the stats show only over the bare video)
   sleep 3
   yshot yt-stats
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez stats false > /dev/null 2>&1
   sleep 1
-  # More (the last button, two past the subtitles button): thumbs down with its count, the
-  # description, the comments
-  adb shell input keyevent 175; sleep 1.5
-  key BACK; sleep 1
-  key DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 1.5
+  # More (the deck's last button): thumbs down with its count, the description, the comments
+  # (opened by hook as its button does: run 375's walk there from the subtitles button hit Next)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es player_menu more > /dev/null 2>&1
+  sleep 2
   yshot yt-more
+  adb logcat -d -s YtPlayer:I | grep -q "test hook: more" || echo "::warning::The player's More panel did not open (test hook)"
   key DPAD_DOWN DPAD_CENTER; sleep 1.5
   yshot yt-description
   key BACK; sleep 1

@@ -108,7 +108,7 @@ typealias OpenCard = (video: YtVideo, row: YtRow?, music: Boolean) -> Unit
 /** The tabs: a neon rail down the left, the chosen tab's rows beside it, a backdrop of the focused video behind. */
 @OptIn(androidx.compose.animation.ExperimentalAnimationApi::class)
 @Composable
-fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifier = Modifier) {
+fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifier = Modifier, onShorts: ((YtVideo, YtRow) -> Unit)? = null) {
     val tab by model.tab.collectAsState()
     LaunchedEffect(tab) { model.ensure(tab) }
     Box(modifier.fillMaxSize()) {
@@ -187,12 +187,20 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
             YtRail(tab, account, onOpen = { railOpen = it }, onPick = { picked ->
                 if (picked != YtTab.Shorts) { model.tab.value = picked; return@YtRail }
                 // Neon Tokyo OS: Shorts opens straight into the Shorts player, as on YouTube's TV app
+                // (straight in even while music or the corner video plays: through the card's way a
+                // Short asked "Play or queue", and could end up in the music's queue; critic round 4)
                 shortsScope.launch {
-                    val row = model.homeExtras.value.shorts ?: runCatching { com.lumera.app.youtube.YtEngine.shorts() }.getOrNull()
+                    val known = model.homeExtras.value.shorts
+                    if (known == null) com.lumera.app.youtube.YtPlayback.say("Loading Shorts\u2026")
+                    val row = known ?: runCatching { com.lumera.app.youtube.YtEngine.shorts() }.getOrNull()
                     val shorts = row?.items.orEmpty().filter { it.playable }.map { if (it.isShorts) it else it.copy(isShorts = true) }
-                    if (row == null || shorts.isEmpty()) { android.util.Log.w("NeonYouTube", "shorts tab: YouTube sent no Shorts"); return@launch }
+                    if (row == null || shorts.isEmpty()) {
+                        android.util.Log.w("NeonYouTube", "shorts tab: YouTube sent no Shorts")
+                        com.lumera.app.youtube.YtPlayback.say("No Shorts right now, try again in a moment")
+                        return@launch
+                    }
                     android.util.Log.i("NeonYouTube", "shorts tab: ${shorts.size} shorts")
-                    open(shorts.first(), row.copy(items = shorts), false)
+                    onShorts?.invoke(shorts.first(), row.copy(items = shorts)) ?: open(shorts.first(), row.copy(items = shorts), false)
                 }
             }, onSearchClick = { model.openSearch() })
         }
@@ -908,6 +916,8 @@ internal fun RetryNote(why: String, onRetry: () -> Unit) {
 private fun MoodChips(model: YtModel) {
     val moods by model.musicMoods.collectAsState()
     val picked by model.musicMood.collectAsState()
+    // (Neon Tokyo OS: a mood's shelves take a moment: a small spinner after the chips says so)
+    val feed by model.music.collectAsState()
     androidx.compose.foundation.lazy.LazyRow(
         contentPadding = PaddingValues(start = Yt.Gutter, end = Yt.Gutter),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -917,6 +927,9 @@ private fun MoodChips(model: YtModel) {
         items(moods.size, key = { "mood-" + moods[it].name }) { i ->
             val m = moods[i]
             TextChip(m.name, lit = picked == m) { model.pickMood(m) }
+        }
+        if (feed.loading && feed.rows.isNotEmpty()) item(key = "mood-loading") {
+            Box(Modifier.height(46.dp).padding(start = 6.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 20.dp) }
         }
     }
 }

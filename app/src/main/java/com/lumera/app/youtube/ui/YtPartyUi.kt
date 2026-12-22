@@ -91,8 +91,18 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 18.dp)) {
                         Box(Modifier.focusRequester(done)) { TextChip("Done", lit = true, onClick = onClose) }
                         if (party != null) {
-                            TextChip("New code") { YtParty.newCode(context) }
-                            TextChip("End party") { YtParty.stop(); onClose() }
+                            // (both drop every phone: the first OK only asks, a second one does it,
+                            // as removing a guest does; critic round 4)
+                            var armed by remember { mutableStateOf<String?>(null) }
+                            LaunchedEffect(armed) { if (armed != null) { kotlinx.coroutines.delay(4_000); armed = null } }
+                            TextChip(if (armed == "code") "OK again: new code" else "New code", lit = armed == "code",
+                                modifier = Modifier.onFocusChanged { if (!it.isFocused && armed == "code") armed = null }) {
+                                if (armed == "code") { armed = null; YtParty.newCode(context) } else armed = "code"
+                            }
+                            TextChip(if (armed == "end") "OK again: end party" else "End party", lit = armed == "end",
+                                modifier = Modifier.onFocusChanged { if (!it.isFocused && armed == "end") armed = null }) {
+                                if (armed == "end") { armed = null; YtParty.stop(); onClose() } else armed = "end"
+                            }
                         }
                     }
                 }
