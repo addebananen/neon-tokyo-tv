@@ -138,17 +138,27 @@ printf 'Process: com.neontokyo.os, PID: 1\nProcess: com.neontokyo.os, PID: 2\nPr
 run service.sh
 expect "an old mark is not this boot's" bash -c "grep -q 'crashed 3 times' '$ROOT/data/adb/neon-os/log'"
 
-echo "== 5b. Home came up, then crashes over and over (native crashes and a kill for not answering)"
+echo "== 5b. Home came up, then crashes over and over (native and Java crashes)"
 fresh lateloop
 echo 1 > "$ROOT/data/adb/neon-os/boots"
 cp "$ROOT/boot_id" "$ROOT/data/user/0/com.neontokyo.os/files/home-ok"
-printf '*** *** ***\npid: 1, tid: 1, name: RenderThread  >>> com.neontokyo.os <<<\n*** *** ***\npid: 2, tid: 2, name: neon  >>> com.neontokyo.os <<<\n' > "$ROOT/crashes"
+printf '*** *** ***\npid: 1, tid: 1, name: RenderThread  >>> com.neontokyo.os <<<\n*** *** ***\npid: 2, tid: 2, name: neon  >>> com.neontokyo.os <<<\nProcess: com.neontokyo.os, PID: 3\n' > "$ROOT/crashes"
 echo "12-22 10:00:00.000  1000  1000 I am_anr  : [0,3,com.neontokyo.os,952647236,Input dispatching timed out]" > "$ROOT/anrs"
 run service.sh
 expect "the boot itself counted as good" [ "$(cat "$ROOT/data/adb/neon-os/boots")" = "0" ]
 expect "Home handed back for this boot after it came up" has "$ROOT/calls" "pm disable com.neontokyo.os/com.neontokyo.os.NeonHome"
-expect "the log names the kinds" has "$ROOT/data/adb/neon-os/log" "came up but then crashed 3 times (java 0, native 2, not answering 1)"
+expect "the log names the kinds (an ANR once up does not count)" has "$ROOT/data/adb/neon-os/log" "came up but then crashed 3 times (java 1, native 2, not answering 0)"
 expect "stopped for this boot too" has "$ROOT/calls" "am force-stop com.neontokyo.os"
+
+echo "== 5e. Home came up, then did not answer three times (the first boot's compile): kept"
+fresh lateanr
+echo 1 > "$ROOT/data/adb/neon-os/boots"
+cp "$ROOT/boot_id" "$ROOT/data/user/0/com.neontokyo.os/files/home-ok"
+: > "$ROOT/crashes"
+printf '12-22 10:00:00.000  1000  1000 I am_anr  : [0,3,com.neontokyo.os,952647236,Input dispatching timed out]\n12-22 10:01:00.000  1000  1000 I am_anr  : [0,3,com.neontokyo.os,952647236,Input dispatching timed out]\n12-22 10:02:00.000  1000  1000 I am_anr  : [0,3,com.neontokyo.os,952647236,Input dispatching timed out]\n' > "$ROOT/anrs"
+run service.sh
+expect "Home kept: ANRs once up are no crash loop" bash -c "! grep -q 'pm disable' '$ROOT/calls'"
+expect "nothing stopped" bash -c "! grep -q 'am force-stop' '$ROOT/calls'"
 
 echo "== 5c. Home came up and stays up: watched 10 minutes, nothing done"
 fresh calm

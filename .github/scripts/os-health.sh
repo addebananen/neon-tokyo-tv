@@ -129,9 +129,14 @@ anr_watch() {
       ANR_WAIT_AT=""; continue
     fi
     ANR_WAIT_AT=$at
-    echo "$(date +%T) answered Wait" >> "$OUT/health-anr.txt"
-    if [ "$(grep -c answered "$OUT/health-anr.txt")" -le 6 ]; then
-      f=$(adb shell su 0 sh -c "'ls -t /data/anr/ | head -n 1'" 2>/dev/null | tr -d '\r')
+    # (noted with the system's record of it and whose it is: one ANR keeps its dialog up through
+    # several answers, and system_server's own come up too; counted by record below)
+    f=$(adb shell su 0 sh -c "'ls -t /data/anr/ | grep ^anr_ | head -n 1'" 2>/dev/null | tr -d '\r')
+    seen=0; [ -n "$f" ] && grep -q " $f " "$OUT/health-anr.txt" 2>/dev/null && seen=1
+    who=other
+    [ -n "$f" ] && adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | grep -m1 "^Subject" | grep -q "$PKG" && who=app
+    echo "$(date +%T) answered Wait ${f:--} $who" >> "$OUT/health-anr.txt"
+    if [ "$seen" = 0 ] && [ "$(awk '$4 != "-" {print $4}' "$OUT/health-anr.txt" | sort -u | wc -l)" -le 6 ]; then
       [ -n "$f" ] && { echo "=== $(date +%T) $f"; adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | awk 'NR<=4 || /^Subject/ {print} /^"main"/ {p=1} p {print; n++} n>60 {exit}'; } >> "$OUT/health-anr-traces.txt"
     fi
   done
@@ -279,6 +284,9 @@ adb shell cat "/sdcard/Android/data/$PKG/files/health/journal.txt" > "$OUT/healt
 adb shell dumpsys meminfo "$PKG" > "$OUT/health-meminfo.txt" 2>&1
 crashes=$(grep -c "Process: $PKG," "$OUT/health-crashes.txt" || true)
 anrs=$(grep -c answered "$OUT/health-anr.txt" 2>/dev/null || true)
+# (by the system's record: the OS app's own, and all; a dialog answered twice is one ANR)
+anrs_app=$(awk '$4 != "-" && $5 == "app" {print $4}' "$OUT/health-anr.txt" 2>/dev/null | sort -u | wc -l)
+anrs_all=$(awk '$4 != "-" {print $4}' "$OUT/health-anr.txt" 2>/dev/null | sort -u | wc -l)
 stalls=$(grep -c "STALL" "$OUT/health-stalls.txt" || true)
 # Android's own dump of every thread at the first freezes, taken while the main thread was still
 # stuck (OsHealth asks for it with SIGQUIT): RenderThread and the glass's GL thread with native stacks
@@ -410,7 +418,7 @@ md "- Half size, stretched: $tide_note"
 md ""
 md "## Problems"
 md ""
-md "- Crashes of the OS app: $crashes · exceptions caught instead of a crash: ${caught:-0} · ANRs answered: ${anrs:-0} · main-thread freezes (> 5 s on the emulator): $stalls · StrictMode kinds: $kinds"
+md "- Crashes of the OS app: $crashes · exceptions caught instead of a crash: ${caught:-0} · ANRs of the OS app: ${anrs_app:-0} (all ANRs: ${anrs_all:-0}, dialogs answered: ${anrs:-0}) · main-thread freezes (> 5 s on the emulator): $stalls · StrictMode kinds: $kinds"
 [ "${caught:-0}" -gt 0 ] && fail "the OS caught $caught exception(s) that would have crashed it: $(grep -m 3 "NeonHealth: CAUGHT in " "$OUT/health-log.txt" | sed 's/.*NeonHealth: //' | tr '\n' ' ')"
 [ "${crashes:-0}" -gt 0 ] && fail "the OS app crashed $crashes time(s): $(grep -A3 "Process: $PKG," "$OUT/health-crashes.txt" | head -4 | tr '\n' ' ')"
 md ""

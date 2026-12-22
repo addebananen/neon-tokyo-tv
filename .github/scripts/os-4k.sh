@@ -105,11 +105,16 @@ anr_watch() {
       ANR_WAIT_AT=""; continue
     fi
     ANR_WAIT_AT=$at
-    echo "$(date +%T) answered Wait" >> "$OUT/anr.txt"
-    # Where the app's main thread stood when it stopped answering, for the first few (the image
-    # is a debug build, so su reads the system's own record of it)
-    if [ "$(grep -c answered "$OUT/anr.txt")" -le 8 ]; then
-      f=$(adb shell su 0 sh -c "'ls -t /data/anr/ | head -n 1'" 2>/dev/null | tr -d '\r')
+    # The system's own record of it (the image is a debug build, so su reads it): one ANR keeps
+    # its dialog up through several answers, so each is noted with its record and whose it is,
+    # and ANRs are counted by record, not by dialog (the speed critic, round 4)
+    f=$(adb shell su 0 sh -c "'ls -t /data/anr/ | grep ^anr_ | head -n 1'" 2>/dev/null | tr -d '\r')
+    seen=0; [ -n "$f" ] && grep -q " $f " "$OUT/anr.txt" 2>/dev/null && seen=1
+    who=other
+    [ -n "$f" ] && adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | grep -m1 "^Subject" | grep -q "$PKG" && who=app
+    echo "$(date +%T) answered Wait ${f:--} $who" >> "$OUT/anr.txt"
+    # Where the app's main thread stood when it stopped answering, for the first few records
+    if [ "$seen" = 0 ] && [ "$(awk '$4 != "-" {print $4}' "$OUT/anr.txt" | sort -u | wc -l)" -le 8 ]; then
       # (the main thread, and the threads it most often waits on: hwui's RenderThread, the
       # glass's GL thread, the replay encoder; up to 45 lines each)
       [ -n "$f" ] && { echo "=== $(date +%T) $f"; adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | awk '

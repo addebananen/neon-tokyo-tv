@@ -29,7 +29,7 @@ esac
 # Boot guard, second half: a boot counts as good once Neon Home has really been on the screen
 # (the app writes this boot's id in its files the first time Home comes up), or after 10 minutes
 # in which it never crashed. A Home that crashes over and over (3 crashes, from 90 s on: Java,
-# native, or killed for not answering) is not a good boot: the box's own launcher takes the Home
+# native, or not answering before it ever came up) is not a good boot: the box's own launcher takes the Home
 # button for this boot, so the box stays usable, and the counter stays: three such boots in a row
 # switch the module off. The watch goes on for the whole 10 minutes after Home came up as well: a
 # Home that crashes over and over once up gets the same hand-back (the boot itself was good).
@@ -48,6 +48,9 @@ esac
     java=$(logcat -b crash -d 2>/dev/null | grep -c "Process: $pkg,")
     native=$(logcat -b crash -d 2>/dev/null | grep -c ">>> $pkg <<<")
     anr=$(logcat -b events -d 2>/dev/null | grep "am_anr" | grep -c "$pkg")
+    # (a Home that came up and then did not answer for a while counts only its crashes: its first
+    # minutes share the box with the speed compile below, and a Wait answered is no loop)
+    [ -n "$up" ] && anr=0
     crashes=$((java + native + anr))
     if [ "$waited" -ge 90 ] && [ "$crashes" -ge 3 ]; then
       pm disable "$pkg/$pkg.NeonHome" > /dev/null 2>&1
