@@ -106,8 +106,8 @@ internal fun OsTitleMenuSheet(
             onOpen(item)
         })
         if (inList != null) add(
-            if (inList == true) MenuAction("Remove from My list", Icons.Rounded.Remove) { viewModel.setInMyList(item, false); onDismiss() }
-            else MenuAction("Add to My list", Icons.Rounded.Add) { viewModel.setInMyList(item, true); onDismiss() }
+            if (inList == true) MenuAction("Remove from Watchlist", Icons.Rounded.Remove) { viewModel.setInMyList(item, false); onDismiss() }
+            else MenuAction("Add to Watchlist", Icons.Rounded.Add) { viewModel.setInMyList(item, true); onDismiss() }
         )
         if (film) add(MenuAction("Mark as watched", Icons.Rounded.Check) { viewModel.markFilmWatched(item); onDismiss() })
         if (film && continues) add(MenuAction("Remove from Continue watching", Icons.Rounded.Close) { viewModel.forgetFilmProgress(item); onDismiss() })

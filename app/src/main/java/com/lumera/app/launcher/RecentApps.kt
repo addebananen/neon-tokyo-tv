@@ -106,6 +106,23 @@ internal object SwitcherRules {
      */
     const val NEON_YOUTUBE = "neon.youtube"
 
+    /**
+     * Neon Tokyo OS: whether what plays ([playing], a media session of [tag], or null) belongs to the
+     * card [card]: the OS's own YouTube card for its own YouTube session, Neon Tokyo's card for its
+     * other players (films), any other card for its own app's session.
+     */
+    fun plays(card: String, playing: String, tag: String?, own: String): Boolean {
+        val ownYouTube = playing == own && tag?.contains("youtube", ignoreCase = true) == true
+        return when (card) {
+            NEON_YOUTUBE -> ownYouTube
+            own -> playing == own && !ownYouTube
+            else -> playing == card
+        }
+    }
+
+    /** What the card in front says of it: "Playing · <title>" or "Paused · <title>". */
+    fun nowLine(playing: Boolean, title: String): String = (if (playing) "Playing" else "Paused") + " \u00b7 " + title
+
     /** The OS's own YouTube's window, as the system names its task. */
     const val YOUTUBE_ACTIVITY = "youtube.YouTubeActivity"
 

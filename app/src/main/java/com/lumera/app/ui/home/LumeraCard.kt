@@ -99,7 +99,10 @@ fun LumeraCard(
             .then(
                 when {
                     // Neon Tokyo OS: the poster tips, catches the light and breathes (NeonMotion)
-                    com.lumera.app.ui.motion.NeonMotion.enabled -> Modifier.neonFocus(isFocused, cardShape, glow = MaterialTheme.colorScheme.primary)
+                    // (a lift of 1.08 and a glow that keeps within a row's room: at 1.12 with a 26 dp
+                    // shadow the poster in focus reached the next row's heading and its glow was cut
+                    // square by the row, critic round 2)
+                    com.lumera.app.ui.motion.NeonMotion.enabled -> Modifier.neonFocus(isFocused, cardShape, lift = 1.08f, glow = MaterialTheme.colorScheme.primary, shadow = 14.dp)
                     glass -> Modifier.glassLift(isFocused, cardShape)
                     else -> Modifier.graphicsLayer { clip = false }
                 }

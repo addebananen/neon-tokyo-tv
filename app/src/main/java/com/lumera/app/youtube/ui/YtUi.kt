@@ -330,6 +330,8 @@ fun YtCard(
                     if (it.isFocused) { focusSink(selfRequester); onFocused() }
                 }
             }
+            // Neon Tokyo OS: OK held opens what you can do with the card (YtCardMenu)
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(video) } else Modifier)
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) {
         Box(
@@ -353,10 +355,18 @@ fun YtCard(
                 // a little light from the top and a faint play mark (a channel: a faint face)
                 .then(if (com.lumera.app.os.NeonOs.active) Modifier.drawBehind { ytWaiting(channel) } else Modifier)
         ) {
+            // Neon Tokyo OS: an album's square picture on a wide card (a YouTube Music song or
+            // album among search results) shows whole, on a dim copy of itself, not cut to 16:9
+            val squareArt = com.lumera.app.os.NeonOs.active && !square && !vertical && !channel &&
+                (cover ?: video.thumb)?.contains("googleusercontent.com") == true
+            if (squareArt) AsyncImage(
+                model = request, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.3f }
+            )
             AsyncImage(
                 model = request,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                contentScale = if (squareArt) ContentScale.Fit else ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { val z = 1f + 0.04f * lift; scaleX = z; scaleY = z }

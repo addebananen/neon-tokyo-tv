@@ -98,6 +98,8 @@ class ScreenShareActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         NeonOs.fullScreen(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // (an iPhone that starts sharing wakes the box and, over HDMI-CEC, the TV)
+        com.lumera.app.os.WakeTv.forPhone(this, "screen sharing")
         demo(intent)
         ScreenShare.ensure(this)
         Log.i("ScreenShare", "screen opened")
@@ -247,7 +249,7 @@ private fun WaitingView(state: State, name: String, androidOnOk: Boolean = false
                 Column(Modifier.weight(1f)) {
                     BasicText("SCREEN SHARING", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
                     Spacer(Modifier.height(6.dp))
-                    BasicText("Share your phone\u2019s screen", style = TextStyle(fontFamily = OutfitFamily, fontSize = 32.sp, color = Color.White))
+                    OsSheetTitle("Share your phone\u2019s screen")
                     Spacer(Modifier.height(6.dp))
                     BasicText(
                         if (state is State.Off) "Screen sharing is off. Turn it on in Settings, under Phone & sharing."
@@ -329,7 +331,7 @@ private fun HowCard(modifier: Modifier, glyph: Glyph, title: String, steps: List
         }
         Spacer(Modifier.height(14.dp))
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            steps.forEachIndexed { i, s -> StepLine(i + 1, s) }
+            steps.forEachIndexed { i, s -> OsStep(i + 1, s) }
         }
         Spacer(Modifier.height(14.dp))
         Spacer(Modifier.weight(1f))
@@ -355,17 +357,6 @@ private fun YouTubeLine(name: String) {
             "Tap Cast on any video and choose $name. The phone becomes the remote.",
             style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis
         )
-    }
-}
-
-@Composable
-private fun StepLine(n: Int, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(22.dp).background(Cyan.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
-            BasicText("$n", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White))
-        }
-        Spacer(Modifier.width(10.dp))
-        BasicText(text, style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.92f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

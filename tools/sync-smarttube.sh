@@ -47,6 +47,9 @@ python3 tools/smarttube-okhttp4.py "$T"
 # The lounge screen's own name (phones see "Neon Tokyo" under Cast on the OS box)
 python3 tools/smarttube-lounge-name.py "$T"
 
+# The lounge waits before asking again after a failure (no busy loop without a network)
+python3 tools/smarttube-lounge-backoff.py "$T"
+
 printf 'MediaServiceCore %s\nSharedModules %s\n' "$MSC" "$SHARED" > "$T/UPSTREAM"
 
 if git diff --quiet -- "$T" && [ -z "$(git ls-files --others --exclude-standard -- "$T")" ]; then

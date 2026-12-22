@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -166,20 +167,25 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
             ) {
                 // (OS: it holds Reduce motion and Increase contrast too: round 41 read "Motion" over
                 // the accessibility rows as the wrong name)
-                PanelTitle(if (os) "Motion & accessibility" else "Motion", look)
                 // Neon Tokyo OS: with Reduce motion on, one line says why the rows below are paused
                 // (round 36: said on the first paused row only, in place of what it does, it read
-                // as that row's own note)
-                if (os) AnimatedVisibility(com.lumera.app.os.OsAccess.still) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                // as that row's own note), in the title's own row and only faded in, so turning it
+                // on never grows the panel (round 52: it grew and moved about 20 px)
+                if (os) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    PanelTitle("Motion & accessibility", look)
+                    Spacer(Modifier.weight(1f))
+                    val said by androidx.compose.animation.core.animateFloatAsState(
+                        if (com.lumera.app.os.OsAccess.still) 1f else 0f, androidx.compose.animation.core.tween(220), label = "StillLine"
+                    )
+                    Row(Modifier.graphicsLayer { alpha = said }, verticalAlignment = Alignment.CenterVertically) {
                         NeonGlyph(Glyph.Pause, { androidx.compose.ui.graphics.Color(0xFF9FE3FF) }, Modifier.size(14.dp), plain = true)
                         Spacer(Modifier.width(8.dp))
                         BasicText(
-                            "Reduce motion is on, so the background, the tiles and the icons hold still",
+                            "Reduce motion is on: Home holds still",
                             style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 12.sp, color = androidx.compose.ui.graphics.Color(0xFF9FE3FF))
                         )
                     }
-                }
+                } else PanelTitle("Motion", look)
                 if (!os) MotionRows(context, first, still = false, waiting = false)
                 else Row(Modifier.height(IntrinsicSize.Min)) {
                     Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -189,7 +195,9 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                         // With Reduce motion on, Home holds still whatever these say, so they step aside
                         // (three rows a side: round 42's panel had four here and two on the right,
                         // then a void; the TV's intro is the box's own, so it stands with those)
-                        MotionRows(context, first, still = com.lumera.app.os.OsAccess.still, waiting = !landed, onLanded = { landed = true }, wake = false)
+                        // (four a side from round t1: the box's wake joins Home's rows, Bold text and
+                        // Text size the box-wide ones)
+                        MotionRows(context, first, still = com.lumera.app.os.OsAccess.still, waiting = !landed, onLanded = { landed = true }, wake = true)
                     }
                     Box(Modifier.padding(horizontal = 24.dp).width(1.dp).fillMaxHeight().background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f)))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -232,9 +240,18 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                             PanelButton("Off", look, primary = !access.moreContrast, modifier = waitOut) { access.set(context, moreContrast = false) }
                             PanelButton("On", look, primary = access.moreContrast, modifier = waitOut) { access.set(context, moreContrast = true) }
                         }
-                        MotionRow(WakeTitle, WakeNote) {
-                            PanelButton("Off", look, primary = !HomeMotion.wakeIntro, modifier = waitOut) { HomeMotion.set(context, wakeIntro = false) }
-                            PanelButton("On", look, primary = HomeMotion.wakeIntro, modifier = waitOut) { HomeMotion.set(context, wakeIntro = true) }
+                        // Bold text and the text size, here as in Settings › Accessibility (round t1)
+                        MotionRow("BOLD TEXT", "Every word of the box\u2019s own screens heavier") {
+                            PanelButton("Off", look, primary = !access.bold, modifier = waitOut) { access.setBold(context, false) }
+                            PanelButton("On", look, primary = access.bold, modifier = waitOut) { access.setBold(context, true) }
+                        }
+                        var sizeNow by remember { mutableStateOf(access.textScaleName(context)) }
+                        MotionRow("TEXT SIZE", "Larger words on every screen of the box, and in the apps") {
+                            access.textScales.forEach { (scale, name) ->
+                                PanelButton(name, look, primary = name == sizeNow, modifier = waitOut) {
+                                    if (access.setTextScale(context, scale)) sizeNow = name
+                                }
+                            }
                         }
                     }
                 }

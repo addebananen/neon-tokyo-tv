@@ -150,7 +150,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             }
         }
 
-        item { Group("UPPSPELNING") }
+        item { Group(osEn("UPPSPELNING", "PLAYBACK")) }
         item {
             val current = YtSettings.QUALITIES.firstOrNull { it.first == settings.maxHeight.also { rev } } ?: YtSettings.QUALITIES.first()
             SettingRow(osEn("Högsta kvalitet", "Highest quality"), current.second) {
@@ -161,6 +161,11 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             }
         }
         item { ToggleRow(osEn("Spela nästa automatiskt", "Autoplay next"), null, settings.autoplay.also { rev }) { settings.autoplay = !settings.autoplay; rev++ } }
+        // Neon Tokyo OS: the box's own picture and sound
+        if (com.lumera.app.os.NeonOs.active) {
+            item { ToggleRow("HDR", "HDR videos in HDR when the TV shows it", settings.hdr.also { rev }) { settings.hdr = !settings.hdr; rev++ } }
+            item { ToggleRow("Even out loudness", "Loud videos and songs turned down to YouTube's level", settings.evenLoudness.also { rev }) { settings.evenLoudness = !settings.evenLoudness; rev++ } }
+        }
         item { ToggleRow(osEn("Musik fortsätter i bakgrunden", "Music keeps playing in the background"), osEn("Även på Neon Home och i andra appar", "Also on Home and in other apps"), settings.musicInBackground.also { rev }) { settings.musicInBackground = !settings.musicInBackground; rev++ } }
         item { ToggleRow(osEn("YouTube-rutorna på Neon Home öppnar Neon-läget", "YouTube tiles on Home open Neon mode"), osEn("Av: Googles egna YouTube- och YT Music-appar", "Off: Google's own YouTube and YT Music apps"), settings.homeTilesOpenNeon.also { rev }) { settings.homeTilesOpenNeon = !settings.homeTilesOpenNeon; rev++ } }
         item {

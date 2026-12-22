@@ -65,6 +65,7 @@ import com.lumera.app.data.tmdb.TmdbEpisodeEnrichment
 import com.lumera.app.livetv.okPress
 import com.lumera.app.ui.home.DpadRepeatGate
 import com.lumera.app.ui.home.FocusPivotSpec
+import com.lumera.app.ui.motion.osLeadingFade
 import com.lumera.app.ui.theme.Glass
 import com.lumera.app.ui.theme.glassLift
 import com.lumera.app.ui.theme.themed
@@ -154,6 +155,9 @@ internal fun OsEpisodeShelf(
         CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
             LazyRow(
                 state = rowState,
+                // Episodes scrolled past the page's edge melt away there, as Home's rows do (critic
+                // round 2: the last one's story stood cut at the screen's edge under the avatar)
+                modifier = Modifier.osLeadingFade(clearUntil = 28.dp, opaqueAt = 42.dp, tail = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(22.dp),
                 contentPadding = PaddingValues(start = 48.dp, end = 360.dp)
             ) {
@@ -344,13 +348,15 @@ private fun OsEpisodeCard(
             }
         }
         Spacer(Modifier.height(12.dp))
+        // One way of writing a length across the OS: "1 h", "1 h 11 min", "54 min" (round 1 found
+        // "1 H 0 MIN" in capitals)
         val facts = listOfNotNull(
-            "EPISODE ${episode.episode}",
-            minutes?.takeIf { it > 0 }?.let { if (it >= 60) "${it / 60} H ${it % 60} MIN" else "$it MIN" }
+            "Episode ${episode.episode}",
+            minutes?.takeIf { it > 0 }?.let { osLength(it) }
         ).joinToString("  ·  ")
         Text(
             text = facts,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.1.sp).themed(),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp).themed(),
             color = Color.White.copy(alpha = 0.5f + 0.15f * textLit),
             maxLines = 1
         )
@@ -373,4 +379,11 @@ private fun OsEpisodeCard(
             )
         }
     }
+}
+
+/** A length as the OS writes it everywhere: "1 h", "1 h 11 min", "54 min". */
+internal fun osLength(minutes: Int): String = when {
+    minutes >= 60 && minutes % 60 == 0 -> "${minutes / 60} h"
+    minutes >= 60 -> "${minutes / 60} h ${minutes % 60} min"
+    else -> "$minutes min"
 }

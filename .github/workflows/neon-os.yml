@@ -124,11 +124,15 @@ jobs:
           test -f "$ANDROID_HOME/ndk/27.0.12077973/source.properties"
       - name: Build Siri Remote engine
         run: |
-          rustup target add aarch64-linux-android armv7-linux-androideabi
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
           cargo install cargo-ndk --locked --version 3.5.4
           cd native/siri-remote
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973" cargo ndk -t arm64-v8a -t armeabi-v7a --platform 26 \
             -o ../../app/src/main/jniLibs build --release
+          # the emulator's own build, kept out of the box's APK: the 4K pass's bridge loads it (run
+          # 51065759676: the phone's arrows found no engine for the bridge to start with)
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973" cargo ndk -t x86_64 --platform 26 \
+            -o ../../siri-x86_64 build --release
       - name: Write local.properties
         run: |
           echo "tmdb.api_key=${TMDB_API_KEY}" > local.properties
@@ -190,6 +194,8 @@ jobs:
           cp "$cxx" airplay-x86_64/
           oboe=$(find ~/.gradle/caches -path '*x86_64*' -name liboboe.so | head -1)
           cp "$oboe" airplay-x86_64/
+          # and the Siri Remote bridge's engine, for the phone remote's arrows through the bridge
+          cp siri-x86_64/x86_64/libneon_siri.so airplay-x86_64/
           ls -la airplay-x86_64
       - uses: actions/upload-artifact@v4
         with:
@@ -410,6 +416,12 @@ jobs:
           || ffmpeg -hide_banner -loglevel error -f lavfi -i "testsrc2=s=960x540:r=24:d=360" -f lavfi -i "sine=d=360" \
             -c:v libx264 -preset ultrafast -crf 30 -pix_fmt yuv420p -c:a aac "film/Tokyo Nights.mp4"
           ls -la film
+      # YouTube sends no video streams to a cloud address: part c plays a stand-in instead (Adrian's
+      # Ice Lake and Deep Blue films, with a storyboard and English subtitles; yt-standin.sh)
+      - name: YouTube stand-in for the player
+        if: matrix.part == 'c'
+        continue-on-error: true
+        run: bash .github/scripts/yt-standin.sh ytstandin
       - name: Motion pass
         uses: reactivecircus/android-emulator-runner@v2
         with:

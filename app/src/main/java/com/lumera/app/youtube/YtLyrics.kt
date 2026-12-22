@@ -36,14 +36,17 @@ object LyricsFinder {
     /** The words for [video] (with the title and artist the player shows), or null when none are found. */
     suspend fun find(video: YtVideo, title: String, channel: String): YtLyrics? {
         synchronized(cache) { if (cache.containsKey(video.id)) return cache[video.id] }
+        var failed = 0
         val found = withContext(Dispatchers.IO) {
             val q = CoverRules.query(title.ifBlank { video.title }, channel.ifBlank { video.channel })
             val seconds = (video.durationMs / 1000).toInt()
-            val lrc = q?.let { (artist, track) -> runCatching { lrclib(artist, track, seconds) }.onFailure { Log.w(TAG, "LRCLIB: ${it.message}") }.getOrNull() }
-            lrc ?: runCatching { youtubeMusic(video.id) }.onFailure { Log.w(TAG, "YouTube Music: ${it.message}") }.getOrNull()
+            val lrc = q?.let { (artist, track) -> runCatching { lrclib(artist, track, seconds) }.onFailure { failed++; Log.w(TAG, "LRCLIB: ${it.message}") }.getOrNull() }
+            lrc ?: runCatching { youtubeMusic(video.id) }.onFailure { failed++; Log.w(TAG, "YouTube Music: ${it.message}") }.getOrNull()
         }
         Log.i(TAG, "lyrics ${video.id}: ${found?.let { "${it.lines.size} lines, synced=${it.synced}, ${it.source}" } ?: "none"}")
-        synchronized(cache) { cache[video.id] = found }
+        // (Neon Tokyo OS: a song whose look-ups both failed on the network is asked again next
+        // time, rather than kept as "no lyrics" for the rest of the visit)
+        if (found != null || failed < 2 || !com.lumera.app.os.NeonOs.active) synchronized(cache) { cache[video.id] = found }
         return found
     }
 

@@ -104,6 +104,14 @@ object CoverArt {
 
     fun wanted(v: YtVideo): Boolean = v.playable && !v.isLive && v.id.isNotEmpty()
 
+    /**
+     * Neon Tokyo OS: a cover YouTube Music gave with the song (its album's square picture): kept
+     * in memory for this visit so no lookup guesses it, never over one found before.
+     */
+    fun given(id: String, url: String) {
+        synchronized(known) { if (known[id] == null) known[id] = url }
+    }
+
     /** The cover for [v], looked up once; null when there is none (or none yet). */
     suspend fun find(v: YtVideo): String? {
         if (!wanted(v)) return null
@@ -189,7 +197,11 @@ object CoverArt {
                 val artistOk = foundArtist.isNotEmpty() && (foundArtist.contains(a) || a.contains(foundArtist))
                 val trackOk = foundTrack.isNotEmpty() && (foundTrack.contains(t) || t.contains(foundTrack))
                 if (artistOk && trackOk) {
-                    item.optJSONObject("album")?.optString("cover_big")?.takeIf { it.startsWith("http") }?.let { return Answer.Found(it) }
+                    // (Neon Tokyo OS: the 1000 px cover, the 500 px one is soft on a 4K screen)
+                    val album = item.optJSONObject("album")
+                    val url = (if (com.lumera.app.os.NeonOs.active) album?.optString("cover_xl")?.takeIf { it.startsWith("http") } else null)
+                        ?: album?.optString("cover_big")
+                    url?.takeIf { it.startsWith("http") }?.let { return Answer.Found(it) }
                 }
             }
             Answer.Missing

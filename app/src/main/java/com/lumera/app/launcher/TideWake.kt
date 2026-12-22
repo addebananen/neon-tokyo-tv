@@ -173,14 +173,15 @@ internal fun TideWake(
 
 // The greeting and the line under it, as shares of the screen's height: still small and quiet,
 // but read from the sofa (round 29: at 1.9 % the greeting was about 11 px caps on a 720p frame)
-private const val GREETING_PX = 0.026f
-private const val LINE_PX = 0.021f
+// (round 52: at 2.6 % the greeting's capitals stood about 12 px tall on a 720p frame)
+private const val GREETING_PX = 0.031f
+private const val LINE_PX = 0.024f
 
 private const val HOLD = 0.7f
 private const val END = 2.6f
 // Home's rows come up as the ring goes from a little over half way to most of the way out
-private const val VEIL_FROM = 0.5f
-private const val VEIL_TO = 0.86f
+private const val VEIL_FROM = 0.62f
+private const val VEIL_TO = 0.92f
 
 /** How far the ring has gone out at [t] seconds (0 through the hold, 1 a moment before the end). */
 private fun ringOf(t: Float): Float = ((t - HOLD) / (END - HOLD - 0.12f)).coerceIn(0f, 1f)

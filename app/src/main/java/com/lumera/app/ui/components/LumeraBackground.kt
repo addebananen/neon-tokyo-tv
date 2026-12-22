@@ -73,10 +73,12 @@ fun DeepBlueBackdrop(modifier: Modifier = Modifier) {
  */
 fun Modifier.secondTube(): Modifier = drawWithCache {
     val cyan = Color(DefaultThemes.NEON_NIGHT_CYAN)
+    // (low in the right corner, where the page's art never covers it: round 52 found the top
+    // right one under the hero, the corner sampling 16,6,17)
     val glow = Brush.radialGradient(
-        listOf(cyan.copy(alpha = 0.26f), cyan.copy(alpha = 0.09f), Color.Transparent),
-        center = Offset(size.width * 0.9f, size.height * 0.08f),
-        radius = size.width * 0.5f
+        listOf(cyan.copy(alpha = 0.24f), cyan.copy(alpha = 0.08f), Color.Transparent),
+        center = Offset(size.width * 0.96f, size.height * 0.98f),
+        radius = size.width * 0.42f
     )
     // and the magenta tube's own light low in the opposite corner, so the magenta is a light on
     // black, never a wash over the page (round 51: plum behind the hero)
@@ -103,7 +105,14 @@ fun lookBackdropFilter(night: Color, surface: Color, primary: Color, light: Floa
  * Sakura's family again; round 51: at 0.3 still a plum field behind the hero, so the backdrop is
  * night and the magenta comes as the tube's light from a corner, [secondTube]).
  */
-fun lookLight(themeId: String?): Float = if (themeId == DefaultThemes.NEON_NIGHT.id) 0.12f else 0.55f
+fun lookLight(themeId: String?): Float = when (themeId) {
+    // (Neon Night's backdrop night ink only: its colours are the tubes' light, [secondTube])
+    DefaultThemes.NEON_NIGHT.id -> 0f
+    // Midnight a darker graphite and Ice a brighter, colder light, so the two never read as one
+    DefaultThemes.MIDNIGHT.id -> 0.3f
+    DefaultThemes.ICE.id -> 0.68f
+    else -> 0.55f
+}
 
 /**
  * Every pixel's brightness put on the way from [dark] to [light]: the backdrop's darkest (about

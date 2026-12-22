@@ -1,0 +1,74 @@
+package com.lumera.app.control
+
+import com.lumera.app.launcher.Glyph
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class NowRulesTest {
+    private val skips = 16L or 32L or 512L
+    private val seeks = 256L or 8L or 64L or 512L
+
+    @Test
+    fun `a song skips between songs, a film steps ten seconds`() {
+        assertEquals(listOf(NowRules.Key.Previous, NowRules.Key.Play, NowRules.Key.Next), NowRules.transport(skips or 256L, 214_000L))
+        assertEquals(listOf(NowRules.Key.Back, NowRules.Key.Play, NowRules.Key.Ahead), NowRules.transport(seeks or skips, 2L * 3_600_000L))
+        // an app that only seeks steps, however short
+        assertEquals(listOf(NowRules.Key.Back, NowRules.Key.Play, NowRules.Key.Ahead), NowRules.transport(seeks, 90_000L))
+        // an app that says nothing gets what its length suggests
+        assertEquals(listOf(NowRules.Key.Previous, NowRules.Key.Play, NowRules.Key.Next), NowRules.transport(0L, 200_000L))
+        assertEquals(listOf(NowRules.Key.Back, NowRules.Key.Play, NowRules.Key.Ahead), NowRules.transport(0L, 45L * 60_000L))
+        // only play and pause
+        assertEquals(listOf(NowRules.Key.Play), NowRules.transport(512L, 200_000L))
+    }
+
+    @Test
+    fun `the page opens on play and the focus walks the buttons then the rows`() {
+        val keys = NowRules.keys(skips, 200_000L)
+        assertEquals(listOf(NowRules.Key.Previous, NowRules.Key.Play, NowRules.Key.Next, NowRules.Key.Open, NowRules.Key.Sound), keys)
+        assertEquals(1, NowRules.first(keys))
+        assertEquals(0, NowRules.move(keys, 1, Direction.Left))
+        assertNull(NowRules.move(keys, 0, Direction.Left))
+        assertEquals(2, NowRules.move(keys, 1, Direction.Right))
+        assertNull(NowRules.move(keys, 2, Direction.Right))
+        assertEquals(3, NowRules.move(keys, 0, Direction.Down))
+        assertEquals(4, NowRules.move(keys, 3, Direction.Down))
+        assertNull(NowRules.move(keys, 4, Direction.Down))
+        assertEquals(3, NowRules.move(keys, 4, Direction.Up))
+        assertEquals(1, NowRules.move(keys, 3, Direction.Up))
+        assertNull(NowRules.move(keys, 1, Direction.Up))
+        assertNull(NowRules.move(keys, 3, Direction.Left))
+    }
+
+    @Test
+    fun `times read as a player writes them`() {
+        assertEquals("3:07", NowRules.clock(187_400L))
+        assertEquals("0:00", NowRules.clock(0L))
+        assertEquals("1:02:03", NowRules.clock(3_723_000L))
+        assertEquals("--:--", NowRules.clock(-1L))
+    }
+
+    @Test
+    fun `now playing heads the control center and every button steps down under it`() {
+        val base = listOf(CcCell(CcItem.Profile, 2f, -1f, 2f, 1f), CcCell(CcItem.Power, 0f, 0f, 2f, 2f), CcCell(CcItem.Wifi, 2f, 0f, 2f, 1f))
+        assertEquals(base, CcLayout.withNow(base, playing = false))
+        val shown = CcLayout.withNow(base, playing = true)
+        assertEquals(CcCell(CcItem.NowPlaying, 0f, 0f, 4f, CcLayout.NOW_H), shown.first())
+        assertEquals(-1f, shown.first { it.item == CcItem.Profile }.y)
+        assertEquals(CcLayout.NOW_H, shown.first { it.item == CcItem.Power }.y)
+        assertEquals(CcItem.NowPlaying, CcLayout.move(CcItem.Power, Direction.Up, shown))
+        assertEquals(CcItem.NowPlaying, CcLayout.move(CcItem.Wifi, Direction.Up, shown))
+        assertEquals(CcItem.Profile, CcLayout.move(CcItem.NowPlaying, Direction.Up, shown))
+        assertEquals(CcItem.Power, CcLayout.move(CcItem.NowPlaying, Direction.Down, shown))
+    }
+
+    @Test
+    fun `ok on a notice goes to the app or to the page about it`() {
+        assertEquals(NoticeRules.To.App, NoticeRules.goesTo("com.spotify.tv.android", Glyph.Bell))
+        assertEquals(NoticeRules.To.Sound, NoticeRules.goesTo(null, Glyph.Headphones))
+        assertEquals(NoticeRules.To.Controllers, NoticeRules.goesTo(null, Glyph.Gamepad))
+        assertEquals(NoticeRules.To.Captures, NoticeRules.goesTo(null, Glyph.Replay))
+        assertEquals(NoticeRules.To.Phone, NoticeRules.goesTo(null, Glyph.Phone))
+        assertEquals(NoticeRules.To.Nowhere, NoticeRules.goesTo(null, Glyph.Pulse))
+    }
+}

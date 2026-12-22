@@ -158,6 +158,8 @@ sealed interface YtScreen {
     data object SignIn : YtScreen
     /** Neon Tokyo OS: the code for "Link with TV code" in a phone's YouTube app. */
     data object LinkPhone : YtScreen
+    /** Neon Tokyo OS: a YouTube Music page: an album, a playlist or an artist ([YtMusicApi]). */
+    data class MusicPage(val id: String, val title: String) : YtScreen
 }
 
 enum class YtTab(val label: String) { Search(osEn("Sök", "Search")), Home(osEn("Hem", "Home")), Subscriptions(osEn("Prenumerationer", "Subscriptions")), Music(osEn("Musik", "Music")), Library(osEn("Bibliotek", "Library")), Account(osEn("Konto", "Account")) }
@@ -283,11 +285,31 @@ class YtModel(private val scope: CoroutineScope) {
     var searchedFor = ""
         private set
 
+    /** Neon Tokyo OS: the search's filter (SmartTube's SearchOptions bits; 0: everything). */
+    val searchFilter = MutableStateFlow(0)
+    private var searchedWith = 0
+
     fun search(query: String) {
         val q = query.trim()
-        if (q.isBlank() || (q == searchedFor && (searchResults.value.loading || searchResults.value.rows.isNotEmpty()))) return
+        val filter = searchFilter.value
+        if (q.isBlank() || (q == searchedFor && filter == searchedWith && (searchResults.value.loading || searchResults.value.rows.isNotEmpty()))) return
+        val filterChanged = filter != searchedWith
         searchedFor = q
-        load(searchResults, maxRows = 12) { YtEngine.search(q) }
+        searchedWith = filter
+        // Neon Tokyo OS: searched from the music (its tab, or Now Playing's Search & queue):
+        // YouTube Music's own answer first (the top result, songs, albums, artists), YouTube's after
+        val forMusic = com.lumera.app.os.NeonOs.active && filter == 0 && (tab.value == YtTab.Music || stack.value.any { it == YtScreen.NowPlaying })
+        // (a filter starts the answer afresh: the last one's cards would stand under the new chips)
+        if (filterChanged) searchResults.value = Feed()
+        load(searchResults, maxRows = 12) {
+            if (!forMusic) YtEngine.search(q, filter)
+            else kotlinx.coroutines.flow.flow {
+                val music = runCatching { YtMusicApi.search(q) }.getOrDefault(emptyList())
+                    .filterNot { it.title.equals("Episodes", true) || it.title.equals("Podcasts", true) || it.title.equals("Profiles", true) }
+                if (music.isNotEmpty()) emit(music.take(6))
+                emitAll(YtEngine.search(q))
+            }
+        }
     }
 
     /** The field emptied: no results either, as on YouTube. */
@@ -304,6 +326,14 @@ class YtModel(private val scope: CoroutineScope) {
         growing += key
         scope.launch {
             val more = runCatching { YtEngine.more(row) }.getOrNull()
+            // Neon Tokyo OS: a page that didn't come keeps the row's place in the list, to be asked
+            // for again a few seconds on (one failure used to stop that row growing for good)
+            if (more == null && com.lumera.app.os.NeonOs.active) {
+                Log.i(tag, "next page of ${row.title} didn't come: asked again later")
+                delay(5_000)
+                growing -= key
+                return@launch
+            }
             feed.update { f -> f.copy(rows = f.rows.map { if (it.raw === row.raw) it.grownBy(more) else it }) }
             // The Shorts fetched beside the home feed grow in their own place
             if (feed === home) homeExtras.update { x -> if (x.shorts?.raw === row.raw) x.copy(shorts = x.shorts!!.grownBy(more)) else x }
@@ -423,11 +453,15 @@ class YtModel(private val scope: CoroutineScope) {
             var liked: YtRow? = null
             var playlists: YtRow? = null
             var rows = emptyList<YtRow>()
+            // Neon Tokyo OS: YouTube Music's own home (quick picks, albums, mixes, charts) after
+            // your own music, and the TV app's music rows (music videos) after that
+            var musicHome = emptyList<YtRow>()
             fun publish(loading: Boolean) {
                 val firstLiked = liked?.items?.firstOrNull()?.key
                 val all = buildList {
                     liked?.let { add(it) }
                     playlists?.let { add(it) }
+                    addAll(musicHome)
                     // The feed's own liked row would only repeat ours
                     addAll(rows.filterNot { r -> liked != null && (HomeRows.likedTitle(r.title) || (firstLiked != null && r.items.firstOrNull()?.key == firstLiked)) })
                 }
@@ -450,6 +484,10 @@ class YtModel(private val scope: CoroutineScope) {
                     publish(true)
                 }
             } else null
+            val ytm = if (com.lumera.app.os.NeonOs.active) launch {
+                musicHome = runCatching { YtMusicApi.home() }.getOrDefault(emptyList())
+                publish(true)
+            } else null
             runCatching {
                 YtEngine.music().collect { chunk ->
                     rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
@@ -457,8 +495,9 @@ class YtModel(private val scope: CoroutineScope) {
                 }
             }.onFailure { Log.w(tag, "Music failed", it) }
             own?.join()
+            ytm?.join()
             publish(false)
-            Log.i("NeonYouTube", "music rows=${music.value.rows.size}")
+            Log.i("NeonYouTube", "music rows=${music.value.rows.size} (YouTube Music ${musicHome.size})")
             if (music.value.rows.isEmpty()) music.update { it.copy(error = osEn("Ingen musik kunde hämtas just nu", "Couldn't load music right now")) }
         }
     }

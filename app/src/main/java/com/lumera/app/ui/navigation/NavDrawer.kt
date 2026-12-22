@@ -342,7 +342,8 @@ fun SidebarItem(
         label = "TextOffset"
     )
 
-    val displayText = customLabel ?: screen.label
+    // (Neon Tokyo OS: "Films", the one word the OS has for them, critic round 1)
+    val displayText = customLabel ?: if (com.lumera.app.os.NeonOs.active && screen == NavDestination.Movies) "Films" else screen.label
 
     // The glass capsule sits in from the edges, the icon staying where the narrow menu has it
     val inset = if (glass) 10.dp else 0.dp

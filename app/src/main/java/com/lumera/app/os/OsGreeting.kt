@@ -42,8 +42,12 @@ object OsGreeting {
         }
     }
 
-    /** The wake says its greeting: kept, so the welcome after it says the same. */
-    fun say(): String = now().also { said = it; saidAt = System.currentTimeMillis() }
+    /**
+     * The wake says its greeting, to [name] when it knows who wakes it ("Good evening, Adrian"):
+     * kept, so the welcome after it says the same.
+     */
+    fun say(name: String? = null): String = now().let { if (name.isNullOrBlank()) it else "$it, $name" }
+        .also { said = it; saidAt = System.currentTimeMillis() }
 
     /** The greeting the wake said a moment ago, else this moment's. */
     fun again(): String {

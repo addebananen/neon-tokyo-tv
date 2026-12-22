@@ -70,6 +70,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,6 +94,7 @@ private val OS_KEYS = ("abcdefghijklmnopqrstuvwxyzåäö-").map { it.toString() 
 private val OS_MARKS = ("1234567890&'.:!?,()+#/").map { it.toString() }
 private const val KEY_ROWS = 5
 private const val OS_COLUMNS = 5
+
 private const val KEY_COLUMNS = 6
 private val KEY_GAP = 6.dp
 private val KEYS_WIDTH = 300.dp
@@ -322,9 +324,11 @@ internal fun OsSearch(
                 }
                 // The phone's own keyboard types here too: said under the keys, with where to
                 // connect one when none is
+                // (only while no words are listed above it: under three of them it fell below the
+                // screen's foot, critic round 2)
                 val phones by com.lumera.app.remote_input.phone.PhoneRemote.phones.collectAsState()
-                Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                if (words.isEmpty()) Spacer(Modifier.height(14.dp))
+                if (words.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(if (phones > 0) Color(0xFF86FF6A) else Color.White.copy(alpha = 0.3f)))
                     Spacer(Modifier.width(8.dp))
                     Text(
@@ -454,7 +458,7 @@ private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewMod
     data class Chip(val label: String, val on: Boolean, val gap: Boolean = false, val pick: () -> Unit)
     val chips = buildList {
         if (state.availableTypes.size > 1) state.availableTypes.forEach { t ->
-            val label = when (t) { "movie" -> "Films"; "series" -> "Shows"; else -> t.replaceFirstChar { it.uppercase() } }
+            val label = when (t) { "movie" -> "Films"; "series" -> "Series"; else -> t.replaceFirstChar { it.uppercase() } }
             add(Chip(label, t == state.selectedType) { viewModel.selectType(t) })
         }
         // The catalogs a little apart from the kinds: two choices, one of each
@@ -639,7 +643,16 @@ private fun OsTubeRow(videos: List<com.lumera.app.youtube.YtVideo>, onOpen: (com
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(v.title, color = Color.White.copy(alpha = if (focused) 1f else 0.88f), fontFamily = GlassFamily, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 18.sp)
-                    if (v.channel.isNotBlank()) Text(v.channel, color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // The channel, views and age as YouTube's own rows write them: one separator,
+                    // and a bare count says it is views (critic round 2: "360codMW3 • 14 • 14y ago")
+                    val line = remember(v.channel, v.subtitle) {
+                        com.lumera.app.youtube.HomeRows.cardLine(v.channel, v.subtitle)
+                            .split(Regex("\\s*[•·]\\s*|\\s{2,}|\\n")).map { it.trim() }.filter { it.isNotEmpty() }
+                            .distinctBy { p -> p.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { p } }
+                            .mapIndexed { i, part -> if (i > 0 && Regex("[\\d.,]+\\s?[KMB]?").matches(part)) "$part views" else com.lumera.app.youtube.HomeRows.shortAge(part) }
+                            .joinToString("  \u00B7  ")
+                    }
+                    if (line.isNotBlank()) Text(line, color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -738,7 +751,10 @@ private fun OsSectionLabel(text: String) {
     Text(text, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
 }
 
-/** One title's poster in the results; in focus it names itself under it (many posters of one name look alike). */
+/**
+ * One title's poster in the results, its name and year under it, as the TV apps' search grids
+ * write them (critic round 2: two posters of "Dune" could not be told apart until focused).
+ */
 @Composable
 private fun OsPosterCell(
     m: MetaItem,
@@ -751,7 +767,7 @@ private fun OsPosterCell(
     onClick: (MetaItem) -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
-    Box(Modifier.zIndex(if (focused) 1f else 0f)) {
+    Column(Modifier.zIndex(if (focused) 1f else 0f)) {
         LumeraCard(
             title = m.name,
             posterUrl = m.poster,
@@ -763,21 +779,23 @@ private fun OsPosterCell(
                 .then(if (index == remembered && !(hasHit && remembered == 0)) Modifier.focusRequester(entryRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocusedIdChange(m.id) }
         )
-        if (focused) {
-            val year = m.releaseInfo?.take(4)?.takeIf { y -> y.all { it.isDigit() } }
-            Text(
-                listOfNotNull(m.name, year).joinToString(" · "),
-                fontFamily = GlassFamily, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                color = Color.White.copy(alpha = 0.85f),
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .offset(y = 19.dp)
-                    .widthIn(max = 220.dp)
-                    .background(Color(0xCC050B1E), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 8.dp, vertical = 1.dp)
-            )
-        }
+        val year = m.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } }
+        // (under the lift of the poster in focus, which grows some 8 dp at its foot)
+        Spacer(Modifier.height(10.dp))
+        Text(
+            m.name,
+            fontFamily = GlassFamily, fontSize = 13.sp, fontWeight = FontWeight.Medium, lineHeight = 16.sp,
+            color = Color.White.copy(alpha = if (focused) 0.96f else 0.74f),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 2.dp)
+        )
+        Text(
+            listOfNotNull(year, if (m.type == "series") "Series" else "Film").joinToString(" · "),
+            fontFamily = GlassFamily, fontSize = 11.sp, lineHeight = 14.sp,
+            color = Color.White.copy(alpha = if (focused) 0.7f else 0.48f),
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 2.dp)
+        )
     }
 }
 
@@ -923,17 +941,23 @@ private fun OsDoneKey(enabled: Boolean, onClick: () -> Unit, modifier: Modifier)
             .background(
                 when {
                     focused -> Color(0xFFF4FBFF)
-                    // a name is in: the way on fills with the OS's cyan, so it reads as the next step
-                    enabled -> NeonPalette.Cyan.copy(alpha = 0.34f)
+                    // a name is in: the way on is outlined in the OS's cyan, so it reads as the next
+                    // step without looking chosen beside the key in focus (round 1: a filled cyan
+                    // Next and the white key read as two things selected)
+                    enabled -> Color.White.copy(alpha = 0.08f)
                     else -> Color.White.copy(alpha = 0.05f)
                 }
+            )
+            .then(
+                if (enabled && !focused) Modifier.border(1.5.dp, NeonPalette.Cyan.copy(alpha = 0.7f), RoundedCornerShape(21.dp))
+                else Modifier
             )
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) {
         Text(
             "Next",
-            color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = if (enabled) 0.92f else 0.35f),
+            color = if (focused) Color(0xFF0A1530) else if (enabled) NeonPalette.Cyan else Color.White.copy(alpha = 0.35f),
             fontFamily = GlassFamily, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
         )
     }
