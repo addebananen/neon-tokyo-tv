@@ -315,7 +315,9 @@ private fun ProfileCard(
             onClick = onClick,
             onLongClick = onLongClick,
             // Neon Tokyo OS: the faces not in focus step back (tvOS)
-            modifier = modifier.size(if (OsPicker) 108.dp else 84.dp).onFocusChanged { focused = it.isFocused }
+            // (hasFocus: the Surface's own focus sits a node below this one, so isFocused never
+            // said so here; round t2 found the face in focus drawn as the others, unlifted)
+            modifier = modifier.size(if (OsPicker) 108.dp else 84.dp).onFocusChanged { focused = it.hasFocus }
                 .then(
                     // The face itself comes forward (scaled here, so the round clip never cuts it) on a
                     // soft round shadow drawn under it; the Surface's own glow drew an octagon
@@ -336,7 +338,7 @@ private fun ProfileCard(
                                 style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())
                             )
                         }
-                        .graphicsLayer { alpha = 0.6f + 0.4f * osLift; scaleX = osFace; scaleY = osFace; shape = CircleShape; clip = true }
+                        .graphicsLayer { alpha = 0.7f + 0.3f * osLift; scaleX = osFace; scaleY = osFace; shape = CircleShape; clip = true }
                     else Modifier
                 ),
             shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
@@ -355,7 +357,7 @@ private fun ProfileCard(
         Spacer(Modifier.height(10.dp))
         BasicText(
             profile.name,
-            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (OsPicker) Color.White.copy(alpha = 0.6f + 0.4f * osLift) else if (focused || active) look.text else look.dim),
+            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (OsPicker) Color.White.copy(alpha = 0.66f + 0.34f * osLift) else if (focused || active) look.text else look.dim),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -385,7 +387,7 @@ private fun AddCard(look: HomeLook, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(if (OsPicker) 132.dp else 104.dp)) {
         Surface(
             onClick = onClick,
-            modifier = Modifier.size(if (OsPicker) 108.dp else 84.dp).onFocusChanged { focused = it.isFocused },
+            modifier = Modifier.size(if (OsPicker) 108.dp else 84.dp).onFocusChanged { focused = it.hasFocus },
             shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
             scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsPicker) 1.14f else 1.1f),
             colors = if (OsPicker) ClickableSurfaceDefaults.colors(containerColor = Color.White.copy(alpha = 0.07f), contentColor = Color.White.copy(alpha = 0.7f), focusedContainerColor = Color.White.copy(alpha = 0.92f), focusedContentColor = Color(0xFF14161C))

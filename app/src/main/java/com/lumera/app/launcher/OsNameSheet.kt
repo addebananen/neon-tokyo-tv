@@ -126,7 +126,8 @@ internal fun OsNameSheet(
             Column(Modifier.weight(0.6f).fillMaxHeight()) {
                 OsSheetTitle(title, Modifier.padding(start = 18.dp))
                 Spacer(Modifier.height(18.dp))
-                NameLine(name, Modifier.padding(start = 18.dp, end = 24.dp))
+                // (as wide as the keys under it, round t2: the line ran on past the grid)
+                NameLine(name, Modifier.padding(start = 18.dp).width(KeysWide))
                 Spacer(Modifier.height(22.dp))
                 Keys(
                     keys = Letters + extra.toList(),
@@ -172,7 +173,8 @@ internal fun Modifier.typesNames(extra: String, onKey: (Char) -> Unit, onSpace: 
 @Composable
 internal fun NameLine(name: String, modifier: Modifier) {
     val blink = rememberInfiniteTransition(label = "caret")
-    val on by blink.animateFloat(1f, 0f, infiniteRepeatable(tween(560), RepeatMode.Reverse), label = "caretOn")
+    // (never quite gone between blinks: round t2's still caught it off and read no caret)
+    val on by blink.animateFloat(1f, 0.3f, infiniteRepeatable(tween(560), RepeatMode.Reverse), label = "caretOn")
     Column(modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(44.dp)) {
             BasicText(
@@ -233,6 +235,9 @@ internal fun Keys(
 
 private val KeyW = 54.dp
 
+/** The key grid's width: six keys and the five gaps between them. */
+internal val KeysWide = KeyW * 6 + 6.dp * 5
+
 /** A key: a breath of glass at rest, the OS's white plate with dark writing in focus. */
 @Composable
 private fun Key(label: String, modifier: Modifier, onFocus: () -> Unit, strong: Boolean = false, onClick: () -> Unit) {
@@ -256,8 +261,10 @@ private fun Key(label: String, modifier: Modifier, onFocus: () -> Unit, strong: 
             .focusable()
             .clip(RoundedCornerShape(10.dp))
             .drawBehind {
-                val rest = if (strong) 0.16f else if (OsAccess.contrast) 0.14f else 0.08f
-                drawRect(lerp(Color.White.copy(alpha = rest), Color.White.copy(alpha = 0.95f), lit))
+                // (Done stands out at rest as the way out, in the OS's light blue: round t2 found it
+                // the same as Space and Delete)
+                val rest = if (strong) Color(0xFF39C6FF).copy(alpha = 0.34f) else Color.White.copy(alpha = if (OsAccess.contrast) 0.14f else 0.08f)
+                drawRect(lerp(rest, Color.White.copy(alpha = 0.95f), lit))
             },
         contentAlignment = Alignment.Center
     ) {

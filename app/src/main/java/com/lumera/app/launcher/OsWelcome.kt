@@ -623,7 +623,7 @@ private fun LookStep(profiles: HomeProfiles, profile: HomeProfile, onNext: () ->
         }
         Spacer(Modifier.height(8.dp))
         BasicText(
-            "Every part of a look, and many more, waits in Themes.",
+            "Every part of a look, and many more, waits in Settings \u203a Look & feel.",
             style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Faint)
         )
         // (the looks a little higher, clear of the keys at the foot: round 31 found an empty band
