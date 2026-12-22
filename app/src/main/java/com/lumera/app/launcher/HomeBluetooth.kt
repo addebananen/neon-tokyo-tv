@@ -193,6 +193,11 @@ class HomeBluetooth(private val context: Context) {
     private var scope: CoroutineScope? = null
     private var watched: Set<String> = emptySet()
     private var wake: Job? = null
+    // Neon Tokyo OS: a device that keeps not answering is called on less and less often (each
+    // call pages the radio for seconds, and the box's remote, pads and headphones share it);
+    // both reset when Home comes back, when it reaches the TV, and when it is newly watched
+    private val missed = HashMap<String, Int>()
+    private val nextAt = HashMap<String, Long>()
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, intent: Intent?) {
@@ -201,6 +206,8 @@ class HomeBluetooth(private val context: Context) {
             when (intent.action) {
                 BluetoothDevice.ACTION_ACL_CONNECTED -> device?.address?.let {
                     aclUp += it
+                    missed.remove(it)
+                    nextAt.remove(it)
                     // Anything that reaches the TV is on and in reach, probed or not
                     if (it in _devices.value.map { d -> d.address }) _nearby.update { set -> set + it }
                     acl.tryEmit(it)
@@ -228,6 +235,8 @@ class HomeBluetooth(private val context: Context) {
     fun start() {
         val adapter = adapter ?: return
         if (scope != null) return
+        missed.clear()
+        nextAt.clear()
         _permitted.value = permittedNow()
         _on.value = runCatching { adapter.isEnabled }.getOrDefault(false)
         val filter = IntentFilter().apply {
@@ -276,6 +285,7 @@ class HomeBluetooth(private val context: Context) {
         if (addresses == watched) return
         val added = addresses - watched
         watched = addresses
+        added.forEach { missed.remove(it); nextAt.remove(it) }
         // A device just taken as one's own is looked for now, not at the next round
         if (added.isNotEmpty()) wake?.cancel()
     }
@@ -371,17 +381,56 @@ class HomeBluetooth(private val context: Context) {
                 continue
             }
             val connected = _devices.value.filter { it.connected }.map { it.address }.toSet()
-            val targets = watched.filter { it !in connected }
-            if (_on.value && permittedNow() && targets.isNotEmpty()) {
+            val os = com.lumera.app.os.NeonOs.active
+            val now = SystemClock.elapsedRealtime()
+            val targets = watched.filter { it !in connected && (!os || now >= (nextAt[it] ?: 0L)) }
+            // (OS: never while the radio carries sound or a game pad's input: a page cuts into both)
+            if (_on.value && permittedNow() && targets.isNotEmpty() && !(os && radioBusy())) {
                 for (address in targets) {
                     val here = probe(address)
                     if (address in watched) _nearby.update { if (here) it + address else it - address }
+                    if (os) {
+                        if (here) {
+                            missed.remove(address)
+                            nextAt.remove(address)
+                        } else {
+                            val n = (missed[address] ?: 0) + 1
+                            missed[address] = n
+                            nextAt[address] = SystemClock.elapsedRealtime() + backoffMs(n)
+                        }
+                    }
                     delay(GAP_MS)
                 }
             }
             val pause = if (targets.isNotEmpty() && targets.all { it in _nearby.value }) FOUND_PAUSE_MS else PAUSE_MS
             rest(pause)
         }
+    }
+
+    /** After [n] calls in a row without an answer: the next round, then 30 s, 1 min, 2 min at most. */
+    private fun backoffMs(n: Int): Long = when {
+        n <= 1 -> 0L
+        n == 2 -> 30_000L
+        n == 3 -> 60_000L
+        else -> 120_000L
+    }
+
+    /** Sound playing to a Bluetooth device, or a game pad connected: the radio is busy with them. */
+    private fun radioBusy(): Boolean {
+        val playing = runCatching {
+            val proxy = a2dp as? BluetoothA2dp
+            proxy != null && proxy.connectedDevices.any { proxy.isA2dpPlaying(it) }
+        }.getOrDefault(false)
+        if (playing) return true
+        return runCatching {
+            val input = context.getSystemService(android.hardware.input.InputManager::class.java) ?: return@runCatching false
+            input.inputDeviceIds.any { id ->
+                val d = input.getInputDevice(id) ?: return@any false
+                val pad = (d.sources and android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD ||
+                    (d.sources and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK
+                pad && (if (Build.VERSION.SDK_INT >= 29) d.isExternal else true)
+            }
+        }.getOrDefault(false)
     }
 
     /** A pause that a device just taken as one's own cuts short. */
