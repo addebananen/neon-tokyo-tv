@@ -44,6 +44,8 @@ class TitleRatings @Inject constructor(
 
     /** Sets (or with null, takes back) the profile's rating of [id], a "movie" or a "series". */
     fun set(id: String, type: String, rating: Rating?, scope: CoroutineScope) {
+        // (a file played with no title behind it has nothing to keep the rating on)
+        if (id.isBlank()) { Log.i("NeonRatings", "rated $type (no id): ${rating?.word ?: "nothing"}, not kept"); return }
         val k = key(profile(), id)
         prefs(context).edit().apply { if (rating == null) remove(k) else putInt(k, rating.key) }.apply()
         Log.i("NeonRatings", "rated $type $id: ${rating?.word ?: "nothing"}")

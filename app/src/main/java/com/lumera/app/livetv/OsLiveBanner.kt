@@ -219,7 +219,9 @@ internal fun OsLiveBanner(
                         KeyHint("▲ ▼", "Change channel")
                         if (count > 1) KeyHint("◀", "Channels")
                         KeyHint("Hold OK", if (favourite) "Remove from Favourites" else "Add to Favourites")
-                        KeyHint("▶", "What's on later")
+                        // (behind live, Right goes back to it, and the key says so; looking ahead
+                        // only works on the live picture)
+                        KeyHint("▶", if (fromStart != 0L || behindMs > 1_000L) "Back to live" else "What's on later")
                     }
                 }
             }

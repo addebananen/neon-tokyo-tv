@@ -329,7 +329,8 @@ open_title() {
     --es nt_open_type "$1" --es nt_open_id "$2" --es nt_open_name "'$3'" > /dev/null 2>&1
 }
 # A made-up sources addon on the runner (its sources the test film, named as a service's are),
-# so the page shows its best source under Play and a held Play the whole list
+# so the page shows its best source under Play and a held Play the whole list. (Sizes in GiB as
+# the services count them: "62.4 GB" in the text is 62.4 x 1024^3 bytes, as in videoSize)
 mkdir -p /tmp/addon/stream/movie
 python3 - /tmp/addon <<'PY'
 import json, sys
@@ -343,7 +344,7 @@ rows = [("4K", "Dune Part Two 2024 2160p UHD Remux DV HDR10 HEVC TrueHD Atmos 7.
         ("1080p", "Dune Part Two 2024 1080p WEB-DL DDP5.1 Atmos H.264", 7.9),
         ("720p", "Dune Part Two 2024 720p WEB-DL AAC2.0 H.264", 2.3)]
 streams = [{"name": "Neon CI\n" + q, "title": "%s\n\U0001F4BE %.1f GB" % (t, gb), "url": url,
-            "behaviorHints": {"filename": t.replace(" ", ".") + ".mkv", "videoSize": int(gb * 1e9)}} for q, t, gb in rows]
+            "behaviorHints": {"filename": t.replace(" ", ".") + ".mkv", "videoSize": int(gb * 1024 ** 3)}} for q, t, gb in rows]
 json.dump({"streams": streams}, open(out + "/stream/movie/tt15239678.json", "w"))
 PY
 (cd /tmp/addon && python3 -m http.server 8092 --bind 127.0.0.1 > /dev/null 2>&1) & ADDON=$!

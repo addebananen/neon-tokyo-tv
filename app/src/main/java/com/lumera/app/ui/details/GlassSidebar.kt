@@ -128,7 +128,10 @@ fun GlassSidebarScaffold(
                 Modifier
                     .fillMaxHeight()
                     .width(panelWidth)
-                    .background(Brush.horizontalGradient(
+                    // (Neon Tokyo OS: the night of the OS's menus, not a black slab, round 6)
+                    .background(if (com.lumera.app.os.NeonOs.active) Brush.horizontalGradient(
+                        0f to Color(0xE60A1426), 0.3f to Color(0xF20A1426), 1f to Color(0xFA081120)
+                    ) else Brush.horizontalGradient(
                         colorStops = arrayOf(
                             0.0f to Color(0xCC000000),
                             0.15f to Color(0xD2000000),
@@ -434,9 +437,29 @@ fun SourcesContent(
             }
         }
     ) {
-        Text("Choose a source", style = MaterialTheme.typography.titleLarge, color = Color.White)
-        Text(title, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        Spacer(Modifier.height(16.dp))
+        val os = com.lumera.app.os.NeonOs.active
+        if (os) {
+            // Neon Tokyo OS: the sheet in the OS's own words and type (critic film round 6: the
+            // grey Lumera sheet with its dropdown and icon lines stood apart from every other panel)
+            Text(
+                "Choose a source",
+                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = com.lumera.app.ui.theme.GlassFamily, fontWeight = FontWeight.SemiBold),
+                color = Color.White
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                listOfNotNull(title, streams?.size?.takeIf { it > 0 }?.let { if (it == 1) "1 source" else "$it sources" }).joinToString("  ·  "),
+                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.lumera.app.ui.theme.GlassFamily),
+                color = Color.White.copy(alpha = 0.6f),
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(18.dp))
+        } else {
+            Text("Choose a source", style = MaterialTheme.typography.titleLarge, color = Color.White)
+            Text(title, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Spacer(Modifier.height(16.dp))
+        }
 
         if (streams == null) {
             Box(
@@ -458,15 +481,24 @@ fun SourcesContent(
                 }
             }
         } else {
-            FilterDropdown(
-                currentValue = filter,
-                options = addonNames,
-                modifier = Modifier
-                    .focusProperties { up = FocusRequester.Cancel }
-                    .onPreviewKeyEvent { it.key == Key.DirectionLeft && it.type == KeyEventType.KeyDown },
-                onSelect = { filter = it }
-            )
-            Spacer(Modifier.height(16.dp))
+            // (Neon Tokyo OS: the addons as a line of chips, and none at all when one addon sent
+            // every source; not a dropdown that opens a second menu)
+            if (os) {
+                if (addonNames.size > 2) {
+                    OsAddonChips(addonNames, filter) { filter = it }
+                    Spacer(Modifier.height(14.dp))
+                }
+            } else {
+                FilterDropdown(
+                    currentValue = filter,
+                    options = addonNames,
+                    modifier = Modifier
+                        .focusProperties { up = FocusRequester.Cancel }
+                        .onPreviewKeyEvent { it.key == Key.DirectionLeft && it.type == KeyEventType.KeyDown },
+                    onSelect = { filter = it }
+                )
+                Spacer(Modifier.height(16.dp))
+            }
             // Neon Tokyo OS: the ranked list read in groups, so it says why #1 is first:
             // Recommended, then English, then other languages (only when it is in that order)
             val headers = remember(filtered, bestStream) {
@@ -488,7 +520,9 @@ fun SourcesContent(
             }
             LazyColumn(
                 state = listState,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(if (os) 10.dp else 8.dp),
+                // (OS: the last source clear of the screen's foot)
+                contentPadding = PaddingValues(bottom = if (os) 36.dp else 0.dp),
                 modifier = Modifier.dpadNavigation(onBack, repeatGate = repeatGate)
             ) {
                 if (filtered.isEmpty()) item {
@@ -920,6 +954,10 @@ fun RawSourceItem(stream: Stream, isPlaying: Boolean = false, isBest: Boolean = 
     val labels = remember(stream) {
         runCatching { SourceRanker.labels(SourceRanker.features(stream), DevicePlaybackCaps.get(context)) }.getOrDefault(emptyList())
     }
+    if (com.lumera.app.os.NeonOs.active) {
+        OsSourceItem(stream, mainText, labels, isPlaying, isBest, modifier, onClick)
+        return
+    }
 
     Card(
         colors = CardDefaults.cardColors(containerColor = if (isFocused) Color.White.copy(0.1f) else Color.White.copy(0.05f)),
@@ -977,4 +1015,114 @@ private fun SourceChip(text: String, color: Color, filled: Boolean = false) {
             .background(if (filled) color else Color.White.copy(alpha = 0.08f))
             .padding(horizontal = 7.dp, vertical = 2.dp)
     )
+}
+
+
+/**
+ * Neon Tokyo OS: one source as the OS's lists draw a line: the release's own name (without the
+ * service's lines of icons, which the chips already say), then its chips and the addon, quiet; in
+ * focus the white plate with dark ink every list in the OS uses.
+ */
+@Composable
+private fun OsSourceItem(
+    stream: Stream,
+    text: String,
+    labels: List<String>,
+    isPlaying: Boolean,
+    isBest: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(16.dp)
+    val ink = if (focused) Color(0xFF0A1530) else Color.White
+    val release = remember(text) { osReleaseName(text) }
+    val addon = remember(stream) {
+        stream.name?.substringAfter("[", "")?.substringBefore("]")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: SourceRanker.addonLabel(stream)
+    }
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (focused) Color(0xFFF4F7FC) else Color.White.copy(alpha = if (isBest) 0.09f else 0.05f))
+            .border(1.dp, if (focused) Color.Transparent else Color.White.copy(alpha = if (isBest) 0.18f else 0.07f), shape)
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 14.dp)
+    ) {
+        Text(
+            release,
+            style = MaterialTheme.typography.bodyLarge.copy(fontFamily = com.lumera.app.ui.theme.GlassFamily, fontWeight = FontWeight.Medium),
+            color = ink,
+            maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (isBest) OsSourceChip("Best", focused, best = true)
+            labels.take(6).forEach { OsSourceChip(it, focused) }
+            val tail = listOfNotNull(addon, if (isPlaying) "Playing" else null).joinToString("  ·  ")
+            if (tail.isNotEmpty()) Text(
+                tail,
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.lumera.app.ui.theme.GlassFamily),
+                color = ink.copy(alpha = 0.55f),
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 4.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun OsSourceChip(text: String, focused: Boolean, best: Boolean = false) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.lumera.app.ui.theme.GlassFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, letterSpacing = 0.3.sp),
+        color = if (best) Color(0xFF06223A) else if (focused) Color(0xFF0A1530).copy(alpha = 0.8f) else Color.White.copy(alpha = 0.85f),
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(5.dp))
+            .background(if (best) com.lumera.app.ui.components.NeonPalette.Cyan else if (focused) Color(0x140A1530) else Color.White.copy(alpha = 0.1f))
+            .padding(horizontal = 7.dp, vertical = 2.dp)
+    )
+}
+
+/** The addons a sheet of sources came from, as one line of chips; the chosen one white. */
+@Composable
+private fun OsAddonChips(names: List<String>, chosen: String, onChoose: (String) -> Unit) {
+    Row(
+        Modifier
+            .horizontalScroll(rememberScrollState())
+            .focusProperties { up = FocusRequester.Cancel },
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        names.forEach { name ->
+            var focused by remember { mutableStateOf(false) }
+            val on = name == chosen
+            Text(
+                if (name == ALL_ADDONS) "All" else name,
+                style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.lumera.app.ui.theme.GlassFamily, fontWeight = FontWeight.Medium),
+                color = if (focused || on) Color(0xFF0A1530) else Color.White.copy(alpha = 0.85f),
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (focused) Color(0xFFF4F7FC) else if (on) Color.White.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.08f))
+                    .onFocusChanged { focused = it.isFocused }
+                    .clickable { onChoose(name) }
+                    .padding(horizontal = 14.dp, vertical = 7.dp)
+            )
+        }
+    }
+}
+
+/**
+ * A source's own name for the release, without the lines the services add of icons and numbers
+ * ("💾 62.4 GB", "👤 34", "⚙️ Torrentio"): the lines that start with a letter or a digit, joined.
+ */
+internal fun osReleaseName(text: String): String {
+    val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    val words = lines.filter { it.first().isLetterOrDigit() || it.first() == '[' || it.first() == '(' }
+    return (words.ifEmpty { lines }).joinToString(" ").replace(Regex(" +"), " ").ifEmpty { text }
 }
