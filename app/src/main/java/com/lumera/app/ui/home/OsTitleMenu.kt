@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -109,7 +109,7 @@ internal fun OsTitleMenuSheet(
             if (inList == true) MenuAction("Remove from Watchlist", Icons.Rounded.Remove) { viewModel.setInMyList(item, false); onDismiss() }
             else MenuAction("Add to Watchlist", Icons.Rounded.Add) { viewModel.setInMyList(item, true); onDismiss() }
         )
-        if (film) add(MenuAction("Mark as watched", Icons.Rounded.Check) { viewModel.markFilmWatched(item); onDismiss() })
+        if (film) add(MenuAction("Mark as watched", Icons.Outlined.CheckCircle) { viewModel.markFilmWatched(item); onDismiss() })
         if (film && continues) add(MenuAction("Remove from Continue watching", Icons.Rounded.Close) { viewModel.forgetFilmProgress(item); onDismiss() })
     }
     val first = remember { FocusRequester() }

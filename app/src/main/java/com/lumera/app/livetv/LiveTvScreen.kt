@@ -162,6 +162,20 @@ fun LiveTvScreen(
         if (runCatching { shownGroup.requestFocus() }.isFailure) focusManager.moveFocus(FocusDirection.Left)
     }
 
+    // Neon Tokyo OS: a programme the viewer asked to be reminded of, about to start, stands over
+    // the guide; OK tunes to it, Back puts it away (the channel's own player shows it there)
+    var clock by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(5_000)
+            clock = System.currentTimeMillis()
+            LiveReminders.sweep(clock)
+        }
+    }
+    val due = if (osGuide && playing == null) LiveReminders.due(clock) else null
+    LaunchedEffect(due) { if (due != null) android.util.Log.i("NeonLive", "reminder due: ${due.title}") }
+    var eatKeyUp by remember { mutableStateOf(-1) }
+
     LaunchedEffect(Unit) { LiveTv.load(context) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -180,7 +194,38 @@ fun LiveTvScreen(
     val startPadding = if (isTopNav) 50.dp else 120.dp
     val topPadding = if (isTopNav) 96.dp else 36.dp
 
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent { e ->
+                val code = e.nativeKeyEvent.keyCode
+                if (e.type == KeyEventType.KeyUp && code == eatKeyUp) {
+                    eatKeyUp = -1
+                    return@onPreviewKeyEvent true
+                }
+                val r = due ?: return@onPreviewKeyEvent false
+                if (e.type != KeyEventType.KeyDown || e.nativeKeyEvent.repeatCount != 0) return@onPreviewKeyEvent false
+                when (code) {
+                    android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                        val all = (state as? LiveTv.State.Ready)?.channels.orEmpty()
+                        val at = all.indexOfFirst { it.id == r.channelId }
+                        LiveReminders.dismiss(r)
+                        eatKeyUp = code
+                        if (at >= 0) {
+                            android.util.Log.i("NeonLive", "reminder: tune ${all[at].name}")
+                            playing = all to at
+                        }
+                        true
+                    }
+                    android.view.KeyEvent.KEYCODE_BACK -> {
+                        LiveReminders.dismiss(r)
+                        eatKeyUp = code
+                        true
+                    }
+                    else -> false
+                }
+            }
+    ) {
         when (val s = state) {
             LiveTv.State.Empty -> Invite(
                 eyebrow = "LIVE TV",
@@ -510,7 +555,7 @@ fun LiveTvScreen(
                         // what is on, and beside it the channel in focus live and silent once the
                         // focus rests on it (only while the rows have the focus and nothing plays)
                         Row(verticalAlignment = Alignment.Top) {
-                            OsGuideHero(hero, guide[hero.epgId], now, Modifier.weight(1f))
+                            OsGuideHero(hero, guide[hero.epgId], now, Modifier.weight(1f), shift = guideShift)
                             Spacer(Modifier.width(20.dp))
                             OsGuidePreview(hero, active = folded && playing == null && guideFocus != null)
                         }
@@ -670,6 +715,7 @@ fun LiveTvScreen(
                 }
             }
         }
+        due?.let { OsLiveReminder(it, clock, canWatch = true, Modifier.align(Alignment.TopEnd).padding(top = 36.dp, end = 48.dp)) }
     }
 
     playing?.let { (list, index) ->
@@ -712,9 +758,27 @@ fun LiveTvScreen(
             LiveTv.setLists(context, profileId, next)
             lists = LiveTv.lists(context, profileId)
         }
+        // Neon Tokyo OS: what comes next on it (with the guide moved later, what is on at the
+        // line's start), to be reminded of a minute before it starts
+        val remindable = remember(channel, guide, guideShift) {
+            if (!osGuide) null else {
+                val t = System.currentTimeMillis()
+                val progs = guide[channel.epgId].orEmpty()
+                val from = if (guideShift > 0L) guideStart(t) + guideShift else t
+                (progs.firstOrNull { it.isOn(from) } ?: progs.filter { it.start >= from }.minByOrNull { it.start })
+                    ?.takeIf { it.start > t }
+                    ?: progs.filter { it.start > t }.minByOrNull { it.start }
+            }
+        }
         ChoiceDialog(
             title = channel.name,
             choices = buildList<Pair<String, () -> Unit>> {
+                remindable?.let { p ->
+                    val set = LiveReminders.has(channel.id, p.start)
+                    add((if (set) "Cancel reminder  ·  ${hhmm(p.start)} ${p.title}" else "Remind me  ·  ${hhmm(p.start)} ${p.title}") to {
+                        LiveReminders.toggle(LiveReminders.Reminder(channel.id, channel.name, p.title, p.start))
+                    })
+                }
                 add((if (channel.id in favourites) "Remove from Favourites" else "Add to Favourites") to {
                     LiveTv.setFavourite(context, profileId, channel.id, channel.id !in favourites)
                     favourites = LiveTv.favourites(context, profileId)
@@ -1170,9 +1234,22 @@ private fun qrCode(url: String, size: Int = 512): Bitmap? = runCatching {
 @Composable
 private fun ChoiceDialog(title: String, choices: List<Pair<String, () -> Unit>>, onDismiss: () -> Unit) {
     val first = remember { FocusRequester() }
+    // Opened by holding OK: the rest of that press (its repeats and its release) must not choose
+    // the first line; only a key pressed afresh in here counts
+    var armed by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier
+                .onPreviewKeyEvent { e ->
+                    if (armed) return@onPreviewKeyEvent false
+                    val code = e.nativeKeyEvent.keyCode
+                    val ok = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER ||
+                        code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+                    if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
+                        armed = true
+                        false
+                    } else ok
+                }
                 .width(460.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .background(NeonPalette.Night)

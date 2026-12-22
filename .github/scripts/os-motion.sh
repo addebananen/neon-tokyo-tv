@@ -453,7 +453,7 @@ fi
 adb reverse tcp:8091 tcp:8091 > /dev/null
 sleep 1
 adb logcat -c
-adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_iptv "http://localhost:8091/demo.m3u" --es nt_epg "http://localhost:8091/guide.xml" > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_iptv "http://localhost:8091/demo.m3u" --es nt_epg "http://localhost:8091/guide.xml" --ei nt_remind_lead 240 > /dev/null 2>&1
 sleep 14
 adb logcat -d -s NeonGuide:* | tail -n 3 > "$OUT/guide-log.txt"
 shot live-guide
@@ -469,7 +469,16 @@ adb logcat -d -s NeonLive:* | grep "preview" | tail -n 3 > "$OUT/live-preview-lo
 key DPAD_RIGHT DPAD_RIGHT; sleep 2
 lshot live-guide-later
 adb logcat -d -s NeonGuide:* | grep "later\|earlier" | tail -n 3 >> "$OUT/guide-log.txt"
-key DPAD_LEFT DPAD_LEFT; sleep 1.5
+# OK held on the channel: its menu, first "Remind me" on what is on at the moved line's start;
+# OK sets it. (The run's long lead, nt_remind_lead, brings it up over the guide at once, as a
+# minute before its start would: OK there tunes to it, which the next steps do anyway)
+hold_keys 23 1.4; sleep 1.5
+lshot live-guide-remind
+key DPAD_CENTER; sleep 1
+key DPAD_LEFT DPAD_LEFT; sleep 6
+lshot live-guide-reminder
+adb logcat -d -s NeonLive:* | grep "reminder" | tail -n 4 > "$OUT/live-reminder-log.txt"
+grep -q "reminder due" "$OUT/live-reminder-log.txt" || echo "::warning::A Live TV reminder never came up"
 [ -s /tmp/iptv/hockey.ts ] && { grep -q "preview: playing" "$OUT/live-preview-log.txt" || echo "::warning::The guide's live window never showed a picture"; }
 # OK plays the channel in focus: its banner over the picture (a minute of the test film as the
 # channel's stream, when the runner made one)
@@ -489,7 +498,6 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   lshot live-channel-list
   key DPAD_DOWN; sleep 0.8
   key DPAD_CENTER; sleep 3.5
-  lshot live-channel-from-list
   # The remote's digits: "4" stands in the corner with the channel it will tune, which it does
   # when the typing stops; 0 alone goes back to the channel before
   adb shell input keyevent KEYCODE_4
@@ -588,7 +596,6 @@ PY
   # Playing again (OK on the line), then left alone: the controls go, and Right alone brings
   # only the bar
   adb shell input keyevent DPAD_CENTER; sleep 8
-  pshot player-hidden
   adb shell input keyevent DPAD_RIGHT; sleep 0.8
   adb shell input keyevent DPAD_RIGHT; sleep 1
   pshot player-seekbar

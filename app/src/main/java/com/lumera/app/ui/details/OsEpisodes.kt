@@ -157,7 +157,7 @@ internal fun OsEpisodeShelf(
                 state = rowState,
                 // Episodes scrolled past the page's edge melt away there, as Home's rows do (critic
                 // round 2: the last one's story stood cut at the screen's edge under the avatar)
-                modifier = Modifier.osLeadingFade(clearUntil = 28.dp, opaqueAt = 42.dp, tail = 24.dp),
+                modifier = Modifier.osLeadingFade(clearUntil = 34.dp, opaqueAt = 41.dp, tail = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(22.dp),
                 contentPadding = PaddingValues(start = 48.dp, end = 360.dp)
             ) {
