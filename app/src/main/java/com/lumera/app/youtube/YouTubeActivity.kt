@@ -508,6 +508,11 @@ class YouTubeActivity : ComponentActivity() {
             YtSettings.get(this).showLyrics = true
             com.lumera.app.youtube.ui.lyricsAsked.tryEmit(Unit)
         }
+        // Neon Tokyo OS test hook: Now Playing at rest (the CI's shot of it)
+        if (com.lumera.app.os.NeonOs.active && intent?.getBooleanExtra("rest", false) == true) {
+            intent.removeExtra("rest")
+            com.lumera.app.youtube.ui.restAsked.tryEmit(Unit)
+        }
         when (intent?.getStringExtra(EXTRA_TAB)) {
             "music" -> model.tab.value = YtTab.Music
             "search" -> model.tab.value = YtTab.Search

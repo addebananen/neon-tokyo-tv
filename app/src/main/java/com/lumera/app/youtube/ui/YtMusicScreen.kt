@@ -131,6 +131,11 @@ import kotlinx.coroutines.launch
 
 /** Neon Tokyo OS test hook (YouTubeActivity's `lyrics` extra): Now Playing turns to the song's words. */
 internal val lyricsAsked = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+/** Neon Tokyo OS test hook: Now Playing goes to rest at once (the CI's shot of it). */
+internal val restAsked = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+/** Neon Tokyo OS: how long Now Playing waits for a key before the song takes the screen. */
+private const val REST_AFTER_MS = 45_000L
 
 /**
  * The music player. An 80s city-pop night: a striped neon sun sets behind the cover while a
@@ -161,6 +166,18 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
     fun showLyrics(on: Boolean) { lyricsOn = on; com.lumera.app.youtube.YtSettings.get(context).showLyrics = on }
     // Neon Tokyo OS test hook: the CI's lyrics shot asks for the words on a screen already open
     LaunchedEffect(Unit) { if (NeonOs.active) lyricsAsked.collect { showLyrics(true) } }
+    // Neon Tokyo OS: at rest after a while with no key while a song plays (MusicAmbient); the
+    // first key only wakes the screen
+    var keyAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var resting by remember { mutableStateOf(false) }
+    var wakingKey by remember { mutableStateOf(false) }
+    LaunchedEffect(keyAt, playing, active) {
+        if (!NeonOs.active || !playing || !active || resting) return@LaunchedEffect
+        delay(REST_AFTER_MS)
+        resting = true
+        android.util.Log.i("NeonYouTube", "now playing at rest")
+    }
+    LaunchedEffect(Unit) { if (NeonOs.active) restAsked.collect { resting = true; android.util.Log.i("NeonYouTube", "now playing at rest") } }
 
     DisposableEffect(player) {
         val l = object : Player.Listener {
@@ -233,6 +250,12 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
             .fillMaxSize()
             .background(Yt.Deep)
             .onPreviewKeyEvent { e ->
+                if (NeonOs.active) {
+                    keyAt = System.currentTimeMillis()
+                    // (the key that wakes the screen from rest does nothing else, its lift included)
+                    if (resting && e.type == KeyEventType.KeyDown) { resting = false; wakingKey = true; return@onPreviewKeyEvent true }
+                    if (wakingKey) { if (e.type == KeyEventType.KeyUp) wakingKey = false; return@onPreviewKeyEvent true }
+                }
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (e.key) {
                     // (through the player's own toggle: after a song ended or stopped, flipping playWhenReady did nothing)
@@ -469,6 +492,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
             }
         }
         SkipToast(now, Modifier.align(Alignment.TopEnd).padding(28.dp))
+        if (NeonOs.active) MusicAmbient(resting && active, now, cover, { tone?.value ?: Yt.GlowDeep }, { pos.longValue }, { dur.longValue })
     }
 }
 

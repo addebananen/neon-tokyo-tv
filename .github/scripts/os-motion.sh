@@ -764,6 +764,13 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez lyrics 
 sleep 8
 yshot ytm-lyrics
 adb logcat -d -s NeonLyrics:I | tail -n 3 > "$OUT/ytm-lyrics.txt" 2>&1 || true
+# Now Playing at rest (after 45 s with no key; the hook asks at once): the song has the screen,
+# its words' line when they are timed; the first key only wakes it
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez rest true > /dev/null 2>&1
+sleep 3.5
+yshot ytm-rest
+key DPAD_LEFT; sleep 1.5
+yshot ytm-rest-woken
 key BACK; sleep 1; key BACK; sleep 1
 [ -n "$YSRV" ] && { adb reverse --remove tcp:8091 > /dev/null 2>&1; kill "$YSRV" 2> /dev/null; }
 adb shell settings put global animator_duration_scale 0
