@@ -11,7 +11,10 @@
 
   Undo: Magisk > Modules > Neon Tokyo OS > Remove, then reboot. The box is stock Ugoos again
   (the module's uninstall turns Ugoos AFR back on). Three boots that never reach the home screen
-  switch the module off by themselves.
+  switch the module off by themselves. A box that never gets as far as a home screen at all (the
+  picture restarting over and over, which a boot counter can't see): from the PC, with the box on
+  the cable or the network, run  adb wait-for-device shell magisk --remove-modules  (Magisk's own
+  rescue: it removes every module and restarts the box).
 
   Never touched: kernel, vendor, licence partitions, Magisk itself (do NOT update Magisk on the SK3).
 

@@ -14,6 +14,9 @@
 
   Rör aldrig: kärnan, vendor, licenspartitionerna eller Magisk (uppdatera INTE Magisk på SK3:an).
   Ångra: Magisk > Moduler > Neon Tokyo OS > Ta bort, starta om.
+  Kommer boxen aldrig fram till en hemskärm (bilden startar om och om igen): kör från PC:n, med
+  boxen på kabeln eller nätverket,  adb wait-for-device shell magisk --remove-modules
+  (Magisks egen räddning: tar bort alla moduler och startar om boxen).
 
   Kör (PowerShell, i mappen där skripten ligger):
     .\sk3-boxdag.ps1 -Box 192.168.1.50
