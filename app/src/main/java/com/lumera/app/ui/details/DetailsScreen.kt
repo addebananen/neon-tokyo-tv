@@ -1748,6 +1748,15 @@ private fun CastCard(
                         shape = CircleShape
                     )
             ) {
+                // (OS: their initials on the disc until a photo comes, or with none: empty grey
+                // circles read as a page still loading, critic film round 12)
+                if (com.lumera.app.os.NeonOs.active) Text(
+                    member.name.split(' ').filter { it.isNotBlank() }.let { w -> listOfNotNull(w.firstOrNull(), w.drop(1).lastOrNull()) }
+                        .joinToString("") { it.take(1).uppercase() },
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp),
+                    color = Color.White.copy(alpha = 0.55f),
+                    modifier = Modifier.align(Alignment.Center)
+                )
                 if (member.photo != null) {
                     AsyncImage(
                         model = member.photo,
