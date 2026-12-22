@@ -74,6 +74,6 @@ class MoonlightSettingsTest {
         assertTrue(script.contains("/data/data/com.limelight/shared_prefs/com.limelight_preferences.xml"))
         assertTrue(script.contains("chown \$u:\$u"))
         assertTrue(script.contains("chcon"))
-        assertTrue(script.endsWith("echo tuned"))
+        assertTrue(script.endsWith("echo tuned || echo failed"))
     }
 }

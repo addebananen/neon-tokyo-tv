@@ -180,7 +180,10 @@ drop.addEventListener("drop", async e => {
     } else res();
   });
   if (items && items.length && items[0].webkitGetAsEntry) {
-    for (const it of items) { const en = it.webkitGetAsEntry(); if (en) await walk(en); }
+    // (every entry taken before the first wait: the browser empties the dropped list once the
+    // handler gives way, so only the first of several dropped things came)
+    const entries = Array.from(items).map(it => it.webkitGetAsEntry()).filter(Boolean);
+    for (const en of entries) await walk(en);
     add(out);
   } else add(e.dataTransfer.files);
 });

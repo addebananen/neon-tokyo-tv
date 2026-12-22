@@ -8,9 +8,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 
 /**
  * Neon Tokyo OS: a classic game's save states, for the game menu: which slots hold one, when it
- * was made and the picture RetroArch kept of that moment. RetroArch writes them beside the games
- * ([RetroCommand] gives it the folder), as its own files, so they are read as root in one call
- * (Magisk asks once on the TV). Never on the main thread.
+ * was made and the picture RetroArch kept of that moment. RetroArch writes them in the folder
+ * the OS gives it ([RetroLibrary.savesFolder]: in its own data where the box put the game there,
+ * else beside the games), as its own files, so they are read as root in one call (Magisk asks once
+ * on the TV). Never on the main thread.
  */
 object RetroSaves {
     private const val TAG = "RetroSaves"
@@ -21,15 +22,13 @@ object RetroSaves {
         val name: String get() = RetroSaveFiles.slotName(slot)
     }
 
-    /** The saves' folder RetroArch is given. */
-    val folder: String get() = "${GameDrop.ROOT_PATH}/${RetroCommand.SAVES_FOLDER}"
-
     /** Every slot of [game] (empty ones too), in the menu's order. */
     fun read(context: Context, game: RetroLibrary.Game): List<Slot> {
         if (OsGames.demo) return demo(context, game)
         val base = RetroSaveFiles.base(game.path)
+        val folder = RetroLibrary.savesFolder(context, game)
         val out = RootShell.run(RetroSaveFiles.script(folder, base), 8_000)
-        val found = if (out != null) RetroSaveFiles.parse(out) else readPlain(base)
+        val found = if (out != null) RetroSaveFiles.parse(out) else readPlain(folder, base)
         Log.i(TAG, "${game.name}: ${found.size} saves")
         return RetroSaveFiles.SLOTS.map { s ->
             val f = found.firstOrNull { it.slot == s }
@@ -38,7 +37,7 @@ object RetroSaves {
     }
 
     /** Without root, where the box lets the OS read the folder itself. */
-    private fun readPlain(base: String): List<RetroSaveFiles.Found> = runCatching {
+    private fun readPlain(folder: String, base: String): List<RetroSaveFiles.Found> = runCatching {
         RetroSaveFiles.SLOTS.mapNotNull { s ->
             val f = java.io.File(folder, RetroSaveFiles.stateName(base, s))
             if (!f.canRead()) return@mapNotNull null

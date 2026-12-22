@@ -615,7 +615,14 @@ private fun GameTile(
         height = BigTile.second,
         shape = shape,
         color = look.tint(brand),
-        onClick = { HomeApps.open(context, app.packageName) },
+        // The card names the classic game left last: OK goes back into it (RetroArch to the front
+        // while it still has it, else the game started again where it was saved), never
+        // RetroArch's own menu (function critic 1: the card showed the game and opened the menu)
+        onClick = {
+            val g = classicGame
+            if (g == null) HomeApps.open(context, app.packageName)
+            else com.lumera.app.os.RetroLibrary.continueGame(context, g) { HomeApps.open(context, app.packageName) }
+        },
         onFocus = { onFocusColor(app.packageName, app.name, brand) },
         onFocusRect = { onSpot(Spot(it, brand)) },
         focusRequester = focus,

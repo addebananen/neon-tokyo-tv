@@ -14,6 +14,7 @@ object RetroCoreList {
      */
     val FETCH = mapOf(
         "NES" to "mesen",
+        "Famicom Disk" to "mesen",
         "SNES" to "snes9x",
         "N64" to "mupen64plus_next_gles3",
         "Game Boy" to "gambatte",
@@ -73,7 +74,8 @@ object RetroCoreList {
             append("u=\$(stat -c %u $data); c=\$(ls -Zd $data | awk '{print \$1}'); ")
             append("[ -d $d ] || { mkdir -p $d && chown \$u:\$u $d && chmod 700 $d; chcon \"\$c\" $d 2>/dev/null; }; ")
             append("cp ${quote(src)} $to.neon && mv $to.neon $to && chown \$u:\$u $to && chmod 600 $to && ")
-            append("{ chcon \"\$c\" $to 2>/dev/null || restorecon $to 2>/dev/null; true; } && echo installed")
+            // (always a word at the end: a failed step must never read as root refused, [RootShell])
+            append("{ chcon \"\$c\" $to 2>/dev/null || restorecon $to 2>/dev/null; true; } && echo installed || echo failed")
         }
     }
 

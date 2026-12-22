@@ -81,7 +81,7 @@ object MoonlightSettings {
             append("u=\$(stat -c %u $data); c=\$(ls -Zd $data | awk '{print \$1}'); ")
             append("[ -d $dir ] || { mkdir -p $dir; chown \$u:\$u $dir; chmod 771 $dir; chcon \"\$c\" $dir 2>/dev/null; }; ")
             append("echo '$b64' | base64 -d > $f.neon && mv $f.neon $f && chown \$u:\$u $f && chmod 660 $f && ")
-            append("{ chcon \"\$c\" $f 2>/dev/null || restorecon $f 2>/dev/null; true; } && echo tuned")
+            append("{ chcon \"\$c\" $f 2>/dev/null || restorecon $f 2>/dev/null; true; } && echo tuned || echo failed")
         }
     }
 

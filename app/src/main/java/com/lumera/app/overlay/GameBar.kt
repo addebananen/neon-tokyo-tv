@@ -162,7 +162,7 @@ internal class GameBar(private val context: Context, private val actions: Action
         val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
         // (a classic game started from Home by its own name, not RetroArch's; the CI's stand-in
         // is Super Mario World, as no RetroArch runs there)
-        val game = RetroLibrary.playing(pkg) ?: if (OsGames.demo && OsGames.serviceOf(pkg)?.name == "RetroArch") RetroLibrary.demoPlaying() else null
+        val game = RetroLibrary.playing(context, pkg) ?: if (OsGames.demo && OsGames.serviceOf(pkg)?.name == "RetroArch") RetroLibrary.demoPlaying() else null
         val name = game?.name
             ?: RetroLibrary.playingIn(pkg)
             // (a PC's game started from the game view by its own name, not Moonlight's)
@@ -189,6 +189,18 @@ internal class GameBar(private val context: Context, private val actions: Action
         asked.value = null
         focus.value = Focus(false, 0)
         askRetro(pkg)
+        // (the OS app started again since the game did: the library read behind, the game known
+        // by the one started last in this RetroArch, its slots and name back in the menu)
+        if (game == null && !OsGames.demo && OsGames.serviceOf(pkg)?.name == "RetroArch") kotlin.concurrent.thread(name = "menu-game") {
+            RetroLibrary.load(context)
+            val g = RetroLibrary.playing(context, pkg) ?: return@thread
+            main.post {
+                val s = shown.value
+                if (!isOpen || s?.pkg != pkg || classic.value != null) return@post
+                classic.value = g
+                shown.value = Shown(s.pkg, g.name, RetroLibrary.cachedArt(g) ?: s.icon, s.playstation, s.since, g.console.color.toArgb())
+            }
+        }
         if (game != null && RetroLibrary.cachedArt(game) == null) kotlin.concurrent.thread(name = "menu-art") {
             // (kept from the Games screens, else fetched now: libretro's box by the game's name)
             if (RetroLibrary.art(context, game) == null) RetroLibrary.fetchArt(context, listOf(game))
@@ -286,7 +298,7 @@ internal class GameBar(private val context: Context, private val actions: Action
             // R2 saves the game where it is (the quick save), L2 goes back to it
             KeyEvent.KEYCODE_BUTTON_R2 -> if (isClassic) saveInto(0)
             KeyEvent.KEYCODE_BUTTON_L2 -> if (isClassic) loadFrom(0)
-            KeyEvent.KEYCODE_BUTTON_X -> { close(); actions.switcher() }
+            KeyEvent.KEYCODE_BUTTON_X -> { holdPaused(); close(); actions.switcher() }
             KeyEvent.KEYCODE_BUTTON_Y -> toggleMode()
             // Create (Select): pressed, the game's screen kept as a picture as it is let go; held,
             // the last half minute kept as a clip
@@ -354,11 +366,14 @@ internal class GameBar(private val context: Context, private val actions: Action
             Act.Screenshot -> shot()
             Act.Clip -> { val game = shown.value?.name ?: "Game"; close(); actions.clip(game) }
             Act.Mode -> toggleMode()
-            Act.Switcher -> { close(); actions.switcher() }
-            Act.Home -> { close(); actions.home() }
+            Act.Switcher -> { holdPaused(); close(); actions.switcher() }
+            Act.Home -> { holdPaused(); close(); actions.home() }
             Act.Quit -> {
+                // (asks once, as a console does: a second OK ends the game, saved as it is left)
+                if (asked.value != "quit") { asked.value = "quit"; return }
                 // (no resume first: the game goes, saved as it is left, and Home comes)
                 pausedByBar = false
+                heldIn = null
                 retroDo("QUIT")
                 close()
                 actions.home()
@@ -369,8 +384,27 @@ internal class GameBar(private val context: Context, private val actions: Action
 
     private fun shot() {
         val game = shown.value?.name ?: "Screen"
+        // (a classic game the menu paused stays paused until the picture is taken, so it is the
+        // moment the menu opened on, then carries on; function critic 1: it was taken 0.4 s into
+        // the game going again)
+        val hold = pausedByBar
+        pausedByBar = false
         close()
         actions.capture(game)
+        if (hold && !OsGames.demo) main.postDelayed({
+            // (the menu opened again meanwhile: it owns the pause now, and carries on as it goes)
+            if (isOpen) pausedByBar = true
+            else kotlin.concurrent.thread(name = "retro-resume") { com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE") }
+        }, SHOT_HOLD_MS)
+    }
+
+    /** Leaving the game for Home or the app switcher: the game the menu paused waits there, paused, until it is back in front. */
+    private fun holdPaused() {
+        if (!pausedByBar) return
+        pausedByBar = false
+        heldIn = shown.value?.pkg
+        heldAway = false
+        heldAt = SystemClock.uptimeMillis()
     }
 
     private fun toggleMode() {
@@ -412,6 +446,7 @@ internal class GameBar(private val context: Context, private val actions: Action
     /** Saves the game into [slot] where it is: its picture flashes and comes back new, "Saved" under it. */
     private fun saveInto(slot: Int) {
         asked.value = null
+        val before = slots.value.firstOrNull { it.slot == slot }?.at ?: 0L
         retroDo("SAVE_STATE_SLOT $slot")
         savedSlot.value = slot
         retro.value = retro.value?.copy(said = "Saved")
@@ -419,7 +454,18 @@ internal class GameBar(private val context: Context, private val actions: Action
             // (the CI's stand-in: the slot holds a save from now, with the game's picture)
             val picture = slots.value.firstOrNull { it.picture != null }?.picture
             slots.value = slots.value.map { if (it.slot == slot) RetroSaves.Slot(slot, System.currentTimeMillis(), picture) else it }
-        } else main.postDelayed({ if (isOpen) readSlots() }, 900L)
+        } else main.postDelayed({
+            if (isOpen) readSlots {
+                // (where the box can read the saves: "Saved" only once the slot's file is new,
+                // function critic 1; else it says so)
+                val now = slots.value.firstOrNull { it.slot == slot }?.at ?: 0L
+                if (com.lumera.app.os.RootShell.possible && now <= before) {
+                    savedSlot.value = null
+                    retro.value = retro.value?.copy(said = "Couldn't save")
+                    android.util.Log.w("GameBar", "slot $slot: no new save")
+                }
+            }
+        }, 1_200L)
     }
 
     /** Goes back to [slot]'s save and back into the game. */
@@ -484,6 +530,36 @@ internal class GameBar(private val context: Context, private val actions: Action
         const val IDLE_MS = 12_000L
         /** How long Create is held for a clip rather than a screenshot. */
         const val CREATE_HOLD_MS = 600L
+        /** How long a paused classic game stays paused for its screenshot (the menu leaves in 260 ms, the picture follows). */
+        private const val SHOT_HOLD_MS = 1_800L
+
+        /**
+         * The RetroArch whose game the menu left paused as it went to Home or the app switcher
+         * (a console's game waits where it was, silent), and whether something else has been in
+         * front since: it carries on as that RetroArch comes back to the front.
+         */
+        @Volatile private var heldIn: String? = null
+        @Volatile private var heldAway = false
+        @Volatile private var heldAt = 0L
+
+        /** Something other than the held game came to the front (Home, the switcher, another app). */
+        fun wentAway(pkg: String? = null) {
+            if (heldIn != null && pkg != heldIn) heldAway = true
+        }
+
+        /** What is in front changed ([GameMode.front]): RetroArch back in front carries on with the game the menu left paused. */
+        fun cameBack(pkg: String) {
+            val held = heldIn ?: return
+            if (pkg != held) { heldAway = true; return }
+            // (not the echo of the menu's own window going, a moment after it was left)
+            if (!heldAway || SystemClock.uptimeMillis() - heldAt < 1_200L) return
+            heldIn = null
+            heldAway = false
+            android.util.Log.i("GameBar", "back in $pkg: the game carries on")
+            if (!OsGames.demo) kotlin.concurrent.thread(name = "retro-resume") {
+                if (com.lumera.app.os.RetroCommand.status()?.paused == true) com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE")
+            }
+        }
     }
 }
 
@@ -683,17 +759,17 @@ private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Bool
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 160 else 110, easing = FastOutSlowInEasing), label = "actLit")
     val scale by animateFloatAsState(if (focused && !still) 1.07f else 1f, spring(dampingRatio = 0.72f, stiffness = 520f), label = "actScale")
     val shape = RoundedCornerShape(20.dp)
-    val asking = act == GameBar.Act.Restart && m.asked == "restart"
+    val asking = (act == GameBar.Act.Restart && m.asked == "restart") || (act == GameBar.Act.Quit && m.asked == "quit")
     val (word, under) = when (act) {
         GameBar.Act.Mode -> act.words to if (m.mode == OsGames.Mode.Auto) "On" else "Off"
-        GameBar.Act.Save -> act.words to (if (m.retro?.said != null) "Saved" else if (m.shown.playstation) "R2" else "RT")
+        GameBar.Act.Save -> act.words to (m.retro?.said ?: if (m.shown.playstation) "R2" else "RT")
         GameBar.Act.Load -> act.words to if (m.shown.playstation) "L2" else "LT"
         GameBar.Act.Restart -> if (asking) "Restart?" to "OK again" else act.words to "From the start"
         GameBar.Act.Screenshot -> act.words to if (m.shown.playstation) "Create" else "Select"
         GameBar.Act.Clip -> act.words to "Last 30 s"
         GameBar.Act.Resume -> act.words to if (m.shown.playstation) "Circle" else "B"
         GameBar.Act.Switcher -> act.words to if (m.shown.playstation) "Square" else "X"
-        GameBar.Act.Quit -> act.words to "Saved as it goes"
+        GameBar.Act.Quit -> if (asking) "Quit?" to "OK again" else act.words to "Saved as it goes"
         GameBar.Act.Home -> act.words to "Game waits"
     }
     val onPlate = lit > 0.5f

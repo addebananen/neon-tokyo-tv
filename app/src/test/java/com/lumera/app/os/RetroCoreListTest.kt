@@ -48,7 +48,7 @@ class RetroCoreListTest {
         assertTrue(s.contains("'/data/data/com.retroarch.aarch64/neon-cores/snes9x_libretro_android.so'"))
         assertTrue(s.contains("chown \$u:\$u"))
         assertTrue(s.contains("chcon"))
-        assertTrue(s.trimEnd().endsWith("echo installed"))
+        assertTrue(s.trimEnd().endsWith("echo installed || echo failed"))
         assertEquals("/data/data/com.retroarch/neon-cores", RetroCoreList.ownFolder("com.retroarch"))
     }
 }

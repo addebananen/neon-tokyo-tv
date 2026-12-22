@@ -273,7 +273,11 @@ object RetroLibrary {
         val all = games.distinctBy { it.path }.sortedWith(compareBy({ it.console.name }, { it.name.lowercase() }))
         // (the games played last first, with the core their own playlist gives where history said none)
         val byPath = all.associateBy { it.path }
-        val last = recent.distinctBy { it.path }.map { r -> byPath[r.path]?.let { g -> if (r.core != null) g.copy(core = r.core) else g } ?: r }
+        // (RetroArch's own history names a game sent to the box by the copy put in its data,
+        // [RetroStage]: the game as sent, once in the row)
+        val stagedAs = all.filter { it.path.startsWith("${GameDrop.ROOT_PATH}/") && it.pkg.isNotEmpty() }
+            .associate { RetroStage.gamePath(it.pkg, it.console.short, it.path.substringAfterLast('/')) to it.path }
+        val last = recent.map { r -> stagedAs[r.path]?.let { r.copy(path = it) } ?: r }.distinctBy { it.path }.map { r -> byPath[r.path]?.let { g -> if (r.core != null) g.copy(core = r.core) else g } ?: r }
         val consoles = all.map { it.console }.distinctBy { it.short }
         now = Library(all, last, consoles)
         Log.i(TAG, "read ${all.size} games, ${consoles.size} consoles, ${last.size} played last (${found.joinToString { it.pkg }})")
@@ -434,6 +438,34 @@ object RetroLibrary {
     }
 
     /**
+     * Back into [game], the classic game left last: RetroArch brought to the front by [bringBack]
+     * while it still has a game in play (it answers on the box, paused where the game menu left
+     * it, and carries on as it comes back), else [game] started again (where it was left, its
+     * auto save).
+     */
+    fun continueGame(context: Context, game: Game, bringBack: () -> Unit) {
+        val app = context.applicationContext
+        if (game.pkg == DEMO_PKG) { play(app, game); return }
+        val engine = ownEngine(game.console.short)
+        if (engine != null) {
+            // (Dolphin: to the front while it runs, as a fresh start would end the game in it
+            // unsaved; else the game started)
+            kotlin.concurrent.thread(name = "retro-continue") {
+                val running = RootShell.run("pidof ${RootShell.quote(engine)} >/dev/null && echo up || echo down", 3_000)?.contains("up") == true
+                val open = if (running) app.packageManager.getLeanbackLaunchIntentForPackage(engine) ?: app.packageManager.getLaunchIntentForPackage(engine) else null
+                if (open != null) runCatching { app.startActivity(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } else play(app, game)
+            }
+            return
+        }
+        kotlin.concurrent.thread(name = "retro-continue") {
+            val status = RetroCommand.status()
+            Log.i(TAG, "continue ${game.name}: RetroArch ${if (status != null) "has ${status.game ?: "a game"}, to the front" else "has none, start it"}")
+            if (status != null) android.os.Handler(android.os.Looper.getMainLooper()).post(bringBack)
+            else play(app, game)
+        }
+    }
+
+    /**
      * Starts [game] in its console's own emulator [engine] (Dolphin): the game's own address on
      * the box, which the emulator is let read (scoped storage gives it no other way to a file it
      * didn't make), and its path as well for a build that reads paths.
@@ -479,38 +511,85 @@ object RetroLibrary {
             store(context, own)
             return false
         }
+        // The OS's settings on top of RetroArch's own: pads set up by themselves, the game saved
+        // as it is left, the game bar's commands ([RetroCommand])
+        val ownCfg = w?.config ?: "$STORAGE/Android/data/${game.pkg}/files/retroarch.cfg"
+        // (a game sent to the box first goes where RetroArch can read it: the Play Store's
+        // RetroArch has no storage permission at all, [RetroStage])
+        val staged = if (core != null) stage(context, game, ownCfg) else null
         val intent = Intent(Intent.ACTION_MAIN).apply {
             component = ComponentName(game.pkg, ACTIVITY)
-            putExtra("ROM", game.path)
+            putExtra("ROM", staged ?: game.path)
             if (core != null) putExtra("LIBRETRO", core)
-            // The OS's settings on top of RetroArch's own: pads set up by themselves, the game
-            // saved as it is left, the game bar's commands ([RetroCommand])
-            val own = w?.config ?: "$STORAGE/Android/data/${game.pkg}/files/retroarch.cfg"
-            putExtra("CONFIGFILE", RetroCommand.settings(context, own, game.console.short) ?: own)
+            putExtra("CONFIGFILE", if (staged != null) RetroStage.settings(game.pkg) else RetroCommand.settings(context, ownCfg, game.console.short) ?: ownCfg)
             android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)
                 ?.let { putExtra("IME", it) }
             putExtra("DATADIR", "/data/data/${game.pkg}")
             putExtra("SDCARD", STORAGE)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
-        val started = if (core != null) runCatching { context.startActivity(intent) }.isSuccess else false
-        if (!started) {
-            // (RetroArch itself, the game to be chosen in its own menu)
+        if (core == null) {
+            Log.i(TAG, "play ${game.name} (${game.console.short}): no core")
+            if (RootShell.possible) {
+                // (the box fetches the console's player itself; it couldn't now: said, and nothing
+                // else opens, never RetroArch's own menu)
+                gettingReady(context, game, "Couldn't get the ${game.console.short} player", "Check the box's network, then play again", holdMs = 6_000L, glyph = com.lumera.app.launcher.Glyph.Offline)
+                return false
+            }
+            // (a box without root can't put a player in RetroArch: RetroArch's own downloader,
+            // once, said how)
+            gettingReady(context, game, "Get the ${game.console.short} player once", "In RetroArch: Load Core › Download a Core", holdMs = 9_000L, glyph = com.lumera.app.launcher.Glyph.Download)
             context.packageManager.getLaunchIntentForPackage(game.pkg)?.let { open ->
                 runCatching { context.startActivity(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
+            return false
         }
-        Log.i(TAG, "play ${game.name} (${game.console.short}) core=${core?.substringAfterLast('/') ?: "none"} started=$started")
-        remember(context, game)
+        val started = runCatching { context.startActivity(intent) }.isSuccess
+        Log.i(TAG, "play ${game.name} (${game.console.short}) core=${core.substringAfterLast('/')} staged=${staged != null} started=$started")
+        if (started) remember(context, game)
         return started
     }
 
+    /**
+     * Puts [game] (sent to the box, in shared storage) into RetroArch's own data with the OS's
+     * settings and the BIOS files, as root ([RetroStage]); the path RetroArch is to open, or null
+     * where it couldn't (no root: the game's own path, for a RetroArch with all-files access).
+     * Once per game: after that only a changed file is copied again.
+     */
+    private fun stage(context: Context, game: Game, ownCfg: String): String? {
+        if (!game.path.startsWith("${GameDrop.ROOT_PATH}/") || !RootShell.possible) return null
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val size = runCatching { File(game.path).length() }.getOrDefault(0L)
+        val key = "staged_${game.pkg}_${game.path.hashCode().toUInt()}"
+        // (a big disc copied for the first time takes a few seconds: said on the screen)
+        if (size > 48L * 1024 * 1024 && prefs.getLong(key, -1L) != size) gettingReady(context, game, "Getting ${game.name} ready", "Once · then it starts")
+        val text = RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg), RetroStage.system(game.pkg))
+        val script = RetroStage.script(game.pkg, game.console.short, game.path, "${GameDrop.ROOT_PATH}/${GameDrop.BIOS_FOLDER}", text)
+        val ok = RootShell.run(script, 180_000)?.contains("staged") == true
+        Log.i(TAG, "staged ${game.name} for ${game.pkg}: $ok")
+        if (!ok) return null
+        prefs.edit().putLong(key, size).putString("saves_in_${game.pkg}", RetroStage.saves(game.pkg)).apply()
+        return RetroStage.gamePath(game.pkg, game.console.short, RetroStage.lower(game.path).substringAfterLast('/'))
+    }
+
+    /** The folder [game]'s saves and save states are in: RetroArch's own data where the box put games there, else beside the games. */
+    fun savesFolder(context: Context, game: Game): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("saves_in_${game.pkg}", null)
+            ?: "${GameDrop.ROOT_PATH}/${RetroCommand.SAVES_FOLDER}"
+
     /** Says on the screen that [game]'s console is being made ready (its player fetched), once. */
-    private fun gettingReady(context: Context, game: Game) {
+    private fun gettingReady(
+        context: Context,
+        game: Game,
+        title: String = "Getting ${game.console.short} games ready",
+        line: String = "Once · then ${game.name} starts",
+        holdMs: Long = 12_000L,
+        glyph: com.lumera.app.launcher.Glyph = com.lumera.app.launcher.Glyph.Arcade
+    ) {
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             com.lumera.app.overlay.NeonOverlayService.current?.showBanner(
-                com.lumera.app.overlay.BannerNote(com.lumera.app.launcher.Glyph.Arcade, "Getting ${game.console.short} games ready", "Once · then ${game.name} starts"),
-                holdMs = 12_000L
+                com.lumera.app.overlay.BannerNote(glyph, title, line),
+                holdMs = holdMs
             )
         }
     }
@@ -531,6 +610,17 @@ object RetroLibrary {
     /** The classic game playing in [pkg] (started from Home, nothing else started there since), or null. */
     fun playing(pkg: String): Game? = startedGame?.takeIf { started?.first == pkg }
 
+    /**
+     * As [playing], and after the OS app itself started again (the game still in RetroArch): the
+     * game started last in [pkg] from Home, within the last few hours, where the library has it.
+     */
+    fun playing(context: Context, pkg: String): Game? = playing(pkg) ?: run {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString("retro_last_pkg", null) != pkg) return@run null
+        if (System.currentTimeMillis() - prefs.getLong("retro_last_at", 0L) > 8 * 3_600_000L) return@run null
+        lastGame(context)
+    }
+
     /** The CI's stand-in for a classic game in play (no RetroArch there): Super Mario World. */
     internal fun demoPlaying(): Game = demoLibrary().games.first { it.name == "Super Mario World" }
 
@@ -540,6 +630,7 @@ object RetroLibrary {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("retro_last", game.path)
             .putString("retro_last_name", game.name)
+            .putString("retro_last_pkg", started?.first)
             .putLong("retro_last_at", System.currentTimeMillis())
             .apply()
         OsGames.played(context, if (game.pkg == DEMO_PKG) OsGames.DEMO_GAME else inPkg)

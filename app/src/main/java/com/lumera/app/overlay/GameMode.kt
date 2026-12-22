@@ -25,6 +25,8 @@ internal class GameMode(private val context: Context, private val banner: (Banne
     /** What is in front changed: a game takes game mode, anything else lets it go. */
     fun front(pkg: String) {
         if (pkg == context.packageName || pkg == "com.android.systemui" || pkg == "android") return
+        // (a classic game the game menu left paused carries on as its RetroArch comes back)
+        GameBar.cameBack(pkg)
         if (OsGames.isGame(context, pkg)) {
             OsGames.played(context, pkg)
             if (game == pkg) return
@@ -92,6 +94,7 @@ internal class GameMode(private val context: Context, private val banner: (Banne
     }
 
     fun release() {
+        GameBar.wentAway()
         game?.let { if (OsGames.since > 0L) OsGames.addPlay(context, it, android.os.SystemClock.elapsedRealtime() - OsGames.since) }
         if (game != null) GameClips.gameChanged(context, null)
         game = null

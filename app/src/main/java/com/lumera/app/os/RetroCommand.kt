@@ -68,7 +68,8 @@ object RetroCommand {
     /**
      * The settings a game from Games starts RetroArch with: RetroArch's own file first (its folders,
      * its cores, every choice made in its menu), then the OS's few on top. Kept beside the games
-     * sent to the box, so RetroArch (which has the box's all-files access) reads it; written again
+     * sent to the box, for a RetroArch with all-files access, where the box has no root to put it
+     * in RetroArch's own data ([RetroStage], as the Play Store's RetroArch needs); written again
      * before each game. Null where it couldn't be written (RetroArch's own file is used then).
      */
     fun settings(context: Context, own: String?, console: String? = null): String? {
@@ -128,8 +129,17 @@ object RetroCommand {
     /** Whether [console] runs a frame ahead. */
     fun runsAhead(console: String?): Boolean = console in AHEAD
 
-    /** The settings' words ([own]: RetroArch's own file, read first; [console]: the game's, "SNES"). */
-    fun settingsText(own: String?, console: String? = null): String = buildString {
+    /**
+     * The settings' words ([own]: RetroArch's own file, read first; [console]: the game's, "SNES";
+     * [saves] and [system]: the folders RetroArch saves into and finds BIOS files in, beside the
+     * games by default, in RetroArch's own data where the box put the game there, [RetroStage]).
+     */
+    fun settingsText(
+        own: String?,
+        console: String? = null,
+        saves: String = "${GameDrop.ROOT_PATH}/$SAVES_FOLDER",
+        system: String = "${GameDrop.ROOT_PATH}/${GameDrop.BIOS_FOLDER}"
+    ): String = buildString {
         appendLine("# Neon Tokyo OS: RetroArch as a console. Written before each game from Games;")
         appendLine("# RetroArch's own settings are read first, these few go on top.")
         if (!own.isNullOrBlank()) appendLine("#include \"$own\"")
@@ -149,12 +159,15 @@ object RetroCommand {
         appendLine("savestate_auto_load = \"true\"")
         appendLine("savestate_thumbnail_enable = \"true\"")
         // Start-up files from the games sent to the box
-        appendLine("system_directory = \"${GameDrop.ROOT_PATH}/${GameDrop.BIOS_FOLDER}\"")
+        appendLine("system_directory = \"$system\"")
         // The OS says a controller has connected, in its own banner; RetroArch's toasts stay quiet
         appendLine("notification_show_autoconfig = \"false\"")
         appendLine("notification_show_remap_load = \"false\"")
         appendLine("notification_show_config_override_load = \"false\"")
         appendLine("notification_show_set_initial_disk = \"false\"")
+        // No words of RetroArch's own over the game (its "Paused", "Saved state to slot 0"): the
+        // OS's menu and banners say what happened, and a screenshot of a paused game is clean
+        appendLine("video_font_enable = \"false\"")
         // The whole TV, smoothly
         appendLine("video_fullscreen = \"true\"")
         appendLine("video_vsync = \"true\"")
@@ -171,8 +184,8 @@ object RetroCommand {
         appendLine("video_scale_integer = \"${console in HANDHELDS}\"")
         // The saves and save states beside the games, one folder, named by the game (the OS's game
         // menu shows the save states with their pictures)
-        appendLine("savefile_directory = \"${GameDrop.ROOT_PATH}/$SAVES_FOLDER\"")
-        appendLine("savestate_directory = \"${GameDrop.ROOT_PATH}/$SAVES_FOLDER\"")
+        appendLine("savefile_directory = \"$saves\"")
+        appendLine("savestate_directory = \"$saves\"")
         appendLine("sort_savefiles_enable = \"false\"")
         appendLine("sort_savefiles_by_content_enable = \"false\"")
         appendLine("sort_savestates_enable = \"false\"")

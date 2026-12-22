@@ -78,7 +78,7 @@ object RetroCores {
     }
 
     private fun installedPath(pkg: String, dir: String, file: String): String? =
-        RootShell.run("[ -f ${RootShell.quote("$dir/$file")} ] && echo yes", 3_000)?.takeIf { it.contains("yes") }?.let { "$dir/$file" }
+        RootShell.run("if [ -f ${RootShell.quote("$dir/$file")} ]; then echo yes; else echo no; fi", 3_000)?.takeIf { it.contains("yes") }?.let { "$dir/$file" }
 
     /** Downloads the zipped core at [url] and keeps its .so as [to]; the progress in [getting]. */
     private fun download(url: String, console: String, to: File): Boolean {
