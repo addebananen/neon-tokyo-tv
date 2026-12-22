@@ -323,7 +323,17 @@ private fun rememberLights(on: Boolean, bump: Int): LightsState {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             if (!HomeLights.linked(context)) {
                 // No hub yet: a Hue bridge on the network is offered once a session
-                val found = TodayCache.bridge ?: HomeLights.findHueBridge(context)?.also { TodayCache.bridge = it }
+                // (Neon Tokyo OS: a look that found none is not made again for an hour: six
+                // seconds of network search and a call out at every return to Home before)
+                val os = com.lumera.app.os.NeonOs.active
+                val now = android.os.SystemClock.elapsedRealtime()
+                val lookedLately = os && TodayCache.noBridgeAt > 0L && now - TodayCache.noBridgeAt < 60 * 60_000L
+                var found = TodayCache.bridge
+                if (found == null && !lookedLately) {
+                    found = HomeLights.findHueBridge(context)
+                    if (found != null) TodayCache.bridge = found
+                    else if (os) TodayCache.noBridgeAt = android.os.SystemClock.elapsedRealtime()
+                }
                 state = LightsState(emptyList(), false, found)
                 return@repeatOnLifecycle
             }
@@ -342,6 +352,8 @@ private fun rememberLights(on: Boolean, bump: Int): LightsState {
 /** What outlives one visit to Home: the bridge found on the network and the lights last read. */
 internal object TodayCache {
     @Volatile var bridge: String? = null
+    /** Neon Tokyo OS: when the last look for a Hue bridge found none (elapsedRealtime, 0 never). */
+    @Volatile var noBridgeAt = 0L
     @Volatile var allLights: List<HomeLight> = emptyList()
     /** Whether the TV lets Neon Tokyo see what plays, and whether Spotify is on it, as last asked. */
     @Volatile var listening: Boolean? = null
