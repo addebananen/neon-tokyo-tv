@@ -379,7 +379,16 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
                 RoundKey(key, track.playing, focus == key, model.pressedKey(key), pane)
             }
         }
-        Spacer(Modifier.height(14.dp))
+        // A song's playlist: what comes after it, under the buttons (Next goes there)
+        val upNext = track.upNext
+        if (!wide && upNext != null) {
+            Spacer(Modifier.height(10.dp))
+            BasicText(
+                "Up next \u00b7 $upNext", maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.62f), textAlign = TextAlign.Center, shadow = shadeOf(0f))
+            )
+            Spacer(Modifier.height(8.dp))
+        } else Spacer(Modifier.height(14.dp))
         // The app's own icon on its row, and the sound's own device (AirPods, a soundbar) on its,
         // as the front page's tile draws it; both lead somewhere, so both end in the arrow
         NowRow(Glyph.Play, "Open $app", null, focus == NowRules.Key.Open, pane, chevron = true, mark = { AppMark(track, Modifier.size(30.dp), plate = false) })
@@ -566,7 +575,7 @@ private fun vividOf(art: Bitmap): Color? {
 /** The CI's stand-ins, since the emulator plays nothing: a song (the music shelf's) or a video. */
 internal object NowDemo {
     fun track(kind: String?): Track? = when (kind) {
-        "music", "song" -> com.lumera.app.launcher.MusicShelfDemo.track.copy(positionAt = SystemClock.elapsedRealtime(), actions = 16L or 32L or 512L or 256L)
+        "music", "song" -> com.lumera.app.launcher.MusicShelfDemo.track.copy(positionAt = SystemClock.elapsedRealtime(), actions = 16L or 32L or 512L or 256L, upNext = "Neon Rain on Shibuya")
         "video", "youtube" -> Track(
             title = "Tokyo after midnight: a walk through Shinjuku in the rain",
             artist = "Night Walks Japan",
