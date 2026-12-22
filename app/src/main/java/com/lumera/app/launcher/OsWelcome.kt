@@ -124,8 +124,9 @@ private val Faint = Color.White.copy(alpha = 0.5f)
 private val Good = Color(0xFF5CF29A)
 private val Warm = Color(0xFFFFB86B)
 
-private val TitleStyle = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 38.sp, color = Color.White)
-private val SubStyle = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 23.sp, color = Soft)
+// (getters: Bold text changes the typeface while the welcome is up)
+private val TitleStyle get() = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 38.sp, color = Color.White)
+private val SubStyle get() = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 23.sp, color = Soft)
 
 /**
  * The welcome, over Home: hello, the network, controllers and the remote, a look to start with

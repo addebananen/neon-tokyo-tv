@@ -818,6 +818,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             "watch" -> if (com.lumera.app.os.NeonOs.active) showWatch = true
             "phone" -> if (com.lumera.app.os.NeonOs.active) showPhone = true
             "themes" -> if (com.lumera.app.os.NeonOs.active) showThemes = true
+            // (Who's watching?, as the box wakes where Settings › Profiles asks for it)
+            "profiles" -> if (com.lumera.app.os.NeonOs.active) showProfiles = true
             "inputs" -> showInputs = true
             "bluetooth" -> showBluetooth = true
             "motion" -> showMotion = true

@@ -802,7 +802,12 @@ settings_close() {
 }
 settings_open settings
 shot settings-main
-key DPAD_DOWN DPAD_DOWN; sleep 4
+# Down a press at a time to Video & audio (rows above it come and go: Profiles came in round 53)
+for _ in $(seq 1 6); do
+  adb logcat -d -s OsSettings:I | grep "in focus" | tail -n 1 | grep -q "page:Video$" && break
+  key DPAD_DOWN; sleep 2
+done
+sleep 2
 # (OK again if the page never came: run 50492835614's press was lost on the slow emulator, and the
 # Back after it closed Settings)
 p0=$(adb logcat -d -s OsSettings:I | grep -c "page video")
