@@ -24,8 +24,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -238,30 +240,37 @@ private fun WaitingView(state: State, name: String, androidOnOk: Boolean = false
                 drawRect(Brush.horizontalGradient(0f to Night.copy(alpha = 0.78f), 0.55f to Night.copy(alpha = 0.6f), 1f to Night.copy(alpha = 0.42f)))
             }
         )
-        Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 56.dp, bottom = 30.dp)) {
-            BasicText("SCREEN SHARING", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
-            Spacer(Modifier.height(6.dp))
-            BasicText("Share your phone's screen", style = TextStyle(fontFamily = OutfitFamily, fontSize = 32.sp, color = Color.White))
-            Spacer(Modifier.height(6.dp))
-            BasicText(
-                if (state is State.Off) "Screen sharing is off. Turn it on in Settings, under Phone & sharing."
-                else "Choose this box on your phone, the way you would any TV. Nothing to install.",
-                style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft)
-            )
-            Spacer(Modifier.height(26.dp))
-            NamePlate(name, connecting = state is State.Connecting, off = state is State.Off)
-            Spacer(Modifier.height(26.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        // (the box's name stands at the right of the heading: under it, the page ran past the
+        // TV's 540 dp and the YouTube line and the key hints were cut off, round 52)
+        Column(Modifier.fillMaxSize().padding(start = Side, end = Side, top = 52.dp, bottom = 30.dp)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f)) {
+                    BasicText("SCREEN SHARING", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
+                    Spacer(Modifier.height(6.dp))
+                    BasicText("Share your phone\u2019s screen", style = TextStyle(fontFamily = OutfitFamily, fontSize = 32.sp, color = Color.White))
+                    Spacer(Modifier.height(6.dp))
+                    BasicText(
+                        if (state is State.Off) "Screen sharing is off. Turn it on in Settings, under Phone & sharing."
+                        else "Choose this box on your phone, the way you would any TV. Nothing to install.",
+                        style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft, lineHeight = 21.sp)
+                    )
+                }
+                Spacer(Modifier.width(32.dp))
+                NamePlate(name, connecting = state is State.Connecting, off = state is State.Off)
+            }
+            Spacer(Modifier.height(30.dp))
+            // (both cards as tall as the taller, their notes on one line at the foot)
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 HowCard(
-                    Modifier.weight(1f), Glyph.AirPlay, "iPhone or iPad",
+                    Modifier.weight(1f).fillMaxHeight(), Glyph.AirPlay, "iPhone or iPad",
                     listOf("Open Control Center", "Tap Screen Mirroring", "Choose $name"),
                     "Music and videos: tap AirPlay in the app, then $name"
                 )
                 HowCard(
-                    Modifier.weight(1f), Glyph.Cast, "Android",
+                    Modifier.weight(1f).fillMaxHeight(), Glyph.Cast, "Android",
                     if (androidOnOk) listOf("Press OK here first", "On the phone: Smart View or Screen cast", "Choose $name")
                     else listOf("Swipe down to Quick settings", "Tap Smart View or Screen cast", "Choose $name"),
-                    "Samsung, Xiaomi, OnePlus and more. Pixel phones cast only to Chromecast."
+                    "Samsung, Xiaomi, OnePlus and more; not Pixel phones"
                 )
             }
             Spacer(Modifier.height(14.dp))
@@ -323,7 +332,8 @@ private fun HowCard(modifier: Modifier, glyph: Glyph, title: String, steps: List
             steps.forEachIndexed { i, s -> StepLine(i + 1, s) }
         }
         Spacer(Modifier.height(14.dp))
-        BasicText(note, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Faint, lineHeight = 17.sp))
+        Spacer(Modifier.weight(1f))
+        BasicText(note, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

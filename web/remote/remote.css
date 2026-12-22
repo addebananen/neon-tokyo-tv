@@ -318,3 +318,53 @@ h1, h2 { margin: 0; font-family: 'Kanit', sans-serif; font-style: italic; font-w
 .share-steps ol { margin: 8px 0 12px; padding-left: 20px; }
 .share-steps li { margin: 4px 0; }
 .share-steps .field input { font-size: 13px; color: var(--muted); }
+
+/* ---------- Neon Tokyo OS: the box's own night ----------
+   On a Neon Tokyo OS box the phone's pages wear the TV's look: Outfit upright, deep navy, cyan with a
+   touch of pink, as its sheets and "What should we watch?" do. (The app on a Google TV keeps its dusk.) */
+html.os {
+  --magenta: #FF6AD5; --cyan: #39C4FF;
+  --bg: #050A1A; --panel: #0A1426; --surface: #0E1C36;
+  --text: #F2F7FF; --muted: rgba(242, 247, 255, .62);
+  --glass: rgba(14, 30, 58, .62); --glass-hi: rgba(242, 247, 255, .07); --line: rgba(242, 247, 255, .14);
+}
+html.os h1, html.os h2 { font-family: 'Outfit', system-ui, sans-serif; font-style: normal; font-weight: 500; letter-spacing: 0; }
+html.os .glow {
+  background:
+    radial-gradient(45% 32% at 22% 64%, rgba(57, 196, 255, .17), transparent 70%),
+    radial-gradient(38% 30% at 82% 46%, rgba(255, 106, 213, .08), transparent 70%),
+    linear-gradient(to bottom, #050A1A 18%, #0A1A34 66%, #06112A 100%);
+}
+html.os .floor {
+  background:
+    repeating-linear-gradient(to right, rgba(57, 196, 255, .14) 0 1px, transparent 1px 44px),
+    repeating-linear-gradient(to bottom, rgba(57, 196, 255, .10) 0 1px, transparent 1px 36px);
+  opacity: .4;
+}
+html.os .key.mic { background: linear-gradient(150deg, #39C4FF, #3A7BFF 70%, #8A6BFF); box-shadow: 0 0 26px rgba(57, 196, 255, .4), 0 10px 24px rgba(0, 0, 0, .35); }
+html.os .vol .bar i { background: linear-gradient(90deg, #39C4FF, #FF6AD5); box-shadow: 0 0 10px rgba(57, 196, 255, .6); }
+html.os .tab.on svg { color: var(--cyan); filter: drop-shadow(0 0 8px rgba(57, 196, 255, .8)); }
+/* (the chips' row scrolls sideways, which clipped the chosen chip's glow to a hard box: room for it
+   above and below, taken back with the margins; the row fades where it runs on) */
+html.os .chips { padding: 18px 16px; margin: -16px -16px; -webkit-mask-image: linear-gradient(to right, #000 86%, transparent); mask-image: linear-gradient(to right, #000 86%, transparent); }
+html.os .chip.on { color: #06101F; background: #F2F7FF; box-shadow: 0 0 18px rgba(57, 196, 255, .45); }
+html.os .pad.touching { border-color: rgba(57, 196, 255, .55); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), 0 0 0 1px rgba(57, 196, 255, .25), 0 0 34px rgba(57, 196, 255, .26), 0 24px 60px rgba(0, 0, 0, .45); }
+html.os .pad .light { background: radial-gradient(circle, rgba(57, 196, 255, .34), rgba(255, 106, 213, .1) 45%, transparent 70%); }
+html.os .pad .edge.left, html.os .pad .edge.right { background: linear-gradient(transparent, var(--cyan), transparent); box-shadow: 0 0 16px var(--cyan); }
+html.os .key:active, html.os .key.pressed { border-color: rgba(57, 196, 255, .7); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 0 22px rgba(57, 196, 255, .45); }
+html.os .tabs .mark { background: var(--cyan); box-shadow: 0 0 12px var(--cyan); }
+html.os .go { background: #F2F7FF; color: #06101F; box-shadow: 0 0 18px rgba(57, 196, 255, .4); }
+html.os .app-tile .art { background: linear-gradient(150deg, #0E1C36, #0A1426); }
+html.os .app-tile:active .art { box-shadow: 0 0 0 2px var(--cyan), 0 0 24px rgba(57, 196, 255, .5); }
+html.os .sheet { background: linear-gradient(to bottom, rgba(14, 28, 54, .97), rgba(8, 16, 34, .98)); box-shadow: 0 -20px 60px rgba(0, 0, 0, .5), 0 -1px 0 rgba(57, 196, 255, .28); }
+html.os .orb::before, html.os .orb::after { background: conic-gradient(from 0deg, var(--cyan), #3A7BFF, var(--magenta), var(--cyan)); }
+html.os .logo { font-family: 'Outfit', system-ui, sans-serif; font-style: normal; font-weight: 500;
+  background: linear-gradient(100deg, #F2F7FF, var(--cyan)); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 16px rgba(57, 196, 255, .4)); }
+html.os .pad {
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(242, 247, 255, .07), transparent 60%),
+    radial-gradient(circle, rgba(242, 247, 255, .07) 1px, transparent 1.6px) 50% 50% / 22px 22px,
+    linear-gradient(160deg, rgba(14, 30, 58, .66), rgba(8, 18, 38, .74));
+}
+html.os .key { background: linear-gradient(160deg, rgba(242, 247, 255, .1), rgba(14, 30, 58, .6)); }
+html.os .app-tile .art .letter, html.os .heard { font-family: 'Outfit', system-ui, sans-serif; font-style: normal; font-weight: 500; }

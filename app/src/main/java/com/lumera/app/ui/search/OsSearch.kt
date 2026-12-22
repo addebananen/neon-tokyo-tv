@@ -10,6 +10,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
@@ -298,7 +300,7 @@ internal fun OsSearch(
                     Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(if (phones > 0) Color(0xFF86FF6A) else Color.White.copy(alpha = 0.3f)))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        if (phones > 0) "Your phone's keyboard types here too" else "Type on your phone: Settings › Phone & sharing",
+                        if (phones > 0) "Your phone\u2019s keyboard types here too" else "Type on your phone: Settings › Phone & sharing",
                         color = Color.White.copy(alpha = if (phones > 0) 0.7f else 0.45f), fontSize = 12.sp, maxLines = 1
                     )
                 }
@@ -530,8 +532,10 @@ private fun OsGameHits(games: List<com.lumera.app.launcher.AnyGame>, onPlay: (co
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
         Text("GAMES", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp)
         Spacer(Modifier.width(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            games.forEachIndexed { i, g ->
+        // (a row that scrolls with the focus and runs on to the screen's edge: a chip that didn't fit
+        // was cut mid-word at the page's margin, round 52)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 56.dp), modifier = Modifier.bleedEnd(56.dp)) {
+            itemsIndexed(games) { i, g ->
                 var focused by remember { mutableStateOf(false) }
                 Box(
                     contentAlignment = Alignment.Center,
@@ -554,7 +558,7 @@ private fun OsGameHits(games: List<com.lumera.app.launcher.AnyGame>, onPlay: (co
                         Text(g.title, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
                         Spacer(Modifier.width(8.dp))
                         // Where it plays, small: the PC's name or the console's
-                        Text(g.group, color = if (focused) Color(0xFF55607A) else Color.White.copy(alpha = 0.5f), fontSize = 12.sp, maxLines = 1)
+                        Text(g.group, color = if (focused) Color(0xFF55607A) else Color.White.copy(alpha = 0.5f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
                     }
                 }
             }
@@ -571,7 +575,9 @@ private fun OsTubeRow(videos: List<com.lumera.app.youtube.YtVideo>, onOpen: (com
             Spacer(Modifier.width(8.dp))
             Text("ON YOUTUBE", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp)
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(start = 4.dp, end = 24.dp)) {
+        // (on to the screen's edge, as a row of pictures runs on a TV: the next card's words were cut
+        // at the page's margin, round 52)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(start = 4.dp, end = 24.dp + 56.dp), modifier = Modifier.bleedEnd(56.dp)) {
             itemsIndexed(videos, key = { _, v -> v.id }) { i, v ->
                 var focused by remember { mutableStateOf(false) }
                 val grow by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.06f else 1f, label = "tube")
@@ -650,7 +656,9 @@ private fun OsResults(
         horizontalArrangement = Arrangement.spacedBy(18.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
         contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 48.dp),
-        modifier = Modifier.fillMaxSize()
+        // (scrolled, what goes up fades out under the chips above, as the game view's top band does:
+        // the top result was cut hard there, round 52)
+        modifier = Modifier.fillMaxSize().topFade { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 0 }
     ) {
         if (hit != null) {
             item(key = "top-hit", span = { GridItemSpan(maxLineSpan) }) {
@@ -869,3 +877,27 @@ private fun OsDoneKey(enabled: Boolean, onClick: () -> Unit, modifier: Modifier)
         )
     }
 }
+
+/** Runs [extra] past the right of its parent (into the page's margin), so a row is cut by the screen's edge. */
+private fun Modifier.bleedEnd(extra: androidx.compose.ui.unit.Dp): Modifier = layout { measurable, constraints ->
+    val more = extra.roundToPx()
+    val wide = if (constraints.hasBoundedWidth) constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth + more) else constraints
+    val placeable = measurable.measure(wide)
+    layout((placeable.width - more).coerceAtLeast(0).coerceAtMost(constraints.maxWidth), placeable.height) { placeable.place(0, 0) }
+}
+
+/** While [on], the top 28 dp fade out (what scrolls under the band above goes softly, not cut). */
+private fun Modifier.topFade(on: () -> Boolean): Modifier = this
+    // (a layer of its own only while it fades, so an unscrolled page costs nothing more)
+    .graphicsLayer { compositingStrategy = if (on()) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto }
+    .drawWithContent {
+        drawContent()
+        if (on()) {
+            val h = 28.dp.toPx()
+            drawRect(
+                androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = h),
+                size = androidx.compose.ui.geometry.Size(size.width, h),
+                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+            )
+        }
+    }
