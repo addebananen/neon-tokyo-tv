@@ -61,6 +61,7 @@ import com.lumera.app.os.OsAccess
  * lists every game by name. OK on a cover plays it, OK held opens its options, Back goes back to the
  * view. Laid out as the game's options are, over Home's blur.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun GameSearch(games: List<AnyGame>, typed: String, onPlay: (AnyGame) -> Unit, onHold: (AnyGame) -> Unit, onDone: () -> Unit) {
     val query = remember { mutableStateOf(typed) }
