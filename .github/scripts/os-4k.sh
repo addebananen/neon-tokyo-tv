@@ -549,7 +549,9 @@ g0=$(gv_count); key DPAD_RIGHT; gv_wait "$g0"
 shot games-all-next
 # and the Classic shelf: the consoles' games by console; down a group, the grid brings the row in
 # focus up under the shelves
-key DPAD_UP; sleep 2
+# (Up until the shelves: the PC shelf has its Favourites row first now, so the covers stand a row
+# deeper; run 51128455804 stayed in them and shot the PC shelf as the Classic one)
+key DPAD_UP; sleep 1; key DPAD_UP; sleep 1; key DPAD_UP; sleep 2
 key DPAD_RIGHT; sleep 3
 key DPAD_DOWN; sleep 3
 g0=$(gv_count); key DPAD_DOWN; gv_wait "$g0"
