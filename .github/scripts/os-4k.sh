@@ -802,7 +802,12 @@ settings_close() {
 }
 settings_open settings
 shot settings-main
-key DPAD_DOWN DPAD_DOWN; sleep 4
+# Down a press at a time to Video & audio (rows above it come and go: Profiles came in round 53)
+for _ in $(seq 1 6); do
+  adb logcat -d -s OsSettings:I | grep "in focus" | tail -n 1 | grep -q "page:Video$" && break
+  key DPAD_DOWN; sleep 2
+done
+sleep 2
 # (OK again if the page never came: run 50492835614's press was lost on the slow emulator, and the
 # Back after it closed Settings)
 p0=$(adb logcat -d -s OsSettings:I | grep -c "page video")
@@ -1347,6 +1352,12 @@ cat "$wm"
 key BACK; sleep 2
 fi
 
+
+# A thread's own part of the pass, in a file of its own (2026-12-22: the OS threads work side by
+# side): os-4k-<letter>.sh, run for that letter (e.g. "[os-ci 4k:h]" for os-4k-h.sh), after the
+# setup above; it numbers its own shots and starts Home itself
+own_part="$(dirname "$0")/os-4k-$PART.sh"
+if [ "$PART" != all ] && [ -f "$own_part" ]; then . "$own_part"; fi
 
 # Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then)
 if adb logcat -d | grep -q "AndroidRuntime: Process: com.neontokyo.os"; then

@@ -192,7 +192,8 @@ class NeonHomeActivity : ComponentActivity() {
         val view = androidx.compose.ui.platform.ComposeView(this)
         // A few days of the year the TV greets the day itself, not the hour (one greeting for the
         // wake and the welcome after it: com.lumera.app.os.OsGreeting)
-        val greeting = com.lumera.app.os.OsGreeting.say().uppercase()
+        // (to the profile it wakes on, by name, where it has one: Settings › Profiles)
+        val greeting = com.lumera.app.os.OsGreeting.say(com.lumera.app.os.OsProfilesWake.nameFor(this)).uppercase()
         // The tide's quieter second line: the weather outside, when the Today card knows it from the last few hours
         val outside = if (!tide) null else HomeWeather.last(this)
             ?.takeIf { System.currentTimeMillis() - it.at in 0..3 * 3_600_000L }
@@ -221,6 +222,8 @@ class NeonHomeActivity : ComponentActivity() {
                 android.util.Log.i("NeonHome", "os intro done")
                 // The first time the box comes up, the welcome follows the intro
                 if (OsWelcome.afterIntro) { OsWelcome.afterIntro = false; OsWelcome.step = 0 }
+                // ...or, where the box asks as it wakes, who's watching (Settings › Profiles)
+                else if (com.lumera.app.os.OsProfilesWake.askNow(this)) HomePanelAsk.want = "profiles"
                 // off the screen once this frame is through, not from inside its own composition
                 view.post { (view.parent as? ViewGroup)?.removeView(view) }
                 Unit
@@ -275,6 +278,9 @@ class NeonHomeActivity : ComponentActivity() {
         if (com.lumera.app.os.NeonOs.active) HomeWeather.placeSun(this)
         if (com.lumera.app.os.NeonOs.active) warmHomeBackdrop(this)
         if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.DecoderManager.report(this)
+        // Neon Tokyo OS: how the box rests (Home's quiet, the screensaver, sleep), and its own
+        // screensaver as the system's
+        if (com.lumera.app.os.NeonOs.active) { com.lumera.app.os.OsRest.load(this); com.lumera.app.os.OsRest.ensure(this) }
         ContextCompat.registerReceiver(
             this,
             screen,
@@ -284,7 +290,7 @@ class NeonHomeActivity : ComponentActivity() {
             },
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
-        intent.getStringExtra(EXTRA_PANEL)?.let { HomePanelAsk.want = it }
+        intent.getStringExtra(EXTRA_PANEL)?.let { HomePanelAsk.want = OsThemeStart.route(it) }
         shareAsk(intent)
         tideTest(intent)
         if (com.lumera.app.os.NeonOs.active && intent.hasExtra("ambient")) HomeAmbient.soon()
@@ -418,9 +424,11 @@ class NeonHomeActivity : ComponentActivity() {
             com.lumera.app.os.OsAccess.set(this, reduceMotion = a == "still" || a == "both", moreContrast = a == "contrast" || a == "both")
             return
         }
+        // The CI's hooks for Bold text, the profiles and how the box wakes (Neon Tokyo OS; no other change)
+        if (com.lumera.app.os.OsCiHooks.take(this, intent)) return
         if (shareAsk(intent)) return
         // Neon Tokyo OS: the Control Center asks for one of Home's panels (no other change)
-        intent.getStringExtra(EXTRA_PANEL)?.let { HomePanelAsk.want = it; return }
+        intent.getStringExtra(EXTRA_PANEL)?.let { HomePanelAsk.want = OsThemeStart.route(it); return }
         // The CI's Games tab over a Home already running (no other change: run 157 started Home
         // first, so only onCreate's reading of it was never reached)
         if (com.lumera.app.os.NeonOs.active && intent.getStringExtra("tab") == "games" && !intent.hasCategory(Intent.CATEGORY_HOME)) {

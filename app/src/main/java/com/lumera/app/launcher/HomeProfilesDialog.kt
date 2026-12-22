@@ -90,19 +90,34 @@ import java.io.File
 /**
  * The home profiles: OK on one switches to it, holding OK opens it to change its name, photo,
  * style and background. A style chosen there shows behind the panel at once.
+ *
+ * Neon Tokyo OS's Settings › Profiles opens it straight on one profile ([startOn]), or on a new
+ * one ([adding]): Done and Back there close it, back to Settings, instead of going to the list.
  */
 @Composable
-fun HomeProfilesDialog(profiles: HomeProfiles, onDismiss: () -> Unit, onThemes: (() -> Unit)? = null) {
+fun HomeProfilesDialog(
+    profiles: HomeProfiles,
+    onDismiss: () -> Unit,
+    onThemes: (() -> Unit)? = null,
+    startOn: String? = null,
+    adding: Boolean = false
+) {
     val list by profiles.profiles.collectAsState()
     val activeId by profiles.activeId.collectAsState()
-    var editing by remember { mutableStateOf<String?>(null) }
+    // (a profile added from Settings is made as the editor opens on it, as the list's Add card does)
+    val direct = startOn != null || adding
+    var editing by remember { mutableStateOf(if (adding) profiles.add("Profile ${profiles.profiles.value.size + 1}", HomeStyle.BASE).id else startOn) }
+    fun doneEditing() { if (direct) onDismiss() else editing = null }
     val look = LocalHomeLook.current
     // Neon Tokyo OS: Home blurs into light behind the picker, as behind Settings (round 27: Home
     // dimmed to near black here read as the grey-black wash every other sheet has left behind)
     if (OsPicker) VeilsHome()
     // (for the CI, which waits for the sheet to go before it shoots Home again)
-    if (OsPicker) DisposableEffect(Unit) { onDispose { android.util.Log.i("HomeProfiles", "closed") } }
-    Dialog(onDismissRequest = { if (editing != null) editing = null else onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    if (OsPicker) DisposableEffect(Unit) {
+        android.util.Log.i("HomeProfiles", "open${if (direct) " editing" else ""}")
+        onDispose { android.util.Log.i("HomeProfiles", "closed") }
+    }
+    Dialog(onDismissRequest = { if (editing != null) doneEditing() else onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         if (OsPicker) PickerBlur()
         // Neon Tokyo OS: the picker takes the whole screen over that light, a night deepest under
         // the faces in the middle and open at the edges
@@ -147,10 +162,10 @@ fun HomeProfilesDialog(profiles: HomeProfiles, onDismiss: () -> Unit, onThemes: 
                         canDelete = list.size > 1,
                         profiles = profiles,
                         look = look,
-                        onDone = { editing = null },
+                        onDone = { doneEditing() },
                         onDelete = {
                             profiles.remove(profile.id)
-                            editing = null
+                            doneEditing()
                         },
                         onThemes = onThemes?.let { open -> {
                             // The picker dresses the profile on show, so this one is made the one on show first

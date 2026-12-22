@@ -104,6 +104,24 @@ internal object OsThemePreview {
     var tint by mutableStateOf<IconTint?>(null)
 }
 
+/**
+ * The tab the picker opens on next (by its name, "Wake"), for Settings' rows that open one of its
+ * tabs and the CI's `--es panel themes:wake`; read once, then back to the picker's own start.
+ */
+internal object OsThemeStart {
+    @Volatile var tab: String? = null
+
+    /** "themes:wake" -> "themes", the tab kept for the picker; any other panel as it is. */
+    fun route(panel: String): String {
+        if (!panel.startsWith("themes:")) return panel
+        val name = panel.substringAfter(':')
+        tab = ThemeTab.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }?.name
+        return "themes"
+    }
+
+    internal fun take(): String? = tab.also { tab = null }
+}
+
 /** One card in the picker: a style, and for Deep Blue the light it holds (empty = follow the sun). */
 internal class OsTheme(
     val key: String,
@@ -174,6 +192,53 @@ private fun wears(context: android.content.Context, profile: HomeProfile, inUse:
         p.wake == HomeMotion.let { it.load(context); it.wake } && p.sound == com.lumera.app.os.OsSounds.voice &&
         (p.yt == null || p.yt == com.lumera.app.os.OsAppLooks.youTube.value) &&
         (p.film == null || p.film == com.lumera.app.os.OsAppLooks.film.value.ifEmpty { com.lumera.app.os.NeonOs.baseThemeId })
+
+/** The card in use on a tab: what [profile] wears there now (the first card when nothing matches). */
+private fun inUseOn(context: Context, profile: HomeProfile, inUse: OsTheme, tab: ThemeTab, picks: List<ThemePick>): ThemePick = when (tab) {
+    ThemeTab.Looks -> picks.firstOrNull { wears(context, profile, inUse, it) } ?: picks.first()
+    ThemeTab.Wallpaper -> picks.first { it.theme === inUse }
+    ThemeTab.Glass -> picks.firstOrNull { it.glass == profile.glassLook } ?: picks.first()
+    ThemeTab.Icons -> picks.firstOrNull { it.icons == profile.icons && (it.icons == IconPack.Neon || it.tint == profile.tint) } ?: picks.first()
+    ThemeTab.Motion -> picks.firstOrNull { it.motion == profile.focusMotion } ?: picks.first()
+    ThemeTab.Clock -> picks.firstOrNull { it.clock == QuietClock.face } ?: picks.first()
+    ThemeTab.Screensaver -> com.lumera.app.dream.NeonDreamStyle.get(context).let { now -> picks.firstOrNull { it.dream == now } } ?: picks.first()
+    ThemeTab.Wake -> HomeMotion.let { it.load(context); picks.firstOrNull { p -> p.wake == it.wake } } ?: picks.first()
+    ThemeTab.Sound -> picks.firstOrNull { it.sound == com.lumera.app.os.OsSounds.voice } ?: picks.first()
+    ThemeTab.YouTube -> picks.firstOrNull { it.yt == com.lumera.app.os.OsAppLooks.youTube.value } ?: picks.first()
+    // (no box-wide look yet: each profile wears its own, Deep Blue unless changed)
+    ThemeTab.Films -> com.lumera.app.os.OsAppLooks.film.value.ifEmpty { com.lumera.app.os.NeonOs.baseThemeId }.let { now -> picks.firstOrNull { it.film == now } } ?: picks.first()
+}
+
+/**
+ * What [profile] wears on one of the picker's tabs ("Wake", "Glass"...), by the name its card in
+ * the picker says, for Settings' Look & feel rows; null for a whole look not worn whole.
+ */
+internal fun wornOn(context: Context, profile: HomeProfile, tab: String): String? = runCatching {
+    val t = ThemeTab.entries.firstOrNull { it.name == tab } ?: return@runCatching null
+    val app = context.applicationContext
+    DeepBlueTide.load(app)
+    QuietClock.load(app)
+    com.lumera.app.os.OsAppLooks.load(app)
+    val inUse = inUseOf(profile)
+    val picks = picksOf(app, t, profile, inUse)
+    if (t == ThemeTab.Looks && picks.none { wears(app, profile, inUse, it) }) return@runCatching null
+    inUseOn(app, profile, inUse, t, picks).label
+}.getOrNull()
+
+/** The cards of a tab. */
+private fun picksOf(context: Context, tab: ThemeTab, profile: HomeProfile, inUse: OsTheme): List<ThemePick> = when (tab) {
+    ThemeTab.Looks -> lookPicks()
+    ThemeTab.Wallpaper -> wallpaperPicks()
+    ThemeTab.Glass -> glassPicks(inUse.name)
+    ThemeTab.Icons -> iconPicks()
+    ThemeTab.Motion -> motionPicks(profile.glassLook == HomeGlass.Liquid)
+    ThemeTab.Clock -> clockPicks()
+    ThemeTab.Screensaver -> dreamPicks(context, inUse.name)
+    ThemeTab.Wake -> wakePicks()
+    ThemeTab.Sound -> soundPicks()
+    ThemeTab.YouTube -> youTubePicks()
+    ThemeTab.Films -> filmPicks()
+}
 
 /** The name a profile's theme goes by in the OS, with Deep Blue's held light. */
 internal fun osThemeName(style: HomeStyle): String = OsThemes.firstOrNull {
@@ -601,41 +666,13 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
     remember { QuietClock.load(context.applicationContext) }
     remember { com.lumera.app.os.OsAppLooks.load(context.applicationContext) }
     val inUse = remember(profile.style) { inUseOf(profile) }
-    var tab by remember { mutableStateOf(ThemeTab.Wallpaper) }
-    val picks = remember(tab, profile) {
-        when (tab) {
-            ThemeTab.Looks -> lookPicks()
-            ThemeTab.Wallpaper -> wallpaperPicks()
-            ThemeTab.Glass -> glassPicks(inUse.name)
-            ThemeTab.Icons -> iconPicks()
-            ThemeTab.Motion -> motionPicks(profile.glassLook == HomeGlass.Liquid)
-            ThemeTab.Clock -> clockPicks()
-            ThemeTab.Screensaver -> dreamPicks(context, inUse.name)
-            ThemeTab.Wake -> wakePicks()
-            ThemeTab.Sound -> soundPicks()
-            ThemeTab.YouTube -> youTubePicks()
-            ThemeTab.Films -> filmPicks()
-        }
-    }
+    // (on Wallpaper, unless Settings or the CI asked for another tab)
+    var tab by remember { mutableStateOf(OsThemeStart.take()?.let { n -> ThemeTab.entries.firstOrNull { it.name == n } } ?: ThemeTab.Wallpaper) }
+    val picks = remember(tab, profile) { picksOf(context, tab, profile, inUse) }
     // A look is in use only when everything it puts on is what the box has now
     fun wearing(p: ThemePick): Boolean = wears(context, profile, inUse, p)
     val lookWorn = remember(picks) { tab != ThemeTab.Looks || picks.any { wearing(it) } }
-    val inUsePick = remember(picks) {
-        when (tab) {
-            ThemeTab.Looks -> picks.firstOrNull { wearing(it) } ?: picks.first()
-            ThemeTab.Wallpaper -> picks.first { it.theme === inUse }
-            ThemeTab.Glass -> picks.firstOrNull { it.glass == profile.glassLook } ?: picks.first()
-            ThemeTab.Icons -> picks.firstOrNull { it.icons == profile.icons && (it.icons == IconPack.Neon || it.tint == profile.tint) } ?: picks.first()
-            ThemeTab.Motion -> picks.firstOrNull { it.motion == profile.focusMotion } ?: picks.first()
-            ThemeTab.Clock -> picks.firstOrNull { it.clock == QuietClock.face } ?: picks.first()
-            ThemeTab.Screensaver -> com.lumera.app.dream.NeonDreamStyle.get(context).let { now -> picks.firstOrNull { it.dream == now } } ?: picks.first()
-            ThemeTab.Wake -> HomeMotion.let { it.load(context); picks.firstOrNull { p -> p.wake == it.wake } } ?: picks.first()
-            ThemeTab.Sound -> picks.firstOrNull { it.sound == com.lumera.app.os.OsSounds.voice } ?: picks.first()
-            ThemeTab.YouTube -> picks.firstOrNull { it.yt == com.lumera.app.os.OsAppLooks.youTube.value } ?: picks.first()
-            // (no box-wide look yet: each profile wears its own, Deep Blue unless changed)
-            ThemeTab.Films -> com.lumera.app.os.OsAppLooks.film.value.ifEmpty { com.lumera.app.os.NeonOs.baseThemeId }.let { now -> picks.firstOrNull { it.film == now } } ?: picks.first()
-        }
-    }
+    val inUsePick = remember(picks) { inUseOn(context, profile, inUse, tab, picks) }
     var focused by remember(picks) { mutableStateOf(inUsePick) }
     fun clear() = clearTried()
     fun leave() {

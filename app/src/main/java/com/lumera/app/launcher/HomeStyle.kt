@@ -17,7 +17,18 @@ import com.lumera.app.ui.components.NeonPalette
 import com.lumera.app.ui.theme.KanitFamily
 
 // The other faces the styles letter in (SIL Open Font License, see third_party/fonts)
-internal val OutfitFamily = FontFamily(Font(R.font.outfit_medium, FontWeight.Medium))
+private val OutfitMedium = FontFamily(Font(R.font.outfit_medium, FontWeight.Medium))
+
+// Neon Tokyo OS › Accessibility › Bold text: the same words a weight heavier (semibold for the
+// medium the OS writes in, bold for its semibold headings)
+private val OutfitHeavier = FontFamily(
+    Font(R.font.outfit_semibold, FontWeight.Medium),
+    Font(R.font.outfit_bold, FontWeight.SemiBold),
+    Font(R.font.outfit_bold, FontWeight.Bold)
+)
+
+/** The OS's typeface; read in composition, so Bold text changes every screen at once. */
+internal val OutfitFamily: FontFamily get() = if (com.lumera.app.os.OsAccess.bold) OutfitHeavier else OutfitMedium
 private val NunitoFamily = FontFamily(
     Font(R.font.nunito_bold, FontWeight.Bold),
     Font(R.font.nunito_bold_italic, FontWeight.Bold, FontStyle.Italic)

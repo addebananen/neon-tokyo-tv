@@ -175,7 +175,19 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     // A chip with its pins (Settings › System: the box itself)
     Chip(rect(26, 26, 48, 48, 7) + rect(40, 40, 20, 20, 3) + "M38 26 V14 M50 26 V14 M62 26 V14 M38 74 V86 M50 74 V86 M62 74 V86 M26 38 H14 M26 50 H14 M26 62 H14 M74 38 H86 M74 50 H86 M74 62 H86"),
     // A controller's rumble: a pad between two pairs of short arcs
-    Rumble("M36 42 H64 Q74 42 76 54 L78 64 Q79 71 72 71 Q68 71 65 64 L62 59 H38 L35 64 Q32 71 28 71 Q21 71 22 64 L24 54 Q26 42 36 42 Z M14 34 Q10 44 14 54 M6 28 Q0 44 6 60 M86 34 Q90 44 86 54 M94 28 Q100 44 94 60");
+    Rumble("M36 42 H64 Q74 42 76 54 L78 64 Q79 71 72 71 Q68 71 65 64 L62 59 H38 L35 64 Q32 71 28 71 Q21 71 22 64 L24 54 Q26 42 36 42 Z M14 34 Q10 44 14 54 M6 28 Q0 44 6 60 M86 34 Q90 44 86 54 M94 28 Q100 44 94 60"),
+    // A person: a head over the round of the shoulders (Settings › Profiles)
+    Person(circle(50, 33, 15) + "M20 86 Q20 58 50 58 Q80 58 80 86"),
+    // A person with a plus beside: someone new on the box
+    PersonAdd(circle(42, 33, 14) + "M14 86 Q14 60 42 60 Q62 60 68 74 M76 40 V64 M64 52 H88"),
+    // Bold text: a heavy B beside a light b
+    Bold("M14 20 H38 Q54 20 54 35 Q54 47 42 49 Q58 51 58 66 Q58 82 40 82 H14 Z M24 30 V45 H37 Q44 45 44 37.5 Q44 30 37 30 Z M24 54 V72 H39 Q47 72 47 63 Q47 54 39 54 Z M70 30 V82 M70 66 A11 11 0 1 0 70 65.9"),
+    // An old television switching on: the set, and a bright line across its screen
+    OldTv(rect(14, 28, 72, 52, 12) + "M38 28 L28 12 M62 28 L72 12 M26 54 H64 M74 44 V64"),
+    // A sound wave in a circle: the synth's voice
+    Wave(circle(50, 50, 34) + "M26 50 Q32 34 38 50 Q44 66 50 50 Q56 34 62 50 Q68 66 74 50"),
+    // Sun and moon halves: a look that changes from day to night
+    DayNight(circle(50, 50, 26) + "M50 24 V76 M50 8 V16 M50 84 V92 M8 50 H16 M84 50 H92 M20 20 L26 26 M74 74 L80 80 M80 20 L74 26 M26 74 L20 80");
 
     /** The icon's outline on the 100 by 100 grid, made once. */
     val path: Path by lazy { PathParser().parsePathString(pathData).toPath() }
