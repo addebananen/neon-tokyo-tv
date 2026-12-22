@@ -143,10 +143,11 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                 )
                 Spacer(Modifier.height(24.dp))
                 Row(Modifier.weight(1f).fillMaxWidth()) {
-                    Column(Modifier.width(390.dp).fillMaxHeight()) {
+                    // (the same column, code and gap as "What should we watch?", its sibling, round 52)
+                    Column(Modifier.width(400.dp).fillMaxHeight()) {
                         Row(verticalAlignment = Alignment.Top) {
                             Box(
-                                Modifier.size(172.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(11.dp),
+                                Modifier.size(148.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).padding(10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (qr != null) Image(qr.asImageBitmap(), "Code for the phone", modifier = Modifier.fillMaxSize())
@@ -154,8 +155,8 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                             }
                             Spacer(Modifier.width(20.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                ConnectStep(1, "Scan the code with the phone's camera", done = joined)
-                                ConnectStep(2, "On an iPhone: Share › Add to Home Screen")
+                                ConnectStep(1, "Scan the code with the phone\u2019s camera", done = joined)
+                                ConnectStep(2, "On an iPhone: Share\u00A0› Add\u00A0to\u00A0Home\u00A0Screen")
                                 ConnectStep(3, "Swipe, tap, type or talk")
                             }
                         }
@@ -199,7 +200,7 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                             SheetButton("Done", primary = true) { onClose() }
                         }
                     }
-                    Spacer(Modifier.width(36.dp))
+                    Spacer(Modifier.width(44.dp))
                     Column(
                         Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -272,8 +273,9 @@ private fun ConnectStep(n: Int, text: String, done: Boolean = false) {
 private fun Can(glyph: Glyph, title: String, how: String, dim: Boolean = false, act: String? = null, onClick: () -> Unit = {}) {
     val shape = RoundedCornerShape(14.dp)
     if (act == null) {
+        // (what the phone can do, said, not offered: no pane, so it never reads as a button, round 52)
         Row(
-            Modifier.fillMaxWidth().btPane(shape, { 0f }, rest = 0.07f).padding(horizontal = 14.dp, vertical = 9.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) { CanFace(glyph, title, how, dim, null, 0f) }
         return

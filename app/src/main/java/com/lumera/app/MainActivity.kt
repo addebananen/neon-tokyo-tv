@@ -998,6 +998,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(openRequest, currentProfile?.id) {
                 val open = openRequest ?: return@LaunchedEffect
                 if (currentProfile?.id != open.profileId) {
+                    android.util.Log.i("HandoffOpen", "page of ${open.id} waits for profile ${open.profileId} (now ${currentProfile?.id})")
                     if (sessionProfileId != open.profileId || sessionRestoreAttemptedProfileId != open.profileId) {
                         activeView = "menu"
                         sessionProfileId = open.profileId
@@ -1039,6 +1040,7 @@ class MainActivity : ComponentActivity() {
                 if (!wasOnDetails) previousView = "menu"
                 activeView = "details"
                 pendingOpen.value = null
+                android.util.Log.i("HandoffOpen", "page of ${open.id} shown (was ${if (wasOnDetails) "details" else "menu"})")
             }
 
             LaunchedEffect(currentProfile, sessionProfileId, sessionRestoreAttemptedProfileId) {
