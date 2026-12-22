@@ -96,5 +96,37 @@ adb logcat -d -s OsAppNotices:I | tail -n 8 >> "$h_log"
 adb shell cmd notification list >> "$h_log" 2>&1
 
 adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
-echo "--- Home and Control Center ---"; cat "$h_log"
 key BACK; sleep 4
+
+# The app switcher: what plays is said beside its card's name (a stand-in video playing in the
+# OS's own YouTube, whose card is the newest)
+adb shell am force-stop "$PKG"
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es switcher "com.android.tv.settings,com.android.vending,neon.youtube" --es nowplaying video > /dev/null 2>&1
+sleep 18
+shot switcher-playing
+key DPAD_LEFT; sleep 3
+shot switcher-side
+key BACK; sleep 3
+
+# The YouTube tile's Top Shelf: with the remote brought onto the YouTube tile, Home's picture
+# becomes YouTube's (four of Blender's open films stand in for a feed here)
+adb shell am force-stop "$PKG"
+yt0=$(adb logcat -d -s TopShelf:I | grep -c "showing")
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es shelf youtube > /dev/null 2>&1
+sleep 16
+key DPAD_RIGHT; sleep 2; key DPAD_LEFT
+for _ in $(seq 1 60); do [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt0" ] && break; sleep 0.5; done
+sleep 2
+shot yt-shelf
+# (the next title comes 7 s on, in a slow dissolve)
+yt1=$(adb logcat -d -s TopShelf:I | grep -c "showing")
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt1" ] && break; sleep 0.5; done
+sleep 2
+shot yt-shelf-next
+# Back onto YT Music: the home picture comes back
+key DPAD_RIGHT; sleep 4
+shot yt-shelf-gone
+adb logcat -d -s TopShelf:I | grep "showing" | tail -n 4 >> "$h_log"
+[ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt0" ] || echo "::warning::the YouTube tile's Top Shelf never showed a video"
+
+echo "--- Home and Control Center ---"; cat "$h_log"

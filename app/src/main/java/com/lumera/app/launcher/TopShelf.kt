@@ -80,7 +80,16 @@ import kotlinx.coroutines.delay
  * it like anything else behind the tiles; nothing here takes the focus.
  */
 @Composable
-internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp, accent: Color, ignite: () -> Float) {
+internal fun TopShelf(
+    entries: List<ContinueEntry>?,
+    shown: Boolean,
+    tabsTop: Dp,
+    accent: Color,
+    ignite: () -> Float,
+    // (the YouTube tile's shelf: videos' long titles on two lines, and its own words under them)
+    video: Boolean = false,
+    lineOf: ((ContinueEntry) -> String?)? = null
+) {
     val context = LocalContext.current
     // Artwork that would not load is left out, and the shelf waits for a picture before it shows
     var failed by remember { mutableStateOf(emptySet<String>()) }
@@ -324,10 +333,13 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                         BasicText(
                             shown.name,
                             style = if (com.lumera.app.os.NeonOs.active) TextStyle(
-                                fontFamily = OutfitFamily, fontSize = 32.sp, fontWeight = FontWeight.Medium, color = Color.White,
+                                fontFamily = OutfitFamily, fontSize = if (video) 28.sp else 32.sp, lineHeight = if (video) 34.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+                                fontWeight = FontWeight.Medium, color = Color.White,
+                                textAlign = if (video) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Unspecified,
                                 shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 18f)
                             ) else TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White),
-                            maxLines = 1,
+                            // (a video's title is a sentence: two lines, the second cut at a word)
+                            maxLines = if (video) 2 else 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -349,7 +361,7 @@ internal fun TopShelf(entries: List<ContinueEntry>?, shown: Boolean, tabsTop: Dp
                     // Neon Tokyo OS: what it is on one line, how far and how long left on the next
                     val where = episodeLabel(shown)
                     BasicText(
-                        (if (shown.hasNewEpisode) "New episode" else "Continue watching") + (where?.let { " · $it" } ?: ""),
+                        lineOf?.invoke(shown) ?: ((if (shown.hasNewEpisode) "New episode" else "Continue watching") + (where?.let { " · $it" } ?: "")),
                         modifier = Modifier.riseIn(200, shown.id),
                         // A soft dark halo under the words, so they hold on a bright patch of the picture
                         style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.96f), shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1f), 14f))
