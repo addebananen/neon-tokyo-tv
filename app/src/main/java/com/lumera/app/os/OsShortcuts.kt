@@ -120,6 +120,13 @@ object OsShortcuts {
             return
         }
         val la = context.getSystemService(LauncherApps::class.java) ?: return
+        // (Moonlight set up for the box first, the first time only)
+        if (OsGames.serviceOf(e.pkg)?.name == "Moonlight") {
+            MoonlightTune.thenStart(context, e.pkg) { start(context, la, e, info) }
+        } else start(context, la, e, info)
+    }
+
+    private fun start(context: Context, la: LauncherApps, e: Entry, info: android.content.pm.ShortcutInfo) {
         runCatching { la.startShortcut(info, null, null) }
             .onSuccess { Log.i(TAG, "open ${e.name} in ${e.pkg}") }
             .onFailure {

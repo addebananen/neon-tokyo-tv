@@ -35,4 +35,26 @@ class RetroCommandTest {
         assertTrue("input_autodetect_enable = \"true\"" in lines)
         assertTrue(lines.any { it.startsWith("system_directory") && it.contains("Neon Tokyo Games/BIOS") })
     }
+
+    @Test
+    fun theLightConsolesRunAFrameAheadAndTheHeavyOnesDont() {
+        val snes = RetroCommand.settingsText(null, "SNES").lines()
+        assertTrue("run_ahead_enabled = \"true\"" in snes)
+        assertTrue("run_ahead_secondary_instance = \"true\"" in snes)
+        assertTrue("video_frame_delay_auto = \"true\"" in snes)
+        val n64 = RetroCommand.settingsText(null, "N64").lines()
+        assertTrue("run_ahead_enabled = \"false\"" in n64)
+        // (no console known: nothing run ahead)
+        assertTrue("run_ahead_enabled = \"false\"" in RetroCommand.settingsText(null).lines())
+    }
+
+    @Test
+    fun handheldsScaleByWholeStepsAndSavesSitBesideTheGames() {
+        assertTrue("video_scale_integer = \"true\"" in RetroCommand.settingsText(null, "GBA").lines())
+        assertTrue("video_scale_integer = \"false\"" in RetroCommand.settingsText(null, "SNES").lines())
+        val lines = RetroCommand.settingsText(null, "NES").lines()
+        assertTrue(lines.any { it.startsWith("savestate_directory") && it.contains("Neon Tokyo Games/Saves") })
+        assertTrue("sort_savestates_enable = \"false\"" in lines)
+        assertTrue("video_smooth = \"false\"" in lines)
+    }
 }

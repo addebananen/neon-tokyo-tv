@@ -71,8 +71,8 @@ object RetroCommand {
      * sent to the box, so RetroArch (which has the box's all-files access) reads it; written again
      * before each game. Null where it couldn't be written (RetroArch's own file is used then).
      */
-    fun settings(context: Context, own: String?): String? {
-        val text = settingsText(own)
+    fun settings(context: Context, own: String?, console: String? = null): String? {
+        val text = settingsText(own, console)
         val resolver = context.contentResolver
         val relative = "${Environment.DIRECTORY_DOWNLOADS}/${GameDrop.ROOT}/$FOLDER/"
         return runCatching {
@@ -88,12 +88,48 @@ object RetroCommand {
             }
             val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("no place")
             resolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } ?: error("no stream")
+            savesFolder(context)
             settingsPath
         }.onFailure { Log.w(TAG, "settings: ${it.message}") }.getOrNull()
     }
 
-    /** The settings' words ([own]: RetroArch's own file, read first). */
-    fun settingsText(own: String?): String = buildString {
+    /** Makes sure the saves' folder is there for RetroArch to save into (a note in it says what it is), once. */
+    private fun savesFolder(context: Context) {
+        val resolver = context.contentResolver
+        val relative = "${Environment.DIRECTORY_DOWNLOADS}/${GameDrop.ROOT}/$SAVES_FOLDER/"
+        runCatching {
+            val have = resolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Downloads._ID),
+                "${MediaStore.Downloads.RELATIVE_PATH} = ?", arrayOf(relative), null
+            )?.use { it.count > 0 } ?: false
+            if (have) return
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, "About these saves.txt")
+                put(MediaStore.Downloads.RELATIVE_PATH, relative)
+                put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return
+            resolver.openOutputStream(uri)?.use { it.write("Your classic games' saves and save states, kept by Neon Tokyo OS beside the games.\n".toByteArray()) }
+        }.onFailure { Log.w(TAG, "saves folder: ${it.message}") }
+    }
+
+    /** The folder the games' saves and save states are kept in, beside the games (backed up with them). */
+    const val SAVES_FOLDER = "Saves"
+
+    /**
+     * Consoles light enough for the box to run twice over, so RetroArch runs a frame ahead and a
+     * press shows a frame (16 ms) sooner: the 8- and 16-bit consoles and the handhelds before the DS.
+     */
+    private val AHEAD = setOf("NES", "SNES", "Game Boy", "GB Color", "GBA", "Mega Drive", "Master System", "Game Gear", "PC Engine", "Atari 2600")
+
+    /** Handhelds: their small screens scaled by whole steps, every pixel the same size on the TV. */
+    private val HANDHELDS = setOf("Game Boy", "GB Color", "GBA", "Game Gear", "DS")
+
+    /** Whether [console] runs a frame ahead. */
+    fun runsAhead(console: String?): Boolean = console in AHEAD
+
+    /** The settings' words ([own]: RetroArch's own file, read first; [console]: the game's, "SNES"). */
+    fun settingsText(own: String?, console: String? = null): String = buildString {
         appendLine("# Neon Tokyo OS: RetroArch as a console. Written before each game from Games;")
         appendLine("# RetroArch's own settings are read first, these few go on top.")
         if (!own.isNullOrBlank()) appendLine("#include \"$own\"")
@@ -123,5 +159,25 @@ object RetroCommand {
         appendLine("video_fullscreen = \"true\"")
         appendLine("video_vsync = \"true\"")
         appendLine("pause_nonactive = \"false\"")
+        // As little lag as the box allows: RetroArch waits as late in each frame as it safely can
+        // before it reads the controller, and the light consoles run a frame ahead
+        appendLine("video_frame_delay_auto = \"true\"")
+        val ahead = runsAhead(console)
+        appendLine("run_ahead_enabled = \"$ahead\"")
+        appendLine("run_ahead_frames = \"1\"")
+        appendLine("run_ahead_secondary_instance = \"$ahead\"")
+        // Sharp pixels, never smeared; a handheld's small screen by whole steps
+        appendLine("video_smooth = \"false\"")
+        appendLine("video_scale_integer = \"${console in HANDHELDS}\"")
+        // The saves and save states beside the games, one folder, named by the game (the OS's game
+        // menu shows the save states with their pictures)
+        appendLine("savefile_directory = \"${GameDrop.ROOT_PATH}/$SAVES_FOLDER\"")
+        appendLine("savestate_directory = \"${GameDrop.ROOT_PATH}/$SAVES_FOLDER\"")
+        appendLine("sort_savefiles_enable = \"false\"")
+        appendLine("sort_savefiles_by_content_enable = \"false\"")
+        appendLine("sort_savestates_enable = \"false\"")
+        appendLine("sort_savestates_by_content_enable = \"false\"")
+        // Quit from the OS's menu at once, no "press again"
+        appendLine("confirm_quit = \"false\"")
     }
 }

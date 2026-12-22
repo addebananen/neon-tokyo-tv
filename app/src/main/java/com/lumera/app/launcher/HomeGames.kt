@@ -149,6 +149,17 @@ internal fun GamesTab(
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val l = com.lumera.app.os.RetroLibrary.load(context, freshMs = if (demo) 0L else 10 * 60_000L)
             com.lumera.app.os.RetroLibrary.fetchArt(context, com.lumera.app.os.RetroLibrary.row(l))
+            // The players RetroArch has none for, fetched behind, so a game sent to the box plays
+            // at the first press (the CI fetches one for real, once, to prove the way there)
+            if (demo) com.lumera.app.os.RetroCores.ciFetchOnce(context)
+            else com.lumera.app.os.RetroLibrary.prefetchCores(context, l)
+        }
+    }
+    // Moonlight set up for the box behind as the tab opens (4K 60, HDR, the pads' motion), the
+    // first time and when the box changes between a cable and Wi-Fi
+    LaunchedEffect(Unit) {
+        if (!demo) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.lumera.app.os.PcFinder.moonlight(context)?.let { com.lumera.app.os.MoonlightTune.ensure(context.applicationContext, it) }
         }
     }
     // Every PC game Moonlight knows (Sunshine's or Apollo's lists), read behind as the tab opens,

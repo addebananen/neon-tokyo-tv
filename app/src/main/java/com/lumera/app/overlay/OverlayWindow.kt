@@ -39,6 +39,12 @@ internal class OverlayWindow(
     private val exitMs: Long,
     /** The whole screen, for a panel that dims what is behind it. */
     private val fullScreen: Boolean = false,
+    /**
+     * A window worked with a controller (the game menu): it takes the focus, and every key that
+     * reaches it goes here first (true: taken). A controller's D-pad and stick that come as
+     * motion, not keys, reach it too: Android turns them into D-pad keys for a focused window.
+     */
+    private val onKey: ((android.view.KeyEvent) -> Boolean)? = null,
     private val content: @Composable (shown: Boolean) -> Unit
 ) : LifecycleOwner, SavedStateRegistryOwner {
     private val registry = LifecycleRegistry(this)
@@ -46,7 +52,7 @@ internal class OverlayWindow(
     private val windows = context.getSystemService(WindowManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private val shown: MutableState<Boolean> = mutableStateOf(false)
-    private var view: ComposeView? = null
+    private var view: android.view.View? = null
     private var leaving = false
 
     override val lifecycle: Lifecycle get() = registry
@@ -70,11 +76,13 @@ internal class OverlayWindow(
                 Box(if (fullScreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) { content(shown.value) }
             }
         }
+        // (a window worked with a controller: its keys to [onKey] before anything else sees them)
+        val root: android.view.View = onKey?.let { take -> KeyRoot(context, take).apply { addView(compose) } } ?: compose
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             if (fullScreen) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            (if (onKey != null) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
@@ -83,9 +91,9 @@ internal class OverlayWindow(
             gravity = this@OverlayWindow.gravity
             title = "NeonOverlay"
         }
-        return runCatching { windows.addView(compose, params) }
+        return runCatching { windows.addView(root, params) }
             .onSuccess {
-                view = compose
+                view = root
                 registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
                 registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
                 // A frame first at rest, so the way in animates
@@ -119,7 +127,7 @@ internal class OverlayWindow(
         view?.let { remove(it) }
     }
 
-    private fun remove(compose: ComposeView) {
+    private fun remove(compose: android.view.View) {
         if (view !== compose) return
         view = null
         leaving = false
@@ -132,4 +140,15 @@ internal class OverlayWindow(
         const val TOP_RIGHT = Gravity.END or Gravity.TOP
         const val FULL = Gravity.FILL
     }
+}
+
+/**
+ * The root of a window worked with a controller: every key goes to [take] first; a controller's
+ * D-pad hat and sticks are left to Android, which sends them on as D-pad keys (through [take]).
+ */
+private class KeyRoot(context: Context, private val take: (android.view.KeyEvent) -> Boolean) : android.widget.FrameLayout(context) {
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = take(event) || super.dispatchKeyEvent(event)
+
+    override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean =
+        if (event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)) false else super.dispatchGenericMotionEvent(event)
 }

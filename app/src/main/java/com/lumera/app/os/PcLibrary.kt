@@ -205,9 +205,12 @@ object PcLibrary {
             if (game.hdr) putExtra("HDR", true)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        val ok = runCatching { context.startActivity(intent) }.isSuccess
-        Log.i(TAG, "play ${game.title} on ${game.pcName} started=$ok")
-        return ok
+        // (Moonlight set up for the box first: 4K 60, HDR, the pads' motion, the first time only)
+        MoonlightTune.thenStart(context, game.pkg) {
+            val ok = runCatching { context.startActivity(intent) }.isSuccess
+            Log.i(TAG, "play ${game.title} on ${game.pcName} started=$ok")
+        }
+        return true
     }
 
     @Volatile private var started: Pair<String, String>? = null

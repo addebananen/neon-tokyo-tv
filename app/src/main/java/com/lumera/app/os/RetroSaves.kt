@@ -1,0 +1,73 @@
+package com.lumera.app.os
+
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.util.Log
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+
+/**
+ * Neon Tokyo OS: a classic game's save states, for the game menu: which slots hold one, when it
+ * was made and the picture RetroArch kept of that moment. RetroArch writes them beside the games
+ * ([RetroCommand] gives it the folder), as its own files, so they are read as root in one call
+ * (Magisk asks once on the TV). Never on the main thread.
+ */
+object RetroSaves {
+    private const val TAG = "RetroSaves"
+
+    /** One slot: [slot] (see [RetroSaveFiles.SLOTS]), when it was saved (0 = empty), its picture. */
+    data class Slot(val slot: Int, val at: Long, val picture: ImageBitmap?) {
+        val empty: Boolean get() = at == 0L
+        val name: String get() = RetroSaveFiles.slotName(slot)
+    }
+
+    /** The saves' folder RetroArch is given. */
+    val folder: String get() = "${GameDrop.ROOT_PATH}/${RetroCommand.SAVES_FOLDER}"
+
+    /** Every slot of [game] (empty ones too), in the menu's order. */
+    fun read(context: Context, game: RetroLibrary.Game): List<Slot> {
+        if (OsGames.demo) return demo(context, game)
+        val base = RetroSaveFiles.base(game.path)
+        val out = RootShell.run(RetroSaveFiles.script(folder, base), 8_000)
+        val found = if (out != null) RetroSaveFiles.parse(out) else readPlain(base)
+        Log.i(TAG, "${game.name}: ${found.size} saves")
+        return RetroSaveFiles.SLOTS.map { s ->
+            val f = found.firstOrNull { it.slot == s }
+            Slot(s, f?.at ?: 0L, f?.picture?.let { decode(it) })
+        }
+    }
+
+    /** Without root, where the box lets the OS read the folder itself. */
+    private fun readPlain(base: String): List<RetroSaveFiles.Found> = runCatching {
+        RetroSaveFiles.SLOTS.mapNotNull { s ->
+            val f = java.io.File(folder, RetroSaveFiles.stateName(base, s))
+            if (!f.canRead()) return@mapNotNull null
+            val png = java.io.File(f.path + ".png").takeIf { it.canRead() }?.readBytes()
+            RetroSaveFiles.Found(s, f.lastModified(), png?.let { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) })
+        }
+    }.getOrDefault(emptyList())
+
+    private fun decode(b64: String): ImageBitmap? = runCatching {
+        val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    }.getOrNull()
+
+    /**
+     * The CI's stand-ins (no RetroArch there): where the game was left and a quick save, both with
+     * the game's own picture (libretro's, fetched by name), the other slots empty.
+     */
+    private fun demo(context: Context, game: RetroLibrary.Game): List<Slot> {
+        RetroLibrary.fetchArt(context, listOf(game))
+        val picture = RetroLibrary.scene(context, game)
+        val now = System.currentTimeMillis()
+        Log.i(TAG, "${game.name}: demo saves, picture ${if (picture != null) "${picture.width}x${picture.height}" else "none"}")
+        return RetroSaveFiles.SLOTS.map { s ->
+            when (s) {
+                RetroSaveFiles.AUTO -> Slot(s, now - 12 * 60_000L, picture)
+                0 -> Slot(s, now - 12 * 60_000L, picture)
+                1 -> Slot(s, now - 26 * 3_600_000L, picture)
+                else -> Slot(s, 0L, null)
+            }
+        }
+    }
+}

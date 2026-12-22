@@ -183,9 +183,12 @@ class PcFinder(private val context: Context) {
                 if (app != null) putExtra("AppName", app)
             } else context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            val ok = runCatching { context.startActivity(intent) }.isSuccess
-            Log.i(TAG, "play $pc (${app ?: "its list"}) known=$known started=$ok")
-            return ok
+            // (Moonlight set up for the box first, the first time only)
+            MoonlightTune.thenStart(context, pkg) {
+                val ok = runCatching { context.startActivity(intent) }.isSuccess
+                Log.i(TAG, "play $pc (${app ?: "its list"}) known=$known started=$ok")
+            }
+            return true
         }
     }
 }

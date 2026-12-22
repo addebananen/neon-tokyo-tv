@@ -320,11 +320,11 @@ object RetroLibrary {
 
     // ── Playing ──
 
-    /** Cores the box has, by file name, read once for a game RetroArch was left to choose for. */
-    private fun cores(w: Where): List<String> = synchronized(coreLists) {
-        coreLists.getOrPut(w.pkg) {
-            File(w.cores).list()?.toList()
-                ?: sh("ls -1 ${RootShell.quote(w.cores)} 2>/dev/null")?.lines()?.map { it.trim() }.orEmpty()
+    /** Cores the box has in [folder] (RetroArch [w]'s own by default), by file name, read once for a game RetroArch was left to choose for. */
+    private fun cores(w: Where, folder: String = w.cores): List<String> = synchronized(coreLists) {
+        coreLists.getOrPut("${w.pkg}|$folder") {
+            File(folder).list()?.toList()
+                ?: sh("ls -1 ${RootShell.quote(folder)} 2>/dev/null")?.lines()?.map { it.trim() }.orEmpty()
         }.filter { it.endsWith(".so") }
     }
 
@@ -354,10 +354,35 @@ object RetroLibrary {
 
     private fun coreFor(game: Game, w: Where): String? {
         game.core?.let { return it }
-        val have = cores(w)
-        val wanted = PREFERRED[game.console.short].orEmpty()
-        val file = wanted.firstNotNullOfOrNull { want -> have.firstOrNull { it.startsWith(want + "_libretro") } } ?: return null
-        return "${w.cores}/$file"
+        return coreOf(game.console.short, w)
+    }
+
+    /**
+     * The player RetroArch [w] has for [console]: in its own cores folder (what its menu fetched),
+     * else in the one the box fetches into ([RetroCores]); a GLES build counts as its core's own
+     * (Mupen64Plus-Next comes as mupen64plus_next_gles3).
+     */
+    private fun coreOf(console: String, w: Where): String? {
+        val wanted = (PREFERRED[console].orEmpty() + listOfNotNull(RetroCoreList.forConsole(console))).distinct()
+        for (folder in listOf(w.cores, RetroCoreList.ownFolder(w.pkg))) {
+            val have = cores(w, folder)
+            val file = wanted.firstNotNullOfOrNull { want -> have.firstOrNull { RetroCoreList.isBuildOf(it, want) } }
+            if (file != null) return "$folder/$file"
+        }
+        return null
+    }
+
+    /** Forgets the cores read for RetroArch [pkg] (one was just put there). */
+    internal fun forgetCores(pkg: String) = synchronized(coreLists) { coreLists.keys.removeAll { it.startsWith("$pkg|") } }
+
+    /**
+     * Fetches behind the players RetroArch has none for, for the consoles in the library (quiet: the
+     * first press on a game sent to the box then plays it). Never on the main thread.
+     */
+    fun prefetchCores(context: Context, library: Library = now) {
+        if (OsGames.demo) return
+        val w = places.firstOrNull() ?: return
+        RetroCores.prefetch(context, library.consoles.map { it.short }.filter { ownEngine(it) == null }, w.pkg) { c -> coreOf(c, w) != null }
     }
 
     /**
@@ -439,10 +464,16 @@ object RetroLibrary {
 
     private fun start(context: Context, game: Game): Boolean {
         val w = places.firstOrNull { it.pkg == game.pkg }
+        val own = ownEngine(game.console.short)
+        // (no player for the console yet: the box fetches it, once, and the game starts after;
+        // RetroArch's menu only where it can't)
         val core = w?.let { coreFor(game, it) } ?: game.core
+            ?: if (own == null && w != null) RetroCores.fetch(context, game.console.short, w.pkg) { fetching ->
+                Log.i(TAG, "play ${game.name}: fetching $fetching first")
+                gettingReady(context, game)
+            } else null
         // (a GameCube or Wii game with neither Dolphin nor a core for it: Dolphin's page in the
         // store, not RetroArch's empty menu)
-        val own = ownEngine(game.console.short)
         if (core == null && own != null) {
             Log.i(TAG, "play ${game.name}: no core for it, to the store page of $own")
             store(context, own)
@@ -455,7 +486,7 @@ object RetroLibrary {
             // The OS's settings on top of RetroArch's own: pads set up by themselves, the game
             // saved as it is left, the game bar's commands ([RetroCommand])
             val own = w?.config ?: "$STORAGE/Android/data/${game.pkg}/files/retroarch.cfg"
-            putExtra("CONFIGFILE", RetroCommand.settings(context, own) ?: own)
+            putExtra("CONFIGFILE", RetroCommand.settings(context, own, game.console.short) ?: own)
             android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)
                 ?.let { putExtra("IME", it) }
             putExtra("DATADIR", "/data/data/${game.pkg}")
@@ -474,6 +505,16 @@ object RetroLibrary {
         return started
     }
 
+    /** Says on the screen that [game]'s console is being made ready (its player fetched), once. */
+    private fun gettingReady(context: Context, game: Game) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            com.lumera.app.overlay.NeonOverlayService.current?.showBanner(
+                com.lumera.app.overlay.BannerNote(com.lumera.app.launcher.Glyph.Arcade, "Getting ${game.console.short} games ready", "Once · then ${game.name} starts"),
+                holdMs = 12_000L
+            )
+        }
+    }
+
     /** The classic game last started from Home and the RetroArch it runs in, while nothing else was started there since. */
     @Volatile private var started: Pair<String, String>? = null
 
@@ -484,7 +525,17 @@ object RetroLibrary {
     fun playingIn(pkg: String): String? = started?.takeIf { it.first == pkg }?.second
 
     /** [inPkg]: the app it plays in, where that is not RetroArch (a console's own emulator). */
+    /** The classic game last started from Home itself (see [playing]). */
+    @Volatile private var startedGame: Game? = null
+
+    /** The classic game playing in [pkg] (started from Home, nothing else started there since), or null. */
+    fun playing(pkg: String): Game? = startedGame?.takeIf { started?.first == pkg }
+
+    /** The CI's stand-in for a classic game in play (no RetroArch there): Super Mario World. */
+    internal fun demoPlaying(): Game = demoLibrary().games.first { it.name == "Super Mario World" }
+
     private fun remember(context: Context, game: Game, inPkg: String = game.pkg) {
+        startedGame = game
         started = (if (game.pkg == DEMO_PKG) OsGames.DEMO_GAME else inPkg) to game.name
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("retro_last", game.path)
