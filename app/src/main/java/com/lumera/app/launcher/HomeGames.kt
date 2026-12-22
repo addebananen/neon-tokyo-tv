@@ -606,8 +606,10 @@ private fun GameTile(
     // RetroArch's mark, and RetroArch under its name (round 36: the card showed RetroArch's mark
     // and week over a game just started)
     val retro = wide && service?.name == "RetroArch"
-    val classicGame = if (retro) remember(app.packageName, com.lumera.app.os.RetroLibrary.now) {
-        com.lumera.app.os.RetroLibrary.lastGame(context)
+    // (and a console's own emulator, Dolphin, the GameCube or Wii game started last in it: the card
+    // went into Dolphin's own menu, function critic round 2)
+    val classicGame = if (wide) remember(app.packageName, com.lumera.app.os.RetroLibrary.now) {
+        if (retro) com.lumera.app.os.RetroLibrary.lastGame(context) else com.lumera.app.os.RetroLibrary.lastIn(context, app.packageName)
     } else null
     val classicArt = classicGame?.let { rememberClassicArt(it) }
     NeonTile(
@@ -719,7 +721,7 @@ private fun GameTile(
             // "Played ..." was hard to read over a busy capture)
             val small = if (picture != null) 0.9f else 0.72f
             val shade = if (picture != null) androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 1f), 6f) else null
-            val classic = if (retro) classicGame?.name ?: remember(app.packageName) { com.lumera.app.os.RetroLibrary.lastName(context) } else null
+            val classic = if (retro) classicGame?.name ?: remember(app.packageName) { com.lumera.app.os.RetroLibrary.lastName(context) } else classicGame?.name
             Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(width = 56.dp, height = 68.dp), contentAlignment = Alignment.Center) {
                     if (classicGame != null) ClassicBox(classicGame, Modifier.size(width = 52.dp, height = 68.dp))

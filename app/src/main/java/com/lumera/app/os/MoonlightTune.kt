@@ -37,9 +37,18 @@ object MoonlightTune {
     /** What the box wants now (the network it is on, the sound it has). */
     fun wantedNow(context: Context): List<MoonlightSettings.Entry> = wanted(PcFinder.boxOnCable(context), surround(context))
 
+    /**
+     * The stamp kept for [pkg]: what the box wants, and when this Moonlight was installed (one put
+     * on again starts from its own settings, so the box's are written again).
+     */
+    private fun stampFor(context: Context, pkg: String, want: List<MoonlightSettings.Entry>): String {
+        val installed = runCatching { context.packageManager.getPackageInfo(pkg, 0).firstInstallTime }.getOrDefault(0L)
+        return stamp(want) + "@" + installed
+    }
+
     /** Whether Moonlight [pkg] has the box's settings as they are now (the last write's stamp). */
     fun isTuned(context: Context, pkg: String): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(pkg, null) == stamp(wantedNow(context))
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(pkg, null) == stampFor(context, pkg, wantedNow(context))
 
     /**
      * Runs [start] (on the main thread) once Moonlight [pkg] has the box's settings: at once when it
@@ -61,7 +70,7 @@ object MoonlightTune {
      */
     fun ensure(context: Context, pkg: String): Boolean {
         val want = wantedNow(context)
-        val s = stamp(want)
+        val s = stampFor(context, pkg, want)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getString(pkg, null) == s) return true
         if (OsGames.demo) {

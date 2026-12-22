@@ -27,6 +27,7 @@ internal class GameMode(private val context: Context, private val banner: (Banne
         if (pkg == context.packageName || pkg == "com.android.systemui" || pkg == "android") return
         // (a classic game the game menu left paused carries on as its RetroArch comes back)
         GameBar.cameBack(pkg)
+        if (com.lumera.app.os.PcLibrary.isMoonlight(pkg)) com.lumera.app.os.PcLibrary.stale()
         if (OsGames.isGame(context, pkg)) {
             OsGames.played(context, pkg)
             if (game == pkg) return

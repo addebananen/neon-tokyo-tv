@@ -478,9 +478,10 @@ object RetroLibrary {
      * the box, which the emulator is let read (scoped storage gives it no other way to a file it
      * didn't make), and its path as well for a build that reads paths.
      */
-    private fun startOwn(context: Context, game: Game, engine: String): Boolean {
+    private fun startOwn(context: Context, game: Game, engine: String, again: Boolean = false): Boolean {
         // (the controller in hand set up in Dolphin first: it maps nothing by itself on Android)
-        runCatching { DolphinTune.ensure(context, engine, game.console.short) }.onFailure { Log.w(TAG, "pads for $engine: ${it.message}") }
+        val ready = runCatching { DolphinTune.ensure(context, engine, game.console.short) }
+            .onFailure { Log.w(TAG, "pads for $engine: ${it.message}") }.getOrDefault(true)
         val uri = GameDrop.uriOf(context, game.path)
         val pm = context.packageManager
         // (the TV's own front door where the box is a TV to Android, else the phone's: both start
@@ -501,7 +502,41 @@ object RetroLibrary {
         val started = runCatching { context.startActivity(intent) }.isSuccess
         Log.i(TAG, "play ${game.name} (${game.console.short}) in $engine by ${if (uri != null) "its address" else "its path"} started=$started")
         if (started) remember(context, game, engine)
+        if (started && !ready && !again) firstRun(context, game, engine)
         return started
+    }
+
+    /**
+     * Dolphin's very first start: its folder isn't there to write the controller into until it has
+     * run, and it reads the controller only as a game boots. So once its folder appears the pad is
+     * written and the game started again, once, with a banner that says why (function critic
+     * round 2: the first GameCube game played with nothing mapped).
+     */
+    private fun firstRun(context: Context, game: Game, engine: String) {
+        kotlin.concurrent.thread(name = "dolphin-first-run") {
+            // (a few looks, not one a second: each is a root call)
+            Thread.sleep(5_000L)
+            repeat(10) {
+                if (DolphinTune.hasRun(engine)) {
+                    // (its own files written first)
+                    Thread.sleep(2_500L)
+                    Log.i(TAG, "Dolphin ran for the first time: the controller set up, ${game.name} again")
+                    gettingReady(
+                        context, game,
+                        title = "Setting up your controller in Dolphin",
+                        line = "Once · ${game.name} starts again",
+                        holdMs = 9_000L,
+                        glyph = com.lumera.app.launcher.Glyph.Gamepad
+                    )
+                    RootShell.run("am force-stop ${RootShell.quote(engine)}; echo stopped", 6_000)
+                    Thread.sleep(700L)
+                    startOwn(context, game, engine, again = true)
+                    return@thread
+                }
+                Thread.sleep(3_000L)
+            }
+            Log.w(TAG, "Dolphin made no folder of its own in 35 s: ${game.name} plays as Dolphin has it")
+        }
     }
 
     private fun start(context: Context, game: Game): Boolean {
@@ -544,6 +579,13 @@ object RetroLibrary {
                 ?.let { putExtra("IME", it) }
             putExtra("DATADIR", "/data/data/${game.pkg}")
             putExtra("SDCARD", STORAGE)
+            // (a European release of a TV console at its own 50 Hz: RetroArch's window asks for the
+            // rate, so a PAL game scrolls without the judder of 50 frames on a 60 Hz picture;
+            // only where frame-rate matching is on in the Control Center)
+            if (DisplayPrefs.matchRate(context)) RetroRegion.refreshFor(game.console.short, game.label, game.path.substringAfterLast('/'))?.let {
+                putExtra("REFRESH", it)
+                Log.i(TAG, "play ${game.name}: a PAL release, at $it Hz")
+            }
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
         if (core == null) {
@@ -701,6 +743,16 @@ object RetroLibrary {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("retro_last_name", null)
 
     /** The classic game started last from Home, where the library as read has it. */
+    /**
+     * The classic game started last in [pkg], a console's own emulator such as Dolphin, whenever
+     * that was: the Continue card goes back into it, never into the emulator's own menu.
+     */
+    fun lastIn(context: Context, pkg: String): Game? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString("retro_last_pkg", null) != pkg) return null
+        return lastGame(context)
+    }
+
     fun lastGame(context: Context): Game? {
         val path = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("retro_last", null) ?: return null
         return now.games.firstOrNull { it.path == path } ?: now.recent.firstOrNull { it.path == path }

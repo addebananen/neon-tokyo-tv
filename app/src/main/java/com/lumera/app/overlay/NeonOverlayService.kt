@@ -349,6 +349,25 @@ class NeonOverlayService : AccessibilityService() {
             }
             return false
         }
+        // Neon Tokyo OS (games): the remote's Back over a classic game in RetroArch brings the game
+        // menu down (paused, to save, load or quit), as Back does in any TV app, never RetroArch's
+        // own menu (function critic round 2). A controller's buttons stay the game's.
+        if (code == KeyEvent.KEYCODE_BACK && com.lumera.app.os.NeonOs.active && !fromPad(event)) {
+            val game = com.lumera.app.os.OsGames.inFront
+            if (game != null && com.lumera.app.os.OsGames.serviceOf(game)?.name == "RetroArch" && (control?.engaged != true)) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    backToMenu = true
+                    return true
+                }
+                if (event.action == KeyEvent.ACTION_UP && backToMenu) {
+                    backToMenu = false
+                    val device = event.deviceId
+                    handler.post { openGameBar(game, device) }
+                    return true
+                }
+                if (backToMenu) return true
+            }
+        }
         // Only a press the Control Center or diagnostics may want waits for the main thread
         // A number key is weighed on every press, so its release always follows the press
         val digit = digitIsOurs(event)
@@ -650,6 +669,16 @@ class NeonOverlayService : AccessibilityService() {
     private var gameBar: GameBar? = null
     /** A press the game bar took: its release is the bar's too. */
     @Volatile private var barKeyUp = -1
+
+    /** The remote's Back went down over a classic game: its release brings the game menu. */
+    @Volatile private var backToMenu = false
+
+    /** Whether [event] came from a controller (its B is the game's own, never a TV's Back). */
+    private fun fromPad(event: KeyEvent): Boolean {
+        val s = event.source
+        return (s and android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD ||
+            (s and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK
+    }
 
     /** Brings the game bar down over [pkg], in the marks of the controller [deviceId] pressed with. */
     private fun openGameBar(pkg: String, deviceId: Int, idleMs: Long = GameBar.IDLE_MS) {
