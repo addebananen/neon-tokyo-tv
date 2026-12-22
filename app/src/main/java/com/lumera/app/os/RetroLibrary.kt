@@ -1053,6 +1053,9 @@ object RetroLibrary {
         }?.toMap()
     }.getOrNull().orEmpty().also { namedAs = it }
 
+    /** A sent game called [name] from now on (a disc's title read from its header as it arrived). */
+    fun nameSent(context: Context, path: String, name: String) = nameAs(context, path, name)
+
     @Synchronized
     private fun nameAs(context: Context, path: String, name: String) {
         val all = namedAs(context) + (path to name)

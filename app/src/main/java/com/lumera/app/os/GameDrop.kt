@@ -164,6 +164,34 @@ object GameDrop {
         }
     }
 
+    /** Whether [name] is a disc's code rather than a title ("GALE01.rvz", "RMCP01.wbfs"). */
+    fun idName(name: String): Boolean = Regex("^[A-Z0-9]{4,6}$").matches(name.substringBeforeLast('.').trim())
+
+    /**
+     * A GameCube or Wii disc's code and its title, from the disc's own header in its first bytes
+     * [h] (where it sits for each of Dolphin's file kinds: at the start of a plain image, after a
+     * WBFS's or a CISO's own head, in RVZ's and WIA's copy of it); null where the header isn't
+     * there or its title isn't plain letters (a Japanese one is in its own lettering).
+     */
+    fun discTitle(name: String, h: ByteArray): Pair<String, String>? {
+        val at = when (name.substringAfterLast('.', "").lowercase()) {
+            "iso", "gcm" -> 0
+            "rvz", "wia" -> 0x58
+            "wbfs" -> 0x200
+            "ciso" -> 0x8000
+            else -> return null
+        }
+        if (u32be(h, at + 0x1C) != GC_DISC && u32be(h, at + 0x18) != WII_DISC) return null
+        val id = ascii(h, at, 6)?.takeIf { it.all { c -> c.isLetterOrDigit() } } ?: return null
+        val from = at + 0x20
+        if (h.size <= from) return null
+        val end = (from until minOf(h.size, from + 0x60)).firstOrNull { h[it] == 0.toByte() } ?: minOf(h.size, from + 0x60)
+        val bytes = h.copyOfRange(from, end)
+        if (bytes.any { it < 0x20 || it > 0x7E }) return null
+        val title = String(bytes, Charsets.US_ASCII).trim()
+        return if (title.isBlank()) null else id to title
+    }
+
     /** The word every GameCube disc carries at 0x1C, and every Wii disc at 0x18. */
     private const val GC_DISC = 0xC2339F3DL
     private const val WII_DISC = 0x5D1C9EA3L
@@ -272,6 +300,12 @@ object GameDrop {
         progress(total)
         val path = "$ROOT_PATH/${kind.folder}/$clean"
         Log.i(TAG, "kept $clean as ${kind.folder} (${total / 1024} KB)")
+        // (a GameCube or Wii disc named by its code, "GALE01.rvz", is called by the title its
+        // disc carries, so it shows by name and finds its box; function critic 4)
+        if ((kind == GC || kind == WII) && idName(clean)) discTitle(clean, head)?.let { (id, title) ->
+            Log.i(TAG, "$clean is $id, $title")
+            RetroLibrary.nameSent(context, path, title)
+        }
         return Kept(clean, kind, path, total, System.currentTimeMillis())
     }
 

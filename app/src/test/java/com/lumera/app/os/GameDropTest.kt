@@ -2,6 +2,7 @@ package com.lumera.app.os
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GameDropTest {
@@ -142,5 +143,20 @@ class GameDropTest {
         assertEquals(listOf("Crash Bandicoot (USA).cue", "Final Fantasy VII (USA).m3u"), GameDrop.playable(kept).map { it.name }.sorted())
         assertEquals(2, GameDrop.discOf("Metal Gear Solid (Europe) (Disc 2 of 2).chd"))
         assertNull(GameDrop.discOf("Crash Bandicoot (USA).cue"))
+    }
+
+    @Test
+    fun aDiscNamedByItsCodeIsCalledByItsTitle() {
+        val iso = ByteArray(0x400)
+        "GALE01".toByteArray().copyInto(iso, 0)
+        "Super Smash Bros Melee".toByteArray().copyInto(iso, 0x20)
+        byteArrayOf(0xC2.toByte(), 0x33, 0x9F.toByte(), 0x3D).copyInto(iso, 0x1C)
+        assertEquals("GALE01" to "Super Smash Bros Melee", GameDrop.discTitle("GALE01.iso", iso))
+        // RVZ keeps its copy of the disc's header 0x58 in
+        val rvz = ByteArray(0x58) + iso
+        assertEquals("GALE01" to "Super Smash Bros Melee", GameDrop.discTitle("GALE01.rvz", rvz))
+        assertTrue(GameDrop.idName("GALE01.rvz"))
+        assertTrue(!GameDrop.idName("Super Smash Bros. Melee (USA).rvz"))
+        assertNull(GameDrop.discTitle("x.iso", ByteArray(0x400)))
     }
 }
