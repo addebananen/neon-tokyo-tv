@@ -117,6 +117,25 @@ Nap 3
 $t = StartTime "-n $ytAct" "youtube-again"
 Row "YouTube, again" "$($t[0]) ms ($($t[1]))" "400 ms" ($t[0] -ge 0 -and $t[0] -le 400)
 
+# The Control Center over Home: from the remote's ask to its first frame (log ControlCenter
+# "drawn", in uptime seconds; the ask goes the way the Siri Remote's button does)
+Sh "am start -W $homeIntent" | Out-Null
+Nap 4
+$cc = @()
+for ($i = 0; $i -lt 3; $i++) {
+  Sh "logcat -c" | Out-Null
+  $t0 = Num (Sh "cat /proc/uptime; am broadcast -a com.neontokyo.tv.OVERLAY --es show control:main -p $pkg > /dev/null") "^(\d+\.\d+)"
+  Nap 3
+  $drawn = [regex]::Match((Sh "logcat -d -v uptime -s ControlCenter:I"), "(?m)^\D*?(\d+\.\d+)\]?\s.*ControlCenter: drawn Main")
+  if ($t0 -gt 0 -and $drawn.Success) { $cc += [int](([double]$drawn.Groups[1].Value - $t0) * 1000) }
+  Sh "am broadcast -a com.neontokyo.tv.OVERLAY --es show off -p $pkg" | Out-Null
+  Nap 2
+}
+if ($cc.Count) {
+  $ccMid = ($cc | Sort-Object)[[int][Math]::Floor($cc.Count / 2)]
+  Row "Control Center opens (ask to first frame, middle of $($cc.Count))" "$ccMid ms ($($cc -join ', '))" "300 ms" ($ccMid -le 300)
+} else { Row "Control Center opens" "no 'drawn' in the log" "" $null }
+
 # ---- 3. The glass on Home ----
 Sh "am start -W $homeIntent" | Out-Null
 Nap 5
