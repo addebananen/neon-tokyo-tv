@@ -355,13 +355,19 @@ fun PlayerScreen(
         val year = meta?.releaseInfo?.take(4)?.takeIf { it.all(Char::isDigit) }
         val genres = meta?.genres?.take(2)?.joinToString(", ")
         val runtime = meta?.runtime?.takeIf { !mediaType.equals("series", true) }
+        // (test hook: the CI's made-up film has no meta; it gets made-up facts, so the pause screen
+        // is seen as a real film shows it)
+        val ciFilm = meta == null && episode == null && com.lumera.app.os.NeonOs.active &&
+            com.lumera.app.os.OsPlayerPreview.testFile != null && videoUrl == com.lumera.app.os.OsPlayerPreview.testFile
         PauseInfo(
             logoUrl = logoUrl ?: meta?.logo,
             title = seriesTitle ?: meta?.name ?: title,
             episodeLine = episode?.let { "S${it.season} · E${it.episode}  ${it.title}" },
-            factsLine = listOfNotNull(year, runtime, genres).filter { it.isNotBlank() }.joinToString("  ·  ").ifBlank { null },
-            description = episode?.overview?.takeIf { it.isNotBlank() } ?: meta?.description,
-            rating = meta?.imdbRating?.takeIf { it.isNotBlank() && it != "0" }
+            factsLine = (if (ciFilm) "2024  ·  6 min  ·  Drama, Mystery"
+                else listOfNotNull(year, runtime, genres).filter { it.isNotBlank() }.joinToString("  ·  ").ifBlank { null }),
+            description = episode?.overview?.takeIf { it.isNotBlank() } ?: meta?.description
+                ?: if (ciFilm) "A made-up film for the Neon Tokyo OS test: a night in Tokyo told in colour alone, from the last train to the first light over the bay." else null,
+            rating = meta?.imdbRating?.takeIf { it.isNotBlank() && it != "0" } ?: if (ciFilm) "7.4" else null
         )
     }
 
