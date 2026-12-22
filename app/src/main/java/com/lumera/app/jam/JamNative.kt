@@ -49,6 +49,7 @@ internal object JamNative {
     @JvmStatic external fun nativeGrid(h: Long, out: DoubleArray)
     @JvmStatic external fun nativeRestartClick(h: Long)
     @JvmStatic external fun nativeTestNote(h: Long, midi: Float, atFrame: Long): Boolean
+    @JvmStatic external fun nativeTestClear(h: Long)
     @JvmStatic external fun nativeRoundTrip(h: Long): Int
     /** [input ms, output ms, buffer frames, burst frames], -1 where unknown. */
     @JvmStatic external fun nativeMeasure(h: Long, out: FloatArray)

@@ -250,7 +250,8 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
         val slip = q == 2 && t == 0
         val gap = if ((question?.targets?.size ?: 1) > 1) 520f else 1_100f
         if (slip) Jam.testNote((tg.midi + 2).toFloat(), framesIn(gap))
-        Jam.testNote(tg.midi.toFloat(), framesIn(if (slip) gap + 900f else gap))
+        // (after the slip, a moment to see what a wrong note does before the right one comes)
+        Jam.testNote(tg.midi.toFloat(), framesIn(if (slip) gap + 2_200f else gap))
     }
 
     override fun key(code: Int): Boolean {
@@ -265,7 +266,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
         return false
     }
 
-    override fun stop() = DojoSound.stop()
+    override fun stop() { DojoSound.stop(); if (demo) Jam.testClear() }
 }
 
 /**
@@ -452,7 +453,7 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
         }
     }
 
-    override fun stop() = DojoClick.stop()
+    override fun stop() { DojoClick.stop(); if (demo) Jam.testClear() }
 }
 
 /**

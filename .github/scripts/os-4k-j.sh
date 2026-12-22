@@ -25,6 +25,8 @@ j_shot() {
   if j_anr; then for _ in $(seq 1 30); do j_anr || break; sleep 2; done; sleep 5; echo "step $1 waited for an ANR dialog"; fi
   adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"
 }
+# a shot at once, no ANR check first (for what lasts only a moment: a banner, a wrong note)
+j_now() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
 # the panel opened fresh, then shot once drawn and the glass caught up
 j_open() { local d0; d0=$(j_drawn); jam --es jam panel "$@"; for _ in $(seq 1 40); do [ "$(j_drawn)" -gt "$d0" ] && break; sleep 0.5; done; sleep 8; glass_caught_up 20 > /dev/null || true; }
 j_close() { jam --es jam close; sleep 3; }
@@ -54,17 +56,19 @@ grep -q "no engine" "$j_log" && fail "bass mode: the engine's library didn't loa
 # Plays (the demo bass): a banner says so (the mode, briefly), Home's Today row gets the bass card
 b_drawn() { adb logcat -d -s OsBanner:I | grep -c "drawn"; }
 # (a banner is shot once the OS says it is drawn all the way in)
+# (shot ($2) the moment it is drawn: a banner holds 3.4 s, and the ANR check and the log dump
+# before a shot took longer than that on the 4K emulator: run 401 drew it and shot Home alone)
 b_wait() {
   local b0=$1
-  for _ in $(seq 1 30); do [ "$(b_drawn)" -gt "$b0" ] && break; sleep 0.5; done
+  for _ in $(seq 1 60); do [ "$(b_drawn)" -gt "$b0" ] && break; sleep 0.25; done
+  [ -n "${2:-}" ] && j_now "$2"
   # (what the banner did, for the record: shown, drawn, waiting its turn, or a failure)
   { echo "=== $(date +%T)"; adb logcat -d -s OsBanner:* JamWidgets:* OverlayWindow:* | tail -n 12; } >> "$OUT/jam-banner.txt"
   [ "$(b_drawn)" -gt "$b0" ] || echo "::warning::a bass banner was never drawn"
 }
 b0=$(b_drawn)
 jam --es mode bass:2 --es jam sim
-b_wait "$b0"
-j_shot jam-banner-live
+b_wait "$b0" jam-banner-live
 sleep 10
 # (plain screencaps all through: a uiautomator dump would drop the overlay service)
 j_shot jam-home-today
@@ -90,8 +94,7 @@ sleep 8
 # the banner when a sound card is plugged in
 b0=$(b_drawn)
 jam --es banner card
-b_wait "$b0"
-j_shot jam-banner-card
+b_wait "$b0" jam-banner-card
 sleep 5
 adb logcat -d -s NeonJam:I | grep -q "simulated" || fail "bass mode: the demo never started"
 
@@ -188,8 +191,8 @@ sleep 3
 j_shot dojo-note-ready
 j_shot dojo-note-play
 # (the demo slips on the third note: the wrong one, said on the neck and under it for 2.4 s)
-d_wait "wrong " 25 "$w0" && sleep 0.4
-j_shot dojo-note-wrong
+d_wait "wrong " 25 "$w0" && sleep 0.6
+j_now dojo-note-wrong
 for _ in $(seq 1 40); do adb logcat -d -s BassDojo:I | grep -q "result" && break; sleep 1; done
 # (once its stars have all landed: the software GPU draws slowly)
 for _ in $(seq 1 30); do adb logcat -d -s BassDojo:I | grep -q "stars landed" && break; sleep 0.5; done
@@ -245,7 +248,7 @@ j_shot dojo-sync-play
 sleep 10
 j_shot dojo-sync-done
 adb logcat -d -s BassDojo:* | tail -n 30 >> "$j_log"
-grep -q "BassDojo.*play notes 3" "$j_log" || fail "Bass Dojo: the note lesson never started"
+adb logcat -d -s BassDojo:I | grep -q "play notes 3" || fail "Bass Dojo: the note lesson never started"
 grep -q "BassDojo.*result" "$j_log" || fail "Bass Dojo: no lesson reached its result"
 grep -q "BassDojo.*sync" "$j_log" || fail "Bass Dojo: Play in sync never opened"
 

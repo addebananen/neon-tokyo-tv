@@ -167,6 +167,8 @@ pub struct NoteQueue {
     at: Vec<AtomicU64>,
     w: AtomicU64,
     r: AtomicU64,
+    /// Notes queued before this index are dropped unplayed (a lesson left mid-demo).
+    cut: AtomicU64,
     lock: Mutex<()>,
 }
 
@@ -177,8 +179,14 @@ impl NoteQueue {
             at: (0..NOTES_LEN).map(|_| AtomicU64::new(0)).collect(),
             w: AtomicU64::new(0),
             r: AtomicU64::new(0),
+            cut: AtomicU64::new(0),
             lock: Mutex::new(()),
         }
+    }
+    /// Drops every note queued and not yet played (the audio thread skips them).
+    pub fn clear(&self) {
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        self.cut.store(self.w.load(Ordering::Relaxed), Ordering::Release);
     }
     /// Queues a note (in time order); false when full.
     pub fn push(&self, midi: f32, at_frame: u64) -> bool {
@@ -195,7 +203,12 @@ impl NoteQueue {
     }
     /// The next note due before `end` (audio thread only).
     fn pop_due(&self, end: u64) -> Option<(f32, u64)> {
-        let r = self.r.load(Ordering::Relaxed);
+        let mut r = self.r.load(Ordering::Relaxed);
+        let cut = self.cut.load(Ordering::Acquire);
+        if r < cut {
+            r = cut;
+            self.r.store(r, Ordering::Release);
+        }
         if r >= self.w.load(Ordering::Acquire) {
             return None;
         }
@@ -972,5 +985,24 @@ impl Drop for Engine {
     fn drop(&mut self) {
         // (the guard's hold and strikes for the next stream; dropped off the audio thread)
         *self.shared.howl_memory.lock().unwrap_or_else(|p| p.into_inner()) = Some((self.howl.memory(), std::time::Instant::now()));
+    }
+}
+
+#[cfg(test)]
+mod note_queue_tests {
+    use super::NoteQueue;
+
+    #[test]
+    fn clear_drops_the_notes_still_to_come() {
+        let q = NoteQueue::new();
+        assert!(q.push(40.0, 100));
+        assert!(q.push(43.0, 200));
+        assert_eq!(q.pop_due(150), Some((40.0, 100)));
+        assert!(q.push(45.0, 300));
+        q.clear();
+        // (the next lesson's demo: only its notes play)
+        assert!(q.push(35.0, 400));
+        assert_eq!(q.pop_due(1_000), Some((35.0, 400)));
+        assert_eq!(q.pop_due(1_000), None);
     }
 }

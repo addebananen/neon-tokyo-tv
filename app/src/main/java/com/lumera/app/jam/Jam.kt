@@ -567,6 +567,8 @@ internal object Jam {
     fun restartClick() { if (handle != 0L) JamNative.nativeRestartClick(handle) }
     fun onsets(cursor: LongArray, frames: LongArray, dbs: FloatArray): Int = if (handle == 0L) 0 else JamNative.nativeOnsets(handle, cursor, frames, dbs)
     fun testNote(midi: Float, atFrame: Long): Boolean = handle != 0L && JamNative.nativeTestNote(handle, midi, atFrame)
+    /** Drops the demo's notes still to come (a lesson left before its demo had played them all). */
+    fun testClear() { if (handle != 0L) JamNative.nativeTestClear(handle) }
     fun curve(freqs: FloatArray, out: FloatArray) { if (handle != 0L) JamNative.nativeCurve(handle, freqs, out) }
 
     private val tunerOut = FloatArray(4)

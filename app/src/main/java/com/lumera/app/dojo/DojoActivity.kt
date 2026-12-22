@@ -170,6 +170,8 @@ class DojoActivity : ComponentActivity() {
     /** Starts a level: on the bass if a sound card plays, else as a demo on the engine's own clock. */
     internal fun play(skill: Skill, level: Int) {
         (DojoNav.screen as? DojoNav.Screen.Play)?.lesson?.stop()
+        // (the demo of a lesson left part way would play on into this one: judged as wrong notes)
+        Jam.testClear()
         val demo = demoInput()
         val lesson: Lesson = when (skill.levels[level].game) {
             is Game.Groove, is Game.Roots -> GrooveLesson(skill, level, demo)
@@ -182,12 +184,14 @@ class DojoActivity : ComponentActivity() {
 
     fun tune() {
         (DojoNav.screen as? DojoNav.Screen.Sync)?.test?.stop()
+        Jam.testClear()
         DojoNav.screen = DojoNav.Screen.Tune(Tuner(demoInput()))
     }
 
     /** Play in sync: eight clicks to pluck on, the delay of the output measured. */
     fun sync() {
         (DojoNav.screen as? DojoNav.Screen.Sync)?.test?.stop()
+        Jam.testClear()
         DojoNav.screen = DojoNav.Screen.Sync(DojoSync(demoInput()))
         Log.i(TAG, "sync")
     }
