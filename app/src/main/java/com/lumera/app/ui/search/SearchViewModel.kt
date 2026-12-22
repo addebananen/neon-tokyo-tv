@@ -15,8 +15,12 @@ import javax.inject.Inject
 
 @HiltViewModel
 class SearchViewModel @Inject constructor(
-    private val repository: AddonRepository
+    private val repository: AddonRepository,
+    private val tmdbMetadata: com.lumera.app.data.tmdb.TmdbMetadataService
 ) : ViewModel() {
+
+    /** The people whose name fits [query] (the OS search's People line). */
+    suspend fun people(query: String): List<com.lumera.app.data.tmdb.TmdbPersonHit> = tmdbMetadata.searchPeople(query)
 
     companion object {
         private const val DISCOVER_INITIAL_LIMIT = 100

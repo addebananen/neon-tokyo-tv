@@ -77,11 +77,20 @@ fun PlayerScreen(
     onMagnetSourceSelected: ((magnetUrl: String, fileIdx: Int, fileName: String, onReady: (localUrl: String) -> Unit) -> Unit)? = null,
     torrentProgress: TorrentProgress? = null,
     profileId: Int? = null,
+    /** Neon Tokyo OS: open another title's page from the film's end ("More like this") */
+    onOpenTitle: ((type: String, id: String, name: String, poster: String?, backdrop: String?) -> Unit)? = null,
     viewModel: PlayerViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
     val isTrailer = movieId.startsWith("trailer_")
+    // Neon Tokyo OS: what a film's credits offer next, looked up as it starts
+    val filmEndItems by androidx.compose.runtime.produceState(emptyList<com.lumera.app.data.tmdb.TmdbMetaPreview>(), movieId, mediaType) {
+        if (!com.lumera.app.os.NeonOs.active || isTrailer || mediaType.equals("series", ignoreCase = true) || onOpenTitle == null) return@produceState
+        val source = if (com.lumera.app.os.OsPlayerPreview.testFile != null) "tmdb:693134" else movieId
+        value = viewModel.moreLikeThis(source, "movie")
+        android.util.Log.i("NeonMoments", "film end: ${value.size} titles like it")
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     val runtime = remember(movieId, backendType, playbackSettings) {
         PlayerBackendFactory.create(context, backendType, playbackSettings)
@@ -384,6 +393,14 @@ fun PlayerScreen(
             logoUrl = logoUrl,
             mediaType = mediaType,
             onBack = persistAndBack,
+            // Neon Tokyo OS: a film's credits offer what to watch next (the CI's test file stands
+            // in for Dune: Part Two, TMDB 693134, so the row has something to show)
+            filmEndItems = filmEndItems,
+            onFilmEndOpen = if (onOpenTitle == null) null else { item ->
+                android.util.Log.i("NeonMoments", "film end: open ${item.type} tmdb:${item.tmdbId}")
+                persistAndBack()
+                onOpenTitle(item.type, "tmdb:${item.tmdbId}", item.name, item.poster, item.backdrop)
+            },
             skipSegmentInfo = skipSegmentInfo,
             nextEpisodeInfo = nextEpisodeInfo,
             onAutoplayNextEpisode = playNextEpisode,

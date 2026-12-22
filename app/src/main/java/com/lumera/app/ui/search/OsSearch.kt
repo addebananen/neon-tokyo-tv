@@ -120,7 +120,8 @@ internal fun OsSearch(
     onFocusedIdChange: (String?) -> Unit,
     onMovieClick: (MetaItem) -> Unit,
     onDiscoverClick: (MetaItem) -> Unit,
-    watchedIds: Set<String>
+    watchedIds: Set<String>,
+    onPersonClick: (personId: Int, name: String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -191,6 +192,42 @@ internal fun OsSearch(
         }.getOrDefault(emptyList()).flatMap { it.items }.filter { it.playable && !it.isShorts && aboutQuery(it, q) }.distinctBy { it.id }.take(10)
         android.util.Log.i("OsSearch", "youtube: ${tube.size} for $q")
     }
+    // The people whose name fits (an actor, a director), each opening their page with what they
+    // were in; asked once the typing pauses, as YouTube is (critic film round 3: a search for an
+    // actor found only titles with the name in them)
+    var people by remember { mutableStateOf(emptyList<com.lumera.app.data.tmdb.TmdbPersonHit>()) }
+    LaunchedEffect(state.query) {
+        val q = state.query.trim()
+        if (q.length < 3) { people = emptyList(); return@LaunchedEffect }
+        kotlinx.coroutines.delay(350)
+        people = runCatching { viewModel.people(q) }.getOrDefault(emptyList())
+        if (people.isNotEmpty()) android.util.Log.i("OsSearch", "people: ${people.joinToString { it.name }}")
+    }
+    // The live channels whose name fits, from the household's service (read from the box, never
+    // fetched for a search), each tuned on OK with what is on now beside its name
+    val live by com.lumera.app.livetv.LiveTv.state.collectAsState()
+    val guide by com.lumera.app.livetv.LiveTv.guide.collectAsState()
+    LaunchedEffect(Unit) {
+        if (live !is com.lumera.app.livetv.LiveTv.State.Ready && com.lumera.app.livetv.LiveTv.source(context) != null) {
+            runCatching { com.lumera.app.livetv.LiveTv.load(context) }
+        }
+    }
+    val channels = when (val l = live) {
+        is com.lumera.app.livetv.LiveTv.State.Ready -> l.channels
+        is com.lumera.app.livetv.LiveTv.State.Failed -> l.channels
+        else -> emptyList()
+    }
+    var channelHits by remember { mutableStateOf(emptyList<com.lumera.app.livetv.IptvChannel>()) }
+    LaunchedEffect(channels, state.query) {
+        val q = state.query.trim()
+        if (q.length < 2 || channels.isEmpty()) { channelHits = emptyList(); return@LaunchedEffect }
+        kotlinx.coroutines.delay(120)
+        channelHits = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            com.lumera.app.os.OneSearch.best(channels, q, most = 4) { it.name }
+        }
+        if (channelHits.isNotEmpty()) android.util.Log.i("OsSearch", "channels: ${channelHits.joinToString { it.name }}")
+    }
+
     fun openTube(v: com.lumera.app.youtube.YtVideo) {
         android.util.Log.i("OsSearch", "open youtube ${v.id}")
         RecentSearches.add(context, state.query)
@@ -353,6 +390,23 @@ internal fun OsSearch(
                     OsGameHits(gameHits) { g ->
                         android.util.Log.i("OsSearch", "play ${g.title}")
                         com.lumera.app.launcher.playGame(context, g)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
+                if (channelHits.isNotEmpty()) {
+                    val now = remember(channelHits) { System.currentTimeMillis() }
+                    OsChannelHits(channelHits, onAir = { c -> guide[c.epgId]?.firstOrNull { it.isOn(now) }?.title }) { c ->
+                        android.util.Log.i("OsSearch", "tune ${c.name}")
+                        RecentSearches.add(context, state.query)
+                        com.lumera.app.livetv.LiveTv.want(c.id)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
+                if (searching && people.isNotEmpty()) {
+                    OsPeopleHits(people) { p ->
+                        android.util.Log.i("OsSearch", "open person ${p.name}")
+                        RecentSearches.add(context, state.query)
+                        onPersonClick(p.tmdbId, p.name)
                     }
                     Spacer(Modifier.height(10.dp))
                 }
@@ -622,6 +676,78 @@ private fun OsGameHits(games: List<com.lumera.app.launcher.AnyGame>, onPlay: (co
             }
         }
     }
+}
+
+/** One line of hits over the titles: its kind in small caps, then pills that run on to the screen's edge. */
+@Composable
+private fun <T> OsHitLine(label: String, hits: List<T>, pill: @Composable (T, Boolean) -> Unit, onOpen: (T) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
+        Text(label, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp)
+        Spacer(Modifier.width(14.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 56.dp), modifier = Modifier.bleedEnd(56.dp)) {
+            itemsIndexed(hits) { i, hit ->
+                var focused by remember { mutableStateOf(false) }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .then(if (i == hits.lastIndex) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.1f))
+                        .onFocusChanged { focused = it.isFocused }
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onOpen(hit) }
+                        .padding(start = 5.dp, end = 16.dp)
+                ) { pill(hit, focused) }
+            }
+        }
+    }
+}
+
+/** The people a search found: their face in a circle, their name, and what they are known for. */
+@Composable
+private fun OsPeopleHits(people: List<com.lumera.app.data.tmdb.TmdbPersonHit>, onOpen: (com.lumera.app.data.tmdb.TmdbPersonHit) -> Unit) {
+    OsHitLine("PEOPLE", people, pill = { p, focused ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AsyncImage(
+                model = p.photo, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.size(24.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f))
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(p.name, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
+            val about = p.knownFor ?: when (p.department) { "Acting" -> "Acting"; "Directing" -> "Director"; "Writing" -> "Writer"; else -> p.department }
+            if (about != null) {
+                Spacer(Modifier.width(8.dp))
+                Text(about, color = if (focused) Color(0xFF55607A) else Color.White.copy(alpha = 0.5f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
+            }
+        }
+    }, onOpen = onOpen)
+}
+
+/** The live channels a search found: the channel's logo, its name and what is on it now. */
+@Composable
+private fun OsChannelHits(
+    channels: List<com.lumera.app.livetv.IptvChannel>,
+    onAir: (com.lumera.app.livetv.IptvChannel) -> String?,
+    onTune: (com.lumera.app.livetv.IptvChannel) -> Unit
+) {
+    OsHitLine("LIVE", channels, pill = { c, focused ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(width = 34.dp, height = 22.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF0B1426))
+            ) {
+                if (c.logo.isNotBlank()) AsyncImage(model = c.logo, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(2.dp))
+                else Text(c.name.take(1).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(c.name, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp))
+            val on = onAir(c)
+            if (on != null) {
+                Spacer(Modifier.width(8.dp))
+                Text(on, color = if (focused) Color(0xFF55607A) else Color.White.copy(alpha = 0.5f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
+            }
+        }
+    }, onOpen = onTune)
 }
 
 /** YouTube's videos for the search: "On YouTube" over one row of pictures, each opening in Neon YouTube. */

@@ -1398,6 +1398,20 @@ class MainActivity : ComponentActivity() {
                                                     SearchScreen(
                                                         currentProfile = currentProfile,
                                                         watchedIds = searchHomeVm.state.collectAsState().value.watchedIds,
+                                                        // (Neon Tokyo OS: a person the search found opens their page, Back comes back here)
+                                                        onPersonClick = { personId, personName ->
+                                                            android.util.Log.i("OsSearch", "page of person $personName")
+                                                            selectedMovieId = "person:$personId"
+                                                            selectedMovieType = "person"
+                                                            selectedMovieTitle = personName
+                                                            selectedMoviePoster = ""
+                                                            selectedMovieBackground = ""
+                                                            selectedMovieLogo = ""
+                                                            selectedAddonBaseUrl = null
+                                                            detailsResumePlaybackHint = null
+                                                            previousView = "menu"
+                                                            activeView = "details"
+                                                        },
                                                         onMovieClick = { movie ->
                                                             selectedMovieId = movie.id
                                                             selectedMovieType = movie.type
@@ -1565,6 +1579,20 @@ class MainActivity : ComponentActivity() {
                                                     SearchScreen(
                                                         currentProfile = currentProfile,
                                                         watchedIds = searchHomeVm.state.collectAsState().value.watchedIds,
+                                                        // (Neon Tokyo OS: a person the search found opens their page, Back comes back here)
+                                                        onPersonClick = { personId, personName ->
+                                                            android.util.Log.i("OsSearch", "page of person $personName")
+                                                            selectedMovieId = "person:$personId"
+                                                            selectedMovieType = "person"
+                                                            selectedMovieTitle = personName
+                                                            selectedMoviePoster = ""
+                                                            selectedMovieBackground = ""
+                                                            selectedMovieLogo = ""
+                                                            selectedAddonBaseUrl = null
+                                                            detailsResumePlaybackHint = null
+                                                            previousView = "menu"
+                                                            activeView = "details"
+                                                        },
                                                         onMovieClick = { movie ->
                                                             selectedMovieId = movie.id
                                                             selectedMovieType = movie.type
@@ -1731,7 +1759,10 @@ class MainActivity : ComponentActivity() {
                             }
                         } else if (view == "details" || (view == "player" && selectedPlaybackId.startsWith("trailer_"))) {
                             val detailsNavController = rememberNavController()
-                            val startRoute = "detail/${java.net.URLEncoder.encode(selectedMovieType, "UTF-8")}/${java.net.URLEncoder.encode(selectedMovieId, "UTF-8")}?addon=${java.net.URLEncoder.encode(selectedAddonBaseUrl ?: "", "UTF-8")}&resume=${java.net.URLEncoder.encode(detailsResumePlaybackHint ?: "", "UTF-8")}"
+                            // (a person found by the OS search opens on their own page)
+                            val personStart = selectedMovieType == "person" && selectedMovieId.startsWith("person:")
+                            val startRoute = if (personStart) "cast_detail/${selectedMovieId.removePrefix("person:")}/${java.net.URLEncoder.encode(selectedMovieTitle, "UTF-8")}"
+                            else "detail/${java.net.URLEncoder.encode(selectedMovieType, "UTF-8")}/${java.net.URLEncoder.encode(selectedMovieId, "UTF-8")}?addon=${java.net.URLEncoder.encode(selectedAddonBaseUrl ?: "", "UTF-8")}&resume=${java.net.URLEncoder.encode(detailsResumePlaybackHint ?: "", "UTF-8")}"
 
                             // Navigate to initial details when first entering
                             LaunchedEffect(selectedMovieType, selectedMovieId) {
@@ -1914,7 +1945,8 @@ class MainActivity : ComponentActivity() {
                                     com.lumera.app.ui.cast.CastDetailScreen(
                                         personId = castPersonId,
                                         personName = castPersonName,
-                                        onBackPress = { detailsNavController.popBackStack() },
+                                        // (opened straight from the search, the page is the first one: Back goes back there)
+                                        onBackPress = { if (!detailsNavController.popBackStack()) activeView = previousView },
                                         onNavigateToDetails = { navType, navId ->
                                             val route = "detail/${java.net.URLEncoder.encode(navType, "UTF-8")}/${java.net.URLEncoder.encode(navId, "UTF-8")}"
                                             detailsNavController.navigate(route)
@@ -2519,6 +2551,20 @@ class MainActivity : ComponentActivity() {
                                 },
                                 torrentProgress = torrentProgress,
                                 profileId = currentProfile?.id,
+                                // Neon Tokyo OS: "More like this" as a film's credits roll opens
+                                // that title's page when the player has closed (onBack runs first,
+                                // so the film's own progress is saved under its own id)
+                                onOpenTitle = if (!com.lumera.app.os.NeonOs.active) null else { type, id, name, poster, backdrop ->
+                                    selectedMovieId = id
+                                    selectedMovieType = type
+                                    selectedMovieTitle = name
+                                    selectedMoviePoster = poster.orEmpty()
+                                    selectedMovieBackground = backdrop.orEmpty()
+                                    selectedMovieLogo = ""
+                                    selectedAddonBaseUrl = null
+                                    detailsResumePlaybackHint = null
+                                    android.util.Log.i("NeonMoments", "film end: page of $type $id")
+                                },
                                 onBack = { sessionResult ->
                                     torrentProgress = null
                                     // A next episode still being looked up must not start after the player is gone

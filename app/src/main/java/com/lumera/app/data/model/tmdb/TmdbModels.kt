@@ -268,6 +268,26 @@ data class TmdbPersonCreditCrew(
     @SerializedName("overview") val overview: String? = null
 )
 
+/** search/person: the people whose name fits a search, the best known first. */
+data class TmdbPersonSearchResponse(
+    @SerializedName("results") val results: List<TmdbPersonSearchResult>? = null
+)
+
+data class TmdbPersonSearchResult(
+    @SerializedName("id") val id: Int,
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("profile_path") val profilePath: String? = null,
+    @SerializedName("known_for_department") val knownForDepartment: String? = null,
+    @SerializedName("popularity") val popularity: Double? = null,
+    @SerializedName("known_for") val knownFor: List<TmdbPersonKnownFor>? = null
+)
+
+data class TmdbPersonKnownFor(
+    @SerializedName("title") val title: String? = null,
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("media_type") val mediaType: String? = null
+)
+
 // ── Company / Network Details ──
 
 data class TmdbCompanyDetailsResponse(

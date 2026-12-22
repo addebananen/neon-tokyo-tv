@@ -1,0 +1,189 @@
+package com.lumera.app.ui.player.os
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.lumera.app.data.tmdb.TmdbMetaPreview
+import com.lumera.app.ui.components.NeonPalette
+import com.lumera.app.ui.player.base.PlayerEdge
+
+/** How small the film gets in the corner while its credits roll beside what to watch next. */
+internal const val FILM_END_SCALE = 0.46f
+
+/** Where the shrunk film's top stands. */
+internal val FilmEndTop = 36.dp
+
+/**
+ * Neon Tokyo OS: a film's credits are rolling. The film steps back into the top left corner
+ * (the player scales it, [FILM_END_SCALE]) and still plays there; beside it, its title and the
+ * keys; under it, "More like this", the first poster in focus. OK opens that title's page, Back
+ * gives the credits the whole screen again (critic film round 3: Netflix's post-play).
+ */
+@Composable
+internal fun OsFilmEnd(
+    title: String,
+    items: List<TmdbMetaPreview>,
+    onOpen: (TmdbMetaPreview) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(450)
+        runCatching { first.requestFocus() }
+        android.util.Log.i("NeonMoments", "film end shown: ${items.size} to offer")
+    }
+    Box(modifier.fillMaxSize()) {
+        // The night under the row, deepening to the foot (the film's corner stays clear above it)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color(0x99050812), 1f to Color(0xF2050812)))
+        )
+        // Beside the film: what is ending, and the keys
+        Column(
+            Modifier
+                .padding(start = PlayerEdge + 442.dp + 32.dp, top = FilmEndTop + 12.dp, end = PlayerEdge)
+        ) {
+            Text(
+                "CREDITS",
+                color = NeonPalette.Cyan.copy(alpha = 0.92f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.4.sp
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                title,
+                color = Color.White,
+                fontSize = 28.sp,
+                lineHeight = 34.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                EndKey("OK", "Open its page")
+                EndKey("Back", "Keep watching the credits")
+            }
+        }
+        // Under it: what to watch next
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(bottom = 26.dp)
+        ) {
+            Text(
+                "More like this",
+                color = Color.White.copy(alpha = 0.92f),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = PlayerEdge)
+            )
+            Spacer(Modifier.height(12.dp))
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                contentPadding = PaddingValues(start = PlayerEdge, end = PlayerEdge)
+            ) {
+                itemsIndexed(items.take(10), key = { _, it -> it.tmdbId }) { i, item ->
+                    EndPoster(item, if (i == 0) Modifier.focusRequester(first) else Modifier) { onOpen(item) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EndPoster(item: TmdbMetaPreview, modifier: Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val lift by animateFloatAsState(if (focused) 1.07f else 1f, spring(dampingRatio = 0.8f, stiffness = 500f), label = "endPoster")
+    val shape = RoundedCornerShape(12.dp)
+    Column(Modifier.width(100.dp)) {
+        Box(
+            modifier
+                .size(width = 100.dp, height = 150.dp)
+                .graphicsLayer { scaleX = lift; scaleY = lift }
+                .clip(shape)
+                .background(Color(0xFF101828))
+                .border(if (focused) 2.dp else 0.dp, if (focused) Color.White else Color.Transparent, shape)
+                .clickable(interactionSource = source, indication = null, onClick = onClick)
+                .focusable(interactionSource = source)
+        ) {
+            if (item.poster != null) {
+                AsyncImage(model = item.poster, contentDescription = item.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                Text(
+                    item.name,
+                    color = Color.White.copy(alpha = 0.8f),
+                    fontSize = 13.sp,
+                    maxLines = 3,
+                    modifier = Modifier.align(Alignment.Center).padding(8.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            item.name,
+            color = Color.White.copy(alpha = if (focused) 0.96f else 0.7f),
+            fontSize = 12.sp,
+            lineHeight = 15.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** A key in its chip, then the word, as every hint over the film says it. */
+@Composable
+private fun EndKey(key: String, word: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+        ) { Text(key, color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp, fontWeight = FontWeight.Medium) }
+        Spacer(Modifier.width(8.dp))
+        Text(word, color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp, maxLines = 1)
+    }
+}
