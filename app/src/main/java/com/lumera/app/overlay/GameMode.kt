@@ -39,8 +39,10 @@ internal class GameMode(private val context: Context, private val banner: (Banne
             OsGames.inFront = pkg
             if (first) OsGames.since = android.os.SystemClock.elapsedRealtime()
             apply(announce = first)
-            // Instant replay keeps the last half minute of it from now on
-            GameClips.gameChanged(context, pkg)
+            // Instant replay keeps the last half minute of it from now on; not of a PC's stream,
+            // whose 4K HDR picture mirrored again weighs on the box and records washed out (the
+            // PC keeps its own; function critic 4)
+            GameClips.gameChanged(context, pkg.takeUnless { com.lumera.app.os.PcLibrary.isMoonlight(it) })
         } else if (game != null) {
             release()
         }
