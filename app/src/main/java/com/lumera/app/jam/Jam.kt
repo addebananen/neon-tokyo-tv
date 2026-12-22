@@ -97,6 +97,15 @@ internal object Jam {
     /** The output the player picked (null: the sound card's own). */
     var outPick by mutableStateOf<OutKind?>(null)
         private set
+    /**
+     * Which of the card's inputs the instrument is on, kept per instrument: -1 by itself (on a card
+     * with two, like a Scarlett 2i2, the bass on input 1 and the guitar on input 2), 0 both, 1, 2.
+     */
+    var inputPick by mutableStateOf(-1)
+        private set
+    /** How many inputs the card has: 2 on a Scarlett 2i2, 1 on an iRig through a headset adapter. */
+    var inputs by mutableStateOf(1)
+        private set
 
     private val params = FloatArray(JamP.COUNT)
 
@@ -127,6 +136,7 @@ internal object Jam {
         ceilingDb = sp.getFloat("ceiling", -6f)
         speakers = sp.getInt("speakers", 1)
         outPick = sp.getString("out", null)?.let { n -> OutKind.values().firstOrNull { it.name == n } }
+        inputPick = sp.getInt(if (guitar) "in_g" else "in_b", -1)
         applyMode()
         pushGlobals()
         cardIn = JamDevices.input(c) != null
@@ -180,6 +190,12 @@ internal object Jam {
         }
         live = true
         simulated = false
+        // (what the card opened with: its inputs decide which one each instrument listens to)
+        val info = IntArray(12)
+        JamNative.nativeDeviceInfo(handle, info)
+        inputs = info[1].coerceAtLeast(1)
+        applyInput()
+        Log.i(TAG, "inputs $inputs, listening to ${inputName(inputNow())}")
         problem = if (r.outKind.tooSlow) JamProblem.Bluetooth else null
         announce()
         musicBus(true)
@@ -250,9 +266,32 @@ internal object Jam {
         guitar = g
         prefs()?.edit()?.putBoolean("guitar", g)?.apply()
         mode = prefs()?.getInt(if (g) "mode_g" else "mode_b", if (g) 0 else 1) ?: 0
+        inputPick = prefs()?.getInt(if (g) "in_g" else "in_b", -1) ?: -1
         applyMode()
+        applyInput()
         announce()
         JamWidgets.publish()
+    }
+
+    /** The input listened to now: 0 both, 1, 2 (see [inputPick]). */
+    fun inputNow(): Int = when {
+        inputPick >= 0 -> inputPick
+        inputs >= 2 -> if (guitar) 2 else 1
+        else -> 0
+    }
+
+    fun inputName(i: Int) = when (i) { 1 -> "input 1"; 2 -> "input 2"; else -> "both inputs" }
+
+    /** The panel's Input choice for this instrument (-1 by itself). */
+    fun pickInput(i: Int) {
+        inputPick = i
+        prefs()?.edit()?.putInt(if (guitar) "in_g" else "in_b", i)?.apply()
+        applyInput()
+    }
+
+    private fun applyInput() {
+        set(JamP.IN_CHANNEL, inputNow().toFloat())
+        version++
     }
 
     fun pickMode(i: Int) {

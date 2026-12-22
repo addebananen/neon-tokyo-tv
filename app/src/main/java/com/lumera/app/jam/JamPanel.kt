@@ -16,6 +16,16 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -422,6 +432,20 @@ internal object JamPanel {
                 else -> null
             }
             out += JLine.Pick("out-${k.name}", k.label, detail, { now == k }, warn = k.tooSlow) { ctx?.let { Jam.pickOutput(it, k) } }
+        }
+        // a card with two inputs (a Scarlett 2i2): which one this instrument is plugged into
+        if (Jam.inputs >= 2) {
+            val name = if (Jam.guitar) "Guitar" else "Bass"
+            out += JLine.Head("h-in", "$name plugged into")
+            val auto = if (Jam.guitar) 2 else 1
+            listOf(1 to "Input 1", 2 to "Input 2", 0 to "Both inputs").forEach { (i, label) ->
+                val detail = when (i) {
+                    auto -> "Where the ${name.lowercase()} goes by itself"
+                    0 -> "One instrument on either"
+                    else -> null
+                }
+                out += JLine.Pick("in-$i", label, detail, { Jam.inputNow() == i }) { Jam.pickInput(if (i == auto) -1 else i) }
+            }
         }
         out += JLine.Head("h-spk", "Speakers")
         val spk = listOf("Headphones" to "Everything, down to 20 Hz", "TV or small speakers" to "Nothing under 55 Hz", "Hi-fi or a bass amp" to "Down to the low B, 28 Hz")
@@ -844,7 +868,41 @@ private fun ListPage(p: JamPage) {
                 Words(if (p == JamPage.Amp) "${if (Jam.guitar) "Guitar" else "Bass"} · changes are kept for this mode" else "Where it plays, and how loud it may ever get", 11.sp, Soft)
             }
         }
-        lines.forEachIndexed { i, l -> LineUi(l, JamPanel.line == i) }
+        // a long page (many pedals on, or a card with two inputs) scrolls, the focused line kept in
+        // view with room round it; its edges fade where more lies beyond
+        val scroll = rememberScrollState()
+        val spans = remember(p) { HashMap<Int, IntRange>() }
+        Column(
+            Modifier
+                .heightIn(max = 404.dp)
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    val f = 26.dp.toPx()
+                    if (scroll.value > 0) drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, endY = f), size = Size(size.width, f), blendMode = BlendMode.DstIn)
+                    if (scroll.value < scroll.maxValue) drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - f, endY = size.height), topLeft = Offset(0f, size.height - f), size = Size(size.width, f), blendMode = BlendMode.DstIn)
+                }
+                .verticalScroll(scroll, enabled = false)
+        ) {
+            lines.forEachIndexed { i, l ->
+                Box(Modifier.onGloballyPositioned { c -> val y = c.positionInParent().y.roundToInt(); spans[i] = y..(y + c.size.height) }) {
+                    LineUi(l, JamPanel.line == i)
+                }
+            }
+        }
+        val focus = JamPanel.line
+        val density = LocalDensity.current
+        LaunchedEffect(p, focus, lines.size) {
+            val r = spans[focus] ?: return@LaunchedEffect
+            val room = with(density) { 44.dp.toPx() }.roundToInt()
+            val view = scroll.viewportSize
+            val to = when {
+                r.first - room < scroll.value -> r.first - room
+                r.last + room > scroll.value + view -> r.last + room - view
+                else -> return@LaunchedEffect
+            }
+            scroll.animateScrollTo(to.coerceIn(0, scroll.maxValue), spring(dampingRatio = 1f, stiffness = 500f))
+        }
     }
 }
 
