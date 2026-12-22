@@ -321,6 +321,9 @@ object YtPlayback {
             }
         })
         exo = player
+        // (a player made again after a release keeps the box's choices of level and output)
+        if (outsideLevel != 1f) applyVolume()
+        audioOutput?.let { player.setPreferredAudioDevice(it) }
         return player
     }
 
@@ -547,7 +550,8 @@ object YtPlayback {
         val captions = if (sub.vtt != null && !music) listOf(YtCaption("English", "en", false)) else emptyList()
         captionsWanted = if (captions.isNotEmpty() && settings.captionLang.equals("en", true)) 0 else -1
         val start = sentStart?.let { (id, ms) -> sentStart = null; ms.takeIf { id == video.id } } ?: 0L
-        player.volume = 1f
+        loudnessVolume = 1f
+        applyVolume()
         loudnessLevel = 0.5f
         streamKind = "CI stand-in film (local MP4)"
         player.setMediaSource(source, start)
@@ -744,6 +748,33 @@ object YtPlayback {
     /** The engine's loudness level of what plays (0.5: none given), for the stats. */
     private var loudnessLevel = 0.5f
 
+    /** The volume the video's own loudness asks for (1 unless "Even out loudness" turns it down). */
+    private var loudnessVolume = 1f
+
+    /**
+     * Neon Tokyo OS: a level set from elsewhere on the box (the bass panel: the music under a live
+     * bass), on top of the loudness. 1 leaves the music as it is.
+     */
+    private var outsideLevel = 1f
+
+    private fun applyVolume() { exo?.volume = (loudnessVolume * outsideLevel).coerceIn(0f, 1f) }
+
+    /** Neon Tokyo OS: the music's level from another part of the box (0-1; 1 when it lets go). Main thread. */
+    fun setMusicLevel(level: Float) {
+        outsideLevel = level.coerceIn(0f, 1f)
+        applyVolume()
+    }
+
+    /**
+     * Neon Tokyo OS: where the sound goes, picked by another part of the box (the bass panel's
+     * USB sound card); null hands it back to the system's choice. Main thread.
+     */
+    fun setAudioOutput(device: android.media.AudioDeviceInfo?) {
+        audioOutput = device
+        exo?.setPreferredAudioDevice(device)
+    }
+    private var audioOutput: android.media.AudioDeviceInfo? = null
+
     /**
      * Neon Tokyo OS, as a video's streams arrive: its original sound track rather than one of
      * YouTube's automatic dubs, and its loudness evened out as YouTube does (loud ones lower).
@@ -758,7 +789,8 @@ object YtPlayback {
         if (params != player.trackSelectionParameters) player.trackSelectionParameters = params
         loudnessLevel = runCatching { formats.volumeLevel }.getOrDefault(0.5f)
         val volume = if (settings.evenLoudness) YtAv.volumeOf(loudnessLevel) else 1f
-        player.volume = volume
+        loudnessVolume = volume
+        applyVolume()
         _state.update { if (it.video?.id == video.id) it.copy(loudness = volume) else it }
         Log.i("NeonYouTube", "sound ${video.id}: ${tags.size} tracks, original ${audioWanted ?: "-"}, volume ${(volume * 100).toInt()} % (loudness ${"%+.1f".format(java.util.Locale.US, YtAv.loudnessDbOf(loudnessLevel))} dB)")
     }
