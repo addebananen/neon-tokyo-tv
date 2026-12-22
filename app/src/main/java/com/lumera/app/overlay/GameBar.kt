@@ -152,7 +152,12 @@ internal class GameBar(private val context: Context, private val actions: Action
     /** The cards along the foot, for what plays now. */
     private fun acts(): List<Act> =
         if (retro.value != null) listOf(Act.Resume, Act.Save, Act.Load, Act.Restart, Act.Screenshot, Act.Mode, Act.Home, Act.Quit)
-        else listOfNotNull(Act.Resume, Act.Screenshot, Act.Clip.takeIf { GameClips.recording }, Act.Mode, Act.Switcher, Act.Home)
+        else listOfNotNull(
+            Act.Resume, Act.Screenshot, Act.Clip.takeIf { GameClips.recording }, Act.Mode, Act.Switcher, Act.Home,
+            // (Dolphin and Android games end from the menu too, as a console's do; a PC's game is
+            // the PC's to end, so a stream is only left; function critic 3)
+            Act.Quit.takeUnless { shown.value?.pkg?.let { com.lumera.app.os.PcLibrary.isMoonlight(it) } == true }
+        )
 
     /** The slots the menu offers (the quick save and three more; where the game was left is RetroArch's own at its start). */
     private fun menuSlots(): List<RetroSaves.Slot> = slots.value.filter { it.slot >= 0 }
@@ -375,6 +380,7 @@ internal class GameBar(private val context: Context, private val actions: Action
             Act.Quit -> {
                 // (asks once, as a console does: a second OK ends the game, saved as it is left)
                 if (asked.value != "quit") { asked.value = "quit"; return }
+                if (retro.value == null) { quitApp(); return }
                 // (no resume first: the game goes, saved as it is left, and Home comes)
                 pausedByBar = false
                 heldIn = null
@@ -394,6 +400,27 @@ internal class GameBar(private val context: Context, private val actions: Action
                 }
             }
             null -> Unit
+        }
+    }
+
+    /**
+     * A game that is an app of its own (Dolphin, an Android game) ends as one: Home first, so it
+     * is told it is left and writes what it keeps, then its process goes (root's force-stop where
+     * root works, else Android's own end for an app in the background).
+     */
+    private fun quitApp() {
+        val pkg = shown.value?.pkg ?: return
+        close()
+        actions.home()
+        android.util.Log.i("GameBar", "quit app $pkg")
+        if (OsGames.demo) return
+        retroLane.execute {
+            Thread.sleep(QUIT_APP_WAIT_MS)
+            val byRoot = com.lumera.app.os.RootShell.possible &&
+                com.lumera.app.os.RootShell.run("am force-stop ${com.lumera.app.os.RootShell.quote(pkg)} && echo done")?.contains("done") == true
+            if (!byRoot) runCatching {
+                (context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).killBackgroundProcesses(pkg)
+            }
         }
     }
 
@@ -570,6 +597,8 @@ internal class GameBar(private val context: Context, private val actions: Action
         const val CREATE_HOLD_MS = 600L
         /** How long a paused classic game stays paused for its screenshot (the menu leaves in 260 ms, the picture follows). */
         private const val SHOT_HOLD_MS = 1_800L
+        /** How long a game app has, once Home is in front, to write what it keeps before it is ended. */
+        private const val QUIT_APP_WAIT_MS = 2_500L
 
         /**
          * The RetroArch whose game the menu left paused as it went to Home or the app switcher
@@ -829,7 +858,12 @@ private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Bool
         GameBar.Act.Clip -> act.words to "Last 30 s"
         GameBar.Act.Resume -> act.words to if (m.shown.playstation) "Circle" else "B"
         GameBar.Act.Switcher -> act.words to if (m.shown.playstation) "Square" else "X"
-        GameBar.Act.Quit -> if (asking) "Quit?" to "OK again" else act.words to "Saves first"
+        GameBar.Act.Quit -> if (asking) "Quit?" to "OK again" else act.words to when {
+            m.retro != null -> "Saves first"
+            // (Dolphin keeps the game's own saves only: what wasn't saved in the game is left)
+            m.shown.pkg == com.lumera.app.os.RetroLibrary.DOLPHIN -> "Save in it first"
+            else -> "Closes it"
+        }
         GameBar.Act.Home -> act.words to "Game waits"
     }
     val onPlate = lit > 0.5f

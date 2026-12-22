@@ -101,12 +101,13 @@ function wanted(f) {
   const n = f.name.toLowerCase();
   if (n.startsWith(".")) return false;
   if (BIOS.test(f.name)) return true;
-  return ENDINGS.some(e => n.endsWith(e));
+  return ENDINGS.some(e => n.endsWith("." + e));
 }
+function packed(f) { return /\.(7z|rar)$/i.test(f.name); }
 function add(files) {
-  let skipped = 0;
+  let skipped = 0, sealed = 0;
   for (const f of files) {
-    if (!wanted(f)) { skipped++; continue; }
+    if (!wanted(f)) { if (packed(f)) sealed++; else skipped++; continue; }
     const row = document.createElement("div");
     row.className = "row";
     row.innerHTML = '<div class="name"></div><div class="state">Waiting</div><div class="bar"><i></i></div>';
@@ -114,7 +115,11 @@ function add(files) {
     document.getElementById("list").appendChild(row);
     queue.push({ f, row });
   }
-  if (skipped) say(skipped + (skipped === 1 ? " file isn't a game and was left out" : " files aren't games and were left out"));
+  // (a .7z or .rar can't be looked into here: it says how to send it rather than "not a game")
+  const notes = [];
+  if (sealed) notes.push(sealed + (sealed === 1 ? " is packed as .7z or .rar: unpack it, or send it as a .zip" : " are packed as .7z or .rar: unpack them, or send them as .zip"));
+  if (skipped) notes.push(skipped + (skipped === 1 ? " file isn't a game and was left out" : " files aren't games and were left out"));
+  if (notes.length) say(notes.join(" · "));
   next();
 }
 function say(text) { document.getElementById("summary").textContent = text; }

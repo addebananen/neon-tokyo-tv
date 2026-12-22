@@ -15,6 +15,8 @@ class GameDropTest {
         assertEquals("N64", folder("Mario Kart 64 (USA).z64"))
         assertEquals("Mega Drive", folder("Sonic.md"))
         assertEquals("PSP", folder("Lumines.cso"))
+        assertEquals("WonderSwan", folder("Gunpey (Japan).ws"))
+        assertEquals("WonderSwan Color", folder("Final Fantasy (Japan).wsc"))
     }
 
     @Test

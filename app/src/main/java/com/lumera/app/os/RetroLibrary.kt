@@ -286,7 +286,7 @@ object RetroLibrary {
 
     /** The games sent to the box ([GameDrop]), as games of the library (their RetroArch filled in by [load]). */
     private fun sentGames(context: Context): List<Game> =
-        GameDrop.playable(GameDrop.list(context)).map { k ->
+        GameDrop.playable(GameDrop.listAll(context)).map { k ->
             Game(namedAs(context)[k.path] ?: k.name.substringBeforeLast('.'), k.path, null, k.kind.db, if (OsGames.demo) DEMO_PKG else "")
         }
 
@@ -758,6 +758,12 @@ object RetroLibrary {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("retro_last", game.path)
             .putString("retro_last_name", game.name)
+            // (enough to know the game again before the library has been read: the Continue card
+            // in the first seconds after the OS app started; function critic 3)
+            .putString("retro_last_label", game.label)
+            .putString("retro_last_db", game.db)
+            .putString("retro_last_in", game.pkg)
+            .putString("retro_last_core", game.core)
             .putString("retro_last_pkg", started?.first)
             .putLong("retro_last_at", System.currentTimeMillis())
             .apply()
@@ -787,8 +793,18 @@ object RetroLibrary {
     }
 
     fun lastGame(context: Context): Game? {
-        val path = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("retro_last", null) ?: return null
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val path = prefs.getString("retro_last", null) ?: return null
         return now.games.firstOrNull { it.path == path } ?: now.recent.firstOrNull { it.path == path }
+            // (the library not read yet: the game as it was kept when it was started, if the file is still there)
+            ?: run {
+                if (now.games.isNotEmpty()) return@run null
+                val label = prefs.getString("retro_last_label", null) ?: return@run null
+                val db = prefs.getString("retro_last_db", null) ?: return@run null
+                val pkg = prefs.getString("retro_last_in", null) ?: return@run null
+                if (!path.startsWith("${GameDrop.ROOT_PATH}/") && !File(path).exists()) return@run null
+                Game(label, path, prefs.getString("retro_last_core", null), db, pkg)
+            }
     }
 
     /** Where the last classic game runs and when it was started: "In RetroArch · started today". */

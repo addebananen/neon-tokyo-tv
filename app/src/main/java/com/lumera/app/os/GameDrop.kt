@@ -309,6 +309,41 @@ object GameDrop {
     }
 
     /**
+     * Every game in the games' folder: the box's own (as [list]) and, where root works, every other
+     * file put there another way (copied from a computer over USB, a file manager, or kept before
+     * the OS app was put on again, when Android no longer counts them as the app's own). One root
+     * call; a file in a console's folder is that console's, one loose in the folder is told by
+     * its ending (function critic 3: the library saw only the files the OS app had added).
+     */
+    fun listAll(context: Context): List<Kept> {
+        val own = list(context)
+        if (!RootShell.possible || OsGames.demo) return own
+        val dir = RetroStage.lower(ROOT_PATH)
+        val out = RootShell.run(
+            "cd ${RootShell.quote(dir)} 2>/dev/null && for f in * */*; do [ -f \"\$f\" ] && echo \"\$(stat -c '%s %Y' \"\$f\")|\$f\"; done; echo end",
+            8_000
+        ) ?: return own
+        val seen = own.map { it.path }.toSet()
+        val more = out.lineSequence().mapNotNull { line ->
+            val bar = line.indexOf('|').takeIf { it > 0 } ?: return@mapNotNull null
+            val (size, at) = line.substring(0, bar).split(' ').let { it.getOrNull(0)?.toLongOrNull() to it.getOrNull(1)?.toLongOrNull() }
+            val rel = line.substring(bar + 1)
+            val folder = rel.substringBeforeLast('/', "")
+            val name = rel.substringAfterLast('/')
+            if (name.startsWith(".") || name.endsWith(".neon") || size == null) return@mapNotNull null
+            val kind = when {
+                folder.isEmpty() -> kindOf(name) ?: return@mapNotNull null
+                folder == BIOS_FOLDER -> BIOS
+                else -> kindOfFolder(folder) ?: return@mapNotNull null
+            }
+            val path = "$ROOT_PATH/$rel"
+            if (path in seen) null else Kept(name, kind, path, size, (at ?: 0L) * 1000L)
+        }.toList()
+        if (more.isNotEmpty()) Log.i(TAG, "${more.size} more in the games' folder, put there another way")
+        return own + more
+    }
+
+    /**
      * The box's own address for a game kept here at [path] (a content URI another app can be let
      * read, as an emulator of its own needs under Android's scoped storage); null for any other file.
      */
