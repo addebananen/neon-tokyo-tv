@@ -227,6 +227,9 @@ object RetroCommand {
         // The game's own saves (its battery) written every 10 s while it plays, so a game the box
         // stops (the app switcher's close, a power cut) loses 10 s at most, never the session
         appendLine("autosave_interval = \"10\"")
+        // The game menu's Speed: fast forward at three times, not as fast as the box can (0, its
+        // default, runs a light game too fast to play)
+        appendLine("fastforward_ratio = \"3.000000\"")
         // Each core's options in one file the box starts with what plays best on a TV
         // ([RetroStage.coreOptionsText]: a DS's two screens side by side, its touch on a stick)
         if (coreOptions != null) {

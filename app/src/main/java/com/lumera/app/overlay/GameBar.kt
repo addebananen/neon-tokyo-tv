@@ -102,6 +102,7 @@ internal class GameBar(private val context: Context, private val actions: Action
         Save("Save", Glyph.Download),
         Load("Load", Glyph.Layers),
         Restart("Restart", Glyph.Restart),
+        Speed("Speed", Glyph.FastForward),
         Disc("Next disc", Glyph.Ring),
         Screenshot("Screenshot", Glyph.Picture),
         Clip("Save a clip", Glyph.Replay),
@@ -138,6 +139,13 @@ internal class GameBar(private val context: Context, private val actions: Action
     private val savedSlot = mutableStateOf<Int?>(null)
     /** A card or a slot asked once to do something that can't be undone (restart, a save over a save): a second OK does it. */
     private val asked = mutableStateOf<String?>(null)
+    /**
+     * When the classic game going fast was started (its start's time, so a game started again,
+     * which RetroArch starts at its own speed, isn't said to be fast); 0 at its own speed.
+     */
+    private val fastAt = mutableLongStateOf(0L)
+    private fun fastNow(): Boolean = fastAt.value != 0L && fastAt.value == com.lumera.app.os.RetroLibrary.lastAt(context)
+
     /** The classic game menu paused the game as it opened, so it carries on as the menu goes. */
     @Volatile private var pausedByBar = false
     private var window: OverlayWindow? = null
@@ -153,11 +161,14 @@ internal class GameBar(private val context: Context, private val actions: Action
     /** The cards along the foot, for what plays now. */
     private fun acts(): List<Act> =
         if (retro.value != null) listOfNotNull(
-            Act.Resume, Act.Save, Act.Load, Act.Restart,
+            // (Speed: fast forward, as a handheld front end has; function critic 4. A classic
+            // game's Game mode stays in its options: the TV's low-latency mode is always right for
+            // one, and the row holds nine cards at most)
+            Act.Resume, Act.Save, Act.Load, Act.Restart, Act.Speed,
             // (a game on several discs, its list of them: the disc changed as the console's lid
             // was; function critic 4)
             Act.Disc.takeIf { classic.value?.path?.endsWith(".m3u", ignoreCase = true) == true },
-            Act.Screenshot, Act.Mode, Act.Home, Act.Quit
+            Act.Screenshot, Act.Home, Act.Quit
         )
         else listOfNotNull(
             Act.Resume, Act.Screenshot, Act.Clip.takeIf { GameClips.recording }, Act.Mode, Act.Switcher, Act.Home,
@@ -229,7 +240,7 @@ internal class GameBar(private val context: Context, private val actions: Action
         val w = OverlayWindow(context, OverlayWindow.FULL, exitMs = 260L, fullScreen = true, onKey = ::fromWindow) { on ->
             shown.value?.let { s ->
                 GameMenuUi(
-                    MenuState(s, pads.value, mode.value, volume.value, retro.value, classic.value, acts(), focus.value, slotsFor.value, menuSlots(), savedSlot.value, asked.value),
+                    MenuState(s, pads.value, mode.value, volume.value, retro.value, classic.value, acts(), focus.value, slotsFor.value, menuSlots(), savedSlot.value, asked.value, fast = fastNow()),
                     on, touched.longValue, idle.longValue
                 ) { close() }
             }
@@ -382,6 +393,13 @@ internal class GameBar(private val context: Context, private val actions: Action
                 if (asked.value != "restart") { asked.value = "restart"; return }
                 retroDo("RESET")
                 close()
+            }
+            Act.Speed -> {
+                // (back to the game first: a paused RetroArch doesn't take the toggle)
+                val on = !fastNow()
+                fastAt.value = if (on) com.lumera.app.os.RetroLibrary.lastAt(context) else 0L
+                close()
+                retroDo("FAST_FORWARD")
             }
             Act.Disc -> {
                 // (the lid opened, the next disc in, the lid shut, then back to the game)
@@ -675,7 +693,9 @@ internal class MenuState(
     val slotsFor: GameBar.SlotsFor?,
     val slots: List<RetroSaves.Slot>,
     val savedSlot: Int?,
-    val asked: String?
+    val asked: String?,
+    /** The classic game goes at fast forward. */
+    val fast: Boolean = false
 )
 
 private val Night = Color(0xFF050A1A)
@@ -891,6 +911,7 @@ private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Bool
         GameBar.Act.Save -> act.words to (m.retro?.said ?: "Into a slot")
         GameBar.Act.Load -> act.words to "From a slot"
         GameBar.Act.Restart -> if (asking) "Restart?" to "Press again" else act.words to "From the start"
+        GameBar.Act.Speed -> act.words to if (m.fast) "Fast" else "Normal"
         GameBar.Act.Disc -> act.words to "When it asks"
         GameBar.Act.Screenshot -> act.words to "To Captures"
         GameBar.Act.Clip -> act.words to "Last 30 s"
@@ -909,6 +930,7 @@ private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Bool
     val markColour = when {
         onPlate -> Ink
         act == GameBar.Act.Mode && m.mode == OsGames.Mode.Auto -> lerp(glow, Color.White, 0.35f)
+        act == GameBar.Act.Speed && m.fast -> lerp(glow, Color.White, 0.35f)
         else -> Color.White.copy(alpha = 0.88f)
     }
     Box(

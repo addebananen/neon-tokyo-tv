@@ -976,6 +976,9 @@ menu_key BACK
 menu_key DPAD_RIGHT
 menu_key DPAD_CENTER 5
 cc_shot game-menu-restart-ask
+# Right on to Speed (fast forward), at the game's own speed
+menu_key DPAD_RIGHT 4
+cc_shot game-menu-speed
 adb logcat -d -s GameBar:I RetroSaves:I | tail -n 12 > "$OUT/game-menu.txt"
 grep -q "slots: save" "$OUT/game-menu.txt" || echo "::warning::the game menu never took the CI's keys (its window may not have the focus)"
 overlay gamebar:off
