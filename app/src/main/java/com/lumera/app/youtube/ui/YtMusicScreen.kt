@@ -1051,7 +1051,7 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
         itemsIndexed(shown, key = { _, v -> v.id }) { i, v ->
             Column(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = tween(160), placementSpec = spring(dampingRatio = 0.72f, stiffness = 420f, visibilityThreshold = IntOffset.VisibilityThreshold))) {
                 if (i == now.queued && now.queued > 0) {
-                    Text(osEn("Sen spelar YouTube", "Then YouTube plays"), style = YtType.eyebrow(10.sp, Yt.Muted), modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                    Text(osEn("Sen spelar YouTube", "THEN YOUTUBE PLAYS"), style = YtType.eyebrow(if (NeonOs.active) 11.sp else 10.sp, Yt.Muted), modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                 }
                 QueueRow(v, now.addedBy[v.id], i, if (i == 0) first else null, onPick)
             }

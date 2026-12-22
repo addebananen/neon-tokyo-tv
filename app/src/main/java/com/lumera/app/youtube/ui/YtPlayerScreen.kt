@@ -800,7 +800,9 @@ private fun ControlDeck(
                     // (round 49: deeper while the poster is up, until the video has played its
                     // first second, a failed one too: "RICK" still read under the title)
                     alpha = { if (now.loading || clock().pos < 1000) 0.74f else 0.4f },
-                    padStart = 96.dp, padEnd = 56.dp, padY = 26.dp
+                    // (critic round 4: the right and lower edges still read as a box's: a longer
+                    // feather there, out to nothing well past the last word)
+                    padStart = 96.dp, padEnd = 132.dp, padY = 36.dp
                 ) else Modifier
                 if (!os || titleIn > 0f) Column(pool) {
                     Text(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 18f)) else it }, maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
@@ -906,8 +908,13 @@ private fun ControlDeck(
                 // Neon Tokyo OS: Up next between the times, on their line, so the buttons and the line
                 // sit as low as the film player's (critic round 32: the deck floated mid-picture over
                 // faces with a dead band under it)
+                // (the next video counting down over this one's end keeps counting here while the
+                // deck hides its card: critic round 4)
+                val earlyLeft by remember(now.countdown) {
+                    derivedStateOf { if (now.countdown?.early == true) ((clock().dur - clock().pos) / 1000L).coerceAtLeast(0L) else -1L }
+                }
                 if (osDeck) Text(
-                    osEn("▾  Härnäst", "▾  Up next"),
+                    if (earlyLeft >= 0) "▾  Up next in $earlyLeft s" else osEn("▾  Härnäst", "▾  Up next"),
                     style = Yt.body(15.sp, Color.White.copy(alpha = 0.86f), FontWeight.Medium),
                     modifier = Modifier
                         .graphicsLayer { alpha = hintIn }

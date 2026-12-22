@@ -252,7 +252,10 @@ class YouTubeActivity : ComponentActivity() {
                             if (n != null && System.currentTimeMillis() - n.second < 3_000) model.toast(n.first)
                         }
                     }
-                    QueueToast(toast, Modifier.align(Alignment.TopCenter).padding(top = 28.dp))
+                    // (Neon Tokyo OS, on Now Playing: over the song's side, clear of the queue's tabs;
+                    // critic round 4 found "Radio from ..." over the pane's Up next tab)
+                    val overSong = NeonOs.active && stack.lastOrNull() == YtScreen.NowPlaying
+                    QueueToast(toast, Modifier.align(Alignment.TopCenter).padding(top = 28.dp, end = if (overSong) 340.dp else 0.dp))
                 }
             }
         }}

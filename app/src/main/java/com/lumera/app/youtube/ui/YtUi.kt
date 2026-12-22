@@ -477,6 +477,9 @@ private fun playlistWord(video: YtVideo): String {
             "single" -> return "SINGLE"
             "ep" -> return "EP"
         }
+        // (an album's page id says it is one when its line says only the year: an artist's
+        // Albums row read "Playlist · 2026" in critic round 4)
+        if (video.id.startsWith("MPREb_")) return "ALBUM"
     }
     return com.lumera.app.os.osEn("SPELLISTA", "PLAYLIST")
 }
