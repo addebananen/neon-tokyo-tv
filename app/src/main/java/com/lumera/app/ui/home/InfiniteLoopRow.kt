@@ -86,8 +86,11 @@ import kotlinx.coroutines.delay
  * ============================================================================
  */
 
-private val ITEM_WIDTH = 120.dp
-private val ITEM_SPACING = 20.dp
+// Neon Tokyo OS: a little wider and further apart, so the sixth poster stands cut by the screen's
+// edge (a row that goes on) instead of ending 17 dp short of it (critic round 0); the row keeps its
+// height, so the rows below stay where they were
+private val ITEM_WIDTH: androidx.compose.ui.unit.Dp get() = if (com.lumera.app.os.NeonOs.active) 126.dp else 120.dp
+private val ITEM_SPACING: androidx.compose.ui.unit.Dp get() = if (com.lumera.app.os.NeonOs.active) 26.dp else 20.dp
 
 sealed class GridRowItem {
     data class MovieItem(val movie: MetaItem) : GridRowItem()

@@ -968,6 +968,17 @@ private fun DetailsScreenBody(
                     }
                 }
 
+                // Neon Tokyo OS: every trailer and clip, one row of pictures
+                if (com.lumera.app.os.NeonOs.active && state.tmdbExtras.isNotEmpty()) {
+                    item(key = "os_extras") {
+                        Column(modifier = Modifier.padding(top = 28.dp)) {
+                            SectionHeader("Trailers and extras", textColor, Modifier.padding(start = 48.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OsExtrasRow(state.tmdbExtras) { v -> onTrailerClick(v.key, v.name) }
+                        }
+                    }
+                }
+
                 if (tmdbRecommendations.isNotEmpty()) {
                     item(key = "tmdb_recs") {
                         Column(modifier = Modifier.padding(top = 28.dp)) {
@@ -1006,6 +1017,13 @@ private fun DetailsScreenBody(
                                             restoreFocusRequester = if (restoreRowKey == "tmdb_collection") restoreFocusRequester else null
                                         )
                         }
+                    }
+                }
+
+                // Neon Tokyo OS: the title's facts at the foot of its page
+                if (com.lumera.app.os.NeonOs.active && enrichment != null) {
+                    item(key = "os_information") {
+                        OsInformation(enrichment, series = type == "series", modifier = Modifier.padding(top = 28.dp))
                     }
                 }
 

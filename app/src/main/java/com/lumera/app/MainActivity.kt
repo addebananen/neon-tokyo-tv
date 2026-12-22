@@ -1820,8 +1820,10 @@ class MainActivity : ComponentActivity() {
                                         id = detailId,
                                         addonBaseUrl = detailAddon,
                                         resumePlaybackHint = detailResume,
-                                        autoPlay = handoffAutoPlayId != null && handoffAutoPlayId == detailId,
-                                        onAutoPlayStarted = { handoffAutoPlayId = null },
+                                        // (Neon Tokyo OS: Play in the film home's title menu plays the page at once too)
+                                        autoPlay = (handoffAutoPlayId != null && handoffAutoPlayId == detailId) ||
+                                            (com.lumera.app.os.NeonOs.active && com.lumera.app.ui.home.OsTitleMenu.playNow == detailId),
+                                        onAutoPlayStarted = { handoffAutoPlayId = null; com.lumera.app.ui.home.OsTitleMenu.playNow = null },
                                         autoSelectSource = currentProfile?.autoSelectSource ?: false,
                                         rememberSourceSelection = currentProfile?.rememberSourceSelection ?: true,
                                         onPosterResolved = { selectedMoviePoster = it },

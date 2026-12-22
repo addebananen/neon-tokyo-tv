@@ -302,6 +302,13 @@ shot film-after
 adb logcat -d -s TitleLogo:I | tail -n 40 > "$OUT/title-logo.txt" 2>&1 || true
 adb shell input keyevent DPAD_RIGHT; sleep 0.18
 adb exec-out screencap -p > "$OUT/film-tilt.png"
+# OK held on a poster: its menu (Play, its page, My list, Mark as watched), then Back
+sleep 1.5
+hold_keys 23 1.4; sleep 1.5
+shot film-title-menu
+adb logcat -d -s TitleMenu:I | tail -n 4 > "$OUT/title-menu-log.txt"
+grep -q "open" "$OUT/title-menu-log.txt" || echo "::warning::OK held on a film home title opened no menu"
+key BACK; sleep 1.5
 # The film app's looks (box-wide, from the theme picker's Films tab): the same page in each, a poster
 # in focus glowing in the look's colour; then back to Deep Blue
 sleep 2
@@ -329,7 +336,14 @@ key DPAD_DOWN; sleep 2.5
 shot page-film-cast
 key DPAD_DOWN DPAD_DOWN; sleep 2.5
 shot page-film-more
-key DPAD_UP DPAD_UP DPAD_UP; sleep 2
+# On to the foot of the page: the trailers and extras, the rows, the Information
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2.5
+shot page-film-info
+# The page again from its top (Back, then opened anew) for the sources
+key BACK; sleep 2
+open_title movie tt15239678 "Dune: Part Two"
+wait_for "Play\\|Resume" 30 || echo "::warning::the film's page never came back"
+sleep 4
 # Held OK on Play: every source to choose from
 hold_keys 23 1.4; sleep 6
 shot page-film-sources
@@ -437,14 +451,18 @@ adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_iptv "http://lo
 sleep 14
 adb logcat -d -s NeonGuide:* | tail -n 3 > "$OUT/guide-log.txt"
 shot live-guide
-key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 1.5
-shot live-guide-hockey
+# (plain screencaps from here: the banner stands 5 s after a key, and a uiautomator dump of a
+# playing picture, the guide's live window too, can take 20 s)
+lshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
+# Down to the hockey channel; resting there, its picture starts live and silent in the window
+# beside the guide's hero
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 5
+lshot live-guide-hockey
+adb logcat -d -s NeonLive:* | grep "preview" | tail -n 3 > "$OUT/live-preview-log.txt"
+[ -s /tmp/iptv/hockey.ts ] && { grep -q "preview: playing" "$OUT/live-preview-log.txt" || echo "::warning::The guide's live window never showed a picture"; }
 # OK plays the channel in focus: its banner over the picture (a minute of the test film as the
 # channel's stream, when the runner made one)
 if [ -s /tmp/iptv/hockey.ts ]; then
-  # (plain screencaps here: the banner stands 5 s after a key, and a uiautomator dump of a
-  # playing channel can take 20 s)
-  lshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
   key DPAD_CENTER; sleep 6
   # Right brings the banner back over the running picture
   key DPAD_RIGHT; sleep 1.2

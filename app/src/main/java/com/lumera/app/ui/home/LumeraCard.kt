@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.tv.material3.Border
 import androidx.tv.material3.Glow
@@ -237,7 +238,25 @@ fun LumeraCard(
                             .fillMaxHeight(0.3f)
                             .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.85f))))
                     )
-                    Box(
+                    // Neon Tokyo OS: a place in a top list is its number, large, on the poster's
+                    // night foot, as the TV apps' top charts write it (critic round 0: "#1" in a
+                    // small outlined chip read weakly over the poster's own small print)
+                    val rank = badge.removePrefix("#").takeIf { os && badge.startsWith("#") && it.isNotEmpty() && it.all { c -> c.isDigit() } }
+                    if (rank != null) Text(
+                        rank,
+                        color = Color.White,
+                        fontSize = 44.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                        letterSpacing = (-2).sp,
+                        lineHeight = 44.sp,
+                        style = androidx.compose.ui.text.TextStyle(
+                            shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.7f), androidx.compose.ui.geometry.Offset(0f, 2f), 14f)
+                        ),
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 8.dp, bottom = if (progress > 0f) 10.dp else 2.dp)
+                    ) else Box(
                         modifier = Modifier
                             .align(if (os) Alignment.BottomStart else Alignment.TopStart)
                             .padding(start = 5.dp, top = 5.dp, end = 5.dp, bottom = if (os && progress > 0f) 12.dp else 5.dp)

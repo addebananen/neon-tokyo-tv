@@ -35,6 +35,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -372,6 +373,21 @@ internal fun OsGuideRow(
                             lerp(Color.White.copy(alpha = base + 0.06f * lit), Ice, plate),
                             topLeft = Offset(x0 + gap / 2, 0f), size = Size(x1 - x0 - gap, h), cornerRadius = r
                         )
+                        // What has already been shown sits a shade darker than what is still to
+                        // come, so now reads along the whole row (critic round 0: dim the past);
+                        // not on the white plate of the one in focus, whose bar says it there
+                        val past = x(now)
+                        if (past > x0 + gap / 2 && plate < 0.5f) {
+                            val block = androidx.compose.ui.graphics.Path().apply {
+                                addRoundRect(androidx.compose.ui.geometry.RoundRect(x0 + gap / 2, 0f, x1 - gap / 2, h, r))
+                            }
+                            clipPath(block) {
+                                drawRect(
+                                    Color.Black.copy(alpha = 0.2f * (1f - plate)),
+                                    topLeft = Offset(x0, 0f), size = Size((minOf(past, x1) - x0).coerceAtLeast(0f), h)
+                                )
+                            }
+                        }
                         // the tail of one that began before the line says so: a small chevron back
                         // to where it started, where its name would be (one running on past the
                         // guide's end is said by the row's own end cell)

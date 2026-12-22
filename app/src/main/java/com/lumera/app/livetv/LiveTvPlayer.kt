@@ -79,7 +79,7 @@ import java.util.concurrent.TimeUnit
 private const val BANNER_MS = 5_000L
 private const val RETRIES = 3
 
-private val streamHttp by lazy {
+internal val streamHttp by lazy {
     OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)

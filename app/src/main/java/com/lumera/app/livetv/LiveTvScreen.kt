@@ -464,6 +464,7 @@ fun LiveTvScreen(
                 // Channels
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     // The heading and hint name the group whose channels are shown
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                     NeonText(
                         when {
                             shown == FAVOURITES -> "Favourites"
@@ -477,8 +478,20 @@ fun LiveTvScreen(
                         // OS: the group's name a size under the programme's own, which leads the page (critic round 17)
                         style = NeonType.headline(if (osGuide) 21.sp else 28.sp),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    // OS: with the groups folded away, where they are (critic round 0: the
+                    // categories, favourites and search could not be seen from the rows)
+                    if (osGuide && folded && list.isNotEmpty()) {
+                        Spacer(Modifier.width(18.dp))
+                        Box(
+                            Modifier.background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) { Text("◀", color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp, fontWeight = FontWeight.Medium) }
+                        Spacer(Modifier.width(8.dp))
+                        Text("Groups, favourites, search", color = Color.White.copy(alpha = 0.62f), fontSize = 13.sp, maxLines = 1)
+                    }
+                    }
                     // OS: the empty Favourites and Search pages say how to fill them in the line
                     // below; the hint under the heading said it again
                     val saidBelow = osGuide && list.isEmpty() && listReady &&
@@ -486,7 +499,13 @@ fun LiveTvScreen(
                     if (osGuide && list.isNotEmpty()) {
                         val hero = guideFocus?.takeIf { c -> list.any { it.id == c.id } } ?: list.first()
                         Spacer(Modifier.height(10.dp))
-                        OsGuideHero(hero, guide[hero.epgId], now)
+                        // what is on, and beside it the channel in focus live and silent once the
+                        // focus rests on it (only while the rows have the focus and nothing plays)
+                        Row(verticalAlignment = Alignment.Top) {
+                            OsGuideHero(hero, guide[hero.epgId], now, Modifier.weight(1f))
+                            Spacer(Modifier.width(20.dp))
+                            OsGuidePreview(hero, active = folded && playing == null && guideFocus != null)
+                        }
                         OsGuideRuler(now, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp))
                     } else if (!saidBelow) Text(
                         when {

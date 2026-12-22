@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lumera.app.data.local.AddonDao
 import com.lumera.app.data.model.WatchHistoryEntity
+import com.lumera.app.data.model.WatchlistEntity
 import com.lumera.app.data.repository.AddonRepository
 import com.lumera.app.data.tmdb.TmdbMetadataService
 import com.lumera.app.data.tmdb.TmdbService
@@ -39,8 +40,61 @@ class HomeViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val tmdbService: TmdbService,
     private val tmdbMetadataService: TmdbMetadataService,
-    private val smartHome: SmartHomeRepository
+    private val smartHome: SmartHomeRepository,
+    private val traktSyncManager: com.lumera.app.data.trakt.TraktSyncManager
 ) : ViewModel() {
+
+    // ── Neon Tokyo OS: the title menu (hold OK on a title) ──
+
+    /** Whether [item] is in My list. */
+    suspend fun inMyList(item: MetaItem): Boolean =
+        kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { dao.isInWatchlist(item.id) }.getOrDefault(false) }
+
+    /** Puts [item] in My list or takes it out, as the title's page does (Trakt too when linked). */
+    fun setInMyList(item: MetaItem, on: Boolean) {
+        viewModelScope.launch(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+            runCatching {
+                if (on) {
+                    val entity = WatchlistEntity(id = item.id, type = item.type, title = item.name, poster = item.poster, addedAt = System.currentTimeMillis())
+                    dao.addToWatchlist(entity)
+                    traktSyncManager.pushAdd(entity)
+                } else {
+                    dao.removeFromWatchlist(item.id)
+                    traktSyncManager.pushRemove(item.id, item.type)
+                }
+            }.onFailure { Log.w("TitleMenu", "my list: ${it.message}") }
+            Log.i("TitleMenu", "my list ${if (on) "add" else "remove"} ${item.id}")
+        }
+    }
+
+    /** Marks a film as seen, as the title's page does: it leaves Continue watching. */
+    fun markFilmWatched(item: MetaItem) {
+        if (item.type != "movie") return
+        viewModelScope.launch(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+            runCatching {
+                val entry = WatchHistoryEntity(
+                    id = item.id, title = item.name, poster = item.poster, position = 0L, duration = 0L,
+                    lastWatched = System.currentTimeMillis(), type = "movie", watched = true
+                )
+                dao.upsertHistory(entry)
+                if (traktSyncManager.pushMovieWatched(item.id)) dao.upsertHistory(entry.copy(scrobbled = true))
+            }.onFailure { Log.w("TitleMenu", "watched: ${it.message}") }
+            Log.i("TitleMenu", "watched ${item.id}")
+        }
+    }
+
+    /** Forgets where a film was left: it leaves Continue watching (its page's Clear progress, for a film). */
+    fun forgetFilmProgress(item: MetaItem) {
+        if (item.type != "movie") return
+        viewModelScope.launch(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+            runCatching {
+                val record = dao.getHistoryItem(item.id)
+                dao.deleteHistoryItem(item.id)
+                if (record?.scrobbled == true) traktSyncManager.deletePlaybackFromTrakt(item.id)
+            }.onFailure { Log.w("TitleMenu", "forget: ${it.message}") }
+            Log.i("TitleMenu", "forget ${item.id}")
+        }
+    }
 
     // The profile's own rows and the smart rows, kept apart and merged by publishMixed()
     private var baseMixedRows: List<HomeRowItem> = emptyList()
