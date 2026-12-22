@@ -95,6 +95,17 @@ grep -q "notice AirPods Pro -> Sound" "$h_log" || fail "notifications: OK on the
 adb logcat -d -s OsAppNotices:I | tail -n 8 >> "$h_log"
 adb shell cmd notification list >> "$h_log" 2>&1
 
+# A notice's own buttons: Right from a notice into them; OK on Clear takes just that one away
+h_open control:notices
+hkey DPAD_DOWN DPAD_RIGHT
+sleep 3
+h_shot cc-notice-chips
+hkey DPAD_CENTER; sleep 3
+h_shot cc-notice-cleared
+hoff
+adb logcat -d -s ControlCenter:I | grep "notice cleared" | tail -n 1 >> "$h_log"
+grep -q "notice cleared New episode" "$h_log" || fail "notifications: Clear on a notice did not take it away"
+
 # Under the notices, each app's banners on or off: the shell's turned off, its next one comes in
 # quietly (kept in the list, no banner)
 h_open control:notices

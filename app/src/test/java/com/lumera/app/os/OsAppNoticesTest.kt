@@ -1,5 +1,6 @@
 package com.lumera.app.os
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,5 +43,18 @@ class OsAppNoticesTest {
         assertFalse(OsAppNotices.banners(seen(), quiet = true, again = false))
         assertFalse(OsAppNotices.banners(seen(alertOnce = true), quiet = false, again = true))
         assertTrue(OsAppNotices.banners(seen(alertOnce = false), quiet = false, again = true))
+    }
+
+    @Test
+    fun `a notice's button is one a TV can press, with words, somewhere to go and no typed reply`() {
+        val buttons = listOf<Triple<CharSequence?, Boolean, Boolean>>(
+            Triple("Reply", true, true),
+            Triple("Watch now", true, false),
+            Triple("Later", true, false),
+            Triple(null, true, false),
+            Triple("Gone", false, false)
+        )
+        assertEquals(listOf(1), OsAppNotices.pressable(buttons))
+        assertEquals(emptyList<Int>(), OsAppNotices.pressable(buttons.take(1)))
     }
 }

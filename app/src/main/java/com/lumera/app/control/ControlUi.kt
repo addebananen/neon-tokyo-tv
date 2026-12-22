@@ -593,7 +593,10 @@ private fun HeaderRow(row: CcRow) {
 
 @Composable
 private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
-    val lit by animateFloatAsState(if (focused) 1f else 0f, tween(120), label = "CcRowLit")
+    // (Neon Tokyo OS: with the focus on one of a notice's buttons, the button is lit, not the row)
+    val chips = Os && focused && row.chips.isNotEmpty()
+    val onChip = chips && model.chip >= 0
+    val lit by animateFloatAsState(if (focused && !onChip) 1f else 0f, tween(120), label = "CcRowLit")
     val scale by animateFloatAsState(if (focused) (if (Os) 1.03f else 1.05f) else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "CcRowScale")
     val shape = RoundedCornerShape(50)
     val ink = lerp(Color.White, Ink, lit)
@@ -715,7 +718,11 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             NeonGlyph(Glyph.Lock, { ink.copy(alpha = 0.7f) }, Modifier.size(12.dp), plain = true)
             Spacer(Modifier.width(8.dp))
         }
-        if (row.value != null && Os) {
+        if (chips) {
+            // A notice in focus shows its buttons where its time was: Right into them
+            NoticeChips(row.chips, model.chip, lit)
+            if (row.opens && !onChip) { Spacer(Modifier.width(2.dp)); Chevron(ink) } else Spacer(Modifier.width(4.dp))
+        } else if (row.value != null && Os) {
             // (a choice that steps on with each press: its value as the switches' word is; a
             // notice's time, fixed at the right so a long body never pushes it out: critic h1)
             BasicText(row.value, maxLines = 1, modifier = Modifier.padding(start = 8.dp), style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
@@ -728,6 +735,37 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
         } else if (row.toggle != null) Switch(row.toggle, lit)
         else if (row.key == "eq-open" || row.opens || (Os && row.kind == CcRow.Kind.Settings)) Chevron(ink)
         else if (row.kind != CcRow.Kind.Settings && row.kind != CcRow.Kind.Note) Tick(row.checked, ink, lit)
+    }
+}
+
+/**
+ * A notice's buttons at the end of its row: small capsules, faint glass while the row has the focus
+ * (on its white plate: a dark outline), white with dark words for the one the focus is on.
+ */
+@Composable
+private fun NoticeChips(chips: List<String>, at: Int, rowLit: Float) {
+    Row(Modifier.padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+        chips.forEachIndexed { i, label ->
+            val on by animateFloatAsState(if (i == at) 1f else 0f, tween(120), label = "CcChip")
+            val grow by animateFloatAsState(if (i == at) 1.08f else 1f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium), label = "CcChipGrow")
+            val shape = RoundedCornerShape(50)
+            Box(
+                Modifier
+                    .graphicsLayer { scaleX = grow; scaleY = grow }
+                    .clip(shape)
+                    .drawBehind {
+                        val idle = lerp(Color.White.copy(alpha = 0.14f), Ink.copy(alpha = 0.10f), rowLit)
+                        drawRect(lerp(idle, Color.White.copy(alpha = 0.96f), on))
+                    }
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                BasicText(
+                    label, maxLines = 1,
+                    style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = lerp(lerp(Color.White, Ink, rowLit), Ink, on))
+                )
+            }
+        }
     }
 }
 

@@ -81,7 +81,9 @@ data class CcRow(
     /** A choice that steps on with each press: its value, written at the right in the OS, as a switch's On is. */
     val value: String? = null,
     /** Neon Tokyo OS: another app's notification: that app's package, for its own icon in the row. */
-    val pkg: String? = null
+    val pkg: String? = null,
+    /** Neon Tokyo OS: a notice's own buttons, Right from the row into them (its app's, then Clear). */
+    val chips: List<String> = emptyList()
 ) {
     enum class Kind { Plain, Tv, Hdmi, Headphones, Earbuds, Speaker, Wifi, Profile, Timer, Settings, Note, Eq, Display, Film, Pulse, Theme }
 }
@@ -160,6 +162,9 @@ class CcModel {
     /** Neon Tokyo OS: how many of the notices were new as their page opened. */
     var noticesNew by mutableStateOf(0)
 
+    /** Neon Tokyo OS: which of the focused row's [CcRow.chips] has the focus (-1: the row itself). */
+    var chip by mutableStateOf(-1)
+
     /** Neon Tokyo OS: the apps whose banners are off (package to name), read as the Notices page opens. */
     var mutedApps by mutableStateOf(emptyMap<String, String>())
 
@@ -182,6 +187,8 @@ class CcModel {
                     listOfNotNull(n.app?.takeIf { n.pkg != null }, n.detail).distinct().joinToString(" \u00b7 ").ifEmpty { null },
                     CcRow.Kind.Note, glyph = n.glyph, pkg = n.pkg,
                     value = com.lumera.app.os.OsNotices.ago(n.at, now),
+                    // (its app's button a TV can press, then a way to clear just this one)
+                    chips = com.lumera.app.os.OsAppNotices.buttonsOf(n.key) + "Clear",
                     // OK takes it somewhere: the app, or the page about what it tells
                     opens = NoticeRules.goesTo(n.pkg, n.glyph) != NoticeRules.To.Nowhere
                 )
@@ -777,9 +784,15 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             return
         }
         when (dir) {
-            Direction.Left -> back()
-            Direction.Right -> Unit
+            // (Neon Tokyo OS: a notice's buttons stand to the right of it: Right into them, Left
+            // back out to the row, then out of the page)
+            Direction.Left -> if (model.chip >= 0) { model.chip -= 1; sounds?.move() } else back()
+            Direction.Right -> {
+                val chips = model.rows.getOrNull(model.row)?.chips.orEmpty()
+                if (model.chip < chips.lastIndex) { model.chip += 1; sounds?.move() } else if (chips.isNotEmpty()) sounds?.edge()
+            }
             else -> {
+                model.chip = -1
                 val rows = model.rows
                 val next = nextRow(rows.map { !it.header }, model.row, if (dir == Direction.Down) 1 else -1)
                 if (next != model.row) {
@@ -842,6 +855,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             return
         }
         model.page = page
+        model.chip = -1
         if (page == CcPage.Wifi) net.scan()
         if (page == CcPage.Audio) readWired()
         refresh()
@@ -890,6 +904,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         }
         if (model.page == CcPage.Playing) return nowSelect()
         val row = model.rows.getOrNull(model.row)?.takeIf { !it.header } ?: return
+        if (model.chip >= 0 && row.key.startsWith("notice:")) return noticeChip(row, model.chip)
         when {
             row.key == "tv" || row.key == "hdmi" -> {
                 val to = if (row.key == "tv") WiredOutput.Speakers else WiredOutput.Hdmi
@@ -997,11 +1012,44 @@ class ControlCenter(private val service: AccessibilityService, private val actio
      * Neon Tokyo OS: OK on a notice. An app's opens that app where the notification points (and
      * leaves the list, as it does on a phone); the box's own open the page about what they tell.
      */
-    private fun openNotice(key: String) {
+    /** The notice a row of the Notices page is ("notice:<at>:<index>"). */
+    private fun noticeOf(key: String): com.lumera.app.os.OsNotices.Notice? {
         val parts = key.split(':')
-        val at = parts.getOrNull(1)?.toLongOrNull() ?: return
+        val at = parts.getOrNull(1)?.toLongOrNull() ?: return null
         val list = com.lumera.app.os.OsNotices.list
-        val n = list.getOrNull(parts.getOrNull(2)?.toIntOrNull() ?: -1)?.takeIf { it.at == at } ?: list.firstOrNull { it.at == at } ?: return
+        return list.getOrNull(parts.getOrNull(2)?.toIntOrNull() ?: -1)?.takeIf { it.at == at } ?: list.firstOrNull { it.at == at }
+    }
+
+    /**
+     * Neon Tokyo OS: OK on one of a notice's buttons. Clear takes just that notice out of the list,
+     * the focus staying on the row that comes up into its place; the app's own button does what it
+     * says in the app (the notice goes, as a phone's does once acted on).
+     */
+    private fun noticeChip(row: CcRow, index: Int) {
+        val n = noticeOf(row.key) ?: return
+        val label = row.chips.getOrNull(index) ?: return
+        model.chip = -1
+        model.rowPressed = row.key to SystemClock.uptimeMillis()
+        val i = row.key.substringAfterLast(':').toIntOrNull() ?: -1
+        if (index == row.chips.lastIndex) {
+            Log.i(TAG, "notice cleared ${n.title}")
+            com.lumera.app.os.OsNotices.drop(service, n)
+            if (i in 0 until model.noticesNew) model.noticesNew -= 1
+            val rows = model.rows
+            val sel = rows.map { !it.header }
+            val at = model.row.coerceIn(0, (rows.size - 1).coerceAtLeast(0))
+            model.row = if (sel.getOrNull(at) == true) at else nextRow(sel, at, 1).takeIf { it != at } ?: nextRow(sel, at, -1)
+            return
+        }
+        Log.i(TAG, "notice ${n.title}: $label")
+        val key = n.key
+        closeNow()
+        if (key == null || !com.lumera.app.os.OsAppNotices.press(key, index)) Toast.makeText(service, "Couldn't do that", Toast.LENGTH_SHORT).show()
+        else com.lumera.app.os.OsNotices.drop(service, n)
+    }
+
+    private fun openNotice(key: String) {
+        val n = noticeOf(key) ?: return
         val to = NoticeRules.goesTo(n.pkg, n.glyph)
         Log.i(TAG, "notice ${n.title} -> $to")
         when (to) {
