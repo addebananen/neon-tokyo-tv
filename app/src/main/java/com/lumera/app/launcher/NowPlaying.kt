@@ -32,7 +32,13 @@ data class Track(
     val duration: Long = 0L,
     val position: Long = -1L,
     val positionAt: Long = 0L,
-    val speed: Float = 1f
+    val speed: Float = 1f,
+    /** What the app lets others do with it ([PlaybackState]'s ACTION_ flags; 0 when it says nothing). */
+    val actions: Long = 0L,
+    /** The media session's own tag: tells the box's own players apart, which share one package. */
+    val tag: String? = null,
+    /** The title after this one in the app's queue, where it shares its queue (a song's playlist). */
+    val upNext: String? = null
 ) {
     /** Where it is now, worked out from the last position the app gave. */
     fun positionNow(uptime: Long = android.os.SystemClock.elapsedRealtime()): Long {
@@ -45,9 +51,21 @@ data class Track(
 /**
  * Android only tells an app what other apps play once it is a notification listener, the
  * switch Google TV keeps for the system. It is flipped over ADB (or by Neon Tokyo itself
- * after WRITE_SECURE_SETTINGS was granted); this service then does nothing but exist.
+ * after WRITE_SECURE_SETTINGS was granted); on a TV this service then does nothing but exist.
+ * Neon Tokyo OS also gives other apps' notifications to [com.lumera.app.os.OsAppNotices]: the
+ * box's banners and the Control Center's list.
  */
-class NowPlayingListener : NotificationListenerService()
+class NowPlayingListener : NotificationListenerService() {
+    override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?, rankingMap: android.service.notification.NotificationListenerService.RankingMap?) {
+        if (sbn == null || !com.lumera.app.os.NeonOs.active) return
+        com.lumera.app.os.OsAppNotices.posted(this, sbn, rankingMap)
+    }
+
+    override fun onNotificationRemoved(sbn: android.service.notification.StatusBarNotification?) {
+        if (sbn == null || !com.lumera.app.os.NeonOs.active) return
+        com.lumera.app.os.OsAppNotices.removed(sbn)
+    }
+}
 
 /**
  * What plays now, for the music widget: the first app playing, or else the last one paused.
@@ -90,6 +108,14 @@ class NowPlaying(context: Context) {
     fun previous() {
         hub.previous()
     }
+
+    /** Moves [ms] on (or back, when negative) from where it is now, as far as the app lets it. */
+    fun seekBy(ms: Long) {
+        hub.seekBy(ms)
+    }
+
+    /** Brings the app that plays it to the front, where it shows what plays; false where it can't. */
+    fun open(): Boolean = hub.open()
 
     companion object {
         /** Opens the TV's page for this switch, where the TV has one; false where it has none. */
@@ -145,6 +171,13 @@ internal class NowPlayingHub private constructor(private val context: Context) {
     private inner class Watched(val controller: MediaController) : MediaController.Callback() {
         var meta: MediaMetadata? = runCatching { controller.metadata }.getOrNull()
         var state: PlaybackState? = runCatching { controller.playbackState }.getOrNull()
+        // (asked once and then told: a queue is copied across processes, so never on each report)
+        var queue: List<android.media.session.MediaSession.QueueItem>? = runCatching { controller.queue }.getOrNull()
+
+        override fun onQueueChanged(queue: MutableList<android.media.session.MediaSession.QueueItem>?) {
+            this.queue = queue
+            refresh()
+        }
 
         override fun onMetadataChanged(metadata: MediaMetadata?) {
             meta = metadata
@@ -256,7 +289,13 @@ internal class NowPlayingHub private constructor(private val context: Context) {
             duration = meta.getLong(MediaMetadata.METADATA_KEY_DURATION).coerceAtLeast(0L),
             position = state?.position ?: -1L,
             positionAt = state?.lastPositionUpdateTime ?: 0L,
-            speed = state?.playbackSpeed?.takeIf { it > 0f } ?: 1f
+            speed = state?.playbackSpeed?.takeIf { it > 0f } ?: 1f,
+            actions = state?.actions ?: 0L,
+            tag = runCatching { w.controller.tag }.getOrNull(),
+            upNext = w.queue?.let { q ->
+                val at = q.indexOfFirst { it.queueId == state?.activeQueueItemId }
+                if (at >= 0) q.getOrNull(at + 1)?.description?.title?.toString()?.trim()?.takeIf { it.isNotEmpty() } else null
+            }
         )
         val before = _track.value
         if (before != null && same(before, next)) return
@@ -314,6 +353,34 @@ internal class NowPlayingHub private constructor(private val context: Context) {
 
     fun previous() {
         handler.post { runCatching { current?.transportControls?.skipToPrevious() } }
+    }
+
+    fun seekBy(ms: Long) {
+        handler.post {
+            val controller = current ?: return@post
+            val state = watched.firstOrNull { it.controller === controller }?.state ?: return@post
+            val actions = state.actions
+            runCatching {
+                if (actions and PlaybackState.ACTION_SEEK_TO != 0L || actions == 0L) {
+                    val track = _track.value
+                    val now = track?.positionNow() ?: state.position
+                    if (now < 0) return@runCatching
+                    val end = track?.duration?.takeIf { it > 0 } ?: Long.MAX_VALUE
+                    controller.transportControls.seekTo((now + ms).coerceIn(0L, end))
+                } else if (ms < 0 && actions and PlaybackState.ACTION_REWIND != 0L) controller.transportControls.rewind()
+                else if (ms > 0 && actions and PlaybackState.ACTION_FAST_FORWARD != 0L) controller.transportControls.fastForward()
+            }
+        }
+    }
+
+    /** The app's own way back to what plays (its session's activity), else its launch page. */
+    fun open(): Boolean {
+        val controller = current ?: return false
+        val sent = runCatching { controller.sessionActivity?.send() != null }.getOrDefault(false)
+        if (sent) return true
+        val pm = context.packageManager
+        val launch = pm.getLeanbackLaunchIntentForPackage(controller.packageName) ?: pm.getLaunchIntentForPackage(controller.packageName) ?: return false
+        return runCatching { context.startActivity(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     }
 
     companion object {
