@@ -1322,12 +1322,17 @@ private fun AskPill(asking: com.lumera.app.youtube.YtSegment?, modifier: Modifie
 
 /** SponsorBlock's "skipped" note: slides in, says what was skipped, slides out. */
 @Composable
-fun SkipToast(now: YtNowPlaying, modifier: Modifier = Modifier) {
+fun SkipToast(
+    now: YtNowPlaying,
+    modifier: Modifier = Modifier,
+    /** Neon Tokyo OS: the short words and a smaller pill, for the gap beside Now Playing's cover */
+    compact: Boolean = false
+) {
     var shown by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(now.skipped) {
         val s = now.skipped ?: return@LaunchedEffect
         if (System.currentTimeMillis() - s.second > 3000) return@LaunchedEffect
-        shown = if (com.lumera.app.os.NeonOs.active) osSkipped(s.first) else osEn("Hoppade över ", "Skipped ") + (YtSettings.CATEGORIES[s.first] ?: s.first)
+        shown = if (com.lumera.app.os.NeonOs.active) (if (compact) osSkippedShort(s.first) else osSkipped(s.first)) else osEn("Hoppade över ", "Skipped ") + (YtSettings.CATEGORIES[s.first] ?: s.first)
         delay(2600)
         shown = null
     }
@@ -1340,12 +1345,12 @@ fun SkipToast(now: YtNowPlaying, modifier: Modifier = Modifier) {
             Modifier
                 .clip(RoundedCornerShape(28.dp))
                 .background(Color(0xE6071A12))
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = if (compact) 16.dp else 20.dp, vertical = if (compact) 9.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(10.dp).background(Yt.Sponsor, CircleShape))
-            Spacer(Modifier.width(12.dp))
-            Text(shown ?: "", style = Yt.body(16.sp, Color.White, FontWeight.Medium), maxLines = 1)
+            Box(Modifier.size(if (compact) 8.dp else 10.dp).background(Yt.Sponsor, CircleShape))
+            Spacer(Modifier.width(if (compact) 10.dp else 12.dp))
+            Text(shown ?: "", style = Yt.body(if (compact) 14.sp else 16.sp, Color.White, FontWeight.Medium), maxLines = 1)
         }
     }
 }
@@ -1361,6 +1366,19 @@ private fun osSkipped(category: String): String = when (category) {
     com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_FILLER -> "Skipped filler"
     com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC -> "Skipped a non-music part"
     else -> "Skipped a part"
+}
+
+/** Neon Tokyo OS: the same, in two words, for Now Playing (beside the cover, where a sentence won't fit). */
+private fun osSkippedShort(category: String): String = when (category) {
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_SPONSOR -> "Sponsor skipped"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_SELF_PROMO -> "Promo skipped"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_INTERACTION -> "Reminder skipped"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_INTRO -> "Intro skipped"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_OUTRO -> "Credits skipped"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_PREVIEW_RECAP -> "Recap skipped"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_FILLER -> "Filler skipped"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC -> "Talk skipped"
+    else -> "Part skipped"
 }
 
 /** The subtitles' type, read from the app once (a font file read on every opening otherwise). */

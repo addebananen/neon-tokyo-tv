@@ -569,6 +569,11 @@ class YouTubeActivity : ComponentActivity() {
             YtSettings.get(this).showLyrics = true
             lifecycleScope.launch { delay(700); com.lumera.app.youtube.ui.lyricsAsked.tryEmit(Unit) }
         }
+        // Neon Tokyo OS test hook: the focus on the music tab's mood chips (the CI then picks one with keys)
+        if (com.lumera.app.os.NeonOs.active && intent?.getBooleanExtra("moods", false) == true) {
+            intent.removeExtra("moods")
+            lifecycleScope.launch { delay(500); com.lumera.app.youtube.ui.moodsAsked.tryEmit(Unit) }
+        }
         // Neon Tokyo OS test hook: Now Playing's pane on the song's Related (the CI's shot of it)
         if (com.lumera.app.os.NeonOs.active && intent?.getBooleanExtra("related", false) == true) {
             intent.removeExtra("related")

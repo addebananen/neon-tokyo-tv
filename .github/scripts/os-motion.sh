@@ -848,6 +848,12 @@ ytn=$(adb logcat -d -s NeonYouTube:I | grep -c 'stand-in for' || true)
 # (the stream is found by a search for what is live now: a fixed id stops being live when its
 # stream is restarted, as jfKfPfyJRdk had by run 306, and then has no chat)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es live_search "'lofi hip hop radio'" > /dev/null 2>&1
+# (run 395's search answered only after 30 s and its stream then opened over the channel's page:
+# waited for here, up to 50 s)
+for i in $(seq 1 25); do
+  adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -q 'live search "lofi hip hop radio"' && break
+  sleep 2
+done
 if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 20; else sleep 22; fi
 sleep 4
 yshot yt-live-chat
@@ -856,7 +862,12 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez chat fa
 key BACK; sleep 1.5
 # A channel's page: its head (picture, name, subscribers, Play all, Shuffle, Subscribe), then its rows
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_channel "'UCuAXFkgsw1L7xaCfnd5JJOw|Rick Astley'" > /dev/null 2>&1
-sleep 9
+# (its rows, up to 40 s: run 395's came after the shots, and its search had nothing to search)
+for i in $(seq 1 20); do
+  adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -q "channel Rick Astley: " && break
+  sleep 2
+done
+sleep 2
 yshot yt-channel
 key DPAD_DOWN; sleep 2
 yshot yt-channel-down
@@ -919,9 +930,11 @@ for i in $(seq 1 20); do
   adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -qE "music moods: [1-9]" && break
   sleep 2
 done
-# (three rows up from Top charts: run 387's two stopped on the first row, under the chips, and
-# played its second song)
-key DPAD_UP DPAD_UP DPAD_UP; sleep 1
+# (Up from the first row now leads to the chips; the rows above the one in focus differ from run
+# to run, so a hook puts the focus on the chips and the keys pick the mood: runs 387 and 395 went
+# up a row too few and played a song or opened an album)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez moods true > /dev/null 2>&1
+sleep 2
 key DPAD_RIGHT DPAD_CENTER; sleep 9
 shot ytm-mood
 adb logcat -d -s NeonYouTube:I NeonYtMusic:I 2>/dev/null | grep -E "music mood|home \(" | tail -n 4 > "$OUT/ytm-mood.txt" || true

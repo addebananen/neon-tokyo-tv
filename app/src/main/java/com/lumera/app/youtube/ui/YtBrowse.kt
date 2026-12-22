@@ -74,6 +74,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -517,7 +518,12 @@ fun FeedScreen(
         }
     }
     val first = remember { FocusRequester() }
+    val moodsFirst = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
+    // Neon Tokyo OS test hook: the focus on the mood chips (the CI's walk to a mood)
+    if (music && com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) {
+        moodsAsked.collect { list.scrollToItem(0); delay(120); runCatching { moodsFirst.requestFocus() }; android.util.Log.i("NeonYouTube", "music moods: focused") }
+    }
     // Back from deep in the feed glides up to the first row first, as on YouTube's TV app. On the
     // first row itself (the header just above it scrolled away) Back leaves at once: counting that
     // as deep made leaving YouTube take two presses, the first seeming to do nothing.
@@ -601,10 +607,21 @@ fun FeedScreen(
             ) {
                 // The tab's name and the search scroll away with the rows, so going down shows more of them
                 if (hero) item(key = "header") { Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }) }
-                if (moodsShown) item(key = "moods") { MoodChips(model) }
+                if (moodsShown) item(key = "moods") { MoodChips(model, moodsFirst) }
                 itemsIndexed(state.rows, key = { i, _ -> rowKeys[i] }) { i, row ->
                     val squareRow = musicSquare(music, row)
                     val shortsRow = !music && com.lumera.app.youtube.HomeRows.isShorts(row)
+                    // (Neon Tokyo OS: Up from the first row goes up to the mood chips, the list
+                    // brought to its top first: run 387 and 395 found Up there did nothing once the
+                    // chips had scrolled away above it, and the moods could not be reached)
+                    Box(if (moodsShown && i == 0) Modifier.onPreviewKeyEvent { e ->
+                        if (e.key != androidx.compose.ui.input.key.Key.DirectionUp) return@onPreviewKeyEvent false
+                        if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) scope.launch {
+                            list.animateScrollToItem(0)
+                            runCatching { moodsFirst.requestFocus() }
+                        }
+                        true
+                    } else Modifier) {
                     YtRowView(
                         row,
                         onOpen = { v, r -> open(v, r, music) },
@@ -614,6 +631,7 @@ fun FeedScreen(
                         vertical = shortsRow,
                         firstRequester = if (i == 0) first else null
                     )
+                    }
                 }
                 if (state.loading) item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 36.dp) } }
             } }
@@ -920,8 +938,11 @@ internal fun RetryNote(why: String, onRetry: () -> Unit) {
  * Neon Tokyo OS: YouTube Music's moods in a row of chips over the music tab, as YouTube Music has
  * them over its home: one picks that mood's shelves, the same one again (or All) goes back to all.
  */
+/** Neon Tokyo OS test hook: asks the music tab to put the focus on its mood chips. */
+internal val moodsAsked = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
 @Composable
-private fun MoodChips(model: YtModel) {
+private fun MoodChips(model: YtModel, first: FocusRequester? = null) {
     val moods by model.musicMoods.collectAsState()
     val picked by model.musicMood.collectAsState()
     // (Neon Tokyo OS: a mood's shelves take a moment: a small spinner after the chips says so)
@@ -931,7 +952,7 @@ private fun MoodChips(model: YtModel) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp)
     ) {
-        item(key = "all") { TextChip("All", lit = picked == null) { if (picked != null) model.pickMood(null) } }
+        item(key = "all") { TextChip("All", lit = picked == null, modifier = if (first != null) Modifier.focusRequester(first) else Modifier) { if (picked != null) model.pickMood(null) } }
         items(moods.size, key = { "mood-" + moods[it].name }) { i ->
             val m = moods[i]
             TextChip(m.name, lit = picked == m) { model.pickMood(m) }

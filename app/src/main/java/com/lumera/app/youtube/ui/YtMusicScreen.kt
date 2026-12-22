@@ -173,7 +173,9 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
     fun showLyrics(on: Boolean) { relatedOn = false; lyricsOn = on; com.lumera.app.youtube.YtSettings.get(context).showLyrics = on }
     // Neon Tokyo OS test hook: the CI's lyrics shot asks for the words on a screen already open
     LaunchedEffect(Unit) { if (NeonOs.active) lyricsAsked.collect { showLyrics(true) } }
-    LaunchedEffect(Unit) { if (NeonOs.active) relatedAsked.collect { relatedOn = true; android.util.Log.i("NeonYouTube", "now playing: Related shown") } }
+    // (the focus goes with it onto the Related tab, as picking it there does: run 395's shot had the
+    // pane on Related with the focus still on Lyrics)
+    LaunchedEffect(Unit) { if (NeonOs.active) relatedAsked.collect { relatedOn = true; android.util.Log.i("NeonYouTube", "now playing: Related shown"); delay(120); runCatching { tabRequester.requestFocus() } } }
     // Neon Tokyo OS: at rest after a while with no key while a song plays (MusicAmbient); the
     // first key only wakes the screen
     var keyAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -527,7 +529,10 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
             }
         }
         // (Neon Tokyo OS: in the toasts' own slot over the song, never on the pane's tabs: looks critic round 5)
-        SkipToast(now, if (NeonOs.active) Modifier.align(Alignment.TopCenter).padding(top = 28.dp, end = 340.dp) else Modifier.align(Alignment.TopEnd).padding(28.dp))
+        // (Neon Tokyo OS: in the gap between the cover and the queue, short words: run 395's
+        // sentence lay over the cover's corner; a wide video still fills that gap, so there it
+        // sits on the still's own corner as a badge)
+        SkipToast(now, if (NeonOs.active) Modifier.align(Alignment.TopStart).padding(start = if (cover?.contains("ytimg") == true) 72.dp else 330.dp, top = if (cover?.contains("ytimg") == true) 48.dp else 40.dp) else Modifier.align(Alignment.TopEnd).padding(28.dp), compact = NeonOs.active)
         if (NeonOs.active) MusicAmbient(resting && active, now, cover, { tone?.value ?: Yt.GlowDeep }, { pos.longValue }, { dur.longValue })
     }
 }
