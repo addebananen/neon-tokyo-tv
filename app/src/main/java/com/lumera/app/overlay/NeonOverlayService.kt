@@ -766,7 +766,8 @@ class NeonOverlayService : AccessibilityService() {
     }
 
     /**
-     * Shows [note] for a few seconds; a second note while one shows takes its place. [notice]: it
+     * Shows [note] for a few seconds; a second note takes its place once the first has been read
+     * (before that, it waits its turn). [notice]: it
      * leaves a notice in the Control Center (another app's notification has left its own).
      */
     internal fun showBanner(note: BannerNote, holdMs: Long = OsBanners.SHOW_MS, notice: Boolean = true) {
