@@ -778,6 +778,20 @@ private fun HeroPicture(g: AnyGame) {
                             }
                     )
                 }
+            } else g.classic?.let { c ->
+                // (no box, no scene anywhere: the console's own mark, large and faint in its
+                // colour over the right, so the top never stands empty; games critic round 2)
+                val ink = com.lumera.app.os.glowOf(g.color, g.color)
+                BasicText(
+                    cartridgeTag(c.console),
+                    style = TextStyle(
+                        fontFamily = OutfitFamily, fontWeight = FontWeight.Bold, fontSize = 150.sp,
+                        letterSpacing = 6.sp, color = ink.copy(alpha = 0.14f)
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(end = Side, top = 18.dp)
+                )
             }
         }
         // Night from the left behind the words (a bright picture would take them: round 42), and
