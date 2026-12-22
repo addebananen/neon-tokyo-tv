@@ -548,7 +548,7 @@ private fun Section(title: String, content: androidx.compose.foundation.lazy.Laz
                 // (and the cards still to come melt into the right margin, not cut by the screen, round 24)
                 // (while the row is moving the card leaving fades softly across the margin, words and
                 // all: round 41 caught one mid-glide, its last letters cut flat at the gap)
-                modifier = Modifier.fillMaxWidth().fadeEdges(start = Side, startCut = { if (along.canScrollBackward && !along.isScrollInProgress) Side - Gap + 0.5.dp else null })
+                modifier = Modifier.fillMaxWidth().fadeEdges(start = Side, startOn = { along.canScrollBackward }, startCut = { if (along.canScrollBackward && !along.isScrollInProgress) Side - Gap + 0.5.dp else null })
                     .osTrailingFade(Side + 56.dp, clear = 10.dp) { along.canScrollForward }
                     .paneTrail(trail)
                     .onFocusChanged { held = it.hasFocus }
@@ -1103,6 +1103,9 @@ internal fun Modifier.fadeEdges(
     top: androidx.compose.ui.unit.Dp = 0.dp,
     start: androidx.compose.ui.unit.Dp = 0.dp,
     topOn: () -> Boolean = { true },
+    // whether the start's fade is drawn now (a row scrolled back to its first card has nothing
+    // past the keyline to fade, and then needs no offscreen layer of its own: round 6)
+    startOn: () -> Boolean = { true },
     // instead of the start's fade, read as it draws: nothing left of this line, in 2 dp (where a
     // card scrolled past ends, so a focused card's growth at the keyline is left whole)
     startCut: () -> androidx.compose.ui.unit.Dp? = { null }
@@ -1110,7 +1113,7 @@ internal fun Modifier.fadeEdges(
     // (an offscreen layer only while a fade is drawn: the whole tab's column, a 4K target drawn
     // again on every focus frame, had one even at rest with no fade on it: the speed critic, round 5)
     graphicsLayer {
-        compositingStrategy = if (start > 0.dp || (top > 0.dp && topOn())) androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+        compositingStrategy = if ((start > 0.dp && startOn()) || (top > 0.dp && topOn())) androidx.compose.ui.graphics.CompositingStrategy.Offscreen
         else androidx.compose.ui.graphics.CompositingStrategy.Auto
     }
         .drawWithContent {
@@ -1122,7 +1125,7 @@ internal fun Modifier.fadeEdges(
                 size = androidx.compose.ui.geometry.Size(size.width, t),
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
             )
-            if (s > 0f) drawRect(
+            if (s > 0f && startOn()) drawRect(
                 Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = startCut()?.toPx() ?: (s * 0.25f), endX = startCut()?.let { (it + 2.dp).toPx() } ?: s),
                 size = androidx.compose.ui.geometry.Size(s, size.height),
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn

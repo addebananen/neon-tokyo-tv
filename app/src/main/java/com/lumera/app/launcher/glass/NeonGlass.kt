@@ -79,6 +79,7 @@ object NeonGlass {
         renderer = r
         surfaceView = view
         active = r != null
+        r?.setCovered(covered)
         // Where the panes are is read just before the window draws them (after this frame's
         // layout and animation), and the glass is drawn for the same frame at once, so the blur
         // and the rims Compose draws over it move together rather than a frame apart
@@ -101,6 +102,15 @@ object NeonGlass {
     /** How much of the glass shows (1 all, 0 none): Home's quiet fades it with the rows. */
     fun fade(f: Float) {
         renderer?.setFade(f)
+    }
+
+    // (whether Home's own picture covers the glass whole: a full sheet over Home, OS)
+    private var covered = false
+
+    /** Home's own picture stands over the glass whole, or no longer: the glass rests meanwhile. */
+    fun cover(on: Boolean) {
+        covered = on
+        renderer?.setCovered(on)
     }
 
     /**

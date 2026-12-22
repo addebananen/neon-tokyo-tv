@@ -44,7 +44,17 @@ object SpeedCompile {
                 val pkg = app.packageName
                 val mark = "{ [ -d /data/adb/neon-os ] && apk=\"\$(pm path $pkg | head -n 1 | cut -d: -f2)\" && " +
                     "[ -n \"\$apk\" ] && echo \"\$apk \$(stat -c %Y \"\$apk\")\" > /data/adb/neon-os/compiled; true; }"
-                val out = (if (os) com.lumera.app.os.RootShell.run("cmd package compile -m speed -f $pkg && $mark", 15 * 60_000L)
+                // (one compile at a time with the module's own (its lock), on the little cores with
+                // two threads so Home and the film keep the big ones, and no -f, so a version
+                // already compiled is skipped: the speed critic, round 6, saw both run at once on
+                // all eight cores; in a subshell, as the kept root shell must not exit)
+                val lock = "/data/adb/neon-os/compiling"
+                val rootCompile = "( if [ -d /data/adb/neon-os ] && ! mkdir $lock 2>/dev/null; then echo 'the module is compiling'; " +
+                    "else th=\"\$(getprop dalvik.vm.dex2oat-threads)\"; cs=\"\$(getprop dalvik.vm.dex2oat-cpu-set)\"; " +
+                    "setprop dalvik.vm.dex2oat-threads 2; setprop dalvik.vm.dex2oat-cpu-set 0,1,2,3; " +
+                    "cmd package compile -m speed $pkg && $mark; " +
+                    "setprop dalvik.vm.dex2oat-threads \"\$th\"; setprop dalvik.vm.dex2oat-cpu-set \"\$cs\"; rmdir $lock 2>/dev/null; fi )"
+                val out = (if (os) com.lumera.app.os.RootShell.run(rootCompile, 15 * 60_000L)
                     else ShizukuBridge.run("cmd package compile -m speed-profile -f ${app.packageName}")) ?: return@thread
                 Log.i(TAG, "compile for version $version: ${out.trim().take(200)}")
                 if (out.contains("Success", ignoreCase = true)) prefs.edit().putLong(DONE_VERSION, version).apply()

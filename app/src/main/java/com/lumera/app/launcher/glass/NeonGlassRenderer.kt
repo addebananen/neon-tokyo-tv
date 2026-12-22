@@ -160,14 +160,19 @@ internal class NeonGlassRenderer private constructor() {
                 ticking = false
                 return
             }
-            // Neon Tokyo OS: nothing new for half a second (no film frame, nothing changed): the
-            // vsync callbacks rest too, rather than wake this thread 60 times a second for nothing
-            // (the speed critic, round 5); a film frame or a change ([wake]) starts them again,
-            // and a still's next redraw for its light comes by the clock
-            if (com.lumera.app.os.NeonOs.active && !newFrame && !dirty && SystemClock.elapsedRealtime() - maxOf(drawnAt, wokeAt) > IDLE_MS) {
+            // Neon Tokyo OS: nothing new for half a second (no film frame, no change asked for):
+            // the vsync callbacks rest too, rather than wake this thread 60 times a second for
+            // nothing (the speed critic, round 5); a film frame or a change ([wake]) starts them
+            // again, and a still's next redraw for its light comes by the clock, one wake each
+            // (round 6: on a real chip that redraw, every 100 ms, kept the callbacks running)
+            val now = SystemClock.elapsedRealtime()
+            if (com.lumera.app.os.NeonOs.active && !newFrame && !dirty && now - activeAt > IDLE_MS) {
                 ticking = false
                 handler.removeCallbacks(stillWake)
-                if (tideWanted && hasFrame) handler.postDelayed(stillWake, stillEvery)
+                if (tideWanted && hasFrame && !covered) {
+                    val since = now - maxOf(drawnAt, checkedAt)
+                    handler.postDelayed(stillWake, (stillEvery - since + 1).coerceIn(1L, stillEvery + 1))
+                }
                 return
             }
             Choreographer.getInstance().postFrameCallback(this)
@@ -181,13 +186,27 @@ internal class NeonGlassRenderer private constructor() {
     private fun wake() {
         if (ticking || released) return
         ticking = true
-        wokeAt = SystemClock.elapsedRealtime()
         Choreographer.getInstance().postFrameCallback(frameCallback)
     }
 
-    // (GL thread) when the vsync callbacks last started again; a still's next redraw, by the clock
-    private var wokeAt = 0L
+    // (GL thread) when something last asked for a draw (a film frame, a change, the panes): a
+    // still's own redraw for its light doesn't count; and that redraw's wake, by the clock
+    private var activeAt = 0L
     private val stillWake = Runnable { wake() }
+
+    /**
+     * Neon Tokyo OS: Home's own picture stands over the glass whole (a full sheet: Settings, the
+     * welcome, a game's options), so nothing drawn here shows: the film's frames are still taken
+     * (the decoder never waits) but not drawn, until the sheet goes (the speed critic, round 6:
+     * every 4K frame was relit under Settings for no one).
+     */
+    @Volatile private var covered = false
+
+    fun setCovered(on: Boolean) {
+        if (on == covered) return
+        covered = on
+        handler.post { dirty = true; wake() }
+    }
 
     // Uniform and attribute places, asked of the driver once per program rather than ~60 times a
     // frame, and the program in use, so a quad needn't ask the driver which one that is
@@ -493,6 +512,7 @@ internal class NeonGlassRenderer private constructor() {
 
     private fun tick() {
         val now = SystemClock.elapsedRealtime()
+        if (newFrame || dirty) activeAt = now
         if (newFrame) {
             newFrame = false
             // Always latch, screen or not, so the decoder never waits on us
@@ -513,7 +533,10 @@ internal class NeonGlassRenderer private constructor() {
         if (p !== lastPanes) {
             lastPanes = p
             dirty = true
+            activeAt = now
         }
+        // (under a full sheet nothing here shows: the frame was taken, it isn't drawn)
+        if (covered) { dirty = false; return }
         if (!dirty || window == EGL14.EGL_NO_SURFACE || outW == 0) return
         dirty = false
         drawnAt = now

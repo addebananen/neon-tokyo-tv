@@ -88,9 +88,12 @@ anr_wait_spot() { # where the dialog's Wait is: from the spot found before, else
 }
 anr_kind() { # stdin: a /data/anr record; out: draw, idle or code, for its first "main" thread
   awk '/^"main"/ && !d { m = 1; d = 1; next } m && /^$/ { exit } m && /^ *(at |native: )/ && n < 12 { print; n++ }' | awk '
-    /nSyncAndDrawFrame|dequeueBuffer|eglSwapBuffers|QemuPipe|goldfish|queueBuffer|nFence|DrawFrameTask/ { k = "draw" }
+    /nSyncAndDrawFrame|dequeueBuffer|eglSwapBuffers|QemuPipe|goldfish|queueBuffer|nFence|DrawFrameTask|RenderProxy|renderthread::|HardwareRenderer\.n/ { k = "draw" }
     /nativePollOnce/ && NR <= 6 && k == "" { k = "idle" }
-    END { print (k == "" ? "code" : k) }'
+    # (work the app itself asked of the RenderThread on its main thread, a picture read back
+    # (the veil still) or copied: its own, whatever the RenderThread waits on: round 6)
+    /reateHardwareBitmap|PixelCopy|toImageBitmap|nCopyLayerInto|captureToBitmap/ { c = 1 }
+    END { print (c ? "code" : k == "" ? "code" : k) }'
 }
 anr_watch() {
   local lastpid="" p at

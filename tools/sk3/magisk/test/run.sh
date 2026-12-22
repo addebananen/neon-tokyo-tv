@@ -31,7 +31,7 @@ box() {
 stubs() {
   local bin="$ROOT/bin" t
   mkdir -p "$bin"
-  for t in getprop pm cmd am wm dumpsys logcat su sleep chown; do
+  for t in getprop setprop pm cmd am wm dumpsys logcat su sleep chown; do
     cat > "$bin/$t" <<'STUB'
 #!/usr/bin/env bash
 t="$(basename "$0")"
@@ -95,7 +95,9 @@ expect "the boot counter is cleared once Home was on screen this boot" [ "$(cat 
 expect "Neon Home set as Home" has "$ROOT/calls" "cmd package set-home-activity com.neontokyo.os/com.neontokyo.os.NeonHome"
 expect "the HOME role given to the OS app" has "$ROOT/calls" "cmd role add-role-holder android.app.role.HOME com.neontokyo.os"
 expect "Home brought up over the firmware's screen" has "$ROOT/calls" "am start -a android.intent.action.MAIN -c android.intent.category.HOME"
-expect "the OS app compiled with speed" has "$ROOT/calls" "cmd package compile -m speed -f com.neontokyo.os"
+expect "the OS app compiled with speed" has "$ROOT/calls" "cmd package compile -m speed com.neontokyo.os"
+expect "on the little cores, two threads" has "$ROOT/calls" "setprop dalvik.vm.dex2oat-cpu-set 0,1,2,3"
+expect "the compile lock let go" [ ! -d "$ROOT/data/adb/neon-os/compiling" ]
 expect "the compiled version remembered" has "$ROOT/data/adb/neon-os/compiled" "$ROOT/app.apk"
 expect "density 640 for a 2160p UI" has "$ROOT/calls" "wm density 640"
 expect "the Siri bridge started as the shell user" has "$ROOT/calls" "su 2000 -c"
@@ -107,6 +109,14 @@ echo "  mResumedActivity: ActivityRecord{1 u0 com.neontokyo.os/com.lumera.app.la
 run service.sh
 expect "not compiled again" bash -c "! grep -q 'cmd package compile' '$ROOT/calls'"
 expect "Home not started again over itself" bash -c "! grep -q 'am start' '$ROOT/calls'"
+
+echo "== 2b. an update in between, and a compile lock the last boot left behind"
+: > "$ROOT/calls"
+echo "apk 2" > "$ROOT/app.apk"; touch -d "@$(( $(date +%s) + 120 ))" "$ROOT/app.apk"
+mkdir -p "$ROOT/data/adb/neon-os/compiling"
+run service.sh
+expect "the new version compiled" has "$ROOT/calls" "cmd package compile -m speed com.neontokyo.os"
+expect "the stale lock gone" [ ! -d "$ROOT/data/adb/neon-os/compiling" ]
 
 echo "== 3. Home crashes over and over"
 fresh crashloop

@@ -660,6 +660,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     )
     LaunchedEffect(fullSheet) {
         HomeSheets.veiled = fullSheet
+        // (the glass draws again the moment a sheet starts to go)
+        if (!fullSheet) com.lumera.app.launcher.glass.NeonGlass.cover(false)
         if (com.lumera.app.os.NeonOs.active) android.util.Log.i("NeonHome", "sheet over Home: $fullSheet")
     }
     // (said for the CI as Home has stepped back in full under a sheet: rounds 34-35 shot the
@@ -667,6 +669,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) {
         snapshotFlow { if (fullHush >= 1f) 1 else if (fullHush <= 0f) 0 else -1 }.collect {
             if (it == 1) android.util.Log.i("NeonHome", "veiled")
+            // (Home's own picture now stands over the film whole, at full strength: the glass
+            // under it rests until the sheet goes; the film itself plays on)
+            if (it == 1 && HomeSheets.veiled) com.lumera.app.launcher.glass.NeonGlass.cover(true)
             // (and back in full once the sheet has gone: round 39 shot the Games tab as a blur
             // after Add games closed, Home's rows not yet come back)
             if (it == 0) android.util.Log.i("NeonHome", "unveiled")
@@ -1056,17 +1061,24 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     // Deeper under Deep Blue's bright looks (golden hour, sakura, dawn), where the
                     // tiles' white glyphs lost their contrast against the lit water
                     val bright = rememberTideBrightness(style == HomeStyle.DeepBlue)
-                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }.drawBehind {
+                    // (the gradients made once per brightness, not on every draw: round 6)
+                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }.drawWithCache {
                         val k = bright()
                         // Increase contrast: the film steps back under all of Home, most under the
                         // clock, the tabs and the row names, so no word sits straight on a bright sea
                         // (round 27: on, it changed almost nothing on Home)
-                        if (com.lumera.app.os.OsAccess.contrast) {
-                            drawRect(Color(0x0A1430).copy(alpha = 0.36f))
-                            drawRect(Brush.verticalGradient(0f to Color(0x0A1430).copy(alpha = 0.32f), 0.55f to Color(0x0A1430).copy(alpha = 0.18f), 1f to Color.Transparent))
-                        }
+                        val contrast = if (com.lumera.app.os.OsAccess.contrast)
+                            Brush.verticalGradient(0f to Color(0x0A1430).copy(alpha = 0.32f), 0.55f to Color(0x0A1430).copy(alpha = 0.18f), 1f to Color.Transparent)
+                        else null
                         // and a breath of it from the tabs down, which a golden sky otherwise washes out
-                        drawRect(Brush.verticalGradient(0.34f to Color.Transparent, 0.46f to Color(0x0A1430).copy(alpha = 0.06f + 0.2f * k), 0.74f to Color(0x0A1430).copy(alpha = 0.30f + 0.22f * k), 1f to Color(0x0A1430).copy(alpha = 0.60f + 0.2f * k)))
+                        val breath = Brush.verticalGradient(0.34f to Color.Transparent, 0.46f to Color(0x0A1430).copy(alpha = 0.06f + 0.2f * k), 0.74f to Color(0x0A1430).copy(alpha = 0.30f + 0.22f * k), 1f to Color(0x0A1430).copy(alpha = 0.60f + 0.2f * k))
+                        onDrawBehind {
+                            if (contrast != null) {
+                                drawRect(Color(0x0A1430).copy(alpha = 0.36f))
+                                drawRect(contrast)
+                            }
+                            drawRect(breath)
+                        }
                     })
                     TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() })
                     MusicShelf(musicShelf, tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() })

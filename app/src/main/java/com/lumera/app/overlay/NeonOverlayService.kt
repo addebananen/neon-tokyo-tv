@@ -1058,8 +1058,13 @@ class NeonOverlayService : AccessibilityService() {
         @Volatile var keyFirst: ((KeyEvent) -> Boolean?)? = null
 
         private const val TAG = "NeonOverlay"
-        /** How long a press the main thread has taken may still take to answer (OS). */
-        private const val TAKEN_WAIT_MS = 1_500L
+        /**
+         * How long a press the main thread has taken may still take to answer (OS): with
+         * [MAIN_WAIT_MS] under the 500 ms Android gives an accessibility service before it sends
+         * the press on by itself (KeyEventDispatcher), past which an answer changes nothing and
+         * only holds the presses after it (the speed critic, round 6: 1.5 s was past it).
+         */
+        private const val TAKEN_WAIT_MS = 150L
         /** How long a digit waits to hear whether the app in front has a text field in focus. */
         private const val FIELD_ASK_MS = 250L
         private const val ACTION_ADB = "com.neontokyo.tv.OVERLAY"

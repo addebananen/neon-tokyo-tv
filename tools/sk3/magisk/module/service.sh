@@ -83,14 +83,24 @@ esac
 # run. 'speed' (everything, as AOSP does for SystemUI and the launcher): Home is the whole TV.
 # After an in-app update the APK's path or time changes, so it is compiled again at the next
 # boot (and by the app itself, where root is already granted).
+# One compile at a time: the app asks for one itself after an in-app update (SpeedCompile), and the
+# two ran side by side on all eight cores as the film started (the speed critic, round 6). A lock
+# left by the last boot is stale by now. On the little cores (RK3588: 0-3 are the Cortex-A55s),
+# two threads: Home and the film keep the big ones. No -f: a version already compiled is skipped.
 (
+  rmdir "$state/compiling" 2>/dev/null
   sleep 60
   apk="$(pm path "$pkg" 2>/dev/null | head -n 1 | cut -d: -f2)"
   [ -n "$apk" ] || exit 0
   id="$apk $(stat -c %Y "$apk" 2>/dev/null)"
   [ "$(cat "$state/compiled" 2>/dev/null)" = "$id" ] && exit 0
-  out="$(cmd package compile -m speed -f "$pkg" 2>&1 | tail -n 1)"
-  log "compiled $pkg (speed): $out"
+  mkdir "$state/compiling" 2>/dev/null || { log "compile left to the app's own, already running"; exit 0; }
+  th="$(getprop dalvik.vm.dex2oat-threads)"; cs="$(getprop dalvik.vm.dex2oat-cpu-set)"
+  setprop dalvik.vm.dex2oat-threads 2; setprop dalvik.vm.dex2oat-cpu-set 0,1,2,3
+  out="$(cmd package compile -m speed "$pkg" 2>&1 | tail -n 1)"
+  setprop dalvik.vm.dex2oat-threads "$th"; setprop dalvik.vm.dex2oat-cpu-set "$cs"
+  rmdir "$state/compiling" 2>/dev/null
+  log "compiled $pkg (speed, little cores): $out"
   case "$out" in *Success*) echo "$id" > "$state/compiled" ;; esac
 ) &
 
