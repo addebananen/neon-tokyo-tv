@@ -119,8 +119,13 @@ Check "Neon Home was on the screen this boot" ($bootId -and $homeOk -eq $bootId)
 # The OS app writes its decoder report at start; open Home once and read it from the log
 Sh "logcat -c" | Out-Null
 Sh "am start -n com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity" | Out-Null
-Start-Sleep 10
-$decoders = Sh "logcat -d -s NeonDecoders:* NeonMode:*"
+# (written 12 s after Home starts, out of the way of its first frames)
+$decoders = ""
+for ($i = 0; $i -lt 8; $i++) {
+  Start-Sleep 5
+  $decoders = Sh "logcat -d -s NeonDecoders:* NeonMode:*"
+  if ($decoders -match "video/hevc") { break }
+}
 Check "Decoder report" ($decoders -match "video/hevc") (($decoders -split "`n" | Select-Object -First 3) -join " | ")
 Add-Content $report "`n===== decoders =====`n$decoders"
 $crash = Sh "logcat -d | grep -A12 'FATAL EXCEPTION' | head -30"
