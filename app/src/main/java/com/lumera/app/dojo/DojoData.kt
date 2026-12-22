@@ -55,6 +55,9 @@ internal object DojoData {
 
     val TUNE = Skill("tune", "Tune up", "Every string in tune before you play", Color(0xFF63E6BE), emptyList())
 
+    /** Play in sync: the delay of what the bass plays through, measured and taken out. */
+    val SYNC = Skill("sync", "Play in sync", "Your speakers’ delay, taken out of your timing", Color(0xFF8C9EFF), emptyList())
+
     val SKILLS: List<Skill> = listOf(
         TUNE,
         Skill(
@@ -136,6 +139,7 @@ internal object DojoData {
             ),
             needs = listOf("echo" to 0)
         ),
+        SYNC,
     )
 
     fun skill(id: String) = SKILLS.first { it.id == id }
@@ -192,6 +196,18 @@ internal object DojoProgress {
     fun next(skill: Skill): Int {
         val i = skill.levels.indices.firstOrNull { levelOpen(skill, it) && stars(skill.id, it) == 0 }
         return i ?: skill.levels.indices.lastOrNull { levelOpen(skill, it) && stars(skill.id, it) < 3 } ?: 0
+    }
+
+    /** The delay measured for an output (OutKind's name), ms; null before it was. */
+    fun syncMs(kind: String): Int? {
+        version
+        val p = prefs() ?: return null
+        return if (p.contains("sync_$kind")) p.getInt("sync_$kind", 0) else null
+    }
+
+    fun setSync(kind: String, ms: Int) {
+        prefs()?.edit()?.putInt("sync_$kind", ms)?.apply()
+        version++
     }
 
     fun beltIndex(x: Int = xp) = DojoData.BELTS.indexOfLast { x >= it.from }.coerceAtLeast(0)

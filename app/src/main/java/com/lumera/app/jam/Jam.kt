@@ -234,6 +234,7 @@ internal object Jam {
                 Log.i(TAG, "inputs $inputs, listening to ${inputName(inputNow())}")
                 problem = if (r.outKind.tooSlow) JamProblem.Bluetooth else null
                 announce()
+                directMonitorTip(r.input?.productName?.toString())
                 musicBus(true)
                 poll()
                 JamWidgets.publish()
@@ -649,6 +650,22 @@ internal object Jam {
                 com.lumera.app.youtube.YtPlayback.setAudioOutput(null)
             }
         }.onFailure { Log.w(TAG, "YouTube's level", it) }
+    }
+
+    /**
+     * The first time a Focusrite card plays: its Direct Monitor sends the dry bass straight to the
+     * speakers too (heard twice, the second time without the amp), so say to turn it off. Once
+     * per card, after the mode's own banner.
+     */
+    private fun directMonitorTip(card: String?) {
+        if (card == null || !(card.contains("Scarlett", true) || card.contains("Focusrite", true))) return
+        val p = prefs() ?: return
+        val key = "tip_dm_" + card.lowercase().filter { it.isLetterOrDigit() }.take(24)
+        if (p.getBoolean(key, false)) return
+        p.edit().putBoolean(key, true).apply()
+        main.postDelayed({
+            JamWidgets.banner("Turn Direct Monitor off", "On the ${card.trim()}: else you hear the bass twice", holdMs = 6_000L)
+        }, 2_600L)
     }
 
     private fun announce() {

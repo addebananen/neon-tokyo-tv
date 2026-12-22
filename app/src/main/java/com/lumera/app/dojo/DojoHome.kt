@@ -185,6 +185,10 @@ private fun SkillCard(s: Skill, focused: Boolean) {
             Say(s.name, 16.sp, font = Heavy)
             Spacer(Modifier.height(4.dp))
             if (s.id == "tune") Say("Before you play", 11.sp, color = Soft)
+            else if (s.id == "sync") {
+                val ms = DojoProgress.syncMs(DojoSync.kindNow())
+                Say(if (ms != null) "${DojoSync.outLabel()} · ${DojoSync.msText(ms)}" else "Once for each output", 11.sp, color = if (ms != null) s.color else Soft, font = if (ms != null) Digits else Text)
+            }
             else if (!open) Say("Locked", 11.sp, color = Faint)
             else Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(12.dp).drawBehind { star(center, size.minDimension / 2f, if (stars > 0) Gold else null, if (stars > 0) Gold else Faint, 1.dp.toPx()) })
@@ -210,6 +214,7 @@ private fun FocusLine(s: Skill) {
             Say(
                 when {
                     s.id == "tune" -> "Every string within 4 cents · OK to start"
+                    s.id == "sync" -> "Pluck on eight clicks: what you play through is timed from your ears"
                     !open -> "Opens once you have a star in " + s.needs.joinToString(" and ") { (id, l) -> "${DojoData.skill(id).name} · ${DojoData.skill(id).levels[l].name}" }
                     next != null -> "Next: ${next.name} · ${next.goal}"
                     else -> ""

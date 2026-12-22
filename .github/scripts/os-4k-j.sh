@@ -101,8 +101,8 @@ jam --es mode bass:2
 # bass (no sound card here: the engine's own clock, the test source playing the notes asked)
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
 sleep 8
-# (its tile comes after the four favourites: the focus walks to it)
-for _ in 1 2 3 4; do adb shell input keyevent 22; sleep 1.5; done
+# (its tile comes after the four favourites: the focus walks to it; the first press wakes the focus)
+for _ in 1 2 3 4 5; do adb shell input keyevent 22; sleep 1.5; done
 sleep 5
 j_shot dojo-home-tile
 dojo() { adb shell am start -n "$PKG/com.lumera.app.dojo.DojoActivity" "$@" > /dev/null 2>&1; }
@@ -149,6 +149,10 @@ j_shot dojo-roots-play
 dojo --es open lesson --es skill scales --ei level 0
 sleep 9
 j_shot dojo-scale-play
+# a number key picks another bass sound: the Dojo says it at the bottom (not the OS banner over its score)
+adb shell input keyevent 10
+sleep 1.2
+j_shot dojo-tone
 # Echo the bass: listen, then play it back
 dojo --es open lesson --es skill echo --ei level 2
 sleep 10
@@ -159,9 +163,20 @@ sleep 4
 j_shot dojo-tuner
 sleep 16
 j_shot dojo-tuner-done
+# Play in sync: Home's last card, the clicks plucked (the demo bass about 90 ms late, as a TV
+# would let it be heard), then the delay measured
+dojo --es open home --ei focus 9
+sleep 6
+j_shot dojo-home-sync
+dojo --es open sync
+sleep 8
+j_shot dojo-sync-play
+sleep 10
+j_shot dojo-sync-done
 adb logcat -d -s BassDojo:* | tail -n 30 >> "$j_log"
 grep -q "BassDojo.*play notes 3" "$j_log" || fail "Bass Dojo: the note lesson never started"
 grep -q "BassDojo.*result" "$j_log" || fail "Bass Dojo: no lesson reached its result"
+grep -q "BassDojo.*sync" "$j_log" || fail "Bass Dojo: Play in sync never opened"
 
 adb logcat -d -s NeonJam:* JamPanel:* JamWidgets:* JamDebug:* | tail -n 60 >> "$j_log"
 grep -q "JamPanel.*open" "$j_log" || fail "bass mode: the panel never opened"

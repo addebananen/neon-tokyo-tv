@@ -120,6 +120,13 @@ internal class DojoEar {
 internal object DojoClick {
     private val grid = DoubleArray(5)
 
+    /**
+     * Frames the player is heard late by what the bass plays through (a TV's own picture and
+     * sound processing that the sound system doesn't report), measured by Play in sync: every
+     * beat is expected that much later.
+     */
+    @Volatile var shiftFrames = 0L
+
     fun start(bpm: Float, levelDb: Float = -9f) {
         Jam.set(JamP.METRO_BPM, bpm)
         Jam.set(JamP.METRO_BEATS, 4f)
@@ -136,13 +143,15 @@ internal object DojoClick {
     fun frameOf(n: Float): Long? {
         Jam.grid(grid)
         if (grid[0] < 0.5 || grid[3] <= 0.0) return null
-        return (grid[1] + (n - grid[2]) * grid[3]).toLong() + Jam.roundTripFrames()
+        return (grid[1] + (n - grid[2]) * grid[3]).toLong() + Jam.roundTripFrames() + shiftFrames
     }
 
     /** The beat the engine is on now (as heard back), fractional; null before the click starts. */
     fun beatNow(): Float? {
         Jam.grid(grid)
         if (grid[0] < 0.5 || grid[3] <= 0.0) return null
+        // (no shift here: the picture comes through the same TV a little late too, so what is
+        // seen as now is what is heard)
         val f = Jam.frame() - Jam.roundTripFrames()
         return (grid[2] + (f - grid[1]) / grid[3]).toFloat()
     }

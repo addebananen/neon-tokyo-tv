@@ -52,7 +52,7 @@ import kotlin.math.sin
 
 /** Milliseconds since an event, ticking every frame (for pops and bursts drawn in the draw alone). */
 @Composable
-private fun clockMs(): () -> Long {
+internal fun clockMs(): () -> Long {
     var now by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
     LaunchedEffect(Unit) { while (true) withFrameMillis { now = SystemClock.uptimeMillis() } }
     return { now }
@@ -162,7 +162,8 @@ private fun NoteLessonUi(l: NoteLesson) {
     val accent = l.skill.color
     val now = clockMs()
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.height(40.dp))
+        // (the question high, the neck and its fret numbers whole under it on a 540 dp screen)
+        Spacer(Modifier.height(if (l.phase == NoteLesson.Phase.Ready) 40.dp else 14.dp))
         when (l.phase) {
             NoteLesson.Phase.Ready -> {
                 Say(l.level.name, 44.sp, font = Display, glow = accent)
@@ -173,11 +174,13 @@ private fun NoteLessonUi(l: NoteLesson) {
                 // what to play: the note large, the scale's degrees under it
                 val tg = l.target
                 if (q.targets.size == 1 && tg != null) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Say("Play ", 26.sp, color = Soft, font = Heavy, modifier = Modifier.padding(bottom = 12.dp))
+                    // read as a sentence: Play (G) on the A string
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Say("Play", 26.sp, color = Soft, font = Heavy)
+                        Spacer(Modifier.width(14.dp))
                         NoteBig(tg.name, accent, l.judgeAt, now)
                         val where = q.prompt.substringAfter(tg.name, "").trim()
-                        if (where.isNotEmpty()) Say(" $where", 22.sp, color = Soft, font = Heavy, modifier = Modifier.padding(bottom = 14.dp))
+                        if (where.isNotEmpty()) { Spacer(Modifier.width(14.dp)); Say(where, 22.sp, color = Soft, font = Heavy) }
                     }
                 } else {
                     Say(q.title + (q.key?.let { if (q.title.contains(it)) "" else " · $it" } ?: ""), 30.sp, font = Display, glow = accent)
@@ -197,15 +200,18 @@ private fun NoteLessonUi(l: NoteLesson) {
             }
         }
         Spacer(Modifier.weight(1f))
-        if (q != null) Fretboard(l, q, accent, now, Modifier.fillMaxWidth().height(170.dp))
+        if (q != null) Fretboard(l, q, accent, now, Modifier.fillMaxWidth().height(160.dp))
         Spacer(Modifier.height(8.dp))
+        val deaf = !l.demo && (!com.lumera.app.jam.Jam.live || com.lumera.app.jam.Jam.problem != null)
         Say(
             when {
+                // (the card isn't heard: say so where the hint goes, in amber)
+                deaf -> com.lumera.app.jam.Jam.problem?.let { "${it.title} · ${it.detail}" } ?: "Bass isn’t on · start it in Control Center"
                 l.phase == NoteLesson.Phase.Listen -> "Listening to the question…"
                 l.showMap -> "The neck shows where · play it on your bass"
                 else -> "From memory · play it on your bass"
             },
-            12.sp, color = Faint
+            12.sp, color = if (deaf) Amber else Faint, font = if (deaf) Heavy else Text
         )
     }
 }
@@ -213,13 +219,13 @@ private fun NoteLessonUi(l: NoteLesson) {
 /** The note to play, large, with a ring that bursts when it is hit. */
 @Composable
 private fun NoteBig(name: String, accent: Color, hitAt: Long, now: () -> Long) {
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(150.dp).drawBehind {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(132.dp).drawBehind {
         val t = (now() - hitAt) / 1000f
         drawCircle(accent.copy(alpha = 0.1f), size.minDimension * 0.42f)
         drawCircle(accent.copy(alpha = 0.55f), size.minDimension * 0.42f, style = Stroke(2.dp.toPx()))
         if (t in 0f..0.6f) burst(center, size.minDimension * 0.42f, t / 0.6f, accent)
     }) {
-        Say(name, 72.sp, font = Display, glow = accent)
+        Say(name, 64.sp, font = Display, glow = accent)
     }
 }
 
@@ -370,7 +376,14 @@ private fun GrooveLessonUi(l: GrooveLesson) {
         val counting = b < 4f
         val beatInBar = if (b >= 0f) ((b % 4f).toInt() + 1) else 0
         Box(Modifier.height(96.dp), contentAlignment = Alignment.Center) {
-            if (!l.started) Say("Ready…", 40.sp, font = Display, color = Soft)
+            if (!l.started && l.waiting) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // the engine isn't playing: what is wrong, and what to do
+                val p = com.lumera.app.jam.Jam.problem
+                Say(p?.title ?: "Waiting for the bass…", 30.sp, font = Display, color = Amber)
+                Spacer(Modifier.height(6.dp))
+                Say(p?.detail ?: "Plug the sound card in, or start Bass in Control Center", 15.sp, color = Soft)
+            }
+            else if (!l.started) Say("Ready…", 40.sp, font = Display, color = Soft)
             else if (counting) {
                 val pulse = 1f - (b - b.toInt())
                 Box(Modifier.graphicsLayer { val s = 1f + 0.35f * pulse * pulse; scaleX = s; scaleY = s }) {
@@ -507,7 +520,14 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Say(
-                when (r.stars) { 3 -> "FLAWLESS"; 2 -> "GREAT JOB"; 1 -> "LEVEL CLEARED"; else -> "KEEP GOING" },
+                // (FLAWLESS only when it was: three stars with a miss in them is SUPERB)
+                when {
+                    r.stars == 3 && lesson.accuracy >= 0.97f -> "FLAWLESS"
+                    r.stars == 3 -> "SUPERB"
+                    r.stars == 2 -> "GREAT JOB"
+                    r.stars == 1 -> "LEVEL CLEARED"
+                    else -> "KEEP GOING"
+                },
                 34.sp, font = Display, glow = if (r.stars > 0) Gold else accent
             )
             Say(lesson.level.name, 15.sp, color = Soft)
@@ -521,7 +541,11 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                     star(c, rr * (if (i == 1) 1.1f else 0.9f), null, Color.White.copy(alpha = 0.22f), 2.dp.toPx())
                     if (p > 0f) {
                         val s = if (p < 0.6f) p / 0.6f * 1.3f else 1.3f - 0.3f * ((p - 0.6f) / 0.4f)
-                        drawCircle(Gold.copy(alpha = 0.22f * p), rr * 1.5f * s, c)
+                        // a soft light behind it, fading to nothing (no discs over the next star)
+                        drawCircle(
+                            Brush.radialGradient(listOf(Gold.copy(alpha = 0.3f * p), Gold.copy(alpha = 0.1f * p), Color.Transparent), c, rr * 1.35f * s),
+                            rr * 1.35f * s, c
+                        )
                         star(c, rr * (if (i == 1) 1.1f else 0.9f) * s, Gold, Color.White.copy(alpha = 0.7f), 1.5.dp.toPx())
                         if (p in 0.55f..1f) burst(c, rr * 0.9f, ((p - 0.55f) / 0.45f), Gold)
                     }
@@ -594,21 +618,32 @@ private fun ResultButtons(lesson: Lesson, r: DojoProgress.Result) {
     }
 }
 
-/** A belt's knot: the colour, folded, with its two ends hanging. */
+/** A belt's knot: the band across, the square knot on it, its two ends hanging apart. */
 @Composable
 internal fun BeltKnot(color: Color, modifier: Modifier) {
     Canvas(modifier) {
         val c = if (color.luminanceOk()) color else Color(0xFF3A3F4F)
+        val shade = lerp(c, Color.Black, 0.28f)
         val h = size.height
         val w = size.width
-        drawRoundRect(c, Offset(0f, h * 0.3f), Size(w, h * 0.34f), CornerRadius(h * 0.1f))
-        drawRoundRect(c, Offset(w * 0.38f, h * 0.12f), Size(w * 0.24f, h * 0.7f), CornerRadius(h * 0.12f))
-        val p = androidx.compose.ui.graphics.Path().apply {
-            moveTo(w * 0.42f, h * 0.7f); lineTo(w * 0.3f, h); lineTo(w * 0.42f, h); lineTo(w * 0.5f, h * 0.75f)
-            lineTo(w * 0.58f, h); lineTo(w * 0.7f, h); lineTo(w * 0.58f, h * 0.7f); close()
+        // the band, with its stitching
+        drawRoundRect(c, Offset(0f, h * 0.26f), Size(w, h * 0.3f), CornerRadius(h * 0.08f))
+        drawLine(shade, Offset(w * 0.04f, h * 0.41f), Offset(w * 0.96f, h * 0.41f), 0.8.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx())))
+        // the two ends, splayed, a shade darker behind the knot
+        fun end(dir: Float) = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * (0.5f + dir * 0.02f), h * 0.5f)
+            lineTo(w * (0.5f + dir * 0.13f), h * 0.5f)
+            lineTo(w * (0.5f + dir * 0.27f), h * 0.98f)
+            lineTo(w * (0.5f + dir * 0.14f), h * 0.98f)
+            close()
         }
-        drawPath(p, c)
-        drawRoundRect(Color.Black.copy(alpha = 0.25f), Offset(w * 0.38f, h * 0.12f), Size(w * 0.24f, h * 0.7f), CornerRadius(h * 0.12f), style = Stroke(1.dp.toPx()))
+        drawPath(end(-1f), shade)
+        drawPath(end(1f), shade)
+        drawPath(end(-1f), c.copy(alpha = 0.75f))
+        drawPath(end(1f), c.copy(alpha = 0.75f))
+        // the knot
+        drawRoundRect(c, Offset(w * 0.39f, h * 0.14f), Size(w * 0.22f, h * 0.52f), CornerRadius(h * 0.1f))
+        drawRoundRect(shade, Offset(w * 0.39f, h * 0.14f), Size(w * 0.22f, h * 0.52f), CornerRadius(h * 0.1f), style = Stroke(1.dp.toPx()))
     }
 }
 
@@ -649,15 +684,21 @@ internal fun TunerScreen(t: Tuner) {
                     val col = if (i == 0) Mint else Color.White.copy(alpha = if (big) 0.5f else 0.25f)
                     drawLine(col, c + Offset(cos(a).toFloat(), sin(a).toFloat()) * r0, c + Offset(cos(a).toFloat(), sin(a).toFloat()) * r, (if (big) 3f else 1.5f).dp.toPx(), StrokeCap.Round)
                 }
-                // the in-tune zone
-                drawArc(Mint.copy(alpha = 0.25f), -92f, 4f, false, Offset(c.x - r * 0.8f, c.y - r * 0.8f), Size(r * 1.6f, r * 1.6f), style = Stroke(10.dp.toPx()))
+                // the in-tune zone (±4 cents), a band of light across the top ticks
+                drawArc(
+                    Mint.copy(alpha = if (inTune) 0.4f else 0.16f), -94f, 8f, false,
+                    Offset(c.x - r * 0.93f, c.y - r * 0.93f), Size(r * 1.86f, r * 1.86f), style = Stroke(16.dp.toPx())
+                )
+                // the needle: only its outer part, over the ticks, so nothing crosses the note
+                // under it; its tip a bead of light
                 if (s >= 0) {
                     val a = Math.toRadians(-90.0 + needle * 50.0)
+                    val dir = Offset(cos(a).toFloat(), sin(a).toFloat())
                     val col = if (inTune) Mint else if (abs(cents) < 15f) Gold else Pink
-                    drawLine(col.copy(alpha = 0.3f), c, c + Offset(cos(a).toFloat(), sin(a).toFloat()) * r * 0.95f, 10.dp.toPx(), StrokeCap.Round)
-                    drawLine(col, c, c + Offset(cos(a).toFloat(), sin(a).toFloat()) * r * 0.95f, 4.dp.toPx(), StrokeCap.Round)
+                    drawLine(col.copy(alpha = 0.28f), c + dir * r * 0.6f, c + dir * r * 1.04f, 12.dp.toPx(), StrokeCap.Round)
+                    drawLine(col, c + dir * r * 0.6f, c + dir * r * 1.04f, 4.dp.toPx(), StrokeCap.Round)
+                    drawCircle(Color.White, 3.dp.toPx(), c + dir * r * 1.04f)
                 }
-                drawCircle(Color.White, 8.dp.toPx(), c)
             }, contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.offset(y = 40.dp)) {
                     Say(if (s >= 0) Theory.STRING_NAMES[s] else (n?.name ?: "–"), 64.sp, font = Display, color = if (inTune) Mint else Color.White, glow = if (inTune) Mint else null)

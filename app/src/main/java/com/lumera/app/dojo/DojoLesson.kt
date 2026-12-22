@@ -292,6 +292,11 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
     var meanMs by mutableFloatStateOf(0f)
         private set
     private var startAt = 0L
+    private var lastKick = 0L
+
+    /** The lesson can't start: the engine isn't playing (the screen says why). */
+    var waiting by mutableStateOf(false)
+        private set
     private var queued = false
     private var counted = -1
 
@@ -333,13 +338,24 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
 
     override fun start() {
         startAt = SystemClock.uptimeMillis()
+        // (the output's measured delay: the demo bass plays on the engine's own clock, none)
+        DojoClick.shiftFrames = if (demo) 0L else DojoSync.shiftFrames()
         DojoClick.start(bpm)
     }
 
     private val windowMs: Float get() = minOf(140f, 60_000f / bpm * 0.3f)
 
     override fun tick(onsets: List<Onset>, notes: List<Heard>) {
-        val b = DojoClick.beatNow() ?: return
+        val b = DojoClick.beatNow()
+        if (b == null) {
+            // no click yet: the engine isn't playing (no card, a card still starting, a failure).
+            // Said after a moment; once it plays, the click starts from beat one.
+            val now = SystemClock.uptimeMillis()
+            if (now - startAt > 2_500) waiting = true
+            if (Jam.live && now - startAt > 1_500 && now - lastKick > 2_000) { lastKick = now; DojoClick.start(bpm) }
+            return
+        }
+        waiting = false
         if (!started) { started = true }
         beatNow = b
         val sr = Jam.sampleRate()

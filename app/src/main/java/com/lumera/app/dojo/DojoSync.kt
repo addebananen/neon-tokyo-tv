@@ -1,0 +1,304 @@
+package com.lumera.app.dojo
+
+import android.os.SystemClock
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.lumera.app.jam.Jam
+import com.lumera.app.jam.OutKind
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Play in sync: four clicks to count in, then eight to pluck the open E on. Where the plucks land
+ * after the clicks (as the sound system reports its own delay, already taken out) is the delay it
+ * doesn't report: a TV's picture and sound processing, a soundbar's. Its median is kept for that
+ * output and every groove expects the beat that much later.
+ */
+internal class DojoSync(val demo: Boolean) {
+    val beats = 8
+    val bpm = 80f
+    var beatNow by mutableFloatStateOf(-1f)
+        private set
+    /** Each beat's pluck, ms after its click (null: none yet). */
+    val errs = mutableStateListOf<Float?>().apply { repeat(8) { add(null) } }
+    var resultMs by mutableStateOf<Int?>(null)
+        private set
+    var uneven by mutableStateOf(false)
+        private set
+    var doneAt by mutableLongStateOf(0L)
+        private set
+    var waiting by mutableStateOf(false)
+        private set
+    /** The output it measures (its kind's name) and what it is called. */
+    val kind = kindNow()
+    val label = outLabel()
+    private var startAt = 0L
+    private var lastKick = 0L
+    private var queued = false
+
+    fun start() {
+        startAt = SystemClock.uptimeMillis()
+        DojoClick.shiftFrames = 0L
+        DojoClick.start(bpm, -6f)
+    }
+
+    fun tick(onsets: List<Onset>) {
+        if (doneAt > 0L) return
+        val b = DojoClick.beatNow()
+        if (b == null) {
+            val now = SystemClock.uptimeMillis()
+            if (now - startAt > 2_500) waiting = true
+            if (Jam.live && now - startAt > 1_500 && now - lastKick > 2_000) { lastKick = now; DojoClick.start(bpm, -6f) }
+            return
+        }
+        waiting = false
+        beatNow = b
+        if (demo && !queued) queueDemo()
+        val sr = Jam.sampleRate()
+        for (o in onsets) {
+            var best = -1
+            var bestMs = Float.MAX_VALUE
+            for (i in 0 until beats) {
+                val f = DojoClick.frameOf(4f + i) ?: continue
+                val ms = (o.frame - f) * 1000f / sr
+                if (abs(ms) < abs(bestMs)) { bestMs = ms; best = i }
+            }
+            // (a pluck more than 300 ms off any click, or a second one on a beat, is left out)
+            if (best < 0 || abs(bestMs) > 300f || errs[best] != null) continue
+            errs[best] = bestMs
+        }
+        if (b > 4f + beats + 0.6f) finish()
+    }
+
+    private fun finish() {
+        DojoClick.stop()
+        doneAt = SystemClock.uptimeMillis()
+        val got = errs.filterNotNull().sorted()
+        if (got.size < 5) { uneven = true; return }
+        val med = if (got.size % 2 == 1) got[got.size / 2] else (got[got.size / 2 - 1] + got[got.size / 2]) / 2f
+        // too spread to trust (half the plucks more than 45 ms from the middle one)
+        val spread = got.map { abs(it - med) }.sorted()[got.size / 2]
+        if (spread > 45f) { uneven = true; return }
+        val ms = med.roundToInt().coerceIn(-150, 400)
+        resultMs = ms
+        if (!demo) DojoProgress.setSync(kind, ms)
+        DojoSound.play(DojoSound.Fx.Complete)
+    }
+
+    /** The demo bass plucks each click as a TV would let it be heard: about 90 ms late. */
+    private fun queueDemo() {
+        queued = true
+        val sr = Jam.sampleRate()
+        for (i in 0 until beats) {
+            val f = DojoClick.frameOf(4f + i) ?: continue
+            val late = 90f + listOf(4f, -7f, 11f, -3f, 6f, -9f, 2f, 8f)[i]
+            Jam.testNote(28f, f + (late * sr / 1000f).toLong())
+        }
+    }
+
+    fun stop() = DojoClick.stop()
+
+    companion object {
+        private fun outNow(): OutKind = Jam.route?.outKind ?: Jam.outPick ?: OutKind.Card
+        fun kindNow(): String = outNow().name
+        fun outLabel(): String = outNow().label
+
+        /** What groove lessons shift every beat by, for the output playing now. */
+        fun shiftFrames(): Long {
+            val ms = DojoProgress.syncMs(kindNow()) ?: return 0L
+            return (ms * Jam.sampleRate() / 1000f).toLong()
+        }
+
+        fun msText(ms: Int) = when {
+            ms > 0 -> "+$ms ms"
+            ms < 0 -> "−${-ms} ms"
+            else -> "0 ms"
+        }
+    }
+}
+
+// ==================================================================== the screen
+
+@Composable
+internal fun SyncScreen(t: DojoSync) {
+    val accent = DojoData.SYNC.color
+    val now = clockMs()
+    Box(Modifier.fillMaxSize()) {
+        DojoBackdrop(accent)
+        Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Box(Modifier.size(44.dp).drawBehind { drawCircle(accent.copy(alpha = 0.14f)); skillMark("sync", accent) })
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Say("PLAY IN SYNC", 11.sp, color = accent, font = Heavy, spacing = 2.sp)
+                    Say("Pluck the open E on every click", 22.sp, font = Heavy)
+                }
+                if (t.demo) Box(Modifier.drawBehind { drawRoundRect(Amber.copy(alpha = 0.18f), cornerRadius = CornerRadius(size.height / 2)) }.padding(horizontal = 12.dp, vertical = 5.dp)) {
+                    Say("DEMO · it plays itself", 11.sp, color = Amber, font = Heavy)
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            val b = t.beatNow
+            // the middle: the count-in, the beat ringing, then what was measured
+            Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
+                when {
+                    t.doneAt > 0L -> SyncResult(t, accent, now)
+                    t.waiting && b < 0f -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        val p = Jam.problem
+                        Say(p?.title ?: "Waiting for the bass…", 30.sp, font = Display, color = Amber)
+                        Spacer(Modifier.height(6.dp))
+                        Say(p?.detail ?: "Plug the sound card in, or start Bass in Control Center", 15.sp, color = Soft)
+                    }
+                    b < 0f -> Say("Ready…", 40.sp, font = Display, color = Soft)
+                    b < 4f -> {
+                        val pulse = 1f - (b - b.toInt())
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.graphicsLayer { val s = 1f + 0.35f * pulse * pulse; scaleX = s; scaleY = s }) {
+                                Say("${4 - b.toInt()}", 76.sp, font = Display, glow = accent)
+                            }
+                            Say("Listen to the click", 15.sp, color = Soft, font = Heavy)
+                        }
+                    }
+                    else -> {
+                        // a ring flashing with each click, the beat's number in it
+                        val frac = 1f - (b - b.toInt())
+                        val beat = (b.toInt() - 4).coerceIn(0, t.beats - 1)
+                        Box(
+                            Modifier.size(150.dp).drawBehind {
+                                val r = size.minDimension * 0.42f
+                                drawCircle(accent.copy(alpha = 0.08f + 0.22f * frac * frac), r * (1f + 0.12f * frac))
+                                drawCircle(lerpTo(accent, frac), r, style = Stroke((2f + 4f * frac).dp.toPx()))
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Say("${beat + 1}", 56.sp, font = Display, glow = accent)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            // the eight clicks, each lit by its pluck with how late it came
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (i in 0 until t.beats) {
+                    val e = t.errs[i]
+                    val on = t.doneAt == 0L && b >= 4f && (b.toInt() - 4) == i
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(40.dp).drawBehind {
+                            val r = size.minDimension / 2f
+                            if (e != null) {
+                                drawCircle(accent.copy(alpha = 0.35f), r)
+                                drawCircle(accent, r, style = Stroke(2.5.dp.toPx()))
+                                drawCircle(Color.White, 4.dp.toPx())
+                            } else if (on) {
+                                drawCircle(Color.White.copy(alpha = 0.1f), r)
+                                drawCircle(Color.White, r, style = Stroke(2.5.dp.toPx()))
+                            } else drawCircle(Color.White.copy(alpha = 0.22f), r, style = Stroke(1.5.dp.toPx()))
+                        })
+                        Spacer(Modifier.height(4.dp))
+                        Say(e?.let { DojoSync.msText(it.roundToInt()) } ?: "", 11.sp, color = if (e != null) accent else Faint, font = Digits)
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            // where the plucks fell around the click: a tight cluster is a delay that can be trusted
+            Spread(t, accent, Modifier.width(560.dp).height(54.dp))
+            Spacer(Modifier.weight(1f))
+            Say(
+                if (t.doneAt > 0L) "OK to measure again · Back when you’re done" else "Back to stop",
+                12.sp, color = Faint
+            )
+        }
+    }
+}
+
+private fun lerpTo(c: Color, f: Float) = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.35f), c, f.coerceIn(0f, 1f))
+
+@Composable
+private fun SyncResult(t: DojoSync, accent: Color, now: () -> Long) {
+    val p = ((now() - t.doneAt) / 500f).coerceIn(0f, 1f)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.graphicsLayer { alpha = p; val s = 0.85f + 0.15f * p; scaleX = s; scaleY = s }
+    ) {
+        val ms = t.resultMs
+        if (t.uneven || ms == null) {
+            Say("Too uneven to tell", 34.sp, font = Display, color = Amber)
+            Spacer(Modifier.height(6.dp))
+            Say("Pluck right on each click · OK to try again", 15.sp, color = Soft)
+        } else {
+            Say(DojoSync.msText(ms), 64.sp, font = Display, glow = accent)
+            Say(
+                when {
+                    abs(ms) < 12 -> "${t.label}: right on time, nothing to take out"
+                    ms > 0 -> "${t.label} plays you $ms ms late · taken out of every groove"
+                    else -> "You play ${-ms} ms early here · taken out of every groove"
+                },
+                15.sp, color = Soft, font = Heavy
+            )
+            if (t.demo) { Spacer(Modifier.height(4.dp)); Say("A demo: not kept", 12.sp, color = Faint) }
+            else { Spacer(Modifier.height(10.dp)); Say("IN SYNC · LET’S PLAY", 20.sp, font = Display, color = Mint, glow = Mint) }
+        }
+    }
+}
+
+@Composable
+private fun Spread(t: DojoSync, accent: Color, modifier: Modifier) {
+    Box(modifier.drawBehind {
+        val mid = size.width / 2f
+        val y = size.height / 2f
+        val span = 250f // ms either side
+        fun x(ms: Float) = mid + (ms / span).coerceIn(-1f, 1f) * (size.width / 2f - 8.dp.toPx())
+        drawRoundRect(Color.White.copy(alpha = 0.05f), cornerRadius = CornerRadius(size.height / 2))
+        // 50 ms marks, the click itself in the middle
+        for (m in -200..200 step 50) {
+            val big = m == 0
+            drawLine(
+                if (big) Color.White.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.14f),
+                Offset(x(m.toFloat()), if (big) 4.dp.toPx() else y - 8.dp.toPx()),
+                Offset(x(m.toFloat()), if (big) size.height - 4.dp.toPx() else y + 8.dp.toPx()),
+                (if (big) 2f else 1f).dp.toPx(), StrokeCap.Round
+            )
+        }
+        // the measured delay: a band from the click to it
+        t.resultMs?.let { ms ->
+            drawLine(accent.copy(alpha = 0.3f), Offset(x(0f), y), Offset(x(ms.toFloat()), y), 10.dp.toPx(), StrokeCap.Round)
+            drawLine(accent, Offset(x(ms.toFloat()), 6.dp.toPx()), Offset(x(ms.toFloat()), size.height - 6.dp.toPx()), 3.dp.toPx(), StrokeCap.Round)
+        }
+        t.errs.forEachIndexed { i, e ->
+            if (e == null) return@forEachIndexed
+            val dy = (i % 3 - 1) * 8.dp.toPx()
+            drawCircle(accent.copy(alpha = 0.3f), 9.dp.toPx(), Offset(x(e), y + dy))
+            drawCircle(accent, 5.dp.toPx(), Offset(x(e), y + dy))
+        }
+    }) {
+        Say("early", 10.sp, color = Faint, modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
+        Say("late", 10.sp, color = Faint, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp))
+    }
+}

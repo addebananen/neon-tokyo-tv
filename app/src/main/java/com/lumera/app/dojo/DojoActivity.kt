@@ -33,12 +33,16 @@ internal object DojoNav {
         data class Levels(val skill: Skill) : Screen()
         data class Play(val lesson: Lesson) : Screen()
         data class Tune(val tuner: Tuner) : Screen()
+        data class Sync(val test: DojoSync) : Screen()
     }
 
     var screen by mutableStateOf<Screen>(Screen.Home)
     var homeFocus by mutableIntStateOf(1)
     var levelFocus by mutableIntStateOf(0)
     var resultFocus by mutableIntStateOf(0)
+
+    /** The bass sound just picked with a number key, and when: said briefly at the bottom. */
+    var tone by mutableStateOf<Pair<String, Long>?>(null)
 
     /** The result's buttons: the next level when this one is cleared, again, the levels. */
     fun resultChoices(lesson: Lesson, r: DojoProgress.Result): List<Pair<String, () -> Unit>> {
@@ -64,6 +68,7 @@ class DojoActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (!com.lumera.app.os.NeonOs.active) { finish(); return }
         current = this
+        com.lumera.app.os.NeonOs.fullScreen(this)
         Jam.init(this)
         DojoProgress.init(this)
         DojoSound.init(this)
@@ -83,14 +88,17 @@ class DojoActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         Jam.watching++
+        com.lumera.app.jam.JamWidgets.ownFlash = true
         DojoProgress.init(this)
     }
 
     override fun onPause() {
         super.onPause()
         Jam.watching = (Jam.watching - 1).coerceAtLeast(0)
+        com.lumera.app.jam.JamWidgets.ownFlash = false
         // a lesson stops where it is (its click too) when the Dojo is left
         (DojoNav.screen as? DojoNav.Screen.Play)?.lesson?.let { if (!it.done) { it.stop(); DojoNav.screen = DojoNav.Screen.Levels(it.skill) } }
+        (DojoNav.screen as? DojoNav.Screen.Sync)?.test?.let { if (it.doneAt == 0L) { it.stop(); DojoNav.screen = DojoNav.Screen.Home } }
     }
 
     override fun onDestroy() {
@@ -114,6 +122,7 @@ class DojoActivity : ComponentActivity() {
             "levels" -> if (skill != null) { DojoNav.levelFocus = i.getIntExtra("level", 0); DojoNav.screen = DojoNav.Screen.Levels(skill) }
             "lesson" -> if (skill != null) play(skill, i.getIntExtra("level", 0))
             "tuner" -> tune()
+            "sync" -> sync()
         }
     }
 
@@ -131,7 +140,15 @@ class DojoActivity : ComponentActivity() {
     }
 
     fun tune() {
+        (DojoNav.screen as? DojoNav.Screen.Sync)?.test?.stop()
         DojoNav.screen = DojoNav.Screen.Tune(Tuner(demoInput()))
+    }
+
+    /** Play in sync: eight clicks to pluck on, the delay of the output measured. */
+    fun sync() {
+        (DojoNav.screen as? DojoNav.Screen.Sync)?.test?.stop()
+        DojoNav.screen = DojoNav.Screen.Sync(DojoSync(demoInput()))
+        Log.i(TAG, "sync")
     }
 
     /** Whether the lessons play themselves: no sound card live. Starts the engine's own clock then. */
@@ -165,7 +182,11 @@ class DojoActivity : ComponentActivity() {
             else -> -1
         }
         if (digit >= 0) {
-            if (digit in Jam.modes.indices) Jam.pickMode(digit)
+            if (digit in Jam.modes.indices) {
+                Jam.pickMode(digit)
+                val key = if (digit == 9) "0" else "${digit + 1}"
+                DojoNav.tone = "${Jam.current?.name ?: "Sound"} · $key of ${Jam.modes.size}" to android.os.SystemClock.uptimeMillis()
+            }
             return true
         }
         val ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER
@@ -186,6 +207,7 @@ class DojoActivity : ComponentActivity() {
                     val skill = DojoData.SKILLS[f]
                     when {
                         skill.id == "tune" -> { tune(); snd(OsSounds.Kind.Select) }
+                        skill.id == "sync" -> { sync(); snd(OsSounds.Kind.Select) }
                         DojoProgress.open(skill) -> {
                             DojoNav.levelFocus = DojoProgress.next(skill)
                             DojoNav.screen = DojoNav.Screen.Levels(skill)
@@ -238,6 +260,12 @@ class DojoActivity : ComponentActivity() {
                 if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) { DojoNav.screen = DojoNav.Screen.Home; snd(OsSounds.Kind.Back); return true }
                 return code in taken
             }
+            is DojoNav.Screen.Sync -> {
+                if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) { s.test.stop(); DojoNav.screen = DojoNav.Screen.Home; snd(OsSounds.Kind.Back); return true }
+                // OK once it is done: measure again
+                if (ok && repeat == 0 && s.test.doneAt > 0L) { sync(); snd(OsSounds.Kind.Select); return true }
+                return code in taken
+            }
         }
         @Suppress("UNREACHABLE_CODE")
         return false
@@ -250,7 +278,7 @@ class DojoActivity : ComponentActivity() {
 }
 
 @Composable
-private fun DojoRoot() {
+private fun DojoRoot() = Box(Modifier.fillMaxSize()) {
     val screen = DojoNav.screen
     AnimatedContent(
         targetState = screen,
@@ -268,9 +296,11 @@ private fun DojoRoot() {
                 is DojoNav.Screen.Levels -> LevelsScreen(s.skill)
                 is DojoNav.Screen.Play -> { LessonLoop(s.lesson); LessonScreen(s.lesson) }
                 is DojoNav.Screen.Tune -> { TunerLoop(s.tuner); TunerScreen(s.tuner) }
+                is DojoNav.Screen.Sync -> { SyncLoop(s.test); SyncScreen(s.test) }
             }
         }
     }
+    TonePill()
 }
 
 /** Every frame while a lesson is on: what the ear heard, to the lesson. */
@@ -287,6 +317,23 @@ private fun LessonLoop(lesson: Lesson) {
             onsets.clear(); notes.clear()
             ear.poll(onsets, notes)
             lesson.tick(onsets, notes)
+        }
+    }
+}
+
+@Composable
+private fun SyncLoop(t: DojoSync) {
+    LaunchedEffect(t) {
+        val ear = DojoEar()
+        val onsets = ArrayList<Onset>()
+        val notes = ArrayList<Heard>()
+        t.start()
+        ear.reset()
+        while (t.doneAt == 0L) {
+            withFrameMillis { }
+            onsets.clear(); notes.clear()
+            ear.poll(onsets, notes)
+            t.tick(onsets)
         }
     }
 }

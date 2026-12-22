@@ -55,6 +55,9 @@ internal object JamWidgets {
     private const val TAG = "JamWidgets"
     private val main = Handler(Looper.getMainLooper())
     private var panelUp = false
+
+    /** Bass Dojo is on the screen and says a picked mode itself. */
+    @Volatile var ownFlash = false
     private var icons = HashMap<Boolean, androidx.compose.ui.graphics.ImageBitmap>()
 
     fun panelOpen(open: Boolean) {
@@ -103,6 +106,8 @@ internal object JamWidgets {
      */
     fun flash(text: String, mode: Int) {
         if (panelUp) return
+        // (Bass Dojo shows the sound in its own corner, not over its score)
+        if (ownFlash) return
         val n = Jam.modes.size
         val key = if (mode == 9) "0" else "${mode + 1}"
         banner(text, if (Jam.live) "Mode $key of $n · Live" else "Mode $key of $n", notice = false, holdMs = 2_200L)

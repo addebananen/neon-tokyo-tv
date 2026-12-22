@@ -173,6 +173,12 @@ internal fun DrawScope.skillMark(id: String, color: Color, glow: Boolean = true)
     }
     when (id) {
         "tune" -> { arc(50f, 62f, 34f, 200f, 140f); line(50f, 62f, 66f, 34f); dot(50f, 62f, 5f); line(22f, 78f, 78f, 78f) }
+        // two pulses, the click's and the pluck's, lined up on one beat
+        "sync" -> {
+            line(12f, 38f, 40f, 38f); line(40f, 38f, 50f, 18f); line(50f, 18f, 60f, 38f); line(60f, 38f, 88f, 38f)
+            line(12f, 70f, 40f, 70f); line(40f, 70f, 50f, 50f); line(50f, 50f, 60f, 70f); line(60f, 70f, 88f, 70f)
+            dot(50f, 86f, 4f)
+        }
         "notes" -> { for (s in 0 until 4) line(14f, 30f + s * 13f, 86f, 30f + s * 13f); line(40f, 24f, 40f, 75f); line(62f, 24f, 62f, 75f); circle(51f, 49.5f, 11f); dot(51f, 49.5f, 4f) }
         "groove" -> { arc(50f, 50f, 30f, 0f, 360f); line(50f, 50f, 50f, 26f); line(50f, 50f, 68f, 58f); dot(50f, 50f, 4f); line(50f, 12f, 50f, 18f) }
         "echo" -> { arc(30f, 50f, 12f, -60f, 120f); arc(30f, 50f, 24f, -55f, 110f); arc(30f, 50f, 36f, -50f, 100f); dot(24f, 50f, 5f) }
