@@ -71,7 +71,14 @@ object YtCardMenu {
         android.util.Log.i("NeonYouTube", "card menu: ${video.kind} ${video.id} ($from)")
     }
 
-    fun close() { shown.value = null }
+    /** Neon Tokyo OS: where a menu that just closed was asked from (Now Playing puts its focus back by it). */
+    val closedFrom = kotlinx.coroutines.flow.MutableSharedFlow<Place>(extraBufferCapacity = 1)
+
+    fun close() {
+        val was = shown.value
+        shown.value = null
+        if (was != null) closedFrom.tryEmit(place)
+    }
 }
 
 /** What the card menu does; the screen that shows it carries each one out. */

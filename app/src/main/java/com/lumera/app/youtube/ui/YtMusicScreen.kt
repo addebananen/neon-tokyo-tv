@@ -199,6 +199,14 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
     var inside by remember { mutableStateOf(false) }
     var inPane by remember { mutableStateOf(false) }
     val queueList = rememberLazyListState()
+    // Neon Tokyo OS: More's menu closed: the focus goes back on More, whatever took it meanwhile
+    // (runs 326 and 339: it came back on Play, so Right went to Next and a held OK skipped the song)
+    LaunchedEffect(Unit) {
+        if (NeonOs.active) YtCardMenu.closedFrom.collect { from ->
+            if (from != YtCardMenu.Place.Playing) return@collect
+            repeat(4) { delay(70); if (runCatching { moreRequester.requestFocus() }.isSuccess) return@collect }
+        }
+    }
     LaunchedEffect(inside, active) {
         // (back in, the way back from a menu is spent)
         if (inside) returnTo = null

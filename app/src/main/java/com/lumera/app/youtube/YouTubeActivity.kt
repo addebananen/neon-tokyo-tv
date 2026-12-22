@@ -528,13 +528,16 @@ class YouTubeActivity : ComponentActivity() {
         }
         // Neon Tokyo OS test hook: Now Playing's pane on the song's words (the CI's lyrics shot)
         if (com.lumera.app.os.NeonOs.active && intent?.getBooleanExtra("lyrics", false) == true) {
+            // (on Now Playing: a song playing behind another screen comes forward first)
+            if (model.stack.value.lastOrNull() != YtScreen.NowPlaying && YtPlayback.state.value.video != null) model.push(YtScreen.NowPlaying)
             YtSettings.get(this).showLyrics = true
-            com.lumera.app.youtube.ui.lyricsAsked.tryEmit(Unit)
+            lifecycleScope.launch { delay(700); com.lumera.app.youtube.ui.lyricsAsked.tryEmit(Unit) }
         }
         // Neon Tokyo OS test hook: Now Playing at rest (the CI's shot of it)
         if (com.lumera.app.os.NeonOs.active && intent?.getBooleanExtra("rest", false) == true) {
             intent.removeExtra("rest")
-            com.lumera.app.youtube.ui.restAsked.tryEmit(Unit)
+            if (model.stack.value.lastOrNull() != YtScreen.NowPlaying && YtPlayback.state.value.video != null) model.push(YtScreen.NowPlaying)
+            lifecycleScope.launch { delay(700); com.lumera.app.youtube.ui.restAsked.tryEmit(Unit) }
         }
         when (intent?.getStringExtra(EXTRA_TAB)) {
             "music" -> model.tab.value = YtTab.Music
