@@ -2329,7 +2329,7 @@ internal fun NeonTile(
     val depth = { if (focused) depthTilt(tip.value, from[0], floatSec.floatValue) else Offset.Zero }
     // Breathe: the light inside rises and falls slowly while the tile is in focus
     val breath = if (motion == GlassFocus.Breathe && focused) {
-        rememberBeatLoop(1f, 0.45f, 1600, FastOutSlowInEasing, reverse = true)
+        rememberBeatLoop(1f, 0.45f, 1600, FastOutSlowInEasing, reverse = true, rests = true)
     } else null
     // Neon Tokyo OS: under the Control Center the tile in focus goes dark with the rest, as on
     // Apple TV, and lights again as the panel goes (round 16: it shone through beside the panel)
@@ -3315,12 +3315,20 @@ internal fun rememberFocusClock(focused: Boolean): State<Float> {
     val seconds = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(focused) {
         if (!focused) return@LaunchedEffect
+        // (Neon Tokyo OS: slows to a rest when the remote is left alone, see FocusRest)
+        val rest = FocusRest()
         var last = withFrameNanos { it }
         while (true) {
             // On the beat the little lights keep, so the two never take turns redrawing the screen
             val now = awaitBeat()
-            seconds.floatValue += (now - last) / 1_000_000_000f
+            val dt = (now - last) / 1_000_000_000f
             last = now
+            val pace = rest.pace(dt)
+            if (pace == 0f) {
+                last = withFrameNanos { it }
+                continue
+            }
+            seconds.floatValue += dt * pace
         }
     }
     return seconds

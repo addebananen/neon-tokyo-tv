@@ -415,15 +415,29 @@ internal fun rememberBeatLoop(
     to: Float,
     periodMs: Int,
     easing: androidx.compose.animation.core.Easing = androidx.compose.animation.core.LinearEasing,
-    reverse: Boolean = false
+    reverse: Boolean = false,
+    /** A scene on the tile in focus: at rest when the remote is left alone (Neon Tokyo OS, [FocusRest]). */
+    rests: Boolean = false
 ): State<Float> {
     val value = remember { mutableFloatStateOf(from) }
-    LaunchedEffect(from, to, periodMs, reverse) {
+    LaunchedEffect(from, to, periodMs, reverse, rests) {
         val start = withFrameNanos { it }
+        val rest = if (rests) FocusRest() else null
+        var last = start
+        var played = 0L
         while (true) {
             val now = awaitBeat()
             // In whole milliseconds, so a home screen left on for days stays as smooth as on day one
-            val ms = (now - start) / 1_000_000L
+            val ms = if (rest == null) (now - start) / 1_000_000L else {
+                val pace = rest.pace((now - last) / 1e9f)
+                if (pace == 0f) {
+                    last = withFrameNanos { it }
+                    continue
+                }
+                played += ((now - last) / 1_000_000L * pace).toLong()
+                last = now
+                played
+            }
             var f = (ms % periodMs).toFloat() / periodMs
             if (reverse && (ms / periodMs) % 2L == 1L) f = 1f - f
             value.floatValue = from + (to - from) * easing.transform(f)

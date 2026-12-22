@@ -779,7 +779,7 @@ private fun BoxScope.WeatherCard(forecast: Forecast, color: Color, focused: Bool
 /** The sky on the card in focus: the sun breathing, rain or snow falling, stars, or cloud drifting. */
 @Composable
 private fun BoxScope.Sky(kind: WeatherKind, day: Boolean, color: Color) {
-    val time by rememberBeatLoop(0f, 1f, 6000)
+    val time by rememberBeatLoop(0f, 1f, 6000, rests = true)
     val come by animateFloatAsState(1f, tween(500), label = "SkyIn")
     Box(
         Modifier
@@ -1052,7 +1052,7 @@ private fun BoxScope.GoalPulse(now: HockeyNow, color: Color) {
 /** A cold light sweeping along the ice, on the card in focus. */
 @Composable
 private fun BoxScope.Ice(color: Color) {
-    val sweep by rememberBeatLoop(-0.3f, 1.3f, 3200, FastOutSlowInEasing)
+    val sweep by rememberBeatLoop(-0.3f, 1.3f, 3200, FastOutSlowInEasing, rests = true)
     Box(
         Modifier.matchParentSize().clip(RoundedCornerShape(LocalHomeLook.current.corner)).drawBehind {
             val x = sweep * size.width

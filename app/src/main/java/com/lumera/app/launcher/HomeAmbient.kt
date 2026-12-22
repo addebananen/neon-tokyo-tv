@@ -6,6 +6,7 @@ import android.view.KeyEvent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.first
 
 /**
  * Neon Tokyo OS: Home goes quiet when nobody touches the remote for a while, as a TV left on
@@ -32,9 +33,24 @@ internal object HomeAmbient {
     /** The key that woke Home, whose release is used up too. */
     private var waking = -1
 
+    /** When someone last used the remote on Home, or Home came back in front ([stir]). */
+    @Volatile
+    var stirredAt = SystemClock.uptimeMillis()
+        private set
+
+    /** Counts [stir]s: what a focus scene at rest ([FocusRest]) waits for. */
+    val stirs = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    /** A key, or Home back in front: the focus scenes at rest play on. */
+    fun stir() {
+        stirredAt = SystemClock.uptimeMillis()
+        stirs.value = stirs.value + 1
+    }
+
     /** Every key Home gets; true when it only woke Home and must go no further. */
     fun key(event: KeyEvent): Boolean {
         lastKey = SystemClock.uptimeMillis()
+        if (event.action == KeyEvent.ACTION_DOWN) stir()
         if (event.action == KeyEvent.ACTION_UP && event.keyCode == waking) {
             waking = -1
             return true
@@ -66,5 +82,37 @@ internal object HomeAmbient {
     fun soon() {
         force = true
         lastKey = SystemClock.uptimeMillis() - AFTER_MS
+    }
+}
+
+/**
+ * Neon Tokyo OS: the pace of a little scene on the tile in focus (a record turning, the sky on
+ * the weather card, the aura). It plays while someone uses the remote; [PLAY_MS] after the last
+ * key it slows to a rest over [EASE_S], so a Home left on for hours with a tile in focus doesn't
+ * draw the whole 4K screen 30 times a second for it (the CI's settled Home spent 6.7% of a core
+ * on it, the glass 0.8%), and the next key, or Home coming back in front, plays it on.
+ * Elsewhere (the Google TV app) the pace stays 1.
+ */
+internal class FocusRest {
+    private val from = SystemClock.uptimeMillis()
+    private var pace = 1f
+
+    /**
+     * The pace for a step of [dt] seconds, 0..1. At 0 it first waits for the next [HomeAmbient.stir]
+     * and returns 0: the caller then takes a fresh frame time, as the time asleep is no step.
+     */
+    suspend fun pace(dt: Float): Float {
+        if (!com.lumera.app.os.NeonOs.active) return 1f
+        val seen = HomeAmbient.stirs.value
+        val still = SystemClock.uptimeMillis() - maxOf(from, HomeAmbient.stirredAt) > PLAY_MS
+        pace = (pace + (if (still) -1f else 1f) * dt.coerceIn(0f, 0.1f) / EASE_S).coerceIn(0f, 1f)
+        if (pace > 0f) return pace
+        HomeAmbient.stirs.first { it != seen }
+        return 0f
+    }
+
+    private companion object {
+        const val PLAY_MS = 20_000L
+        const val EASE_S = 1.5f
     }
 }

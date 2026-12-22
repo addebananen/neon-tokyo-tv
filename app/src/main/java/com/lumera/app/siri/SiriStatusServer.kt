@@ -24,8 +24,19 @@ object SiriStatusServer {
         val server = runCatching { ServerSocket(PORT, 4, InetAddress.getByName("127.0.0.1")) }.getOrNull()
             ?: return false
         thread(name = "siri-status", isDaemon = true) {
+            var wait = 0L
             while (true) {
-                val socket = runCatching { server.accept() }.getOrNull() ?: continue
+                val socket = runCatching { server.accept() }.getOrNull()
+                if (socket == null) {
+                    // Neon Tokyo OS: a socket that keeps failing (closed, or out of file handles)
+                    // gave a loop that spun a whole core for as long as it lasted
+                    if (!com.lumera.app.os.NeonOs.active) continue
+                    if (server.isClosed) break
+                    wait = (wait * 2).coerceIn(100L, 5_000L)
+                    Thread.sleep(wait)
+                    continue
+                }
+                wait = 0L
                 thread(isDaemon = true) { serve(bridge, socket) }
             }
         }

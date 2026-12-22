@@ -69,6 +69,7 @@ object OsHealth {
     private const val JOURNAL_MAX = 256 * 1024
     private const val MAX_STALLS = 40
     private const val MAX_STRICT_KINDS = 300
+    private val OWN = listOf("com.lumera.", "io.github.jqssun.", "fi.iki.elonen.")
     /** Native calls a thread sits in while it has nothing to do (see [idle]). */
     private val IDLE_WAITS = setOf("nativePollOnce", "poll", "recvfromBytes", "accept", "socketAccept", "socketRead0", "epollWait", "waitForMessage")
 
@@ -291,7 +292,8 @@ object OsHealth {
 
     /** The first [n] frames that are the app's own (else the first frames at all), as one key. */
     private fun signature(stack: Array<StackTraceElement>, n: Int): String {
-        val own = stack.filter { it.className.startsWith("com.lumera.") }
+        // (the app's own code, and the libraries built into it: AirPlay's receiver, the phone servers)
+        val own = stack.filter { f -> OWN.any { f.className.startsWith(it) } }
         return (own.ifEmpty { stack.toList() }).take(n).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
     }
 
@@ -491,6 +493,11 @@ object OsMemory {
      */
     fun onLow(drop: () -> Unit) {
         if (NeonOs.active) others += drop
+    }
+
+    /** Takes [drop] off the list again (an owner that goes away before the process does). */
+    fun forget(drop: () -> Unit) {
+        others -= drop
     }
 
     fun size(): Int = caches.size + others.size

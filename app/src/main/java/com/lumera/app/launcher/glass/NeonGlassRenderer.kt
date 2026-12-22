@@ -265,17 +265,21 @@ internal class NeonGlassRenderer private constructor() {
                 window = EGL14.EGL_NO_SURFACE
             }
             drawnOnSurface = false
-            // Home behind an app: the screen-sized targets go at once (made again at the next
-            // surface in any case), some 15 to 35 MB of the box's memory at 4K on a Mali chip
-            if (surface == null && !released) dropTargets()
+            // Home behind an app: the screen-sized targets (some 15 to 35 MB at 4K on a Mali chip)
+            // go only once Home has stayed away a while, or at once when the box runs low; a quick
+            // trip to an app and back finds them still there (made again, Home's return took
+            // 147 -> 264 ms on the CI)
+            handler.removeCallbacks(dropLater)
+            if (surface == null && !released) handler.postDelayed(dropLater, DROP_AFTER_MS)
             if (surface != null && surface.isValid && !released) {
                 window = EGL14.eglCreateWindowSurface(egl, config, surface, intArrayOf(EGL14.EGL_NONE), 0)
                 if (window == EGL14.EGL_NO_SURFACE) Log.w(TAG, "can't draw on the screen surface")
+                val kept = outW == width && outH == height && fbo[0] != 0
                 outW = width
                 outH = height
                 perfN = 0
                 perfAt = 0L
-                makeTargets()
+                if (!kept) makeTargets()
                 dirty = true
                 drawnOnSurface = false
                 wake()
@@ -283,8 +287,20 @@ internal class NeonGlassRenderer private constructor() {
             Log.i(TAG, if (surface != null) "surface ${width}x$height" else "surface gone")
             done.countDown()
         }
-        // The SurfaceView's callbacks must not return before the GL thread has let go of it
-        done.await(500, TimeUnit.MILLISECONDS)
+        // A surface going: the SurfaceView's callback must not return before the GL thread has
+        // let go of it. A new one needs no wait (the GL thread takes it up in order), so Home's
+        // first frame and its return don't wait for the targets to be made.
+        if (surface == null) done.await(500, TimeUnit.MILLISECONDS)
+    }
+
+    /** Home stayed away [DROP_AFTER_MS] (or the box ran low): the screen-sized targets go. */
+    private val dropLater = Runnable { if (window == EGL14.EGL_NO_SURFACE && !released) dropTargets() }
+
+    // (registered while this renderer lives, so a renderer let go isn't kept by the list)
+    private val onLow: () -> Unit = { handler.post(dropLater) }
+
+    init {
+        com.lumera.app.os.OsMemory.onLow(onLow)
     }
 
     @Volatile private var leanX = 0f
@@ -426,6 +442,7 @@ internal class NeonGlassRenderer private constructor() {
 
     fun release() {
         released = true
+        com.lumera.app.os.OsMemory.forget(onLow)
         handler.post {
             runCatching {
                 EGL14.eglMakeCurrent(egl, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
@@ -1118,6 +1135,10 @@ internal class NeonGlassRenderer private constructor() {
 
         /** A vsync this soon after a frame drawn for Home's own frame draws nothing (ms: a vsync and a half). */
         private const val ASKED_SKIP_MS = 25L
+        /** How long Home may stay behind an app before the glass lets go of its screen targets. */
+        private const val DROP_AFTER_MS = 3 * 60_000L
+        /** How long a renderer [warm] started waits for a Home to take it. */
+        private const val EARLY_KEPT_MS = 20_000L
 
         /** A frame this late at the 95th percentile means the film behind Home stutters. */
         private const val TIDE_LATE_MS = 18
@@ -1138,24 +1159,56 @@ internal class NeonGlassRenderer private constructor() {
         private var tideUpWait = TIDE_UP_WAIT
         private var tideUpFrom = -1
 
+        /** A renderer whose GL setup has been asked for: [done] once [setup] has answered ([ok], in [setupMs]). */
+        private class Started(val r: NeonGlassRenderer) {
+            val ok = BooleanArray(1)
+            val done = CountDownLatch(1)
+            @Volatile var setupMs = 0L
+            init {
+                r.handler.post {
+                    val t = SystemClock.elapsedRealtime()
+                    ok[0] = runCatching { r.setup() }.onFailure { Log.w(TAG, "setup failed", it) }.getOrDefault(false)
+                    setupMs = SystemClock.elapsedRealtime() - t
+                    done.countDown()
+                }
+            }
+        }
+
+        // (the one [warm] started and no Home has taken yet)
+        private var early: Started? = null
+        private val earlyLock = Any()
+
+        /**
+         * Starts a renderer's GL setup now, on its own thread, for the Home about to be built: its
+         * shaders compile while Home's first composition runs, rather than after it, with Home's
+         * main thread waiting. Let go by itself if no Home takes it within [EARLY_KEPT_MS].
+         */
+        fun warm() {
+            val s = synchronized(earlyLock) {
+                if (early != null) return
+                Started(NeonGlassRenderer()).also { early = it }
+            }
+            s.r.handler.postDelayed({
+                val unclaimed = synchronized(earlyLock) { (early === s).also { if (it) early = null } }
+                if (unclaimed) s.r.release()
+            }, EARLY_KEPT_MS)
+        }
+
         /** A renderer with its GL thread running, or null where the chip can't do it (the old path stays). */
         fun create(): NeonGlassRenderer? {
             val startedAt = SystemClock.elapsedRealtime()
-            val r = NeonGlassRenderer()
-            val ok = BooleanArray(1)
-            val done = CountDownLatch(1)
-            r.handler.post {
-                ok[0] = runCatching { r.setup() }.onFailure { Log.w(TAG, "setup failed", it) }.getOrDefault(false)
-                done.countDown()
-            }
+            val s = synchronized(earlyLock) { early.also { early = null } } ?: Started(NeonGlassRenderer())
+            val r = s.r
             // (a box has it up in a few milliseconds; a slow chip, the CI's software one under load,
             // can take seconds to build the shaders, and runs 161-162 lost the glass at 1.5 s)
-            if (!done.await(3500, TimeUnit.MILLISECONDS) || !ok[0]) {
+            if (!s.done.await(3500, TimeUnit.MILLISECONDS) || !s.ok[0]) {
                 Log.w(TAG, "NeonGlass unavailable, using the plain video surface")
                 r.release()
                 return null
             }
-            Log.i(TAG, "NeonGlass running (set up in ${SystemClock.elapsedRealtime() - startedAt} ms)")
+            // (the setup's own time, which the box-day script holds to its budget, and how long Home's
+            // main thread waited for it, less when [warm] started it early)
+            Log.i(TAG, "NeonGlass running (set up in ${s.setupMs} ms, Home waited ${SystemClock.elapsedRealtime() - startedAt} ms)")
             if (com.lumera.app.os.NeonOs.active) r.handler.post { runCatching { r.prepareTide() }.onFailure { Log.w(TAG, "tide shaders failed", it) } }
             return r
         }

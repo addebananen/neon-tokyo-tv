@@ -97,6 +97,8 @@ class NeonHomeActivity : ComponentActivity() {
         super.onResume()
         // Neon Tokyo OS: back on Home means back to the UI's 4K60, whatever a film or app left behind
         if (com.lumera.app.os.NeonOs.active) {
+            // (and the scene on the tile in focus plays again, if it had come to rest)
+            HomeAmbient.stir()
             com.lumera.app.os.HdmiModeOwner.home(this)
             // A mode picked in the Control Center's Picture page shows at once behind it
             com.lumera.app.os.DisplayPrefs.onChange = { runOnUiThread { com.lumera.app.os.HdmiModeOwner.home(this) } }
@@ -272,6 +274,10 @@ class NeonHomeActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Neon Tokyo OS: the whole screen before the first frame (not only from onResume)
         com.lumera.app.os.NeonOs.fullScreen(this)
+        // The glass's GL setup first, on its own thread, while the rest of Home is built
+        if (com.lumera.app.os.NeonOs.active && com.lumera.app.launcher.glass.NeonGlass.wanted(this)) {
+            com.lumera.app.launcher.glass.NeonGlassRenderer.warm()
+        }
         if (com.lumera.app.os.NeonOs.active) HomeWeather.placeSun(this)
         if (com.lumera.app.os.NeonOs.active) warmHomeBackdrop(this)
         if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.DecoderManager.report(this)
