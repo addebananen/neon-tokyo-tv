@@ -53,6 +53,7 @@ import com.lumera.app.youtube.YtMusicParse
 import com.lumera.app.youtube.YtRow
 import com.lumera.app.youtube.YtScreen
 import com.lumera.app.youtube.YtVideo
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
 /**
@@ -196,9 +197,36 @@ private fun ArtistPage(
                             modifier = Modifier.padding(top = 6.dp).widthIn(max = 600.dp)
                         )
                         Spacer(Modifier.height(14.dp))
+                        // (Neon Tokyo OS: Shuffle plays all the artist's songs, not only the five on
+                        // the page, and Radio is the artist's own; the page's songs when YouTube
+                        // Music gives neither)
+                        val scope = androidx.compose.runtime.rememberCoroutineScope()
+                        var busy by remember { mutableStateOf(false) }
                         if (page.songs.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            TextChip("Shuffle", lit = true, modifier = Modifier.focusRequester(first)) { onPlay(page.songs, true) }
-                            TextChip("Radio") { onRadio(page.songs.first()) }
+                            TextChip("Shuffle", lit = true, modifier = Modifier.focusRequester(first)) {
+                                if (busy) return@TextChip
+                                busy = true
+                                scope.launch {
+                                    val all = page.allSongsId?.let { id -> runCatching { YtMusicApi.page(id) }.getOrNull()?.songs }?.takeIf { it.size > page.songs.size }
+                                        ?: page.shuffleId?.let { id -> runCatching { YtMusicApi.watchList(id) }.getOrNull() }?.takeIf { it.size > page.songs.size }
+                                        ?: page.songs
+                                    busy = false
+                                    android.util.Log.i("NeonYouTube", "artist shuffle ${page.id}: ${all.size} songs")
+                                    onPlay(all, true)
+                                }
+                            }
+                            TextChip("Radio") {
+                                val radio = page.radioId
+                                if (radio == null) { onRadio(page.songs.first()); return@TextChip }
+                                if (busy) return@TextChip
+                                busy = true
+                                scope.launch {
+                                    val songs = runCatching { YtMusicApi.watchList(radio) }.getOrNull().orEmpty()
+                                    busy = false
+                                    android.util.Log.i("NeonYouTube", "artist radio ${page.id}: ${songs.size} songs")
+                                    if (songs.size >= 3) onPlay(songs, false) else onRadio(page.songs.first())
+                                }
+                            }
                         }
                     }
                 }

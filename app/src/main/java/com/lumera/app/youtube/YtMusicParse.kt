@@ -37,7 +37,8 @@ object YtMusicParse {
         val albumId: String? = null
     )
 
-    data class Shelf(val title: String, val items: List<Item>)
+    /** A shelf; [moreId] is the page its title or "See all" leads to (an artist's every song), if any. */
+    data class Shelf(val title: String, val items: List<Item>, val moreId: String? = null)
 
     data class Page(
         val title: String,
@@ -50,7 +51,10 @@ object YtMusicParse {
         /** The key for the next part of a long page (home, a long playlist), or null. */
         val continuation: String?,
         /** The page of the album's or playlist's artist, where the header links it. */
-        val artistId: String? = null
+        val artistId: String? = null,
+        /** An artist's header: the list its Shuffle plays and the list its Radio plays (watch playlist ids). */
+        val shuffleId: String? = null,
+        val radioId: String? = null
     )
 
     private val SHELVES = setOf(
@@ -84,11 +88,15 @@ object YtMusicParse {
         var thumb: String? = null
         var description = ""
         var artistId: String? = null
+        var shuffleId: String? = null
+        var radioId: String? = null
         if (header != null) {
             title = text(header["title"])
             subtitle = text(header["subtitle"]).ifBlank { text(header["secondSubtitle"]) }
             artist = text(header["straplineTextOne"])
             artistId = artistOf(runs(header["straplineTextOne"])).second ?: artistOf(runs(header["subtitle"])).second
+            shuffleId = header.obj("playButton")?.let { b -> findFirst(b) { key, _ -> key == "watchPlaylistEndpoint" }?.str("playlistId") }
+            radioId = header.obj("startRadioButton")?.let { b -> findFirst(b) { key, _ -> key == "watchPlaylistEndpoint" }?.str("playlistId") }
             thumb = biggestThumb(header["thumbnail"] ?: header["foregroundThumbnail"] ?: header)
             description = text(header["description"]).ifBlank {
                 findFirst(header) { key, _ -> key == "musicDescriptionShelfRenderer" }?.let { text(it["description"]) }.orEmpty()
@@ -98,7 +106,7 @@ object YtMusicParse {
         if (title.isBlank()) {
             findFirst(root) { key, _ -> key == "musicDescriptionShelfRenderer" }?.let { description = description.ifBlank { text(it["description"]) } }
         }
-        return Page(title, subtitle, artist, thumb, description, shelves, continuation(root), artistId)
+        return Page(title, subtitle, artist, thumb, description, shelves, continuation(root), artistId, shuffleId, radioId)
     }
 
     /**
@@ -127,7 +135,7 @@ object YtMusicParse {
                 "gridRenderer", "gridContinuation" -> shelf.arr("items")?.mapNotNull { item(it) }.orEmpty()
                 else -> shelf.arr("contents")?.mapNotNull { item(it) }.orEmpty()
             }
-            if (items.isNotEmpty()) out += Shelf(title, items)
+            if (items.isNotEmpty()) out += Shelf(title, items, moreOf(shelf))
             false
         }
         if (loose.isNotEmpty()) {
@@ -142,6 +150,13 @@ object YtMusicParse {
     )
     /** Results that aren't music: a podcast's episode, a podcast, a person's own channel. */
     private val NOT_MUSIC = setOf("episode", "podcast", "profile")
+
+    /** Where a shelf's title (or its "See all" at the foot) leads: a page's browse id, or null. */
+    private fun moreOf(shelf: JsonObject): String? {
+        val title = shelf["title"] ?: shelf.obj("header")?.let { h -> findFirst(h) { _, o -> o.has("title") }?.get("title") }
+        runs(title).firstNotNullOfOrNull { it.second?.obj("browseEndpoint")?.str("browseId") }?.let { return it }
+        return shelf.obj("bottomEndpoint")?.obj("browseEndpoint")?.str("browseId")
+    }
 
     private fun shelfTitle(key: String, shelf: JsonObject): String {
         if (key == "musicCardShelfRenderer") return text(shelf.obj("header")?.obj("musicCardShelfHeaderBasicRenderer")?.get("title")).ifBlank { "Top result" }

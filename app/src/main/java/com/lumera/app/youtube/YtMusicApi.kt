@@ -112,6 +112,16 @@ object YtMusicApi {
         songs
     }
 
+    /**
+     * The songs of a list as YouTube Music plays it (an artist's shuffle or radio, a mix): its
+     * "next" answer's queue, up to about fifty. Empty when it doesn't answer.
+     */
+    suspend fun watchList(playlistId: String): List<YtVideo> = withContext(Dispatchers.IO) {
+        val root = post("next", "\"playlistId\":${quote(playlistId)},\"isAudioOnly\":true,\"enablePersistentPlaylistPanel\":true") ?: return@withContext emptyList()
+        YtMusicParse.queue(root).mapNotNull { videoOf(it) }.distinctBy { it.id }
+            .also { Log.i(TAG, "list $playlistId: ${it.size} songs") }
+    }
+
     /** An album, a playlist or an artist, whole: its header and its shelves. */
     suspend fun page(browseId: String): MusicPage? = withContext(Dispatchers.IO) {
         val root = post("browse", "\"browseId\":${quote(browseId)}") ?: return@withContext null
@@ -133,7 +143,9 @@ object YtMusicApi {
         Log.i(TAG, "page $browseId ($type): '${page.title}', ${tracks.size} songs, ${rest.size} shelves")
         if (page.title.isBlank() && tracks.isEmpty() && rest.isEmpty()) null
         else MusicPage(browseId, type, page.title, page.subtitle, page.artist, page.thumb, page.description,
-            if (songsAt >= 0) page.shelves[songsAt].title else "", tracks, rest)
+            if (songsAt >= 0) page.shelves[songsAt].title else "", tracks, rest,
+            allSongsId = page.shelves.getOrNull(songsAt)?.moreId?.takeIf { type == YtMusicParse.Type.Artist && it != browseId },
+            shuffleId = page.shuffleId, radioId = page.radioId)
     }
 
     /** Music search: YouTube Music's top result and its shelves of songs, albums, artists, videos, playlists. */
@@ -169,7 +181,11 @@ object YtMusicApi {
         val description: String,
         val songsTitle: String,
         val songs: List<YtVideo>,
-        val shelves: List<YtRow>
+        val shelves: List<YtRow>,
+        /** Neon Tokyo OS: an artist's every song (the songs shelf's "See all"), and their header's Shuffle and Radio lists. */
+        val allSongsId: String? = null,
+        val shuffleId: String? = null,
+        val radioId: String? = null
     )
 
     // ── Reading into the app's cards ──────────────────────────────────────────────────

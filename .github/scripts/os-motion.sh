@@ -883,8 +883,13 @@ sleep 9
 shot ytm-artist
 key DPAD_DOWN; sleep 1.5
 shot ytm-artist-down
+# The artist's Shuffle plays all their songs (the songs shelf's "See all"), not the page's five
+key DPAD_UP; sleep 1.2
+key DPAD_CENTER; sleep 6
+adb logcat -d -s NeonYouTube:I | grep -E "artist shuffle" | tail -n 1 > "$OUT/ytm-artist-shuffle.txt" 2>&1 || true
+grep -qE "artist shuffle .*: ([6-9]|[1-9][0-9]+) songs" "$OUT/ytm-artist-shuffle.txt" || echo "::warning::The artist's Shuffle played no more than the page's own songs"
 key BACK; sleep 1.5
-adb logcat -d -s NeonYtMusic:I | tail -n 20 > "$OUT/ytm-music.txt" 2>&1 || true
+adb logcat -d -s NeonYtMusic:I | tail -n 24 > "$OUT/ytm-music.txt" 2>&1 || true
 # (a search gives its songs a shelf of their own, filled from YouTube Music's Songs filter)
 grep -qE "search 'queen':.*Songs ([6-9]|[1-9][0-9])" "$OUT/ytm-music.txt" || echo "::warning::YouTube Music's search for queen gave fewer than 6 songs"
 # YouTube Music's own answers as they come today (home and its next part, a search, a radio), kept
