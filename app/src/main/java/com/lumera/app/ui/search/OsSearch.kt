@@ -868,6 +868,10 @@ internal fun OsNameKeys(
     onDone: () -> Unit,
     entryRequester: FocusRequester,
     modifier: Modifier = Modifier,
+    /** The last key's word: Next for a name, Results for the game view's search. */
+    doneLabel: String = "Next",
+    /** Whether that key may be pressed with nothing typed (a search's results are every game then). */
+    doneWhenEmpty: Boolean = false,
 ) {
     // Read and written through the state itself, never a copy from the last frame: keys typed
     // faster than a frame (a real keyboard, `adb input text`) each add their letter
@@ -883,7 +887,7 @@ internal fun OsNameKeys(
         when (key) {
             KEY_SPACE -> if (name.isNotEmpty() && !name.endsWith(" ")) onName("$name ")
             KEY_DELETE -> if (name.isNotEmpty()) onName(name.dropLast(1))
-            KEY_DONE -> if (name.isNotBlank()) onDone()
+            KEY_DONE -> if (name.isNotBlank() || doneWhenEmpty) onDone()
             else -> type(key)
         }
     }
@@ -911,7 +915,7 @@ internal fun OsNameKeys(
                     // (two columns each, so the last row's edges stand on the six-wide grid above: round 45, m-22)
                     val span = when (key) { KEY_SPACE, KEY_DELETE, KEY_DONE -> 2f; else -> 1f }
                     if (key == KEY_DONE) {
-                        OsDoneKey(enabled = name.isNotBlank(), onClick = { press(key) }, modifier = Modifier.weight(span))
+                        OsDoneKey(enabled = name.isNotBlank() || doneWhenEmpty, onClick = { press(key) }, modifier = Modifier.weight(span), label = doneLabel)
                     } else {
                         OsKey(
                             key = key,
@@ -928,7 +932,7 @@ internal fun OsNameKeys(
 }
 
 @Composable
-private fun OsDoneKey(enabled: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun OsDoneKey(enabled: Boolean, onClick: () -> Unit, modifier: Modifier, label: String = "Next") {
     var focused by remember { mutableStateOf(false) }
     val lift by animateFloatAsState(if (focused) 1.06f else 1f, tween(140), label = "done")
     Box(
@@ -956,7 +960,7 @@ private fun OsDoneKey(enabled: Boolean, onClick: () -> Unit, modifier: Modifier)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) {
         Text(
-            "Next",
+            label,
             color = if (focused) Color(0xFF0A1530) else if (enabled) NeonPalette.Cyan else Color.White.copy(alpha = 0.35f),
             fontFamily = GlassFamily, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
         )

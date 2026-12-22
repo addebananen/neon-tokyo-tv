@@ -191,6 +191,11 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
     }
     // OK held on a cover: that game's own options, over the view
     var held by remember { mutableStateOf<AnyGame?>(null) }
+    // The view's Search (the CI opens it typed: `--es allgames search:<typed>`)
+    val askedSearch = remember { HomeGamesHook.allGames?.takeIf { it.startsWith("search") }?.substringAfter("search:", "") }
+    var searching by remember { mutableStateOf(false) }
+    // (a moment after the view: its window first, the search's over it)
+    LaunchedEffect(Unit) { if (askedSearch != null) { delay(800); searching = true } }
     // The games marked Favourite in their options: their own group after Continue playing, on
     // every shelf (each shelf its own of them)
     val storedFavourites = remember(games) {
@@ -215,6 +220,13 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
         Shelf.entries.associateWith { s -> if (s == Shelf.All) real.size else real.count { it.shelf == s } }
     }
     var focused by remember { mutableStateOf<AnyGame?>(null) }
+    if (searching) GameSearch(
+        games,
+        typed = askedSearch.orEmpty(),
+        onPlay = { g -> play(context, g); searching = false; onDone() },
+        onHold = { g -> held = g },
+        onDone = { searching = false }
+    )
     held?.let { h ->
         val close = { held = null }
         val playIt = { play(context, h); held = null; onDone() }
@@ -280,7 +292,8 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
         }
         // (a game's options step in over Home alone: the view goes first, quickly, so its keys and
         // words never stand under the sheet's; round 46 caught two rows of hints over each other)
-        val away by animateFloatAsState(if (held != null) 0f else 1f, tween(if (held != null) 120 else 260), label = "AllGamesAway")
+        val gone = held != null || searching
+        val away by animateFloatAsState(if (gone) 0f else 1f, tween(if (gone) 120 else 260), label = "AllGamesAway")
         BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = away }.drawBehind {
             sheetNight(rise.value)
             if (!told[0] && rise.value >= 1f) { told[0] = true; Log.i(TAG, "drawn") }
@@ -330,6 +343,12 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                             }
                             Spacer(Modifier.width(8.dp))
                         }
+                    }
+                    // (and Search, after the shelves: a game found by its name among hundreds;
+                    // function critic 4)
+                    SearchPill(Modifier.onFocusChanged { if (it.isFocused) inCovers = false }) {
+                        Log.i(TAG, "search")
+                        searching = true
                     }
                 }
                 // A PC that lists only its desktop and Big Picture so far: how its games get here
@@ -585,6 +604,33 @@ private fun ShelfPill(label: String, count: Int, chosen: Boolean, modifier: Modi
                 count.toString(),
                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = if (focused) ink.copy(alpha = 0.6f) else if (chosen) OsChosen else ink.copy(alpha = 0.56f))
             )
+        }
+    }
+}
+
+/** Search, at the end of the shelves: a pill as theirs, with the glass's mark, that opens on OK (not on focus). */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun SearchPill(modifier: Modifier, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(32.dp),
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(16.dp)),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.White.copy(alpha = 0.06f),
+            contentColor = Color.White,
+            focusedContainerColor = Color.White,
+            focusedContentColor = Color(0xFF0A1022),
+            pressedContainerColor = Color.White,
+            pressedContentColor = Color(0xFF0A1022)
+        )
+    ) {
+        val ink = androidx.tv.material3.LocalContentColor.current
+        Row(Modifier.fillMaxHeight().padding(start = 12.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            NeonGlyph(Glyph.Search, ink, Modifier.size(15.dp), plain = true)
+            Spacer(Modifier.width(7.dp))
+            BasicText("Search", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = ink))
         }
     }
 }
@@ -970,7 +1016,7 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
 internal const val CoverShape = 2f / 3f
 
 /** The gap between two covers across the game view's grid. */
-private val CoverGap = 18.dp
+internal val CoverGap = 18.dp
 
 /**
  * A game's cover in the grid (2:3, as Steam's covers are: round 42 had them cut to 3:4, their
@@ -980,7 +1026,7 @@ private val CoverGap = 18.dp
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun Cover(g: AnyGame, wide: Boolean, modifier: Modifier, waiting: Boolean, onFocus: () -> Unit, onPlay: () -> Unit, onHold: () -> Unit) {
+internal fun Cover(g: AnyGame, wide: Boolean, modifier: Modifier, waiting: Boolean, onFocus: () -> Unit, onPlay: () -> Unit, onHold: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused || waiting) 1f else 0f, tween(if (focused || waiting) 180 else 240), label = "CoverLit")
     val art = rememberCover(g)

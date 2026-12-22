@@ -574,6 +574,15 @@ grep -q "AllGames.*play " "$OUT/all-games.txt" || echo "::warning::OK in the gam
 grep -q "SteamArt.* -> " "$OUT/all-games.txt" || echo "::warning::no Steam art came for the PC games"
 grep -q "AllGames.*showing " "$OUT/all-games.txt" || echo "::warning::the game view never said a game's frame was shown"
 adb logcat -d -s RetroLibrary:I | grep -q "art for [1-9]" || echo "::warning::no box came for the classic games (libretro's by name)"
+# The game view's Search, "Mar" typed: the keys on the left, the games it finds on the right (a
+# name that starts so first, then one whose words do)
+s0=$(adb logcat -d -s GameSearch:I | grep -c "drawn")
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es allgames search:Mar > /dev/null 2>&1
+for _ in $(seq 1 60); do [ "$(adb logcat -d -s GameSearch:I | grep -c "drawn")" -gt "$s0" ] && break; sleep 0.5; done
+adb logcat -d -s GameSearch:I | grep -q " found" || echo "::warning::the game view's search found nothing for its typed name"
+sleep 5
+shot games-search
+key BACK; sleep 3; key BACK; sleep 3
 # A console's player fetched by the box from libretro's own server and unpacked (the CI's one real
 # fetch, for the emulator's x86_64; the box puts it in RetroArch's data as root, which the CI has not)
 adb logcat -d -s RetroCores:V > "$OUT/retro-cores.txt" 2>&1 || true
