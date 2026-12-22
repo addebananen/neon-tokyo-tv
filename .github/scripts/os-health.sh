@@ -53,6 +53,30 @@ sample() {
 }
 # field <name> <sample line>: one number from a sample line
 field() { echo "$2" | tr ' ' '\n' | sed -n "s/^$1=//p" | head -n 1; }
+# A screen kept alive after it was destroyed: the app's heap, and who holds it (Shark, LeakCanary's
+# heap analyser, on the runner); the dump itself is deleted after, it is large
+heap_leaks() {
+  local n0 i f="/sdcard/Android/data/$PKG/files/health/heap.hprof"
+  n0=$(hlog | grep -c "heap written ")
+  adb shell am broadcast -a com.neontokyo.os.HEALTH --es do heap > /dev/null 2>&1
+  for i in $(seq 1 120); do [ "$(hlog | grep -c "heap written ")" -gt "$n0" ] && break; sleep 1; done
+  adb pull "$f" "$OUT/neon.hprof" > /dev/null 2>&1 \
+    || adb exec-out su 0 cat "/data/media/0/Android/data/$PKG/files/health/heap.hprof" > "$OUT/neon.hprof" 2>/dev/null || true
+  adb shell rm -f "$f" > /dev/null 2>&1; adb shell su 0 rm -f "/data/media/0/Android/data/$PKG/files/health/heap.hprof" > /dev/null 2>&1 || true
+  if [ ! -s "$OUT/neon.hprof" ]; then warn "no heap dump to find the kept screen in"; return 0; fi
+  local shark=/tmp/shark/shark-cli-2.14/bin/shark-cli
+  if [ ! -x "$shark" ]; then
+    mkdir -p /tmp/shark
+    curl -sSL -o /tmp/shark/shark.zip https://github.com/square/leakcanary/releases/download/v2.14/shark-cli-2.14.zip \
+      && unzip -q -o /tmp/shark/shark.zip -d /tmp/shark
+  fi
+  if [ -x "$shark" ]; then
+    timeout 900 "$shark" --hprof "$OUT/neon.hprof" analyze > "$OUT/health-leaks.txt" 2>&1 || true
+  else
+    warn "Shark could not be fetched: the heap dump was not looked at"
+  fi
+  rm -f "$OUT/neon.hprof"
+}
 
 # CPU the app's process has used so far (clock ticks, 100 a second)
 cpu_ticks() {
@@ -136,6 +160,9 @@ fi
 wait_for "Continue\\|Popular\\|Trending\\|Top\\|Search" 40 || warn "the film app showed no rows at its first start"
 start_home > /dev/null; sleep 4
 r=$(adb shell am start -W -n "$FILMS_ACT" 2>/dev/null | tr -d '\r'); films_warm=$(total "$r")
+echo "$r" > "$OUT/health-start-films-again.txt"
+# (a task only brought to the front reports no TotalTime: then its WaitTime, so marked)
+[ -n "$films_warm" ] || films_warm=$(echo "$r" | sed -n 's/^WaitTime: \(.*\)/\1 (brought to the front)/p' | head -n 1)
 sleep 6
 r=$(adb shell am start -W -n "$YT_ACT" 2>/dev/null | tr -d '\r'); yt_first=$(total "$r")
 sleep 8
@@ -177,6 +204,8 @@ for i in $(seq 1 "$CYCLES"); do
     adb shell settings put system font_scale 1.15; sleep 6
     adb shell settings put system font_scale 1.0; sleep 8
     sample rebuilt
+    # (once: who keeps a destroyed screen, read from the heap)
+    if [ "$(field leaked "$(tail -n 1 "$OUT/health-samples.txt")")" -gt 0 ] 2>/dev/null; then heap_leaks; fi
   fi
 done
 
@@ -294,6 +323,15 @@ fi
 leaks=$(grep -h "leaked " "$OUT/health-log.txt" | grep -v "leaked=0" | sed 's/.*NeonHealth: //' | sort -u)
 if [ -n "$leaks" ]; then
   fail "screens kept alive after they were destroyed: $(echo "$leaks" | tr '\n' ' ')"
+  if [ -s "$OUT/health-leaks.txt" ]; then
+    md "### Who keeps the destroyed screens (Shark, from a heap dump after the rebuild)"
+    md ""
+    md '```'
+    { sed -n '/APPLICATION LEAKS/,/UNREACHABLE OBJECTS/p' "$OUT/health-leaks.txt"
+      grep -A3 "^STACKTRACE" "$OUT/health-leaks.txt"; } | grep -v "^$" | head -n 90 >> "$SUMMARY"
+    md '```'
+    md ""
+  fi
 fi
 md ""
 md "## Idle (CPU of one core, averaged over 60 s)"

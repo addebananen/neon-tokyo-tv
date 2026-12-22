@@ -243,6 +243,7 @@ object OsHealth {
                         if (waited > 120_000L) break
                         Thread.sleep(50)
                     }
+                    if (SystemClock.uptimeMillis() < quietUntil) continue
                     stack?.let { stalled(SystemClock.uptimeMillis() - askedAt, it) }
                 } catch (e: InterruptedException) {
                     return@thread
@@ -368,12 +369,36 @@ object OsHealth {
                 when (intent.getStringExtra("do")) {
                     "sample" -> io.execute { sample(label) }
                     "strict" -> io.execute { strictSummary() }
+                    "heap" -> io.execute { heap() }
                 }
             }
         }
         // (DUMP: only the shell and the system may ask, as for the overlay's test hooks)
         ContextCompat.registerReceiver(app, receiver, IntentFilter(ACTION), "android.permission.DUMP", main, ContextCompat.RECEIVER_EXPORTED)
     }
+
+    /**
+     * The whole heap to a file for the test to read who keeps a destroyed screen (it takes the
+     * test's adb pull; deleted by the test). Every thread stands still while it is written, so the
+     * watchdog lets that pause go rather than call it a freeze.
+     */
+    private fun heap() {
+        val d = journal() ?: return
+        val f = File(d, "heap.hprof")
+        quietUntil = Long.MAX_VALUE
+        try {
+            repeat(2) { Runtime.getRuntime().gc(); System.runFinalization(); Thread.sleep(250) }
+            android.os.Debug.dumpHprofData(f.path)
+            Log.i(TAG, "heap written ${f.path} ${f.length()}")
+        } catch (e: Throwable) {
+            Log.w(TAG, "heap not written: ${e.message}")
+        } finally {
+            quietUntil = SystemClock.uptimeMillis() + 3_000L
+        }
+    }
+
+    /** Until when a main thread that doesn't answer is not a freeze (a heap dump stops every thread). */
+    @Volatile private var quietUntil = 0L
 
     /** One line of numbers after two full collections, then the leaks and the busiest threads. */
     private fun sample(label: String) {
