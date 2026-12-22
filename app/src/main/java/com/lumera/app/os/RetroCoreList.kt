@@ -13,8 +13,9 @@ object RetroCoreList {
      * recompiler for the PlayStation, the GLES 3 build of Mupen64Plus-Next for the N64).
      */
     val FETCH = mapOf(
-        "NES" to "mesen",
-        "Famicom Disk" to "mesen",
+        // (FCEUmm: light enough to run twice over for run-ahead on the box's cores, Mesen isn't)
+        "NES" to "fceumm",
+        "Famicom Disk" to "fceumm",
         "SNES" to "snes9x",
         "N64" to "mupen64plus_next_gles3",
         "Game Boy" to "gambatte",
@@ -31,7 +32,15 @@ object RetroCoreList {
         "Neo Geo" to "fbneo",
         "Dreamcast" to "flycast",
         "Saturn" to "yabasanshiro",
-        "Atari 2600" to "stella"
+        "Atari 2600" to "stella",
+        "Atari 7800" to "prosystem",
+        "Lynx" to "handy",
+        "Virtual Boy" to "mednafen_vb",
+        "32X" to "picodrive",
+        "PSP" to "ppsspp",
+        "Neo Geo Pocket" to "mednafen_ngp",
+        "WonderSwan" to "mednafen_wswan",
+        "DOS" to "dosbox_pure"
     )
 
     /** The player the box fetches for [console] ("SNES"), or null where it fetches none. */

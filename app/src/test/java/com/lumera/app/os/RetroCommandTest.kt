@@ -25,12 +25,14 @@ class RetroCommandTest {
     }
 
     @Test
-    fun theSettingsReadRetroArchsOwnFirstAndTurnTheCommandsOn() {
+    fun theOsKeysComeBeforeRetroArchsOwnFileSoTheyWin() {
         val text = RetroCommand.settingsText("/data/data/com.retroarch.aarch64/retroarch.cfg")
         val lines = text.lines()
         val include = lines.indexOfFirst { it.startsWith("#include") }
         assertTrue(include >= 0)
-        assertTrue(lines.indexOfFirst { it.startsWith("network_cmd_enable") } > include)
+        // (the first key read wins in RetroArch's settings files: RetroArch's own file goes last)
+        assertTrue(lines.indexOfFirst { it.startsWith("network_cmd_enable") } in 0 until include)
+        assertTrue(lines.drop(include + 1).none { it.contains('=') })
         assertTrue("config_save_on_exit = \"false\"" in lines)
         assertTrue("input_autodetect_enable = \"true\"" in lines)
         assertTrue(lines.any { it.startsWith("system_directory") && it.contains("Neon Tokyo Games/BIOS") })

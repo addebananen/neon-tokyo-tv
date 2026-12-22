@@ -333,7 +333,8 @@ object RetroLibrary {
     }
 
     private val PREFERRED = mapOf(
-        "NES" to listOf("mesen", "nestopia", "fceumm"),
+        "NES" to listOf("fceumm", "nestopia", "mesen"),
+        "Famicom Disk" to listOf("fceumm", "mesen", "nestopia"),
         "SNES" to listOf("snes9x", "bsnes", "mesen-s"),
         "N64" to listOf("mupen64plus_next", "parallel_n64"),
         "GameCube" to listOf("dolphin"),
@@ -353,7 +354,14 @@ object RetroLibrary {
         "Neo Geo" to listOf("fbneo"),
         "Dreamcast" to listOf("flycast"),
         "Saturn" to listOf("yabasanshiro", "mednafen_saturn"),
-        "Atari 2600" to listOf("stella")
+        "Atari 2600" to listOf("stella"),
+        "Atari 7800" to listOf("prosystem"),
+        "Lynx" to listOf("handy", "mednafen_lynx"),
+        "Virtual Boy" to listOf("mednafen_vb"),
+        "32X" to listOf("picodrive"),
+        "Neo Geo Pocket" to listOf("mednafen_ngp", "race"),
+        "WonderSwan" to listOf("mednafen_wswan"),
+        "DOS" to listOf("dosbox_pure")
     )
 
     private fun coreFor(game: Game, w: Where): String? {
@@ -519,6 +527,14 @@ object RetroLibrary {
         // (a game sent to the box first goes where RetroArch can read it: the Play Store's
         // RetroArch has no storage permission at all, [RetroStage])
         val staged = if (core != null) stage(context, game, ownCfg) else null
+        // (a sent game the box couldn't put in RetroArch's data, for a RetroArch that can't read
+        // shared storage itself: said, never "Failed to load content" and RetroArch's menu)
+        if (core != null && staged == null && game.path.startsWith("${GameDrop.ROOT_PATH}/") && !readsSharedStorage(context, game.pkg)) {
+            Log.i(TAG, "play ${game.name}: not staged, and ${game.pkg} can't read shared storage")
+            if (RootShell.possible) gettingReady(context, game, "Couldn't get ${game.name} ready", "The box may be out of room · free some and play again", holdMs = 7_000L, glyph = com.lumera.app.launcher.Glyph.Bin)
+            else gettingReady(context, game, "Allow Neon Tokyo OS once", "Magisk asks on the TV · then play again", holdMs = 9_000L, glyph = com.lumera.app.launcher.Glyph.Lock)
+            return false
+        }
         val intent = Intent(Intent.ACTION_MAIN).apply {
             component = ComponentName(game.pkg, ACTIVITY)
             putExtra("ROM", staged ?: game.path)
@@ -532,6 +548,11 @@ object RetroLibrary {
         }
         if (core == null) {
             Log.i(TAG, "play ${game.name} (${game.console.short}): no core")
+            if (RetroCoreList.forConsole(game.console.short) == null) {
+                // (a console the box has no player of its own for)
+                gettingReady(context, game, "No ${game.console.short} player on the box yet", "Add one in RetroArch: Load Core › Download a Core", holdMs = 7_000L, glyph = com.lumera.app.launcher.Glyph.Arcade)
+                return false
+            }
             if (RootShell.possible) {
                 // (the box fetches the console's player itself; it couldn't now: said, and nothing
                 // else opens, never RetroArch's own menu)
@@ -565,8 +586,10 @@ object RetroLibrary {
         val key = "staged_${game.pkg}_${game.path.hashCode().toUInt()}"
         // (a big disc copied for the first time takes a few seconds: said on the screen)
         if (size > 48L * 1024 * 1024 && prefs.getLong(key, -1L) != size) gettingReady(context, game, "Getting ${game.name} ready", "Once · then it starts")
-        val text = RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg), RetroStage.system(game.pkg))
-        val script = RetroStage.script(game.pkg, game.console.short, game.path, "${GameDrop.ROOT_PATH}/${GameDrop.BIOS_FOLDER}", text)
+        val text = RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg))
+        // (the saves' copy beside the games: made by the box itself, so it is the box's to fill)
+        RetroCommand.savesFolder(context)
+        val script = RetroStage.script(game.pkg, game.console.short, game.path, "${GameDrop.ROOT_PATH}/${GameDrop.BIOS_FOLDER}", text, backup = SAVES_COPY)
         val ok = RootShell.run(script, 180_000)?.contains("staged") == true
         Log.i(TAG, "staged ${game.name} for ${game.pkg}: $ok")
         if (!ok) return null
@@ -574,10 +597,38 @@ object RetroLibrary {
         return RetroStage.gamePath(game.pkg, game.console.short, RetroStage.lower(game.path).substringAfterLast('/'))
     }
 
+    /** Where a copy of the saves is kept beside the games (RetroArch's own data is lost with RetroArch). */
+    private val SAVES_COPY = "${GameDrop.ROOT_PATH}/${RetroCommand.SAVES_FOLDER}"
+
+    /**
+     * Copies the saves RetroArch [pkg] made in its own data beside the games, as root, as a game
+     * in it is left (newer files only). Not on the main thread; nothing without root or where the
+     * box never put a game in RetroArch's data.
+     */
+    fun backupSaves(context: Context, pkg: String) {
+        if (!NeonOs.active || OsGames.demo || !RootShell.possible) return
+        if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("saves_in_$pkg", null) == null) return
+        kotlin.concurrent.thread(name = "retro-saves-copy") {
+            val ok = RootShell.run(RetroStage.savesSync(pkg, SAVES_COPY, restore = false) + "echo synced", 20_000)?.contains("synced") == true
+            Log.i(TAG, "saves of $pkg copied beside the games: $ok")
+        }
+    }
+
     /** The folder [game]'s saves and save states are in: RetroArch's own data where the box put games there, else beside the games. */
     fun savesFolder(context: Context, game: Game): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("saves_in_${game.pkg}", null)
             ?: "${GameDrop.ROOT_PATH}/${RetroCommand.SAVES_FOLDER}"
+
+    /**
+     * Whether RetroArch [pkg] reads shared storage by a path itself (a build with all-files access
+     * granted); the Play Store's builds can't (no storage permission at all).
+     */
+    private fun readsSharedStorage(context: Context, pkg: String): Boolean = runCatching {
+        val info = context.packageManager.getApplicationInfo(pkg, 0)
+        val ops = context.getSystemService(android.app.AppOpsManager::class.java)
+        if (android.os.Build.VERSION.SDK_INT < 30) return@runCatching true
+        ops.unsafeCheckOpNoThrow("android:manage_external_storage", info.uid, pkg) == android.app.AppOpsManager.MODE_ALLOWED
+    }.getOrDefault(false)
 
     /** Says on the screen that [game]'s console is being made ready (its player fetched), once. */
     private fun gettingReady(

@@ -95,6 +95,8 @@ internal class GameMode(private val context: Context, private val banner: (Banne
 
     fun release() {
         GameBar.wentAway()
+        // (a classic game left: its saves copied out of RetroArch's own data, beside the games)
+        game?.takeIf { OsGames.serviceOf(it)?.name == "RetroArch" }?.let { com.lumera.app.os.RetroLibrary.backupSaves(context, it) }
         game?.let { if (OsGames.since > 0L) OsGames.addPlay(context, it, android.os.SystemClock.elapsedRealtime() - OsGames.since) }
         if (game != null) GameClips.gameChanged(context, null)
         game = null

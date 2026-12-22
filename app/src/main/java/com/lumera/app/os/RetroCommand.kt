@@ -95,7 +95,7 @@ object RetroCommand {
     }
 
     /** Makes sure the saves' folder is there for RetroArch to save into (a note in it says what it is), once. */
-    private fun savesFolder(context: Context) {
+    internal fun savesFolder(context: Context) {
         val resolver = context.contentResolver
         val relative = "${Environment.DIRECTORY_DOWNLOADS}/${GameDrop.ROOT}/$SAVES_FOLDER/"
         runCatching {
@@ -138,11 +138,15 @@ object RetroCommand {
         own: String?,
         console: String? = null,
         saves: String = "${GameDrop.ROOT_PATH}/$SAVES_FOLDER",
-        system: String = "${GameDrop.ROOT_PATH}/${GameDrop.BIOS_FOLDER}"
+        system: String = "${GameDrop.ROOT_PATH}/${GameDrop.BIOS_FOLDER}",
+        coreOptions: String? = null
     ): String = buildString {
         appendLine("# Neon Tokyo OS: RetroArch as a console. Written before each game from Games;")
-        appendLine("# RetroArch's own settings are read first, these few go on top.")
-        if (!own.isNullOrBlank()) appendLine("#include \"$own\"")
+        appendLine("# these few first, then RetroArch's own settings for everything else.")
+        // (RetroArch's settings files: the first time a key is read wins, and keys already read
+        // win over an #include's; so the OS's keys come first and RetroArch's own file last, or
+        // once RetroArch had saved its own file every key it holds would win over these;
+        // function critic 2)
         // (never written back: RetroArch's own file keeps every choice made in its menu)
         appendLine("config_save_on_exit = \"false\"")
         // A controller set up as it is plugged in, by RetroArch's own profiles for each pad
@@ -197,5 +201,13 @@ object RetroCommand {
         appendLine("sort_savestates_by_content_enable = \"false\"")
         // Quit from the OS's menu at once, no "press again"
         appendLine("confirm_quit = \"false\"")
+        // Each core's options in one file the box starts with what plays best on a TV
+        // ([RetroStage.coreOptionsText]: a DS's two screens side by side, its touch on a stick)
+        if (coreOptions != null) {
+            appendLine("global_core_options = \"true\"")
+            appendLine("core_options_path = \"$coreOptions\"")
+        }
+        // RetroArch's own settings for all the rest (its folders, its cores, its menu's choices)
+        if (!own.isNullOrBlank()) appendLine("#include \"$own\"")
     }
 }

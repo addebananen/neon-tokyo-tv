@@ -77,7 +77,16 @@ internal class OverlayWindow(
             }
         }
         // (a window worked with a controller: its keys to [onKey] before anything else sees them)
-        val root: android.view.View = onKey?.let { take -> KeyRoot(context, take).apply { addView(compose) } } ?: compose
+        // (the window's root carries the owners too: Compose finds them from the window's root
+        // view up, and with a key root around it the ComposeView isn't that root; CI run
+        // 51010528894 crashed on "ViewTreeLifecycleOwner not found from KeyRoot")
+        val root: android.view.View = onKey?.let { take ->
+            KeyRoot(context, take).apply {
+                setViewTreeLifecycleOwner(this@OverlayWindow)
+                setViewTreeSavedStateRegistryOwner(this@OverlayWindow)
+                addView(compose)
+            }
+        } ?: compose
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             if (fullScreen) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT,

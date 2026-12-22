@@ -29,6 +29,42 @@ object RetroStage {
     /** The OS's settings file for RetroArch. */
     fun settings(pkg: String): String = "${dir(pkg)}/neon-retroarch.cfg"
 
+    /** The one file of every core's options RetroArch is given. */
+    fun coreOptions(pkg: String): String = "${dir(pkg)}/core-options.cfg"
+
+    /**
+     * What each core starts with on a TV, where its own default is for a phone or a PC: a DS's two
+     * screens side by side and its touch screen worked with the right stick (a pad has no
+     * touch), an N64 drawn at 960p, a Game Boy game in the colours a Game Boy Color gives it.
+     * Each is added only where the file has no value for it yet, so a choice made in RetroArch's
+     * menu stays.
+     */
+    val CORE_OPTIONS = listOf(
+        "melonds_screen_layout" to "Left/Right",
+        "melonds_touch_mode" to "Joystick",
+        "mupen64plus-43screensize" to "1280x960",
+        "mupen64plus-aspect" to "4:3",
+        "gambatte_gb_colorization" to "auto"
+    )
+
+    /**
+     * The script lines that keep a copy of the saves in [backup] (beside the games, out of
+     * RetroArch's data, so a RetroArch cleared or put back loses none) and, with [restore], put
+     * back from it any save RetroArch's own folder lacks. Newer files win each way; the copy is
+     * owned and labelled as its folder. Nothing where the backup folder isn't there yet.
+     */
+    fun savesSync(pkg: String, backup: String, restore: Boolean): String = buildString {
+        val n = quote(saves(pkg))
+        val b = quote(lower(backup))
+        append("if [ -d $b ] && [ -d $n ]; then bo=\$(stat -c %u:%g $b); bc=\$(ls -Zd $b | awk '{print \$1}'); ")
+        if (restore) {
+            append("for f in $b/*; do [ -f \"\$f\" ] || continue; case \"\$f\" in *.txt) continue;; esac; t=$n/\$(basename \"\$f\"); ")
+            append("[ -f \"\$t\" ] || cp -p \"\$f\" \"\$t\"; done; ")
+        }
+        append("for f in $n/*; do [ -f \"\$f\" ] || continue; t=$b/\$(basename \"\$f\"); ")
+        append("if [ ! -f \"\$t\" ] || [ \"\$f\" -nt \"\$t\" ]; then cp -p \"\$f\" \"\$t\" && chown \"\$bo\" \"\$t\" && chmod 660 \"\$t\"; chcon \"\$bc\" \"\$t\" 2>/dev/null; fi; done; fi; ")
+    }
+
     /** A console's name as a folder ("GB Color" → "GB_Color"). */
     fun folderOf(console: String): String = console.map { if (it.isLetterOrDigit() || it == '-') it else '_' }.joinToString("")
 
@@ -54,7 +90,7 @@ object RetroStage {
      * labelled as RetroArch's own. It says "staged" at the end when the game is in place, else
      * "failed": always a word, so a failed step never reads as root refused.
      */
-    fun script(pkg: String, console: String, game: String, bios: String, settingsText: String): String {
+    fun script(pkg: String, console: String, game: String, bios: String, settingsText: String, backup: String? = null): String {
         val data = quote("/data/data/$pkg")
         val n = quote(dir(pkg))
         val into = quote("${dir(pkg)}/games/${folderOf(console)}")
@@ -74,6 +110,12 @@ object RetroStage {
             append("for f in ${quote(lower(bios))}/*; do [ -f \"\$f\" ] || continue; t=$n/system/\$(basename \"\$f\"); ")
             append("if [ ! -f \"\$t\" ] || [ \"\$(stat -c %s \"\$f\")\" != \"\$(stat -c %s \"\$t\")\" ]; then cp \"\$f\" \"\$t\"; fi; done; ")
             append("echo '$settings64' | base64 -d > ${quote(settings(pkg))}.neon && mv ${quote(settings(pkg))}.neon ${quote(settings(pkg))}; ")
+            // (each core option the box starts with, where the file has none for it yet)
+            val o = quote(coreOptions(pkg))
+            append("touch $o; ")
+            for ((key, value) in CORE_OPTIONS) append("grep -q ${quote("^$key ")} $o || echo ${quote("$key = \"$value\"")} >> $o; ")
+            // (saves put back from the copy beside the games where RetroArch's folder lacks them, and copied there)
+            if (backup != null) append(savesSync(pkg, backup, restore = true))
             append("chown -R \$u:\$u $n; chmod -R u+rwX,go-rwx $n; ")
             append("chcon -R \"\$c\" $n 2>/dev/null || restorecon -R $n 2>/dev/null; ")
             // (a copy not played for 30 days goes; the saves stay)

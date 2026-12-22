@@ -232,7 +232,10 @@ internal class GameBar(private val context: Context, private val actions: Action
         // (the classic game carries on as the menu goes, if it was the menu that paused it)
         if (pausedByBar) {
             pausedByBar = false
-            if (!OsGames.demo) kotlin.concurrent.thread(name = "retro-resume") { com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE") }
+            // (asked first: a toggle on a game already going again would pause it with no menu)
+            if (!OsGames.demo) kotlin.concurrent.thread(name = "retro-resume") {
+                if (com.lumera.app.os.RetroCommand.status()?.paused == true) com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE")
+            }
         }
         main.removeCallbacks(createHeld)
         createDown = 0L
@@ -487,13 +490,33 @@ internal class GameBar(private val context: Context, private val actions: Action
         }
         kotlin.concurrent.thread(name = "retro-status") {
             val status = com.lumera.app.os.RetroCommand.status() ?: return@thread
-            if (!status.paused) {
-                com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE")
-                pausedByBar = true
-            }
-            main.post { if (isOpen) retro.value = RetroRow(paused = true) }
             android.util.Log.i("GameBar", "classic game answers: ${status.game ?: "?"}")
+            main.post {
+                // (only while this menu is still up over that game: a menu closed meanwhile never
+                // leaves the game paused with nothing over it; function critic 2)
+                if (!isOpen || shown.value?.pkg != pkg) return@post
+                if (!status.paused) {
+                    pausedByBar = true
+                    kotlin.concurrent.thread(name = "retro-pause") { com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE") }
+                }
+                // (RetroArch plays another game than the one started last from Home: its saves
+                // aren't that game's, so the slots go unknown)
+                val c = classic.value
+                if (c != null && status.game != null && !sameGame(c, status.game)) {
+                    android.util.Log.i("GameBar", "RetroArch plays ${status.game}, not ${c.name}")
+                    classic.value = null
+                }
+                retro.value = RetroRow(paused = true)
+            }
         }
+    }
+
+    /** Whether RetroArch's name for what it plays ([said]) is [game]: by its name or its file's. */
+    private fun sameGame(game: RetroLibrary.Game, said: String): Boolean {
+        fun key(s: String) = s.lowercase().replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), "").filter { it.isLetterOrDigit() }
+        val s = key(said)
+        if (s.isEmpty()) return true
+        return listOf(game.name, com.lumera.app.os.RetroSaveFiles.base(game.path)).map { key(it) }.any { it.isNotEmpty() && (it.contains(s) || s.contains(it)) }
     }
 
     private fun retroDo(command: String) {
@@ -726,8 +749,9 @@ private fun facts(m: MenuState): String {
     }
     val where = m.classic?.let { listOf(it.console.short, RetroLibrary.engineName(it).removePrefix("RetroArch · ")) }.orEmpty()
     val saved = when {
-        m.retro?.said != null -> "Saved just now"
-        m.classic != null -> "Saved as you leave"
+        m.retro?.said == "Saved" -> "Saved just now"
+        // (RetroArch saves as a game is left; another emulator under the menu may not)
+        m.classic != null && m.retro != null -> "Saved as you leave"
         else -> null
     }
     return (where + listOfNotNull(length, saved)).joinToString(" · ")
@@ -795,7 +819,7 @@ private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Bool
             .padding(start = 13.dp, end = 10.dp, top = 12.dp, bottom = 10.dp)
     ) {
         NeonGlyph(act.glyph, markColour, Modifier.size(24.dp).align(Alignment.TopStart), plain = true)
-        if (act == GameBar.Act.Save && m.retro?.said != null) {
+        if (act == GameBar.Act.Save && m.retro?.said == "Saved") {
             NeonGlyph(Glyph.Check, if (onPlate) Color(0xFF1F9E3A) else Good, Modifier.size(15.dp).align(Alignment.TopEnd), plain = true)
         }
         Column(Modifier.align(Alignment.BottomStart)) {
