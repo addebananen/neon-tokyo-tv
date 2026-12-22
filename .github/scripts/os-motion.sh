@@ -442,10 +442,25 @@ shot live-guide-hockey
 # OK plays the channel in focus: its banner over the picture (a minute of the test film as the
 # channel's stream, when the runner made one)
 if [ -s /tmp/iptv/hockey.ts ]; then
-  key DPAD_CENTER; sleep 7
-  shot live-channel
-  key DPAD_DOWN; sleep 5
-  shot live-channel-zap
+  # (plain screencaps here: the banner stands 5 s after a key, and a uiautomator dump of a
+  # playing channel can take 20 s)
+  lshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
+  key DPAD_CENTER; sleep 6
+  # Right brings the banner back over the running picture
+  key DPAD_RIGHT; sleep 1.2
+  lshot live-channel
+  # Up zaps to the channel before it (Nordic Sport, the other one that plays)
+  key DPAD_UP; sleep 3.5
+  lshot live-channel-zap
+  # Left lays the channel list over the picture; Down moves its plate, OK tunes in
+  key DPAD_LEFT; sleep 1.2
+  lshot live-channel-list
+  key DPAD_DOWN; sleep 0.8
+  lshot live-channel-list-move
+  key DPAD_CENTER; sleep 3.5
+  lshot live-channel-from-list
+  adb logcat -d -s NeonLive:* | tail -n 4 > "$OUT/live-list-log.txt"
+  grep -q "list: tune" "$OUT/live-list-log.txt" || echo "::warning::The Live TV channel list never tuned a channel"
   key BACK; sleep 2
 fi
 key BACK; sleep 1; key BACK; sleep 1
@@ -565,6 +580,25 @@ PY
   sleep 3
   pshot player-up-next
   adb shell input keyevent BACK; sleep 1.5
+  adb shell input keyevent BACK; sleep 2
+  # Picked up again (the hook starts the file at 2:00, as a title with progress): Start over waits
+  # bottom right for a few seconds; then "Still watching?" as at the end of a third episode in a row
+  moment() { local i; for i in $(seq 1 "$2"); do adb logcat -d -s NeonMoments:I | grep -q "$1" && return 0; sleep 1; done; return 1; }
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" --el nt_resume_at 120000 > /dev/null 2>&1
+  for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
+  moment "start over offered" 20 || echo "::warning::the player never offered Start over"
+  sleep 1.5
+  pshot player-start-over
+  adb shell input keyevent BACK; sleep 1.5
+  adb shell input keyevent BACK; sleep 2
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" --ez nt_still true > /dev/null 2>&1
+  for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
+  moment "still watching asked" 20 || echo "::warning::the player never asked Still watching?"
+  sleep 2
+  pshot player-still-watching
+  adb shell input keyevent BACK; sleep 2
   adb shell input keyevent BACK; sleep 2
   adb reverse --remove tcp:8090 > /dev/null 2>&1
   kill "$SRV" 2> /dev/null

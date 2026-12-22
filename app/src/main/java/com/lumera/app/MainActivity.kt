@@ -723,6 +723,8 @@ class MainActivity : ComponentActivity() {
             com.lumera.app.os.OsPlayerPreview.testFile = it
         }
         com.lumera.app.os.OsPlayerPreview.on = intent?.getBooleanExtra("nt_preview", false) == true
+        com.lumera.app.os.OsPlayerPreview.resumeAtMs = intent?.getLongExtra("nt_resume_at", 0L) ?: 0L
+        com.lumera.app.os.OsPlayerPreview.stillWatching = intent?.getBooleanExtra("nt_still", false) == true
         intent?.removeExtra("nt_play")
         // A search to open the Search page on (the CI's OS pass), as the phone remote's search does
         intent?.getStringExtra("nt_search")?.takeIf { it.isNotBlank() }?.let { com.lumera.app.remote_input.phone.RemoteSearch.want(it) }

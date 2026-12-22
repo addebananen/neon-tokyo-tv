@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.VerticalAlignCenter
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Timer
@@ -215,6 +216,8 @@ fun BasePlayerScaffold(
     cinemaLightsOn: Boolean = false,
     onCinemaLightsChange: ((Boolean) -> Unit)? = null,
     onSleepNow: (() -> Unit)? = null,
+    /** Neon Tokyo OS: where this title was picked up again (0 from the start): offers Start over. */
+    resumedAtMs: Long = 0L,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -418,6 +421,21 @@ fun BasePlayerScaffold(
         nextEpisodeInfo != null &&
         onAutoplayNextEpisode != null
 
+    // Neon Tokyo OS: after three episodes that followed on by themselves, ask before the next
+    var askStillWatching by remember(playbackController) { mutableStateOf(false) }
+    fun followOn() {
+        if (com.lumera.app.os.NeonOs.active) {
+            if (com.lumera.app.ui.player.os.StillWatching.shouldAsk) {
+                askStillWatching = true
+                showControls = false
+                playbackController.pause()
+                return
+            }
+            com.lumera.app.ui.player.os.StillWatching.followedOn()
+        }
+        onAutoplayNextEpisode?.invoke(currentSourceUrl)
+    }
+
     // Start countdown when near completion
     LaunchedEffect(shouldShowNextEpisode) {
         if (shouldShowNextEpisode) {
@@ -439,7 +457,7 @@ fun BasePlayerScaffold(
         // Countdown finished
         if (countdownActive && !autoplayCancelled && !autoplayFired) {
             autoplayFired = true
-            onAutoplayNextEpisode?.invoke(currentSourceUrl)
+            followOn()
         }
     }
 
@@ -447,7 +465,7 @@ fun BasePlayerScaffold(
     LaunchedEffect(uiState.isEnded) {
         if (uiState.isEnded && countdownActive && !autoplayCancelled && !autoplayFired) {
             autoplayFired = true
-            onAutoplayNextEpisode?.invoke(currentSourceUrl)
+            followOn()
         }
     }
 
@@ -519,6 +537,7 @@ fun BasePlayerScaffold(
 
     fun markInteraction() {
         interactionSignal++
+        if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.player.os.StillWatching.pressed()
         showPauseOverlay = false
     }
 
@@ -548,6 +567,10 @@ fun BasePlayerScaffold(
 
     fun handleBackAction() {
         when {
+            askStillWatching -> {
+                askStillWatching = false
+                onBack()
+            }
             episodeSwitchSources != null || isEpisodeSwitchLoading -> {
                 onEpisodeSwitchDismissed?.invoke()
                 activePanel = PlayerPanel.EPISODES
@@ -762,6 +785,8 @@ fun BasePlayerScaffold(
 
                 // During error, only let back key through (handled in onPreviewKeyEvent)
                 if (hasError) return@onKeyEvent false
+                // (the question's two buttons take Left/Right and OK themselves)
+                if (askStillWatching) return@onKeyEvent false
                 if (panelOpen || episodeSwitchOpen) return@onKeyEvent false
 
                 if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_UP) {
@@ -1504,6 +1529,55 @@ fun BasePlayerScaffold(
             )
         }
 
+        // Neon Tokyo OS: picked up where it was left, "Start over" waits bottom right for a few
+        // seconds once the film is on screen (OK there plays it from the beginning)
+        val startOverRequester = remember { FocusRequester() }
+        var startOverOffered by remember(playbackController) { mutableStateOf(false) }
+        LaunchedEffect(osStartEnded, resumedAtMs) {
+            if (!com.lumera.app.os.NeonOs.active || isTrailer || resumedAtMs <= 0L || !osStartEnded) return@LaunchedEffect
+            startOverOffered = true
+            android.util.Log.i("NeonMoments", "start over offered at $resumedAtMs")
+            delay(9_000L)
+            startOverOffered = false
+        }
+        AnimatedVisibility(
+            visible = startOverOffered && !showSkipIntro && !showSkipRecap && !overlayVisible && !askStillWatching && !hasError &&
+                !com.lumera.app.os.OsPlayerPreview.on,
+            enter = fadeIn(animationSpec = tween(300)),
+            exit = fadeOut(animationSpec = tween(200)),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .offset { androidx.compose.ui.unit.IntOffset(0, -buttonBottomPadding.value.roundToPx()) }
+        ) {
+            if (com.lumera.app.os.NeonOs.active) PlayerPillButton(
+                label = "Start over",
+                icon = Icons.Default.Replay,
+                onClick = {
+                    startOverOffered = false
+                    playbackController.seekTo(0L)
+                    notify("From the beginning")
+                },
+                focusRequester = startOverRequester,
+                requestFocusOnShow = !showControls,
+                modifier = Modifier.padding(end = PlayerEdge - 32.dp),
+                growFrom = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)
+            )
+        }
+        // (test hook: the CI's file stands in for a third episode in a row, and the player asks)
+        LaunchedEffect(osStartEnded) {
+            if (!com.lumera.app.os.NeonOs.active || !osStartEnded || !com.lumera.app.os.OsPlayerPreview.stillWatching) return@LaunchedEffect
+            com.lumera.app.os.OsPlayerPreview.stillWatching = false
+            delay(4_000L)
+            askStillWatching = true
+            showControls = false
+            playbackController.pause()
+            android.util.Log.i("NeonMoments", "still watching asked")
+        }
+        // When it goes, the focus comes back to the player (or the next press would do nothing)
+        LaunchedEffect(startOverOffered) {
+            if (!startOverOffered && !showControls && !panelOpen && !askStillWatching) runCatching { containerFocusRequester.requestFocus() }
+        }
+
         // Neon Tokyo OS test hook: the Skip intro pill and the Up next card over a loose test file
         if (com.lumera.app.os.NeonOs.active && com.lumera.app.os.OsPlayerPreview.on) {
             // Timed from the end of the film start, not by the film's position: on the slow CI
@@ -1551,6 +1625,26 @@ fun BasePlayerScaffold(
             }
         }
         if (goodNight) GoodNightOverlay(accent)
+        if (askStillWatching) {
+            com.lumera.app.ui.player.os.StillWatchingOverlay(
+                show = (seriesTitle?.takeIf { it.isNotBlank() } ?: pauseInfo?.title ?: headerInfo.primaryText),
+                nextLine = (nextEpisodeInfo ?: NextEpisodeInfo(title = "The Harbour at Night", thumbnail = null, seasonNumber = 2, episodeNumber = 5)
+                    .takeIf { com.lumera.app.os.OsPlayerPreview.testFile != null })?.let { info ->
+                    "Next: S${info.seasonNumber} \u00B7 E${info.episodeNumber}" + if (info.title.isNotBlank()) "  ${info.title}" else ""
+                },
+                onContinue = {
+                    askStillWatching = false
+                    com.lumera.app.ui.player.os.StillWatching.pressed()
+                    // the next episode when there is one, or the film it paused goes on
+                    if (onAutoplayNextEpisode != null && nextEpisodeInfo != null) onAutoplayNextEpisode.invoke(currentSourceUrl)
+                    else playbackController.play()
+                },
+                onStop = {
+                    askStillWatching = false
+                    onBack()
+                }
+            )
+        }
     }
 }
 

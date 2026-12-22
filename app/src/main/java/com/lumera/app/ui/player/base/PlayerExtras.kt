@@ -401,7 +401,15 @@ internal fun SeekPreviewBubble(
     }
     val noFrames = remember { kotlinx.coroutines.flow.MutableStateFlow(0) }
     val version by (thumbnailer?.version ?: noFrames).collectAsState()
-    val frame: Bitmap? = remember(thumbnailer, version, positionMs / SeekThumbnailer.BUCKET_MS) { thumbnailer?.frameFor(positionMs) }
+    val exact: Bitmap? = remember(thumbnailer, version, positionMs / SeekThumbnailer.BUCKET_MS) { thumbnailer?.frameFor(positionMs) }
+    // Neon Tokyo OS: the frame never goes empty while the next one is decoded. The last frame shown
+    // stays until the new one is there, and before the first one the film itself stands in, soft
+    // (its tiny copy, blown up), so the box always holds a picture of this film
+    val os = com.lumera.app.os.NeonOs.active
+    var lastFrame by remember(thumbnailer) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(exact) { if (exact != null) lastFrame = exact }
+    val frame: Bitmap? = exact ?: if (os) lastFrame else null
+    val standIn = if (os && thumbnailer != null) com.lumera.app.ui.player.os.rememberFilmSample(active = frame == null).value else null
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 520f)) }
     val density = LocalDensity.current
@@ -448,6 +456,17 @@ internal fun SeekPreviewBubble(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
+                        } else if (standIn != null) {
+                            Box(Modifier.fillMaxSize()) {
+                                Image(
+                                    bitmap = standIn.image,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+                                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.85f }
+                                )
+                                ScanShimmer(accent)
+                            }
                         } else {
                             ScanShimmer(accent)
                         }
