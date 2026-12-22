@@ -1031,7 +1031,9 @@ class DetailsViewModel @Inject constructor(
         val currentState = _state.value.sidebarState
 
         // If viewing Sources for a Series, go back to Episode List
-        if (currentState is SidebarState.Sources && _state.value.meta?.type == "series") {
+        // (Neon Tokyo OS: not where the page shows the episodes itself and has no Episodes list)
+        val shelf = com.lumera.app.os.NeonOs.active && _state.value.meta?.videos.orEmpty().any { it.season > 0 }
+        if (currentState is SidebarState.Sources && _state.value.meta?.type == "series" && !shelf) {
             openEpisodes()
         } else {
             closeSidebar()

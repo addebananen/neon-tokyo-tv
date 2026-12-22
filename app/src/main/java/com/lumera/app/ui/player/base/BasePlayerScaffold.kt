@@ -1197,6 +1197,15 @@ fun BasePlayerScaffold(
                 subtitleStyleOpen = true
             },
             onKey = { markInteraction(); scheduleHideControls() },
+            onTiming = {
+                markInteraction()
+                closePanel()
+                showSubtitleDelayBar = true
+            },
+            timing = uiState.subtitleDelayMs.let { d ->
+                if (d == 0L) "In time with the film"
+                else "${if (d > 0) "+" else "−"}${"%.1f".format(java.util.Locale.ROOT, kotlin.math.abs(d) / 1000f)} s"
+            },
             onReplay = { id ->
                 markInteraction()
                 val at = liveUiState.value.positionMs
@@ -1359,7 +1368,7 @@ fun BasePlayerScaffold(
             }
             val passthrough = com.lumera.app.overlay.PlaybackSignal.current?.audioPassthrough == true
             buildList {
-                add(PanelItem("fit", "Picture", "$fitLabel · OK to change"))
+                add(PanelItem("fit", "Picture", if (com.lumera.app.os.NeonOs.active) fitLabel else "$fitLabel · OK to change"))
                 add(PanelItem("night", "Night mode", when {
                     passthrough -> "Sound goes straight to the soundbar: use its night mode"
                     uiState.nightMode -> "On · quieter bangs, clearer voices"
@@ -1676,7 +1685,7 @@ fun BasePlayerScaffold(
                 show = (seriesTitle?.takeIf { it.isNotBlank() } ?: pauseInfo?.title ?: headerInfo.primaryText),
                 nextLine = (nextEpisodeInfo ?: NextEpisodeInfo(title = "The Harbour at Night", thumbnail = null, seasonNumber = 2, episodeNumber = 5)
                     .takeIf { com.lumera.app.os.OsPlayerPreview.testFile != null })?.let { info ->
-                    "Next: S${info.seasonNumber} \u00B7 E${info.episodeNumber}" + if (info.title.isNotBlank()) "  ${info.title}" else ""
+                    "Next: S${info.seasonNumber} E${info.episodeNumber}" + if (info.title.isNotBlank()) "  ·  ${info.title}" else ""
                 },
                 onContinue = {
                     askStillWatching = false
@@ -1740,8 +1749,8 @@ private const val OS_RECEDE = 0.075f
 internal val OS_SPEEDS = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
 
 internal fun osSpeedLabel(speed: Float): String = when {
-    kotlin.math.abs(speed - 1f) < 0.01f -> "Normal · OK to change"
-    else -> "${if (speed % 1f == 0f) speed.toInt().toString() else speed.toString().trimEnd('0')}× · OK to change"
+    kotlin.math.abs(speed - 1f) < 0.01f -> "Normal"
+    else -> "${if (speed % 1f == 0f) speed.toInt().toString() else speed.toString().trimEnd('0')}×"
 }
 
 /**
@@ -2097,10 +2106,18 @@ private fun OsPlayerControls(
                 focusRequester = seekBarFocusRequester,
                 upFocusRequester = playPauseFocusRequester,
                 onCenter = onPlayPause,
-                glow = light
+                glow = light,
+                onDown = if (showEpisodesControl) onShowEpisodesPanel else null
             )
             Spacer(modifier = Modifier.height(6.dp))
             Box(Modifier.osRise(enter, 0.18f)) { OsTimeRow(currentPositionMs, durationMs) }
+            // A series says where its other episodes are: one press down (critic round 1)
+            if (showEpisodesControl) Text(
+                "▼  Episodes",
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp),
+                color = Color.White.copy(alpha = 0.5f),
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 2.dp).osRise(enter, 0.22f)
+            )
         }
     }
 }
@@ -2211,7 +2228,10 @@ private fun BoxScope.OsTrackPopover(
     onStyle: () -> Unit,
     onKey: () -> Unit,
     /** "What did they say?": back a little with these subtitles on for a moment */
-    onReplay: ((String) -> Unit)? = null
+    onReplay: ((String) -> Unit)? = null,
+    /** With subtitles on: their timing, a step away (the delay bar), and how they stand now */
+    onTiming: (() -> Unit)? = null,
+    timing: String? = null
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -2231,7 +2251,7 @@ private fun BoxScope.OsTrackPopover(
             val id = selectedId ?: tracks.firstOrNull { it.selected && !isSubtitleOffTrack(it) }?.id
             rows.indexOfFirst { it.id != null && it.id == id }.takeIf { it >= 0 } ?: 0
         }
-        val requesters = remember(rows.size) { List(rows.size + 2) { FocusRequester() } }
+        val requesters = remember(rows.size) { List(rows.size + 3) { FocusRequester() } }
         LaunchedEffect(Unit) {
             delay(60)
             runCatching { requesters[current].requestFocus() }
@@ -2270,6 +2290,10 @@ private fun BoxScope.OsTrackPopover(
                 val first = rows.getOrNull(1)?.id
                 if (onReplay != null && current == 0 && first != null) {
                     OsPopoverRow("What did they say?", "Back 15 s with subtitles on", checked = false, requester = requesters[rows.size + 1]) { onReplay(first) }
+                }
+                // With subtitles on, their timing right here, not two steps down in Style (critic round 1)
+                if (onTiming != null && current != 0) {
+                    OsPopoverRow("Timing", timing, checked = false, requester = requesters[rows.size + 2], chevron = true, onClick = onTiming)
                 }
                 OsPopoverRow("Style", null, checked = false, requester = requesters[rows.size], chevron = true, onClick = onStyle)
             }
@@ -2404,7 +2428,9 @@ private fun FocusableSeekBar(
     downFocusRequester: FocusRequester? = null,
     upFocusRequester: FocusRequester? = null,
     onCenter: (() -> Unit)? = null,
-    glow: Color? = null
+    glow: Color? = null,
+    /** Down from the line (Neon Tokyo OS: a series' episodes, as tvOS has them under the bar) */
+    onDown: (() -> Unit)? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -2457,6 +2483,12 @@ private fun FocusableSeekBar(
                         if (onCenter == null) false else {
                             onFocused()
                             if (keyEvent.nativeKeyEvent.repeatCount == 0) onCenter()
+                            true
+                        }
+                    }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        if (onDown == null) false else {
+                            if (keyEvent.nativeKeyEvent.repeatCount == 0) onDown()
                             true
                         }
                     }
@@ -4195,8 +4227,10 @@ private fun BoxScope.SelectionSidePanel(
     GlassSidebarScaffold(
         visible = visible,
         onDismiss = onClose,
-        panelWidth = 500.dp,
-        overlayAlpha = 0.45f,
+        // Neon Tokyo OS: a narrower column over a film barely dimmed, so a change made in it
+        // (Picture, Night mode, Speed) can be seen on the film while it is made (critic round 1)
+        panelWidth = if (com.lumera.app.os.NeonOs.active) 400.dp else 500.dp,
+        overlayAlpha = if (com.lumera.app.os.NeonOs.active) 0.16f else 0.45f,
         enter = slideInHorizontally(
             initialOffsetX = { it },
             animationSpec = tween(durationMillis = 220)

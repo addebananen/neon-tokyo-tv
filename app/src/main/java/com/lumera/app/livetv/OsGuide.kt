@@ -95,6 +95,10 @@ internal fun guideStart(now: Long): Long {
     return back - Math.floorMod(back, GUIDE_STEP)
 }
 
+/** How far one press of Right moves the guide's time line, and how far it can go past now. */
+internal const val GUIDE_SHIFT_STEP = 60 * 60_000L
+internal const val GUIDE_SHIFT_MAX = 12 * 60 * 60_000L
+
 private const val GUIDE_LEAD = 15 * 60_000L
 private const val GUIDE_STEP = 5 * 60_000L
 
@@ -103,8 +107,8 @@ private fun guideX(time: Long, start: Long): Dp = GUIDE_HALF_HOUR * ((time - sta
 
 /** The half-hour marks over the time line. */
 @Composable
-internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier) {
-    val start = guideStart(now)
+internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier, shift: Long = 0L) {
+    val start = guideStart(now) + shift
     Row(modifier.fillMaxWidth().height(26.dp)) {
         Spacer(Modifier.width(GUIDE_CELL))
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
@@ -118,7 +122,7 @@ internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier) {
                 val x = guideX(mark, start)
                 // A mark too near either end to read whole is left out, and so is one the now pill
                 // would sit on: "19:11" covered "19:00"
-                if (x + 30.dp > w || x < 24.dp || abs((x - xNow).value) < 52f) continue
+                if (x + 30.dp > w || x < (if (shift > 0L) 130.dp else 24.dp) || (shift == 0L && abs((x - xNow).value) < 52f)) continue
                 // Centred on its half hour, a short tick under it, so "20:30" reads at 20:30
                 Text(
                     hhmm(mark),
@@ -136,8 +140,14 @@ internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier) {
                         .background(Color.White.copy(alpha = 0.35f))
                 )
             }
-            // Now, as a small pill on the line
-            Box(
+            // Now, as a small pill on the line (moved on later, the day it shows at the line's start)
+            if (shift > 0L) Text(
+                "Later  ·  from ${hhmm(start)}",
+                color = NeonPalette.Cyan,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.offset(x = (-2).dp)
+            ) else Box(
                 Modifier
                     .offset(x = xNow - 22.dp, y = 0.dp)
                     .clip(RoundedCornerShape(50))
@@ -188,7 +198,7 @@ internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, no
             }
             if (next != null) {
                 Text(
-                    (if (on != null) "     " else "") + "Next  ${hhmm(next.start)}  ${next.title}",
+                    (if (on != null) "     " else "") + "Next ${hhmm(next.start)}  ·  ${next.title}",
                     color = Color.White.copy(alpha = 0.6f),
                     fontSize = 15.sp,
                     maxLines = 1,
@@ -217,11 +227,13 @@ internal fun OsGuideRow(
     last: Boolean,
     onFocus: () -> Unit,
     onClick: () -> Unit,
-    onHold: () -> Unit
+    onHold: () -> Unit,
+    /** How far past now the time line starts (Right moves it on) */
+    shift: Long = 0L
 ) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 200 else 150), label = "guideLit")
-    val start = guideStart(now)
+    val start = guideStart(now) + shift
     val shows = remember(programmes, start) { programmes.orEmpty().filter { it.stop > start && it.start < start + GUIDE_REACH } }
     // The first programme, when the guide has nothing for the few minutes before it at the line's
     // start: its block reaches back to the start, so the row never opens on a hole too narrow to
@@ -426,10 +438,14 @@ internal fun OsGuideRow(
                     // Now, across every row: bright in the gaps between the rows, and only a faint
                     // trace over the programmes, so it never cuts through their titles
                     val xn = x(now) - 1f
+                    if (xn < 0f || xn > w) return@drawBehind
                     val line = NeonPalette.Cyan.copy(alpha = 0.85f)
                     drawRect(line, topLeft = Offset(xn, -6.dp.toPx()), size = Size(2f, 6.dp.toPx()))
                     drawRect(line, topLeft = Offset(xn, h), size = Size(2f, 6.dp.toPx()))
-                    // (none inside the row: each programme on now has its own bar along its foot)
+                    // and through the row itself, under the titles (they are drawn over it), so now
+                    // reads as one line down the guide (critic round 1: only stubs showed); not on
+                    // the white plate of the row in focus, whose bar says it there
+                    drawRect(line.copy(alpha = 0.5f * (1f - lit)), topLeft = Offset(xn, 0f), size = Size(2f, h))
                 }
         ) {
             BoxWithConstraints(Modifier.fillMaxSize()) {

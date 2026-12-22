@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -1920,7 +1921,10 @@ class MainActivity : ComponentActivity() {
                         }
                         // Who is watching stays in the top left corner, where the side menu has it
                         if (view == "grid" || view == "details") {
-                            com.lumera.app.ui.navigation.ProfileBadge(currentProfile)
+                            // (Neon Tokyo OS: it steps aside while a title's page is scrolled up)
+                            val badgeAway = view == "details" && com.lumera.app.os.NeonOs.active && com.lumera.app.ui.details.OsPageTop.scrolled
+                            val badge by androidx.compose.animation.core.animateFloatAsState(if (badgeAway) 0f else 1f, androidx.compose.animation.core.tween(220), label = "profileBadge")
+                            com.lumera.app.ui.navigation.ProfileBadge(currentProfile, Modifier.graphicsLayer { alpha = badge })
                         }
                         // A picked poster flies into its page, above everything for half a second
                         com.lumera.app.ui.components.PosterFlightLayer()

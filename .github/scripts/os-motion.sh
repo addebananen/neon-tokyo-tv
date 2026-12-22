@@ -357,11 +357,10 @@ key DPAD_DOWN; sleep 2.5
 shot page-series-episodes
 key DPAD_RIGHT DPAD_RIGHT; sleep 2
 shot page-series-episode-focus
-key DPAD_UP; sleep 1.5
-# The Episodes button (the side panel, where the series' page has no row of its own)
-key DPAD_RIGHT; sleep 1; key DPAD_CENTER; sleep 4
-shot page-series-panel
-key BACK; sleep 1.5
+# Below the episodes: the cast and the rest of the page (the OS has no Episodes side panel
+# where the page shows them itself)
+key DPAD_DOWN; sleep 2.5
+shot page-series-below
 key BACK; sleep 2
 
 # Search as the OS lays it out: a compact grid of keys, the best match wide, one grid of results,
@@ -459,6 +458,11 @@ lshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 5
 lshot live-guide-hockey
 adb logcat -d -s NeonLive:* | grep "preview" | tail -n 3 > "$OUT/live-preview-log.txt"
+# Right moves the guide's time line on: two hours later, then Left twice back to now
+key DPAD_RIGHT DPAD_RIGHT; sleep 2
+lshot live-guide-later
+adb logcat -d -s NeonGuide:* | grep "later\|earlier" | tail -n 3 >> "$OUT/guide-log.txt"
+key DPAD_LEFT DPAD_LEFT; sleep 1.5
 [ -s /tmp/iptv/hockey.ts ] && { grep -q "preview: playing" "$OUT/live-preview-log.txt" || echo "::warning::The guide's live window never showed a picture"; }
 # OK plays the channel in focus: its banner over the picture (a minute of the test film as the
 # channel's stream, when the runner made one)
@@ -467,17 +471,19 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   # Right brings the banner back over the running picture
   key DPAD_RIGHT; sleep 1.2
   lshot live-channel
-  # Up zaps to the channel before it (Nordic Sport, the other one that plays)
+  # Up zaps to the channel before it (Nordic Sport, the other one that plays); Play/Pause holds it
+  # where it is (the pause mark and how long), Right goes back to live
   key DPAD_UP; sleep 3.5
-  lshot live-channel-zap
+  key MEDIA_PLAY_PAUSE; sleep 3
+  lshot live-channel-paused
+  key DPAD_RIGHT; sleep 3
   # Left lays the channel list over the picture; Down moves its plate, OK tunes in
   key DPAD_LEFT; sleep 1.2
   lshot live-channel-list
   key DPAD_DOWN; sleep 0.8
-  lshot live-channel-list-move
   key DPAD_CENTER; sleep 3.5
   lshot live-channel-from-list
-  adb logcat -d -s NeonLive:* | tail -n 4 > "$OUT/live-list-log.txt"
+  adb logcat -d -s NeonLive:* | tail -n 10 > "$OUT/live-list-log.txt"
   grep -q "list: tune" "$OUT/live-list-log.txt" || echo "::warning::The Live TV channel list never tuned a channel"
   key BACK; sleep 2
 fi

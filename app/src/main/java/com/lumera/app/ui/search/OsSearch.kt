@@ -68,6 +68,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,6 +92,18 @@ private val OS_KEYS = ("abcdefghijklmnopqrstuvwxyzåäö-").map { it.toString() 
 private val OS_MARKS = ("1234567890&'.:!?,()+#/").map { it.toString() }
 private const val KEY_ROWS = 5
 private const val OS_COLUMNS = 5
+
+/** The search page's right margin, which rows of pictures run on past to the screen's edge. */
+private val OS_PANE_END = 56.dp
+
+/** Measures [extra] wider than the room it is given and overhangs it on the right by that much. */
+private fun Modifier.toScreenEdge(extra: androidx.compose.ui.unit.Dp): Modifier = layout { measurable, constraints ->
+    val e = extra.roundToPx()
+    val wide = if (constraints.hasBoundedWidth) constraints.copy(maxWidth = constraints.maxWidth + e) else constraints
+    val placeable = measurable.measure(wide)
+    val w = (placeable.width - if (constraints.hasBoundedWidth) e else 0).coerceIn(constraints.minWidth, constraints.maxWidth)
+    layout(w, placeable.height) { placeable.place(0, 0) }
+}
 private const val KEY_COLUMNS = 6
 private val KEY_GAP = 6.dp
 private val KEYS_WIDTH = 300.dp
@@ -452,7 +465,7 @@ private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewMod
     data class Chip(val label: String, val on: Boolean, val gap: Boolean = false, val pick: () -> Unit)
     val chips = buildList {
         if (state.availableTypes.size > 1) state.availableTypes.forEach { t ->
-            val label = when (t) { "movie" -> "Films"; "series" -> "Shows"; else -> t.replaceFirstChar { it.uppercase() } }
+            val label = when (t) { "movie" -> "Films"; "series" -> "Series"; else -> t.replaceFirstChar { it.uppercase() } }
             add(Chip(label, t == state.selectedType) { viewModel.selectType(t) })
         }
         // The catalogs a little apart from the kinds: two choices, one of each
@@ -602,7 +615,11 @@ private fun OsTubeRow(videos: List<com.lumera.app.youtube.YtVideo>, onOpen: (com
             Spacer(Modifier.width(8.dp))
             Text("ON YOUTUBE", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp)
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(start = 4.dp, end = 24.dp)) {
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(start = 4.dp, end = 4.dp + OS_PANE_END),
+            modifier = Modifier.toScreenEdge(4.dp + OS_PANE_END)
+        ) {
             itemsIndexed(videos, key = { _, v -> v.id }) { i, v ->
                 var focused by remember { mutableStateOf(false) }
                 val grow by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.06f else 1f, label = "tube")
@@ -680,8 +697,11 @@ private fun OsResults(
         columns = GridCells.Fixed(OS_COLUMNS),
         horizontalArrangement = Arrangement.spacedBy(18.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
-        contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 48.dp),
-        modifier = Modifier.fillMaxSize()
+        // (the grid reaches the screen's right edge, its posters still ending on the pane's margin,
+        // so a row of videos in it can run on to the edge as Home's rows do: critic round 1 found
+        // them cut at x 1200)
+        contentPadding = PaddingValues(start = 4.dp, end = 4.dp + OS_PANE_END, top = 6.dp, bottom = 48.dp),
+        modifier = Modifier.fillMaxSize().toScreenEdge(OS_PANE_END)
     ) {
         if (hit != null) {
             item(key = "top-hit", span = { GridItemSpan(maxLineSpan) }) {
@@ -915,17 +935,23 @@ private fun OsDoneKey(enabled: Boolean, onClick: () -> Unit, modifier: Modifier)
             .background(
                 when {
                     focused -> Color(0xFFF4FBFF)
-                    // a name is in: the way on fills with the OS's cyan, so it reads as the next step
-                    enabled -> NeonPalette.Cyan.copy(alpha = 0.34f)
+                    // a name is in: the way on is outlined in the OS's cyan, so it reads as the next
+                    // step without looking chosen beside the key in focus (round 1: a filled cyan
+                    // Next and the white key read as two things selected)
+                    enabled -> Color.White.copy(alpha = 0.08f)
                     else -> Color.White.copy(alpha = 0.05f)
                 }
+            )
+            .then(
+                if (enabled && !focused) Modifier.border(1.5.dp, NeonPalette.Cyan.copy(alpha = 0.7f), RoundedCornerShape(21.dp))
+                else Modifier
             )
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) {
         Text(
             "Next",
-            color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = if (enabled) 0.92f else 0.35f),
+            color = if (focused) Color(0xFF0A1530) else if (enabled) NeonPalette.Cyan else Color.White.copy(alpha = 0.35f),
             fontFamily = GlassFamily, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
         )
     }

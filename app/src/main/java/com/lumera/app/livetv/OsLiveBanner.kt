@@ -22,10 +22,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -106,15 +108,18 @@ internal fun OsLiveBanner(
                             Progress(on.progress(now), Modifier.width(180.dp))
                             Spacer(Modifier.width(14.dp))
                             Text(leftOf(on.stop - now), style = words(15.sp, Color.White.copy(alpha = 0.8f)))
-                            if (next != null) {
-                                Spacer(Modifier.width(28.dp))
-                                Text(
-                                    "Next  ${hhmm(next.start)}  ${next.title}",
-                                    style = words(15.sp, Color.White.copy(alpha = 0.6f)),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                        }
+                        // What follows on a line of its own, whole (beside the times it was cut to
+                        // "Next 09:44 H…", critic round 1)
+                        if (next != null) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "Next ${hhmm(next.start)}  ·  ${next.title}",
+                                style = words(15.sp, Color.White.copy(alpha = 0.66f)),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth(0.78f)
+                            )
                         }
                         on.description.takeIf { it.isNotBlank() }?.let {
                             Spacer(Modifier.height(8.dp))
@@ -128,7 +133,7 @@ internal fun OsLiveBanner(
                         }
                     }
                     next != null -> Text(
-                        "Next  ${hhmm(next.start)}  ${next.title}",
+                        "Next ${hhmm(next.start)}  ·  ${next.title}",
                         style = words(15.sp, Color.White.copy(alpha = 0.7f)),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -142,8 +147,14 @@ internal fun OsLiveBanner(
                 }
             }
             Spacer(Modifier.width(32.dp))
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("$position of $count", style = words(13.sp, Color.White.copy(alpha = 0.5f)))
+            // The time now and where in the list, then the keys, their chips on one left line
+            // (critic round 1: no clock, and the right-aligned hints made a ragged column)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(hhmm(now), style = words(20.sp, Color.White, FontWeight.SemiBold))
+                    Spacer(Modifier.width(12.dp))
+                    Text("$position of $count", style = words(13.sp, Color.White.copy(alpha = 0.5f)), modifier = Modifier.padding(bottom = 2.dp))
+                }
                 KeyHint("▲ ▼", "Change channel")
                 if (count > 1) KeyHint("◀", "All channels")
                 KeyHint("Hold OK", if (favourite) "Unfavourite" else "Favourite")
@@ -203,6 +214,40 @@ internal fun OsLiveToast(text: String, modifier: Modifier = Modifier) {
     )
 }
 
+/**
+ * Neon Tokyo OS: a live channel held by Play/Pause, or playing on behind live: a pause mark (or
+ * how far behind) and the key that goes back to now.
+ */
+@Composable
+internal fun OsLiveBehind(paused: Boolean, behindMs: Long, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(999.dp)
+    val s = (behindMs / 1000L).coerceAtLeast(0L)
+    val time = "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+    Row(
+        modifier
+            .clip(shape)
+            .background(Night.copy(alpha = 0.78f))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+            .padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (paused) {
+            // two bars, the pause mark
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Box(Modifier.size(width = 4.dp, height = 14.dp).background(Color.White, RoundedCornerShape(1.dp)))
+                Box(Modifier.size(width = 4.dp, height = 14.dp).background(Color.White, RoundedCornerShape(1.dp)))
+            }
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(
+            if (paused) "Paused  ·  $time" else "$time behind live",
+            style = words(15.sp, Color.White, FontWeight.Medium)
+        )
+        Spacer(Modifier.width(14.dp))
+        KeyHint("▶", "Live")
+    }
+}
+
 /** "1 h 4 min left", "42 min left", as the Top Shelf and the guide write it. */
 internal fun leftOf(ms: Long): String {
     val left = (ms / 60_000L).coerceAtLeast(1)
@@ -249,7 +294,9 @@ internal fun OsChannelList(
                 )
             )
     ) {
-        Column(Modifier.width(560.dp).fillMaxSize().padding(start = Edge, top = 48.dp, end = 24.dp)) {
+        // (the list ends above the key hints, its last row fading out: in the first CI shots the
+        // rows ran on under "OK Watch")
+        Column(Modifier.width(560.dp).fillMaxSize().padding(start = Edge, top = 48.dp, end = 24.dp, bottom = 88.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("CHANNELS", style = words(13.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.SemiBold).copy(letterSpacing = 1.4.sp))
                 Spacer(Modifier.weight(1f))
@@ -259,9 +306,18 @@ internal fun OsChannelList(
             androidx.compose.foundation.lazy.LazyColumn(
                 state = list,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp),
                 userScrollEnabled = false,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            Brush.verticalGradient(0.84f to Color.Black, 1f to Color.Transparent),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                        )
+                    }
             ) {
                 items(channels.size, key = { channels[it].id + "#" + it }) { i ->
                     ChannelLine(channels[i], guide[channels[i].epgId], now, chosen = i == at, playing = i == playing, favourite = isFavourite(channels[i]))

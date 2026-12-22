@@ -51,6 +51,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.PlayArrow
@@ -61,6 +63,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -301,6 +304,13 @@ private fun DetailsScreenBody(
     var restoreRowKey by rememberSaveable { mutableStateOf<String?>(null) }
     var restoreIndex by rememberSaveable { mutableStateOf(-1) }
     val listState = rememberLazyListState()
+    // Neon Tokyo OS: once the page has moved up, the profile picture in the corner steps aside
+    // (it sat over "Director & cast", "Season 1"..., critic round 1)
+    if (com.lumera.app.os.NeonOs.active) {
+        val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 24 } }
+        LaunchedEffect(scrolled) { OsPageTop.scrolled = scrolled }
+        DisposableEffect(Unit) { onDispose { OsPageTop.scrolled = false } }
+    }
 
     val tmdbPending = state.tmdbEnabled && state.tmdbLoading
     val contentReady = showMovieContent && !tmdbPending
@@ -309,6 +319,12 @@ private fun DetailsScreenBody(
     // While hero has focus, suppress vertical pivot scrolling (viewport stays fixed,
     // just like the hero carousel on the home screen).
     var heroHasFocus by remember { mutableStateOf(false) }
+    // (how much of the backdrop shows: all of it while the buttons have the focus, less below)
+    var pageHasFocus by remember { mutableStateOf(false) }
+    val osBackdropLight = androidx.compose.animation.core.animateFloatAsState(
+        if (pageHasFocus && !heroHasFocus) 0.42f else 1f,
+        androidx.compose.animation.core.tween(450), label = "osBackdropLight"
+    )
 
     // Vertical pivot for smooth row-to-row scrolling (matches home screen SimpleLayout)
     val density = LocalDensity.current
@@ -445,6 +461,10 @@ private fun DetailsScreenBody(
                     .kenBurns()
                     .lightLeak(MaterialTheme.colorScheme.primary)
                     .alpha(if (backdrop?.wash == true) 0.5f else 0.84f)
+                    // Neon Tokyo OS: with the focus below the buttons (episodes, cast, more) the
+                    // picture steps back, so the small words there never sit on bright artwork
+                    // (critic round 1: episode stories on the gold armour)
+                    .then(if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer { alpha = osBackdropLight.value } else Modifier)
             )
 
             Box(modifier = heroShade)
@@ -483,7 +503,7 @@ private fun DetailsScreenBody(
             CompositionLocalProvider(LocalBringIntoViewSpec provides verticalPivot) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().onFocusChanged { pageHasFocus = it.hasFocus },
                 contentPadding = PaddingValues(top = 0.dp, bottom = 0.dp),
                 verticalArrangement = Arrangement.spacedBy(15.dp)
             ) {
@@ -492,7 +512,9 @@ private fun DetailsScreenBody(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(500.dp)
+                    // (Neon Tokyo OS: a little shorter, so what comes next, the episodes or the
+                    // cast, peeks in whole at the foot rather than a heading cut in half, round 1)
+                    .height(if (com.lumera.app.os.NeonOs.active) 468.dp else 500.dp)
                     .padding(start = 48.dp, end = 48.dp, top = 60.dp, bottom = 24.dp)
                     .onFocusChanged { heroHasFocus = it.hasFocus },
                 verticalArrangement = Arrangement.Bottom
@@ -727,7 +749,9 @@ private fun DetailsScreenBody(
                             onHold = { playEpisode(choose = true) }
                         )
 
-                        ExpandableIconButton(
+                        // (Neon Tokyo OS: not where the page shows the episodes itself, a second
+                        // list of them in another design, critic round 1)
+                        if (!osShelf) ExpandableIconButton(
                             label = "Episodes",
                             icon = Icons.AutoMirrored.Filled.List,
                             modifier = Modifier.focusRequester(episodesButtonFocusRequester),
@@ -807,7 +831,11 @@ private fun DetailsScreenBody(
 
                         ExpandableIconButton(
                             label = if (state.isMovieWatched) "Watched" else "Mark as watched",
-                            icon = if (state.isMovieWatched) Icons.Default.Check else Icons.Default.Add,
+                            // (Neon Tokyo OS: a tick in a ring, filled once seen; "+" is for adding
+                            // to a list everywhere else, critic round 1)
+                            icon = if (com.lumera.app.os.NeonOs.active) {
+                                if (state.isMovieWatched) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle
+                            } else if (state.isMovieWatched) Icons.Default.Check else Icons.Default.Add,
                             isActive = state.isMovieWatched,
                             onClick = { viewModel.toggleMovieWatched() }
                         )
@@ -1917,4 +1945,9 @@ private fun BreathingDot(color: Color) {
             .graphicsLayer { alpha = breath }
             .background(color, CircleShape)
     )
+}
+
+/** Neon Tokyo OS: whether the title page in view has moved up from its top (the corner's profile picture hides). */
+internal object OsPageTop {
+    var scrolled by mutableStateOf(false)
 }

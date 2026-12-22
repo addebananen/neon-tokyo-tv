@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
@@ -40,6 +41,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.ContentScale
@@ -552,7 +554,9 @@ fun CinematicLayout(
                                 maxLines = if (isTopNav || com.lumera.app.os.NeonOs.active) 3 else 4,
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, letterSpacing = 0.sp, lineHeight = 1.2.em),
                                 color = Color.White.copy(0.85f),
-                                modifier = Modifier.width(450.dp)
+                                // (Neon Tokyo OS: narrower, so its lines end before the picture
+                                // brightens, round 1 measured 3:1 at their ends)
+                                modifier = Modifier.width(if (com.lumera.app.os.NeonOs.active) 400.dp else 450.dp)
                             )
                         }
                     }
@@ -1408,6 +1412,29 @@ fun CinematicBackground(item: MetaItem?) {
             val presence = com.lumera.app.ui.motion.rememberFadePresence(ready)
             Box(Modifier.fillMaxSize().fadeLayer(presence)) {
                 if (!glass) Spacer(modifier = Modifier.fillMaxSize().backdropFades(backgroundColor))
+                // Neon Tokyo OS on a glass look: the picture only fades out onto the look there,
+                // so a pool of night lies under where the words run (the synopsis ended on the bright
+                // picture at about 3:1 in Midnight, Ice and Ember, critic round 1)
+                if (glass && com.lumera.app.os.NeonOs.active) Spacer(
+                    Modifier.fillMaxSize().drawBehind {
+                        // an ellipse round the picture's left edge, reaching out over the words
+                        // left of it too, flat enough to end inside the picture's foot
+                        val c = Offset(0f, size.height * 0.42f)
+                        scale(1f, 0.6f, pivot = c) {
+                            drawRect(
+                                Brush.radialGradient(
+                                    0f to Color(0xFF050B1E).copy(alpha = 0.62f),
+                                    0.55f to Color(0xFF050B1E).copy(alpha = 0.3f),
+                                    1f to Color.Transparent,
+                                    center = c,
+                                    radius = size.width * 0.5f
+                                ),
+                                topLeft = Offset(-size.width * 0.5f, c.y - size.width * 0.5f),
+                                size = androidx.compose.ui.geometry.Size(size.width, size.width)
+                            )
+                        }
+                    }
+                )
                 com.lumera.app.ui.components.NoiseOverlay()
             }
         }
@@ -1481,7 +1508,10 @@ fun Badge(text: String, color: Color, textColor: Color) {
 
 @Composable
 private fun HomeMetaStrip(item: MetaItem, leftMs: Long? = null, done: Float? = null) {
-    val typeLabel = item.type.replaceFirstChar { it.uppercase() }
+    val os = com.lumera.app.os.NeonOs.active
+    // Neon Tokyo OS: "Film" and "Series", as every other word of the OS says it (round 1: "Movie")
+    val typeLabel = if (os) (if (item.type == "movie") "Film" else if (item.type == "series") "Series" else item.type.replaceFirstChar { it.uppercase() })
+        else item.type.replaceFirstChar { it.uppercase() }
     val genreLabel = item.genres
         ?.firstOrNull()
         ?.replaceFirstChar { it.uppercase() }
@@ -1504,12 +1534,13 @@ private fun HomeMetaStrip(item: MetaItem, leftMs: Long? = null, done: Float? = n
             Text(text = it, style = textStyle, color = valueColor)
         }
 
-        item.runtime?.filter { it.isDigit() }?.toIntOrNull()?.let { mins ->
+        // (Neon Tokyo OS: a series' runtime is one episode's, which read as the length of the show)
+        item.runtime?.filter { it.isDigit() }?.toIntOrNull()?.takeIf { !(os && item.type == "series") }?.let { mins ->
             HomeMetaDot()
             val hours = mins / 60
             val m = mins % 60
             // Neon Tokyo OS: one way of writing a length everywhere ("1 h 4 min", as the guide and Top Shelf)
-            val display = if (com.lumera.app.os.NeonOs.active) (if (hours > 0) "$hours h $m min" else "$m min")
+            val display = if (os) com.lumera.app.ui.details.osLength(mins)
                 else if (hours > 0) "${hours}h ${m}m" else "${m}m"
             Text(text = display, style = textStyle, color = valueColor)
         }

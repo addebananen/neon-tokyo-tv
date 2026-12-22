@@ -155,7 +155,15 @@ fun LiveTvPlayer(
             }
     }
 
+    // Neon Tokyo OS: Play/Pause holds the channel where it is (as much as the player keeps in hand,
+    // about half a minute ahead, and on as long as the provider keeps the line open); playing on,
+    // it runs behind live until Right (or another channel) brings it back to now
+    var pausedSince by remember { mutableLongStateOf(0L) }
+    var behindMs by remember { mutableLongStateOf(0L) }
+
     fun tune(target: IptvChannel, asHls: Boolean = false) {
+        pausedSince = 0L
+        behindMs = 0L
         problem = null
         buffering = true
         val item = MediaItem.Builder().setUri(target.url).apply { if (asHls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
@@ -309,12 +317,43 @@ fun LiveTvPlayer(
                         }
                         return@onPreviewKeyEvent true
                     }
+                    // (the release of a play/pause the channel answered goes nowhere else either)
+                    if (e.type == KeyEventType.KeyUp && com.lumera.app.os.NeonOs.active && (code == AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
+                            code == AndroidKeyEvent.KEYCODE_MEDIA_PAUSE || code == AndroidKeyEvent.KEYCODE_MEDIA_PLAY)) return@onPreviewKeyEvent true
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     if (code == AndroidKeyEvent.KEYCODE_DPAD_LEFT && com.lumera.app.os.NeonOs.active && channels.size > 1) {
                         Log.i("NeonLive", "list: open at ${channel.name}")
                         listAt = index
                         listOpen = true
                         banner = false
+                        return@onPreviewKeyEvent true
+                    }
+                    val osLive = com.lumera.app.os.NeonOs.active
+                    if (osLive && (code == AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == AndroidKeyEvent.KEYCODE_MEDIA_PAUSE ||
+                            code == AndroidKeyEvent.KEYCODE_MEDIA_PLAY)) {
+                        if (e.nativeKeyEvent.repeatCount == 0) {
+                            val t = System.currentTimeMillis()
+                            if (pausedSince == 0L && code != AndroidKeyEvent.KEYCODE_MEDIA_PLAY) {
+                                player.pause()
+                                pausedSince = t
+                                Log.i("NeonLive", "pause ${channel.name}")
+                            } else if (pausedSince != 0L && code != AndroidKeyEvent.KEYCODE_MEDIA_PAUSE) {
+                                behindMs += t - pausedSince
+                                pausedSince = 0L
+                                player.play()
+                                Log.i("NeonLive", "play on, ${behindMs / 1000} s behind live")
+                            }
+                            banner = true
+                            poke = t
+                        }
+                        return@onPreviewKeyEvent true
+                    }
+                    // Behind live (or paused), Right goes back to now
+                    if (osLive && code == AndroidKeyEvent.KEYCODE_DPAD_RIGHT && (behindMs > 0L || pausedSince != 0L)) {
+                        Log.i("NeonLive", "back to live ${channel.name}")
+                        tune(channel, triedHls[0])
+                        banner = true
+                        poke = System.currentTimeMillis()
                         return@onPreviewKeyEvent true
                     }
                     when (code) {
@@ -365,6 +404,15 @@ fun LiveTvPlayer(
                 )
             }
 
+            // Paused, or playing on behind live: how far, and how back to now
+            if (os && (pausedSince != 0L || behindMs > 0L)) {
+                var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
+                LaunchedEffect(pausedSince) {
+                    while (pausedSince != 0L) { tick = System.currentTimeMillis(); delay(1_000) }
+                }
+                val behind = behindMs + if (pausedSince != 0L) (tick - pausedSince).coerceAtLeast(0L) else 0L
+                OsLiveBehind(paused = pausedSince != 0L, behindMs = behind, modifier = Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp))
+            }
             if (os) toast?.let { OsLiveToast(it, Modifier.align(Alignment.TopCenter).padding(top = 40.dp)) }
             else toast?.let {
                 Text(
