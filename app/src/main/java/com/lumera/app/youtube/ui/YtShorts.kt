@@ -170,7 +170,13 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                         )
                         Spacer(Modifier.width(10.dp))
                     }
-                    Text(channel, style = Yt.body(15.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(channel, style = Yt.body(15.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    // (Subscribe beside the name, as on YouTube's own Shorts, while the keys are
+                    // shown: function critic round 5 found no way to subscribe from a Short)
+                    if (acts != null && now.channelId != null) {
+                        Spacer(Modifier.width(12.dp))
+                        TextChip(if (now.subscribed) "Subscribed" else "Subscribe") { YtPlayback.toggleSubscribe() }
+                    }
                 }
                 Text(
                     playerTitle(title),
