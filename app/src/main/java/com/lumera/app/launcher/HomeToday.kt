@@ -248,9 +248,20 @@ private fun rememberForecast(on: Boolean): Forecast? {
     LaunchedEffect(on, lifecycle, version) {
         if (!on) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var retry = 15_000L
             while (true) {
-                HomeWeather.forecast(context)?.let { forecast = it }
-                delay(HomeWeather.FRESH_MS)
+                val got = HomeWeather.forecast(context)
+                got?.let { forecast = it }
+                // Neon Tokyo OS: a fetch that failed (the box just woke and its Wi-Fi is not up yet)
+                // is tried again soon, a little later each time, not half an hour on
+                val fresh = got != null && System.currentTimeMillis() - got.now.at < HomeWeather.FRESH_MS
+                if (com.lumera.app.os.NeonOs.active && !fresh) {
+                    delay(retry)
+                    retry = (retry * 2).coerceAtMost(HomeWeather.FRESH_MS)
+                } else {
+                    retry = 15_000L
+                    delay(HomeWeather.FRESH_MS)
+                }
             }
         }
     }

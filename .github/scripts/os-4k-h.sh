@@ -137,7 +137,8 @@ adb shell am force-stop "$PKG"
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es switcher "com.android.tv.settings,com.android.vending,neon.youtube" --es nowplaying video > /dev/null 2>&1
 sleep 18
 shot switcher-playing
-key DPAD_LEFT; sleep 3
+# (the stack slides on the slow emulator for a few seconds: h2 caught it half way)
+key DPAD_LEFT; sleep 7
 shot switcher-side
 key BACK; sleep 3
 
