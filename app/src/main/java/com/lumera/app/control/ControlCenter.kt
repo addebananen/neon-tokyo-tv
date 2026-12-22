@@ -746,6 +746,8 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             return
         }
         if (model.page == CcPage.Main) {
+            // (a tile that left while it had the focus, Now Playing or a mode's: back to the sound)
+            if (CcLayout.CELLS.none { it.item == model.focus }) { model.focus = CcLayout.FIRST; return }
             val next = CcLayout.move(model.focus, dir) ?: return sounds?.edge() ?: Unit
             model.focus = next
             sounds?.move()
@@ -857,6 +859,8 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 CcItem.Motion -> { closeNow(); openHomePanel("motion") }
                 CcItem.Notices -> show(CcPage.Notices)
                 CcItem.NowPlaying -> show(CcPage.Playing)
+                // (a mode another part of the OS added while it is in use, see CcExtra)
+                CcItem.Extra -> { closeNow(); CcExtra.open?.invoke(service) }
             }
             return
         }

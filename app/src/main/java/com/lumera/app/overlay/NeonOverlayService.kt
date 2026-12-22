@@ -306,6 +306,9 @@ class NeonOverlayService : AccessibilityService() {
             val cec = (event.source and android.view.InputDevice.SOURCE_HDMI) == android.view.InputDevice.SOURCE_HDMI
             if (event.deviceId != android.view.KeyCharacterMap.VIRTUAL_KEYBOARD || cec) com.lumera.app.launcher.HomePress.pressed(event.eventTime)
         }
+        // Neon Tokyo OS: an open panel of another part of the OS takes the remote first (the bass &
+        // guitar mode's, see keyFirst)
+        if (com.lumera.app.os.NeonOs.active) keyFirst?.invoke(event)?.let { return it }
         // Neon Tokyo OS: a controller's Guide button (the Xbox button, the PS button) is the remote's
         // Home: once goes Home, twice opens the app switcher, as on the remote
         // In a game the button is the game's (Steam Link's Steam button, a menu in RetroArch): there
@@ -982,6 +985,14 @@ class NeonOverlayService : AccessibilityService() {
     private val switcherShots by lazy { SwitcherShots(this) }
 
     companion object {
+        /**
+         * Neon Tokyo OS: while a panel of another part of the OS is open (the bass & guitar mode's,
+         * com.lumera.app.jam), every key goes to it first: true keeps the press, false lets it go on
+         * to the app, null when it isn't the panel's. Called on the key filter's thread; set it as
+         * the panel opens and clear it as it closes.
+         */
+        @Volatile var keyFirst: ((KeyEvent) -> Boolean?)? = null
+
         private const val TAG = "NeonOverlay"
         private const val ACTION_ADB = "com.neontokyo.tv.OVERLAY"
         private const val CONSOLE_WAIT_MS = 8_000L

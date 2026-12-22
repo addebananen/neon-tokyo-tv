@@ -363,6 +363,17 @@ private sealed class TodayPanel {
 // ---- The row ----
 
 /**
+ * Neon Tokyo OS: a card another part of the OS puts first in the Today row while it is in use (the
+ * bass & guitar mode, com.lumera.app.jam), set from that part's own code. The card is its own:
+ * focus, glow and OK; the row gives it [width] and the row's height.
+ */
+internal object TodayExtra {
+    var shown by mutableStateOf(false)
+    var width by mutableStateOf(236.dp)
+    @Volatile var card: (@Composable (Modifier) -> Unit)? = null
+}
+
+/**
  * Today: the weather, the followed team's next game, what plays, and the home's lights, as cards
  * in a row under the apps. Each card is quiet until it has something to say, and only the card
  * in focus moves.
@@ -443,15 +454,19 @@ internal fun TodayRow(
     // (only once the sun's place is the weather's town: before, it gave another town's sunset,
     // then jumped, round 20)
     val showSky = os && TodayCard.Weather in cards && DeepBlueTide.changes.intValue >= 0 && DeepBlueTide.placeKnown
+    // Neon Tokyo OS: a mode in use puts its own card first (TodayExtra: the bass & guitar mode)
+    val extraCard = if (os && TodayExtra.shown) TodayExtra.card else null
+    val extra = extraCard != null
     val sky = if (showSky) remember(minute, sea, DeepBlueTide.changes.intValue) { OsSky.today(System.currentTimeMillis(), sea) } else null
     val screenWide = LocalConfiguration.current.screenWidthDp
     val skyWidth = if (showLights) 236.dp else {
-        val taken = (if (showWeather || holdWeather) 251 else 0) + (if (showHockey || holdHockey) 251 else 0)
+        val taken = (if (showWeather || holdWeather) 251 else 0) + (if (showHockey || holdHockey) 251 else 0) +
+            (if (extra) TodayExtra.width.value.toInt() + 15 else 0)
         // (to the tiles' edge however many cards stand before it: capped, it left the row's end
         // empty when the weather was missing, round 18)
         (screenWide - 2 * Side.value.toInt() - taken).dp.coerceAtLeast(236.dp)
     }
-    if (!showWeather && !showHockey && !showMusic && !showLights && !holdWeather && !holdHockey) return
+    if (!showWeather && !showHockey && !showMusic && !showLights && !holdWeather && !holdHockey && !extra) return
 
     // Neon Tokyo OS: small cards of their own size, as tvOS keeps its glanceable bits quiet
     val fill = 1f
@@ -471,6 +486,7 @@ internal fun TodayRow(
                 .padding(start = TodayRoom, end = Side),
             horizontalArrangement = Arrangement.spacedBy(if (os) 15.dp else Gap)
         ) {
+            if (extraCard != null) key("extra") { extraCard(Modifier.width(TodayExtra.width).height(TodayHeight)) }
             if (holdWeather) key("weather") { TodayHold((if (os) 236.dp else 222.dp) * fill, shape) }
             if (showWeather && forecast != null) key("weather") {
                 val color = weatherColor(forecast.now.kind, forecast.now.day)

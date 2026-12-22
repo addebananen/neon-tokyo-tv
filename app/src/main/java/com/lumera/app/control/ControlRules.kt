@@ -70,7 +70,7 @@ class HomeHold(private val holdMs: Long = HOLD_MS) {
 }
 
 /** The buttons of the Control Center's front page. */
-enum class CcItem { Profile, Power, Wifi, Quiet, Audio, Sleep, Screensaver, Diagnostics, Gaming, Settings, AirPlay, Inputs, Bluetooth, Motion, Notices, NowPlaying }
+enum class CcItem { Profile, Power, Wifi, Quiet, Audio, Sleep, Screensaver, Diagnostics, Gaming, Settings, AirPlay, Inputs, Bluetooth, Motion, Notices, NowPlaying, Extra }
 
 /** Where a button sits on the page's grid, in cells: four across, the header a row above. */
 data class CcCell(val item: CcItem, val x: Float, val y: Float, val w: Float, val h: Float) {
@@ -89,7 +89,7 @@ enum class Direction { Up, Down, Left, Right }
  */
 object CcLayout {
     /** The page's buttons; Neon Tokyo OS adds a row for what left Home's top bar (Apple's layout). */
-    val CELLS: List<CcCell> get() = if (com.lumera.app.os.NeonOs.active) withNow(BASE + OS_ROW, playing) else BASE
+    val CELLS: List<CcCell> get() = if (com.lumera.app.os.NeonOs.active) withNow(BASE + OS_ROW, playing, CcExtra.shown) else BASE
 
     /**
      * Neon Tokyo OS: something plays on the box (a film, YouTube, music in any app), so Now Playing
@@ -101,10 +101,18 @@ object CcLayout {
     /** How tall the Now Playing tile is, in rows: room for its cover beside two lines and the time. */
     const val NOW_H = 1.5f
 
-    /** [cells] with Now Playing at the top when [playing], everything under the header a tile lower. */
-    fun withNow(cells: List<CcCell>, playing: Boolean): List<CcCell> =
-        if (!playing) cells
-        else listOf(CcCell(CcItem.NowPlaying, 0f, 0f, 4f, NOW_H)) + cells.map { if (it.y >= 0f) it.copy(y = it.y + NOW_H) else it }
+    /**
+     * [cells] with Now Playing at the top when [playing], and under it the wide tile of a mode in
+     * use ([extra], [CcExtra]); everything under the header steps down under them.
+     */
+    fun withNow(cells: List<CcCell>, playing: Boolean, extra: Boolean = false): List<CcCell> {
+        val head = mutableListOf<CcCell>()
+        var top = 0f
+        if (playing) { head += CcCell(CcItem.NowPlaying, 0f, 0f, 4f, NOW_H); top += NOW_H }
+        if (extra) { head += CcCell(CcItem.Extra, 0f, top, 4f, 1f); top += 1f }
+        if (top == 0f) return cells
+        return head + cells.map { if (it.y >= 0f) it.copy(y = it.y + top) else it }
+    }
 
     private val OS_ROW = listOf(
         CcCell(CcItem.AirPlay, 0f, 4f, 1f, 1f),
@@ -267,4 +275,21 @@ object NoticeRules {
             else -> To.Nowhere
         }
     }
+}
+
+/**
+ * Neon Tokyo OS: a mode another part of the OS adds to the Control Center while it is in use (the
+ * bass & guitar mode, com.lumera.app.jam): a wide tile under Now Playing, its icon, name and state
+ * ("Live · Warm"). That part sets these from its own code; nothing here knows it. OK on the tile
+ * closes the Control Center and calls [open].
+ */
+object CcExtra {
+    var shown by androidx.compose.runtime.mutableStateOf(false)
+    var title by androidx.compose.runtime.mutableStateOf("")
+    var status by androidx.compose.runtime.mutableStateOf<String?>(null)
+    /** On (the tile's disc fills, as Do Not Disturb's does): playing live. */
+    var live by androidx.compose.runtime.mutableStateOf(false)
+    /** Its own mark, drawn in the colour given (white at rest, dark on the white plate in focus). */
+    @Volatile var icon: (@androidx.compose.runtime.Composable (androidx.compose.ui.graphics.Color) -> Unit)? = null
+    @Volatile var open: ((android.content.Context) -> Unit)? = null
 }
