@@ -821,7 +821,7 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
                 item(key = "header") {
                     Box(Modifier.onFocusChanged { f ->
                         if (f.hasFocus) scope.launch { delay(16); channelList.animateScrollToItem(0) }
-                    }) { ChannelHeader(screen, state.rows, onPlayAll, onSignIn = { model.push(YtScreen.SignIn) }) }
+                    }) { ChannelHeader(screen, state.rows, onPlayAll, onSignIn = { model.push(YtScreen.SignIn) }, onSearch = { model.push(YtScreen.ChannelSearch(screen.channelId, screen.title)) }) }
                 }
                 when {
                     state.rows.isEmpty() && state.loading -> item(key = "loading") { YtSkeletonRows() }

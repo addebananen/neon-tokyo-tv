@@ -185,7 +185,7 @@ class YouTubeActivity : ComponentActivity() {
                                     (fadeOut(tween(160)) + scaleOut(tween(220), targetScale = 1.02f))
                             }
                         },
-                        contentKey = { it?.javaClass to (it as? YtScreen.Grid)?.title + (it as? YtScreen.Channel)?.channelId + (it as? YtScreen.MusicPage)?.id },
+                        contentKey = { it?.javaClass to (it as? YtScreen.Grid)?.title + (it as? YtScreen.Channel)?.channelId + (it as? YtScreen.MusicPage)?.id + (it as? YtScreen.ChannelSearch)?.channelId },
                         label = "screen"
                     ) { screen ->
                         // Only the screen coming in keeps focus; one fading out lets it go
@@ -212,6 +212,7 @@ class YouTubeActivity : ComponentActivity() {
                             )
                             YtScreen.SignIn -> YtSignInScreen(onDone = { model.pop(); model.tab.value = YtTab.Home; model.resetAll() })
                             YtScreen.LinkPhone -> com.lumera.app.youtube.ui.YtLinkPhoneScreen()
+                            is YtScreen.ChannelSearch -> com.lumera.app.youtube.ui.YtSearch(model, open, channel = screen)
                             is YtScreen.MusicPage -> com.lumera.app.youtube.ui.YtMusicPageScreen(
                                 model, screen, open,
                                 onPlay = { songs, shuffle -> playAll(songs, shuffle) },

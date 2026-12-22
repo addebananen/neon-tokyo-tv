@@ -164,6 +164,8 @@ sealed interface YtScreen {
     data object SignIn : YtScreen
     /** Neon Tokyo OS: the code for "Link with TV code" in a phone's YouTube app. */
     data object LinkPhone : YtScreen
+    /** Neon Tokyo OS: a search in one channel's videos, from its page. */
+    data class ChannelSearch(val channelId: String, val title: String) : YtScreen
     /** Neon Tokyo OS: a YouTube Music page: an album, a playlist or an artist ([YtMusicApi]). */
     data class MusicPage(val id: String, val title: String) : YtScreen
 }
@@ -309,6 +311,31 @@ class YtModel(private val scope: CoroutineScope) {
     val searchFilter = MutableStateFlow(0)
     private var searchedWith = 0
 
+    /** Neon Tokyo OS: the results of a search in one channel ([YtScreen.ChannelSearch]). */
+    val channelResults = MutableStateFlow(Feed())
+    private var channelSearched = ""
+
+    fun searchChannel(channelId: String, title: String, query: String) {
+        val q = query.trim()
+        val key = "$channelId/$q"
+        if (q.isBlank() || (key == channelSearched && (channelResults.value.loading || channelResults.value.rows.isNotEmpty()))) return
+        channelSearched = key
+        load(channelResults, maxRows = 4) {
+            kotlinx.coroutines.flow.flow {
+                YtEngine.channelSearch(channelId, q)?.takeIf { it.items.isNotEmpty() }?.let { r ->
+                    Log.i("NeonYouTube", "channel search $title \"$q\": ${r.items.size}")
+                    emit(listOf(if (r.title.isBlank()) r.copy(title = osEn("På $title", "On $title")) else r))
+                }
+            }
+        }
+    }
+
+    fun clearChannelSearch() {
+        jobs[channelResults]?.cancel()
+        channelSearched = ""
+        channelResults.value = Feed()
+    }
+
     fun search(query: String) {
         val q = query.trim()
         val filter = searchFilter.value
@@ -415,7 +442,7 @@ class YtModel(private val scope: CoroutineScope) {
                 }
             }
             // Nothing found: the last answer's rows must not stay up as if they were this one's
-            target.update { it.copy(rows = if (rows.isEmpty()) emptyList() else it.rows, loading = false, loadedAt = System.currentTimeMillis(), error = if (rows.isEmpty()) (if (target === searchResults) osEn("Inga träffar på YouTube", "No results on YouTube") else osEn("YouTube svarar inte just nu", "YouTube isn't answering right now")) else null) }
+            target.update { it.copy(rows = if (rows.isEmpty()) emptyList() else it.rows, loading = false, loadedAt = System.currentTimeMillis(), error = if (rows.isEmpty()) (if (target === searchResults) osEn("Inga träffar på YouTube", "No results on YouTube") else if (target === channelResults) osEn("Inget på kanalen matchar", "Nothing on this channel matches") else osEn("YouTube svarar inte just nu", "YouTube isn't answering right now")) else null) }
             Log.i("NeonYouTube", "feed rows=${target.value.rows.size}")
         }.also { job ->
             job.invokeOnCompletion { e -> if (e is StopFeed) { target.update { it.copy(loading = false) }; Log.i("NeonYouTube", "feed rows=${target.value.rows.size}") } }

@@ -860,7 +860,15 @@ sleep 9
 yshot yt-channel
 key DPAD_DOWN; sleep 2
 yshot yt-channel-down
-adb logcat -d -s NeonYouTube:I | grep -E "channel" | tail -n 5 > "$OUT/yt-channel.txt" 2>&1 || true
+# The channel's own search (the head's last chip): typed letters find this channel's videos alone;
+# Back from its keys goes back to the channel
+key DPAD_UP; sleep 1
+key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 2
+adb shell input text "never"; sleep 6
+yshot yt-channel-search
+key BACK; sleep 1.5
+adb logcat -d -s NeonYouTube:I | grep -E "channel" | tail -n 6 > "$OUT/yt-channel.txt" 2>&1 || true
+grep -qE "channel search .*never.*: [1-9]" "$OUT/yt-channel.txt" || echo "::warning::A channel's own search found none of its videos"
 key BACK; sleep 1.5
 # Search with its filters (step 5): the chips over the results, All and then Live (started afresh,
 # so no player or page stands over the search)

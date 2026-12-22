@@ -102,25 +102,35 @@ import kotlinx.coroutines.delay
  * type straight in.
  */
 @Composable
-fun YtSearch(model: YtModel, open: OpenCard) {
+fun YtSearch(
+    model: YtModel,
+    open: OpenCard,
+    /** Neon Tokyo OS: a search in this channel alone (from its page): its own results, no history kept */
+    channel: com.lumera.app.youtube.YtScreen.ChannelSearch? = null
+) {
     val context = LocalContext.current
     val settings = remember { YtSettings.get(context) }
     // Kept in the model too: coming back to Search shows what you searched for above its results
-    var query by remember { mutableStateOf(model.searchQuery.value) }
+    var query by remember { mutableStateOf(if (channel != null) "" else model.searchQuery.value) }
     var suggestions by remember { mutableStateOf(emptyList<String>()) }
-    var history by remember { mutableStateOf(settings.searchHistory) }
+    var history by remember { mutableStateOf(if (channel != null) emptyList() else settings.searchHistory) }
     var symbols by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var resultsFocused by remember { mutableStateOf(false) }
-    val results by model.searchResults.collectAsState()
+    val feed = if (channel != null) model.channelResults else model.searchResults
+    val results by feed.collectAsState()
+    fun runSearch(q: String) { if (channel != null) model.searchChannel(channel.channelId, channel.title, q) else model.search(q) }
 
     fun setQuery(q: String) {
         query = q
+        if (channel != null) { if (q.isBlank()) model.clearChannelSearch(); return }
         model.searchQuery.value = q
         if (q.isBlank()) model.clearSearch()
     }
     // Neon Tokyo OS: words searched from outside the keys (a link, the CI's hook) show in the field
-    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) { model.searchQuery.collect { if (it != query) query = it } }
+    if (com.lumera.app.os.NeonOs.active && channel == null) LaunchedEffect(Unit) { model.searchQuery.collect { if (it != query) query = it } }
+    // (a channel's search starts empty: the last channel's results are gone)
+    if (channel != null) LaunchedEffect(channel.channelId) { model.clearChannelSearch() }
 
     // The keyboard remembers the key you left, so coming back from the results lands on it
     val keyRequesters = remember { List(KEY_COUNT) { FocusRequester() } }
@@ -132,6 +142,7 @@ fun YtSearch(model: YtModel, open: OpenCard) {
     // focus. Just passing over Search in the menu leaves the focus in the menu.
     val ask by model.searchFocus.collectAsState()
     LaunchedEffect(ask) {
+        if (channel != null) { delay(180); focusKeyboard(); return@LaunchedEffect }
         if (ask != 0L && System.nanoTime() - ask < 2_000_000_000L) { delay(180); focusKeyboard() }
     }
 
@@ -146,7 +157,7 @@ fun YtSearch(model: YtModel, open: OpenCard) {
         val q = query.trim()
         if (q.length < 2) return@LaunchedEffect
         delay(650)
-        model.search(q)
+        runSearch(q)
     }
 
     // A chosen search (a suggestion, a past search, the voice, the system keyboard's Search) goes
@@ -157,12 +168,12 @@ fun YtSearch(model: YtModel, open: OpenCard) {
         val t = q.trim()
         if (t.isEmpty()) return
         setQuery(t)
-        settings.rememberSearch(t); history = settings.searchHistory
+        if (channel == null) { settings.rememberSearch(t); history = settings.searchHistory }
         landOnResults = true
-        model.search(t)
+        runSearch(t)
     }
     // Neon Tokyo OS: the phone's keyboard types into the search while it shows (its Go searches)
-    com.lumera.app.remote_input.phone.PhoneTypes(query, hint = "Search YouTube", app = "YouTube", onSubmit = { go(query) }) { setQuery(it) }
+    com.lumera.app.remote_input.phone.PhoneTypes(query, hint = if (channel != null) "Search ${channel.title}" else "Search YouTube", app = "YouTube", onSubmit = { go(query) }) { setQuery(it) }
     val haveResults = results.rows.isNotEmpty() && !results.loading
     LaunchedEffect(haveResults, landOnResults) {
         if (haveResults && landOnResults) {
@@ -173,7 +184,7 @@ fun YtSearch(model: YtModel, open: OpenCard) {
     }
     val openResult: OpenCard = { v, r, music ->
         // what led to something you opened is worth finding again
-        settings.rememberSearch(query); history = settings.searchHistory
+        if (channel == null) { settings.rememberSearch(query); history = settings.searchHistory }
         open(v, r, music)
     }
 
@@ -209,6 +220,7 @@ fun YtSearch(model: YtModel, open: OpenCard) {
         Column(Modifier.width(PANEL).fillMaxHeight().graphicsLayer { alpha = panelDim }) {
             QueryBox(
                 query, editing, results.loading, field,
+                hint = if (channel != null) "Search ${channel.title}" else osEn("Sök på YouTube", "Search YouTube"),
                 onEdit = { setQuery(it) },
                 onImeSearch = { editing = false; go(query) },
                 onFieldFocus = { if (!it) editing = false }
@@ -253,7 +265,7 @@ fun YtSearch(model: YtModel, open: OpenCard) {
                 .onFocusChanged { resultsFocused = it.hasFocus }
         ) {
             // Neon Tokyo OS: what kind of result, how new, how long, as YouTube's own filters
-            if (com.lumera.app.os.NeonOs.active && query.isNotBlank()) {
+            if (com.lumera.app.os.NeonOs.active && query.isNotBlank() && channel == null) {
                 val filter by model.searchFilter.collectAsState()
                 SearchFilters(filter) { f ->
                     model.searchFilter.value = f
@@ -268,12 +280,12 @@ fun YtSearch(model: YtModel, open: OpenCard) {
                     firstRequester = firstResult,
                     open = openResult,
                     onFocused = { model.focused.value = it },
-                    onNeedMore = { model.more(model.searchResults, it) },
-                    onRetry = if (com.lumera.app.os.NeonOs.active) ({ model.search(query) }) else null
+                    onNeedMore = { model.more(feed, it) },
+                    onRetry = if (com.lumera.app.os.NeonOs.active) ({ runSearch(query) }) else null
                 )
                 // (Neon Tokyo OS: a search that failed for the network asks again when it returns)
                 if (com.lumera.app.os.NeonOs.active) LaunchedEffect(query) {
-                    model.networkBack.collect { if (model.searchResults.value.error != null && query.isNotBlank()) model.search(query) }
+                    model.networkBack.collect { if (feed.value.error != null && query.isNotBlank()) runSearch(query) }
                 }
             }
         }
@@ -337,6 +349,7 @@ private fun QueryBox(
     editing: Boolean,
     loading: Boolean,
     field: FocusRequester,
+    hint: String = osEn("Sök på YouTube", "Search YouTube"),
     onEdit: (String) -> Unit,
     onImeSearch: () -> Unit,
     onFieldFocus: (Boolean) -> Unit
@@ -372,7 +385,7 @@ private fun QueryBox(
                 val caret = @Composable { Box(Modifier.padding(horizontal = 1.dp).width(2.dp).height(22.dp).background(Yt.Glow)) }
                 if (query.isEmpty()) {
                     caret()
-                    Text(osEn("Sök på YouTube", "Search YouTube"), style = Yt.body(18.sp, Yt.Muted), maxLines = 1)
+                    Text(hint, style = Yt.body(18.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } else {
                     Text(
                         query, style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis,

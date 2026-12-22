@@ -54,7 +54,14 @@ import kotlinx.coroutines.launch
  * behind it. Subscribers and whether you subscribe come with the first of its videos' details.
  */
 @Composable
-internal fun ChannelHeader(screen: YtScreen.Channel, rows: List<YtRow>, onPlayAll: (List<YtVideo>, Boolean) -> Unit, onSignIn: (() -> Unit)? = null) {
+internal fun ChannelHeader(
+    screen: YtScreen.Channel,
+    rows: List<YtRow>,
+    onPlayAll: (List<YtVideo>, Boolean) -> Unit,
+    onSignIn: (() -> Unit)? = null,
+    /** Neon Tokyo OS: a search in this channel's videos alone, as YouTube's TV app has on a channel */
+    onSearch: (() -> Unit)? = null
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val account by YtEngine.account.collectAsState()
@@ -143,6 +150,7 @@ internal fun ChannelHeader(screen: YtScreen.Channel, rows: List<YtRow>, onPlayAl
                             if (!YtEngine.subscribe(screen.channelId, !on)) { subscribed = on; YtPlayback.say("YouTube didn\u2019t take it, try again") }
                         }
                     }
+                    if (com.lumera.app.os.NeonOs.active && onSearch != null) TextChip("Search") { onSearch() }
                 }
             }
         }
