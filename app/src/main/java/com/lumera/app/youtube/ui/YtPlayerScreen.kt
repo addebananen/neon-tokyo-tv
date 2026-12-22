@@ -522,7 +522,13 @@ fun YtPlayerScreen(
             // YouTube's do: the subtitles' layer itself is lifted)
             update = { v ->
                 if (os) v.subtitleView?.let { sv ->
-                    val lift = if (controls && !browseShown) -0.40f * (sv.height.takeIf { it > 0 } ?: v.height) else 0f
+                    val h = sv.height.takeIf { it > 0 } ?: v.height
+                    // (on a Short the words stay over the upright video, clear of its line at the
+                    // foot: run 381's ran out over the dark either side and over the line)
+                    val short = now.shorts
+                    val side = if (short && v.width > 0 && v.height > 0) ((v.width - v.height * 9f / 16f) / 2f).toInt().coerceAtLeast(0) + v.height / 40 else 0
+                    if (sv.paddingLeft != side) sv.setPadding(side, sv.paddingTop, side, sv.paddingBottom)
+                    val lift = if (controls && !browseShown) -0.40f * h else if (short) -0.06f * h else 0f
                     if (sv.translationY != lift) sv.animate().translationY(lift).setDuration(220).start()
                 }
             },
