@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.NotificationAdd
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PlaylistRemove
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Visibility
@@ -146,6 +147,10 @@ fun LiveTvScreen(
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
     var channelMenu by remember { mutableStateOf<IptvChannel?>(null) }
+    // (OS: the list the menu's channel was held in, for "Watch from the start" to play it among,
+    // and that ask, which the player answers once it is up)
+    var menuList by remember { mutableStateOf<List<IptvChannel>>(emptyList()) }
+    var startOverNext by remember { mutableStateOf(false) }
     var listMenu by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf<IptvChannel?>(null) }
     var showHidden by remember { mutableStateOf(false) }
@@ -725,7 +730,7 @@ fun LiveTvScreen(
                                     shift = guideShift,
                                     onFocus = { guideFocus = channel },
                                     onClick = { playing = list to list.indexOf(channel) },
-                                    onHold = { channelMenu = channel }
+                                    onHold = { channelMenu = channel; menuList = list }
                                 ) else ChannelRow(
                                     modifier = if (index == 0) Modifier.focusRequester(firstRow) else Modifier,
                                     channel = channel,
@@ -764,8 +769,10 @@ fun LiveTvScreen(
             },
             onClose = {
                 playing = null
+                startOverNext = false
                 now = System.currentTimeMillis()
-            }
+            },
+            startOver = startOverNext
         )
     }
 
@@ -798,9 +805,24 @@ fun LiveTvScreen(
                     ?: progs.filter { it.start > t }.minByOrNull { it.start }
             }
         }
+        // (OS: what is on now, from its start, where the provider keeps the channel's past)
+        val replayable = remember(channel, guide, guideShift) {
+            if (!osGuide || guideShift > 0L) null else {
+                val t = System.currentTimeMillis()
+                guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.takeIf { Catchup.canStartOver(channel, it, t) }
+            }
+        }
         ChoiceDialog(
             title = channel.name,
             choices = buildList<Pair<String, () -> Unit>> {
+                replayable?.let { p ->
+                    add("Watch from the start  ·  ${hhmm(p.start)} ${p.title}" to {
+                        val among = menuList.takeIf { channel in it } ?: listOf(channel)
+                        android.util.Log.i("NeonLive", "menu: watch ${channel.name} from the start")
+                        startOverNext = true
+                        playing = among to among.indexOf(channel)
+                    })
+                }
                 remindable?.let { p ->
                     val set = LiveReminders.has(channel.id, p.start)
                     add((if (set) "Cancel reminder  ·  ${hhmm(p.start)} ${p.title}" else "Remind me  ·  ${hhmm(p.start)} ${p.title}") to {
@@ -1367,6 +1389,7 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
     val lit by animateFloatAsState(if (focused) 1f else 0f, androidx.compose.animation.core.tween(150), label = "choiceRow")
     val ink = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.88f), Color(0xFF0A1726), lit)
     val icon = when {
+        label.startsWith("Watch from the start") -> Icons.Rounded.Replay
         label.startsWith("Remind me") -> Icons.Rounded.NotificationAdd
         label.startsWith("Cancel reminder") -> Icons.Rounded.NotificationsOff
         label == "Add to Favourites" -> Icons.Rounded.StarBorder

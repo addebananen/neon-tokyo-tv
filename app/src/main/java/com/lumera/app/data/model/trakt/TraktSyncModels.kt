@@ -43,6 +43,17 @@ data class TraktSyncRequest(
     val shows: List<TraktSyncItem>? = null
 )
 
+/** Neon Tokyo OS: a title's rating on Trakt (1-10; none to take one back). */
+data class TraktRatingItem(
+    val ids: TraktIds,
+    val rating: Int? = null
+)
+
+data class TraktRatingsRequest(
+    val movies: List<TraktRatingItem>? = null,
+    val shows: List<TraktRatingItem>? = null
+)
+
 data class TraktSyncItem(
     val ids: TraktIds,
     val seasons: List<TraktSyncSeason>? = null,

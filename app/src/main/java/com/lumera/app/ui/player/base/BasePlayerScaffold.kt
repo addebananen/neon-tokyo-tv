@@ -229,6 +229,9 @@ fun BasePlayerScaffold(
     /** Neon Tokyo OS: what to offer when a film's credits roll, and opening one of them. */
     filmEndItems: List<com.lumera.app.data.tmdb.TmdbMetaPreview> = emptyList(),
     onFilmEndOpen: ((com.lumera.app.data.tmdb.TmdbMetaPreview) -> Unit)? = null,
+    /** Neon Tokyo OS: what the profile thought of the film (-1, 1, 2; 0 unsaid), and saying it at its end. */
+    filmRating: Int = 0,
+    onRateFilm: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -1760,7 +1763,9 @@ fun BasePlayerScaffold(
                 title = pauseInfo?.title ?: title,
                 items = filmEndItems,
                 onOpen = { item -> onFilmEndOpen?.invoke(item) },
-                modifier = Modifier.graphicsLayer { alpha = filmEnd }
+                modifier = Modifier.graphicsLayer { alpha = filmEnd },
+                rating = filmRating,
+                onRate = onRateFilm
             )
         }
         LaunchedEffect(filmEndOpen) {

@@ -336,6 +336,26 @@ class TraktSyncManager @Inject constructor(
     }
 
     /**
+     * Neon Tokyo OS: a film's or a series' rating (1-10) on Trakt, or with null, none.
+     */
+    suspend fun pushRating(contentId: String, series: Boolean, rating: Int?) {
+        if (traktAuthManager.getAccessToken() == null) return
+        val ids = TraktContentIds.traktIds(contentId) ?: return
+        withContext(Dispatchers.IO) {
+            try {
+                val item = com.lumera.app.data.model.trakt.TraktRatingItem(ids, rating)
+                val body = if (series) com.lumera.app.data.model.trakt.TraktRatingsRequest(shows = listOf(item))
+                else com.lumera.app.data.model.trakt.TraktRatingsRequest(movies = listOf(item))
+                val response = if (rating == null) traktSyncApi.removeRatings(body) else traktSyncApi.addRatings(body)
+                response.body()?.close()
+                Log.d(TAG, "pushRating $contentId $rating: ${response.code()}")
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to push a rating to Trakt", e)
+            }
+        }
+    }
+
+    /**
      * Remove a movie from watched history on Trakt.
      */
     suspend fun pushMovieUnwatched(imdbId: String) {

@@ -95,7 +95,9 @@ class SmartHomeRepository @Inject constructor(
 
             val newEpisodes = async { runCatching { newEpisodesRow(profileId, history, watchedIds) }.getOrNull() }
             val topSweden = async { runCatching { topSwedenRows() }.getOrDefault(emptyList()) }
-            val genres = async { runCatching { genreRows(history, seenTitles) }.getOrDefault(emptyList()) }
+            // (Neon Tokyo OS: a loved title counts double, one not for the profile not at all)
+            val rated = runCatching { com.lumera.app.data.ratings.TitleRatings.all(context, profileId) }.getOrDefault(emptyMap())
+            val genres = async { runCatching { genreRows(history, seenTitles, rated) }.getOrDefault(emptyList()) }
             // A brand-new profile starts with its own rows; the mood row joins once it has watched a little
             val mood = async { if (seenTitles.size < 2) null else runCatching { moodRow(seenTitles) }.getOrNull() }
 
@@ -277,7 +279,8 @@ class SmartHomeRepository @Inject constructor(
 
     private suspend fun genreRows(
         history: List<com.lumera.app.data.model.WatchHistoryEntity>,
-        seenTitles: Set<String>
+        seenTitles: Set<String>,
+        rated: Map<String, Int> = emptyMap()
     ): List<CategoryRow> = coroutineScope {
         // Fold episodes into their series
         val titles = LinkedHashMap<String, Title>()
@@ -294,10 +297,10 @@ class SmartHomeRepository @Inject constructor(
         if (recent.size < 2) return@coroutineScope emptyList()
 
         val genresById = recent.map { t -> async { gate.withPermit { t.id to genresOf(t.type, t.id) } } }.awaitAll().toMap()
-        val watched = recent.map { t ->
+        val watched = recent.filter { rated[it.id] != -1 }.map { t ->
             val amount = if (t.type == "series") SmartHome.seriesAmount(t.episodes, t.finished)
             else if (t.finished > 0) 1f else 0.3f + 0.7f * t.progress
-            SmartHome.Watched(t.id, genresById[t.id].orEmpty(), amount, t.last)
+            SmartHome.Watched(t.id, genresById[t.id].orEmpty(), amount * com.lumera.app.data.ratings.TitleRatings.weight(rated[t.id]), t.last)
         }
         val top = SmartHome.topGenres(watched, System.currentTimeMillis())
         // Which kind the profile watches more, per genre, goes first in that genre's row

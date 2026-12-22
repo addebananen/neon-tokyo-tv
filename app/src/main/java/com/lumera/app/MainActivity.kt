@@ -750,6 +750,16 @@ class MainActivity : ComponentActivity() {
             }
         }
         intent?.removeExtra("nt_iptv")
+        // A sources addon to install (the CI's OS pass serves a made-up one whose sources are its
+        // test film), so a title's page shows its best source and the held Play its list. Only
+        // one on this box itself: no other app can slip one in from afar
+        intent?.getStringExtra("nt_addon")?.takeIf { it.startsWith("http://localhost:") || it.startsWith("http://127.0.0.1:") }?.let { url ->
+            lifecycleScope.launch {
+                val done = runCatching { addonRepository.installAddon(url) }
+                android.util.Log.i("NeonTokyoCI", if (done.isSuccess) "addon installed" else "addon failed: ${done.exceptionOrNull()?.javaClass?.simpleName}")
+            }
+        }
+        intent?.removeExtra("nt_addon")
         // A look for the film app, box-wide (the CI's OS pass photographs each)
         intent?.getStringExtra("nt_filmlook")?.let { com.lumera.app.os.OsAppLooks.chooseFilm(this, it) }
         intent?.removeExtra("nt_filmlook")

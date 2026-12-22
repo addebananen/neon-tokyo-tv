@@ -91,6 +91,8 @@ fun PlayerScreen(
         value = viewModel.moreLikeThis(source, "movie")
         android.util.Log.i("NeonMoments", "film end: ${value.size} titles like it")
     }
+    // Neon Tokyo OS: what the profile thought of the film, asked at its end
+    var filmRating by remember(movieId) { androidx.compose.runtime.mutableIntStateOf(if (com.lumera.app.os.NeonOs.active) viewModel.ratingOf(movieId) else 0) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val runtime = remember(movieId, backendType, playbackSettings) {
         PlayerBackendFactory.create(context, backendType, playbackSettings)
@@ -396,6 +398,11 @@ fun PlayerScreen(
             // Neon Tokyo OS: a film's credits offer what to watch next (the CI's test file stands
             // in for Dune: Part Two, TMDB 693134, so the row has something to show)
             filmEndItems = filmEndItems,
+            filmRating = filmRating,
+            onRateFilm = if (isTrailer) null else { key ->
+                filmRating = key
+                viewModel.rate(movieId, "movie", key)
+            },
             onFilmEndOpen = if (onOpenTitle == null) null else { item ->
                 android.util.Log.i("NeonMoments", "film end: open ${item.type} tmdb:${item.tmdbId}")
                 persistAndBack()

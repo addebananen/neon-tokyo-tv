@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -63,9 +64,13 @@ internal fun OsFilmEnd(
     title: String,
     items: List<TmdbMetaPreview>,
     onOpen: (TmdbMetaPreview) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** What the profile thought of the film (-1, 1, 2; 0 not said), and saying it; null: no rating. */
+    rating: Int = 0,
+    onRate: ((Int) -> Unit)? = null
 ) {
     val first = remember { FocusRequester() }
+    val like = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(450)
         runCatching { first.requestFocus() }
@@ -105,6 +110,24 @@ internal fun OsFilmEnd(
                 EndKey("OK", "Open its page")
                 EndKey("Back", "Keep watching the credits")
             }
+            // How was it: Up from the row (Netflix's thumbs, with a third for a favourite); it
+            // steers the profile's own rows and goes to Trakt when linked
+            if (onRate != null) {
+                Spacer(Modifier.height(30.dp))
+                Text(
+                    "How was it?",
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(Modifier.height(10.dp))
+                OsRateButtons(
+                    rating = rating,
+                    onRate = onRate,
+                    wide = true,
+                    modifierOf = { key -> if (key == 1) Modifier.focusRequester(like) else Modifier }
+                )
+            }
         }
         // Under it: what to watch next
         Column(
@@ -126,7 +149,9 @@ internal fun OsFilmEnd(
                 contentPadding = PaddingValues(start = PlayerEdge, end = PlayerEdge)
             ) {
                 itemsIndexed(items.take(10), key = { _, it -> it.tmdbId }) { i, item ->
-                    EndPoster(item, if (i == 0) Modifier.focusRequester(first) else Modifier) { onOpen(item) }
+                    // (Up from any poster: the rating, "Like it" first)
+                    val up = if (onRate != null) Modifier.focusProperties { this.up = like } else Modifier
+                    EndPoster(item, up.then(if (i == 0) Modifier.focusRequester(first) else Modifier)) { onOpen(item) }
                 }
             }
         }

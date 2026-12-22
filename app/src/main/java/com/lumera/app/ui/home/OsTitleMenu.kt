@@ -92,6 +92,7 @@ internal fun OsTitleMenuSheet(
     onDismiss: () -> Unit
 ) {
     var inList by remember(item.id) { mutableStateOf<Boolean?>(null) }
+    var rating by remember(item.id) { mutableStateOf(viewModel.ratingOf(item)) }
     LaunchedEffect(item.id) { inList = viewModel.inMyList(item) }
     val film = item.type == "movie"
     val actions = buildList {
@@ -180,6 +181,17 @@ internal fun OsTitleMenuSheet(
                     MenuRow(a, if (i == 0) Modifier.focusRequester(first) else Modifier)
                     if (i < actions.lastIndex) Spacer(Modifier.height(6.dp))
                 }
+                // What the profile thought of it (it steers its own rows, and Trakt hears it)
+                Spacer(Modifier.height(16.dp))
+                com.lumera.app.ui.player.os.OsRateButtons(
+                    rating = rating,
+                    onRate = { key ->
+                        rating = key
+                        viewModel.rate(item, key)
+                    },
+                    wide = true,
+                    modifier = Modifier.padding(start = 2.dp)
+                )
             }
         }
     }

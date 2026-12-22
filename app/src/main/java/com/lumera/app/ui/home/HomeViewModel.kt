@@ -41,10 +41,19 @@ class HomeViewModel @Inject constructor(
     private val tmdbService: TmdbService,
     private val tmdbMetadataService: TmdbMetadataService,
     private val smartHome: SmartHomeRepository,
-    private val traktSyncManager: com.lumera.app.data.trakt.TraktSyncManager
+    private val traktSyncManager: com.lumera.app.data.trakt.TraktSyncManager,
+    private val ratings: com.lumera.app.data.ratings.TitleRatings
 ) : ViewModel() {
 
     // ── Neon Tokyo OS: the title menu (hold OK on a title) ──
+
+    /** What the profile thought of [item] (-1 not for it, 1 liked, 2 loved, 0 unsaid). */
+    fun ratingOf(item: MetaItem): Int = ratings.of(item.id)?.key ?: 0
+
+    /** Says what the profile thought of [item] (0 takes it back), for its own rows and Trakt. */
+    fun rate(item: MetaItem, key: Int) {
+        ratings.set(item.id, if (item.type == "series") "series" else "movie", com.lumera.app.data.ratings.TitleRatings.Rating.of(key), viewModelScope)
+    }
 
     /** Whether [item] is in My list. */
     suspend fun inMyList(item: MetaItem): Boolean =

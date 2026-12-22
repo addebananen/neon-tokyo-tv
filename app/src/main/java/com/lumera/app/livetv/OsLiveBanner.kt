@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -61,11 +62,21 @@ internal fun OsLiveBanner(
     favourite: Boolean,
     problem: String?,
     position: Int,
-    count: Int
+    count: Int,
+    /** OK would play what is on from its start (the provider keeps the channel's past). */
+    startOver: Boolean = false,
+    /** Played from its start: the programme's start, and how far behind live the picture is. */
+    fromStart: Long = 0L,
+    behindMs: Long = 0L,
+    /** Right on the banner looks ahead: 0 what is on, 1 what comes next, 2 the one after... */
+    ahead: Int = 0,
+    reminded: (Programme) -> Boolean = { false }
 ) {
     val nowNext = remember(programmes, now) { programmes?.nowNext(now) }
     val on = nowNext?.now
     val next = nowNext?.next
+    val upcoming = remember(programmes, now) { programmes.orEmpty().filter { it.start > now }.sortedBy { it.start } }
+    val later = if (ahead > 0 && problem == null) upcoming.getOrNull(ahead - 1) else null
     // The keys are said on the first few banners only; after that the clock and the place in the
     // list stand alone (critic round 3: three hint chips on every banner)
     val hints = remember { bannersShown++ < 3 }
@@ -94,6 +105,9 @@ internal fun OsLiveBanner(
                     buildString {
                         append("${channel.number}  ·  ${channel.name}".uppercase())
                         if (favourite) append("  ·  ★")
+                        if (later != null) append(if (ahead == 1) "  ·  NEXT" else "  ·  LATER")
+                        if (later != null && reminded(later)) append("  ·  REMINDER SET")
+                        if (later == null && fromStart != 0L) append("  ·  FROM THE START")
                     },
                     style = words(13.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.SemiBold).copy(letterSpacing = 1.4.sp),
                     maxLines = 1,
@@ -101,7 +115,7 @@ internal fun OsLiveBanner(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    on?.title ?: channel.name,
+                    later?.title ?: on?.title ?: channel.name,
                     style = words(30.sp, Color.White, FontWeight.SemiBold),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -109,11 +123,42 @@ internal fun OsLiveBanner(
                 Spacer(Modifier.height(8.dp))
                 when {
                     problem != null -> Text(problem, style = words(15.sp, Color(0xFFFFB4C8)), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    // Looking ahead: when it is on, how long until, and what it is
+                    later != null -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${hhmm(later.start)} – ${hhmm(later.stop)}", style = words(15.sp, Color.White.copy(alpha = 0.8f)))
+                            Spacer(Modifier.width(14.dp))
+                            Text(startsIn(later.start - now), style = words(15.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.Medium))
+                        }
+                        later.description.takeIf { it.isNotBlank() }?.let {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                it,
+                                style = words(14.sp, Color.White.copy(alpha = 0.62f)),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth(0.78f)
+                            )
+                        }
+                    }
                     on != null -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("${hhmm(on.start)} – ${hhmm(on.stop)}", style = words(15.sp, Color.White.copy(alpha = 0.8f)))
                             Spacer(Modifier.width(14.dp))
-                            Progress(on.progress(now), Modifier.width(180.dp))
+                            if (fromStart != 0L && on.start == fromStart) {
+                                // (played from its start: the white mark where the picture is, the
+                                // cyan to where live is)
+                                Box(Modifier.width(180.dp), contentAlignment = Alignment.CenterStart) {
+                                    Progress(on.progress(now), Modifier.fillMaxWidth())
+                                    val at = on.progress(now - behindMs)
+                                    Box(
+                                        Modifier
+                                            .offset(x = 180.dp * at - 5.dp)
+                                            .size(10.dp)
+                                            .background(Color.White, androidx.compose.foundation.shape.CircleShape)
+                                    )
+                                }
+                            } else Progress(on.progress(now), Modifier.width(180.dp))
                             Spacer(Modifier.width(14.dp))
                             Text(leftOf(on.stop - now), style = words(15.sp, Color.White.copy(alpha = 0.8f)))
                         }
@@ -163,10 +208,19 @@ internal fun OsLiveBanner(
                     Spacer(Modifier.width(12.dp))
                     Text("$position of $count", style = words(13.sp, Color.White.copy(alpha = 0.5f)), modifier = Modifier.padding(bottom = 2.dp))
                 }
-                if (hints) {
-                    KeyHint("▲ ▼", "Change channel")
-                    if (count > 1) KeyHint("◀", "All channels")
-                    KeyHint("Hold OK", if (favourite) "Remove from Favourites" else "Add to Favourites")
+                if (later != null) {
+                    // (looking ahead, the keys say what they do there)
+                    KeyHint("OK", if (reminded(later)) "Cancel reminder" else "Remind me")
+                    KeyHint("◀ ▶", "Earlier, later")
+                } else {
+                    // (said on every banner that can: it is the one way to it)
+                    if (startOver) KeyHint("OK", "Start over")
+                    if (hints) {
+                        KeyHint("▲ ▼", "Change channel")
+                        if (count > 1) KeyHint("◀", "All channels")
+                        KeyHint("Hold OK", if (favourite) "Remove from Favourites" else "Add to Favourites")
+                        KeyHint("▶", "What's on later")
+                    }
                 }
             }
         }
@@ -322,6 +376,12 @@ internal fun OsLiveBehind(paused: Boolean, behindMs: Long, modifier: Modifier = 
         Spacer(Modifier.width(14.dp))
         KeyHint("▶", "Live")
     }
+}
+
+/** "Starts in 25 min", "Starts in 1 h 10 min", as the guide's hero writes it. */
+internal fun startsIn(ms: Long): String {
+    val wait = (ms / 60_000L).coerceAtLeast(1)
+    return if (wait >= 60) "Starts in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "Starts in $wait min"
 }
 
 /** "1 h 4 min left", "42 min left", as the Top Shelf and the guide write it. */
