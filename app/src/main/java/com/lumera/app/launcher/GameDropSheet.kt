@@ -112,6 +112,11 @@ internal fun GameDropSheet(onClose: () -> Unit) {
     var sticks by remember { mutableStateOf(GameUsb.sticks(context)) }
     var usbRows by remember { mutableStateOf(emptyList<GameDropServer.Arrival>()) }
     var usbBusy by remember { mutableStateOf<String?>(null) }
+    // (and while a stick's games are read in: the screensaver over a long import read as a box gone idle)
+    DisposableEffect(usbBusy != null) {
+        if (usbBusy != null) view.keepScreenOn = true
+        onDispose { if (!receiving) view.keepScreenOn = false }
+    }
     var usbNote by remember { mutableStateOf<String?>(null) }
     DisposableEffect(Unit) {
         val receiver = object : android.content.BroadcastReceiver() {
@@ -130,30 +135,45 @@ internal fun GameDropSheet(onClose: () -> Unit) {
         runCatching { androidx.core.content.ContextCompat.registerReceiver(context, receiver, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED) }
         onDispose { runCatching { context.unregisterReceiver(receiver) } }
     }
-    val scope = rememberCoroutineScope()
     val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+    fun stickDone(label: String, found: List<GameUsb.Found>?, result: Pair<Int, Int>?) {
+        usbNote = when {
+            found == null -> "The box couldn't open it. Send them from a phone or computer instead."
+            found.isEmpty() -> "No games on it"
+            result == null -> null
+            result.first > 0 && result.second > 0 -> "${result.first} added from $label, ${result.second} already here"
+            result.first > 0 -> if (result.first == 1) "1 game added from $label" else "${result.first} games added from $label"
+            result.second > 0 -> "Everything on it is already in Games"
+            else -> "No games the box plays on it"
+        }
+        usbBusy = null
+        android.util.Log.i("GameUsb", "done: ${usbNote ?: ""}")
+    }
     fun readStick(label: String, look: () -> List<GameUsb.Found>?) {
         usbBusy = label
         usbNote = null
         android.util.Log.i("GameUsb", "reading $label")
-        scope.launch {
-            val found = withContext(Dispatchers.IO) { look() }
-            val result = if (found.isNullOrEmpty()) null else withContext(Dispatchers.IO) {
-                GameUsb.import(context, found) { rows -> main.post { usbRows = rows } }
+        // (on a thread of its own with the box kept awake, so closing the sheet or the box going
+        // to sleep half way never leaves a stick half read and the library unread; function
+        // critic 4)
+        val app = context.applicationContext
+        Thread({
+            val lock = app.getSystemService(android.os.PowerManager::class.java)
+                ?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "neon:usb-games")
+                ?.apply { setReferenceCounted(false); acquire(60 * 60_000L) }
+            var found: List<GameUsb.Found>? = null
+            var result: Pair<Int, Int>? = null
+            try {
+                found = runCatching { look() }.getOrNull()
+                result = found?.takeIf { it.isNotEmpty() }?.let { f -> GameUsb.import(app, f) { rows -> main.post { usbRows = rows } } }
+            } finally {
+                if (result != null && result.first > 0) RetroLibrary.dropped(app)
+                runCatching { lock?.release() }
             }
-            if (result != null && result.first > 0) RetroLibrary.dropped(context)
-            usbNote = when {
-                found == null -> "The box couldn't open it. Send them from a phone or computer instead."
-                found.isEmpty() -> "No games on it"
-                result == null -> null
-                result.first > 0 && result.second > 0 -> "${result.first} added from $label, ${result.second} already here"
-                result.first > 0 -> if (result.first == 1) "1 game added from $label" else "${result.first} games added from $label"
-                result.second > 0 -> "Everything on it is already in Games"
-                else -> "No games the box plays on it"
-            }
-            usbBusy = null
-            android.util.Log.i("GameUsb", "done: ${usbNote ?: ""}")
-        }
+            val f = found
+            val r = result
+            main.post { stickDone(label, f, r) }
+        }, "usb-games").start()
     }
     // How many games the box has had sent, read again as each one lands
     val done = arrivals.count { it.done } + usbRows.count { it.done }

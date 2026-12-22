@@ -319,29 +319,83 @@ object GameDrop {
         val own = list(context)
         if (!RootShell.possible || OsGames.demo) return own
         val dir = RetroStage.lower(ROOT_PATH)
+        // (three folders deep, as a collection copied from a computer is often laid out:
+        // "Nintendo/SNES/…"; function critic 4: one level only)
         val out = RootShell.run(
-            "cd ${RootShell.quote(dir)} 2>/dev/null && for f in * */*; do [ -f \"\$f\" ] && echo \"\$(stat -c '%s %Y' \"\$f\")|\$f\"; done; echo end",
-            8_000
+            // (in a subshell: root's shell is kept between calls, and its folder with it)
+            "( cd ${RootShell.quote(dir)} 2>/dev/null && find . -maxdepth 4 -type f 2>/dev/null | head -n 4000 | while IFS= read -r f; do echo \"\$(stat -c '%s %Y' \"\$f\")|\${f#./}\"; done ); echo end",
+            12_000
         ) ?: return own
         val seen = own.map { it.path }.toSet()
-        val more = out.lineSequence().mapNotNull { line ->
+        class Found(val rel: String, val name: String, val size: Long, val at: Long, val kind: Kind?)
+        val found = out.lineSequence().mapNotNull { line ->
             val bar = line.indexOf('|').takeIf { it > 0 } ?: return@mapNotNull null
             val (size, at) = line.substring(0, bar).split(' ').let { it.getOrNull(0)?.toLongOrNull() to it.getOrNull(1)?.toLongOrNull() }
             val rel = line.substring(bar + 1)
-            val folder = rel.substringBeforeLast('/', "")
             val name = rel.substringAfterLast('/')
             if (name.startsWith(".") || name.endsWith(".neon") || size == null) return@mapNotNull null
-            val kind = when {
-                folder.isEmpty() -> kindOf(name) ?: return@mapNotNull null
-                folder == BIOS_FOLDER -> BIOS
-                else -> kindOfFolder(folder) ?: return@mapNotNull null
-            }
-            val path = "$ROOT_PATH/$rel"
-            if (path in seen) null else Kept(name, kind, path, size, (at ?: 0L) * 1000L)
+            val folders = rel.split('/').dropLast(1)
+            if (folders.firstOrNull()?.let { it == RetroCommand.SAVES_FOLDER || it == "Settings" } == true) return@mapNotNull null
+            // (only what can be a game or a start-up file: a manual or a picture beside the games
+            // is left where it is)
+            val ending = name.substringAfterLast('.', "").lowercase()
+            if (ending !in BY_ENDING && ending !in LOOKED_AT && !BIOS_NAMES.matches(name)) return@mapNotNull null
+            if ("$ROOT_PATH/$rel" in seen) return@mapNotNull null
+            // (the nearest folder that names a console, by the OS's names or the ones other front
+            // ends use, "snes", "gbc", "nds", "gc"; else the file's own ending)
+            val byFolder = folders.asReversed().firstNotNullOfOrNull { folderKind(it) }
+            Found(rel, name, size, (at ?: 0L) * 1000L, if (BIOS_NAMES.matches(name)) BIOS else byFolder ?: BY_ENDING[ending])
         }.toList()
+        // A loose disc or zip is told by its first bytes, as one sent is (one root call, at most 24
+        // of them: a .zip read as an arcade board, an .iso as a PlayStation disc, otherwise)
+        val looked = found.filter { it.kind == null && it.name.substringAfterLast('.', "").lowercase() in LOOKED_AT }.take(24)
+        val heads = HashMap<String, ByteArray>()
+        if (looked.isNotEmpty()) {
+            val script = "( cd ${RootShell.quote(dir)} && " + looked.joinToString(" ") { f ->
+                "echo ${RootShell.quote("@@" + f.rel)}; head -c $HEAD_BYTES ${RootShell.quote(f.rel)} | base64 -w 0; echo;"
+            } + " ); echo end"
+            RootShell.run(script, 15_000)?.lines()?.let { lines ->
+                var i = 0
+                while (i < lines.size - 1) {
+                    val l = lines[i]
+                    if (l.startsWith("@@")) runCatching { heads[l.removePrefix("@@")] = java.util.Base64.getDecoder().decode(lines[i + 1].trim()) }
+                    i++
+                }
+            }
+        }
+        val more = found.mapNotNull { f ->
+            val kind = f.kind ?: kindOf(f.name, heads[f.rel]) ?: return@mapNotNull null
+            Kept(f.name, kind, "$ROOT_PATH/${f.rel}", f.size, f.at)
+        }
         if (more.isNotEmpty()) Log.i(TAG, "${more.size} more in the games' folder, put there another way")
         return own + more
     }
+
+    /** How much of a file's head tells its kind (a CISO's disc word sits at 0x8018). */
+    private const val HEAD_BYTES = 0x8100
+
+    /** The console a folder names: the OS's own folder names, or the short ones other front ends and collections use. */
+    fun folderKind(folder: String): Kind? {
+        kindOfFolder(folder)?.let { return it }
+        if (folder.equals(BIOS_FOLDER, ignoreCase = true) || folder.equals("system", ignoreCase = true)) return BIOS
+        return FOLDER_NAMES[folder.lowercase().filter { it.isLetterOrDigit() }]
+    }
+
+    private val FOLDER_NAMES: Map<String, Kind> = mapOf(
+        "nes" to NES, "fc" to NES, "famicom" to NES, "fds" to FDS, "famicomdisk" to FDS,
+        "snes" to SNES, "sfc" to SNES, "superfamicom" to SNES, "supernintendo" to SNES, "supernes" to SNES,
+        "n64" to N64, "nintendo64" to N64, "gb" to GB, "gameboy" to GB, "gbc" to GBC, "gameboycolor" to GBC,
+        "gba" to GBA, "gameboyadvance" to GBA, "nds" to NDS, "ds" to NDS, "nintendods" to NDS,
+        "vb" to VB, "virtualboy" to VB, "gc" to GC, "ngc" to GC, "gcn" to GC, "gamecube" to GC, "wii" to WII,
+        "md" to MD, "megadrive" to MD, "genesis" to MD, "sms" to SMS, "mastersystem" to SMS,
+        "gg" to GG, "gamegear" to GG, "32x" to S32X, "sega32x" to S32X,
+        "psx" to PS1, "ps1" to PS1, "playstation" to PS1, "psp" to PSP,
+        "pce" to PCE, "pcengine" to PCE, "tg16" to PCE, "turbografx16" to PCE, "turbografx" to PCE,
+        "ngp" to NGP, "ngpc" to NGP, "neogeopocket" to NGP, "neogeopocketcolor" to NGP,
+        "atari2600" to A2600, "2600" to A2600, "atari7800" to A7800, "7800" to A7800, "lynx" to LYNX, "atarilynx" to LYNX,
+        "ws" to WS, "wonderswan" to WS, "wsc" to WSC, "wonderswancolor" to WSC,
+        "arcade" to ARCADE, "mame" to ARCADE, "fbneo" to ARCADE, "fba" to ARCADE, "neogeo" to ARCADE
+    )
 
     /**
      * A game sent to the box taken off it: its file (a disc's sheet with every file whose name

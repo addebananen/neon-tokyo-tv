@@ -280,6 +280,10 @@ object RetroLibrary {
         val last = recent.map { r -> stagedAs[r.path]?.let { r.copy(path = it) } ?: r }.distinctBy { it.path }.map { r -> byPath[r.path]?.let { g -> if (r.core != null) g.copy(core = r.core) else g } ?: r }
         val consoles = all.map { it.console }.distinctBy { it.short }
         now = Library(all, last, consoles)
+        // (no RetroArch's settings read at all: root not answered yet, as while Magisk's first
+        // question waits, or refused: read again at the next ask, not ten minutes on; function
+        // critic 4)
+        if (found.isNotEmpty() && found.all { it.config == null }) readAt = 0L
         Log.i(TAG, "read ${all.size} games, ${consoles.size} consoles, ${last.size} played last (${found.joinToString { it.pkg }})")
         return now
     }
