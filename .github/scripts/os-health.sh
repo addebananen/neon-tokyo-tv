@@ -85,6 +85,23 @@ cpu_ticks() {
   adb shell cat "/proc/$p/stat" 2>/dev/null | tr -d '\r' | awk '{print $14 + $15}'
 }
 
+# CPU per thread so far: "tid ticks name" (the name sits in brackets and may hold spaces)
+thread_ticks() {
+  local p; p=$(pid)
+  [ -n "$p" ] || return 0
+  adb shell "for t in /proc/$p/task/*; do cat \$t/stat; echo; done" 2>/dev/null | tr -d '\r' | awk '
+    /\(/ { a = index($0, "("); b = 0; for (i = length($0); i > a; i--) if (substr($0, i, 1) == ")") { b = i; break }
+           if (!b) next; name = substr($0, a + 1, b - a - 1); gsub(/ /, "_", name)
+           n = split(substr($0, b + 2), f, " "); if (n < 13) next
+           print $1, f[12] + f[13], name }'
+}
+# Which threads spent a window's CPU: the top five as "name 3.1%" (60 s window, ticks of 10 ms)
+top_threads() {
+  awk 'NR == FNR { was[$1] = $2; next } { d = $2 - ($1 in was ? was[$1] : 0); if (d > 0) print d, $3 }' "$1" "$2" \
+    | awk '{ s[$2] += $1 } END { for (k in s) print s[k], k }' | sort -rn | head -n 5 \
+    | awk '{ printf "%s%s %.1f%%", (NR > 1 ? ", " : ""), $2, $1 / 60 }'
+}
+
 # The system's "isn't responding" dialog answered with Wait, as someone at the TV would; each one
 # noted with where the app's main thread stood (the image is a debug build: su reads /data/anr)
 anr_watch() {
@@ -211,11 +228,22 @@ done
 
 # --- 3. Idle ----------------------------------------------------------------------------------------
 start_home > /dev/null; sleep 25
+thread_ticks > "$OUT/idle-t0.txt"; glass0=$(adb logcat -d -s NeonGlass:I NeonGlassPerf:I 2>/dev/null | wc -l)
 t0=$(cpu_ticks); sleep 60; t1=$(cpu_ticks)
+thread_ticks > "$OUT/idle-t1.txt"
 home_idle=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.1f", (b - a) / 60 }')
+home_top=$(top_threads "$OUT/idle-t0.txt" "$OUT/idle-t1.txt")
+# What the glass said while Home sat still (a size step or a restart would show here)
+adb logcat -d -s NeonGlass:I NeonGlassPerf:I 2>/dev/null | tr -d '\r' > "$OUT/health-glass.txt"
+home_glass=$(tail -n +"$(( ${glass0:-0} + 1 ))" "$OUT/health-glass.txt" | sed 's/.*NeonGlass[A-Za-z]*: //' | sort | uniq -c | sort -rn | head -n 3 \
+  | awk '{ c = $1; $1 = ""; printf "%s%dx%s", (NR > 1 ? "; " : ""), c, $0 }')
 # Another app in front (the system's Settings): the OS app should then cost about nothing
 adb shell am start -a android.settings.SETTINGS > /dev/null 2>&1; sleep 25
+thread_ticks > "$OUT/idle-t0.txt"
 t0=$(cpu_ticks); sleep 60; t1=$(cpu_ticks)
+thread_ticks > "$OUT/idle-t1.txt"
+behind_top=$(top_threads "$OUT/idle-t0.txt" "$OUT/idle-t1.txt")
+rm -f "$OUT/idle-t0.txt" "$OUT/idle-t1.txt"
 behind=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.1f", (b - a) / 60 }')
 threads_behind=$(adb shell ls "/proc/$(pid)/task" 2>/dev/null | wc -l)
 start_home > /dev/null; sleep 4
@@ -337,6 +365,9 @@ md ""
 md "## Idle (CPU of one core, averaged over 60 s)"
 md ""
 md "- Home settled: ${home_idle}% · behind another app: ${behind}% (threads then: $threads_behind)"
+md "- Home settled, by thread: ${home_top:-none}"
+md "- Behind another app, by thread: ${behind_top:-none}"
+md "- The glass meanwhile: ${home_glass:-said nothing}"
 awk -v b="$behind" 'BEGIN { exit !(b > 8) }' && fail "the OS app used ${behind}% of a core behind another app (it should be about nothing)"
 awk -v b="$behind" 'BEGIN { exit !(b > 2 && b <= 8) }' && warn "the OS app used ${behind}% of a core behind another app"
 md ""

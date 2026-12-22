@@ -69,6 +69,8 @@ object OsHealth {
     private const val JOURNAL_MAX = 256 * 1024
     private const val MAX_STALLS = 40
     private const val MAX_STRICT_KINDS = 300
+    /** Native calls a thread sits in while it has nothing to do (see [idle]). */
+    private val IDLE_WAITS = setOf("nativePollOnce", "poll", "recvfromBytes", "accept", "socketAccept", "socketRead0", "epollWait", "waitForMessage")
 
     @Volatile private var started = false
     @Volatile private var dir: File? = null
@@ -274,12 +276,18 @@ object OsHealth {
         val me = Thread.currentThread()
         runCatching {
             Thread.getAllStackTraces().entries
-                .filter { (t, st) -> t !== main && t !== me && st.isNotEmpty() && t.state != Thread.State.WAITING && t.state != Thread.State.TIMED_WAITING }
+                .filter { (t, st) -> t !== main && t !== me && st.isNotEmpty() && t.state != Thread.State.WAITING && t.state != Thread.State.TIMED_WAITING && !idle(st[0]) }
                 .take(12)
                 // (one log line each: logcat cuts a message past 4 KB)
                 .forEach { (t, st) -> Log.w(TAG, "beside it: thread ${t.name} (${t.state})\n" + st.take(12).joinToString("\n") { "    at $it" }) }
         }
     }
+
+    /**
+     * A thread that Java calls RUNNABLE but that only sits in a native wait: a looper with
+     * nothing to do, a socket waiting for a client. Left out of [others] so the busy ones show.
+     */
+    private fun idle(top: StackTraceElement): Boolean = top.isNativeMethod && top.methodName in IDLE_WAITS
 
     /** The first [n] frames that are the app's own (else the first frames at all), as one key. */
     private fun signature(stack: Array<StackTraceElement>, n: Int): String {
