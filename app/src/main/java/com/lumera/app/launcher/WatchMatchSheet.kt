@@ -74,6 +74,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 
 private val Soft = Color.White.copy(alpha = 0.7f)
 private val Faint = Color.White.copy(alpha = 0.5f)
@@ -143,6 +148,7 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
     val loading = s?.loading ?: true
     val problem = s?.problem
     var kind by remember { mutableStateOf("movie") }
+    var mood by remember { mutableStateOf<String?>(null) }
 
     // (said once drawn, for the CI's shots)
     LaunchedEffect(players.size, players.sumOf { it.swiped }, closest.size) {
@@ -206,18 +212,22 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                                 OsStep(3, "The first film you all like shows up here")
                             }
                         }
-                        Spacer(Modifier.height(18.dp))
-                        BasicText("ON A COMPUTER", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
-                        Spacer(Modifier.height(4.dp))
-                        BasicText(
-                            when {
-                                noNetwork -> "Connect the box to your network first"
-                                address != null -> address!!.removePrefix("http://")
-                                else -> "Starting…"
-                            },
-                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 20.sp, color = Color.White)
-                        )
-                        Spacer(Modifier.height(22.dp))
+                        Spacer(Modifier.height(16.dp))
+                        // (the address on one line with its heading: the moods' row needed the room)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BasicText("ON A COMPUTER", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
+                            Spacer(Modifier.width(12.dp))
+                            BasicText(
+                                when {
+                                    noNetwork -> "Connect the box to your network first"
+                                    address != null -> address!!.removePrefix("http://")
+                                    else -> "Starting…"
+                                },
+                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 17.sp, color = Color.White),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.height(20.dp))
                         BasicText("WHAT TO SWIPE", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -228,20 +238,50 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                                 ) {
                                     if (kind != k) {
                                         kind = k
-                                        server[0]?.choose(k)
+                                        server[0]?.choose(k, mood)
                                         android.util.Log.i("WatchMatch", "swipe $k")
                                     }
                                 }
                             }
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(8.dp))
+                        // The pile's mood: a row that runs on past the column, faded where it goes on
+                        val moods = rememberScrollState()
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                .drawWithContent {
+                                    drawContent()
+                                    val fade = 36.dp.toPx() / size.width
+                                    val start = if (moods.value > 0) fade else 0f
+                                    val end = if (moods.value < moods.maxValue) 1f - fade else 1f
+                                    drawRect(
+                                        Brush.horizontalGradient(0f to Color.Black.copy(alpha = if (start > 0f) 0f else 1f), start to Color.Black, end to Color.Black, 1f to Color.Black.copy(alpha = if (end < 1f) 0f else 1f)),
+                                        blendMode = BlendMode.DstIn
+                                    )
+                                }
+                                .horizontalScroll(moods),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            WatchMatch.MOODS.forEach { m ->
+                                KindChip(WatchMatch.moodLabel(m), chosen = mood == m) {
+                                    if (mood != m) {
+                                        mood = m
+                                        server[0]?.choose(kind, m)
+                                        android.util.Log.i("WatchMatch", "mood ${m ?: "any"}")
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
                         BasicText(
                             when {
                                 problem != null -> problem
                                 loading -> "Getting the most watched…"
-                                else -> "$pile of the most watched, in a new order each time. A new choice starts everyone\u2019s swipes again."
+                                else -> "$pile of the most watched${WatchMatch.pileWords(kind, mood).let { if (it.isEmpty()) "" else " $it" }}, in a new order each time. A new choice starts the swipes again."
                             },
-                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (problem != null) Warm else Faint, lineHeight = 17.sp)
+                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (problem != null) Warm else Faint, lineHeight = 17.sp),
+                            maxLines = 2, overflow = TextOverflow.Ellipsis
                         )
                     }
                     Spacer(Modifier.width(44.dp))

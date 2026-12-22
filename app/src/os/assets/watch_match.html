@@ -258,7 +258,8 @@ input.name::placeholder { color: var(--faint); }
       faces.appendChild(f);
     });
     var others = (s.players || []).filter(function (p) { return !p.you && !p.away; }).map(function (p) { return p.name; });
-    $("topTitle").textContent = others.length ? "With " + listOf(others) : "What should we watch?";
+    // (the mood the TV chose for the pile, before who is swiping: "Comedy · With Sara")
+    $("topTitle").textContent = (s.mood ? s.mood + " \u00B7 " : "") + (others.length ? "With " + listOf(others) : "What should we watch?");
     var note = $("note");
     if (s.problem) { note.textContent = s.problem; note.classList.add("on"); }
     else if (joined && (s.inRoom || 0) < 2) { note.textContent = "Waiting for someone else: they scan the code on the TV"; note.classList.add("on"); }

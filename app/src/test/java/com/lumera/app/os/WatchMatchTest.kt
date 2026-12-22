@@ -150,4 +150,19 @@ class WatchMatchTest {
         val w = WatchMatch.weave(listOf(t("f1"), t("f2"), t("f3")), listOf(t("s1")))
         assertEquals(listOf("f1", "s1", "f2", "f3"), w.map { it.id })
     }
+
+    @Test
+    fun `a mood says what the pile is and keeps only its own titles`() {
+        assertEquals("", WatchMatch.pileWords("movie", null))
+        assertEquals("comedies", WatchMatch.pileWords("series", "Comedy"))
+        assertEquals("horror films", WatchMatch.pileWords("movie", "Horror"))
+        assertEquals("sci-fi series", WatchMatch.pileWords("series", "Sci-Fi"))
+        assertEquals("animated films and series", WatchMatch.pileWords("both", "Animation"))
+        assertEquals("Any mood", WatchMatch.moodLabel(null))
+        val funny = t("a").copy(genres = listOf("Drama", "comedy"))
+        assertTrue(WatchMatch.fits(funny, "Comedy"))
+        assertTrue(!WatchMatch.fits(funny, "Horror"))
+        assertTrue(WatchMatch.fits(t("b"), null))
+        assertEquals(null, WatchMatch.MOODS.first())
+    }
 }

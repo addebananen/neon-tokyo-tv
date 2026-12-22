@@ -1326,6 +1326,14 @@ wport=$(wlog | sed -n 's/.*sheet: open http:\/\/[0-9.]*:\([0-9]*\)\/\([a-z0-9]*\
 wtoken=$(wlog | sed -n 's/.*sheet: open http:\/\/[0-9.]*:\([0-9]*\)\/\([a-z0-9]*\).*/\2/p' | tail -1)
 sleep 3
 shot watch-match
+# A mood for the pile: from Films (the focus) Down to the moods' row, Right to Comedy, OK; a new
+# pile of the most watched comedies comes, and the phones below swipe that one
+p0=$(wlog | grep -c "pile: ")
+key DPAD_DOWN; sleep 1; key DPAD_RIGHT; sleep 1; key DPAD_CENTER
+for _ in $(seq 1 40); do [ "$(wlog | grep -c "pile: ")" -gt "$p0" ] && break; sleep 0.5; done
+sleep 3
+shot watch-match-mood
+wlog | grep -q "pile: .*Comedy" || echo "::warning::what should we watch: Comedy gave no pile of comedies ($(wlog | grep -E "mood|pile" | tail -n 2 | tr '\n' ' '))"
 wlog | tail -n 4 >> "$wm"
 if [ -z "$wport" ]; then
   fail "what should we watch: the sheet's page did not start ($(wlog | tail -n 2 | tr '\n' ' '))"

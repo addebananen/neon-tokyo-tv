@@ -194,6 +194,35 @@ class WatchMatch {
             return out
         }
 
+        /**
+         * The moods the TV offers for the pile, as Cinemeta names its genres (null: any mood).
+         * Ten, so the row of them runs on past the column and the focus brings the rest in.
+         */
+        val MOODS: List<String?> = listOf(null, "Comedy", "Action", "Thriller", "Horror", "Romance", "Sci-Fi", "Animation", "Drama", "Crime")
+
+        /** A mood's name on its chip. */
+        fun moodLabel(mood: String?): String = mood ?: "Any mood"
+
+        /**
+         * What the pile is, after "of the most watched": nothing for any mood, else "comedies",
+         * "horror films", "sci-fi series", "animated films and series".
+         */
+        fun pileWords(kind: String, mood: String?): String {
+            val things = when (kind) { "series" -> "series"; "both" -> "films and series"; else -> "films" }
+            return when (mood) {
+                null -> ""
+                "Comedy" -> "comedies"
+                "Thriller" -> "thrillers"
+                "Drama" -> "dramas"
+                "Romance" -> "romances"
+                "Animation" -> "animated $things"
+                else -> "${mood.lowercase()} $things"
+            }
+        }
+
+        /** Whether [t] belongs in a pile of [mood] (any title for any mood). */
+        fun fits(t: Title, mood: String?): Boolean = mood == null || t.genres.any { it.equals(mood, ignoreCase = true) }
+
         /** Films and series taken in turn, for "Both". */
         fun weave(a: List<Title>, b: List<Title>): List<Title> {
             val out = ArrayList<Title>(a.size + b.size)
