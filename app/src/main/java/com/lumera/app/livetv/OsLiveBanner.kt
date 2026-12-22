@@ -1,5 +1,11 @@
 package com.lumera.app.livetv
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -428,9 +434,16 @@ internal fun OsLiveBehind(paused: Boolean, behindMs: Long, modifier: Modifier = 
         )
         // (the key only while the banner, which says "▶ Back to live" itself, is away: the two
         // said it twice in other words, critic film round 7)
-        if (key) {
-            Spacer(Modifier.width(14.dp))
-            KeyHint("▶", "Back to live", column = false)
+        // (it waits until the banner has left, so the two never show together while it fades)
+        AnimatedVisibility(
+            visible = key,
+            enter = fadeIn(tween(220, delayMillis = 380)) + expandHorizontally(tween(260, delayMillis = 340)),
+            exit = fadeOut(tween(120)) + shrinkHorizontally(tween(180))
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.width(14.dp))
+                KeyHint("▶", "Back to live", column = false)
+            }
         }
     }
 }

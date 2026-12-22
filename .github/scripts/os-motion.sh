@@ -556,7 +556,7 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   # behind live; Right goes back to live
   key DPAD_LEFT; sleep 0.4
   adb logcat -c
-  key DPAD_CENTER; sleep 3.5
+  key DPAD_CENTER; sleep 2.6
   lshot live-channel-from-start
   key DPAD_RIGHT; sleep 3
   adb logcat -d -s NeonLive:* | grep "start over\|back to live" | tail -n 4 > "$OUT/live-start-over-log.txt"
