@@ -148,6 +148,7 @@ internal object OsDayNight {
 
     fun load(context: Context) {
         val p = prefs(context)
+        OsMyLooks.load(context)
         val keys = lookPicks().map { it.key }
         day = p.getString("day", null)?.takeIf { it in keys } ?: DAY
         night = p.getString("night", null)?.takeIf { it in keys } ?: NIGHT
@@ -283,6 +284,7 @@ internal fun wornLookName(context: android.content.Context, profile: HomeProfile
     DeepBlueTide.load(app)
     QuietClock.load(app)
     com.lumera.app.os.OsAppLooks.load(app)
+    OsMyLooks.load(app)
     val inUse = OsThemes.firstOrNull { it.style == profile.style && (it.light == null || it.light == DeepBlueTide.hold) }
         ?: OsThemes.first { it.style == profile.style || it.style == HomeStyle.DeepBlue }
     lookPicks().firstOrNull { wears(app, profile, inUse, it) }?.label
@@ -325,6 +327,7 @@ internal fun wornOn(context: Context, profile: HomeProfile, tab: String): String
     DeepBlueTide.load(app)
     QuietClock.load(app)
     com.lumera.app.os.OsAppLooks.load(app)
+    OsMyLooks.load(app)
     val inUse = inUseOf(profile)
     val picks = picksOf(app, t, profile, inUse)
     if (t == ThemeTab.Looks && picks.none { wears(app, profile, inUse, it) }) return@runCatching null
@@ -615,8 +618,41 @@ private fun lookPicks(): List<ThemePick> {
         icons = now.icons, tint = now.tint, sound = now.sound, wake = now.wake, yt = now.yt, film = now.film,
         look = true, dayNight = true
     )
-    return all.take(2) + dayNight + all.drop(2)
+    return myLookPicks() + all.take(2) + dayNight + all.drop(2)
 }
+
+/** The looks kept in Settings ([OsMyLooks]), whole looks of the person's own, first among the Looks. */
+private fun myLookPicks(): List<ThemePick> = OsMyLooks.list.reversed().mapNotNull { s ->
+    runCatching {
+        val theme = OsThemes.first { it.key == s.theme }
+        val glass = HomeGlass.valueOf(s.glass)
+        val voice = com.lumera.app.os.OsSounds.Voice.valueOf(s.sound)
+        val wake = when (s.wake) {
+            "neon" -> "the neon sign as the box wakes"
+            "tide" -> "the rising tide as it wakes"
+            "crt" -> "the old TV as it wakes"
+            "day" -> "a wake that follows the day"
+            else -> "straight to Home as it wakes"
+        }
+        val on = when (glass) {
+            HomeGlass.Off -> "on its own lit tiles"
+            HomeGlass.Frost -> "behind frosted glass"
+            HomeGlass.Soft -> "behind soft glass"
+            HomeGlass.Liquid -> "behind liquid glass"
+        }
+        ThemePick(
+            s.key, s.name, s.name,
+            "Your own look: ${theme.name} $on, $wake and ${voice.title.lowercase()} sounds. Forget it in Settings, Look & feel.",
+            listOf("Yours", theme.name.removePrefix("Deep Blue ").ifBlank { theme.name }), "Your own looks",
+            theme = theme, glass = glass, motion = s.motion?.let { GlassFocus.valueOf(it) }, clock = s.clock, dream = s.dream,
+            icons = IconPack.valueOf(s.icons), tint = IconTint.valueOf(s.tint), sound = voice, wake = s.wake,
+            yt = s.yt, film = s.film, look = true
+        )
+    }.getOrNull()
+}
+
+/** The wallpaper card [profile] wears now, by its key, for a look kept from it. */
+internal fun wornThemeKey(profile: HomeProfile): String = inUseOf(profile).key
 
 /** How the TV wakes: the neon sign (the film start), the rising tide, or straight to Home. */
 private fun wakePicks(): List<ThemePick> {
@@ -780,6 +816,7 @@ internal fun WelcomeLooks(
     remember { DeepBlueTide.load(context.applicationContext) }
     remember { QuietClock.load(context.applicationContext) }
     remember { com.lumera.app.os.OsAppLooks.load(context.applicationContext) }
+    remember { OsMyLooks.load(context.applicationContext) }
     val picks = remember { lookPicks().filter { it.key in WELCOME_LOOKS }.sortedBy { WELCOME_LOOKS.indexOf(it.key) } }
     val worn = remember(profile) { inUseOf(profile).let { inUse -> picks.firstOrNull { wears(context, profile, inUse, it) } } }
     val start = worn ?: picks.first()
@@ -833,6 +870,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
     remember { DeepBlueTide.load(context.applicationContext) }
     remember { QuietClock.load(context.applicationContext) }
     remember { com.lumera.app.os.OsAppLooks.load(context.applicationContext) }
+    remember { OsMyLooks.load(context.applicationContext) }
     val inUse = remember(profile.style) { inUseOf(profile) }
     // (on Wallpaper, unless Settings or the CI asked for another tab)
     var tab by remember { mutableStateOf(OsThemeStart.take()?.let { n -> ThemeTab.entries.firstOrNull { it.name == n } } ?: ThemeTab.Wallpaper) }
@@ -1103,7 +1141,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                                 onFocus = { reached = true; focused = pick },
                                                 onPick = { choose(pick) },
                                                 // (a wake played full screen, as the box will wake)
-                                                onHold = pick.wake?.takeIf { it != "off" }?.let { w -> { previewWake = w } }
+                                                onHold = pick.wake?.takeIf { tab == ThemeTab.Wake && it != "off" }?.let { w -> { previewWake = w } }
                                             ) { k ->
                                                 when {
                                                     pick.dayNight -> DayNightSample(playing = k > 0.5f)

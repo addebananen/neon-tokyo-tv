@@ -199,6 +199,7 @@ internal fun OsSettingsSheet(
     var profileSheet by remember { mutableStateOf<String?>(null) }
     // The box's own name being typed (General › Name)
     var namingBox by remember { mutableStateOf(false) }
+    var namingLook by remember { mutableStateOf(false) }
     // (the list steps away while a sheet is laid over it)
     val under by androidx.compose.animation.core.animateFloatAsState(if (backingUp || SubSheet.on || profileSheet != null) 0f else 1f, tween(240), label = "OsSettingsUnder")
 
@@ -358,7 +359,8 @@ internal fun OsSettingsSheet(
                             profileId = profileId,
                             profileSheet = { profileSheet = it },
                             closeProfile = { cameFromRow = "profiles:add"; choosing = null; page = OsSetPage.Profiles },
-                            nameBox = { namingBox = true }
+                            nameBox = { namingBox = true },
+                            saveLook = { namingLook = true }
                         ).map { r ->
                             // A row with values to choose from opens their list
                             if (r.choices == null) r else OsSetRow(
@@ -435,6 +437,21 @@ internal fun OsSettingsSheet(
         onDone = { n -> nameBoxAs(context, n); namingBox = false; tick++ },
         onClose = { namingBox = false }
     )
+    // A mix kept as a look of its own (Look & feel › Save as a look)
+    if (namingLook) OsNameSheet(
+        title = "Name this look",
+        initial = "My look",
+        face = null,
+        maxLength = 18,
+        extra = "0123456789",
+        onDone = { n ->
+            val pr = profileList.firstOrNull { it.id == activeProfile } ?: profileList.firstOrNull()
+            if (pr != null && n.isNotBlank()) OsMyLooks.save(context, n, pr, wornThemeKey(pr))
+            namingLook = false
+            tick++
+        },
+        onClose = { namingLook = false }
+    )
     profileSheet?.let { which ->
         val hp = remember { HomeProfiles.get(context) }
         val list by hp.profiles.collectAsState()
@@ -488,7 +505,8 @@ private fun rowsOf(
     profileId: String?,
     profileSheet: (String) -> Unit,
     closeProfile: () -> Unit,
-    nameBox: () -> Unit
+    nameBox: () -> Unit,
+    saveLook: () -> Unit
 ): List<OsSetRow> {
     // (read so that a change made here is shown at once)
     @Suppress("UNUSED_VARIABLE") val t = tick
@@ -692,10 +710,23 @@ private fun rowsOf(
             // Day & night's two looks, chosen here while it is the look (round t1: always the same pair)
             val dayNight = OsDayNight.on(context)
             val wholeLooks = if (dayNight) OsDayNight.choices() else emptyList()
+            // (read again here: a look just kept or forgotten changes the name before Home hears of it)
+            val nowLook = pr?.let { wornLookName(context, it) }
+            val mine = OsMyLooks.list.firstOrNull { !dayNight && it.name == nowLook }
+            var forgetting by remember(mine?.key) { mutableStateOf(false) }
+            LaunchedEffect(forgetting) { if (forgetting) { kotlinx.coroutines.delay(4000); forgetting = false } }
             listOfNotNull(
                 // (each row by its tab's own name in the picker, round t1: "Whole look" against "Looks")
-                OsSetRow("look:themes", "Look", lookName ?: "Your own mix", glyph = Glyph.Palette,
+                OsSetRow("look:themes", "Look", nowLook ?: "Your own mix", glyph = Glyph.Palette,
                     note = "A wallpaper with the glass, icons, clock, screensaver, wake and sounds that go with it, put on together") { themes("Looks") },
+                // A mix of the person's own kept under a name, first among the Looks
+                if (pr != null && nowLook == null) OsSetRow("look:save", "Save as a look", null, kind = RowKind.Act, glyph = Glyph.Star,
+                    note = "Keep this mix under a name of its own, first among the Looks, to come back to after trying others") { saveLook() } else null,
+                if (mine != null) OsSetRow("look:forget", if (forgetting) "OK again to forget it" else "Forget \u2018${mine.name}\u2019", null, kind = RowKind.Act, glyph = Glyph.Bin,
+                    note = "It goes from the Looks; what the box wears now stays on") {
+                    if (!forgetting) forgetting = true
+                    else { forgetting = false; OsMyLooks.forget(context, mine.key); changed() }
+                } else null,
                 if (dayNight) OsSetRow("look:day", "By day", OsDayNight.nameOf(OsDayNight.day), glyph = Glyph.Sun,
                     note = "The whole look Day & night puts on while the sun is up where the box is",
                     choices = wholeLooks, chosen = OsDayNight.day,

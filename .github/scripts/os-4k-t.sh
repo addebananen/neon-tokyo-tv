@@ -227,6 +227,12 @@ t_welcome 1 network; sleep 4
 shot welcome-network
 t_welcome 2 controllers; sleep 4
 shot welcome-controllers
+# (the phone as the remote: its code to scan, as the connect sheet's)
+p0=$(t_count OsWelcome "phone code drawn")
+t_welcome phone phone
+t_wait OsWelcome "phone code drawn" "$p0" 15 || echo "::warning::the welcome's phone step drew no code"
+sleep 3
+shot welcome-phone
 # (the name the first profile goes by, typed on the keys at the right; asked for by name: the
 # numbers stay the steps they were before it came)
 t_welcome you you; sleep 4
