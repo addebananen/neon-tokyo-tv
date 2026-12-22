@@ -226,7 +226,7 @@ adb shell am broadcast -a com.neontokyo.os.HEALTH --es do strict > /dev/null 2>&
 hlog > "$OUT/health-log.txt"
 adb logcat -d -s NeonStrict:W 2>/dev/null | tr -d '\r' > "$OUT/health-strict.txt"
 adb logcat -d -b crash 2>/dev/null | tr -d '\r' > "$OUT/health-crashes.txt"
-adb logcat -d -s NeonHealth:W 2>/dev/null | tr -d '\r' | grep -A30 "STALL" > "$OUT/health-stalls.txt" || true
+adb logcat -d -s NeonHealth:W 2>/dev/null | tr -d '\r' | grep -A200 "STALL" > "$OUT/health-stalls.txt" || true
 adb shell cat "/sdcard/Android/data/$PKG/files/health/journal.txt" > "$OUT/health-journal.txt" 2>/dev/null \
   || adb shell su 0 cat "/data/media/0/Android/data/$PKG/files/health/journal.txt" > "$OUT/health-journal.txt" 2>/dev/null || true
 adb shell dumpsys meminfo "$PKG" > "$OUT/health-meminfo.txt" 2>&1

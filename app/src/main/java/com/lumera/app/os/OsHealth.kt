@@ -65,7 +65,7 @@ object OsHealth {
     private const val STALL_MS = 1_500L
     /** The emulator draws in software and stalls for seconds by itself: only its long ones count. */
     private const val STALL_MS_EMULATOR = 5_000L
-    private const val TICK_MS = 500L
+    private const val TICK_MS = 1_000L
     private const val JOURNAL_MAX = 256 * 1024
     private const val MAX_STALLS = 40
     private const val MAX_STRICT_KINDS = 300
@@ -261,6 +261,24 @@ object OsHealth {
         if (stalls.incrementAndGet() > MAX_STALLS && seen > 1) return
         if (seen > 3 && seen % 10 != 0) return
         note("STALL $ms ms (seen $seen x) main thread at:\n" + stack.take(28).joinToString("\n") { "    at $it" })
+        others()
+    }
+
+    /**
+     * In the test only: the app's other busy threads at a freeze (the glass's GL thread, a
+     * renderer, a lock holder), as the main thread's own stack often only shows it waiting.
+     */
+    private fun others() {
+        if (!testing) return
+        val main = Looper.getMainLooper().thread
+        val me = Thread.currentThread()
+        runCatching {
+            Thread.getAllStackTraces().entries
+                .filter { (t, st) -> t !== main && t !== me && st.isNotEmpty() && t.state != Thread.State.WAITING && t.state != Thread.State.TIMED_WAITING }
+                .take(12)
+                // (one log line each: logcat cuts a message past 4 KB)
+                .forEach { (t, st) -> Log.w(TAG, "beside it: thread ${t.name} (${t.state})\n" + st.take(12).joinToString("\n") { "    at $it" }) }
+        }
     }
 
     /** The first [n] frames that are the app's own (else the first frames at all), as one key. */
@@ -353,11 +371,13 @@ object OsHealth {
 
     private fun violation(where: String, v: Throwable) {
         strictTotal.incrementAndGet()
-        val kind = "$where ${v.javaClass.simpleName} " + signature(v.stackTrace, 4)
+        // (a leaked file or closable is reported by its finalizer: where it was opened is the cause)
+        val stack = (if (where == "vm") v.cause?.stackTrace?.takeIf { it.isNotEmpty() } else null) ?: v.stackTrace
+        val kind = "$where ${v.javaClass.simpleName} " + signature(stack, 4)
         if (strict.size >= MAX_STRICT_KINDS && !strict.containsKey(kind)) return
         val n = strict.getOrPut(kind) { AtomicInteger() }.incrementAndGet()
         if (n == 1) {
-            val frames = v.stackTrace.dropWhile { !it.className.startsWith("com.lumera.") }.ifEmpty { v.stackTrace.toList() }
+            val frames = stack.dropWhile { !it.className.startsWith("com.lumera.") }.ifEmpty { stack.toList() }
             Log.w(STRICT_TAG, "$kind\n" + (v.message?.take(200)?.let { "  $it\n" } ?: "") + frames.take(24).joinToString("\n") { "    at $it" })
         }
     }

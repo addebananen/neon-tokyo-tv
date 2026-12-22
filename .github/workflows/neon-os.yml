@@ -210,6 +210,15 @@ jobs:
           name: neon-tokyo-os-apk
           path: neon-tokyo-os-*.apk
           retention-days: 14
+      # R8 still renumbers lines (inlining) though names stay: the map back, for the health pass's
+      # stacks (and for a journal from the box, with the APK of the same run)
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: neon-tokyo-os-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: ignore
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: airplay-x86_64
@@ -515,6 +524,11 @@ jobs:
           keytool -genkeypair -keystore test.jks -storepass android -keypass android -alias test \
             -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Neon Tokyo OS Test"
           "$BT/apksigner" sign --ks test.jks --ks-pass pass:android --key-pass pass:android --out neon-os-test.apk aligned.apk
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: neon-tokyo-os-mapping
+          path: mapping
       - name: Health pass
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -536,6 +550,18 @@ jobs:
           [ -e os-shots/FAILURES.txt ] && mv os-shots/FAILURES.txt os-shots/FAILURES-p.txt
           [ -e os-shots/HEALTH-p.md ] && cat os-shots/HEALTH-p.md >> "$GITHUB_STEP_SUMMARY"
           true
+      - name: Stacks with the source's line numbers (R8 retrace)
+        if: always()
+        continue-on-error: true
+        run: |
+          [ -s mapping/mapping.txt ] || { echo "no mapping.txt"; exit 0; }
+          rt=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/retrace 2>/dev/null | sort -V | tail -n 1)
+          [ -n "$rt" ] || { echo "no retrace in the SDK"; exit 0; }
+          for f in os-shots/health-strict.txt os-shots/health-stalls.txt os-shots/health-journal.txt os-shots/health-crashes.txt; do
+            [ -s "$f" ] || continue
+            "$rt" mapping/mapping.txt "$f" > "${f%.txt}-retraced.txt" 2> /dev/null || rm -f "${f%.txt}-retraced.txt"
+          done
+          ls os-shots/*-retraced.txt 2> /dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
