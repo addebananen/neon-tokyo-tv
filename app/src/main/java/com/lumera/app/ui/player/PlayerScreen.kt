@@ -363,7 +363,15 @@ fun PlayerScreen(
             logoUrl = logoUrl ?: meta?.logo,
             title = seriesTitle ?: meta?.name ?: title,
             episodeLine = episode?.let { "S${it.season} · E${it.episode}  ${it.title}" },
-            factsLine = (if (ciFilm) "2024  ·  6 min  ·  Drama, Mystery"
+            // (OS: in the title page's order and words, "Film · Drama · 2024 · 6 min", critic film
+            // round 12: year first and two genres was a third way of saying the same facts)
+            factsLine = (if (ciFilm) "Film  ·  Drama  ·  2024  ·  6 min"
+                else if (com.lumera.app.os.NeonOs.active) listOfNotNull(
+                    if (mediaType.equals("series", true)) "Series" else "Film",
+                    meta?.genres?.firstOrNull(),
+                    year,
+                    runtime?.let { com.lumera.app.domain.SmartHome.runtimeMinutes(it) }?.takeIf { it > 0 }?.let { com.lumera.app.ui.details.osLength(it) }
+                ).filter { it.isNotBlank() }.joinToString("  ·  ").ifBlank { null }
                 else listOfNotNull(year, runtime, genres).filter { it.isNotBlank() }.joinToString("  ·  ").ifBlank { null }),
             description = episode?.overview?.takeIf { it.isNotBlank() } ?: meta?.description
                 ?: if (ciFilm) "A made-up film for the Neon Tokyo OS test: a night in Tokyo told in colour alone, from the last train to the first light over the bay." else null,

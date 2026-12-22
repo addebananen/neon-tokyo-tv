@@ -79,6 +79,7 @@ internal fun OsFilmEnd(
     var picked by remember(items) { mutableStateOf(items.firstOrNull()) }
     // The rating in focus: the keys say what they do there, the pick below fades back
     var rating_ by remember { mutableStateOf(false) }
+    var rateFocus by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(450)
         runCatching { first.requestFocus() }
@@ -124,7 +125,10 @@ internal fun OsFilmEnd(
                     rating = rating,
                     onRate = onRate,
                     wide = true,
-                    modifierOf = { key -> if (key == 1) Modifier.focusRequester(like) else Modifier }
+                    modifierOf = { key ->
+                        (if (key == 1) Modifier.focusRequester(like) else Modifier)
+                            .onFocusChanged { if (it.isFocused) rateFocus = key }
+                    }
                 )
             }
             // (with the rating in focus: its keys and the way back to the credits, and the pick
@@ -133,7 +137,13 @@ internal fun OsFilmEnd(
             if (rating_) {
                 Spacer(Modifier.height(20.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    EndKey("OK", if (rating != 0) "Change rating" else "Rate it")
+                    // (on the one chosen OK takes it back; on another it changes to that one,
+                    // critic film round 12: "Change rating" on the chosen pill said neither)
+                    EndKey("OK", when {
+                        rating == 0 -> "Rate it"
+                        rateFocus == rating -> "Remove rating"
+                        else -> "Change rating"
+                    })
                     EndKey("Back", "Watch the credits")
                 }
             }

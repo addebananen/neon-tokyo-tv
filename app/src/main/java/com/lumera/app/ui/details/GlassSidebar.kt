@@ -1064,7 +1064,12 @@ private fun OsSourceItem(
     val release = remember(text, sheetTitle) { osReleaseShort(osReleaseName(text), sheetTitle) }
     // (chips only for what the line doesn't say: "2160p … Atmos 7.1" over 4K and Atmos 7.1 said
     // it twice, critic film round 10)
-    val chips = remember(labels, release) { osChipsBeside(labels, release) }
+    // (round 12: the scene name led the row, "HEVC TrueHD"; now what it is in a viewer's words
+    // first, "4K · Dolby Vision · Atmos 7.1 · Remux", and the name small and grey under it)
+    val headline = remember(release, labels) { osSourceHeadline(release, labels) }
+    val chips = remember(labels, release, headline) {
+        if (headline != null) labels.filter { osSourceChipOnly(it) && it.isNotBlank() } else osChipsBeside(labels, release)
+    }
     val addon = remember(stream) {
         stream.name?.substringAfter("[", "")?.substringBefore("]")?.trim()?.takeIf { it.isNotEmpty() }
             ?: SourceRanker.addonLabel(stream)
@@ -1080,12 +1085,22 @@ private fun OsSourceItem(
             .padding(horizontal = 18.dp, vertical = 14.dp)
     ) {
         Text(
-            release,
+            headline ?: release,
             style = MaterialTheme.typography.bodyLarge.copy(fontFamily = com.lumera.app.ui.theme.GlassFamily, fontWeight = FontWeight.Medium),
             color = ink,
             maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
+        if (headline != null && release.isNotBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                release,
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.lumera.app.ui.theme.GlassFamily),
+                color = ink.copy(alpha = 0.5f),
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        }
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (isBest) OsSourceChip("Best", focused, best = true)
@@ -1162,6 +1177,56 @@ internal fun osChipsBeside(labels: List<String>, release: String): List<String> 
             else -> c.split(' ').filter { it.isNotEmpty() }.all { it in line }
         }
     }
+}
+
+/**
+ * What a release is, in a viewer's words, from its scene name: "2160p UHD Remux DV HDR10 HEVC TrueHD
+ * Atmos 7.1" is "4K  ·  Dolby Vision  ·  Atmos 7.1  ·  Remux"; null when the name says none of it.
+ */
+internal fun osSourceHeadline(release: String, labels: List<String> = emptyList()): String? {
+    val l = release.lowercase()
+    fun has(re: String) = Regex(re).containsMatchIn(l)
+    val kindOf = when {
+        has("remux") -> "Remux"
+        has("blu.?ray|bdrip|brrip") -> "Blu-ray"
+        has("web.?dl|webrip|\\bweb\\b") -> "Web"
+        has("hdtv") -> "TV"
+        else -> null
+    }
+    // The ranker's own words for the picture and sound first ("4K", "Dolby Vision", "Atmos 7.1"):
+    // they know what this TV can show (a Dolby Vision file reads HDR on a panel without it)
+    val said = labels.filterNot { osSourceChipOnly(it) }
+    if (said.isNotEmpty()) return (said + listOfNotNull(kindOf)).joinToString("  ·  ")
+    val size = when {
+        has("2160p|\\b4k\\b|\\buhd\\b") -> "4K"
+        has("1080p|1080i") -> "1080p"
+        has("720p") -> "720p"
+        has("480p|576p|\\bsd\\b|dvdrip") -> "SD"
+        else -> null
+    }
+    val light = when {
+        has("\\bdv\\b|dolby.?vision|\\bdovi\\b") -> "Dolby Vision"
+        has("hdr10\\+|hdr10plus") -> "HDR10+"
+        has("\\bhdr(10)?\\b|\\bhlg\\b") -> "HDR"
+        else -> null
+    }
+    val channels = Regex("(?<![\\d.])([257])\\.([01])(?![\\d])").find(l)?.value
+    val sound = when {
+        has("atmos") -> "Atmos" + (channels?.takeIf { it != "2.0" }?.let { " $it" } ?: "")
+        has("dts.?x\\b|dtsx") -> "DTS:X"
+        has("truehd") -> "TrueHD" + (channels?.let { " $it" } ?: "")
+        has("dts.?hd") -> "DTS-HD" + (channels?.let { " $it" } ?: "")
+        channels == "2.0" -> "Stereo"
+        channels != null -> "$channels surround"
+        else -> null
+    }
+    return listOfNotNull(size, light, sound, kindOf).takeIf { it.isNotEmpty() }?.joinToString("  ·  ")
+}
+
+/** A source's label that is about getting it, not what it is: its size, "Instant", its seeds. */
+internal fun osSourceChipOnly(label: String): Boolean {
+    val c = label.trim().lowercase()
+    return c.endsWith(" gb") || c.endsWith(" mb") || c == "instant" || c.endsWith(" seeds") || c.isEmpty()
 }
 
 /**

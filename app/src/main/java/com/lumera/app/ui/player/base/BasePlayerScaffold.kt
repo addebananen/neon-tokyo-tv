@@ -2193,13 +2193,22 @@ private fun OsPlayerControls(
                     // (read once as the controls come up; critic round 0 asked for the fact line)
                     val quality = remember { osQualityLine(com.lumera.app.overlay.PlaybackSignal.current) }
                     if (quality != null) {
-                        Spacer(Modifier.height(5.dp))
-                        Text(
-                            text = quality,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium, letterSpacing = 0.4.sp),
-                            color = Color.White.copy(alpha = 0.62f),
-                            maxLines = 1
-                        )
+                        Spacer(Modifier.height(8.dp))
+                        // (the title page's outlined chips, one a fact: a bare grey "SD" read as a
+                        // subtitle, critic film round 12)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            quality.split("  ·  ").forEach { q ->
+                                Text(
+                                    text = q,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp),
+                                    color = Color.White.copy(alpha = 0.9f),
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                     }
                 }
                 Row(

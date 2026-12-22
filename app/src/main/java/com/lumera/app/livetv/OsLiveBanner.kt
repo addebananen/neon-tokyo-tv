@@ -158,10 +158,12 @@ internal fun OsLiveBanner(
                             Spacer(Modifier.height(8.dp))
                             Text(
                                 it,
-                                style = words(14.sp, Color.White.copy(alpha = 0.62f)),
+                                // (balanced lines, and on to the key column's room: "test." stood
+                                // alone on its second line, critic film round 12)
+                                style = words(14.sp, Color.White.copy(alpha = 0.62f)).copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth(0.78f)
+                                modifier = Modifier.fillMaxWidth(0.92f)
                             )
                         }
                     }
@@ -224,10 +226,12 @@ internal fun OsLiveBanner(
                             Spacer(Modifier.height(8.dp))
                             Text(
                                 it,
-                                style = words(14.sp, Color.White.copy(alpha = 0.62f)),
+                                // (balanced lines, and on to the key column's room: "test." stood
+                                // alone on its second line, critic film round 12)
+                                style = words(14.sp, Color.White.copy(alpha = 0.62f)).copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth(0.78f)
+                                modifier = Modifier.fillMaxWidth(0.92f)
                             )
                         }
                     }
@@ -483,7 +487,9 @@ internal fun behindOf(ms: Long): String {
 
 /** "1 h 4 min left", "42 min left", as the Top Shelf and the guide write it. */
 internal fun leftOf(ms: Long): String {
-    val left = (ms / 60_000L).coerceAtLeast(1)
+    // (whole minutes up, so every place that says it, the banner, the digits box, the list and the
+    // guide, agrees: one rounded down and one a clock tick behind said "1 h 2" and "1 h 3", round 12)
+    val left = ((ms + 59_999L) / 60_000L).coerceAtLeast(1)
     return if (left >= 60) "${left / 60} h ${left % 60} min left".replace(" 0 min", "") else "$left min left"
 }
 

@@ -212,9 +212,8 @@ internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, no
                 Spacer(Modifier.width(12.dp))
                 Progress(on.progress(now), Modifier.width(140.dp))
                 Spacer(Modifier.width(12.dp))
-                val left = ((on.stop - now) / 60_000L).coerceAtLeast(1)
                 // As the Top Shelf writes it: "1 h 4 min left", "42 min left"
-                Text(if (left >= 60) "${left / 60} h ${left % 60} min left".replace(" 0 min", "") else "$left min left", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
+                Text(leftOf(on.stop - now), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
             }
             if (next != null) {
                 Text(
@@ -524,9 +523,7 @@ internal fun OsGuideRow(
                         )
                         // the one on now says how long it has left; the rest when they start
                         if (bw >= 110.dp || (onNow && bw >= 84.dp)) Text(
-                            if (onNow) ((p.stop - now) / 60_000L).coerceAtLeast(1).let { left ->
-                                if (left >= 60) "${left / 60} h ${left % 60} min left".replace(" 0 min", "") else "$left min left"
-                            } else hhmm(p.start),
+                            if (onNow) leftOf(p.stop - now) else hhmm(p.start),
                             color = lerp(Color.White.copy(alpha = 0.5f), Ink.copy(alpha = 0.78f), plate),
                             fontSize = 12.sp,
                             lineHeight = 15.sp,

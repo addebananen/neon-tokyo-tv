@@ -367,7 +367,8 @@ fun LiveTvPlayer(
     }
     LaunchedEffect(Unit) {
         while (true) {
-            delay(30_000)
+            // (to the minute's turn, so "min left" steps when the clock does)
+            delay(60_000L - System.currentTimeMillis() % 60_000L + 50L)
             now = System.currentTimeMillis()
         }
     }
@@ -601,7 +602,7 @@ fun LiveTvPlayer(
                 val onAt = dialled?.let { c -> guide[c.epgId]?.firstOrNull { it.isOn(System.currentTimeMillis()) } }
                 OsLiveDigits(
                     typed, dialled?.name, Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp),
-                    on = onAt?.let { "${it.title}  ·  ${leftOf(it.stop - System.currentTimeMillis())}" }
+                    on = onAt?.let { "${it.title}  ·  ${leftOf(it.stop - now)}" }
                 )
             }
             if (due != null && typed.isEmpty()) OsLiveReminder(

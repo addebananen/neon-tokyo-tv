@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -291,7 +292,10 @@ private fun HeroSection(person: TmdbPersonDetail, accentColor: Color, textColor:
                     subheading = birthInfo.takeIf { b -> b.isNotEmpty() },
                     style = MaterialTheme.typography.bodyMedium,
                     color = textColor.copy(alpha = 0.8f),
-                    maxLines = 4
+                    maxLines = 4,
+                    // (about seventy letters a line, as the title page's story: across the whole
+                    // page it ran 110, critic film round 12)
+                    modifier = Modifier.widthIn(max = 540.dp)
                 ) else Text(
                     text = it,
                     style = MaterialTheme.typography.bodyMedium,

@@ -57,4 +57,28 @@ class OsReleaseNameTest {
     fun `with no release line every chip stays`() {
         assertEquals(listOf("4K", "HDR"), osChipsBeside(listOf("4K", "HDR"), " "))
     }
+    @Test
+    fun `a source in a viewer's words from the ranker's labels and its kind`() {
+        assertEquals(
+            "4K  ·  HDR  ·  Atmos 7.1  ·  Remux",
+            osSourceHeadline("2160p UHD Remux DV HDR10 HEVC TrueHD Atmos 7.1", listOf("4K", "HDR", "Atmos 7.1", "62 GB", "Instant"))
+        )
+        assertEquals("720p  ·  Web", osSourceHeadline("720p WEB-DL AAC2.0 H.264", listOf("720p", "2.3 GB")))
+    }
+
+    @Test
+    fun `with no labels the name is read`() {
+        assertEquals("4K  ·  Dolby Vision  ·  Atmos 7.1  ·  Remux", osSourceHeadline("2160p UHD Remux DV HDR10 HEVC TrueHD Atmos 7.1"))
+        assertEquals("1080p  ·  DTS-HD 7.1  ·  Remux", osSourceHeadline("1080p Remux AVC DTS-HD MA 7.1"))
+        assertEquals("720p  ·  Stereo  ·  Web", osSourceHeadline("720p WEB-DL AAC2.0 H.264"))
+        assertEquals(null, osSourceHeadline("Some Film"))
+    }
+
+    @Test
+    fun `size, Instant and seeds are chips, not what it is`() {
+        assertEquals(true, osSourceChipOnly("62 GB"))
+        assertEquals(true, osSourceChipOnly("Instant"))
+        assertEquals(true, osSourceChipOnly("40 seeds"))
+        assertEquals(false, osSourceChipOnly("Atmos 7.1"))
+    }
 }

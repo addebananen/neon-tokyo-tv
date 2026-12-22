@@ -302,7 +302,14 @@ internal fun CinematicPauseOverlay(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (!info.rating.isNullOrBlank()) RatingChip(info.rating)
+                // (OS: a dot before the badge, as every facts line sets IMDb after its last fact,
+                // critic film round 12)
+                if (!info.rating.isNullOrBlank()) {
+                    if (com.lumera.app.os.NeonOs.active && !info.factsLine.isNullOrBlank()) Text(
+                        "·", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.78f)
+                    )
+                    RatingChip(info.rating)
+                }
                 QualityChips(accent)
             }
             if (!info.description.isNullOrBlank()) {
@@ -748,6 +755,7 @@ internal fun NextUpCard(
                 color = Color.White.copy(alpha = 0.55f)
             )
         }
+        val counting = osCard && running && countdownSeconds > 0
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -760,7 +768,12 @@ internal fun NextUpCard(
                         // Neon Tokyo OS: the card in focus lights its button as every OS focus, a white disc
                         // (inside the ring, with a gap, so the time left still reads round it: on
                         // a disc out to the ring the white arc was lost, round 0)
-                        if (osCard && focused) drawCircle(Color.White, radius = size.minDimension / 2f - stroke * 2.1f)
+                        // (while it counts, a timer, not a button: navy glass under white seconds, so
+                        // the white disc of focus isn't read in it, critic film round 12)
+                        if (osCard && focused) drawCircle(
+                            if (counting) Color(0xFF142640) else Color.White,
+                            radius = size.minDimension / 2f - stroke * 2.1f
+                        )
                         drawArc(Color.White.copy(alpha = if (osCard) 0.22f else 0.18f), 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
                         drawArc(
                             if (osCard) com.lumera.app.ui.components.NeonPalette.Cyan else Color.White,
@@ -771,9 +784,9 @@ internal fun NextUpCard(
         ) {
             // (OS: while it counts, the seconds left in the ring, not a second Play mark beside
             // "OK Play now", critic film round 10; stopped, the Play mark)
-            if (osCard && running && countdownSeconds > 0) Text(
+            if (counting) Text(
                 "$countdownSeconds",
-                color = if (focused) Color(0xFF0A1530) else Color.White,
+                color = Color.White,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1

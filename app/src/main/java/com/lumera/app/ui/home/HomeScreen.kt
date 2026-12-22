@@ -633,7 +633,9 @@ fun CinematicLayout(
                             // rather than showing as a strip of poster edges under the words. Only the
                             // list's top edge: the row in focus sits just under it, and its heading
                             // (some 17 dp down) stays whole
-                            .osTopFade(15.dp, clear = 0.25f) { verticalListState.firstVisibleItemIndex > 0 || verticalListState.firstVisibleItemScrollOffset > 0 },
+                            // (8 dp, the list's own top room and a little: over 15 dp it caught the
+                            // tops of the focused row's heading, critic film round 12)
+                            .osTopFade(8.dp, clear = 0f) { verticalListState.firstVisibleItemIndex > 0 || verticalListState.firstVisibleItemScrollOffset > 0 },
                         contentPadding = PaddingValues(top = 5.dp, bottom = 400.dp),
                         // (Neon Tokyo OS: some 28 dp between the poster in focus and the next row's
                         // heading; at -12 the heading sat 4 dp under the lifted poster, critic round 2)

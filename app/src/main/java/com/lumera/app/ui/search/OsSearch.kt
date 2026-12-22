@@ -992,7 +992,9 @@ private fun OsResults(
         modifier = Modifier.fillMaxSize().topFade { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 0 }
     ) {
         if (topHit && person != null) {
-            item(key = "top-person", span = { GridItemSpan(maxLineSpan) }) {
+            // (in a Box: a grid gives its items a fixed width, so the card's own narrower width
+            // was stretched back to the column and grown it still ended 20 px past, round 12)
+            item(key = "top-person", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth()) {
                 OsPersonTopHit(
                     person = person,
                     // (behind them a still of their work, the one they're known for when it's among
@@ -1003,7 +1005,7 @@ private fun OsResults(
                     onClick = { onPerson(person) },
                     modifier = if (personFirst) Modifier.focusRequester(entryRequester) else Modifier
                 )
-            }
+            } }
             if (knownRow.isNotEmpty()) {
                 item(key = "person-known-title", span = { GridItemSpan(maxLineSpan) }) {
                     OsSectionLabel("Known for")
@@ -1019,7 +1021,7 @@ private fun OsResults(
                 OsSectionLabel(if (knownRow.isNotEmpty()) "More films and series" else "Films and series")
             }
         } else if (hit != null) {
-            item(key = "top-hit", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "top-hit", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth()) {
                 OsTopHit(
                     item = hit,
                     onClick = { onClick(hit) },
@@ -1027,7 +1029,7 @@ private fun OsResults(
                         .then(if (remembered == 0) Modifier.focusRequester(entryRequester) else Modifier)
                         .onFocusChanged { if (it.isFocused) onFocusedIdChange(hit.id) }
                 )
-            }
+            } }
         } else if (!title.isNullOrBlank()) {
             item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
                 Text(title, fontFamily = GlassFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
