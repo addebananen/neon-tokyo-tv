@@ -82,11 +82,40 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
             delay(200)
         }
     }
+    // The Short's own colour, for the dark either side of it (looks critic round 5: two thirds of
+    // the screen were plain black); never drawn over the video itself
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val thumb = now.video?.thumb
+    val toneFound by androidx.compose.runtime.produceState(com.lumera.app.ui.details.PosterColor.cached(thumb), thumb) {
+        value = runCatching { com.lumera.app.ui.details.PosterColor.of(context.applicationContext, thumb) }.getOrNull()
+    }
+    val tone by androidx.compose.animation.animateColorAsState(toneFound?.let { Color(it) } ?: Color.Black, androidx.compose.animation.core.tween(700), label = "shortsTone")
     BoxWithConstraints(modifier.fillMaxSize()) {
         val frame = min(maxWidth, maxHeight * aspect)
         val side = (maxWidth - frame) / 2
         // (a Short that is not upright leaves no dark at its sides: then nothing is drawn over it)
         if (side < 170.dp) return@BoxWithConstraints
+        Box(Modifier.fillMaxSize().drawBehind {
+            val w = side.toPx()
+            val c = tone.copy(alpha = 0.30f)
+            // (strongest by the video's edges and low down, out to night at the screen's edges)
+            drawRect(
+                androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, 1f to c, startX = 0f, endX = w),
+                size = androidx.compose.ui.geometry.Size(w, size.height)
+            )
+            drawRect(
+                androidx.compose.ui.graphics.Brush.horizontalGradient(0f to c, 1f to Color.Transparent, startX = size.width - w, endX = size.width),
+                topLeft = Offset(size.width - w, 0f), size = androidx.compose.ui.geometry.Size(w, size.height)
+            )
+            drawRect(
+                androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.55f), 0.6f to Color.Transparent),
+                size = androidx.compose.ui.geometry.Size(w, size.height)
+            )
+            drawRect(
+                androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.55f), 0.6f to Color.Transparent),
+                topLeft = Offset(size.width - w, 0f), size = androidx.compose.ui.geometry.Size(w, size.height)
+            )
+        })
         val gap = 28.dp
         val column = min(side - gap - 36.dp, 300.dp)
 
@@ -204,7 +233,7 @@ internal val liveChatOn = androidx.compose.runtime.mutableStateOf(false)
  * whole). Fetched only while it shows.
  */
 @Composable
-internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: Boolean = false) {
+internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: Boolean = false, watching: String = "") {
     val lines = remember(chatKey) { androidx.compose.runtime.mutableStateListOf<com.lumera.app.youtube.YtChatLine>() }
     LaunchedEffect(chatKey) {
         com.lumera.app.youtube.YtEngine.liveChat(chatKey).collect { line ->
@@ -214,10 +243,21 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
         }
     }
     Column(modifier.width(320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(Yt.Red))
-            Spacer(Modifier.width(8.dp))
-            Text("LIVE CHAT", style = YtType.eyebrow(11.sp, Yt.Text).copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, blurRadius = 10f)))
+        // (what it is, on a pool of its own: a red LIVE mark, the chat, how many watch; looks critic
+        // round 5 found nothing on screen saying the stream was live, and a grey label on a bright sky)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(bottom = 4.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)).padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp)
+        ) {
+            Text(
+                "LIVE", style = YtType.eyebrow(11.sp, Color.White),
+                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Yt.Red).padding(horizontal = 7.dp, vertical = 2.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "Chat" + (watching.takeIf { it.isNotBlank() }?.let { "  \u00b7  $it" } ?: ""),
+                style = Yt.body(13.sp, Color.White, FontWeight.Medium), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
         }
         if (lines.isEmpty()) Text(
             "Waiting for messages …", style = Yt.body(13.sp, Yt.Muted),

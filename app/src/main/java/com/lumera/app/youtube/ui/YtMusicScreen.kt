@@ -98,6 +98,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -490,7 +491,20 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                         QueueBadge(now.queued, Modifier.align(Alignment.CenterVertically))
                     }
                 }
-                AnimatedContent(if (relatedOn) 2 else if (lyricsOn) 1 else 0, transitionSpec = { fadeIn(tween(220, 60)) togetherWith fadeOut(tween(140)) }, label = "pane") { pane ->
+                // (Neon Tokyo OS: what scrolls under the tabs fades into them rather than being cut
+                // through a row: looks critic round 5 saw a sliced "a-ha" and a sliced lyric line)
+                val paneFade = if (NeonOs.active) Modifier
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        // (the words fade on their own list: LyricsLines)
+                        val fade = !relatedOn && !lyricsOn && queueList.canScrollBackward
+                        if (fade) drawRect(
+                            Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 24.dp.toPx()),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                        )
+                    } else Modifier
+                AnimatedContent(if (relatedOn) 2 else if (lyricsOn) 1 else 0, modifier = paneFade, transitionSpec = { fadeIn(tween(220, 60)) togetherWith fadeOut(tween(140)) }, label = "pane") { pane ->
                     if (pane == 2) {
                         RelatedPane(now.video, onOpen)
                     } else if (pane == 1) {
@@ -512,7 +526,8 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                 }
             }
         }
-        SkipToast(now, Modifier.align(Alignment.TopEnd).padding(28.dp))
+        // (Neon Tokyo OS: in the toasts' own slot over the song, never on the pane's tabs: looks critic round 5)
+        SkipToast(now, if (NeonOs.active) Modifier.align(Alignment.TopCenter).padding(top = 28.dp, end = 340.dp) else Modifier.align(Alignment.TopEnd).padding(28.dp))
         if (NeonOs.active) MusicAmbient(resting && active, now, cover, { tone?.value ?: Yt.GlowDeep }, { pos.longValue }, { dur.longValue })
     }
 }
@@ -816,10 +831,13 @@ private fun PartyCard(info: YtParty.Info) {
                     Text(if (info.online) osEn("PARTY · ÖPPET", "PARTY · OPEN") else osEn("PARTY · ANSLUTER", "PARTY · CONNECTING"), style = YtType.eyebrow(11.sp, Yt.Sun))
                 }
                 Spacer(Modifier.height(6.dp))
-                Text(info.pretty, style = YtType.display(44.sp, Yt.Text), maxLines = 1)
-                Text(info.shortUrl, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1)
+                // (Neon Tokyo OS: sized to its column, so the code's last letter never goes under
+                // the QR: looks critic round 5 read "DNX-HJ")
+                Text(info.pretty, style = YtType.display(if (NeonOs.active) 34.sp else 44.sp, Yt.Text), maxLines = 1, softWrap = false)
+                Text(info.shortUrl, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (qr != null) Image(qr.asImageBitmap(), null, Modifier.size(96.dp).clip(RoundedCornerShape(10.dp)))
+            if (NeonOs.active) Spacer(Modifier.width(12.dp))
+            if (qr != null) Image(qr.asImageBitmap(), null, Modifier.size(if (NeonOs.active) 84.dp else 96.dp).clip(RoundedCornerShape(10.dp)))
         }
         Spacer(Modifier.height(10.dp))
         val g = info.guests
@@ -980,6 +998,16 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                // (Neon Tokyo OS: lines scrolled up fade under the tabs, not cut through)
+                .then(if (NeonOs.active) Modifier
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        if (list.canScrollBackward) drawRect(
+                            Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 28.dp.toPx()),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                        )
+                    } else Modifier)
                 .drawBehind {
                     if (ring > 0.01f) drawRoundRect(Yt.Glow, cornerRadius = CornerRadius(18.dp.toPx()), alpha = 0.35f * ring, style = Stroke(1.5.dp.toPx()))
                 }

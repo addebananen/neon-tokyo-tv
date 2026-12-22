@@ -704,7 +704,8 @@ internal fun ytShorter(parts: List<String>): List<String> {
     if (parts.size > 1) return parts.dropLast(1)
     val words = first.split(' ')
     if (words.size < 2) return parts
-    return listOf(words.dropLast(1).joinToString(" ").trimEnd(',', '&', '-', '|', ':', '\u00B7', ' '))
+    // (with an ellipsis where the words stop: "LOS DOS DE" read as a whole name; looks critic round 5)
+    return listOf(words.dropLast(1).joinToString(" ").trimEnd(',', '&', '-', '|', ':', '\u00B7', ' ', '\u2026') + "\u2026")
 }
 
 /**

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
@@ -123,6 +124,29 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit) {
                 val now by YtPlayback.state.collectAsState()
                 val problem = now.problem
                 val v = now.video
+                // (what plays, and the way back to it, on a pool at the window's foot: the corner
+                // had no name of its own; looks critic round 5. Only once it sits in the corner)
+                if (problem == null && v != null) Box(
+                    Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                        .graphicsLayer { alpha = ((p.value - 0.75f) / 0.25f).coerceIn(0f, 1f) }
+                        .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.78f)))
+                        .padding(start = 12.dp, end = 12.dp, top = 18.dp, bottom = 8.dp)
+                ) {
+                    Column {
+                        androidx.compose.foundation.text.BasicText(
+                            now.title.ifBlank { v.title },
+                            style = Yt.body(12.sp, Color.White, androidx.compose.ui.text.font.FontWeight.Medium),
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
+                            Box(Modifier.background(Color.White.copy(alpha = 0.16f), androidx.compose.foundation.shape.RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp)) {
+                                androidx.compose.foundation.text.BasicText("Up", style = Yt.body(10.sp, Color.White.copy(alpha = 0.9f), androidx.compose.ui.text.font.FontWeight.Medium))
+                            }
+                            androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+                            androidx.compose.foundation.text.BasicText("Full screen", style = Yt.body(11.sp, Color.White.copy(alpha = 0.78f)), maxLines = 1)
+                        }
+                    }
+                }
                 if (problem != null && v != null) {
                     Box(Modifier.fillMaxSize().background(Color.Black)) {
                         coil.compose.AsyncImage(
@@ -153,7 +177,10 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit) {
     }
 }
 
-/** The corner window's width, of the screen's: about a sixth of the screen's area. */
-private const val WIDTH = 0.36f
+/**
+ * The corner window's width, of the screen's: about a thirteenth of the screen's area (looks
+ * critic round 5: at 0.36 it covered two or three cards and their names).
+ */
+private const val WIDTH = 0.28f
 private val PAD = 36.dp
 private val CORNER = 18.dp

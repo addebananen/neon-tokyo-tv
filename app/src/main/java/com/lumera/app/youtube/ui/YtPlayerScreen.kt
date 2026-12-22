@@ -528,7 +528,9 @@ fun YtPlayerScreen(
                     val short = now.shorts
                     val side = if (short && v.width > 0 && v.height > 0) ((v.width - v.height * 9f / 16f) / 2f).toInt().coerceAtLeast(0) + v.height / 40 else 0
                     if (sv.paddingLeft != side) sv.setPadding(side, sv.paddingTop, side, sv.paddingBottom)
-                    val lift = if (controls && !browseShown) -0.40f * h else if (short) -0.06f * h else 0f
+                    // (at rest too, a little off the screen's edge, inside the title-safe line: looks
+                    // critic round 5 found them flush on the bottom edge)
+                    val lift = if (controls && !browseShown) -0.40f * h else if (short) -0.06f * h else -0.05f * h
                     if (sv.translationY != lift) sv.animate().translationY(lift).setDuration(220).start()
                 }
             },
@@ -576,7 +578,7 @@ fun YtPlayerScreen(
         // Neon Tokyo OS: a live video's chat at the right, above where the deck comes
         val chat = now.chatKey
         if (os && chat != null && liveChatOn.value && !browseShown && menu == null) {
-            LiveChat(chat, Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = if (controls) 210.dp else 48.dp), compact = controls)
+            LiveChat(chat, Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = if (controls) 210.dp else 48.dp), compact = controls, watching = now.views)
         }
 
         // Neon Tokyo OS: a Short's own words beside it while the controls are away
@@ -863,12 +865,16 @@ private fun ControlDeck(
         // (Neon Tokyo OS: the same 60 dp margins as the film player's controls, round 19 measured 40 here)
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = if (com.lumera.app.os.NeonOs.active) 56.dp else Yt.Gutter, vertical = 40.dp)) {
             val osDeck = com.lumera.app.ui.motion.NeonMotion.enabled
+            // (Neon Tokyo OS: while the scrub picture shows, the buttons under it fade away: looks
+            // critic round 5 saw the picture over Subscribe and Play)
+            var scrubShown by remember { mutableStateOf(false) }
+            val deckAway by animateFloatAsState(if (scrubShown && osDeck) 0f else 1f, tween(160), label = "deckAway")
             // Three groups as in YouTube's TV player (Neon Tokyo OS: above the line, as in the OS player, so
             // the line and its times sit low on the picture): the channel at the left, play in the middle,
             // what you do with the video (and its settings) at the right
             // (OS: the focused button's name is the only thing between the buttons and the line, so
             // the deck sits just over it: round 33 found it floating mid-picture, a band under it)
-            val deck: @Composable () -> Unit = { Box(Modifier.fillMaxWidth().padding(top = if (osDeck) 0.dp else 18.dp, bottom = if (osDeck) 6.dp else 0.dp)) {
+            val deck: @Composable () -> Unit = { Box(Modifier.fillMaxWidth().graphicsLayer { alpha = deckAway }.padding(top = if (osDeck) 0.dp else 18.dp, bottom = if (osDeck) 6.dp else 0.dp)) {
                 // Neon Tokyo OS: the channel's chips fade in when the channel is known instead of popping
                 val chipsIn by animateFloatAsState(if (!osDeck || now.channelId != null) 1f else 0f, tween(200), label = "chipsIn")
                 Row(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = chipsIn }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -941,7 +947,7 @@ private fun ControlDeck(
             // Neon Tokyo OS: the chapter line keeps its place (empty) so the bar never moves when it arrives
             if (osDeck && now.chapters.isNotEmpty()) Text(chapter?.title ?: "", style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(bottom = 8.dp))
             else chapter?.let { chapter -> Text(chapter.title, style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.padding(bottom = 8.dp)) }
-            SeekBar(clock, now.chapters, now.segments, bar, playButton, onSeek, onPlayPause, now.storyboard)
+            SeekBar(clock, now.chapters, now.segments, bar, playButton, onSeek, onPlayPause, now.storyboard) { scrubShown = it }
             // Down from the buttons opens Härnäst: a quiet hint of it under them, tappable on a phone remote
             // Neon Tokyo OS: the hint's line is held from the first frame and fades in, so nothing above it jumps
             val hintIn by animateFloatAsState(if (now.upNext.isNotEmpty()) 1f else 0f, tween(200), label = "hintIn")
@@ -1025,7 +1031,8 @@ private fun SeekBar(
     playButton: FocusRequester,
     onSeek: (Long) -> Unit,
     onPlayPause: () -> Unit,
-    storyboard: com.lumera.app.youtube.YtStoryboard? = null
+    storyboard: com.lumera.app.youtube.YtStoryboard? = null,
+    onPreview: (Boolean) -> Unit = {}
 ) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "bar")
@@ -1040,6 +1047,8 @@ private fun SeekBar(
         previewAt = -1L
     }
     LaunchedEffect(focused) { if (!focused) previewAt = -1L }
+    val previewing = previewAt >= 0
+    LaunchedEffect(previewing) { onPreview(previewing) }
     fun scrub(by: Long) {
         onSeek(by)
         if (storyboard == null) return
@@ -1303,7 +1312,7 @@ fun SkipToast(now: YtNowPlaying, modifier: Modifier = Modifier) {
     LaunchedEffect(now.skipped) {
         val s = now.skipped ?: return@LaunchedEffect
         if (System.currentTimeMillis() - s.second > 3000) return@LaunchedEffect
-        shown = YtSettings.CATEGORIES[s.first] ?: s.first
+        shown = if (com.lumera.app.os.NeonOs.active) osSkipped(s.first) else osEn("Hoppade över ", "Skipped ") + (YtSettings.CATEGORIES[s.first] ?: s.first)
         delay(2600)
         shown = null
     }
@@ -1321,9 +1330,22 @@ fun SkipToast(now: YtNowPlaying, modifier: Modifier = Modifier) {
         ) {
             Box(Modifier.size(10.dp).background(Yt.Sponsor, CircleShape))
             Spacer(Modifier.width(12.dp))
-            Text(osEn("Hoppade över ", "Skipped ") + (shown ?: ""), style = Yt.body(16.sp, Color.White, FontWeight.Medium))
+            Text(shown ?: "", style = Yt.body(16.sp, Color.White, FontWeight.Medium), maxLines = 1)
         }
     }
+}
+
+/** Neon Tokyo OS: what a skip says, as a sentence ("Skipped Talk in music videos" read like a song's name). */
+private fun osSkipped(category: String): String = when (category) {
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_SPONSOR -> "Skipped a sponsor"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_SELF_PROMO -> "Skipped self-promotion"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_INTERACTION -> "Skipped a like-and-subscribe"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_INTRO -> "Skipped the intro"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_OUTRO -> "Skipped the end credits"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_PREVIEW_RECAP -> "Skipped a recap"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_FILLER -> "Skipped filler"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC -> "Skipped a non-music part"
+    else -> "Skipped a part"
 }
 
 /** The subtitles' type, read from the app once (a font file read on every opening otherwise). */
@@ -1339,7 +1361,7 @@ private fun qualityChip(now: com.lumera.app.youtube.YtNowPlaying): String {
 }
 
 /** One choice in a side panel: [key] is handed back when picked, [note] sits muted at the right. */
-internal data class PickItem(val key: Int, val label: String, val note: String? = null)
+internal data class PickItem(val key: Int, val label: String, val note: String? = null, val toggle: Boolean = false)
 
 /** The speeds YouTube offers, in hundredths, and how each is named. */
 private val SPEEDS = listOf(25, 50, 75, 100, 125, 150, 175, 200)
@@ -1371,14 +1393,15 @@ private fun SettingsSheet(now: YtNowPlaying, active: Boolean, current: Menu, onO
 @Composable
 private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick: (Int) -> Unit) {
     val signedIn = com.lumera.app.youtube.YtEngine.account.collectAsState().value != null
+    // (what opens first, what switches after: looks critic round 5 found Dislike, a switch, at the top)
     val rows = buildList {
-        add(PickItem(MORE_DISLIKE, if (now.disliked) "Disliked" else "Dislike", now.dislikeCount.takeIf { it.isNotBlank() }?.let { "$it dislikes" }))
-        if (signedIn) add(PickItem(MORE_WATCH_LATER, if (now.inWatchLater == true) "In Watch later" else "Save to Watch later", if (now.inWatchLater == true) "✓" else null))
-        if (signedIn) add(PickItem(Menu.Playlists.ordinal, "Save to playlist"))
         add(PickItem(Menu.Description.ordinal, "Description", listOf(now.views, osDate(now.published)).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null }))
         if (now.chapters.isNotEmpty()) add(PickItem(Menu.Chapters.ordinal, "Chapters", "${now.chapters.size}"))
         if (now.commentsKey != null) add(PickItem(Menu.Comments.ordinal, "Comments"))
-        if (now.chatKey != null) add(PickItem(MORE_CHAT, "Live chat", if (liveChatOn.value) "On" else "Off"))
+        if (now.chatKey != null) add(PickItem(MORE_CHAT, "Live chat", if (liveChatOn.value) "On" else "Off", toggle = true))
+        if (signedIn) add(PickItem(Menu.Playlists.ordinal, "Save to playlist"))
+        if (signedIn) add(PickItem(MORE_WATCH_LATER, if (now.inWatchLater == true) "In Watch later" else "Save to Watch later", if (now.inWatchLater == true) "✓" else null, toggle = true))
+        add(PickItem(MORE_DISLIKE, if (now.disliked) "Disliked" else "Dislike", now.dislikeCount.takeIf { it.isNotBlank() }?.let { "$it dislikes" }, toggle = true))
     }
     val start = rows.firstOrNull { it.key == current.ordinal }?.key ?: rows.first().key
     PickSheet("MORE", rows, start, active, dots = false, more = true, onPick = onPick)
@@ -1527,7 +1550,8 @@ internal fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modif
             Spacer(Modifier.width(12.dp))
             Text(it, maxLines = 1, style = Yt.body(13.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Color(0xFF555555), f)))
         }
-        if (more) {
+        // (a row that switches something, Dislike, has no way on: no chevron; looks critic round 5)
+        if (more && !item.toggle) {
             Spacer(Modifier.width(10.dp))
             Text("›", style = Yt.body(20.sp, androidx.compose.ui.graphics.lerp(Yt.Muted, Color.Black, f), FontWeight.Medium))
         }

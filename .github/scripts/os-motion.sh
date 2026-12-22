@@ -749,7 +749,8 @@ if [ ${#YTS[@]} -gt 0 ]; then
   sleep 2
   yshot yt-more
   adb logcat -d -s YtPlayer:I | grep -q "test hook: more" || echo "::warning::The player's More panel did not open (test hook)"
-  key DPAD_DOWN DPAD_CENTER; sleep 1.5
+  # (Description is More's first row, Comments under it; Dislike, a switch, is last)
+  key DPAD_CENTER; sleep 1.5
   yshot yt-description
   key BACK; sleep 1
   key DPAD_DOWN DPAD_CENTER; sleep 5

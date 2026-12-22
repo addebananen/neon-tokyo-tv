@@ -67,7 +67,8 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
     AnimatedVisibility(visible, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
         val done = remember { FocusRequester() }
         LaunchedEffect(Unit) { runCatching { delay(80); done.requestFocus() } }
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.72f)), contentAlignment = Alignment.Center) {
+        // (a deeper scrim: the cover and its letters peeked at the edges; looks critic round 5)
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.84f)), contentAlignment = Alignment.Center) {
             val pop = remember { Animatable(0.94f) }
             LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 380f)) }
             Row(
@@ -76,7 +77,8 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                     .graphicsLayer { scaleX = pop.value; scaleY = pop.value }
                     .clip(RoundedCornerShape(28.dp))
                     // (solid: critic round 4 read the queue's QR and words through the 95 % sheet)
-                    .background(Color(0xFF141416))
+                    // (the night of the OS's other sheets and menus, not a grey of its own: looks critic round 5)
+                    .background(Yt.Panel.copy(alpha = 1f))
                     .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
                     .padding(28.dp)
             ) {
