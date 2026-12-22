@@ -849,7 +849,12 @@ impl Engine {
                 clips += 1;
             }
             let src = if self.test_mode != 0 { self.test.tick() } else { raw };
-            let x = self.clean.run(src * self.in_gain.tick());
+            let mut x = self.clean.run(src * self.in_gain.tick());
+            if !x.is_finite() {
+                // (a filter of its own blew up: cleared, so one bad moment never leaves it silent)
+                self.clean.reset();
+                x = 0.0;
+            }
 
             // the tuner's feed (a quarter rate, filtered first so nothing folds down)
             let d0 = self.dec[0].run(x);
@@ -885,6 +890,11 @@ impl Engine {
             }
 
             let (l, r) = self.rig.run(x);
+            if !(l.is_finite() && r.is_finite()) {
+                // a pedal blew up (the safety stage silences this sample and counts it): every
+                // pedal cleared at once, the next sample plays again instead of silence for good
+                self.rig.reset();
+            }
             let g = self.level.tick() * self.monitor.tick();
             let c = self.metro.tick(frame, sr);
             let (yl, yr) = self.safety.run(l * g + c, r * g + c);

@@ -67,26 +67,39 @@ pub struct Chorus {
     sr: f32,
     dl: DelayLine,
     lfo: Lfo,
+    /// The bass's chorus leaves its lows alone: under 150 Hz it stays dry and steady (as a bass
+    /// chorus pedal's low cut does), so the low end never wobbles or thins.
+    pub keep_lows: bool,
+    lo_cut: Biquad,
 }
 
 impl Chorus {
     pub fn new(sr: f32) -> Self {
-        Chorus { sr, dl: DelayLine::new((0.05 * sr) as usize), lfo: Lfo::new() }
+        Chorus {
+            sr,
+            dl: DelayLine::new((0.05 * sr) as usize),
+            lfo: Lfo::new(),
+            keep_lows: false,
+            lo_cut: Biquad::new(Kind::Highpass, sr, 150.0, 0.707, 0.0),
+        }
     }
     /// Mono in, the two sides out (dry and wet mixed as the music app's: dry 1 - 0.45 mix, wet 0.8 mix).
     #[inline]
     pub fn run(&mut self, x: f32, rate: f32, depth: f32, mix: f32) -> (f32, f32) {
-        self.dl.push(x);
+        // (only what is over the low cut is chorused and traded for the wet; the lows go by as they were)
+        let w = if self.keep_lows { self.lo_cut.run(x) } else { x };
+        self.dl.push(w);
         let m = self.lfo.tick(self.sr, rate);
         let base = 0.012 * self.sr;
         let sw = 0.0045 * depth * self.sr;
         let l = self.dl.read(base + sw * m);
         let r = self.dl.read(base - sw * m);
-        let dry = x * (1.0 - mix * 0.45);
+        let dry = x - w * mix * 0.45;
         (dry + l * mix * 0.8, dry + r * mix * 0.8)
     }
     pub fn reset(&mut self) {
         self.dl.reset();
+        self.lo_cut.reset();
     }
 }
 
@@ -312,5 +325,44 @@ impl Reverb {
         self.pre.reset();
         self.out_hp_l.reset();
         self.out_hp_r.reset();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The low E's fundamental (41 Hz) through the bass's chorus: as loud as it came in and
+    /// steady, never wobbling with the sweep; a guitar's chorus still sweeps what it is given.
+    #[test]
+    fn the_bass_chorus_leaves_the_low_end_steady() {
+        let sr = 48_000.0;
+        let run = |keep: bool, hz: f32| {
+            let mut c = Chorus::new(sr);
+            c.keep_lows = keep;
+            let mut lo = f32::MAX;
+            let mut hi = 0f32;
+            // one period's peak at a time, after a second to settle
+            let per = (sr / hz) as usize;
+            let mut pk = 0f32;
+            for i in 0..(4 * sr as usize) {
+                let x = (2.0 * std::f32::consts::PI * hz * i as f32 / sr).sin() * 0.5;
+                let (l, _) = c.run(x, 0.7, 0.45, 0.4);
+                if i > sr as usize {
+                    pk = pk.max(l.abs());
+                    if i % per == 0 {
+                        lo = lo.min(pk);
+                        hi = hi.max(pk);
+                        pk = 0.0;
+                    }
+                }
+            }
+            (20.0 * (hi / lo).log10(), 20.0 * (hi / 0.5).log10())
+        };
+        let (wobble, level) = run(true, 41.2);
+        assert!(wobble < 0.6, "the bass's low E wobbles {wobble:.2} dB");
+        assert!(level.abs() < 1.0, "the bass's low E is {level:.2} dB off");
+        let (sweep, _) = run(false, 1000.0);
+        assert!(sweep > 1.0, "the guitar's chorus doesn't sweep ({sweep:.2} dB)");
     }
 }

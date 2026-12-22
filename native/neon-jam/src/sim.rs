@@ -31,7 +31,7 @@ impl Sim {
                 let mut n: u64 = 0;
                 while !st.load(Ordering::Acquire) {
                     // (a panic in the sound ends the demo with the error flag, as on a card)
-                    let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| engine.process(&[], 0, &mut out, 2, block)));
+                    let ok = crate::dsp::flush_denormals(|| std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| engine.process(&[], 0, &mut out, 2, block))));
                     if ok.is_err() {
                         shared.set_state(S_ERROR, true);
                         break;

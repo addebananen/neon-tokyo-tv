@@ -271,9 +271,34 @@ impl Envelope {
 
 /// ln(cosh(x)) without overflow, the antiderivative of tanh.
 #[inline]
-fn logcosh(x: f32) -> f32 {
+fn logcosh(x: f64) -> f64 {
     let a = x.abs();
-    a + (-2.0 * a).exp().ln_1p() - std::f32::consts::LN_2
+    a + (-2.0 * a).exp().ln_1p() - std::f64::consts::LN_2
+}
+
+/// Runs `f` with the FPU flushing denormal numbers to zero (the decaying tail of a reverb or a
+/// filter otherwise ends in numbers so small some cores slow down a hundredfold on them, a
+/// crackle on a quiet note), then puts the thread's own mode back. On 64-bit ARM (the box) the
+/// FPCR's FZ bit; elsewhere (the tests) as it is.
+#[inline]
+pub fn flush_denormals<R>(f: impl FnOnce() -> R) -> R {
+    #[cfg(target_arch = "aarch64")]
+    {
+        let old: u64;
+        unsafe {
+            std::arch::asm!("mrs {0}, fpcr", out(reg) old, options(nostack, preserves_flags));
+            std::arch::asm!("msr fpcr, {0}", in(reg) old | (1 << 24), options(nostack, preserves_flags));
+        }
+        let r = f();
+        unsafe {
+            std::arch::asm!("msr fpcr, {0}", in(reg) old, options(nostack, preserves_flags));
+        }
+        r
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    {
+        f()
+    }
 }
 
 /// A curve that breaks a signal up, with first-order antiderivative anti-aliasing: the curve's
@@ -282,8 +307,10 @@ fn logcosh(x: f32) -> f32 {
 #[derive(Clone, Copy, Debug)]
 pub struct Shaper {
     shape: Shape,
-    x1: f32,
-    f1: f32,
+    // (the antiderivative's difference in doubles: in floats two close values of a large
+    // antiderivative cancel into audible hiss on a slow, loud note)
+    x1: f64,
+    f1: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -321,10 +348,11 @@ impl Shaper {
         }
     }
     #[inline]
-    fn anti(shape: Shape, x: f32) -> f32 {
+    fn anti(shape: Shape, x: f64) -> f64 {
         match shape {
             Shape::Linear => 0.5 * x * x,
             Shape::Soft { k } => {
+                let k = k as f64;
                 let a = x.abs();
                 if k < 1e-4 {
                     if a <= 1.0 {
@@ -333,7 +361,7 @@ impl Shaper {
                         0.5 + (a - 1.0)
                     }
                 } else {
-                    let f = |a: f32| (1.0 + k) / k * (a - (k * a).ln_1p() / k);
+                    let f = |a: f64| (1.0 + k) / k * (a - (k * a).ln_1p() / k);
                     if a <= 1.0 {
                         f(a)
                     } else {
@@ -341,18 +369,21 @@ impl Shaper {
                     }
                 }
             }
-            Shape::Tanh { h, b } => (logcosh(h * (x + b)) / h - (h * b).tanh() * x) / h.tanh(),
+            Shape::Tanh { h, b } => {
+                let (h, b) = (h as f64, b as f64);
+                (logcosh(h * (x + b)) / h - (h * b).tanh() * x) / h.tanh()
+            }
         }
     }
     #[inline]
     pub fn run(&mut self, x: f32) -> f32 {
-        let x = x.clamp(-64.0, 64.0);
+        let x = x.clamp(-64.0, 64.0) as f64;
         let f = Self::anti(self.shape, x);
         let d = x - self.x1;
-        let y = if d.abs() > 1e-4 {
-            (f - self.f1) / d
+        let y = if d.abs() > 1e-5 {
+            ((f - self.f1) / d) as f32
         } else {
-            Self::value(self.shape, 0.5 * (x + self.x1))
+            Self::value(self.shape, (0.5 * (x + self.x1)) as f32)
         };
         self.x1 = x;
         self.f1 = f;

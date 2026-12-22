@@ -103,6 +103,8 @@ internal object Jam {
     /** The delay from string to speaker, ms, once the card has said. */
     var latencyMs by mutableStateOf<Float?>(null)
         private set
+    private val lat = FloatArray(5)
+    private var latN = 0
     var problem by mutableStateOf<JamProblem?>(null)
         internal set
     /** A sound card or adapter is plugged in (the Today card offers to play). */
@@ -321,6 +323,8 @@ internal object Jam {
         meters = JamMeters()
         note = null
         latencyMs = null
+        latN = 0
+        logged.fill(0L)
         musicBus(false)
         app?.let { JamService.stop(it) }
         JamWidgets.publish()
@@ -340,6 +344,8 @@ internal object Jam {
             problem = JamProblem.Unplugged
             JamWidgets.banner(JamProblem.Unplugged.title, "Bass stopped · YouTube plays as before")
         }
+        // (the card gone: YouTube kept on the bass's output goes back to Android's own choice)
+        if (!added && !cardIn && !live) runCatching { com.lumera.app.youtube.YtPlayback.setAudioOutput(null) }
         JamWidgets.publish()
     }
 
@@ -642,6 +648,9 @@ internal object Jam {
     private val measure = FloatArray(4)
     private var seenHowl = -1L
     private var seenClip = -1L
+    /** The stream's troubles as last logged (xruns, drift skips, bad samples, clamps) and when. */
+    private val logged = LongArray(4)
+    private var loggedAt = 0L
     private var lastMeasure = 0L
     private var polling = false
     /** The panel or the practice app is watching: the meters run at 30 a second, otherwise 8. */
@@ -703,6 +712,15 @@ internal object Jam {
         }
         seenClip = clip
         val now = SystemClock.uptimeMillis()
+        // (the stream's troubles in the log as they grow, at most every 5 s: what a crackle was)
+        if (now - loggedAt > 5_000L) {
+            val t = longArrayOf(counters[JamP.C_XRUNS], counters[JamP.C_DRIFT], counters[JamP.C_BAD], counters[JamP.C_CLAMPED])
+            if (t.indices.any { t[it] > logged[it] }) {
+                Log.w(TAG, "stream: xruns ${t[0]} (+${t[0] - logged[0]}), drift skips ${t[1]} (+${t[1] - logged[1]}), bad samples ${t[2]}, clamped ${t[3]}")
+                t.copyInto(logged)
+            }
+            loggedAt = now
+        }
         if (!simulated && now - lastMeasure > 1_000L && measuring.compareAndSet(false, true)) {
             lastMeasure = now
             val h = handle
@@ -712,7 +730,16 @@ internal object Jam {
                 main.post {
                     measuring.set(false)
                     // string to speaker: the card's way in and out, the engine's 1 ms look-ahead
-                    if (live && m[0] >= 0f && m[1] >= 0f) latencyMs = m[0] + m[1] + 1f
+                    // (the median of the last five reads: one read off a timestamp's jitter never shows)
+                    if (live && m[0] >= 0f && m[1] >= 0f) {
+                        lat[latN % lat.size] = m[0] + m[1] + 1f
+                        latN++
+                        val got = lat.copyOf(minOf(latN, lat.size)).sorted()
+                        val med = got[got.size / 2]
+                        val shown = latencyMs
+                        // (and it moves only by a whole millisecond: no flicker between 9 and 10)
+                        if (shown == null || abs(med - shown) >= 1f) latencyMs = med
+                    }
                 }
             }
         }
@@ -734,7 +761,12 @@ internal object Jam {
                 com.lumera.app.youtube.YtPlayback.setAudioOutput(route?.output)
             } else {
                 com.lumera.app.youtube.YtPlayback.setMusicLevel(1f)
-                com.lumera.app.youtube.YtPlayback.setAudioOutput(null)
+                // (YouTube stays where it played with the bass, the TV or headphones: with a card
+                // plugged in Android would move it onto the card the moment the bass stops; let go
+                // once the card goes)
+                val r = route
+                val keep = if (r != null && r.outKind != OutKind.Card && cardIn) r.output else null
+                com.lumera.app.youtube.YtPlayback.setAudioOutput(keep)
             }
         }.onFailure { Log.w(TAG, "YouTube's level", it) }
     }

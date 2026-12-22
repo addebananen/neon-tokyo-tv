@@ -66,7 +66,11 @@ impl Rig {
             bass_cab: BassCab::new(sr),
             bass_cab_b: Bypass::new(sr, true),
             gtr_amp: GuitarAmp::new(sr),
-            chorus: Chorus::new(sr),
+            chorus: {
+                let mut c = Chorus::new(sr);
+                c.keep_lows = true;
+                c
+            },
             chorus_b: Bypass::new(sr, false),
             ch: (0.7, 0.45, 0.4),
             delay: PingPong::new(sr),
@@ -167,6 +171,7 @@ impl Rig {
         let sw = self.switch.tick();
         if self.switch.target() < 0.5 && sw < 0.001 {
             self.guitar = self.pending_guitar;
+            self.chorus.keep_lows = !self.guitar;
             self.reset();
             self.switch.to(1.0);
         }

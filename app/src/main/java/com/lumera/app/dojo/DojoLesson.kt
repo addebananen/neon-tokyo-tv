@@ -349,6 +349,19 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
 
     private val windowMs: Float get() = minOf(140f, 60_000f / bpm * 0.3f)
 
+    /** How loud the notes played on the groove were (dB). */
+    private val hitDb = ArrayList<Float>()
+
+    /**
+     * A sound far quieter than the notes played (18 dB under their median): a string ringing on
+     * by itself, a hand brushing it, not a note played between the beats.
+     */
+    private fun ghost(db: Float): Boolean {
+        if (hitDb.size < 2) return false
+        val s = hitDb.sorted()
+        return db < s[s.size / 2] - 18f
+    }
+
     override fun tick(onsets: List<Onset>, notes: List<Heard>) {
         val b = DojoClick.beatNow()
         if (b == null) {
@@ -388,11 +401,12 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
                 val period = (DojoClick.periodFrames() ?: 0.0).toFloat().coerceAtLeast(1f)
                 val atBeat = b - (Jam.frame() - o.frame) / period
                 val nearPlayed = hits.any { it.onset >= 0 && abs(it.onset - o.frame) < windowMs * sr / 1000f }
-                if (!nearPlayed && atBeat > 3.7f && atBeat < lastBeat + 0.3f) extras++
+                if (!nearPlayed && atBeat > 3.7f && atBeat < lastBeat + 0.3f && !ghost(o.db)) extras++
                 continue
             }
             h.errMs = bestMs
             h.onset = o.frame
+            hitDb.add(o.db)
             val j = when {
                 abs(bestMs) <= 25f -> Judge.Perfect
                 abs(bestMs) <= 50f -> Judge.Great

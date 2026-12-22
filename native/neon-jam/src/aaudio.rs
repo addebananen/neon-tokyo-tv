@@ -179,7 +179,7 @@ extern "C" fn on_audio(_s: *mut Stream, user: *mut c_void, data: *mut c_void, fr
     // flag up, and the app stops and starts again from its own thread (unwinding out of an
     // extern "C" callback would abort the whole OS app).
     let dp: *mut Duplex = d;
-    let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| render(unsafe { &mut *dp }, data, n)));
+    let ok = crate::dsp::flush_denormals(|| std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| render(unsafe { &mut *dp }, data, n))));
     if ok.is_err() {
         let d = unsafe { &mut *dp };
         d.stopping.store(true, Ordering::Release);
