@@ -24,6 +24,11 @@ struct Voice {
     fade_k: f32,
     attack: f32,
     attack_k: f32,
+    /// The finger's or pick's own tick at the start: a breath of bright noise, gone in 3 ms.
+    tick_amp: f32,
+    tick_k: f32,
+    seed: u32,
+    last_noise: f32,
     live: bool,
 }
 
@@ -36,6 +41,10 @@ impl Voice {
             fade_k: 1.0,
             attack: 1.0,
             attack_k: 0.0,
+            tick_amp: 0.0,
+            tick_k: 0.0,
+            seed: 1,
+            last_noise: 0.0,
             live: false,
         }
     }
@@ -43,6 +52,7 @@ impl Voice {
     fn pluck(sr: f32, midi: f32, guitar: bool, vel: f32) -> Self {
         let f0 = 440.0 * 2f32.powf((midi - 69.0) / 12.0);
         let mut v = Voice::silent();
+        let lead = 0.0005 * sr;
         // (bass: long and round; guitar: shorter and brighter)
         let (tau0, bright, pos) = if guitar { (1.3, 1.0, 0.13) } else { (2.2, 1.35, 0.2) };
         let mut n = 0;
@@ -63,13 +73,19 @@ impl Voice {
             let amp = vel / sum * (PI * kf * pos).sin().abs().max(0.05) / kf.powf(bright);
             let tau = tau0 / (1.0 + 0.55 * (kf - 1.0) + f / 2_500.0);
             let w = 2.0 * PI * f / sr;
-            // (starting at the peak of a cosine gives the pluck its edge; the 1 ms attack keeps it from clicking)
-            v.p[n] = Partial { re: amp, im: 0.0, c: w.cos(), s: w.sin(), decay: (-1.0 / (tau * sr)).exp() };
+            // (the partials line up 0.5 ms in, right after a short attack: the pluck's first cycle
+            // is its strongest, as a string let go from a finger)
+            let ph = -w * lead;
+            v.p[n] = Partial { re: amp * ph.cos(), im: amp * ph.sin(), c: w.cos(), s: w.sin(), decay: (-1.0 / (tau * sr)).exp() };
             n += 1;
         }
         v.n = n;
         v.attack = 0.0;
-        v.attack_k = 1.0 / (0.001 * sr);
+        v.attack_k = 1.0 / (0.00025 * sr);
+        // (a pick clicks louder than a finger)
+        v.tick_amp = vel * if guitar { 0.2 } else { 0.1 };
+        v.tick_k = (-1.0 / (0.0008 * sr)).exp();
+        v.seed = (midi * 7919.0) as u32 | 1;
         v.live = true;
         v
     }
@@ -89,6 +105,14 @@ impl Voice {
         }
         if self.attack < 1.0 {
             self.attack = (self.attack + self.attack_k).min(1.0);
+        }
+        if self.tick_amp > 1e-5 {
+            self.seed = self.seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let n = (self.seed >> 9) as f32 / (1u32 << 22) as f32 - 1.0;
+            // (the difference of white noise: bright, no low end)
+            y += (n - self.last_noise) * 0.5 * self.tick_amp;
+            self.last_noise = n;
+            self.tick_amp *= self.tick_k;
         }
         y *= self.attack * self.fade;
         if self.fade_k < 1.0 {

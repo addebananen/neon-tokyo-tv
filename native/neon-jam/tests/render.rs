@@ -127,12 +127,14 @@ fn broken_and_clipping_input_never_reaches_the_speakers() {
     assert!(run.sh.counter(C_IN_CLIP) > 0, "the clipping input is noticed");
 }
 
+/// Every mode as loud as the others (as ears hear it), so changing mode never jumps the volume:
+/// a DI bass or guitar peaking at -12 dBFS comes out at this loudness with the level at 0 dB.
+const TARGET_LUFS: f32 = -19.0;
+
 #[test]
 fn modes_are_level_matched() {
-    let mut table = Vec::new();
-    let mut all = Vec::new();
+    let mut rows = Vec::new();
     for guitar in [false, true] {
-        let mut lv = Vec::new();
         for pr in presets::list(guitar) {
             let mut run = Run::new();
             presets::apply(&run.sh.params, pr);
@@ -142,24 +144,14 @@ fn modes_are_level_matched() {
             run.set(p::SPEAKERS, 2.0);
             run.render(6.0, None);
             let db = run.loudness((1.0 * SR) as usize, (6.0 * SR) as usize);
-            lv.push(db);
-            table.push(format!("{:7} {:9} {:6.2} LUFS, peak {:6.2} dB", if guitar { "guitar" } else { "bass" }, pr.name, db, gain_to_db(run.peak(SR as usize))));
+            let vol = pr.set.iter().find(|(i, _)| *i == p::PRESET_VOL_DB).map(|v| v.1).unwrap_or(0.0);
+            eprintln!("SUGGEST {} {} {:.2}", if guitar { "guitar" } else { "bass" }, pr.key, vol - (db - TARGET_LUFS));
+            eprintln!("{:7} {:9} {:6.2} LUFS, peak {:6.2} dB", if guitar { "guitar" } else { "bass" }, pr.name, db, gain_to_db(run.peak(SR as usize)));
+            rows.push((pr.name, db));
         }
-        let mut s = lv.clone();
-        s.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        let mid = s[s.len() / 2];
-        for (pr, db) in presets::list(guitar).iter().zip(lv.iter()) {
-            eprintln!("{} {} off by {:+.2} (vol now {:+.2})", if guitar { "guitar" } else { "bass" }, pr.key, db - mid, pr.set.iter().find(|(i, _)| *i == p::PRESET_VOL_DB).map(|v| v.1).unwrap_or(0.0));
-        }
-        all.push((guitar, lv, mid));
     }
-    for t in table {
-        eprintln!("{t}");
-    }
-    for (guitar, lv, mid) in all {
-        for (pr, db) in presets::list(guitar).iter().zip(lv.iter()) {
-            assert!((db - mid).abs() <= 1.0, "{} is {:+.2} dB from the others", pr.name, db - mid);
-        }
+    for (name, db) in rows {
+        assert!((db - TARGET_LUFS).abs() <= 1.0, "{name} is {:+.2} dB off", db - TARGET_LUFS);
     }
 }
 
@@ -270,17 +262,18 @@ fn switching_instrument_and_mode_never_jumps() {
     run.set(p::TEST_SOURCE, 1.0);
     run.set(p::CEILING_DB, -1.0);
     run.render(2.0, None);
-    let steady = run.peak(SR as usize);
-    let mut worst = 0f32;
-    for (k, pr) in [&presets::GUITAR[0], &presets::BASS[6], &presets::GUITAR[7], &presets::BASS[0], &presets::GUITAR[8]].iter().enumerate() {
+    let order = [&presets::GUITAR[0], &presets::BASS[6], &presets::GUITAR[7], &presets::BASS[0], &presets::GUITAR[9], &presets::BASS[7]];
+    for pr in order.iter() {
+        let before = run.peak(run.l.len() - (0.6 * SR) as usize);
         presets::apply(&run.sh.params, pr);
         run.set(p::TEST_SOURCE, if pr.guitar { 2.0 } else { 1.0 });
         let at = run.render(0.08, None);
-        worst = worst.max(run.peak(at));
-        run.render(1.0 + k as f32 * 0.1, None);
+        let switch = run.peak(at);
+        let after_at = run.render(1.5, None) + (0.3 * SR) as usize;
+        let after = run.peak(after_at);
+        // (the switch dips the sound and comes up on the new mode: never a pop over either)
+        assert!(switch <= before.max(after) * 1.12, "to {}: switch peak {:.2} dB, playing {:.2} / {:.2} dB", pr.name, gain_to_db(switch), gain_to_db(before), gain_to_db(after));
     }
-    // (the switch dips the sound, it never pops above the playing)
-    assert!(worst <= steady * 1.6 && worst <= db_to_gain(-1.0), "switch peak {:.2} dB vs playing {:.2} dB", gain_to_db(worst), gain_to_db(steady));
 }
 
 #[test]
@@ -295,5 +288,39 @@ fn heavy_modes_run_far_faster_than_real_time() {
         let rt = t.elapsed().as_secs_f32() / 10.0;
         eprintln!("{} {}: {:.2}% of real time", if pr.guitar { "guitar" } else { "bass" }, pr.name, rt * 100.0);
         assert!(rt < 0.08, "{} takes {:.1}% of real time", pr.name, rt * 100.0);
+    }
+}
+
+#[test]
+fn a_ringing_note_is_one_note() {
+    // a string with a wide vibrato, and one with another string ringing along a little out of
+    // tune (a third as loud, as a sympathetic string: the two beat)
+    for (detune, vib_cents) in [(0.0f32, 25.0f32), (0.6, 0.0), (1.5, 15.0)] {
+        let mut run = Run::new();
+        presets::apply(&run.sh.params, &presets::BASS[1]);
+        let f0 = 55.0f32;
+        let tone = move |i: usize| -> f32 {
+            let t = i as f32 / SR;
+            if t < 0.2 {
+                return 0.0;
+            }
+            let t = t - 0.2;
+            // (the phase of a 5 Hz vibrato, integrated: f0 * 2^(c/1200 sin 2pi5t))
+            let dev = vib_cents / 1200.0 * std::f32::consts::LN_2;
+            let warp = t + dev / (2.0 * std::f32::consts::PI * 5.0) * (1.0 - (2.0 * std::f32::consts::PI * 5.0 * t).cos());
+            let mut y = 0.0;
+            for k in 1..=16 {
+                let kf = k as f32;
+                let a = 0.25 / kf.powf(1.3) * (-t * (0.6 + 0.5 * kf)).exp() * (1.0 - (-t * 2000.0).exp());
+                let ph = 2.0 * std::f32::consts::PI * kf * f0 * warp;
+                let ph2 = 2.0 * std::f32::consts::PI * kf * (f0 + detune) * t;
+                y += a * (ph.sin() + if detune > 0.0 { 0.33 * ph2.sin() } else { 0.0 });
+            }
+            y
+        };
+        run.render(3.0, Some(&tone));
+        let mut on = Vec::new();
+        run.sh.onsets.read_since(0, &mut on);
+        assert_eq!(on.len(), 1, "detune {detune} Hz, vibrato {vib_cents} cents: {:?}", on.iter().map(|(f, _)| *f as f32 / SR).collect::<Vec<_>>());
     }
 }

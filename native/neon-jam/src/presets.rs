@@ -102,12 +102,12 @@ macro_rules! with {
 
 /// Number keys 1-8 in the panel pick these.
 pub const BASS: [Preset; 8] = [
-    Preset { key: "clean", name: "Clean", what: "Straight in (DI), like the desk: nothing added", guitar: false, set: with!(B_CLEAN, (p::PRESET_VOL_DB, 0.0)) },
-    Preset { key: "warm", name: "Warm", what: "Round and soft, the top end tucked away: fits almost anything", guitar: false, set: with!(B_WARM, (p::PRESET_VOL_DB, 0.0)) },
-    Preset { key: "rock", name: "Rock", what: "A little dirty, the mids forward: cuts through a rock song", guitar: false, set: with!(B_ROCK, (p::PRESET_VOL_DB, 0.0)) },
-    Preset { key: "funk", name: "Funk", what: "Sharp top and scooped mids: for slap and funk", guitar: false, set: with!(B_FUNK, (p::PRESET_VOL_DB, 0.0)) },
-    Preset { key: "motown", name: "Motown", what: "Dark and thick like an old soul bass: play with your thumb", guitar: false, set: with!(B_MOTOWN, (p::PRESET_VOL_DB, 0.0)) },
-    Preset { key: "deep", name: "Deep", what: "Lots of bottom, almost no top: reggae, dub and ballads", guitar: false, set: with!(B_DEEP, (p::PRESET_VOL_DB, 0.0)) },
+    Preset { key: "clean", name: "Clean", what: "Straight in (DI), like the desk: nothing added", guitar: false, set: with!(B_CLEAN, (p::PRESET_VOL_DB, 0.61)) },
+    Preset { key: "warm", name: "Warm", what: "Round and soft, the top end tucked away: fits almost anything", guitar: false, set: with!(B_WARM, (p::PRESET_VOL_DB, -12.12)) },
+    Preset { key: "rock", name: "Rock", what: "A little dirty, the mids forward: cuts through a rock song", guitar: false, set: with!(B_ROCK, (p::PRESET_VOL_DB, -10.08)) },
+    Preset { key: "funk", name: "Funk", what: "Sharp top and scooped mids: for slap and funk", guitar: false, set: with!(B_FUNK, (p::PRESET_VOL_DB, -6.01)) },
+    Preset { key: "motown", name: "Motown", what: "Dark and thick like an old soul bass: play with your thumb", guitar: false, set: with!(B_MOTOWN, (p::PRESET_VOL_DB, -12.23)) },
+    Preset { key: "deep", name: "Deep", what: "Lots of bottom, almost no top: reggae, dub and ballads", guitar: false, set: with!(B_DEEP, (p::PRESET_VOL_DB, -7.85)) },
     Preset {
         key: "fuzz",
         name: "Fuzz",
@@ -122,7 +122,7 @@ pub const BASS: [Preset; 8] = [
             (p::CAB_TONE, 4500.0),
             (p::GATE_ON, 1.0),
             (p::GATE_THR_DB, -64.0),
-            (p::PRESET_VOL_DB, 0.0),
+            (p::PRESET_VOL_DB, -8.62),
         ],
     },
     Preset {
@@ -140,7 +140,7 @@ pub const BASS: [Preset; 8] = [
             (p::OCT_ON, 1.0),
             (p::OCT_SUB, 0.7),
             (p::OCT_DRY, 0.7),
-            (p::PRESET_VOL_DB, 0.0),
+            (p::PRESET_VOL_DB, -12.03),
         ],
     },
 ];
@@ -152,7 +152,7 @@ pub const GUITAR: [Preset; 10] = [
         name: "Clean",
         what: "Clear with a little spring reverb: chords and picking",
         guitar: true,
-        set: &[(p::COMP_ON, 1.0), (p::COMP_AMT, 0.25), (p::AMP_MODEL, 0.0), (p::AMP_GAIN, 0.3), (p::AMP_TREBLE, 1.0), (p::AMP_PRESENCE, 1.0), (p::PRESET_VOL_DB, 1.75)],
+        set: &[(p::COMP_ON, 1.0), (p::COMP_AMT, 0.25), (p::AMP_MODEL, 0.0), (p::AMP_GAIN, 0.3), (p::AMP_TREBLE, 1.0), (p::AMP_PRESENCE, 1.0), (p::PRESET_VOL_DB, -8.94)],
     },
     Preset {
         key: "glassy",
@@ -173,7 +173,7 @@ pub const GUITAR: [Preset; 10] = [
             (p::REVERB_TYPE, 2.0),
             (p::REVERB_SIZE, 0.5),
             (p::REVERB_MIX, 0.28),
-            (p::PRESET_VOL_DB, 2.3),
+            (p::PRESET_VOL_DB, -9.47),
         ],
     },
     Preset {
@@ -192,7 +192,7 @@ pub const GUITAR: [Preset; 10] = [
             (p::REVERB_TYPE, 0.0),
             (p::REVERB_SIZE, 0.3),
             (p::REVERB_MIX, 0.1),
-            (p::PRESET_VOL_DB, -3.0),
+            (p::PRESET_VOL_DB, -11.76),
         ],
     },
     Preset {
@@ -212,7 +212,7 @@ pub const GUITAR: [Preset; 10] = [
             (p::AMP_TREBLE, -1.0),
             (p::REVERB_SIZE, 0.4),
             (p::REVERB_MIX, 0.18),
-            (p::PRESET_VOL_DB, 0.8),
+            (p::PRESET_VOL_DB, -7.16),
         ],
     },
     Preset {
@@ -229,7 +229,7 @@ pub const GUITAR: [Preset; 10] = [
             (p::REVERB_TYPE, 0.0),
             (p::REVERB_SIZE, 0.35),
             (p::REVERB_MIX, 0.12),
-            (p::PRESET_VOL_DB, -1.5),
+            (p::PRESET_VOL_DB, -8.02),
         ],
     },
     Preset {
@@ -253,7 +253,7 @@ pub const GUITAR: [Preset; 10] = [
             (p::REVERB_TYPE, 2.0),
             (p::REVERB_SIZE, 0.4),
             (p::REVERB_MIX, 0.12),
-            (p::PRESET_VOL_DB, -3.6),
+            (p::PRESET_VOL_DB, -8.68),
         ],
     },
     Preset {
@@ -276,7 +276,7 @@ pub const GUITAR: [Preset; 10] = [
             (p::REVERB_TYPE, 3.0),
             (p::REVERB_SIZE, 0.55),
             (p::REVERB_MIX, 0.2),
-            (p::PRESET_VOL_DB, -4.5),
+            (p::PRESET_VOL_DB, -9.74),
         ],
     },
     Preset {
@@ -300,7 +300,7 @@ pub const GUITAR: [Preset; 10] = [
             (p::REVERB_TYPE, 0.0),
             (p::REVERB_SIZE, 0.3),
             (p::REVERB_MIX, 0.07),
-            (p::PRESET_VOL_DB, -3.7),
+            (p::PRESET_VOL_DB, -8.68),
         ],
     },
     Preset {
@@ -326,7 +326,7 @@ pub const GUITAR: [Preset; 10] = [
             (p::REVERB_TYPE, 3.0),
             (p::REVERB_SIZE, 0.95),
             (p::REVERB_MIX, 0.42),
-            (p::PRESET_VOL_DB, -0.4),
+            (p::PRESET_VOL_DB, -9.25),
         ],
     },
     Preset {
@@ -348,7 +348,7 @@ pub const GUITAR: [Preset; 10] = [
             (p::REVERB_TYPE, 0.0),
             (p::REVERB_SIZE, 0.4),
             (p::REVERB_MIX, 0.15),
-            (p::PRESET_VOL_DB, 3.9),
+            (p::PRESET_VOL_DB, -8.88),
         ],
     },
 ];

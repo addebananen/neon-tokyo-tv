@@ -248,9 +248,9 @@ impl HowlGuard {
         HowlGuard { hist: [-120.0; 160], n: 0, hold_ms: 0.0, pinned: 0, caught: 0 }
     }
 
-    /// Fed every 10 ms with the input's loudness (dB) and the limiter's turn-down (dB, <= 0).
-    /// Returns the duck gain to apply (1 = none).
-    pub fn tick(&mut self, in_db: f32, limiter_db: f32) -> f32 {
+    /// Fed every 10 ms with the input's loudness (dB), the limiter's turn-down (dB, <= 0) and how
+    /// far the output's peak stayed under the ceiling (dB, >= 0). Returns the duck gain (1 = none).
+    pub fn tick(&mut self, in_db: f32, limiter_db: f32, headroom_db: f32) -> f32 {
         let i = self.n % self.hist.len();
         self.hist[i] = in_db;
         self.n += 1;
@@ -258,7 +258,9 @@ impl HowlGuard {
             self.hold_ms -= 10.0;
             return if self.hold_ms > 2000.0 { db_to_gain(-24.0) } else { db_to_gain(-24.0 * (self.hold_ms / 2000.0).max(0.0)) };
         }
-        if limiter_db < -3.0 {
+        // (the output up at the top: the limiter holding it, or a fuzz's own ceiling near it)
+        let hot = limiter_db < -3.0 || headroom_db < 6.0;
+        if hot {
             self.pinned += 1;
         } else {
             self.pinned = 0;
@@ -281,16 +283,16 @@ impl HowlGuard {
                 up += 1;
             }
         }
-        let growing = loud && now - then > 6.0 && up >= 85 && limiter_db < -2.0;
-        // a howl that already reached the limiter: the input stands still, loud, for 1.5 s while
-        // the limiter holds it down the whole time (a plucked string always dies away)
+        let growing = loud && now - then > 6.0 && up >= 85 && (limiter_db < -2.0 || headroom_db < 3.0);
+        // a howl that already reached the top: the input stands still, loud, for 1.5 s while the
+        // output stays up there the whole time (a plucked string always dies away)
         let stuck = self.pinned >= 150 && {
             let (mut lo, mut hi) = (f32::MAX, f32::MIN);
             for k in 0..150 {
                 lo = lo.min(at(k));
                 hi = hi.max(at(k));
             }
-            lo > -30.0 && hi - lo < 1.5
+            lo > -30.0 && hi - lo < 1.0
         };
         if growing || stuck {
             self.caught += 1;
@@ -408,17 +410,23 @@ mod tests {
         let mut ducked = false;
         for t in 0..1000 {
             let db = -10.0 - (t % 50) as f32 * 0.4;
-            if h.tick(db, -3.0) < 1.0 {
+            if h.tick(db, -3.0, 0.0) < 1.0 {
                 ducked = true;
             }
         }
         assert!(!ducked, "playing was taken for feedback");
+        // one long note that rings and rings (1 dB a second) with the output up at the top
+        let mut h = HowlGuard::new();
+        for t in 0..600 {
+            let db = -12.0 - t as f32 * 0.01;
+            assert!(h.tick(db, -4.0, 0.0) >= 1.0, "a long note was taken for feedback at {t}");
+        }
         // a howl: steadily growing
         let mut h = HowlGuard::new();
         let mut caught_at = None;
         for t in 0..400 {
             let db = -28.0 + t as f32 * 0.08;
-            if h.tick(db, -6.0) < 1.0 && caught_at.is_none() {
+            if h.tick(db, -6.0, 0.0) < 1.0 && caught_at.is_none() {
                 caught_at = Some(t);
             }
         }

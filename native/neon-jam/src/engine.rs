@@ -407,127 +407,174 @@ impl Metro {
     }
 }
 
-/// One band's loudness for the note-start ear: the biggest sample of the last `win` ms (so it
-/// never ripples with the wave, down to the low B's 31 Hz), noted every millisecond, against its
-/// own quietest point 5-25 ms before.
+/// One band of the note-start ear, kept as the biggest sample of each millisecond: the newest
+/// 3 ms against the biggest of the 40 ms before them (longer than the low B's whole cycle, 32 ms).
+/// A ringing or dying note never beats its own last cycle; a new pluck does.
 struct Band {
-    win: usize,
-    blocks: [f32; 48],
+    blocks: [f32; 64],
     bi: usize,
     cur: f32,
-    hist: [f32; 32],
-    hi: usize,
-    env: f32,
-    past: f32,
+    recent: f32,
+    before: f32,
 }
 
 impl Band {
-    fn new(win_ms: usize) -> Self {
-        Band { win: win_ms.clamp(1, 47), blocks: [0.0; 48], bi: 0, cur: 0.0, hist: [0.0; 32], hi: 0, env: 0.0, past: 0.0 }
+    fn new() -> Self {
+        Band { blocks: [0.0; 64], bi: 0, cur: 0.0, recent: 0.0, before: 0.0 }
     }
     #[inline]
     fn add(&mut self, a: f32) {
         self.cur = self.cur.max(a);
     }
-    /// The level now (the window's peak, including this millisecond so far).
+    /// The newest 3 ms (including this millisecond so far).
     #[inline]
     fn now(&self) -> f32 {
-        self.env.max(self.cur)
+        self.recent.max(self.cur)
     }
     /// Once a millisecond.
     fn step(&mut self) {
-        self.bi = (self.bi + 1) % self.blocks.len();
+        let n = self.blocks.len();
+        self.bi = (self.bi + 1) % n;
         self.blocks[self.bi] = self.cur;
         self.cur = 0.0;
+        let at = |k: usize| self.blocks[(self.bi + n - k) % n];
+        self.recent = at(0).max(at(1));
         let mut m = 0f32;
-        for k in 0..self.win {
-            m = m.max(self.blocks[(self.bi + self.blocks.len() - k) % self.blocks.len()]);
+        for k in 3..=43 {
+            m = m.max(at(k));
         }
-        self.env = m;
-        self.hi = (self.hi + 1) % self.hist.len();
-        self.hist[self.hi] = m;
-        let mut lo = f32::MAX;
-        for k in 5..=25 {
-            lo = lo.min(self.hist[(self.hi + self.hist.len() - k) % self.hist.len()]);
-        }
-        self.past = lo;
+        self.before = m;
     }
     fn reset(&mut self) {
-        self.blocks = [0.0; 48];
-        self.hist = [0.0; 32];
+        self.blocks = [0.0; 64];
         self.cur = 0.0;
-        self.env = 0.0;
-        self.past = 0.0;
+        self.recent = 0.0;
+        self.before = 0.0;
     }
 }
 
-/// Hears where notes start, in the input's own frames. Two ears: the whole sound (a note out of
-/// silence or a louder one) and its top above 700 Hz, where a fresh pluck's bright edge stands
-/// out even when the string was already ringing at the same level (legato, repeated notes).
+/// Hears where notes start, in the input's own frames. The whole sound and four bands of it
+/// (under 180 Hz, to 600, to 1800, above), each its newest 3 ms against its own last cycles: a
+/// note out of silence or a louder one lifts the whole; a fresh pluck on a ringing string (legato,
+/// repeated notes) or a new pitch lifts some bands even when the whole stays level. Their rises are
+/// added up (spectral flux), so a dying, bending or beating note stays one note.
 struct Onsets {
-    hp: [Biquad; 2],
+    lp0: Biquad,
+    hp1: Biquad,
+    lp1: Biquad,
+    hp2: Biquad,
+    lp2: Biquad,
+    hp3: Biquad,
     full: Band,
-    top: Band,
+    bands: [Band; 4],
     ms_n: u32,
     ms_left: u32,
     since: u32,
     refractory: u32,
+    /// A start heard, waiting 6 ms for its peak: (frame, samples left, loudest so far).
+    pending: Option<(u64, u32, f32)>,
+    settle: u32,
 }
 
 /// Quieter than this (about -50 dBFS) is never a note.
 const ONSET_MIN: f32 = 0.003;
-/// A new note: the whole sound jumps this far over its quietest point just before ...
-const ONSET_RATIO: f32 = 1.4;
-/// ... or its bright top does this far (and is a real part of the sound, not hiss).
-const ONSET_TOP_RATIO: f32 = 1.9;
+/// A new note: the whole sound jumps this far over its last cycles ...
+const ONSET_RATIO: f32 = 1.3;
+/// ... or the bands' rises add up to this much (natural log: 0.3 is about 2.6 dB). A ringing,
+/// bending or beating note stays under 0.15 (tests/render.rs, a_ringing_note_is_one_note).
+const ONSET_FLUX: f32 = 0.3;
 
 impl Onsets {
     fn new(sr: f32) -> Self {
+        let q = std::f32::consts::FRAC_1_SQRT_2;
         Onsets {
-            hp: [Biquad::new(Kind::Highpass, sr, 700.0, 0.5412, 0.0), Biquad::new(Kind::Highpass, sr, 700.0, 1.3066, 0.0)],
-            full: Band::new(36),
-            top: Band::new(6),
+            lp0: Biquad::new(Kind::Lowpass, sr, 180.0, q, 0.0),
+            hp1: Biquad::new(Kind::Highpass, sr, 180.0, q, 0.0),
+            lp1: Biquad::new(Kind::Lowpass, sr, 600.0, q, 0.0),
+            hp2: Biquad::new(Kind::Highpass, sr, 600.0, q, 0.0),
+            lp2: Biquad::new(Kind::Lowpass, sr, 1800.0, q, 0.0),
+            hp3: Biquad::new(Kind::Highpass, sr, 1800.0, q, 0.0),
+            full: Band::new(),
+            bands: [Band::new(), Band::new(), Band::new(), Band::new()],
             ms_n: ((0.001 * sr) as u32).max(1),
             ms_left: 0,
             since: u32::MAX / 2,
             refractory: (0.06 * sr) as u32,
+            pending: None,
+            settle: (0.006 * sr) as u32,
         }
     }
-    /// Returns the loudness (linear) when a note starts on this sample.
+    /// A note start, told 6 ms after it with its peak by then: (its frame, loudness linear).
     #[inline]
-    fn run(&mut self, x: f32) -> Option<f32> {
-        let h0 = self.hp[0].run(x);
-        let h = self.hp[1].run(h0);
+    fn run(&mut self, x: f32, frame: u64) -> Option<(u64, f32)> {
+        let mut told = None;
+        if let Some((at, left, pk)) = self.pending {
+            let pk = pk.max(x.abs());
+            self.pending = if left <= 1 {
+                told = Some((at, pk));
+                None
+            } else {
+                Some((at, left - 1, pk))
+            };
+        }
+        if self.detect(x) {
+            self.pending = Some((frame, self.settle, x.abs()));
+        }
+        told
+    }
+    #[inline]
+    fn detect(&mut self, x: f32) -> bool {
+        let b0 = self.lp0.run(x);
+        let h1 = self.hp1.run(x);
+        let b1 = self.lp1.run(h1);
+        let h2 = self.hp2.run(x);
+        let b2 = self.lp2.run(h2);
+        let b3 = self.hp3.run(x);
         self.full.add(x.abs());
-        self.top.add(h.abs());
+        self.bands[0].add(b0.abs());
+        self.bands[1].add(b1.abs());
+        self.bands[2].add(b2.abs());
+        self.bands[3].add(b3.abs());
         if self.ms_left == 0 {
             self.ms_left = self.ms_n;
             self.full.step();
-            self.top.step();
+            for b in self.bands.iter_mut() {
+                b.step();
+            }
         }
         self.ms_left -= 1;
         self.since = self.since.saturating_add(1);
         if self.since <= self.refractory {
-            return None;
+            return false;
         }
         let f = self.full.now();
         if f < ONSET_MIN {
-            return None;
+            return false;
         }
-        let t = self.top.now();
-        let jump = f > self.full.past * ONSET_RATIO + 0.002;
-        let bright = t > self.top.past * ONSET_TOP_RATIO + 0.001 && t > 0.03 * f;
-        if jump || bright {
+        let jump = f > self.full.before * ONSET_RATIO + 0.002;
+        // (a band far under the whole is hiss: it counts only by what it adds over 2 % of the whole)
+        let floor = 0.02 * f + 1e-4;
+        let mut flux = 0.0;
+        for b in self.bands.iter() {
+            let n = b.now();
+            if n > b.before {
+                flux += ((n + floor) / (b.before + floor)).ln();
+            }
+        }
+        if jump || flux > ONSET_FLUX {
             self.since = 0;
-            return Some(f);
+            return true;
         }
-        None
+        false
     }
     fn reset(&mut self) {
+        self.pending = None;
         self.full.reset();
-        self.top.reset();
-        for b in self.hp.iter_mut() {
+        for b in self.bands.iter_mut() {
             b.reset();
+        }
+        for f in [&mut self.lp0, &mut self.hp1, &mut self.lp1, &mut self.hp2, &mut self.lp2, &mut self.hp3] {
+            f.reset();
         }
     }
 }
@@ -548,6 +595,8 @@ pub struct Engine {
     howl_n: u32,
     howl_len: u32,
     howl_lim: f32,
+    howl_out: f32,
+    ceiling: f32,
     duck: f32,
     dec: [Biquad; 2],
     dec_n: u32,
@@ -586,6 +635,8 @@ impl Engine {
             howl_n: 0,
             howl_len: (0.01 * sr) as u32,
             howl_lim: 0.0,
+            howl_out: 0.0,
+            ceiling: db_to_gain(-6.0),
             duck: 1.0,
             // (a 4th-order low pass at a fifth of the new rate: 2.4 kHz from 48 kHz)
             dec: [
@@ -642,6 +693,7 @@ impl Engine {
         // (the instrument's level is applied here, so the click keeps its own; the safety chain
         // gets 0 dB and the ceiling)
         self.safety.set_level(0.0, prm.get(p::CEILING_DB));
+        self.ceiling = db_to_gain(prm.get(p::CEILING_DB));
         self.safety.set_speakers(Speakers::from(prm.get(p::SPEAKERS)));
         self.safety.set_mute(prm.on(p::MUTE));
         let tm = prm.get(p::TEST_SOURCE).round() as u32;
@@ -716,8 +768,8 @@ impl Engine {
                 sh.scope.buf[k].store(d.to_bits(), Ordering::Relaxed);
                 self.scope_w += 1;
             }
-            if let Some(v) = self.onsets.run(x) {
-                sh.onsets.push(frame, gain_to_db(v));
+            if let Some((at, v)) = self.onsets.run(x, frame) {
+                sh.onsets.push(at, gain_to_db(v));
                 onsets += 1;
             }
             self.in_ms += (x * x - self.in_ms) * self.ms_k;
@@ -727,7 +779,8 @@ impl Engine {
             self.howl_n += 1;
             if self.howl_n >= self.howl_len {
                 let db = gain_to_db((self.howl_acc / self.howl_n as f32).sqrt().max(1e-9));
-                let g = self.howl.tick(db, -self.howl_lim);
+                let headroom = gain_to_db(self.ceiling) - gain_to_db(self.howl_out.max(1e-9));
+                let g = self.howl.tick(db, -self.howl_lim, headroom.max(0.0));
                 if (g - self.duck).abs() > 1e-6 {
                     self.duck = g;
                     self.safety.set_duck(g);
@@ -735,6 +788,7 @@ impl Engine {
                 self.howl_acc = 0.0;
                 self.howl_n = 0;
                 self.howl_lim = 0.0;
+                self.howl_out = 0.0;
             }
 
             let (l, r) = self.rig.run(x);
@@ -746,6 +800,8 @@ impl Engine {
             self.howl_lim = self.howl_lim.max(red);
             comp = comp.max(-self.rig.comp_reduction());
             out_pk = out_pk.max(yl.abs()).max(yr.abs());
+            // (what the guard weighs is the sound before its own duck: a ducked howl is still one)
+            self.howl_out = self.howl_out.max(yl.abs().max(yr.abs()) / self.duck.max(1e-3));
             self.out_ms += (0.5 * (yl * yl + yr * yr) - self.out_ms) * self.ms_k;
             let o = i * out_ch;
             if o + out_ch <= out.len() {
