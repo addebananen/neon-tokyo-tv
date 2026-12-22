@@ -1368,9 +1368,15 @@ else
     sleep 4
     shot watch-match-match
     p0=$(adb logcat -d -s HandoffOpen:I | grep -c "page of")
+    s0=$(adb logcat -d -s HandoffOpen:I | grep -c "page of .* shown")
     curl -s -m 8 -X POST -H 'Content-Type: application/json' -d '{}' "$W/open?p=ciphoneb2" >> "$wm"; echo >> "$wm"
     for _ in $(seq 1 30); do [ "$(adb logcat -d -s HandoffOpen:I | grep -c "page of")" -gt "$p0" ] && break; sleep 0.5; done
-    adb logcat -d -s HandoffOpen:I | tail -n 2 >> "$wm"
+    # (the film app logs whether it waits for a profile or shows the page: run 51006848888's shot
+    # was of the app's search, not the film's page)
+    # (counted from before the press: an earlier page shown, sent from the phone, is no answer)
+    for _ in $(seq 1 30); do [ "$(adb logcat -d -s HandoffOpen:I | grep -c "page of .* shown")" -gt "$s0" ] && break; sleep 0.5; done
+    adb logcat -d -s HandoffOpen:I | tail -n 4 >> "$wm"
+    [ "$(adb logcat -d -s HandoffOpen:I | grep -c "page of .* shown")" -gt "$s0" ] || fail "what should we watch: Watch it did not show the film's page ($(adb logcat -d -s HandoffOpen:I | tail -n 2 | tr '\n' ' '))"
     sleep 6
     shot watch-match-opened
   fi

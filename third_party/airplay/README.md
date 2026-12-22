@@ -13,5 +13,8 @@ includes this module.
   own ExoPlayer), `AirPlayService` has hooks for the app (`current`, `start`, `stop`,
   `videoPlayerFactory`, `launchIntent`, `dropSenders`), no local-network permission check (Android
   12 box), no download of videos, and its own notification words.
+- UxPlay patch `0010-keep-serving-after-interrupted-select.patch` (ours): a signal to the process
+  (Android dumps every thread's stack for an ANR or a bug report) no longer ends the receiver's
+  network loops, which left the box listed but deaf until it was turned off and on.
 - The app side: `app/src/os/java/com/lumera/app/os/share/` and the screen-sharing screen
   (`launcher/ScreenShareActivity.kt`).

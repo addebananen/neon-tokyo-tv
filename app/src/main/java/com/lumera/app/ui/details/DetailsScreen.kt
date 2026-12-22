@@ -453,6 +453,32 @@ private fun DetailsScreenBody(
             val enrichment = state.tmdbEnrichment
             val hasEnrichment = enrichment != null
 
+            // Neon Tokyo OS: a series shows its seasons and episodes on the page itself, under Play
+            val osShelf = com.lumera.app.os.NeonOs.active && type == "series" &&
+                currentMovie.videos.orEmpty().any { it.season > 0 }
+            val osEntryRequester = remember { FocusRequester() }
+            val osUpNext = remember(currentMovie.id, currentMovie.videos, state.resumePlaybackId, resumePlaybackHint, osShelf) {
+                if (!osShelf) null else {
+                    val hinted = resumePlaybackHint?.takeIf { playbackIdBelongsToSeries(id, it) }
+                    resolveEpisodeForPlaybackId(currentMovie.id, currentMovie.videos, hinted ?: state.resumePlaybackId)
+                        ?: findFirstEpisode(currentMovie.videos)
+                }
+            }
+            val osUpNextBegun = osUpNext?.let { ep ->
+                state.episodeProgressMap["S${ep.season}:E${ep.episode}"]?.let { !it.watched && it.progress > 0.01f }
+            } == true
+            fun osPlayEpisode(ep: MetaVideo, choose: Boolean) {
+                val trackId = episodePlaybackId(streamId, ep)
+                val epTitle = episodeDisplayTitle(ep)
+                pendingPlaybackId = trackId
+                pendingPlaybackType = type
+                pendingPlaybackTitle = epTitle
+                viewModel.loadStreams(
+                    type, episodeStreamId(streamId, ep), epTitle, sourceSelectionId = trackId,
+                    forceSourcePicker = choose, autoSelectSource = autoSelectSource, rememberSourceSelection = rememberSourceSelection
+                )
+            }
+
             @OptIn(ExperimentalFoundationApi::class)
             CompositionLocalProvider(LocalBringIntoViewSpec provides verticalPivot) {
             LazyColumn(
@@ -659,6 +685,8 @@ private fun DetailsScreenBody(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.onPreviewKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                                // Neon Tokyo OS: down onto the episode Play would start
+                                if (osShelf && runCatching { osEntryRequester.requestFocus() }.isSuccess) return@onPreviewKeyEvent true
                                 // Redirect focus to the Play button before the system
                                 // resolves the Down target, so the below-hero content
                                 // always receives focus from the same horizontal position.
@@ -824,6 +852,23 @@ private fun DetailsScreenBody(
             }
             } // hero item
 
+            if (osShelf) {
+                item(key = "os_episodes") {
+                    OsEpisodeShelf(
+                        videos = currentMovie.videos.orEmpty(),
+                        progress = state.episodeProgressMap,
+                        enrichment = state.episodeEnrichmentMap,
+                        upNext = osUpNext,
+                        upNextBegun = osUpNextBegun,
+                        entryRequester = osEntryRequester,
+                        upRequester = firstButtonFocusRequester,
+                        onPlay = { osPlayEpisode(it, choose = false) },
+                        onChooseSource = { osPlayEpisode(it, choose = true) },
+                        modifier = Modifier.padding(top = 12.dp)
+                    )
+                }
+            }
+
             // ── TMDB Enrichment Sections ──
             if (hasEnrichment) {
                 val castMembers = enrichment?.castMembers.orEmpty()
@@ -836,7 +881,8 @@ private fun DetailsScreenBody(
 
                 val leadingCrew = directorMembers + writerMembers
                 // Modifier applied to the first TMDB section so Up always returns to the Play button
-                var firstSectionClaimed = false
+                // (Neon Tokyo OS: with the episodes in between, Up from the cast goes to them)
+                var firstSectionClaimed = osShelf
                 fun firstSectionModifier(): Modifier {
                     if (firstSectionClaimed) return Modifier
                     firstSectionClaimed = true
@@ -922,6 +968,17 @@ private fun DetailsScreenBody(
                     }
                 }
 
+                // Neon Tokyo OS: every trailer and clip, one row of pictures
+                if (com.lumera.app.os.NeonOs.active && state.tmdbExtras.isNotEmpty()) {
+                    item(key = "os_extras") {
+                        Column(modifier = Modifier.padding(top = 28.dp)) {
+                            SectionHeader("Trailers and extras", textColor, Modifier.padding(start = 48.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OsExtrasRow(state.tmdbExtras) { v -> onTrailerClick(v.key, v.name) }
+                        }
+                    }
+                }
+
                 if (tmdbRecommendations.isNotEmpty()) {
                     item(key = "tmdb_recs") {
                         Column(modifier = Modifier.padding(top = 28.dp)) {
@@ -960,6 +1017,13 @@ private fun DetailsScreenBody(
                                             restoreFocusRequester = if (restoreRowKey == "tmdb_collection") restoreFocusRequester else null
                                         )
                         }
+                    }
+                }
+
+                // Neon Tokyo OS: the title's facts at the foot of its page
+                if (com.lumera.app.os.NeonOs.active && enrichment != null) {
+                    item(key = "os_information") {
+                        OsInformation(enrichment, series = type == "series", modifier = Modifier.padding(top = 28.dp))
                     }
                 }
 

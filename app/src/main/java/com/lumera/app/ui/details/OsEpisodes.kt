@@ -1,0 +1,376 @@
+package com.lumera.app.ui.details
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.lumera.app.data.model.stremio.MetaVideo
+import com.lumera.app.data.tmdb.TmdbEpisodeEnrichment
+import com.lumera.app.livetv.okPress
+import com.lumera.app.ui.home.DpadRepeatGate
+import com.lumera.app.ui.home.FocusPivotSpec
+import com.lumera.app.ui.theme.Glass
+import com.lumera.app.ui.theme.glassLift
+import com.lumera.app.ui.theme.themed
+
+/**
+ * Neon Tokyo OS: a series' seasons and episodes right on its page, under Play, as the Apple TV app
+ * lays them out. The season names in a line, the episodes of the one chosen as pictures in a row
+ * (number, length, title, a few lines of story), a line of progress on one begun and a tick on
+ * one seen. The episode Play would start is where the focus lands from the buttons above.
+ *
+ * OK plays an episode with the source Play would choose; OK held for a second opens its sources.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun OsEpisodeShelf(
+    videos: List<MetaVideo>,
+    progress: Map<String, DetailsViewModel.EpisodeProgress>,
+    enrichment: Map<String, TmdbEpisodeEnrichment>,
+    /** The episode Play would start (the one begun, or the next unseen): it carries the "Up next" mark. */
+    upNext: MetaVideo?,
+    /** Whether [upNext] is begun already (it says "Resume" then). */
+    upNextBegun: Boolean,
+    /** The focus target for Down from the buttons above: the up-next episode, or the season's first. */
+    entryRequester: FocusRequester,
+    /** Up from the top of the shelf: back to Play. */
+    upRequester: FocusRequester,
+    onPlay: (MetaVideo) -> Unit,
+    onChooseSource: (MetaVideo) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val seasons = remember(videos) { videos.filter { it.season > 0 }.groupBy { it.season }.toSortedMap() }
+    if (seasons.isEmpty()) return
+    val startSeason = remember(seasons, upNext) { upNext?.season?.takeIf { it in seasons } ?: seasons.firstKey() }
+    var season by remember(seasons) { mutableIntStateOf(startSeason) }
+    val episodes = remember(seasons, season) { seasons[season].orEmpty().sortedBy { it.episode } }
+    val entryIndex = remember(episodes, upNext) {
+        episodes.indexOfFirst { upNext != null && it.season == upNext.season && it.episode == upNext.episode }.takeIf { it >= 0 } ?: 0
+    }
+    val rowState = rememberLazyListState(initialFirstVisibleItemIndex = entryIndex)
+    LaunchedEffect(season) { runCatching { rowState.scrollToItem(entryIndex) } }
+
+    val tabRequesters = remember(seasons) { seasons.keys.associateWith { FocusRequester() } }
+    val many = seasons.size > 1
+    val density = LocalDensity.current
+    val pivot = remember(density) {
+        FocusPivotSpec(customOffset = with(density) { 48.dp.toPx() }, stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() })
+    }
+    val repeatGate = remember { DpadRepeatGate(horizontalRepeatIntervalMs = 150L) }
+
+    Column(modifier.fillMaxWidth()) {
+        // The seasons: chosen by moving onto one (the row below follows at once), as tvOS does
+        Row(
+            modifier = Modifier.padding(start = 48.dp, end = 48.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (!many) {
+                Text(
+                    text = "Season $season",
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp, fontWeight = FontWeight.SemiBold).themed(),
+                    color = Color.White.copy(alpha = 0.92f)
+                )
+                Text(
+                    text = "  ·  ${episodes.size} episode" + if (episodes.size == 1) "" else "s",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp).themed(),
+                    color = Color.White.copy(alpha = 0.55f)
+                )
+            } else {
+                seasons.keys.forEachIndexed { i, number ->
+                    SeasonPill(
+                        label = "Season $number",
+                        chosen = number == season,
+                        modifier = Modifier
+                            .focusRequester(tabRequesters.getValue(number))
+                            .focusProperties {
+                                up = upRequester
+                                down = entryRequester
+                                if (i == 0) left = FocusRequester.Cancel
+                            }
+                            .onPreviewKeyEvent { repeatGate.shouldConsume(it) },
+                        onFocused = { season = number }
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
+            LazyRow(
+                state = rowState,
+                horizontalArrangement = Arrangement.spacedBy(22.dp),
+                contentPadding = PaddingValues(start = 48.dp, end = 360.dp)
+            ) {
+                itemsIndexed(episodes, key = { _, ep -> "${ep.season}:${ep.episode}:${ep.id}" }) { index, ep ->
+                    val key = "S${ep.season}:E${ep.episode}"
+                    val p = progress[key]
+                    val isUpNext = upNext != null && ep.season == upNext.season && ep.episode == upNext.episode
+                    OsEpisodeCard(
+                        episode = ep,
+                        enrichment = enrichment[key],
+                        progress = p?.progress?.takeIf { !p.watched && it > 0.01f },
+                        watched = p?.watched == true,
+                        mark = when {
+                            !isUpNext -> null
+                            upNextBegun -> "RESUME"
+                            else -> "UP NEXT"
+                        },
+                        modifier = Modifier
+                            .then(if (index == entryIndex) Modifier.focusRequester(entryRequester) else Modifier)
+                            .focusProperties {
+                                up = if (many) tabRequesters.getValue(season) else upRequester
+                                if (index == 0) left = FocusRequester.Cancel
+                            }
+                            .onPreviewKeyEvent { repeatGate.shouldConsume(it) },
+                        onPlay = { onPlay(ep) },
+                        onChooseSource = { onChooseSource(ep) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SeasonPill(label: String, chosen: Boolean, modifier: Modifier, onFocused: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val lit by animateFloatAsState(if (focused) 1f else 0f, Glass.Fade, label = "seasonPill")
+    val ink = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = if (chosen) 1f else 0.62f), Glass.OnFocused, lit)
+    Box(
+        modifier = modifier
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
+            .graphicsLayer { val s = 1f + (Glass.LIFT_SMALL - 1f) * lit; scaleX = s; scaleY = s }
+            .clip(RoundedCornerShape(Glass.PillCorner))
+            .background(
+                when {
+                    lit > 0.01f -> Glass.PaneFocused.copy(alpha = Glass.PaneFocused.alpha * lit)
+                    chosen -> Color.White.copy(alpha = 0.16f)
+                    else -> Color.Transparent
+                }
+            )
+            .then(if (chosen && lit < 0.99f) Modifier.background(Color.White.copy(alpha = 0.16f * (1f - lit))) else Modifier)
+            .focusable()
+            .padding(horizontal = 16.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp, fontWeight = if (chosen || focused) FontWeight.SemiBold else FontWeight.Medium).themed(),
+            color = ink
+        )
+    }
+}
+
+/** The day an episode comes out, or null once it is out (or when its date can't be read). */
+private fun comingOn(released: String?): String? {
+    val day = released?.take(10)?.takeIf { it.length == 10 } ?: return null
+    val date = runCatching { java.time.LocalDate.parse(day) }.getOrNull() ?: return null
+    if (!date.isAfter(java.time.LocalDate.now())) return null
+    return date.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH))
+}
+
+@Composable
+private fun OsEpisodeCard(
+    episode: MetaVideo,
+    enrichment: TmdbEpisodeEnrichment?,
+    progress: Float?,
+    watched: Boolean,
+    mark: String?,
+    modifier: Modifier,
+    onPlay: () -> Unit,
+    onChooseSource: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(Glass.CardCorner)
+    val title = enrichment?.title?.takeIf { it.isNotBlank() }
+        ?: episode.title.takeIf { it.isNotBlank() && it != "Episode" }
+        ?: "Episode ${episode.episode}"
+    val story = (enrichment?.overview ?: episode.overview)?.trim()?.takeIf { it.isNotEmpty() }
+    val picture = enrichment?.thumbnail ?: episode.thumbnail
+    val minutes = enrichment?.runtimeMinutes
+    val coming = remember(episode.released, enrichment?.airDate) { comingOn(enrichment?.airDate ?: episode.released) }
+    val textLit by animateFloatAsState(if (focused) 1f else 0f, tween(180), label = "episodeText")
+
+    Column(modifier = Modifier.width(236.dp)) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .onFocusChanged { focused = it.isFocused }
+                .glassLift(focused, shape)
+                .clip(shape)
+                .background(Color.White.copy(alpha = 0.07f))
+                .okPress(onClick = onPlay, onHold = onChooseSource)
+                .focusable()
+        ) {
+            if (picture != null) {
+                AsyncImage(
+                    model = picture,
+                    contentDescription = title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (coming != null) 0.45f else 1f }
+                )
+            } else {
+                // No still: the episode's number large on the night, so the row never shows a hole
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.linearGradient(listOf(Color(0xFF143152), Color(0xFF0A1628)))
+                    ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "${episode.episode}",
+                        style = MaterialTheme.typography.displaySmall.copy(fontSize = 44.sp, fontWeight = FontWeight.SemiBold).themed(),
+                        color = Color.White.copy(alpha = 0.3f)
+                    )
+                }
+            }
+            // A soft floor so the marks on the picture read over any still
+            if (progress != null || mark != null) {
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))
+                    )
+                )
+            }
+            if (mark != null || coming != null) {
+                Text(
+                    text = coming?.let { "COMING $it".uppercase() } ?: mark.orEmpty(),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp).themed(),
+                    color = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(Glass.PillCorner))
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                )
+            }
+            if (watched) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                        .size(22.dp)
+                        .background(Color.White.copy(alpha = 0.92f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Check, contentDescription = "Watched", tint = Glass.OnFocused, modifier = Modifier.size(15.dp))
+                }
+            }
+            if (progress != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color.White.copy(alpha = 0.3f))
+                ) {
+                    Box(Modifier.fillMaxWidth(progress.coerceIn(0.04f, 1f)).height(3.dp).background(Color.White))
+                }
+            }
+            // In focus, a play mark sits in the middle of the picture: OK plays this one
+            if (textLit > 0.01f && coming == null) {
+                Box(
+                    Modifier
+                        .align(Alignment.Center)
+                        .graphicsLayer { alpha = textLit; val s = 0.85f + 0.15f * textLit; scaleX = s; scaleY = s }
+                        .size(40.dp)
+                        .background(Color.Black.copy(alpha = 0.42f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        val facts = listOfNotNull(
+            "EPISODE ${episode.episode}",
+            minutes?.takeIf { it > 0 }?.let { if (it >= 60) "${it / 60} H ${it % 60} MIN" else "$it MIN" }
+        ).joinToString("  ·  ")
+        Text(
+            text = facts,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.1.sp).themed(),
+            color = Color.White.copy(alpha = 0.5f + 0.15f * textLit),
+            maxLines = 1
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold).themed(),
+            color = Color.White.copy(alpha = if (watched) 0.62f + 0.38f * textLit else 0.86f + 0.14f * textLit),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (story != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = story,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 17.sp).themed(),
+                color = Color.White.copy(alpha = 0.52f + 0.16f * textLit),
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
