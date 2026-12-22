@@ -653,6 +653,15 @@ yshot yt-shorts-next
 key BACK; sleep 1.5
 adb logcat -d -s NeonYouTube:I | grep -E "shorts" | tail -n 8 > "$OUT/yt-shorts.txt" 2>&1 || true
 
+# A live video's chat (step 5): a 24/7 live stream's page and chat are YouTube's own (the stand-in
+# plays in place of its picture); the chat floats at the right, each line on a pool of its own
+ytn=$(adb logcat -d -s NeonYouTube:I | grep -c 'stand-in for' || true)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video jfKfPfyJRdk --ez chat true > /dev/null 2>&1
+if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 14; else sleep 18; fi
+yshot yt-live-chat
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez chat false > /dev/null 2>&1
+key BACK; sleep 1.5
+
 # YouTube Music: the music tab, then a song in Now Playing (playing the stand-in's sound, its clock
 # running, YouTube's own up next beside it), then its words
 # (started afresh: the video player above stays open over a plain new intent; a fresh start forgets

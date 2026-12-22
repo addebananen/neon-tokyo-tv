@@ -154,3 +154,51 @@ private fun ShortsHint(icon: androidx.compose.ui.graphics.vector.ImageVector, la
         Text(label, style = Yt.body(13.sp, ink, FontWeight.Medium), textAlign = TextAlign.End)
     }
 }
+
+/** Neon Tokyo OS: a live video's chat over its right side, on or off from the player's More (session-wide). */
+internal val liveChatOn = androidx.compose.runtime.mutableStateOf(false)
+
+/**
+ * Neon Tokyo OS: a live video's chat, as YouTube's TV app floats it: the last messages at the
+ * right, newest at the foot, each on a small pool of its own (the video is never dimmed as a
+ * whole). Fetched only while it shows.
+ */
+@Composable
+internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier) {
+    val lines = remember(chatKey) { androidx.compose.runtime.mutableStateListOf<com.lumera.app.youtube.YtChatLine>() }
+    LaunchedEffect(chatKey) {
+        com.lumera.app.youtube.YtEngine.liveChat(chatKey).collect { line ->
+            if (line.text.isBlank() || lines.any { it.id == line.id && line.id.isNotEmpty() }) return@collect
+            lines.add(line)
+            while (lines.size > 9) lines.removeAt(0)
+        }
+    }
+    Column(modifier.width(320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(Yt.Red))
+            Spacer(Modifier.width(8.dp))
+            Text("LIVE CHAT", style = YtType.eyebrow(11.sp, Yt.Text).copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, blurRadius = 10f)))
+        }
+        if (lines.isEmpty()) Text(
+            "Waiting for messages …", style = Yt.body(13.sp, Yt.Muted),
+            modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)).padding(horizontal = 12.dp, vertical = 7.dp)
+        )
+        lines.forEach { line ->
+            Row(
+                Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)).padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                AsyncImage(line.photo, null, contentScale = ContentScale.Crop, modifier = Modifier.size(22.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f)))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        pushStyle(androidx.compose.ui.text.SpanStyle(color = Yt.Muted, fontWeight = FontWeight.Medium))
+                        append(line.author); append("  "); pop()
+                        append(line.text)
+                    },
+                    style = Yt.body(13.sp, Yt.Text), maxLines = 3, overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}

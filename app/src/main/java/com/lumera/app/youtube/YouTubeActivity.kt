@@ -468,6 +468,11 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.statsForNerds.value = intent.getBooleanExtra("stats", false)
             intent.removeExtra("stats")
         }
+        // Neon Tokyo OS test hook: a live video's chat on or off (`--ez chat true`)
+        if (com.lumera.app.os.NeonOs.active && intent?.hasExtra("chat") == true) {
+            com.lumera.app.youtube.ui.liveChatOn.value = intent.getBooleanExtra("chat", false)
+            intent.removeExtra("chat")
+        }
         // Neon Tokyo OS test hook: the video's last seconds (the CI's shot of the countdown to the next)
         if (com.lumera.app.os.NeonOs.active && intent?.getBooleanExtra("seek_end", false) == true) {
             intent.removeExtra("seek_end")

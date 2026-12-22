@@ -113,7 +113,9 @@ data class YtNowPlaying(
     val repeat: YtRepeat = YtRepeat.Off,
     val shuffled: Boolean = false,
     /** Neon Tokyo OS: a Short played among Shorts: upright, looping, Up and Down for the one before and after. */
-    val shorts: Boolean = false
+    val shorts: Boolean = false,
+    /** Neon Tokyo OS: a live video's chat key (null: not live, or no chat). */
+    val chatKey: String? = null
 ) {
     val ownQueue: Boolean get() = queued > 0
     /** Music, or a song's video on screen: plays on behind other apps, and what follows is a song too. */
@@ -1202,6 +1204,7 @@ object YtPlayback {
                 likeCount = meta.likeCount.orEmpty(),
                 dislikeCount = meta.dislikeCount.orEmpty().ifBlank { s.dislikeCount },
                 commentsKey = meta.commentsKey?.takeIf { it.isNotBlank() },
+                chatKey = meta.liveChatKey?.takeIf { it.isNotBlank() && com.lumera.app.os.NeonOs.active },
                 subscribed = meta.isSubscribed,
                 chapters = meta.chapters.orEmpty().map { YtChapter(it.title.orEmpty(), it.startTimeMs) },
                 upNext = upNext
@@ -1357,6 +1360,12 @@ object YtPlayback {
     fun removeFromQueue(videoId: String) = _state.update { s ->
         val idx = s.upNext.indexOfFirst { it.id == videoId }
         if (idx < 0) s else s.copy(upNext = s.upNext.filterIndexed { i, _ -> i != idx }, queued = if (idx < s.queued) s.queued - 1 else s.queued)
+    }
+
+    /** Neon Tokyo OS: a live video back to its live edge. */
+    fun goLive() {
+        exo?.seekToDefaultPosition()
+        Log.i("NeonYouTube", "live: back to the edge")
     }
 
     /** Neon Tokyo OS: Shorts are being played one after another (from a row of them). */

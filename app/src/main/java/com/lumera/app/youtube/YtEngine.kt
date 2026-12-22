@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.rx2.asFlow
 import kotlinx.coroutines.rx2.awaitFirst
 import kotlinx.coroutines.rx2.awaitFirstOrNull
@@ -219,6 +220,15 @@ object YtEngine {
             }
     }
 
+    /**
+     * Neon Tokyo OS: a live video's chat as it comes ([key] from its metadata). Ends with the
+     * stream; quiet on any failure (a stream without chat, a dropped connection).
+     */
+    fun liveChat(key: String): Flow<YtChatLine> = manager.liveChatService.openLiveChatObserve(key).asFlow()
+        .map { YtChatLine(it.id.orEmpty(), it.authorName.orEmpty(), it.authorPhoto, it.message.orEmpty()) }
+        .catch { Log.w(TAG, "Live chat ended: ${it.message}") }
+        .flowOn(Dispatchers.IO)
+
     // ── Helpers ───────────────────────────────────────────────────────────────────────
 
     private fun rows(source: Observable<List<MediaGroup>>): Flow<List<YtRow>> = source.asFlow()
@@ -268,6 +278,9 @@ data class YtRow(val title: String, val items: List<YtVideo>, val raw: MediaGrou
         }
     }
 }
+
+/** Neon Tokyo OS: one message in a live video's chat. */
+data class YtChatLine(val id: String, val author: String, val photo: String?, val text: String)
 
 /** One card: a video, a song, a channel or a playlist. */
 data class YtVideo(

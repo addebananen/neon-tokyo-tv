@@ -134,12 +134,13 @@ private enum class Menu { Settings, Quality, Speed, Captions, Audio, Stats, More
 /** The More panel's switches (not lists): kept apart from the panels' own keys. */
 private const val MORE_DISLIKE = 100
 private const val MORE_WATCH_LATER = 101
+private const val MORE_CHAT = 102
 
 /** Neon Tokyo OS: YouTube's "stats for nerds" over the video (the gear's settings turn it on). */
 internal val statsForNerds = androidx.compose.runtime.mutableStateOf(false)
 
 /** How the player's position looks to the screen, read four times a second while controls show. */
-private data class Clock(val pos: Long = 0, val dur: Long = 0, val buffered: Long = 0, val playing: Boolean = false, val buffering: Boolean = false)
+private data class Clock(val pos: Long = 0, val dur: Long = 0, val buffered: Long = 0, val playing: Boolean = false, val buffering: Boolean = false, val behindLive: Long = 0)
 
 /**
  * The video player: full-screen picture, and over it on any key a neon control deck: title, a
@@ -212,7 +213,9 @@ fun YtPlayerScreen(
             player.duration.takeIf { it > 0 } ?: now.video?.durationMs ?: 0,
             player.bufferedPosition,
             player.isPlaying,
-            player.playbackState == Player.STATE_BUFFERING
+            player.playbackState == Player.STATE_BUFFERING,
+            // (Neon Tokyo OS: how far behind a live video's edge it plays, 0 at the edge or not live)
+            if (player.isCurrentMediaItemLive) player.currentLiveOffset.takeIf { it != androidx.media3.common.C.TIME_UNSET }?.coerceAtLeast(0) ?: 0 else 0
         )
     }
 
@@ -460,6 +463,12 @@ fun YtPlayerScreen(
 
         SkipToast(now, Modifier.align(Alignment.TopEnd).padding(36.dp))
 
+        // Neon Tokyo OS: a live video's chat at the right, above where the deck comes
+        val chat = now.chatKey
+        if (os && chat != null && liveChatOn.value && !browseShown && menu == null) {
+            LiveChat(chat, Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = if (controls) 210.dp else 48.dp))
+        }
+
         // Neon Tokyo OS: a Short's own words beside it while the controls are away
         if (os && now.shorts && !controls && !browseShown && menu == null && now.problem == null && now.countdown == null) ShortsInfo(now, player)
 
@@ -504,6 +513,8 @@ fun YtPlayerScreen(
                 when (key) {
                     MORE_DISLIKE -> YtPlayback.toggleDislike()
                     MORE_WATCH_LATER -> YtPlayback.toggleWatchLater()
+                    // (a switch: on or off, and back to the video, as the stats are)
+                    MORE_CHAT -> { liveChatOn.value = !liveChatOn.value; closeMenu() }
                     else -> openMenu(Menu.values()[key], fromSettings = true)
                 }
             }
@@ -743,6 +754,9 @@ private fun ControlDeck(
                     if (now.channelId != null) TextChip(if (now.subscribed) osEn("Prenumererar", "Subscribed") else osEn("Prenumerera", "Subscribe"), lit = !now.subscribed && !osDeck) { YtPlayback.toggleSubscribe() }
                     // Neon Tokyo OS: a SponsorBlock skip taken back, for a while after it
                     if (osDeck && now.skippedFrom >= 0) TextChip("Undo skip") { YtPlayback.undoSkip() }
+                    // Neon Tokyo OS: a live video watched from behind its edge goes back to it
+                    val behind by remember { derivedStateOf { clock().behindLive > 20_000 } }
+                    if (osDeck && now.video?.isLive == true && behind) TextChip("Go live", lit = true) { YtPlayback.goLive() }
                 }
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(if (osDeck) 24.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     DeckButton(Icons.Rounded.SkipPrevious, osEn("Föregående", "Previous")) { YtPlayback.previous(context) }
@@ -823,7 +837,10 @@ private fun ControlDeck(
                 if (osDeck) Spacer(Modifier.weight(1f))
                 // (Neon Tokyo OS: the length as white as the time beside it, a little quieter;
                 // round 48 read a grey "--:--" as greyed out)
-                Text(if (now.video?.isLive == true) "LIVE" else shownDur, style = Yt.body(14.sp, if (now.video?.isLive == true) Yt.Red else if (osDeck) Color.White.copy(alpha = 0.8f) else Yt.Muted).let { if (osDeck) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)) else it })
+                // (Neon Tokyo OS: behind a live video's edge, by how much; whole seconds, so the
+                // words change once a second rather than at every clock read)
+                val liveLabel by remember { derivedStateOf { clock().behindLive.takeIf { it > 20_000 }?.let { "LIVE  ·  −${formatDuration(it)}" } ?: "LIVE" } }
+                Text(if (now.video?.isLive == true) liveLabel else shownDur, style = Yt.body(14.sp, if (now.video?.isLive == true) Yt.Red else if (osDeck) Color.White.copy(alpha = 0.8f) else Yt.Muted).let { if (osDeck) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)) else it })
             }
             if (!osDeck) deck()
             if (now.upNext.isNotEmpty() && !osDeck) {
@@ -1175,6 +1192,7 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
         add(PickItem(Menu.Description.ordinal, "Description", listOf(now.views, osDate(now.published)).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null }))
         if (now.chapters.isNotEmpty()) add(PickItem(Menu.Chapters.ordinal, "Chapters", "${now.chapters.size}"))
         if (now.commentsKey != null) add(PickItem(Menu.Comments.ordinal, "Comments"))
+        if (now.chatKey != null) add(PickItem(MORE_CHAT, "Live chat", if (liveChatOn.value) "On" else "Off"))
     }
     val start = rows.firstOrNull { it.key == current.ordinal }?.key ?: rows.first().key
     PickSheet("MORE", rows, start, active, dots = false, more = true, onPick = onPick)
