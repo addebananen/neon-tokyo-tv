@@ -29,6 +29,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.lumera.app.os.NeonOs
 import com.lumera.app.youtube.ui.LocalFocusSink
 import com.lumera.app.youtube.ui.OpenCard
@@ -110,6 +111,13 @@ class YouTubeActivity : ComponentActivity() {
                 finish()
             }
         })
+
+        // Neon Tokyo OS: the TV's mode follows the video's own frame rate (HdmiModeOwner), while YouTube is in front
+        if (NeonOs.active) lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                YtPlayback.picture.collect { matchPicture(it) }
+            }
+        }
 
         lifecycleScope.launch {
             // Feeds wait for the account, so the first one fetched is already the right one
@@ -364,6 +372,11 @@ class YouTubeActivity : ComponentActivity() {
                 android.util.Log.i("NeonYouTube", "stand-in on: $url board=${board != null} subtitles=${vtt != null}")
             }
         }
+        // Neon Tokyo OS test hook: the stats for nerds over the video (the CI's stats shot)
+        if (com.lumera.app.os.NeonOs.active && intent?.hasExtra("stats") == true) {
+            com.lumera.app.youtube.ui.statsForNerds.value = intent.getBooleanExtra("stats", false)
+            intent.removeExtra("stats")
+        }
         // Neon Tokyo OS test hook: Now Playing's pane on the song's words (the CI's lyrics shot)
         if (com.lumera.app.os.NeonOs.active && intent?.getBooleanExtra("lyrics", false) == true) {
             YtSettings.get(this).showLyrics = true
@@ -432,6 +445,12 @@ class YouTubeActivity : ComponentActivity() {
 
     override fun onStop() = timed("onStop") {
         super.onStop()
+        // Neon Tokyo OS: Home and other apps get the UI's own mode back (music plays on, its picture is gone)
+        if (claimedFor != null) {
+            com.lumera.app.os.HdmiModeOwner.release(this, "youtube")
+            claimedFor = null
+        }
+        switchHold?.cancel()
         val s = YtPlayback.state.value
         val player = YtPlayback.playerOrNull
         if (player != null) {
@@ -448,6 +467,58 @@ class YouTubeActivity : ComponentActivity() {
         // Seconds later, not now: Neon Home shares this thread and is drawing its first frames.
         YtPlayback.screens--
         YtPlayback.releaseIfIdleSoon()
+    }
+
+    /** Neon Tokyo OS: the video and rate the TV's mode was last set for ("id@fps"), null when not ours. */
+    private var claimedFor: String? = null
+    private var switchHold: kotlinx.coroutines.Job? = null
+
+    /**
+     * Neon Tokyo OS: frame-rate matching for YouTube, as the film player has it. The rate is the
+     * video's own, measured from its frames (YouTube calls 23.976 "24"); upright videos and sound
+     * only never switch. A switch blanks the TV for a moment, so the video waits it out.
+     */
+    private fun matchPicture(p: YtPlayback.Picture?) {
+        if (p == null) {
+            if (claimedFor != null) {
+                com.lumera.app.os.HdmiModeOwner.release(this, "youtube")
+                claimedFor = null
+                android.util.Log.i("NeonYouTube", "frame rate: nothing on screen to match, the UI's mode is back")
+            }
+            return
+        }
+        val key = "${p.videoId}@${p.fps}"
+        if (claimedFor == key) return
+        claimedFor = key
+        val switched = com.lumera.app.os.HdmiModeOwner.claim(this, "youtube", p.fps, false, p.width, p.height)
+        android.util.Log.i("NeonYouTube", "frame rate ${p.videoId}: ${String.format(java.util.Locale.US, "%.3f", p.fps)} fps, ${if (switched) "the TV switches" else "the TV's mode stays"}")
+        if (switched) holdForSwitch(p.videoId)
+    }
+
+    /** Pauses the video while the TV changes mode (the screen goes dark a moment), then plays on. */
+    private fun holdForSwitch(videoId: String) {
+        val player = YtPlayback.playerOrNull ?: return
+        if (!player.playWhenReady) return
+        player.pause()
+        val dm = getSystemService(DISPLAY_SERVICE) as android.hardware.display.DisplayManager
+        val changed = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val listener = object : android.hardware.display.DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) {}
+            override fun onDisplayRemoved(displayId: Int) {}
+            override fun onDisplayChanged(displayId: Int) { changed.complete(Unit) }
+        }
+        dm.registerDisplayListener(listener, android.os.Handler(mainLooper))
+        switchHold?.cancel()
+        switchHold = lifecycleScope.launch {
+            try {
+                kotlinx.coroutines.withTimeoutOrNull(4_000L) { changed.await() }
+                // (the TV takes a moment more to lock on to the new mode)
+                delay(900)
+            } finally {
+                dm.unregisterDisplayListener(listener)
+            }
+            if (YtPlayback.state.value.video?.id == videoId && !player.playWhenReady) player.play()
+        }
     }
 
     companion object {

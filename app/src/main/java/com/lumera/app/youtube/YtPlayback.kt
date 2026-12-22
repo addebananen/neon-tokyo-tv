@@ -91,7 +91,12 @@ data class YtNowPlaying(
     /** The playback speed picked in the player's settings (1 = normal). Songs always play at 1. */
     val speed: Float = 1f,
     /** Neon Tokyo OS: YouTube's thumbnails along the video, for the seek bar's preview (null: none). */
-    val storyboard: YtStoryboard? = null
+    val storyboard: YtStoryboard? = null,
+    /** Neon Tokyo OS: the video's sound tracks (YouTube's dubs) when it has more than one, original first, and the one playing (its tag). */
+    val audioTracks: List<YtAv.Track> = emptyList(),
+    val audioTrack: String? = null,
+    /** Neon Tokyo OS: the volume YouTube's loudness asks for (1: as it is; loud videos lower). */
+    val loudness: Float = 1f
 ) {
     val ownQueue: Boolean get() = queued > 0
     /** Music, or a song's video on screen: plays on behind other apps, and what follows is a song too. */
@@ -131,12 +136,12 @@ class YtStoryboard(val eachMs: Int, val cols: Int, val rows: Int, val w: Int, va
  * One picture quality, by YouTube's names: [height] is the class (2160 for 4K, 1080, 720 ...),
  * read from the longer side so wide films and upright videos are named as YouTube names them.
  */
-data class YtQuality(val height: Int, val fps: Int) {
+data class YtQuality(val height: Int, val fps: Int, val hdr: Boolean = false) {
     val label: String get() = when (height) {
         4320 -> "8K"
         2160 -> "4K"
         else -> "${height}p"
-    } + if (fps >= 49) "60" else ""
+    } + (if (fps >= 49) "60" else "") + (if (hdr) " HDR" else "")
     val note: String? get() = when {
         height >= 2160 -> "Ultra HD"
         height >= 1440 -> "Quad HD"
@@ -160,7 +165,7 @@ data class YtQuality(val height: Int, val fps: Int) {
                 long >= 420 -> 240
                 else -> 144
             }
-            return YtQuality(h, if (f.frameRate > 0) kotlin.math.round(f.frameRate).toInt() else 30)
+            return YtQuality(h, if (f.frameRate > 0) kotlin.math.round(f.frameRate).toInt() else 30, YtAv.isHdr(f.codecs))
         }
     }
 }
@@ -241,8 +246,9 @@ object YtPlayback {
             // Starts fast (1 s buffered), then keeps up to 50 s ahead, as YouTube's own TV app does
             .setBufferDurationsMs(15_000, 50_000, 1_000, 2_500)
             // At most 48 MB of video held ahead (a 4K stream otherwise fills ~130 MB of the
-            // TV's 2.4 GB), so the rest of the TV keeps room to breathe
-            .setTargetBufferBytes(48 * 1024 * 1024)
+            // TV's 2.4 GB), so the rest of the TV keeps room to breathe. Neon Tokyo OS on a box
+            // with 3.5 GB or more: 80 MB, half a minute of 4K against a line that stalls
+            .setTargetBufferBytes(bufferBytes(ctx))
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
         val player = ExoPlayer.Builder(ctx, renderers)
@@ -255,6 +261,15 @@ object YtPlayback {
             .setHandleAudioBecomingNoisy(true)
             .build()
         player.setWakeMode(C.WAKE_MODE_NETWORK)
+        if (com.lumera.app.os.NeonOs.active) {
+            // the video's own frame rate, read from the frames as they show (frame-rate matching)
+            player.setVideoFrameMetadataListener(frameMeter)
+            // the decoders in use, for the stats
+            player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+                override fun onVideoDecoderInitialized(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) { videoDecoder = decoderName }
+                override fun onAudioDecoderInitialized(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) { audioDecoder = decoderName }
+            })
+        }
         // The TV-wide equalizer shapes this player too
         com.lumera.app.control.NeonEq.ownPlayer(ctx, player.audioSessionId)
         player.addListener(object : Player.Listener {
@@ -275,6 +290,8 @@ object YtPlayback {
             override fun onTracksChanged(tracks: Tracks) {
                 applyCaptionChoice(tracks)
                 applyQualityChoice(tracks)
+                showAudioTracks(tracks)
+                measurePicture(tracks)
             }
 
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) = showPlayingQuality()
@@ -296,10 +313,27 @@ object YtPlayback {
         val maxHeight = YtSettings.get(ctx).maxHeight
         val builder = DefaultTrackSelector.Parameters.Builder(ctx)
             .setPreferredVideoMimeTypes(*preferredVideoTypes())
-            .setPreferredAudioLanguages("sv", "en")
+            .setPreferredAudioLanguages(*audioLanguages())
             .setViewportSizeToPhysicalDisplaySize(ctx, true)
         if (maxHeight > 0) builder.setMaxVideoSize(Int.MAX_VALUE, maxHeight)
         return builder.build()
+    }
+
+    /**
+     * The sound track to prefer: Neon Tokyo OS takes the video's original (or the one picked), as
+     * YouTube does, never one of YouTube's automatic dubs; the Google TV app keeps Swedish first.
+     */
+    private fun audioLanguages(): Array<String> =
+        if (com.lumera.app.os.NeonOs.active) listOfNotNull(audioWanted).toTypedArray() else arrayOf("sv", "en")
+
+    /** Neon Tokyo OS: the sound track asked for (its tag, "en (original)"), or null for the player's own pick. */
+    private var audioWanted: String? = null
+
+    private fun bufferBytes(ctx: Context): Int {
+        if (!com.lumera.app.os.NeonOs.active) return 48 * 1024 * 1024
+        val mem = android.app.ActivityManager.MemoryInfo()
+        runCatching { (ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(mem) }
+        return if (mem.totalMem >= 3_500L * 1024 * 1024) 80 * 1024 * 1024 else 48 * 1024 * 1024
     }
 
     /** AV1 only when the TV has a hardware decoder for it; otherwise VP9, then H.264. */
@@ -321,7 +355,7 @@ object YtPlayback {
 
     /** Does the slow, one-time parts of starting a video ahead, off the main thread. */
     fun warm() {
-        scope.launch(Dispatchers.Default) { videoTypes }
+        scope.launch(Dispatchers.Default) { videoTypes; if (com.lumera.app.os.NeonOs.active) hdrDecoders }
     }
 
     /** Re-reads the quality setting. */
@@ -375,6 +409,8 @@ object YtPlayback {
             .build()
         val settings = YtSettings.get(context)
         standInNow = false
+        // (Neon Tokyo OS: the sound track and loudness are the new video's own, set once its streams are known)
+        audioWanted = null
         loadJob = scope.launch {
             val meta = async { YtEngine.metadata(video) }
             val segments = async {
@@ -426,6 +462,7 @@ object YtPlayback {
                 val board = runCatching { withContext(Dispatchers.IO) { YtStoryboard.of(formats.createStoryboard()) } }.getOrNull()
                 if (board != null) _state.update { if (it.video?.id == video.id) it.copy(storyboard = board) else it }
             }
+            if (com.lumera.app.os.NeonOs.active) soundOf(player, video, formats, settings)
             val lengthMs = (formats.lengthSeconds?.toLongOrNull() ?: 0L) * 1000
             val startMs = resumeAt(video, lengthMs)
             player.setMediaSource(source, startMs)
@@ -492,6 +529,9 @@ object YtPlayback {
         val captions = if (sub.vtt != null && !music) listOf(YtCaption("English", "en", false)) else emptyList()
         captionsWanted = if (captions.isNotEmpty() && settings.captionLang.equals("en", true)) 0 else -1
         val start = sentStart?.let { (id, ms) -> sentStart = null; ms.takeIf { id == video.id } } ?: 0L
+        player.volume = 1f
+        loudnessLevel = 0.5f
+        streamKind = "CI stand-in film (local MP4)"
         player.setMediaSource(source, start)
         player.prepare()
         player.playWhenReady = !inBackground || music
@@ -658,7 +698,7 @@ object YtPlayback {
         }
         val groups = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
         val all = groups.flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.mapNotNull { YtQuality.of(g.getTrackFormat(it)) } }
-        val qualities = all.groupBy { it.height }.map { (h, q) -> YtQuality(h, q.maxOf { it.fps }) }.sortedByDescending { it.height }
+        val qualities = all.groupBy { it.height }.map { (h, q) -> YtQuality(h, q.maxOf { it.fps }, q.any { it.hdr }) }.sortedByDescending { it.height }
         if (qualities != _state.value.qualities || _state.value.qualityPick != qualityPick) {
             _state.update { it.copy(qualities = qualities, qualityPick = qualityPick) }
         }
@@ -679,6 +719,231 @@ object YtPlayback {
         if (standInNow) return
         val q = exo?.videoFormat?.let { YtQuality.of(it) }
         if (q != _state.value.playingQuality) _state.update { it.copy(playingQuality = q) }
+    }
+
+    // ---- Neon Tokyo OS: sound ----
+
+    /** The engine's loudness level of what plays (0.5: none given), for the stats. */
+    private var loudnessLevel = 0.5f
+
+    /**
+     * Neon Tokyo OS, as a video's streams arrive: its original sound track rather than one of
+     * YouTube's automatic dubs, and its loudness evened out as YouTube does (loud ones lower).
+     */
+    private fun soundOf(player: ExoPlayer, video: YtVideo, formats: MediaItemFormatInfo, settings: YtSettings) {
+        val tags = formats.adaptiveFormats.orEmpty()
+            .filter { it.mimeType?.startsWith("audio") == true }
+            .mapNotNull { it.language?.takeIf { l -> l.isNotBlank() } }
+            .distinct()
+        audioWanted = YtAv.originalOf(tags)
+        val params = player.trackSelectionParameters.buildUpon().setPreferredAudioLanguages(*audioLanguages()).build()
+        if (params != player.trackSelectionParameters) player.trackSelectionParameters = params
+        loudnessLevel = runCatching { formats.volumeLevel }.getOrDefault(0.5f)
+        val volume = if (settings.evenLoudness) YtAv.volumeOf(loudnessLevel) else 1f
+        player.volume = volume
+        _state.update { if (it.video?.id == video.id) it.copy(loudness = volume) else it }
+        Log.i("NeonYouTube", "sound ${video.id}: ${tags.size} tracks, original ${audioWanted ?: "-"}, volume ${(volume * 100).toInt()} % (loudness ${"%+.1f".format(java.util.Locale.US, YtAv.loudnessDbOf(loudnessLevel))} dB)")
+    }
+
+    /** Neon Tokyo OS: the video's sound tracks for the player's settings, and the one playing. */
+    private fun showAudioTracks(tracks: Tracks) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        val tags = audio.flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.mapNotNull { g.getTrackFormat(it).language } }.distinct()
+        val list = if (tags.size > 1) tags.map { YtAv.track(it) }.sortedWith(compareBy({ !it.original }, { it.label })) else emptyList()
+        val playing = audio.firstOrNull { it.isSelected }?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).language } }
+        if (list != _state.value.audioTracks || playing != _state.value.audioTrack) _state.update { it.copy(audioTracks = list, audioTrack = playing) }
+    }
+
+    /** Neon Tokyo OS: plays the video's sound track [tag] (one of [YtNowPlaying.audioTracks]). */
+    fun pickAudio(tag: String) {
+        val player = exo ?: return
+        audioWanted = tag
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setPreferredAudioLanguages(tag).build()
+        Log.i("NeonYouTube", "sound track $tag")
+    }
+
+    // ---- Neon Tokyo OS: picture ----
+
+    /**
+     * What the video's picture is once its own frame rate is measured, for the TV's mode
+     * (YouTubeActivity hands it to HdmiModeOwner). Null: nothing to match (sound only, stopped).
+     */
+    data class Picture(val videoId: String, val fps: Float, val width: Int, val height: Int, val hdr: Boolean)
+    private val _picture = MutableStateFlow<Picture?>(null)
+    val picture: StateFlow<Picture?> = _picture.asStateFlow()
+
+    /** A video's frames being timed: YouTube names 23.976 "24", so its rate is read from the frames. */
+    private class RateRun(val videoId: String, val bestFps: Float, val width: Int, val height: Int, val hdr: Boolean) {
+        var streamFps = 0f
+        var first = -1L
+        var last = -1L
+    }
+    @Volatile private var rateRun: RateRun? = null
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** On the player's own thread, every frame about to show; only times frames while a run is open. */
+    private val frameMeter = androidx.media3.exoplayer.video.VideoFrameMetadataListener { presentationTimeUs, _, format, _ ->
+        val run = rateRun ?: return@VideoFrameMetadataListener
+        val fps = format.frameRate
+        if (fps <= 0f) return@VideoFrameMetadataListener
+        // a new stream, a seek or a long gap starts the timing over
+        if (run.first < 0 || fps != run.streamFps || presentationTimeUs <= run.last || presentationTimeUs - run.last > 400_000L) {
+            run.streamFps = fps
+            run.first = presentationTimeUs
+            run.last = presentationTimeUs
+            return@VideoFrameMetadataListener
+        }
+        run.last = presentationTimeUs
+        val measured = YtAv.measuredFps(presentationTimeUs - run.first, fps) ?: return@VideoFrameMetadataListener
+        if (rateRun !== run) return@VideoFrameMetadataListener
+        rateRun = null
+        // (a 60 fps video's smaller streams are 30: the video's own rate is twice what they show)
+        val own = if (run.bestFps / fps in 1.9f..2.1f) measured * 2f else measured
+        main.post { showPicture(run, own, "measured from ${fps.toInt()} fps frames") }
+    }
+
+    private fun showPicture(run: RateRun, fps: Float, how: String) {
+        if (_state.value.video?.id != run.videoId || !_state.value.showVideo) return
+        Log.i("NeonYouTube", "frame rate ${run.videoId}: ${"%.3f".format(java.util.Locale.US, fps)} fps ($how), ${run.width}x${run.height}${if (run.hdr) " HDR" else ""}")
+        _picture.value = Picture(run.videoId, fps, run.width, run.height, run.hdr)
+    }
+
+    /** Starts timing the frames of a video that is new on screen (not songs heard, not upright videos). */
+    private fun measurePicture(tracks: Tracks) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        val s = _state.value
+        val id = s.video?.id ?: return
+        if (!s.showVideo) { dropPicture(); return }
+        if (_picture.value?.videoId == id || rateRun?.videoId == id) return
+        val formats = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+            .flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { g.getTrackFormat(it) } }
+        val best = formats.maxByOrNull { it.width.toLong() * it.height } ?: return
+        // Shorts and other upright videos: the TV's mode stays (a swipe each would blank the screen)
+        if (best.height > best.width) {
+            Log.i("NeonYouTube", "frame rate $id: an upright video, the TV's mode stays")
+            dropPicture()
+            return
+        }
+        val bestFps = formats.maxOf { it.frameRate }
+        if (bestFps <= 0f) return
+        val run = RateRun(id, bestFps, best.width, best.height, YtAv.isHdr(best.codecs))
+        rateRun = run
+        // never more than 15 s without an answer: YouTube's own rate then
+        scope.launch {
+            delay(15_000)
+            if (rateRun === run) { rateRun = null; showPicture(run, bestFps, "as YouTube names it") }
+        }
+    }
+
+    private fun dropPicture() {
+        rateRun = null
+        if (_picture.value != null) _picture.value = null
+    }
+
+    /**
+     * Neon Tokyo OS: one dynamic range per video. YouTube puts its HDR and SDR streams in one set
+     * and the player would mix them (the TV flipping in and out of HDR); an HDR TV that decodes the
+     * codec gets the HDR ones, every other TV the SDR ones.
+     */
+    private fun fitDynamicRange(manifest: androidx.media3.exoplayer.dash.manifest.DashManifest, video: YtVideo): androidx.media3.exoplayer.dash.manifest.DashManifest {
+        if (manifest.periodCount != 1) return manifest
+        val sets = manifest.getPeriod(0).adaptationSets
+        val streams = sets.flatMapIndexed { si, set ->
+            if (set.type != C.TRACK_TYPE_VIDEO) emptyList()
+            else set.representations.mapIndexed { ri, r -> YtAv.Stream(si, ri, r.format.codecs, r.format.sampleMimeType) }
+        }
+        val screen = hdrScreen()
+        val keep = YtAv.keepStreams(streams) { mime -> screen && mime != null && mime.lowercase() in hdrDecoders } ?: return manifest
+        val keys = ArrayList<androidx.media3.common.StreamKey>()
+        sets.forEachIndexed { si, set ->
+            set.representations.indices
+                .filter { ri -> set.type != C.TRACK_TYPE_VIDEO || keep.any { it.set == si && it.index == ri } }
+                .forEach { ri -> keys += androidx.media3.common.StreamKey(0, si, ri) }
+        }
+        val hdr = keep.any { YtAv.isHdr(it.codecs) }
+        Log.i("NeonYouTube", "picture ${video.id}: ${if (hdr) "HDR" else "SDR"} streams only, ${keep.size} of ${streams.size} (the TV ${if (screen) "shows" else "doesn't show"} HDR)")
+        return manifest.copy(keys)
+    }
+
+    /** The TV shows HDR (HDR10, HLG or HDR10+) and HDR is on in YouTube's settings. */
+    private fun hdrScreen(): Boolean {
+        val ctx = app ?: return false
+        if (!YtSettings.get(ctx).hdr) return false
+        val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager ?: return false
+        val display = dm.getDisplay(android.view.Display.DEFAULT_DISPLAY) ?: return false
+        @Suppress("DEPRECATION")
+        val types = runCatching { display.hdrCapabilities?.supportedHdrTypes }.getOrNull() ?: return false
+        return types.any {
+            it == android.view.Display.HdrCapabilities.HDR_TYPE_HDR10 ||
+                it == android.view.Display.HdrCapabilities.HDR_TYPE_HLG ||
+                it == android.view.Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS
+        }
+    }
+
+    /**
+     * The video types this box decodes in 10 bits, which HDR needs (VP9 profile 2 or 3, AV1 Main 10,
+     * with or without the HDR marks: some boxes list only the plain 10-bit profile), asked once.
+     */
+    private val hdrDecoders: Set<String> by lazy {
+        runCatching {
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder }.flatMap { info ->
+                info.supportedTypes.filter { type ->
+                    val caps = runCatching { info.getCapabilitiesForType(type) }.getOrNull() ?: return@filter false
+                    caps.profileLevels.any { pl ->
+                        when (type.lowercase()) {
+                            MimeTypes.VIDEO_VP9 -> pl.profile in VP9_TEN_BIT
+                            MimeTypes.VIDEO_AV1 -> pl.profile in AV1_TEN_BIT
+                            else -> false
+                        }
+                    }
+                }.map { it.lowercase() }
+            }.toSet()
+        }.getOrDefault(emptySet())
+    }
+    // (MediaCodecInfo.CodecProfileLevel's values, some newer than this app's lowest Android):
+    // VP9 profile 2, 3, 2 HDR, 3 HDR, 2 HDR10+, 3 HDR10+; AV1 Main 10, Main 10 HDR10, HDR10+
+    private val VP9_TEN_BIT = setOf(0x4, 0x8, 0x1000, 0x2000, 0x4000, 0x8000)
+    private val AV1_TEN_BIT = setOf(0x2, 0x1000, 0x2000)
+
+    // ---- Neon Tokyo OS: stats for nerds ----
+
+    @Volatile private var videoDecoder: String? = null
+    @Volatile private var audioDecoder: String? = null
+    private var streamKind = ""
+
+    /** "Stats for nerds", as YouTube's own panel has them: what plays, how, and on what. Main thread. */
+    fun stats(context: Context): List<Pair<String, String>> {
+        val player = exo ?: return emptyList()
+        val s = _state.value
+        val us = java.util.Locale.US
+        val v = player.videoFormat
+        val a = player.audioFormat
+        val counters = player.videoDecoderCounters?.also { it.ensureUpdated() }
+        val mode = com.lumera.app.os.HdmiModeOwner.read(context).second
+        val best = s.qualities.firstOrNull()
+        return buildList {
+            add("Video" to ((s.video?.id ?: "-") + if (standInNow) " · CI stand-in film" else ""))
+            if (streamKind.isNotEmpty()) add("Stream" to streamKind)
+            v?.let { f ->
+                val fps = if (f.frameRate > 0) " @ ${"%.0f".format(us, f.frameRate)}" else ""
+                add("Picture" to "${f.width}x${f.height}$fps · ${f.codecs ?: f.sampleMimeType ?: "-"}${f.id?.let { " ($it)" } ?: ""}")
+                add("Colour" to if (YtAv.isHdr(f.codecs)) "HDR (BT.2020)" else "SDR (BT.709)")
+            }
+            best?.let { add("Best here" to it.label) }
+            counters?.let { c -> add("Frames" to "${c.renderedOutputBufferCount} shown · ${c.droppedBufferCount} dropped") }
+            a?.let { f ->
+                val rate = if (f.sampleRate > 0) " · ${f.sampleRate / 1000} kHz" else ""
+                val ch = if (f.channelCount > 0) " · ${f.channelCount} ch" else ""
+                add("Sound" to "${f.codecs ?: f.sampleMimeType ?: "-"}$rate$ch${f.language?.let { " · $it" } ?: ""}")
+            }
+            add("Volume" to "${(player.volume * 100).toInt()} % · loudness ${"%+.1f".format(us, YtAv.loudnessDbOf(loudnessLevel))} dB")
+            bandwidth?.bitrateEstimate?.takeIf { it > 0 }?.let { add("Connection" to "${it / 1000} kbit/s") }
+            add("Buffer" to "${"%.1f".format(us, (player.bufferedPosition - player.currentPosition).coerceAtLeast(0) / 1000f)} s")
+            add("Decoders" to "${videoDecoder ?: "-"} · ${audioDecoder ?: "-"}")
+            mode?.let { m -> add("TV" to "${m.width}x${m.height} @ ${"%.3f".format(us, m.hz)} Hz") }
+            _picture.value?.takeIf { it.videoId == s.video?.id }?.let { add("Frame rate" to "${"%.3f".format(us, it.fps)} fps, measured") }
+        }
     }
 
     /**
@@ -813,11 +1078,13 @@ object YtPlayback {
             else -> "sabr only"
         }
         Log.i("NeonYouTube", "stream ${video.id}: $kind")
+        streamKind = kind
         return when {
             formats.isLive && formats.containsHlsUrl() ->
                 HlsMediaSource.Factory(data).createMediaSource(item.setUri(formats.hlsManifestUrl).build())
             formats.containsDashFormats() -> {
-                val manifest = formats.createMpdStream().use { DashManifestParser().parse(Uri.parse("https://www.youtube.com/"), it) }
+                val parsed = formats.createMpdStream().use { DashManifestParser().parse(Uri.parse("https://www.youtube.com/"), it) }
+                val manifest = if (com.lumera.app.os.NeonOs.active) fitDynamicRange(parsed, video) else parsed
                 DashMediaSource.Factory(DefaultDashChunkSource.Factory(data), data)
                     .createMediaSource(manifest, item.setUri(Uri.parse("https://www.youtube.com/watch?v=${video.id}")).build())
             }
@@ -940,6 +1207,7 @@ object YtPlayback {
     /** Shows or hides the picture; with it off only the sound streams (the music screen, and Neon Home). */
     fun setVideoShown(shown: Boolean) {
         _state.update { it.copy(showVideo = shown) }
+        if (!shown) dropPicture()
         val player = exo ?: return
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !shown)
@@ -1044,6 +1312,7 @@ object YtPlayback {
         // and binding it again around every video stopped and started the service and its
         // notification on the main thread just as the screen changed, a hitch going in and out
         _state.value = YtNowPlaying(history = _state.value.history, qualityPick = qualityPick)
+        dropPicture()
     }
 
     private fun startTicking() {
@@ -1166,5 +1435,6 @@ object YtPlayback {
         player.release()
         exo = null
         _state.value = YtNowPlaying(history = _state.value.history, qualityPick = qualityPick)
+        dropPicture()
     }
 }

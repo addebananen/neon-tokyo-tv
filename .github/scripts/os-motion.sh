@@ -578,7 +578,15 @@ if [ ${#YTS[@]} -gt 0 ]; then
   yshot yt-quality
   key BACK BACK; sleep 7
   yshot yt-subtitles
-  adb logcat -d -s NeonYouTube:I | grep -E "stand-in|speed|quality" | tail -n 8 > "$OUT/yt-standin.txt" 2>&1 || true
+  # Stats for nerds (the gear's last row; handed over here as the rows differ per video): what
+  # plays, the decoders, the TV's mode and the frame rate measured from the frames
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez stats true > /dev/null 2>&1
+  sleep 3
+  yshot yt-stats
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez stats false > /dev/null 2>&1
+  sleep 1
+  { adb logcat -d -s NeonYouTube:I | grep -E "stand-in|speed|quality|frame rate|sound|picture" | tail -n 14
+    adb logcat -d -s NeonMode:I | tail -n 4; } > "$OUT/yt-standin.txt" 2>&1 || true
 fi
 sleep 2
 key BACK

@@ -3,6 +3,7 @@ package com.lumera.app.youtube.ui
 import com.lumera.app.os.wordPool
 import com.lumera.app.ui.motion.osTrailingFade
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import com.lumera.app.os.osEn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -127,7 +128,10 @@ private const val CONTROLS_HIDE_MS = 5_000L
  * The player's side panels, as in YouTube's TV app: the gear opens [Settings], whose rows open
  * [Quality], [Speed] and [Captions]; the CC button opens [Captions] straight away.
  */
-private enum class Menu { Settings, Quality, Speed, Captions }
+private enum class Menu { Settings, Quality, Speed, Captions, Audio, Stats }
+
+/** Neon Tokyo OS: YouTube's "stats for nerds" over the video (the gear's settings turn it on). */
+internal val statsForNerds = androidx.compose.runtime.mutableStateOf(false)
 
 /** How the player's position looks to the screen, read four times a second while controls show. */
 private data class Clock(val pos: Long = 0, val dur: Long = 0, val buffered: Long = 0, val playing: Boolean = false, val buffering: Boolean = false)
@@ -436,6 +440,13 @@ fun YtPlayerScreen(
 
         SkipToast(now, Modifier.align(Alignment.TopEnd).padding(36.dp))
 
+        // Neon Tokyo OS: the stats sit at the top left while the controls are away (the title is there with them)
+        AnimatedVisibility(
+            os && statsForNerds.value && !controls && !browseShown && menu == null,
+            enter = fadeIn(tween(160)), exit = fadeOut(tween(200)),
+            modifier = Modifier.align(Alignment.TopStart)
+        ) { StatsForNerds() }
+
         AnimatedVisibility(
             controls && now.problem == null,
             enter = fadeIn(tween(160)) + slideInVertically(tween(260)) { it / 10 },
@@ -457,7 +468,14 @@ fun YtPlayerScreen(
 
         // The side panels slide in from the right; a sub-panel replaces the settings in place
         SidePanel(menu == Menu.Settings) {
-            SettingsSheet(now, active = menu == Menu.Settings, current = settingsRow) { openMenu(it, fromSettings = true) }
+            SettingsSheet(now, active = menu == Menu.Settings, current = settingsRow) { m ->
+                // (the stats are a switch, not a list: on or off, and back to the video)
+                if (m == Menu.Stats) { statsForNerds.value = !statsForNerds.value; settingsRow = Menu.Stats; closeMenu() }
+                else openMenu(m, fromSettings = true)
+            }
+        }
+        SidePanel(menu == Menu.Audio && now.audioTracks.size > 1) {
+            AudioSheet(now, active = menu == Menu.Audio, back = viaSettings) { tag -> YtPlayback.pickAudio(tag); closeMenu() }
         }
         SidePanel(menu == Menu.Quality && now.qualities.isNotEmpty()) {
             QualitySheet(now, active = menu == Menu.Quality, back = viaSettings) { h -> YtPlayback.pickQuality(h); closeMenu() }
@@ -1075,9 +1093,50 @@ private fun SettingsSheet(now: YtNowPlaying, active: Boolean, current: Menu, onO
         if (now.qualities.isNotEmpty()) add(PickItem(Menu.Quality.ordinal, osEn("Kvalitet", "Quality"), qualityChip(now)))
         add(PickItem(Menu.Speed.ordinal, osEn("Hastighet", "Speed"), speedLabel(now.speed)))
         if (now.captions.isNotEmpty()) add(PickItem(Menu.Captions.ordinal, osEn("Undertexter", "Captions"), now.captions.getOrNull(now.caption)?.label ?: osEn("Av", "Off")))
+        // Neon Tokyo OS: YouTube's dubs (the original plays first), and the stats for nerds
+        if (now.audioTracks.size > 1) add(PickItem(Menu.Audio.ordinal, "Audio track", now.audioTracks.firstOrNull { it.tag == now.audioTrack }?.label ?: "Auto"))
+        if (com.lumera.app.os.NeonOs.active) add(PickItem(Menu.Stats.ordinal, "Stats for nerds", if (statsForNerds.value) "On" else "Off"))
     }
     val start = rows.firstOrNull { it.key == current.ordinal }?.key ?: rows.first().key
     PickSheet(osEn("INSTÄLLNINGAR", "SETTINGS"), rows, start, active, dots = false, more = true) { onOpen(Menu.values()[it]) }
+}
+
+/**
+ * Neon Tokyo OS: the video's sound tracks (YouTube's dubs), the original first and marked, as
+ * YouTube's own "Audio track" list has them.
+ */
+@Composable
+private fun AudioSheet(now: YtNowPlaying, active: Boolean, back: Boolean, onPick: (String) -> Unit) {
+    val tracks = now.audioTracks
+    val items = tracks.mapIndexed { i, t -> PickItem(i, t.label, t.note) }
+    PickSheet("AUDIO TRACK", items, tracks.indexOfFirst { it.tag == now.audioTrack }.coerceAtLeast(0), active, back = back) { i -> tracks.getOrNull(i)?.let { onPick(it.tag) } }
+}
+
+/**
+ * Neon Tokyo OS: "stats for nerds", as on YouTube: what plays and how, twice a second, in a small
+ * dark box at the top left (only under its words: the video stays bright round it).
+ */
+@Composable
+private fun StatsForNerds() {
+    val context = LocalContext.current
+    var lines by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
+    LaunchedEffect(Unit) { while (true) { lines = YtPlayback.stats(context); delay(500) } }
+    if (lines.isEmpty()) return
+    Column(
+        Modifier
+            .padding(start = 48.dp, top = 40.dp)
+            .widthIn(max = 760.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xB3000000))
+            .padding(horizontal = 18.dp, vertical = 12.dp)
+    ) {
+        lines.forEach { (name, value) ->
+            Row(Modifier.padding(vertical = 1.dp)) {
+                Text(name, style = Yt.body(13.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.width(112.dp))
+                Text(value, style = Yt.body(13.sp, Yt.Text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
 }
 
 /** The playback speed: 0.25× to 2×, Normal in the middle. */
