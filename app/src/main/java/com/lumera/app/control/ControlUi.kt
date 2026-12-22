@@ -407,6 +407,7 @@ private fun Button(model: CcModel, item: CcItem) {
                     )
                 }
             }
+            if (item == CcItem.Extra) CcExtra.trailing?.let { it(lerp(Color.White, Ink, lit)) }
         }
     }
 }

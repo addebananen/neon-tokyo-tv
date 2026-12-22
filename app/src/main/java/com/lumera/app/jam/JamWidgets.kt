@@ -70,6 +70,7 @@ internal object JamWidgets {
         if (Looper.myLooper() != Looper.getMainLooper()) { main.post { publish() }; return }
         val show = Jam.live || Jam.cardIn
         CcExtra.icon = ccIcon
+        CcExtra.trailing = ccChord
         CcExtra.open = { JamPanel.open(it) }
         CcExtra.title = if (Jam.guitar) "Guitar" else "Bass"
         CcExtra.status = statusLine()
@@ -83,7 +84,8 @@ internal object JamWidgets {
     }
 
     private fun statusLine(): String = when {
-        Jam.live -> "Live · ${Jam.current?.name ?: ""}" + (JamSong.chord?.let { " · ${it.name}" } ?: "")
+        // (the song's chord has its own place at the tile's right end)
+        Jam.live -> "Live · ${Jam.current?.name ?: ""}"
         Jam.problem != null -> Jam.problem!!.title
         Jam.cardIn -> "Ready · OK to play"
         else -> "Plug in a sound card"
@@ -116,6 +118,19 @@ internal object JamWidgets {
     }
 
     private val ccIcon: @Composable (Color) -> Unit = { c -> BassMark(c, Modifier.size(17.dp), guitar = Jam.guitar, plain = true) }
+
+    /** The Control Center tile's right end: the song's chord over its key, while chords play. */
+    private val ccChord: @Composable (Color) -> Unit = { c ->
+        val ch = JamSong.chord.takeIf { JamSong.enabled && Jam.live }
+        if (ch != null) {
+            androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.End, modifier = Modifier.padding(start = 8.dp, end = 4.dp)) {
+                ChordName(ch, 19.sp, c, ink = c, glow = false)
+                JamSong.key?.let { k ->
+                    androidx.compose.foundation.text.BasicText(k.name, maxLines = 1, style = androidx.compose.ui.text.TextStyle(color = c.copy(alpha = 0.7f), fontSize = 9.5.sp, fontFamily = Body))
+                }
+            }
+        }
+    }
 
     private val todayCard: @Composable (Modifier) -> Unit = { m -> TodayCard(m) }
 }

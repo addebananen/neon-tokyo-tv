@@ -449,8 +449,10 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
 }
 
 /**
- * Tune up: the four strings, each one done when it has held within 4 cents for most of a
- * second.
+ * Tune up: the four strings, each one done when it has been in tune for 0.6 s. The pitch read
+ * wavers a few cents on a real string (and more as it fades), so the needle follows a smoothed
+ * reading, "in tune" holds from 4 cents in to 6 cents out, and a moment's slip (under 0.25 s)
+ * neither stops nor restarts the count.
  */
 internal class Tuner(val demo: Boolean) {
     val strings = intArrayOf(28, 33, 38, 43)
@@ -459,9 +461,17 @@ internal class Tuner(val demo: Boolean) {
         private set
     var cents by mutableFloatStateOf(0f)
         private set
+    /** The string in tune right now (with its hysteresis). */
+    var inTune by mutableStateOf(false)
+        private set
+    /** How far the string in tune is through its 0.6 s, 0 to 1. */
+    var hold by mutableFloatStateOf(0f)
+        private set
     var allAt by mutableLongStateOf(0L)
         private set
-    private var holdSince = 0L
+    private var held = 0L
+    private var lastAt = 0L
+    private var slipSince = 0L
     private var queued = false
 
     fun tick() {
@@ -475,28 +485,40 @@ internal class Tuner(val demo: Boolean) {
                 Jam.testNote(m.toFloat(), at); at += (sr * 2.2f).toLong()
             }
         }
+        val now = SystemClock.uptimeMillis()
+        val dt = if (lastAt == 0L) 0L else (now - lastAt).coerceAtMost(250L)
+        lastAt = now
         val n = Jam.note
-        if (n == null) { holdSince = 0L; return }
+        if (n == null) { slip(now); return }
         // the open string nearest; or one an octave or two away, close (the 12th fret's
         // harmonic, or a low string heard an octave up as it fades)
         var m = n.midi
         var i = strings.indices.minByOrNull { abs(strings[it] - m) } ?: return
         if (abs(strings[i] - m) > 2.5f) {
             val folded = floatArrayOf(m - 12f, m - 24f, m + 12f).firstOrNull { f -> strings.any { abs(it - f) <= 1f } }
-            if (folded == null) { string = -1; return }
+            if (folded == null) { string = -1; slip(now); return }
             m = folded
             i = strings.indices.minByOrNull { abs(strings[it] - m) } ?: return
         }
-        string = i
-        cents = (m - strings[i]) * 100f
-        val now = SystemClock.uptimeMillis()
-        if (abs(cents) <= 4f) {
-            if (holdSince == 0L) holdSince = now
-            if (now - holdSince > 700 && !tuned[i]) {
-                tuned[i] = true
-                DojoSound.play(DojoSound.Fx.Tuned)
-                if (tuned.all { it }) { allAt = now; DojoSound.play(DojoSound.Fx.Complete) }
-            }
-        } else holdSince = 0L
+        val raw = (m - strings[i]) * 100f
+        // another string: the reading starts afresh
+        if (i != string) { string = i; cents = raw; held = 0L; hold = 0f; inTune = false }
+        else cents += (raw - cents) * 0.35f
+        inTune = if (inTune) abs(cents) <= 6f else abs(cents) <= 4f
+        if (!inTune) { slip(now); return }
+        slipSince = 0L
+        held += dt
+        hold = (held / 600f).coerceIn(0f, 1f)
+        if (held >= 600L && !tuned[i]) {
+            tuned[i] = true
+            DojoSound.play(DojoSound.Fx.Tuned)
+            if (tuned.all { it }) { allAt = now; DojoSound.play(DojoSound.Fx.Complete) }
+        }
+    }
+
+    /** Out of tune or no note: the count waits a quarter second before it starts again. */
+    private fun slip(now: Long) {
+        if (slipSince == 0L) slipSince = now
+        if (now - slipSince > 250L) { held = 0L; hold = 0f; inTune = false }
     }
 }

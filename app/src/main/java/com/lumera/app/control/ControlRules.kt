@@ -291,5 +291,7 @@ object CcExtra {
     var live by androidx.compose.runtime.mutableStateOf(false)
     /** Its own mark, drawn in the colour given (white at rest, dark on the white plate in focus). */
     @Volatile var icon: (@androidx.compose.runtime.Composable (androidx.compose.ui.graphics.Color) -> Unit)? = null
+    /** Something it shows at the tile's right end (the bass mode: the song's chord), in the colour given. */
+    @Volatile var trailing: (@androidx.compose.runtime.Composable (androidx.compose.ui.graphics.Color) -> Unit)? = null
     @Volatile var open: ((android.content.Context) -> Unit)? = null
 }

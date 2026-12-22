@@ -198,6 +198,19 @@ internal object DojoProgress {
         return i ?: skill.levels.indices.lastOrNull { levelOpen(skill, it) && stars(skill.id, it) < 3 } ?: 0
     }
 
+    /**
+     * Where Continue takes the player: the skill played last, at its next level, while it has
+     * one without three stars; else the first open skill with a level to play (a new Dojo:
+     * Find the note, level 1).
+     */
+    fun continueAt(): Pair<Skill, Int>? {
+        version
+        fun playable(s: Skill) = s.levels.isNotEmpty() && open(s) && s.levels.indices.any { levelOpen(s, it) && stars(s.id, it) < 3 }
+        val last = prefs()?.getString("last", null)?.let { id -> DojoData.SKILLS.firstOrNull { it.id == id } }
+        val s = last?.takeIf { playable(it) } ?: DojoData.SKILLS.firstOrNull { playable(it) } ?: return null
+        return s to next(s)
+    }
+
     /** The delay measured for an output (OutKind's name), ms; null before it was. */
     fun syncMs(kind: String): Int? {
         version
@@ -275,6 +288,7 @@ internal object DojoProgress {
             .putInt("streak", streak)
             .putInt("today", today)
             .putString("day", day)
+            .putString("last", skill)
             .putFloat("acc_${skill}_$level", maxOf(sp.getFloat("acc_${skill}_$level", 0f), accuracy))
             .apply()
         version++

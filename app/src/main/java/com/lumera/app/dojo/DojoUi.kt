@@ -7,6 +7,15 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import kotlin.math.roundToInt
+import com.lumera.app.os.OsAccess
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.BasicText
@@ -95,39 +104,49 @@ internal fun Say(
 /**
  * The Dojo's night: deep blue, two slow lights drifting in the skill's colour, and a neon floor
  * of lines running to the horizon (drawn, never a picture, so it is sharp at 4K).
+ * At 4K every full-screen redraw costs the GPU a lot, so the sky (the gradient and its lights)
+ * redraws only when its lights have moved a step of about two pixels, some ten times a second,
+ * and the running floor is its own layer over the bottom third. Reduce motion stills both.
  */
 @Composable
 internal fun DojoBackdrop(accent: Color, modifier: Modifier = Modifier) {
+    val still = OsAccess.still
     val t = rememberInfiniteTransition(label = "DojoSky")
-    val drift by t.animateFloat(0f, 1f, infiniteRepeatable(tween(24_000, easing = LinearEasing), RepeatMode.Reverse), label = "DojoDrift")
-    val run by t.animateFloat(0f, 1f, infiniteRepeatable(tween(6_000, easing = LinearEasing)), label = "DojoFloor")
-    Canvas(modifier.fillMaxSize()) {
-        drawRect(Brush.verticalGradient(listOf(Night, Deep, Color(0xFF0E1230))))
-        val w = size.width
-        val h = size.height
-        // the lights
-        drawCircle(
-            Brush.radialGradient(listOf(accent.copy(alpha = 0.22f), Color.Transparent), Offset(w * (0.15f + 0.1f * drift), h * 0.25f), w * 0.45f),
-            w * 0.45f, Offset(w * (0.15f + 0.1f * drift), h * 0.25f)
-        )
-        drawCircle(
-            Brush.radialGradient(listOf(Pink.copy(alpha = 0.13f), Color.Transparent), Offset(w * (0.85f - 0.12f * drift), h * 0.7f), w * 0.4f),
-            w * 0.4f, Offset(w * (0.85f - 0.12f * drift), h * 0.7f)
-        )
-        // the floor: a grid in perspective, lines running towards the viewer
-        val horizon = h * 0.7f
-        val floorColor = accent.copy(alpha = 0.16f)
-        for (i in -10..10) {
-            val x0 = w / 2f + i * w * 0.02f
-            val x1 = w / 2f + i * w * 0.16f
-            drawLine(floorColor, Offset(x0, horizon), Offset(x1, h), strokeWidth = 1.2f * density)
-        }
-        for (k in 0 until 9) {
-            val p = ((k + run) / 9f)
-            val y = horizon + (h - horizon) * p * p
-            drawLine(floorColor.copy(alpha = 0.16f * p), Offset(0f, y), Offset(w, y), strokeWidth = 1.2f * density)
-        }
-        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Night.copy(alpha = 0.7f)), startY = horizon - h * 0.05f, endY = h))
+    val drift = t.animateFloat(0f, 1f, infiniteRepeatable(tween(24_000, easing = LinearEasing), RepeatMode.Reverse), label = "DojoDrift")
+    val run = t.animateFloat(0f, 1f, infiniteRepeatable(tween(6_000, easing = LinearEasing)), label = "DojoFloor")
+    val step = remember { derivedStateOf { (drift.value * 240f).roundToInt() } }
+    Box(modifier.fillMaxSize()) {
+        Spacer(Modifier.fillMaxSize().drawWithCache {
+            val w = size.width
+            val h = size.height
+            val sky = Brush.verticalGradient(listOf(Night, Deep, Color(0xFF0E1230)))
+            val fade = Brush.verticalGradient(listOf(Color.Transparent, Night.copy(alpha = 0.7f)), startY = h * 0.65f, endY = h)
+            onDrawBehind {
+                val d = if (still) 0.5f else step.value / 240f
+                drawRect(sky)
+                val a = Offset(w * (0.15f + 0.1f * d), h * 0.25f)
+                drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.22f), Color.Transparent), a, w * 0.45f), w * 0.45f, a)
+                val b = Offset(w * (0.85f - 0.12f * d), h * 0.7f)
+                drawCircle(Brush.radialGradient(listOf(Pink.copy(alpha = 0.13f), Color.Transparent), b, w * 0.4f), w * 0.4f, b)
+                drawRect(fade)
+            }
+        })
+        // the floor: a grid in perspective, lines running towards the viewer (from the horizon at
+        // 70 % of the height down)
+        Spacer(Modifier.fillMaxWidth().fillMaxHeight(0.3f).align(Alignment.BottomCenter).drawBehind {
+            val w = size.width
+            val h = size.height
+            val floorColor = accent.copy(alpha = 0.16f)
+            val stroke = 1.2f * density
+            for (i in -10..10) {
+                drawLine(floorColor, Offset(w / 2f + i * w * 0.02f, 0f), Offset(w / 2f + i * w * 0.16f, h), strokeWidth = stroke)
+            }
+            val r = if (still) 0.5f else run.value
+            for (k in 0 until 9) {
+                val p = (k + r) / 9f
+                drawLine(floorColor.copy(alpha = 0.16f * p), Offset(0f, h * p * p), Offset(w, h * p * p), strokeWidth = stroke)
+            }
+        })
     }
 }
 

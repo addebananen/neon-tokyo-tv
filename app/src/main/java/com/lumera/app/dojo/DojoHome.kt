@@ -39,7 +39,9 @@ import com.lumera.app.jam.Jam
 internal fun DojoHomeScreen() {
     val focus = DojoNav.homeFocus
     val skills = DojoData.SKILLS
-    val focused = skills.getOrNull(focus) ?: skills[0]
+    val go = DojoProgress.continueAt()
+    val onGo = focus == DojoNav.CONTINUE && go != null
+    val focused = if (onGo) go!!.first else skills.getOrNull(focus) ?: skills[0]
     DojoProgress.version
     Box(Modifier.fillMaxSize()) {
         DojoBackdrop(focused.color)
@@ -47,7 +49,7 @@ internal fun DojoHomeScreen() {
         Column(Modifier.fillMaxSize().padding(horizontal = 42.dp, vertical = 24.dp)) {
             TopLine()
             Spacer(Modifier.height(12.dp))
-            BeltLine()
+            BeltLine(go, onGo)
             Spacer(Modifier.height(18.dp))
             // the skills: five over four
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -58,7 +60,7 @@ internal fun DojoHomeScreen() {
                 }
             }
             Spacer(Modifier.height(18.dp))
-            FocusLine(focused)
+            if (onGo) ContinueLine(go!!.first, go.second) else FocusLine(focused)
         }
     }
 }
@@ -97,47 +99,108 @@ private fun TopLine() {
     }
 }
 
-/** The belt with its bar to the next one, the days in a row, today's lessons. */
+/**
+ * Continue (the next lesson, one press away: where the Dojo opens), the belt with its bar to the
+ * next one, the days in a row, today's lessons.
+ */
 @Composable
-private fun BeltLine() {
+private fun BeltLine(go: Pair<Skill, Int>?, onGo: Boolean) {
     val belt = DojoProgress.belt()
     val next = DojoProgress.nextBelt()
     Row(verticalAlignment = Alignment.CenterVertically) {
-        BeltKnot(belt.color, Modifier.size(width = 64.dp, height = 30.dp))
-        Spacer(Modifier.width(12.dp))
+        if (go != null) {
+            ContinueCard(go.first, go.second, onGo)
+            Spacer(Modifier.width(22.dp))
+        }
+        BeltKnot(belt.color, Modifier.size(width = 56.dp, height = 26.dp))
+        Spacer(Modifier.width(10.dp))
         Column {
-            Say(belt.name, 18.sp, font = Heavy)
+            Say(belt.name, 16.sp, font = Heavy)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val v = if (next == null) 1f else (DojoProgress.xp - belt.from).toFloat() / (next.from - belt.from)
                 val p by animateFloatAsState(v, tween(900), label = "DojoHomeBelt")
-                Box(Modifier.width(220.dp).height(7.dp).drawBehind { bar(p, if ((belt.color.red + belt.color.green + belt.color.blue) / 3f > 0.25f) belt.color else Cyan) })
-                Spacer(Modifier.width(10.dp))
+                Box(Modifier.width(132.dp).height(7.dp).drawBehind { bar(p, if ((belt.color.red + belt.color.green + belt.color.blue) / 3f > 0.25f) belt.color else Cyan) })
+                Spacer(Modifier.width(8.dp))
                 Say(if (next != null) "${DojoProgress.xp} / ${next.from} XP" else "${DojoProgress.xp} XP", 12.sp, color = Soft, font = Digits)
             }
         }
         Spacer(Modifier.weight(1f))
         // the streak: a flame and the days
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(28.dp).drawBehind { flame(if (DojoProgress.streak > 0) Amber else Faint) })
+            Box(Modifier.size(26.dp).drawBehind { flame(if (DojoProgress.streak > 0) Amber else Faint) })
             Spacer(Modifier.width(6.dp))
             Column {
-                Say("${DojoProgress.streak}", 20.sp, font = Digits, color = if (DojoProgress.streak > 0) Amber else Faint)
+                Say("${DojoProgress.streak}", 18.sp, font = Digits, color = if (DojoProgress.streak > 0) Amber else Faint)
                 Say(if (DojoProgress.streak == 1) "day in a row" else "days in a row", 12.sp, color = Soft)
             }
         }
-        Spacer(Modifier.width(26.dp))
-        // today's goal: three lessons
+        Spacer(Modifier.width(20.dp))
+        // today's goal: three lessons, the ring filling with each
         Row(verticalAlignment = Alignment.CenterVertically) {
+            val done = DojoProgress.today >= DojoProgress.DAILY_GOAL
             val v = (DojoProgress.today.toFloat() / DojoProgress.DAILY_GOAL).coerceAtMost(1f)
             Box(Modifier.size(36.dp).drawBehind { ring(center, size.minDimension / 2f - 3.dp.toPx(), 4.dp.toPx(), v, Mint) }, contentAlignment = Alignment.Center) {
                 Say("${DojoProgress.today.coerceAtMost(9)}", 13.sp, font = Digits)
             }
             Spacer(Modifier.width(8.dp))
             Column {
-                Say(if (DojoProgress.today >= DojoProgress.DAILY_GOAL) "Goal done" else "Today", 12.sp, font = Heavy, color = if (DojoProgress.today >= DojoProgress.DAILY_GOAL) Mint else Color.White)
-                Say("${DojoProgress.DAILY_GOAL} lessons a day", 12.sp, color = Soft)
+                Say(if (done) "Goal done" else "Today", 12.sp, font = Heavy, color = if (done) Mint else Color.White)
+                Say("of ${DojoProgress.DAILY_GOAL} lessons", 12.sp, color = Soft)
             }
         }
+    }
+}
+
+/**
+ * The next lesson as a card: a play button in the skill's colour, what it is. In focus it lights
+ * like a skill card (its colour round it, a little larger), and OK plays it straight away.
+ */
+@Composable
+private fun ContinueCard(s: Skill, level: Int, focused: Boolean) {
+    val lit by animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 500f), label = "DojoGo")
+    Row(
+        Modifier
+            .width(280.dp)
+            .height(58.dp)
+            .graphicsLayer { val k = 1f + 0.05f * lit; scaleX = k; scaleY = k }
+            .drawBehind {
+                val r = CornerRadius(20.dp.toPx())
+                if (lit > 0f) drawRoundRect(s.color.copy(alpha = 0.35f * lit), Offset(-5.dp.toPx(), -5.dp.toPx()), Size(size.width + 10.dp.toPx(), size.height + 10.dp.toPx()), CornerRadius(25.dp.toPx()))
+                drawRoundRect(Brush.horizontalGradient(listOf(lerp(Color(0xFF16223D), s.color, 0.22f + 0.2f * lit), Color(0xFF0A1226))), cornerRadius = r)
+                drawRoundRect(lerp(s.color.copy(alpha = 0.45f), s.color, lit), cornerRadius = r, style = Stroke((1.5f + 1.5f * lit).dp.toPx()))
+            }
+            .padding(horizontal = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // the play button: a disc in the skill's colour, its triangle in ink
+        Box(Modifier.size(38.dp).drawBehind {
+            drawCircle(s.color)
+            val w = size.width
+            val tri = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w * 0.4f, w * 0.29f); lineTo(w * 0.73f, w * 0.5f); lineTo(w * 0.4f, w * 0.71f); close()
+            }
+            drawPath(tri, Ink)
+        })
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Say("CONTINUE · ${s.name.uppercase()}", 11.sp, color = lerp(s.color, Color.White, 0.25f * lit), font = Heavy, spacing = 1.5.sp)
+            Say("${level + 1} · ${s.levels[level].name}", 16.sp, font = Heavy)
+        }
+    }
+}
+
+/** Under the skills while Continue is in focus: the lesson it plays. */
+@Composable
+private fun ContinueLine(s: Skill, level: Int) {
+    val l = s.levels[level]
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(4.dp).height(34.dp).drawBehind { drawRoundRect(s.color, cornerRadius = CornerRadius(2.dp.toPx())) })
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Say("${s.name} · level ${level + 1}: ${l.name}", 16.sp, font = Heavy)
+            Say("${l.goal} · OK to play", 13.sp, color = Soft)
+        }
+        Say("1–${Jam.modes.size.coerceAtLeast(8)} change the bass sound", 12.sp, color = Soft)
     }
 }
 

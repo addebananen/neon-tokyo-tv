@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +58,8 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
@@ -163,6 +166,8 @@ internal object JamPanel {
 
     var page by mutableStateOf(JamPage.Main)
         private set
+    /** The main page's height (px) as last drawn: the other pages take it, so the sheet keeps its size. */
+    var mainHeight by mutableStateOf(0)
     var row by mutableStateOf(JamRow.Modes)
         private set
     /** The column on the row in focus (the mode's index on the modes' grid). */
@@ -555,7 +560,7 @@ internal fun JamPanelUi(shown: Boolean) {
 private fun MainPage() {
     val guitar = Jam.guitar
     val accent = accentOf(guitar)
-    Column(Modifier.width(W.dp)) {
+    Column(Modifier.width(W.dp).onSizeChanged { JamPanel.mainHeight = it.height }) {
         Header(accent)
         Spacer(Modifier.height(12.dp))
         Meter(accent)
@@ -865,7 +870,15 @@ private fun ModeTile(m: JamMode, chosen: Boolean, focused: Boolean, accent: Colo
     ) {
         val key = if (m.index == 9) "0" else "${m.index + 1}"
         val dark = lit > 0.5f || on > 0.5f
-        Words(key, 9.5.sp, if (dark) Ink.copy(alpha = 0.6f) else Faint, Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 5.dp), numbers = true, shade = false)
+        // its number key, as a keycap: the remote's digits pick the sound from anywhere
+        Box(
+            Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 5.dp).size(15.dp).drawBehind {
+                drawRoundRect(if (dark) Ink.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.3f), cornerRadius = CornerRadius(4.dp.toPx()), style = Stroke(1.dp.toPx()))
+            },
+            contentAlignment = Alignment.Center
+        ) {
+            Words(key, 9.sp, if (dark) Ink.copy(alpha = 0.7f) else Soft, numbers = true, shade = false)
+        }
         Words(m.name, 12.5.sp, if (dark) Ink else Color.White, Modifier.align(Alignment.Center).padding(top = 6.dp, start = 4.dp, end = 4.dp), align = TextAlign.Center, shade = !dark)
     }
 }
@@ -891,14 +904,82 @@ private fun Pedals() {
                                 drawCircle(p.color.copy(alpha = 0.22f * glow * (1f - lit)))
                                 drawCircle(p.color.copy(alpha = glow * (1f - 0.6f * lit)), radius = size.minDimension / 2f - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
                             }
-                            // the pedal's lamp
-                            drawCircle(if (on) p.color else Color.White.copy(alpha = 0.25f), radius = 3.dp.toPx(), center = Offset(size.width / 2f, size.height / 2f))
+                            // what it does, drawn; its lamp over it at the rim, lit when on
+                            pedalGlyph(p.name, if (lit > 0.5f) Ink else if (on) p.color else Color.White.copy(alpha = 0.42f))
+                            drawCircle(if (on) p.color else Color.White.copy(alpha = 0.2f), radius = 2.dp.toPx(), center = Offset(size.width / 2f, 6.5.dp.toPx()))
                         }
                 )
                 Spacer(Modifier.height(4.dp))
                 Words(p.name, 10.5.sp, if (focused) Color.White else Soft)
             }
         }
+    }
+}
+
+/**
+ * A pedal's mark, on an 18 dp grid round the switch's middle: a gate's burst between silences,
+ * a squeeze, a clipped wave, two waves apart, echoes fading, a room's rings, a note with its
+ * octave under it, an amp's knob, a speaker's cone.
+ */
+private fun DrawScope.pedalGlyph(name: String, c: Color) {
+    val u = 1.dp.toPx()
+    val o = Offset(size.width / 2f, size.height / 2f + 1.5f * u)
+    fun at(x: Float, y: Float) = Offset(o.x + x * u, o.y + y * u)
+    val w = 1.6f * u
+    fun wave(x0: Float, x1: Float, amp: Float, cycles: Float, col: Color, dy: Float = 0f, clip: Float = 99f) {
+        val path = Path()
+        val n = 28
+        for (i in 0..n) {
+            val x = x0 + (x1 - x0) * i / n
+            val y = (amp * kotlin.math.sin(2.0 * Math.PI * cycles * i / n).toFloat()).coerceIn(-clip, clip) + dy
+            if (i == 0) path.moveTo(at(x, y).x, at(x, y).y) else path.lineTo(at(x, y).x, at(x, y).y)
+        }
+        drawPath(path, col, style = Stroke(w, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    }
+    when (name) {
+        "Gate" -> {
+            drawLine(c, at(-8f, 0f), at(-4.5f, 0f), w, StrokeCap.Round)
+            wave(-4.5f, 4.5f, 4.5f, 2f, c)
+            drawLine(c, at(4.5f, 0f), at(8f, 0f), w, StrokeCap.Round)
+        }
+        "Comp" -> {
+            wave(-8f, 8f, 5.5f, 1.5f, c, clip = 2.6f)
+            drawLine(c.copy(alpha = c.alpha * 0.5f), at(-8f, -5.5f), at(8f, -5.5f), 1f * u)
+            drawLine(c.copy(alpha = c.alpha * 0.5f), at(-8f, 5.5f), at(8f, 5.5f), 1f * u)
+        }
+        "Drive" -> wave(-8f, 8f, 7f, 1.5f, c, clip = 4f)
+        "Chorus" -> {
+            wave(-8f, 8f, 4f, 1.25f, c.copy(alpha = c.alpha * 0.45f), dy = 1.5f)
+            wave(-8f, 8f, 4f, 1.25f, c, dy = -1.5f)
+        }
+        "Delay", "Echo" -> {
+            drawCircle(c, 2.8f * u, at(-5.5f, 0f))
+            drawCircle(c.copy(alpha = c.alpha * 0.6f), 2.1f * u, at(0.5f, 0f))
+            drawCircle(c.copy(alpha = c.alpha * 0.32f), 1.5f * u, at(5.5f, 0f))
+        }
+        "Reverb" -> {
+            drawCircle(c, 1.6f * u, at(-6f, 0f))
+            for ((k, r) in listOf(5f, 9f, 13f).withIndex()) {
+                drawArc(c.copy(alpha = c.alpha * (0.85f - 0.25f * k)), -40f, 80f, false, at(-6f - r, -r), androidx.compose.ui.geometry.Size(2 * r * u, 2 * r * u), style = Stroke(w, cap = StrokeCap.Round))
+            }
+        }
+        "Octave" -> {
+            drawCircle(c, 2f * u, at(-3f, -3.5f), style = Stroke(1.4f * u))
+            drawLine(c, at(-1f, -3.5f), at(-1f, -8f), 1.4f * u, StrokeCap.Round)
+            drawCircle(c, 3.2f * u, at(1.5f, 4f))
+            drawLine(c, at(4.7f, 4f), at(4.7f, -3f), w, StrokeCap.Round)
+        }
+        "Amp" -> {
+            drawCircle(c, 7f * u, o, style = Stroke(w))
+            val a = Math.toRadians(-50.0)
+            drawLine(c, o, at((5f * kotlin.math.cos(a)).toFloat(), (5f * kotlin.math.sin(a)).toFloat()), w, StrokeCap.Round)
+        }
+        "Speaker" -> {
+            drawCircle(c, 7.5f * u, o, style = Stroke(w))
+            drawCircle(c, 3.6f * u, o, style = Stroke(1.2f * u))
+            drawCircle(c, 1.3f * u, o)
+        }
+        else -> drawCircle(c, 3f * u, o)
     }
 }
 
@@ -964,8 +1045,13 @@ private fun Bottom() {
 @Composable
 private fun ListPage(p: JamPage) {
     val lines = JamPanel.linesOf(p).also { Jam.version }
-    Column(Modifier.width(W.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp)) {
+    val density = LocalDensity.current
+    // the same height as the main page (one sheet that changes what it holds, never its size); the
+    // list under the title scrolls in what is left
+    val sheetH = with(density) { JamPanel.mainHeight.toDp() }.takeIf { it > 200.dp }
+    var headH by remember { mutableStateOf(0) }
+    Column(Modifier.width(W.dp).then(if (sheetH != null) Modifier.height(sheetH) else Modifier)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp).onSizeChanged { headH = it.height }) {
             Words("‹", 20.sp, Soft)
             Spacer(Modifier.width(8.dp))
             Column {
@@ -977,9 +1063,10 @@ private fun ListPage(p: JamPage) {
         // view with room round it; its edges fade where more lies beyond
         val scroll = rememberScrollState()
         val spans = remember(p) { HashMap<Int, IntRange>() }
+        val listMax = if (sheetH != null) sheetH - with(density) { headH.toDp() } - 8.dp else 404.dp
         Column(
             Modifier
-                .heightIn(max = 404.dp)
+                .heightIn(max = listMax.coerceAtLeast(120.dp))
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
@@ -996,7 +1083,6 @@ private fun ListPage(p: JamPage) {
             }
         }
         val focus = JamPanel.line
-        val density = LocalDensity.current
         LaunchedEffect(p, focus, lines.size) {
             val r = spans[focus] ?: return@LaunchedEffect
             val room = with(density) { 44.dp.toPx() }.roundToInt()

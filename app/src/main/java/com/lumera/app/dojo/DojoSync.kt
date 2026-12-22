@@ -21,6 +21,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -292,6 +294,16 @@ private fun SyncResult(t: DojoSync, accent: Color, now: () -> Long) {
 
 @Composable
 private fun Spread(t: DojoSync, accent: Color, modifier: Modifier) {
+    // the scale's numbers, under it: the click in the middle, 100 and 200 ms either way
+    val words = androidx.compose.ui.text.rememberTextMeasurer()
+    val marks = remember {
+        listOf(-200, -100, 0, 100, 200).map { m ->
+            m to words.measure(
+                if (m == 0) "click" else "${if (m > 0) "+" else "−"}${kotlin.math.abs(m)} ms",
+                androidx.compose.ui.text.TextStyle(color = if (m == 0) Color.White.copy(alpha = 0.7f) else Faint, fontSize = 11.sp, fontFamily = Digits)
+            )
+        }
+    }
     Box(modifier.drawBehind {
         val mid = size.width / 2f
         val y = size.height / 2f
@@ -319,8 +331,9 @@ private fun Spread(t: DojoSync, accent: Color, modifier: Modifier) {
             drawCircle(accent.copy(alpha = 0.3f), 9.dp.toPx(), Offset(x(e), y + dy))
             drawCircle(accent, 5.dp.toPx(), Offset(x(e), y + dy))
         }
+        for ((m, l) in marks) drawText(l, topLeft = Offset(x(m.toFloat()) - l.size.width / 2f, size.height + 6.dp.toPx()))
     }) {
-        Say("early", 10.sp, color = Faint, modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
-        Say("late", 10.sp, color = Faint, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp))
+        Say("early", 12.sp, color = Faint, modifier = Modifier.align(Alignment.CenterStart).padding(start = 14.dp))
+        Say("late", 12.sp, color = Faint, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 14.dp))
     }
 }

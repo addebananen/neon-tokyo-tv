@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
@@ -452,14 +453,20 @@ private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
         val perBeat = size.width * 0.12f
         val cy = size.height / 2f
         drawRoundRect(Color.White.copy(alpha = 0.05f), Offset(0f, cy - 34.dp.toPx()), Size(size.width, 68.dp.toPx()), CornerRadius(34.dp.toPx()))
+        // everything on the lane fades out towards its round ends, and nothing is drawn past them
+        val fadeW = 48.dp.toPx()
+        fun edge(x: Float) = ((x - 12.dp.toPx()) / fadeW).coerceIn(0f, 1f) * ((size.width - 12.dp.toPx() - x) / fadeW).coerceIn(0f, 1f)
+        clipRect(0f, -size.height, size.width, size.height * 2f) {
         // beats and bars
         val first = (b - lineX / perBeat).toInt() - 1
         val last = (b + (size.width - lineX) / perBeat).toInt() + 1
         for (k in first..last) {
             if (k < 0 || k > l.lastBeat) continue
             val x = lineX + (k - b) * perBeat
+            val e = edge(x)
+            if (e <= 0f) continue
             val barLine = k % 4 == 0
-            drawLine(Color.White.copy(alpha = if (barLine) 0.3f else 0.1f), Offset(x, cy - (if (barLine) 40 else 26).dp.toPx()), Offset(x, cy + (if (barLine) 40 else 26).dp.toPx()), (if (barLine) 2f else 1f).dp.toPx())
+            drawLine(Color.White.copy(alpha = (if (barLine) 0.3f else 0.1f) * e), Offset(x, cy - (if (barLine) 40 else 26).dp.toPx()), Offset(x, cy + (if (barLine) 40 else 26).dp.toPx()), (if (barLine) 2f else 1f).dp.toPx())
         }
         // the line the hits land on
         drawLine(accent.copy(alpha = 0.3f), Offset(lineX, cy - 52.dp.toPx()), Offset(lineX, cy + 52.dp.toPx()), 10.dp.toPx(), StrokeCap.Round)
@@ -467,30 +474,35 @@ private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
         // the hits
         for (h in l.hits) {
             val x = lineX + (h.beat - b) * perBeat
-            if (x < -40f || x > size.width + 40f) continue
+            val e = edge(x)
+            if (e <= 0f) continue
             val j = h.judge
             val c = Offset(x, cy)
             when {
                 j == null -> {
-                    drawCircle(accent.copy(alpha = 0.25f), 17.dp.toPx(), c)
-                    drawCircle(accent, 17.dp.toPx(), c, style = Stroke(3.dp.toPx()))
+                    drawCircle(accent.copy(alpha = 0.25f * e), 17.dp.toPx(), c)
+                    drawCircle(accent.copy(alpha = e), 17.dp.toPx(), c, style = Stroke(3.dp.toPx()))
                     val name = h.label?.takeIf { l.chart != null && it.isNotEmpty() }
                     if (name != null) {
                         val t = laid.getOrPut(name) { words.measure(name, TextStyle(color = Color.White, fontSize = 15.sp, fontFamily = Heavy)) }
-                        drawText(t, topLeft = Offset(c.x - t.size.width / 2f, c.y - t.size.height / 2f))
+                        drawText(t, topLeft = Offset(c.x - t.size.width / 2f, c.y - t.size.height / 2f), alpha = e)
                     }
                 }
-                j == Judge.Miss -> drawCircle(Color.White.copy(alpha = 0.15f), 12.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+                j == Judge.Miss -> drawCircle(Color.White.copy(alpha = 0.15f * e), 12.dp.toPx(), c, style = Stroke(2.dp.toPx()))
                 else -> {
-                    // where it was really played, against where it should have been
+                    // where it was really played (the dot), against where it should have been (the
+                    // faint ring with its tick): early lands left of the ring, late right
                     val off = h.errMs / (60_000f / l.bpm) * perBeat
                     val at = Offset(x + off, cy)
                     val sinceBeats = b - h.beat
                     val p = (sinceBeats / 1.2f).coerceIn(0f, 1f)
-                    if (p < 1f) burst(at, 17.dp.toPx(), p, j.color)
-                    drawCircle(j.color, 9.dp.toPx(), at)
+                    drawCircle(Color.White.copy(alpha = 0.22f * e), 17.dp.toPx(), c, style = Stroke(1.5f.dp.toPx()))
+                    drawLine(Color.White.copy(alpha = 0.35f * e), Offset(x, cy - 24.dp.toPx()), Offset(x, cy - 19.dp.toPx()), 1.5f.dp.toPx(), StrokeCap.Round)
+                    if (p < 1f) burst(at, 17.dp.toPx(), p, j.color.copy(alpha = e))
+                    drawCircle(j.color.copy(alpha = e), 9.dp.toPx(), at)
                 }
             }
+        }
         }
     }
     // the notes of the bar under the timeline, for root grooves
@@ -716,7 +728,7 @@ internal fun TunerScreen(t: Tuner) {
             val s = t.string
             val cents = if (s >= 0) t.cents else 0f
             val needle by animateFloatAsState((cents / 50f).coerceIn(-1f, 1f), spring(stiffness = 300f, dampingRatio = 0.8f), label = "DojoNeedle")
-            val inTune = s >= 0 && abs(cents) <= 4f
+            val inTune = s >= 0 && t.inTune
             Box(Modifier.width(560.dp).height(220.dp).drawBehind {
                 val c = Offset(size.width / 2f, size.height * 0.95f)
                 val r = size.height * 0.85f
@@ -748,7 +760,7 @@ internal fun TunerScreen(t: Tuner) {
                     Say(
                         when {
                             s < 0 -> if (n == null) "Pluck a string" else "Not an open string"
-                            inTune -> "In tune"
+                            inTune -> if (t.tuned[s]) "In tune" else "In tune · let it ring"
                             cents > 0 -> "${cents.roundToInt()} cents sharp · tune down"
                             else -> "${(-cents).roundToInt()} cents flat · tune up"
                         },
@@ -767,6 +779,11 @@ internal fun TunerScreen(t: Tuner) {
                             val r = size.minDimension / 2f
                             drawCircle(if (done) Mint.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f), r)
                             drawCircle(if (done) Mint else if (on) Color.White else Color.White.copy(alpha = 0.25f), r, style = Stroke((if (on || done) 3f else 1.5f).dp.toPx()))
+                            // the string being held in tune: its ring fills in mint as the count runs
+                            if (on && !done && t.hold > 0f) {
+                                val w = 3.dp.toPx()
+                                drawArc(Mint, -90f, 360f * t.hold, false, Offset(w / 2f, w / 2f), Size(size.width - w, size.height - w), style = Stroke(w, cap = StrokeCap.Round))
+                            }
                         },
                         contentAlignment = Alignment.Center
                     ) {

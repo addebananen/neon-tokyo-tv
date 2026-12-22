@@ -17,7 +17,14 @@ sleep 3
 jam() { adb shell am broadcast -a com.neontokyo.os.JAM "$@" > /dev/null 2>&1; }
 j_drawn() { adb logcat -d -s JamPanel:I | grep -c "drawn"; }
 # Plain screencaps (a uiautomator dump takes Accessibility over and drops the overlay service)
-j_shot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
+# (never over the "isn't responding" dialog the slow software GPU brings now and then: the watcher
+# answers it with Wait, the shot waits for that and for the screen to draw again)
+j_anr() { adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding"; }
+j_shot() {
+  step=$((step + 1))
+  if j_anr; then for _ in $(seq 1 30); do j_anr || break; sleep 2; done; sleep 5; echo "step $1 waited for an ANR dialog"; fi
+  adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"
+}
 # the panel opened fresh, then shot once drawn and the glass caught up
 j_open() { local d0; d0=$(j_drawn); jam --es jam panel "$@"; for _ in $(seq 1 40); do [ "$(j_drawn)" -gt "$d0" ] && break; sleep 0.5; done; sleep 8; glass_caught_up 20 > /dev/null || true; }
 j_close() { jam --es jam close; sleep 3; }
@@ -132,16 +139,18 @@ jam --es mode bass:2
 # bass (no sound card here: the engine's own clock, the test source playing the notes asked)
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
 sleep 8
-# (its tile comes after the four favourites: the focus walks to it; the first press wakes the focus)
-for _ in 1 2 3 4 5; do adb shell input keyevent 22; sleep 1.5; done
-sleep 5
+# (its tile is the row's last, after the four favourites: the focus walks to it, a press or two
+# more stay on it; slow enough that the tiles passed have settled back, and the focus lands)
+for _ in 1 2 3 4 5 6 7; do adb shell input keyevent 22; sleep 2; done
+sleep 9
 j_shot dojo-home-tile
 dojo() { adb shell am start -n "$PKG/com.lumera.app.dojo.DojoActivity" "$@" > /dev/null 2>&1; }
 # a Dojo in use: some stars, 240 XP (the first lesson's XP takes it to the yellow belt)
 # (through the DUMP-protected debug broadcast; "saves": the demo's results are kept for these pictures)
 jam --es dojo "'fresh;saves;xp:240;stars:notes:0:3,notes:1:2,groove:0:3,groove:1:1,echo:0:2,echo:1:1'"
 sleep 2
-dojo --es open home --ei focus 1
+# (it opens on Continue: the next lesson, one press away)
+dojo --es open home --ei focus -1
 sleep 12
 j_shot dojo-home
 dojo --es open home --ei focus 2

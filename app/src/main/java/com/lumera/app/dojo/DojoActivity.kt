@@ -37,7 +37,11 @@ internal object DojoNav {
     }
 
     var screen by mutableStateOf<Screen>(Screen.Home)
-    var homeFocus by mutableIntStateOf(1)
+    /** The home's focus: a skill's index, or [CONTINUE] (the card over them, where the Dojo opens). */
+    var homeFocus by mutableIntStateOf(-1)
+    /** The skill in focus before Up went to Continue: Down comes back to it. */
+    var homeLast = 1
+    const val CONTINUE = -1
     var levelFocus by mutableIntStateOf(0)
     var resultFocus by mutableIntStateOf(0)
 
@@ -74,6 +78,13 @@ class DojoActivity : ComponentActivity() {
         Jam.init(this)
         DojoProgress.init(this)
         if (Jam.cardIn && !Jam.live) Jam.start(this, "Bass Dojo")
+        // (a fresh Dojo opens home with Continue in focus: one press and the next lesson plays)
+        if (savedInstanceState == null) {
+            (DojoNav.screen as? DojoNav.Screen.Play)?.lesson?.stop()
+            (DojoNav.screen as? DojoNav.Screen.Sync)?.test?.stop()
+            DojoNav.screen = DojoNav.Screen.Home
+            DojoNav.homeFocus = DojoNav.CONTINUE
+        }
         handle(intent)
         setContent { DojoRoot() }
     }
@@ -142,7 +153,7 @@ class DojoActivity : ComponentActivity() {
     private fun handle(i: Intent?) {
         i ?: return
         val skill = i.getStringExtra("skill")?.let { id -> DojoData.SKILLS.firstOrNull { it.id == id } }
-        if (i.hasExtra("focus")) DojoNav.homeFocus = i.getIntExtra("focus", 1).coerceIn(0, DojoData.SKILLS.size - 1)
+        if (i.hasExtra("focus")) DojoNav.homeFocus = i.getIntExtra("focus", 1).coerceIn(DojoNav.CONTINUE, DojoData.SKILLS.size - 1)
         when (i.getStringExtra("open")) {
             "home" -> DojoNav.screen = DojoNav.Screen.Home
             // (the activity is exported: a level that isn't there is ignored, never a crash)
@@ -224,13 +235,28 @@ class DojoActivity : ComponentActivity() {
             is DojoNav.Screen.Home -> {
                 val n = DojoData.SKILLS.size
                 val f = DojoNav.homeFocus
+                val go = DojoProgress.continueAt()
+                // Continue: the card over the skills (Down goes back to the skill it came from)
+                if (f == DojoNav.CONTINUE) {
+                    when (code) {
+                        KeyEvent.KEYCODE_DPAD_DOWN -> { DojoNav.homeFocus = DojoNav.homeLast.coerceIn(0, minOf(4, n - 1)); snd(OsSounds.Kind.Move); return true }
+                        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> { snd(OsSounds.Kind.Edge); return true }
+                    }
+                    if (ok && repeat == 0) {
+                        if (go != null) { play(go.first, go.second); snd(OsSounds.Kind.Select) }
+                        else { DojoNav.homeFocus = 0; snd(OsSounds.Kind.Edge) }
+                        return true
+                    }
+                    return false
+                }
                 val to = when (code) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> if (f % 5 > 0) f - 1 else -1
                     KeyEvent.KEYCODE_DPAD_RIGHT -> if (f % 5 < 4 && f + 1 < n) f + 1 else -1
                     KeyEvent.KEYCODE_DPAD_DOWN -> if (f + 5 < n) f + 5 else if (f < 5 && n > 5) n - 1 else -1
-                    KeyEvent.KEYCODE_DPAD_UP -> if (f >= 5) f - 5 else -1
+                    KeyEvent.KEYCODE_DPAD_UP -> if (f >= 5) f - 5 else if (go != null) -3 else -1
                     else -> -2
                 }
+                if (to == -3) { DojoNav.homeLast = f; DojoNav.homeFocus = DojoNav.CONTINUE; snd(OsSounds.Kind.Move); return true }
                 if (to >= 0) { DojoNav.homeFocus = to; snd(OsSounds.Kind.Move); return true }
                 if (to == -1) { snd(OsSounds.Kind.Edge); return true }
                 if (ok && repeat == 0) {
