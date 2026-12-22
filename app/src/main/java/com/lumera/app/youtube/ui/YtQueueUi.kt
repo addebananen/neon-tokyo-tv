@@ -112,7 +112,9 @@ fun AddToQueueSheet(video: YtVideo?, queued: Int, onChoice: (QueueChoice) -> Uni
                 // Focus stays inside the card until a choice is made or Back closes it
                 val stay = Modifier.focusProperties { up = FocusRequester.Cancel; down = FocusRequester.Cancel }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ChoiceButton(Icons.Rounded.PlayArrow, osEn("Spela nu", "Play now"), osEn("byter låt", "switches song"),
+                    ChoiceButton(Icons.Rounded.PlayArrow, osEn("Spela nu", "Play now"),
+                        // (a video's card says what it is: run 352's m-80 said "switches song" over a video)
+                        if (v.kind == YtVideo.Kind.Music) osEn("byter låt", "switches song") else osEn("byter video", "switches video"),
                         Modifier.weight(1f).focusRequester(first).then(stay).focusProperties { left = FocusRequester.Cancel }) { onChoice(QueueChoice.Now) }
                     ChoiceButton(Icons.AutoMirrored.Rounded.QueueMusic, osEn("Spela härnäst", "Play next"), osEn("direkt efter", "right after"), Modifier.weight(1f).then(stay)) { onChoice(QueueChoice.Next) }
                     ChoiceButton(Icons.AutoMirrored.Rounded.PlaylistAdd, osEn("Lägg i kön", "Add to queue"), if (queued > 0) osEn("som nr ${queued + 1}", "as #${queued + 1}") else osEn("sist", "last"),

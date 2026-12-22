@@ -1320,7 +1320,17 @@ object YtPlayback {
             val picks = (listOfNotNull(next) + suggestions).let { l ->
                 if (os && s.songMode) l.filter { it.durationMs == 0L || it.durationMs in 60_000L..12 * 60_000L } else l
             }
-            val radio = (musicRadioNow?.takeIf { it.size >= 3 } ?: picks).distinctBy { it.id }.filterNot { it.id in played || it.id == s.video?.id }.take(if (musicRadioNow != null) 60 else 40)
+            // (Neon Tokyo OS, shuffle over YouTube Music's radio: the whole radio not yet played, its
+            // shuffled order kept from song to song; reading on after the song in the radio's own
+            // order dropped every unplayed song before it, and each song dealt the list anew)
+            val shuffledRadio = os && s.songMode && s.shuffled && !s.ownQueue && musicRadioNow != null && musicRadio.size >= 3
+            val radio = if (shuffledRadio) {
+                val left = musicRadio.distinctBy { it.id }.filterNot { it.id in played || it.id == s.video?.id }
+                val leftIds = left.map { it.id }.toHashSet()
+                val kept = s.upNext.filter { it.id in leftIds }
+                val keptIds = kept.map { it.id }.toHashSet()
+                (kept + left.filterNot { it.id in keptIds }.shuffled()).take(60)
+            } else (musicRadioNow?.takeIf { it.size >= 3 } ?: picks).distinctBy { it.id }.filterNot { it.id in played || it.id == s.video?.id }.take(if (musicRadioNow != null) 60 else 40)
                 .let { r -> if (s.shuffled && !s.ownQueue) r.shuffled() else r }
             val upNext = if (s.ownQueue) (s.upNext.take(s.queued) + radio.filterNot { r -> s.upNext.take(s.queued).any { it.id == r.id } }).take(200)
             else radio
