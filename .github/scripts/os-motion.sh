@@ -771,6 +771,12 @@ sleep 3.5
 yshot ytm-rest
 key DPAD_LEFT; sleep 1.5
 yshot ytm-rest-woken
+# Gapless music: in a song's last seconds the next one waits in the player behind it, and the
+# music runs into it with no pause (the log says so; the shot shows the next song playing)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true > /dev/null 2>&1
+sleep 7
+yshot ytm-gapless
+adb logcat -d -s NeonYouTube:I | grep -E "gapless|stand-in for" | tail -n 6 > "$OUT/ytm-gapless.txt" 2>&1 || true
 key BACK; sleep 1; key BACK; sleep 1
 [ -n "$YSRV" ] && { adb reverse --remove tcp:8091 > /dev/null 2>&1; kill "$YSRV" 2> /dev/null; }
 adb shell settings put global animator_duration_scale 0
