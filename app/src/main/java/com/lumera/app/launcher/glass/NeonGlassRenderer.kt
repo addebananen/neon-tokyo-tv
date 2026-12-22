@@ -160,6 +160,16 @@ internal class NeonGlassRenderer private constructor() {
                 ticking = false
                 return
             }
+            // Neon Tokyo OS: nothing new for half a second (no film frame, nothing changed): the
+            // vsync callbacks rest too, rather than wake this thread 60 times a second for nothing
+            // (the speed critic, round 5); a film frame or a change ([wake]) starts them again,
+            // and a still's next redraw for its light comes by the clock
+            if (com.lumera.app.os.NeonOs.active && !newFrame && !dirty && SystemClock.elapsedRealtime() - maxOf(drawnAt, wokeAt) > IDLE_MS) {
+                ticking = false
+                handler.removeCallbacks(stillWake)
+                if (tideWanted && hasFrame) handler.postDelayed(stillWake, stillEvery)
+                return
+            }
             Choreographer.getInstance().postFrameCallback(this)
         }
     }
@@ -171,8 +181,13 @@ internal class NeonGlassRenderer private constructor() {
     private fun wake() {
         if (ticking || released) return
         ticking = true
+        wokeAt = SystemClock.elapsedRealtime()
         Choreographer.getInstance().postFrameCallback(frameCallback)
     }
+
+    // (GL thread) when the vsync callbacks last started again; a still's next redraw, by the clock
+    private var wokeAt = 0L
+    private val stillWake = Runnable { wake() }
 
     // Uniform and attribute places, asked of the driver once per program rather than ~60 times a
     // frame, and the program in use, so a quad needn't ask the driver which one that is
@@ -330,7 +345,7 @@ internal class NeonGlassRenderer private constructor() {
         val v = f.coerceIn(0f, 1f)
         if (v == paneFade) return
         paneFade = v
-        handler.post { dirty = true }
+        handler.post { dirty = true; wake() }
     }
 
     @Volatile private var rippleX = 0f
@@ -343,7 +358,7 @@ internal class NeonGlassRenderer private constructor() {
      */
     fun ripple(x: Float, y: Float) {
         rippleX = x; rippleY = y; rippleAt = SystemClock.elapsedRealtime()
-        handler.post { dirty = true }
+        handler.post { dirty = true; wake() }
     }
 
     // New Year's Eve over Deep Blue: three fireworks at most in the air, a new one every few
@@ -401,7 +416,7 @@ internal class NeonGlassRenderer private constructor() {
     fun setLean(x: Float, y: Float, scale: Float) {
         if (x == leanX && y == leanY && scale == leanScale) return
         leanX = x; leanY = y; leanScale = scale
-        handler.post { dirty = true }
+        handler.post { dirty = true; wake() }
     }
 
     /**
@@ -415,18 +430,19 @@ internal class NeonGlassRenderer private constructor() {
         else Log.i(TAG, "tide shaders ready")
         if (progTide != 0) progCopy = program(VS, FS_COPY) ?: 0
         dirty = true
+        wake()
     }
 
     /** Deep Blue's light follows the clock and the year (only for its own film, in the OS). */
     fun setTide(on: Boolean) {
         if (on == tideWanted) return
         tideWanted = on
-        handler.post { tideAt = 0L; dirty = true }
+        handler.post { tideAt = 0L; dirty = true; wake() }
     }
 
     fun setVideoAspect(aspect: Float) {
         videoAspect = aspect
-        handler.post { dirty = true }
+        handler.post { dirty = true; wake() }
     }
 
     /**
@@ -458,8 +474,10 @@ internal class NeonGlassRenderer private constructor() {
 
     fun release() {
         released = true
+        depthBytes = null
         com.lumera.app.os.OsMemory.forget(onLow)
         handler.post {
+            handler.removeCallbacks(stillWake)
             runCatching {
                 EGL14.eglMakeCurrent(egl, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
                 if (window != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(egl, window)
@@ -959,8 +977,10 @@ internal class NeonGlassRenderer private constructor() {
             if (!depthAsked) {
                 depthAsked = true
                 DeepBlueTide.readDepth { read ->
+                    // (a glass let go while the bytes were read keeps none of them: the speed critic, round 5)
+                    if (released) return@readDepth
                     depthBytes = read
-                    if (read != null) handler.post { dirty = true }
+                    if (read != null) handler.post { dirty = true; wake() }
                 }
             }
             return false
@@ -1153,6 +1173,8 @@ internal class NeonGlassRenderer private constructor() {
         private const val ASKED_SKIP_MS = 25L
         /** How long Home may stay behind an app before the glass lets go of its screen targets. */
         private const val DROP_AFTER_MS = 3 * 60_000L
+        // (nothing new for this long and the vsync callbacks rest, OS)
+        private const val IDLE_MS = 500L
         /** How long a renderer [warm] started waits for a Home to take it. */
         private const val EARLY_KEPT_MS = 20_000L
 

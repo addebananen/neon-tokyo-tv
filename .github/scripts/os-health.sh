@@ -115,6 +115,12 @@ anr_wait_spot() { # where the dialog's Wait is: from the spot found before, else
   set -- $(echo "$b" | sed 's/\]\[/ /; s/[][]//g; s/,/ /g')
   echo "$((($1 + $3) / 2)) $((($2 + $4) / 2))"
 }
+anr_kind() { # stdin: a /data/anr record; out: draw, idle or code, for its first "main" thread
+  awk '/^"main"/ && !d { m = 1; d = 1; next } m && /^$/ { exit } m && /^ *(at |native: )/ && n < 12 { print; n++ }' | awk '
+    /nSyncAndDrawFrame|dequeueBuffer|eglSwapBuffers|QemuPipe|goldfish|queueBuffer|nFence|DrawFrameTask/ { k = "draw" }
+    /nativePollOnce/ && NR <= 6 && k == "" { k = "idle" }
+    END { print (k == "" ? "code" : k) }'
+}
 anr_watch() {
   local at
   while sleep 3; do
@@ -135,7 +141,11 @@ anr_watch() {
     seen=0; [ -n "$f" ] && grep -q " $f " "$OUT/health-anr.txt" 2>/dev/null && seen=1
     who=other
     [ -n "$f" ] && adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | grep -m1 "^Subject" | grep -q "$PKG" && who=app
-    echo "$(date +%T) answered Wait ${f:--} $who" >> "$OUT/health-anr.txt"
+    # where the OS app's main thread stood: waiting on the frame's draw (the emulator's software
+    # GL), idle (the system itself late), or in code of its own, the one kind that fails the run
+    kind=-
+    [ "$who" = app ] && kind=$(adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | anr_kind)
+    echo "$(date +%T) answered Wait ${f:--} $who $kind" >> "$OUT/health-anr.txt"
     if [ "$seen" = 0 ] && [ "$(awk '$4 != "-" {print $4}' "$OUT/health-anr.txt" | sort -u | wc -l)" -le 6 ]; then
       [ -n "$f" ] && { echo "=== $(date +%T) $f"; adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | awk 'NR<=4 || /^Subject/ {print} /^"main"/ {p=1} p {print; n++} n>60 {exit}'; } >> "$OUT/health-anr-traces.txt"
     fi
@@ -179,7 +189,9 @@ adb shell am start -W -a android.settings.SETTINGS > /dev/null 2>&1; sleep 3
 r=$(start_home); warm=$(total "$r")
 md "- Home cold:$cold · Home from another app (running): ${warm:-?}"
 # (the emulator draws in software: these budgets catch a step back, not the box's own numbers)
-[ "${warm:-0}" -gt 400 ] 2>/dev/null && warn "Home from another app took ${warm} ms (budget 400 ms on the emulator)"
+# (twice the budget fails the run: the speed critic, round 5; runs on 851faba6 measured 81-120 ms)
+if [ "${warm:-0}" -gt 800 ] 2>/dev/null; then fail "Home from another app took ${warm} ms (budget 400 ms on the emulator, fails past 800)"
+elif [ "${warm:-0}" -gt 400 ] 2>/dev/null; then warn "Home from another app took ${warm} ms (budget 400 ms on the emulator)"; fi
 echo "Home cold:$cold warm ${warm:-?}"
 
 # The film app: its first start, past the profile it asks for (as the 4K pass does it)
@@ -287,6 +299,10 @@ anrs=$(grep -c answered "$OUT/health-anr.txt" 2>/dev/null || true)
 # (by the system's record: the OS app's own, and all; a dialog answered twice is one ANR)
 anrs_app=$(awk '$4 != "-" && $5 == "app" {print $4}' "$OUT/health-anr.txt" 2>/dev/null | sort -u | wc -l)
 anrs_all=$(awk '$4 != "-" {print $4}' "$OUT/health-anr.txt" 2>/dev/null | sort -u | wc -l)
+# (the OS app's own, by where its main thread stood: in code of its own fails the run; waiting on
+# the emulator's software draw, or idle while the system was late, is the emulator's)
+anrs_code=$(awk '$4 != "-" && $5 == "app" && $6 == "code" {print $4}' "$OUT/health-anr.txt" 2>/dev/null | sort -u)
+anrs_draw=$(awk '$4 != "-" && $5 == "app" && ($6 == "draw" || $6 == "idle") {print $4}' "$OUT/health-anr.txt" 2>/dev/null | sort -u | wc -l)
 stalls=$(grep -c "STALL" "$OUT/health-stalls.txt" || true)
 # Android's own dump of every thread at the first freezes, taken while the main thread was still
 # stuck (OsHealth asks for it with SIGQUIT): RenderThread and the glass's GL thread with native stacks
@@ -410,7 +426,9 @@ awk -v b="$behind" 'BEGIN { exit !(b > 8) }' && fail "the OS app used ${behind}%
 awk -v b="$behind" 'BEGIN { exit !(b > 2 && b <= 8) }' && warn "the OS app used ${behind}% of a core behind another app"
 # Home left alone with a tile in focus: the scenes come to rest 20 s after the last key (FocusRest),
 # so a settled Home costs the glass and little else (run 51082319792 measured 7.2% before that)
-awk -v b="$home_idle" 'BEGIN { exit !(b > 4) }' && warn "Home settled used ${home_idle}% of a core with nothing moving (budget 4%): ${home_top:-}"
+# (twice the budget fails the run; 851faba6 measured 1.8%)
+if awk -v b="$home_idle" 'BEGIN { exit !(b > 8) }'; then fail "Home settled used ${home_idle}% of a core with nothing moving (budget 4%, fails past 8%): ${home_top:-}"
+elif awk -v b="$home_idle" 'BEGIN { exit !(b > 4) }'; then warn "Home settled used ${home_idle}% of a core with nothing moving (budget 4%): ${home_top:-}"; fi
 md ""
 md "## The relit film drawn smaller (what a slow chip gets)"
 md ""
@@ -418,9 +436,10 @@ md "- Half size, stretched: $tide_note"
 md ""
 md "## Problems"
 md ""
-md "- Crashes of the OS app: $crashes · exceptions caught instead of a crash: ${caught:-0} · ANRs of the OS app: ${anrs_app:-0} (all ANRs: ${anrs_all:-0}, dialogs answered: ${anrs:-0}) · main-thread freezes (> 5 s on the emulator): $stalls · StrictMode kinds: $kinds"
+md "- Crashes of the OS app: $crashes · exceptions caught instead of a crash: ${caught:-0} · ANRs of the OS app: ${anrs_app:-0} (in its own code: $(echo "${anrs_code:-}" | grep -c .), waiting on the emulator's draw or idle: ${anrs_draw:-0}; all ANRs: ${anrs_all:-0}, dialogs answered: ${anrs:-0}) · main-thread freezes (> 5 s on the emulator): $stalls · StrictMode kinds: $kinds"
 [ "${caught:-0}" -gt 0 ] && fail "the OS caught $caught exception(s) that would have crashed it: $(grep -m 3 "NeonHealth: CAUGHT in " "$OUT/health-log.txt" | sed 's/.*NeonHealth: //' | tr '\n' ' ')"
 [ "${crashes:-0}" -gt 0 ] && fail "the OS app crashed $crashes time(s): $(grep -A3 "Process: $PKG," "$OUT/health-crashes.txt" | head -4 | tr '\n' ' ')"
+[ -n "${anrs_code:-}" ] && fail "the OS app's own code held its main thread past Android's limit (ANR): $(echo $anrs_code) (where: health-anr-traces.txt)"
 md ""
 md "### StrictMode, most frequent (count, where: main = main thread, vm = leaks)"
 md ""

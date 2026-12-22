@@ -93,8 +93,9 @@ private var stillsTold = 0
 private const val StillAfterMs = 320L
 // (Home under the blur changes little on its own: a still is not cheap to take (a 4K blur drawn
 // live for two frames, then read back on the main thread), and a change told through
-// [HomeSheets.touch] shows at once anyway; taken again once a minute only for the hour's light.
-// The speed critic, round 4: every 4 s under an open Settings, one took 5.9 s on the emulator)
+// [HomeSheets.touch] shows at once anyway. In the OS a still is taken again only then (the speed
+// critic: every 4 s under an open Settings one took 5.9 s on the emulator, round 4, and once a
+// minute one still took 8.7 s, round 5); elsewhere once a minute)
 private const val StillEveryMs = 60_000L
 // (long enough for a look's picture to be read and Home to cross into it)
 private const val StillLiveMs = 1600L
@@ -105,7 +106,7 @@ private const val StillLiveMs = 1600L
  * deep, so it shines through the sheet and not a word of it competes with the sheet's own.
  * The blur is worked at a quarter of the screen's size and drawn back up. Once the sheet has
  * settled, Home is kept as a still at that size, taken again when Home says it changed (a look
- * picked in the welcome comes through) and every [StillEveryMs]: the blur then has one unchanging picture to work, which
+ * picked in the welcome comes through; outside the OS also every [StillEveryMs]): the blur then has one unchanging picture to work, which
  * the box draws once and keeps, rather than all of Home blurred again each frame under a sheet
  * whose own focus has to move smoothly. [amount] 0..1 crosses from Home as it is to the blurred
  * light (live while it crosses); at 0 Home is drawn untouched. Before Android 12 (no blur) Home
@@ -156,7 +157,8 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
                     // Again after a while, or soon after Home is told it changed (a look tried in
                     // the welcome, round 27: Home behind seemed not to follow for a second or more)
                     val seen = HomeSheets.changed
-                    val told = withTimeoutOrNull(StillEveryMs) { snapshotFlow { HomeSheets.changed }.first { it != seen } }
+                    val told = if (com.lumera.app.os.NeonOs.active) snapshotFlow { HomeSheets.changed }.first { it != seen }
+                    else withTimeoutOrNull(StillEveryMs) { snapshotFlow { HomeSheets.changed }.first { it != seen } }
                     if (told != null) {
                         // Home blurred live again for a moment while it changes, so the change
                         // shows as it happens (round 28: a still taken again still held the look

@@ -4124,7 +4124,10 @@ private fun rememberTideBrightness(on: Boolean): () -> Float {
             val t = com.lumera.app.launcher.glass.DeepBlueTide.turn()
             val a = TideBright[t.from] ?: 0.5f
             val b = TideBright[t.to] ?: 0.5f
-            value = a + (b - a) * t.f.toFloat()
+            val next = a + (b - a) * t.f.toFloat()
+            // (a step too small to see is no new value: each one ran a 1.2 s animation of a
+            // full-screen draw and woke the glass's watch, every 5 s: the speed critic, round 5)
+            if (kotlin.math.abs(next - value) >= 0.01f || (next == 0f) != (value == 0f)) value = next
             delay(5_000)
         }
     }

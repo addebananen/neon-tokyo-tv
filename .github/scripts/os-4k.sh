@@ -86,6 +86,12 @@ anr_wait_spot() { # where the dialog's Wait is: from the spot found before, else
   set -- $(echo "$b" | sed 's/\]\[/ /; s/[][]//g; s/,/ /g')
   echo "$((($1 + $3) / 2)) $((($2 + $4) / 2))"
 }
+anr_kind() { # stdin: a /data/anr record; out: draw, idle or code, for its first "main" thread
+  awk '/^"main"/ && !d { m = 1; d = 1; next } m && /^$/ { exit } m && /^ *(at |native: )/ && n < 12 { print; n++ }' | awk '
+    /nSyncAndDrawFrame|dequeueBuffer|eglSwapBuffers|QemuPipe|goldfish|queueBuffer|nFence|DrawFrameTask/ { k = "draw" }
+    /nativePollOnce/ && NR <= 6 && k == "" { k = "idle" }
+    END { print (k == "" ? "code" : k) }'
+}
 anr_watch() {
   local lastpid="" p at
   while sleep 3; do
@@ -112,7 +118,11 @@ anr_watch() {
     seen=0; [ -n "$f" ] && grep -q " $f " "$OUT/anr.txt" 2>/dev/null && seen=1
     who=other
     [ -n "$f" ] && adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | grep -m1 "^Subject" | grep -q "$PKG" && who=app
-    echo "$(date +%T) answered Wait ${f:--} $who" >> "$OUT/anr.txt"
+    # where the OS app's main thread stood: waiting on the frame's draw (the emulator's software
+    # GL), idle (the system itself late), or in code of its own, the one kind that fails the run
+    kind=-
+    [ "$who" = app ] && kind=$(adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | anr_kind)
+    echo "$(date +%T) answered Wait ${f:--} $who $kind" >> "$OUT/anr.txt"
     # Where the app's main thread stood when it stopped answering, for the first few records
     if [ "$seen" = 0 ] && [ "$(awk '$4 != "-" {print $4}' "$OUT/anr.txt" | sort -u | wc -l)" -le 8 ]; then
       # (the main thread, and the threads it most often waits on: hwui's RenderThread, the
@@ -1470,6 +1480,10 @@ elif grep -q "Process: com.neontokyo.os," "$OUT/crashes.txt"; then
   grep -B1 -A20 "Process: com.neontokyo.os," "$OUT/crashes.txt" | head -40 > "$OUT/crash.txt"
   fail "the OS app crashed: $(head -3 "$OUT/crash.txt" | tr '\n' ' ')"
 fi
+# An ANR of the OS app with its main thread in code of its own (not waiting on the emulator's
+# software draw, not idle): told here, the health pass fails on it (the speed critic, round 5)
+code_anrs=$(awk '$4 != "-" && $5 == "app" && $6 == "code" {print $4}' "$OUT/anr.txt" 2>/dev/null | sort -u)
+[ -n "$code_anrs" ] && echo "::warning::the OS app's own code held its main thread past Android's limit (ANR): $(echo $code_anrs) (where: anr-traces.txt)"
 # Why the OS app's process ended each time it did (killed for memory, for not answering, a native
 # crash), and its own journal (OsHealth: crashes, exits, freezes over 1.5 s)
 adb shell dumpsys activity exit-info "$PKG" 2>/dev/null | tr -d '\r' | head -n 240 > "$OUT/exit-info.txt" || true

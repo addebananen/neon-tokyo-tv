@@ -135,7 +135,17 @@ class NeonOverlayService : AccessibilityService() {
         if (!done.await(timeoutMs, TimeUnit.MILLISECONDS)) {
             // Too busy: the press goes on to the TV as if nothing here wanted it
             if (state.compareAndSet(0, 2)) return fallback
-            done.await()
+            // The main thread took it just now: its answer is waited for, but not for ever (Neon
+            // Tokyo OS: a main thread held up in the middle of it, as by hwui's RenderThread on
+            // the emulator, froze every key after it: the speed critic, round 5)
+            if (com.lumera.app.os.NeonOs.active) {
+                if (!done.await(TAKEN_WAIT_MS, TimeUnit.MILLISECONDS)) {
+                    Log.w(TAG, "key filter: the main thread took a press and has not answered in ${timeoutMs + TAKEN_WAIT_MS} ms; it goes on")
+                    return fallback
+                }
+            } else {
+                done.await()
+            }
         }
         @Suppress("UNCHECKED_CAST")
         return result[0] as T
@@ -1048,6 +1058,8 @@ class NeonOverlayService : AccessibilityService() {
         @Volatile var keyFirst: ((KeyEvent) -> Boolean?)? = null
 
         private const val TAG = "NeonOverlay"
+        /** How long a press the main thread has taken may still take to answer (OS). */
+        private const val TAKEN_WAIT_MS = 1_500L
         /** How long a digit waits to hear whether the app in front has a text field in focus. */
         private const val FIELD_ASK_MS = 250L
         private const val ACTION_ADB = "com.neontokyo.tv.OVERLAY"

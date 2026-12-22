@@ -601,8 +601,18 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
             }
         } else {
             _startLock.lock()
+            try { _shutdownLocked() } finally { _startLock.unlock() }
+            return
         }
+        // (on the main thread with the lock free, the stop stays here: the service's onDestroy right
+        // after it lets go of the media session and the remote's player on this thread, which a stop
+        // still running on the server's thread would use. How long it holds Home is logged, for the
+        // box day and the CI's health pass)
+        val t0 = SystemClock.elapsedRealtime()
         try { _shutdownLocked() } finally { _startLock.unlock() }
+        val took = SystemClock.elapsedRealtime() - t0
+        if (took >= 16) Log.w(TAG, "stop took $took ms on the main thread")
+        else Log.i(TAG, "stop took $took ms on the main thread")
     }
 
     private fun _shutdownLocked() {

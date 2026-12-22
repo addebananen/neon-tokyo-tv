@@ -1107,7 +1107,12 @@ internal fun Modifier.fadeEdges(
     // card scrolled past ends, so a focused card's growth at the keyline is left whole)
     startCut: () -> androidx.compose.ui.unit.Dp? = { null }
 ): Modifier =
-    graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    // (an offscreen layer only while a fade is drawn: the whole tab's column, a 4K target drawn
+    // again on every focus frame, had one even at rest with no fade on it: the speed critic, round 5)
+    graphicsLayer {
+        compositingStrategy = if (start > 0.dp || (top > 0.dp && topOn())) androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+        else androidx.compose.ui.graphics.CompositingStrategy.Auto
+    }
         .drawWithContent {
             drawContent()
             val t = top.toPx()
