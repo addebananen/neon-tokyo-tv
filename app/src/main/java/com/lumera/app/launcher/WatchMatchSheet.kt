@@ -123,7 +123,9 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
         }
     }
     LaunchedEffect(Unit) {
-        val started = withContext(Dispatchers.IO) { WatchMatchServer.start(context, listener) }
+        // (the room the phone remote already started, when it asked for one, else a new one)
+        val started = WatchMatchServer.adopt(listener)?.also { tick++ }
+            ?: withContext(Dispatchers.IO) { WatchMatchServer.start(context, listener) }
         if (started == null) {
             noNetwork = true
             android.util.Log.i("WatchMatch", "sheet: no network")

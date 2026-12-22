@@ -704,7 +704,11 @@ internal class PadFinder(private val context: Context) {
             addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
         }
-        runCatching { ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED) }
+        // (exported: below Android 13 ContextCompat's NOT_EXPORTED asks the sender for this app's
+        // own signature permission, and found pads come from the Bluetooth app's own uid, so the
+        // list stayed empty on the box)
+        val flag = if (com.lumera.app.os.NeonOs.active) ContextCompat.RECEIVER_EXPORTED else ContextCompat.RECEIVER_NOT_EXPORTED
+        runCatching { ContextCompat.registerReceiver(context, receiver, filter, flag) }
         context.getSystemService(InputManager::class.java)?.registerInputDeviceListener(inputs, main)
         scan()
     }

@@ -153,17 +153,15 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
     /** Home opens "What should we watch?" (or has it open): the room's address, once it has one. */
     private fun watchRoom(): String? {
         com.lumera.app.os.WatchMatchServer.address?.let { return it }
+        // The room starts here, so the phone goes to it at once; the TV's sheet takes it as it
+        // comes up (waiting on the sheet, the 4K test emulator's 20 s draws told the phone none)
+        val url = com.lumera.app.os.WatchMatchServer.startAhead(context) ?: return null
         val open = android.content.Intent(context, com.lumera.app.launcher.NeonHomeActivity::class.java)
             .putExtra(com.lumera.app.launcher.NeonHomeActivity.EXTRA_PANEL, "watch")
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (runCatching { context.startActivity(open) }.isFailure) return null
-        // (up to 20 s: Home coming back from another app on the 4K test emulator took 18 s to
-        // open it, run 51065759676; on the box it is there within a second)
-        repeat(100) {
-            Thread.sleep(200)
-            com.lumera.app.os.WatchMatchServer.address?.let { return it }
-        }
-        return null
+        runCatching { context.startActivity(open) }
+            .onFailure { Log.w(TAG, "what should we watch: the TV's sheet did not open (${it.message})") }
+        return url
     }
 
     /**

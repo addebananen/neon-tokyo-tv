@@ -46,8 +46,9 @@ internal class HomeSounds(context: Context) {
             )
             .build()
         p.setOnLoadCompleteListener { _, id, status -> if (status == 0) ready += id }
-        move = p.load(appContext, R.raw.nt_ui_move, 1)
-        select = p.load(appContext, R.raw.nt_ui_select, 1)
+        // (the OS plays its own move and select sounds: only the console wake chime is its here)
+        move = if (os) 0 else p.load(appContext, R.raw.nt_ui_move, 1)
+        select = if (os) 0 else p.load(appContext, R.raw.nt_ui_select, 1)
         wake = p.load(appContext, R.raw.nt_ui_wake, 1)
         pool = p
     }

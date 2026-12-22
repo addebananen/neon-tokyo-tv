@@ -247,7 +247,13 @@ class HomeBluetooth(private val context: Context) {
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
         }
-        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        // Neon Tokyo OS: exported, as the overlay's own Bluetooth receiver is: below Android 13
+        // ContextCompat's NOT_EXPORTED asks the sender for this app's own signature permission,
+        // and these come from the Bluetooth app (its own uid, not the system's), so none came
+        ContextCompat.registerReceiver(
+            context, receiver, filter,
+            if (com.lumera.app.os.NeonOs.active) ContextCompat.RECEIVER_EXPORTED else ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         runCatching {
             adapter.getProfileProxy(context, object : BluetoothProfile.ServiceListener {
                 override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
