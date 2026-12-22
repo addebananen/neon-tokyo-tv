@@ -448,10 +448,11 @@ internal fun OsGuideRow(
                             val y = h - bar - 5.dp.toPx()
                             if (right > left) {
                                 drawRoundRect(lerp(Color.White.copy(alpha = 0.1f), Ink.copy(alpha = 0.12f), plate), topLeft = Offset(left, y), size = Size(right - left, bar), cornerRadius = CornerRadius(bar / 2))
-                                // (filled by how far the programme itself has got, not to the now
-                                // line: round 28 read every row's bar as one and the same)
-                                val done = ((now - p.start).toFloat() / (p.stop - p.start).coerceAtLeast(1L)).coerceIn(0f, 1f)
-                                drawRoundRect(lerp(NeonPalette.Cyan.copy(alpha = 0.75f), Ink.copy(alpha = 0.55f), plate), topLeft = Offset(left, y), size = Size((right - left) * done, bar), cornerRadius = CornerRadius(bar / 2))
+                                // (filled on the guide's own time line, up to the now line: filled by
+                                // the programme's share across a cell cut at the guide's start, the
+                                // fills stopped short of the line, critic film round 4)
+                                val fill = (x(now) - left).coerceIn(0f, right - left)
+                                if (fill > 0f) drawRoundRect(lerp(NeonPalette.Cyan.copy(alpha = 0.75f), Ink.copy(alpha = 0.55f), plate), topLeft = Offset(left, y), size = Size(fill, bar), cornerRadius = CornerRadius(bar / 2))
                             }
                         }
                     }

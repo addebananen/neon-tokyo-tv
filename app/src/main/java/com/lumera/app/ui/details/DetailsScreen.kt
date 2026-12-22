@@ -1507,6 +1507,12 @@ private fun CastRow(
         )
     }
 
+    // OS: a second line kept for every name only when a name in the row needs one (round 3 kept
+    // it always, and a row of short names stood over a hole, critic film round 4); a long name
+    // laid out later turns it on for the row
+    var namesWrap by remember(leadingCrew, cast) {
+        mutableStateOf((leadingCrew + cast.take(20)).any { it.name.length > 15 })
+    }
     CompositionLocalProvider(LocalBringIntoViewSpec provides pivotSpec) {
         LazyRow(
             state = rowState,
@@ -1527,7 +1533,8 @@ private fun CastRow(
                 }) {
                     CastCard(
                         member, accentColor, textColor,
-                        modifier = if (restoreFocusRequester != null && index == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier
+                        modifier = if (restoreFocusRequester != null && index == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier,
+                        twoLines = namesWrap, onWraps = { namesWrap = true }
                     ) {
                         member.tmdbId?.let { id -> onPersonClick(id, member.name, index) }
                     }
@@ -1561,7 +1568,8 @@ private fun CastRow(
                 }) {
                     CastCard(
                         member, accentColor, textColor,
-                        modifier = if (restoreFocusRequester != null && flatIndex == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier
+                        modifier = if (restoreFocusRequester != null && flatIndex == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier,
+                        twoLines = namesWrap, onWraps = { namesWrap = true }
                     ) {
                         member.tmdbId?.let { id -> onPersonClick(id, member.name, flatIndex) }
                     }
@@ -1573,7 +1581,15 @@ private fun CastRow(
 
 
 @Composable
-private fun CastCard(member: TmdbCastInfo, accentColor: Color, textColor: Color, modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
+private fun CastCard(
+    member: TmdbCastInfo,
+    accentColor: Color,
+    textColor: Color,
+    modifier: Modifier = Modifier,
+    twoLines: Boolean = true,
+    onWraps: () -> Unit = {},
+    onClick: () -> Unit = {}
+) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val scale by animateFloatAsState(if (isFocused) 1.08f else 1f, label = "castScale")
@@ -1587,7 +1603,7 @@ private fun CastCard(member: TmdbCastInfo, accentColor: Color, textColor: Color,
             // (Neon Tokyo OS: room for a name on two lines: "Timothée Chal…" cut at twelve
             // letters, critic round 2)
             .width(if (com.lumera.app.os.NeonOs.active) 108.dp else 96.dp)
-            .height(if (com.lumera.app.os.NeonOs.active) 134.dp else 110.dp)
+            .height(if (com.lumera.app.os.NeonOs.active) (if (twoLines) 134.dp else 119.dp) else 110.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clickable(interactionSource = interactionSource, indication = null) { onClick() }
             .focusable(interactionSource = interactionSource),
@@ -1628,10 +1644,12 @@ private fun CastCard(member: TmdbCastInfo, accentColor: Color, textColor: Color,
                 ),
                 color = if (isFocused) Color.White else textColor.copy(alpha = 0.85f),
                 maxLines = if (com.lumera.app.os.NeonOs.active) 2 else 1,
-                // (OS: two lines kept for every name, so the roles stand on one line across the
-                // row: under "Timothée / Chalamet" his role sat 20 px under the rest, round 3)
-                minLines = if (com.lumera.app.os.NeonOs.active) 2 else 1,
-                overflow = TextOverflow.Ellipsis
+                // (OS: two lines kept for every name when one of the row's needs them, so the roles
+                // stand on one line across the row: under "Timothée / Chalamet" his role sat 20 px
+                // under the rest, round 3)
+                minLines = if (com.lumera.app.os.NeonOs.active && twoLines) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { r -> if (com.lumera.app.os.NeonOs.active && !twoLines && (r.lineCount > 1 || r.hasVisualOverflow)) onWraps() }
             )
             member.character?.let {
                 Text(
@@ -2015,4 +2033,6 @@ private fun BreathingDot(color: Color) {
 /** Neon Tokyo OS: whether the title page in view has moved up from its top (the corner's profile picture hides). */
 internal object OsPageTop {
     var scrolled by mutableStateOf(false)
+    /** A person's page is open (their photo stands where the profile badge would). */
+    var person by mutableStateOf(false)
 }

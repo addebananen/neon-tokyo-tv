@@ -2337,7 +2337,8 @@ private fun BoxScope.OsTrackPopover(
             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.85f, 1f)
         ),
         exit = fadeOut(tween(180)),
-        modifier = Modifier.align(Alignment.BottomEnd).padding(end = PlayerEdge, bottom = 166.dp)
+        // (12 dp clear of the buttons: it stood on them, critic film round 4)
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = PlayerEdge, bottom = 178.dp)
     ) {
         val rows = remember(tracks, audio) {
             if (audio) tracks.map { OsChoice(it.id, it.label.ifBlank { it.language ?: "Track" }, it.audioFormat) }
@@ -4330,7 +4331,7 @@ private fun BoxScope.SelectionSidePanel(
         // ...on a card of the popovers' glass, its heading in their small capitals (round 3: an
         // opaque black slab beside rounded glass popovers)
         card = com.lumera.app.os.NeonOs.active,
-        panelPadding = if (com.lumera.app.os.NeonOs.active) androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 0.dp)
+        panelPadding = if (com.lumera.app.os.NeonOs.active) androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 16.dp)
             else androidx.compose.foundation.layout.PaddingValues(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 0.dp),
         enter = slideInHorizontally(
             initialOffsetX = { it },

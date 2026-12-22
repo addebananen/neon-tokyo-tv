@@ -337,24 +337,29 @@ internal fun OsSearch(
                 }
                 // Under the keys, never an empty corner: the last searches that led somewhere while
                 // nothing is typed, and the titles that finish what is typed after (OK takes one)
-                val recents = remember(state.query.isEmpty()) { if (state.query.isEmpty()) RecentSearches.list(context) else emptyList() }
+                val recents = remember(state.query.isEmpty()) { RecentSearches.list(context) }
                 val finishes = remember(state.query, state.results) {
                     val q = state.query.trim()
+                    // (not the names the best match and the first row of posters already show:
+                    // the lines only said them again, critic film round 4)
+                    val shown = state.results.take(OS_COLUMNS + 1).mapTo(HashSet()) { it.name.trim().lowercase() }
                     if (q.isEmpty()) emptyList()
                     else state.results.asSequence().map { it.name.trim() }
-                        .filter { it.contains(q, ignoreCase = true) && !it.equals(q, ignoreCase = true) }
+                        .filter { it.contains(q, ignoreCase = true) && !it.equals(q, ignoreCase = true) && it.lowercase() !in shown }
                         .distinctBy { it.lowercase() }.take(3).toList()
                 }
-                val words = if (state.query.isEmpty()) recents.take(3) else finishes
+                // (typing, with nothing new to offer: the last searches that led somewhere instead)
+                val recentNow = state.query.isEmpty() || finishes.isEmpty()
+                val words = if (recentNow) recents.filter { !it.equals(state.query.trim(), ignoreCase = true) }.take(3) else finishes
                 if (words.isNotEmpty()) {
                     Spacer(Modifier.height(16.dp))
                     Text(
-                        if (state.query.isEmpty()) "RECENT" else "SEARCH FOR",
+                        if (recentNow) "RECENT" else "SEARCH FOR",
                         color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp,
                         modifier = Modifier.padding(start = 10.dp, bottom = 4.dp)
                     )
                     words.forEach { w ->
-                        OsWordRow(w, recent = state.query.isEmpty()) {
+                        OsWordRow(w, recent = recentNow) {
                             android.util.Log.i("OsSearch", "search for $w")
                             viewModel.onQueryChange(w)
                         }
@@ -931,13 +936,22 @@ private fun OsPosterCell(
         val year = m.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } }
         // (under the lift of the poster in focus, which grows some 8 dp at its foot)
         Spacer(Modifier.height(10.dp))
+        // A word too long for the cell's width steps the name down a size or two rather than
+        // breaking inside the word ("Jodorowsky'" / "s Dune", critic film round 4)
+        var nameSize by remember(m.name) { mutableStateOf(13f) }
         Text(
             m.name,
-            fontFamily = GlassFamily, fontSize = 13.sp, fontWeight = FontWeight.Medium, lineHeight = 16.sp,
+            fontFamily = GlassFamily, fontSize = nameSize.sp, fontWeight = FontWeight.Medium, lineHeight = 16.sp,
             color = Color.White.copy(alpha = if (focused) 0.96f else 0.74f),
             // (two lines, kept for every name so the year lines stand level: on one, four names
             // in five were cut, "Dune: Part …", critic round 3)
             maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
+            onTextLayout = { r ->
+                if (r.lineCount > 1 && nameSize > 10.5f) {
+                    val end = r.getLineEnd(0)
+                    if (end in 1 until m.name.length && !m.name[end - 1].isWhitespace() && !m.name[end].isWhitespace() && m.name[end - 1] != '-') nameSize -= 1f
+                }
+            },
             modifier = Modifier.padding(horizontal = 2.dp)
         )
         Text(

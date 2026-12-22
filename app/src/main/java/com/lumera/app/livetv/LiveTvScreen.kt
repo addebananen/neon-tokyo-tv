@@ -35,6 +35,18 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.NotificationAdd
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.PlaylistRemove
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -44,6 +56,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -173,6 +186,8 @@ fun LiveTvScreen(
         }
     }
     val due = if (osGuide && playing == null) LiveReminders.due(clock) else null
+    // (whether the guide shows its hero and window now: the reminder stands in the window then)
+    var guideHeroShown by remember { mutableStateOf(false) }
     LaunchedEffect(due) { if (due != null) android.util.Log.i("NeonLive", "reminder due: ${due.title}") }
     var eatKeyUp by remember { mutableStateOf(-1) }
 
@@ -536,7 +551,12 @@ fun LiveTvScreen(
                             Modifier.background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp)
                         ) { Text("◀", color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp, fontWeight = FontWeight.Medium) }
                         Spacer(Modifier.width(8.dp))
-                        Text(if (guideShift > 0L) "Back towards now" else "Groups, favourites, search", color = Color.White.copy(alpha = 0.62f), fontSize = 13.sp, maxLines = 1)
+                        // (the wider of its two wordings' room, so "▶ Later" never moves when it
+                        // changes, critic film round 4)
+                        Box {
+                            Text("Groups, favourites, search", color = Color.Transparent, fontSize = 13.sp, maxLines = 1)
+                            Text(if (guideShift > 0L) "Back towards now" else "Groups, favourites, search", color = Color.White.copy(alpha = 0.62f), fontSize = 13.sp, maxLines = 1)
+                        }
                         Spacer(Modifier.width(18.dp))
                         Box(
                             Modifier.background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp)
@@ -549,6 +569,8 @@ fun LiveTvScreen(
                     // below; the hint under the heading said it again
                     val saidBelow = osGuide && list.isEmpty() && listReady &&
                         (selected == FAVOURITES || (selected == SEARCH && query.isBlank()))
+                    val heroNow = osGuide && list.isNotEmpty()
+                    SideEffect { guideHeroShown = heroNow }
                     if (osGuide && list.isNotEmpty()) {
                         val hero = guideFocus?.takeIf { c -> list.any { it.id == c.id } } ?: list.first()
                         Spacer(Modifier.height(10.dp))
@@ -557,7 +579,12 @@ fun LiveTvScreen(
                         Row(verticalAlignment = Alignment.Top) {
                             OsGuideHero(hero, guide[hero.epgId], now, Modifier.weight(1f), shift = guideShift)
                             Spacer(Modifier.width(20.dp))
-                            OsGuidePreview(hero, active = folded && playing == null && guideFocus != null)
+                            // A reminder that is due takes the window's place (the window lets go
+                            // of its picture meanwhile)
+                            Box {
+                                OsGuidePreview(hero, active = folded && playing == null && guideFocus != null && due == null)
+                                due?.let { OsLiveReminder(it, clock, canWatch = true, Modifier.matchParentSize(), inSlot = true) }
+                            }
                         }
                         OsGuideRuler(now, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp), shift = guideShift)
                     } else if (!saidBelow) Text(
@@ -715,7 +742,8 @@ fun LiveTvScreen(
                 }
             }
         }
-        due?.let { OsLiveReminder(it, clock, canWatch = true, Modifier.align(Alignment.TopEnd).padding(top = 36.dp, end = 48.dp)) }
+        // (in the guide's own window when the guide shows one; else top right)
+        if (!guideHeroShown) due?.let { OsLiveReminder(it, clock, canWatch = true, Modifier.align(Alignment.TopEnd).padding(top = 36.dp, end = 48.dp)) }
     }
 
     playing?.let { (list, index) ->
@@ -788,7 +816,13 @@ fun LiveTvScreen(
                 }
                 add("New list with this channel" to { naming = channel })
             },
-            onDismiss = { channelMenu = null }
+            onDismiss = { channelMenu = null },
+            // (OS: the channel at the menu's head, its number, logo and what is on now)
+            subtitle = if (osGuide) {
+                val t = System.currentTimeMillis()
+                guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.let { "On now  ·  ${it.title}" }
+            } else null,
+            logo = if (osGuide) channel.logo else null
         )
     }
 
@@ -1232,24 +1266,72 @@ private fun qrCode(url: String, size: Int = 512): Bitmap? = runCatching {
 
 /** A short menu of choices, each closing it; Back or Cancel closes it with nothing done. */
 @Composable
-private fun ChoiceDialog(title: String, choices: List<Pair<String, () -> Unit>>, onDismiss: () -> Unit) {
+private fun ChoiceDialog(
+    title: String,
+    choices: List<Pair<String, () -> Unit>>,
+    onDismiss: () -> Unit,
+    subtitle: String? = null,
+    logo: String? = null
+) {
     val first = remember { FocusRequester() }
     // Opened by holding OK: the rest of that press (its repeats and its release) must not choose
     // the first line; only a key pressed afresh in here counts
     var armed by remember { mutableStateOf(false) }
+    val guard = Modifier.onPreviewKeyEvent { e ->
+        if (armed) return@onPreviewKeyEvent false
+        val code = e.nativeKeyEvent.keyCode
+        val ok = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER ||
+            code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+        if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
+            armed = true
+            false
+        } else ok
+    }
+    // Neon Tokyo OS: the film app's own menu (hold OK on a title): a glass card, the channel at its
+    // head, left-set lines with their icons, white in focus; Back closes it, so no Cancel line
+    // (critic film round 4: pink pills and a Cancel button, unlike every other menu of the OS)
+    if (com.lumera.app.os.NeonOs.active) {
+        Dialog(onDismissRequest = onDismiss) {
+            val shape = RoundedCornerShape(26.dp)
+            Column(
+                guard
+                    .width(440.dp)
+                    .clip(shape)
+                    .background(Brush.verticalGradient(listOf(Color(0xF5142640), Color(0xF50A1426))))
+                    .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))), shape)
+                    .padding(20.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 14.dp)) {
+                    if (logo != null) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.size(width = 60.dp, height = 36.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.1f))
+                        ) {
+                            if (logo.isNotBlank()) AsyncImage(model = logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(4.dp))
+                            else Text(title.take(3).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Spacer(Modifier.width(14.dp))
+                    }
+                    Column {
+                        Text(title, color = Color.White, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (subtitle != null) Text(subtitle, color = Color.White.copy(alpha = 0.6f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                choices.forEachIndexed { index, (label, action) ->
+                    OsChoiceRow(label, if (index == 0) Modifier.focusRequester(first) else Modifier) { onDismiss(); action() }
+                    if (index < choices.lastIndex) Spacer(Modifier.height(6.dp))
+                }
+            }
+        }
+        LaunchedEffect(Unit) {
+            delay(80)
+            runCatching { first.requestFocus() }
+        }
+        return
+    }
     Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier
-                .onPreviewKeyEvent { e ->
-                    if (armed) return@onPreviewKeyEvent false
-                    val code = e.nativeKeyEvent.keyCode
-                    val ok = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER ||
-                        code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
-                    if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
-                        armed = true
-                        false
-                    } else ok
-                }
+            guard
                 .width(460.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .background(NeonPalette.Night)
@@ -1274,6 +1356,44 @@ private fun ChoiceDialog(title: String, choices: List<Pair<String, () -> Unit>>,
     LaunchedEffect(Unit) {
         delay(80)
         runCatching { first.requestFocus() }
+    }
+}
+
+/** OS: one line of [ChoiceDialog]'s glass menu: its icon (told by what it does) and its words. */
+@Composable
+private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val lit by animateFloatAsState(if (focused) 1f else 0f, androidx.compose.animation.core.tween(150), label = "choiceRow")
+    val ink = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.88f), Color(0xFF0A1726), lit)
+    val icon = when {
+        label.startsWith("Remind me") -> Icons.Rounded.NotificationAdd
+        label.startsWith("Cancel reminder") -> Icons.Rounded.NotificationsOff
+        label == "Add to Favourites" -> Icons.Rounded.StarBorder
+        label == "Remove from Favourites" -> Icons.Rounded.Star
+        label.startsWith("Add to ") -> Icons.AutoMirrored.Rounded.PlaylistAdd
+        label.startsWith("Remove from ") -> Icons.Rounded.PlaylistRemove
+        label.startsWith("New list") -> Icons.Rounded.Add
+        label.startsWith("Delete") -> Icons.Rounded.DeleteOutline
+        label.startsWith("Hide") -> Icons.Rounded.VisibilityOff
+        label.startsWith("Show") -> Icons.Rounded.Visibility
+        else -> null
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(42.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(androidx.compose.ui.graphics.lerp(Color.Transparent, Color(0xF2F4F9FF), lit))
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .focusable(interactionSource = interaction)
+            .padding(horizontal = 12.dp)
+    ) {
+        if (icon != null) Icon(icon, contentDescription = null, tint = ink.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
+        else Spacer(Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(label, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

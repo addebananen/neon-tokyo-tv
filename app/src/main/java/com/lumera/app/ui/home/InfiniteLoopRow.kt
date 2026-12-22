@@ -125,7 +125,9 @@ private fun RankWrap(ranked: Boolean, badge: String?, card: @Composable (badge: 
 private fun OsRankNumeral(rank: String, modifier: Modifier) {
     val two = rank.length > 1
     val size = if (two) 92f else 124f
-    val stroke = with(LocalDensity.current) { 2.dp.toPx() }
+    // (a firmer, brighter edge: at 2 dp and 62 % the numerals read as dark ghosts on the wash,
+    // critic film round 4)
+    val stroke = with(LocalDensity.current) { 2.75.dp.toPx() }
     val style = androidx.compose.ui.text.TextStyle(
         fontSize = size.sp,
         fontWeight = FontWeight.Black,
@@ -136,7 +138,7 @@ private fun OsRankNumeral(rank: String, modifier: Modifier) {
     // the poster's foot line)
     Box(modifier.offset(y = (size * 0.22f).dp)) {
         Text(rank, style = style.copy(color = Color(0xE6050B1E)), maxLines = 1, softWrap = false)
-        Text(rank, style = style.copy(color = Color.White.copy(alpha = 0.62f), drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(stroke)), maxLines = 1, softWrap = false)
+        Text(rank, style = style.copy(color = Color.White.copy(alpha = 0.82f), drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(stroke)), maxLines = 1, softWrap = false)
     }
 }
 

@@ -85,6 +85,12 @@ fun CastDetailScreen(
     val textColor = MaterialTheme.colorScheme.onBackground
 
     androidx.activity.compose.BackHandler { onBackPress() }
+    // Neon Tokyo OS: who is watching steps out of the corner here, where the person's own photo
+    // stands (critic film round 4: the badge sat 4 px from it)
+    if (com.lumera.app.os.NeonOs.active) androidx.compose.runtime.DisposableEffect(Unit) {
+        com.lumera.app.ui.details.OsPageTop.person = true
+        onDispose { com.lumera.app.ui.details.OsPageTop.person = false }
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(bg)) {
         when (val state = uiState) {
@@ -183,9 +189,19 @@ private fun CastDetailContent(
 
         // Filmography
         val allCredits = remember(person) {
-            (person.movieCredits + person.tvCredits)
-                .distinctBy { it.tmdbId }
-                .sortedByDescending { it.releaseInfo }
+            val all = (person.movieCredits + person.tvCredits).distinctBy { it.tmdbId }
+            if (!com.lumera.app.os.NeonOs.active) all.sortedByDescending { it.releaseInfo }
+            else {
+                // OS: what they are best known for first (the most rated of what is out), then the
+                // rest newest first, and what isn't out yet last (critic film round 4: the row
+                // opened on unreleased titles and concert films)
+                val year = java.time.LocalDate.now().year
+                fun out(m: com.lumera.app.data.tmdb.TmdbMetaPreview) = m.releaseInfo?.take(4)?.toIntOrNull()?.let { it <= year } ?: false
+                val known = all.filter { out(it) && it.votes > 0 }.sortedByDescending { it.votes }.take(8)
+                val knownIds = known.mapTo(HashSet()) { it.tmdbId }
+                val rest = all.filter { it.tmdbId !in knownIds }
+                known + rest.filter { out(it) }.sortedByDescending { it.releaseInfo } + rest.filter { !out(it) }.sortedBy { it.releaseInfo ?: "9999" }
+            }
         }
 
         if (allCredits.isNotEmpty()) {
@@ -290,9 +306,12 @@ private fun FilmographySection(
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val endPadding = (screenWidth - startPad - 120.dp).coerceAtLeast(120.dp)
 
+    // (OS: the poster in focus grows from its middle; its grown edge lands on the line so the
+    // poster itself stands on the keyline)
+    val overhangPx = remember(density) { with(density) { if (com.lumera.app.os.NeonOs.active) (120.dp * 0.04f).toPx() else 0f } }
     val pivotSpec = remember(paddingPx) {
         FocusPivotSpec(
-            customOffset = paddingPx,
+            customOffset = paddingPx - overhangPx,
             stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }
         )
     }
@@ -360,7 +379,8 @@ private fun FilmographyCard(
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val cardShape = if (roundCorners) RoundedCornerShape(if (isFocused) 16.dp else 12.dp) else RectangleShape
-    val scale by animateFloatAsState(if (isFocused) 1.05f else 1f, label = "filmScale")
+    val os = com.lumera.app.os.NeonOs.active
+    val scale by animateFloatAsState(if (isFocused) (if (os) 1.08f else 1.05f) else 1f, label = "filmScale")
 
     Box(
         modifier = modifier
@@ -371,7 +391,8 @@ private fun FilmographyCard(
             .background(Color.White.copy(0.06f))
             .border(
                 width = if (isFocused) 2.dp else 0.dp,
-                color = if (isFocused) accentColor else Color.Transparent,
+                // (OS: the white ring every other poster wears in focus, not the look's colour)
+                color = if (isFocused) (if (os) Color.White else accentColor) else Color.Transparent,
                 shape = cardShape
             )
             .clickable(interactionSource = interactionSource, indication = null) { onClick() }
@@ -390,12 +411,14 @@ private fun FilmographyCard(
 
 private fun buildBirthInfo(person: TmdbPersonDetail): String {
     val parts = mutableListOf<String>()
+    // (OS: dates as the title pages write them, "27 December 1995")
+    fun day(iso: String) = if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.details.osLongDate(iso) else iso
     person.birthday?.let { bday ->
         val age = calculateAge(bday, person.deathday)
         if (person.deathday != null) {
-            parts.add("Born $bday — Died ${person.deathday}" + if (age != null) " (age $age)" else "")
+            parts.add("Born ${day(bday)} — Died ${day(person.deathday)}" + if (age != null) " (age $age)" else "")
         } else {
-            parts.add("Born $bday" + if (age != null) " (age $age)" else "")
+            parts.add("Born ${day(bday)}" + if (age != null) " (age $age)" else "")
         }
     }
     person.placeOfBirth?.let { parts.add(it) }

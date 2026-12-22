@@ -166,7 +166,7 @@ internal fun OsLiveBanner(
                 if (hints) {
                     KeyHint("▲ ▼", "Change channel")
                     if (count > 1) KeyHint("◀", "All channels")
-                    KeyHint("Hold OK", if (favourite) "Unfavourite" else "Favourite")
+                    KeyHint("Hold OK", if (favourite) "Remove from Favourites" else "Add to Favourites")
                 }
             }
         }
@@ -245,27 +245,29 @@ internal fun OsLiveDigits(typed: String, name: String?, modifier: Modifier = Mod
  * what and where, and the keys, on the glass of the digits' chip.
  */
 @Composable
-internal fun OsLiveReminder(reminder: LiveReminders.Reminder, now: Long, canWatch: Boolean, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(18.dp)
+internal fun OsLiveReminder(reminder: LiveReminders.Reminder, now: Long, canWatch: Boolean, modifier: Modifier = Modifier, inSlot: Boolean = false) {
+    // (in the guide it takes the preview window's own place, filling it, so nothing of the
+    // window shows round or through it, critic film round 4; over a channel it floats)
+    val shape = RoundedCornerShape(if (inSlot) 12.dp else 18.dp)
     val wait = ((reminder.start - now) / 60_000L).coerceAtLeast(0L)
     Column(
-        modifier
-            .widthIn(max = 420.dp)
+        (if (inSlot) modifier else modifier.widthIn(max = 420.dp))
             .clip(shape)
-            .background(Night.copy(alpha = 0.86f))
+            .background(Night.copy(alpha = if (inSlot) 0.97f else 0.86f))
             .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
-            .padding(horizontal = 22.dp, vertical = 16.dp)
+            .padding(horizontal = if (inSlot) 16.dp else 22.dp, vertical = if (inSlot) 12.dp else 16.dp),
+        verticalArrangement = Arrangement.Center
     ) {
         Text(
             (if (reminder.start > now) (if (wait >= 1) "Starts in $wait min" else "Starting now") else "On now").uppercase(),
-            style = words(12.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.SemiBold).copy(letterSpacing = 1.3.sp),
+            style = words(if (inSlot) 11.sp else 12.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.SemiBold).copy(letterSpacing = 1.3.sp),
             maxLines = 1
         )
-        Spacer(Modifier.height(4.dp))
-        Text(reminder.title, style = words(22.sp, Color.White, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(if (inSlot) 2.dp else 4.dp))
+        Text(reminder.title, style = words(if (inSlot) 19.sp else 22.sp, Color.White, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(2.dp))
-        Text("${hhmm(reminder.start)}  ·  ${reminder.channelName}", style = words(14.sp, Color.White.copy(alpha = 0.72f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(12.dp))
+        Text("${hhmm(reminder.start)}  ·  ${reminder.channelName}", style = words(if (inSlot) 13.sp else 14.sp, Color.White.copy(alpha = 0.72f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(if (inSlot) 8.dp else 12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             if (canWatch) KeyHint("OK", "Watch")
             KeyHint("Back", "Dismiss")
@@ -374,7 +376,8 @@ internal fun OsChannelList(
         // rows ran on under "OK Watch")
         Column(Modifier.width(560.dp).fillMaxSize().padding(start = Edge, top = 48.dp, end = 24.dp, bottom = 88.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("CHANNELS", style = words(13.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.SemiBold).copy(letterSpacing = 1.4.sp))
+                // (a section's heading in the OS's quiet small caps, as SUBTITLES and PICTURE & SOUND are)
+                Text("CHANNELS", style = words(12.sp, Color.White.copy(alpha = 0.6f), FontWeight.Medium).copy(letterSpacing = 1.2.sp))
                 Spacer(Modifier.weight(1f))
                 Text("${at + 1} of ${channels.size}", style = words(13.sp, Color.White.copy(alpha = 0.5f)))
             }

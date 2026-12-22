@@ -111,10 +111,11 @@ fun GlassSidebarScaffold(
         modifier = modifier.fillMaxSize()
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
+            // (its right edge on the player's own edge, where the popovers end, and as tall as
+            // its lines, centred, with as much air below them as above: critic film round 4)
             if (card) Column(
                 Modifier
-                    .padding(top = 24.dp, end = 24.dp, bottom = 24.dp)
-                    .fillMaxHeight()
+                    .padding(top = 36.dp, end = com.lumera.app.ui.player.base.PlayerEdge, bottom = 36.dp)
                     .width(panelWidth)
                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
                     .background(Color.Black.copy(alpha = 0.55f))

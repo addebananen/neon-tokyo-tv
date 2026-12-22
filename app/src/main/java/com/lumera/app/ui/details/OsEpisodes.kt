@@ -111,7 +111,11 @@ internal fun OsEpisodeShelf(
     val many = seasons.size > 1
     val density = LocalDensity.current
     val pivot = remember(density) {
-        FocusPivotSpec(customOffset = with(density) { 48.dp.toPx() }, stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() })
+        // (the card in focus grows from its middle, and the row lands its grown edge on the line:
+        // so it stands that much left of the keyline, for the card itself to stand on it, as the
+        // first one does; critic film round 4: a scrolled episode's words stood 15 dp in, with
+        // the last line of the one before peeking at the edge)
+        FocusPivotSpec(customOffset = with(density) { (48.dp - liftOverhang(236.dp)).toPx() }, stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() })
     }
     val repeatGate = remember { DpadRepeatGate(horizontalRepeatIntervalMs = 150L) }
 
@@ -222,6 +226,12 @@ private fun SeasonPill(label: String, chosen: Boolean, modifier: Modifier, onFoc
             color = ink
         )
     }
+}
+
+/** How far a card [width] wide grows out past its left edge when it lifts in focus (glassLift). */
+internal fun liftOverhang(width: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp {
+    val lift = if (com.lumera.app.ui.motion.NeonMotion.enabled) com.lumera.app.ui.motion.NeonMotion.POSTER_LIFT else Glass.LIFT
+    return width * ((lift - 1f) / 2f)
 }
 
 /** The day an episode comes out, or null once it is out (or when its date can't be read). */

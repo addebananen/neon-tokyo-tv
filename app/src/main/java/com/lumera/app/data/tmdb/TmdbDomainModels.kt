@@ -67,7 +67,9 @@ data class TmdbMetaPreview(
     val backdrop: String?,
     val description: String?,
     val releaseInfo: String?,
-    val rating: Double?
+    val rating: Double?,
+    /** How many have rated it (a person's best-known work first on their page); 0 when unknown. */
+    val votes: Int = 0
 )
 
 /**

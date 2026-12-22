@@ -71,7 +71,8 @@ import com.lumera.app.ui.theme.themed
 internal fun OsExtrasRow(videos: List<TmdbVideoInfo>, onPlay: (TmdbVideoInfo) -> Unit) {
     val density = LocalDensity.current
     val pivot = remember(density) {
-        FocusPivotSpec(customOffset = with(density) { 48.dp.toPx() }, stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() })
+        // (the grown card's edge lands on the line, so the card itself stands on the keyline; see OsEpisodes)
+        FocusPivotSpec(customOffset = with(density) { (48.dp - liftOverhang(264.dp)).toPx() }, stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() })
     }
     CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
         LazyRow(
@@ -129,21 +130,15 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, onCli
             }
         }
         Spacer(Modifier.height(10.dp))
-        // The kind ("TEASER", "CLIP") only when the name doesn't say it already
-        if (!video.name.contains(video.type, ignoreCase = true)) {
-            Text(
-                text = video.type.uppercase(),
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.1.sp).themed(),
-                color = Color.White.copy(alpha = 0.5f + 0.15f * lit),
-                maxLines = 1
-            )
-            Spacer(Modifier.height(2.dp))
-        }
+        // One line each, level along the row: the kind ("Teaser", "Clip") before the name only when
+        // the name doesn't say it already (critic film round 4: a kind's own line above pushed
+        // that one name down and onto two lines)
+        val kind = video.type.trim().lowercase().replaceFirstChar { it.uppercase() }
         Text(
-            text = video.name,
+            text = if (kind.isEmpty() || video.name.contains(video.type, ignoreCase = true)) video.name else "$kind  ·  ${video.name}",
             style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium).themed(),
             color = Color.White.copy(alpha = 0.82f + 0.18f * lit),
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
     }

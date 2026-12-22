@@ -251,7 +251,9 @@ internal fun CinematicPauseOverlay(
                 .align(Alignment.BottomStart)
                 // (on the player's own keyline, its line as long as the player's: round 2 found the
                 // pause screen 13 px in and its line two thirds as long)
-                .padding(start = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 64.dp, end = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 64.dp, bottom = 56.dp)
+                // (OS: its line and time line where the controls have theirs, so nothing jumps as
+                // the controls melt into it, critic film round 4)
+                .padding(start = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 64.dp, end = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 64.dp, bottom = if (com.lumera.app.os.NeonOs.active) 39.dp else 56.dp)
                 .then(if (com.lumera.app.os.NeonOs.active) Modifier else Modifier.widthIn(max = 560.dp)),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -335,7 +337,7 @@ internal fun CinematicPauseOverlay(
                     text = "${durationWords(remaining)} left  ·  Ends at $endsAt",
                     style = MaterialTheme.typography.labelLarge,
                     color = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.step(5)
+                    modifier = Modifier.padding(top = if (com.lumera.app.os.NeonOs.active) 4.dp else 0.dp).step(5)
                 )
             }
         }
@@ -692,12 +694,30 @@ internal fun NextUpCard(
             if (os) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                 // Neon Tokyo OS: the countdown, then Back as a key the remote has, as in the OS's own hints
                 Text(
-                    text = if (running) "Plays in $countdownSeconds s" else "Paused",
+                    // (short, so both keys fit the line beside it)
+                    text = if (running) "In $countdownSeconds s" else "Paused",
                     style = MaterialTheme.typography.labelMedium,
                     color = Color.White.copy(alpha = 0.72f),
                     maxLines = 1
                 )
                 Spacer(Modifier.width(10.dp))
+                // (OK plays it now: said too, as the reminder and the film end say both keys,
+                // critic film round 4)
+                if (running) {
+                    Text(
+                        text = "OK",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Play now", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
+                    Spacer(Modifier.width(10.dp))
+                }
                 Text(
                     text = if (running) "Back" else "OK",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),

@@ -167,10 +167,11 @@ internal fun OsTitleMenuSheet(
                     color = Color.White, fontFamily = GlassFamily, fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
+                // (in the hero's order: kind, genre, year, critic film round 4)
                 val facts = listOfNotNull(
                     if (film) "Film" else "Series",
-                    item.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } },
-                    item.genres?.firstOrNull()
+                    item.genres?.firstOrNull(),
+                    item.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } }
                 ).joinToString("  ·  ")
                 Spacer(Modifier.height(4.dp))
                 Text(facts, color = Color.White.copy(alpha = 0.6f), fontFamily = GlassFamily, fontSize = 14.sp, maxLines = 1)
