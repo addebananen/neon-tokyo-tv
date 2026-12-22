@@ -79,6 +79,15 @@ t_tab wake 3 wake
 t_walk wake:crt 3
 sleep 6
 shot themes-wake-crt
+# Play on its card plays the wake full screen over Home, the picker out of the way; any key ends it
+p0=$(t_count OsThemes "playing wake crt")
+adb shell input keyevent KEYCODE_MEDIA_PLAY
+t_wait OsThemes "playing wake crt" "$p0" 15 || echo "::warning::Play never played the old TV wake full screen"
+sleep 1.5
+shot themes-wake-played
+adb shell input keyevent DPAD_LEFT
+sleep 6
+shot themes-wake-played-back
 t_walk wake:off 3
 sleep 2
 t_tab sound 3 sound

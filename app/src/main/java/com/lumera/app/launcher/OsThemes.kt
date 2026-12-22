@@ -830,7 +830,11 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         putOn(context, profiles, profile, pick)
         leave()
     }
-    Dialog(onDismissRequest = { leave() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    // A wake played full screen from its card (OK held, or Play): the picker steps aside for it
+    var previewWake by remember { mutableStateOf<String?>(null) }
+    var previewSkip by remember { mutableStateOf(false) }
+    LaunchedEffect(previewWake) { previewSkip = false; previewWake?.let { android.util.Log.i("OsThemes", "playing wake $it") } }
+    Dialog(onDismissRequest = { if (previewWake != null) previewSkip = true else leave() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         // Home behind stays as bright as it is: it is the preview
         val view = LocalView.current
         DisposableEffect(view) {
@@ -869,6 +873,22 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         Box(
             Modifier
                 .fillMaxSize()
+                // (while a wake plays full screen, the picker is gone and any key ends the wake)
+                .graphicsLayer { alpha = if (previewWake != null) 0f else 1f }
+                .onPreviewKeyEvent { e ->
+                    if (previewWake == null) return@onPreviewKeyEvent false
+                    // (a fresh press only: the OK still held from starting it repeats until let go)
+                    if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN && e.nativeKeyEvent.repeatCount == 0) previewSkip = true
+                    true
+                }
+                // Play on a wake's card plays it full screen too
+                .onPreviewKeyEvent { e ->
+                    val code = e.nativeKeyEvent.keyCode
+                    val play = code == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == android.view.KeyEvent.KEYCODE_MEDIA_PLAY
+                    if (!play || tab != ThemeTab.Wake) return@onPreviewKeyEvent false
+                    if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_UP) focused.wake?.takeIf { it != "off" }?.let { previewWake = it }
+                    true
+                }
                 .drawBehind {
                     // A pool of night at the left behind the tabs and the name of the card in focus,
                     // so a bright look being tried (golden hour, sakura) never washes them out
@@ -1041,7 +1061,9 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                                 modifier = if (here) Modifier.focusRequester(first) else Modifier,
                                                 waiting = here && !reached,
                                                 onFocus = { reached = true; focused = pick },
-                                                onPick = { choose(pick) }
+                                                onPick = { choose(pick) },
+                                                // (a wake played full screen, as the box will wake)
+                                                onHold = pick.wake?.takeIf { it != "off" }?.let { w -> { previewWake = w } }
                                             ) { k ->
                                                 when {
                                                     pick.dayNight -> DayNightSample(playing = k > 0.5f)
@@ -1097,9 +1119,30 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                     // name, round 22)
                     val whose = when (tab) { ThemeTab.YouTube -> " on YouTube"; ThemeTab.Films -> " in the film app"; else -> "" }
                     SheetHint("Back", if (lookWorn) "Keep \u2018${inUsePick.label}\u2019$whose" else "Keep yours")
+                    if (tab == ThemeTab.Wake && focused.wake != "off") SheetHint("Hold OK", "Play it full screen")
                 }
             }
         }
+        // The wake in focus played over Home as the box will play it, the picker out of the way
+        previewWake?.let { style -> WakePreview(style, previewSkip) { previewWake = null } }
+    }
+}
+
+/** A wake played full screen from the picker, as the box will wake: Home behind, the greeting by name. */
+@Composable
+private fun WakePreview(style: String, skip: Boolean, onDone: () -> Unit) {
+    val context = LocalContext.current
+    val greeting = remember { com.lumera.app.os.OsGreeting.say(com.lumera.app.os.OsProfilesWake.nameFor(context)).uppercase() }
+    val night = Color(0xFF030B1F)
+    when (style) {
+        "crt" -> CrtWake(tag = greeting, skip = skip, night = night, onDone = onDone)
+        "tide" -> TideWake(
+            tag = greeting, skip = skip, night = night,
+            onRing = { x, y -> com.lumera.app.launcher.glass.NeonGlass.ripple(x, y) },
+            onDone = onDone
+        )
+        "neon" -> com.lumera.app.ui.player.os.NeonFilmStart(title = "Neon Tokyo", lifted = true, skip = skip, tag = greeting, onDone = onDone)
+        else -> LaunchedEffect(Unit) { onDone() }
     }
 }
 
@@ -1210,7 +1253,7 @@ private val HintCap = 20.dp
 /** A card: its picture at 16:9, lifted, ringed in white and lit in focus, its name under it. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun ThemeCard(label: String, inUse: Boolean, modifier: Modifier, waiting: Boolean = false, onFocus: () -> Unit, onPick: () -> Unit, picture: @Composable (k: Float) -> Unit) {
+private fun ThemeCard(label: String, inUse: Boolean, modifier: Modifier, waiting: Boolean = false, onFocus: () -> Unit, onPick: () -> Unit, onHold: (() -> Unit)? = null, picture: @Composable (k: Float) -> Unit) {
     var lit by remember { mutableStateOf(false) }
     val k by animateFloatAsState(if (lit || waiting) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "themeCard")
     val shape = RoundedCornerShape(13.dp)
@@ -1220,6 +1263,7 @@ private fun ThemeCard(label: String, inUse: Boolean, modifier: Modifier, waiting
     Column(Modifier.onGloballyPositioned { left = it.positionInRoot().x }, horizontalAlignment = Alignment.Start) {
         Surface(
             onClick = onPick,
+            onLongClick = onHold,
             modifier = modifier
                 .size(width = 164.dp, height = 92.dp)
                 .onFocusChanged {
