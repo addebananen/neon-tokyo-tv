@@ -64,8 +64,15 @@ object YtMusicApi {
      * or three), then, while it is still short, the new albums and the charts. Empty when YouTube
      * Music doesn't answer.
      */
-    suspend fun home(): List<YtRow> = withContext(Dispatchers.IO) {
-        val first = post("browse", "\"browseId\":\"FEmusic_home\"") ?: return@withContext emptyList()
+    /** The home's mood chips as the last home answer listed them (Neon Tokyo OS: the chips over the music tab). */
+    @Volatile
+    var moods: List<YtMusicParse.Mood> = emptyList()
+        private set
+
+    /** YouTube Music's home; with [mood], the home for that mood alone, as a chip on it shows. */
+    suspend fun home(mood: YtMusicParse.Mood? = null): List<YtRow> = withContext(Dispatchers.IO) {
+        val first = post("browse", "\"browseId\":\"FEmusic_home\"" + (mood?.let { ",\"params\":${quote(it.params)}" } ?: "")) ?: return@withContext emptyList()
+        if (mood == null) YtMusicParse.moods(first).takeIf { it.isNotEmpty() }?.let { moods = it }
         val rows = rowsOf(YtMusicParse.shelves(first)).toMutableList()
         var next = YtMusicParse.continuation(first)
         var parts = 0
@@ -85,12 +92,12 @@ object YtMusicApi {
         val own = rows.size
         // A short home is filled out with YouTube Music's new albums and charts
         // (the new releases page opens on an untitled grid, its weekly list and mix: "New releases")
-        if (rows.size < 8) for ((extra, name) in listOf("FEmusic_new_releases" to "New releases", "FEmusic_charts" to "Charts")) {
+        if (rows.size < 8 && mood == null) for ((extra, name) in listOf("FEmusic_new_releases" to "New releases", "FEmusic_charts" to "Charts")) {
             val page = post("browse", "\"browseId\":\"$extra\"") ?: continue
             val shelves = YtMusicParse.shelves(page).map { if (it.title.isBlank()) it.copy(title = name) else it }
             rows += rowsOf(shelves).filter { r -> rows.none { it.title == r.title } && !r.title.contains("podcast", ignoreCase = true) }.take(4)
         }
-        Log.i(TAG, "home: ${rows.size} shelves, $own of the home's own in ${parts + 1} parts (${rows.joinToString { it.title }})")
+        Log.i(TAG, "home${mood?.let { " (${it.name})" } ?: ""}: ${rows.size} shelves, $own of the home's own in ${parts + 1} parts (${rows.joinToString { it.title }})")
         rows
     }
 

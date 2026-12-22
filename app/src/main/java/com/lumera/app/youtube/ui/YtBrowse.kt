@@ -554,14 +554,19 @@ fun FeedScreen(
         if (showing && model.lastFocus == null) runCatching { delay(120); if (model.stack.value.isEmpty()) first.requestFocus() }
     }
     val title = model.tab.collectAsState().value.label
+    // Neon Tokyo OS: YouTube Music's moods over the music tab (Relax, Workout, Energize...)
+    val moods by model.musicMoods.collectAsState()
+    val moodsShown = music && com.lumera.app.os.NeonOs.active && moods.isNotEmpty()
     Column(Modifier.fillMaxSize()) {
         when {
             (state.rows.isEmpty() && state.loading) || (holding && state.rows.isNotEmpty()) -> {
                 if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) })
+                if (moodsShown) MoodChips(model)
                 YtSkeletonRows(square = music)
             }
             state.rows.isEmpty() -> {
                 if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) })
+                if (moodsShown) MoodChips(model)
                 if (com.lumera.app.os.NeonOs.active && onSignIn != null && state.error == null) SignInNote(empty, onSignIn)
                 // Neon Tokyo OS: a page that failed offers to try again (and loads by itself when the network returns)
                 else if (com.lumera.app.os.NeonOs.active && state.error != null) RetryNote(state.error!!) { model.refresh(model.tab.value) }
@@ -580,6 +585,7 @@ fun FeedScreen(
             ) {
                 // The tab's name and the search scroll away with the rows, so going down shows more of them
                 if (hero) item(key = "header") { Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }) }
+                if (moodsShown) item(key = "moods") { MoodChips(model) }
                 itemsIndexed(state.rows, key = { i, _ -> rowKeys[i] }) { i, row ->
                     val squareRow = musicSquare(music, row)
                     val shortsRow = !music && com.lumera.app.youtube.HomeRows.isShorts(row)
@@ -890,5 +896,27 @@ internal fun RetryNote(why: String, onRetry: () -> Unit) {
         Text(why, style = Yt.body(16.sp, Yt.Muted))
         Spacer(Modifier.height(16.dp))
         TextChip("Try again", lit = true, modifier = Modifier.focusRequester(again)) { onRetry() }
+    }
+}
+
+
+/**
+ * Neon Tokyo OS: YouTube Music's moods in a row of chips over the music tab, as YouTube Music has
+ * them over its home: one picks that mood's shelves, the same one again (or All) goes back to all.
+ */
+@Composable
+private fun MoodChips(model: YtModel) {
+    val moods by model.musicMoods.collectAsState()
+    val picked by model.musicMood.collectAsState()
+    androidx.compose.foundation.lazy.LazyRow(
+        contentPadding = PaddingValues(start = Yt.Gutter, end = Yt.Gutter),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp)
+    ) {
+        item(key = "all") { TextChip("All", lit = picked == null) { if (picked != null) model.pickMood(null) } }
+        items(moods.size, key = { "mood-" + moods[it].name }) { i ->
+            val m = moods[i]
+            TextChip(m.name, lit = picked == m) { model.pickMood(m) }
+        }
     }
 }

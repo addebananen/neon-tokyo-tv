@@ -339,6 +339,28 @@ object YtMusicParse {
         return findFirst(root) { key, _ -> key == "continuationCommand" }?.str("token")
     }
 
+    /** A mood of YouTube Music's home ("Relax", "Workout"): its name and the home's params for it. */
+    data class Mood(val name: String, val params: String)
+
+    /**
+     * The home's mood chips, in YouTube Music's order (the chip cloud over its shelves); Podcasts,
+     * a kind of page the TV has nowhere to show, is left out.
+     */
+    fun moods(root: JsonElement): List<Mood> {
+        val out = mutableListOf<Mood>()
+        walk(root) { key, value ->
+            if (key == "chipCloudChipRenderer" && value.isJsonObject) {
+                val chip = value.asJsonObject
+                val name = text(chip.get("text")).trim()
+                val browse = chip.obj("navigationEndpoint")?.obj("browseEndpoint")
+                val params = browse?.str("params")
+                if (name.isNotEmpty() && params != null && browse.str("browseId") == "FEmusic_home" && !name.equals("Podcasts", ignoreCase = true)) out += Mood(name, params)
+                false
+            } else true
+        }
+        return out.distinctBy { it.name }
+    }
+
     // ── JSON helpers ─────────────────────────────────────────────────────────────────
 
     /** The words of a text object: its runs joined, or its simple text. */

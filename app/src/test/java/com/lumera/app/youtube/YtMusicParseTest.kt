@@ -128,4 +128,14 @@ class YtMusicParseTest {
             "contents":{"sectionListRenderer":{"contents":[],"continuations":[{"nextContinuationData":{"continuation":"LIST2"}}]}}}""")!!
         assertEquals("LIST2", YtMusicParse.continuation(root))
     }
+
+    @Test
+    fun homeMoodChipsWithoutPodcasts() {
+        // (YouTube Music's signed-out home of 2026-12-22: Podcasts, Relax, Workout, Energize...)
+        val moods = YtMusicParse.moods(load("home-moods-2026.json"))
+        assertTrue(moods.size >= 8)
+        assertEquals("Relax", moods.first().name)
+        assertTrue(moods.none { it.name.equals("Podcasts", ignoreCase = true) })
+        assertTrue(moods.all { it.params.isNotBlank() })
+    }
 }

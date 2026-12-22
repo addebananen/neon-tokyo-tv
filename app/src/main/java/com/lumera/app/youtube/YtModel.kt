@@ -467,9 +467,26 @@ class YtModel(private val scope: CoroutineScope) {
 
     private class StopFeed : kotlinx.coroutines.CancellationException("enough rows")
 
+    /** Neon Tokyo OS: YouTube Music's moods over the music tab, and the one picked (null: all of it). */
+    val musicMoods = MutableStateFlow<List<YtMusicParse.Mood>>(emptyList())
+    val musicMood = MutableStateFlow<YtMusicParse.Mood?>(null)
+    private var shownMood: YtMusicParse.Mood? = null
+
+    /** Neon Tokyo OS: a mood picked over the music tab (again, or null: back to all of it). */
+    fun pickMood(mood: YtMusicParse.Mood?) {
+        val m = if (mood == musicMood.value) null else mood
+        musicMood.value = m
+        Log.i("NeonYouTube", "music mood: ${m?.name ?: "all"}")
+        loadMusic()
+    }
+
     private fun loadMusic() {
         jobs[music]?.cancel()
-        music.value = Feed(loading = true)
+        // (Neon Tokyo OS: a mood's shelves take the place of the rows on screen once they come,
+        // so the chips and the focus on them stay put meanwhile)
+        val moodSwitch = com.lumera.app.os.NeonOs.active && music.value.rows.isNotEmpty() && (musicMood.value != null || shownMood != null)
+        shownMood = musicMood.value
+        music.value = if (moodSwitch) music.value.copy(loading = true) else Feed(loading = true)
         jobs[music] = scope.launch {
             val signedIn = YtEngine.account.value != null
             // Your own music first: liked music on top, your playlists under it, then YouTube's
@@ -480,9 +497,11 @@ class YtModel(private val scope: CoroutineScope) {
             // Neon Tokyo OS: YouTube Music's own home (quick picks, albums, mixes, charts) after
             // your own music, and the TV app's music rows (music videos) after that
             var musicHome = emptyList<YtRow>()
+            // (a mood picked: its shelves alone, as YouTube Music shows them under its chip)
+            val mood = if (com.lumera.app.os.NeonOs.active) musicMood.value else null
             fun publish(loading: Boolean) {
                 val firstLiked = liked?.items?.firstOrNull()?.key
-                val all = buildList {
+                val all = if (mood != null) musicHome else buildList {
                     liked?.let { add(it) }
                     playlists?.let { add(it) }
                     addAll(musicHome)
@@ -491,8 +510,8 @@ class YtModel(private val scope: CoroutineScope) {
                 }
                 music.value = Feed(HomeRows.keepGrown(music.value.rows, all.take(24)), loading = loading, loadedAt = System.currentTimeMillis())
             }
-            publish(true)
-            val own = if (signedIn) launch {
+            if (mood == null && !moodSwitch) publish(true)
+            val own = if (signedIn && mood == null) launch {
                 val all = runCatching { YtEngine.playlists() }.getOrNull()
                 val card = HomeRows.liked(all)
                 playlists = all?.let { p -> p.copy(title = osEn("Dina spellistor", "Your playlists"), items = p.items.filterNot { it === card }) }?.takeIf { it.items.isNotEmpty() }
@@ -509,10 +528,11 @@ class YtModel(private val scope: CoroutineScope) {
                 }
             } else null
             val ytm = if (com.lumera.app.os.NeonOs.active) launch {
-                musicHome = runCatching { YtMusicApi.home() }.getOrDefault(emptyList())
+                musicHome = runCatching { YtMusicApi.home(mood) }.getOrDefault(emptyList())
+                if (mood == null) musicMoods.value = YtMusicApi.moods
                 publish(true)
             } else null
-            runCatching {
+            if (mood == null) runCatching {
                 YtEngine.music().collect { chunk ->
                     rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
                     publish(true)
