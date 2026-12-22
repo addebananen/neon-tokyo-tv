@@ -1296,6 +1296,15 @@ key BACK; sleep 3
 # (no Bluetooth), started as the box's module starts it, and Android's Settings is in front
 if [ -n "$rkey" ]; then
   apk=$(adb shell pm path "$PKG" | head -1 | cut -d: -f2 | tr -d '\r')
+  # its engine as the box's module leaves it, from the test APK's emulator libraries (the box's
+  # APK carries only arm64)
+  if unzip -p "$APK" lib/x86_64/libneon_siri.so > "$OUT/.siri.so" 2>/dev/null && [ -s "$OUT/.siri.so" ]; then
+    adb shell mkdir -p /data/local/tmp/neon-siri > /dev/null 2>&1
+    adb push "$OUT/.siri.so" /data/local/tmp/neon-siri/libneon_siri.so > /dev/null 2>&1
+  else
+    echo "::warning::phone remote: no x86_64 Siri engine in the test APK for the bridge"
+  fi
+  rm -f "$OUT/.siri.so"
   adb shell "cd /data/local/tmp; CLASSPATH=$apk setsid app_process /system/bin com.lumera.app.siri.SiriBridge $PKG sim > /data/local/tmp/neon-siri.log 2>&1 < /dev/null &" > /dev/null 2>&1
   sleep 4
   adb shell am start -a android.settings.SETTINGS > /dev/null 2>&1
@@ -1306,7 +1315,7 @@ if [ -n "$rkey" ]; then
   done
   adb shell cat /data/local/tmp/neon-siri.log 2>/dev/null | tail -n 6 >> "$pc"
   adb shell cat /data/local/tmp/neon-siri.log 2>/dev/null | grep -q "key 20 from the phone: ok" \
-    || fail "phone remote: the arrows did not reach another app through the bridge ($(adb shell cat /data/local/tmp/neon-siri.log 2>/dev/null | grep 'from the phone' | tail -n 1 | tr -d '\r'))"
+    || fail "phone remote: the arrows did not reach another app through the bridge ($(adb shell cat /data/local/tmp/neon-siri.log 2>/dev/null | grep -E 'from the phone|crashed|running' | tail -n 1 | tr -d '\r'))"
   adb shell "pkill -f com.lumera.app.siri.SiriBridge" > /dev/null 2>&1
   key HOME; sleep 2
 fi
@@ -1319,7 +1328,7 @@ wm="$OUT/watch-match.txt"
 wlog() { adb logcat -d -s WatchMatch:I; }
 o0=$(wlog | grep -c "sheet: open")
 if [ -n "$rkey" ]; then
-  r=$(curl -s -m 20 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{}' "http://127.0.0.1:18765/api/watch")
+  r=$(curl -s -m 30 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{}' "http://127.0.0.1:18765/api/watch")
   echo "from the phone remote: $r" >> "$wm"
   echo "$r" | grep -q '"url":"http' || fail "what should we watch: the phone remote's button did not open the room ($r)"
 else

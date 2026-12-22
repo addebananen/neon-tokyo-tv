@@ -157,7 +157,9 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
             .putExtra(com.lumera.app.launcher.NeonHomeActivity.EXTRA_PANEL, "watch")
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         if (runCatching { context.startActivity(open) }.isFailure) return null
-        repeat(50) {
+        // (up to 20 s: Home coming back from another app on the 4K test emulator took 18 s to
+        // open it, run 51065759676; on the box it is there within a second)
+        repeat(100) {
             Thread.sleep(200)
             com.lumera.app.os.WatchMatchServer.address?.let { return it }
         }
