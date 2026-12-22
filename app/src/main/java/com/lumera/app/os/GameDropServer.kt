@@ -67,6 +67,11 @@ class GameDropServer(
             // (asked by the page before it sends a file: one of the same name and size already here
             // isn't sent again, a 4 GB disc picked twice no longer crosses the network twice)
             "/have" -> json(have(session.parameters["name"]?.firstOrNull().orEmpty(), session.parameters["size"]?.firstOrNull()?.toLongOrNull() ?: -1L))
+            // (the box's captures and clips, to keep on the phone or the computer: function critic
+            // 4 found no way to get them off the box)
+            "/captures" -> json(captures())
+            "/capture" -> capture(session.parameters["k"]?.firstOrNull().orEmpty(), thumb = false)
+            "/thumb" -> capture(session.parameters["k"]?.firstOrNull().orEmpty(), thumb = true)
             "/skyline.webp" -> resource(R.drawable.nt_skyline, "image/webp")
             "/outfit.ttf" -> resource(R.font.outfit_medium, "font/ttf")
             else -> plain(Response.Status.NOT_FOUND, "Not found")
@@ -88,6 +93,36 @@ class GameDropServer(
             arrivals.toList()
         }
         main.post { listener.onChanged(copy) }
+    }
+
+    /** The captures and clips kept here, newest first: a key each ("p" a picture's id, "v" a clip's), the game, when, and a clip's length. */
+    private fun kept(): List<Pair<String, com.lumera.app.overlay.GameCapture.Capture>> =
+        (com.lumera.app.overlay.GameCapture.list(context, MOST_SHOWN).map { "p${it.uri.lastPathSegment}" to it } +
+            com.lumera.app.overlay.GameClips.list(context, MOST_SHOWN).map { "v${it.uri.lastPathSegment}" to it })
+            .sortedByDescending { it.second.at }
+
+    private fun captures(): String = JSONObject().put("items", JSONArray().apply {
+        kept().forEach { (k, c) -> put(JSONObject().put("k", k).put("game", c.game).put("at", c.at).put("clip", c.clip).put("ms", c.videoMs)) }
+    }).toString()
+
+    /** One capture or clip whole, as a file to keep, or its small picture ([thumb]). */
+    private fun capture(k: String, thumb: Boolean): Response {
+        val c = kept().firstOrNull { it.first == k }?.second ?: return plain(Response.Status.NOT_FOUND, "Not found")
+        if (thumb) {
+            val small = runCatching {
+                val bmp = context.contentResolver.loadThumbnail(c.uri, android.util.Size(480, 270), null)
+                java.io.ByteArrayOutputStream().also { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, it) }.toByteArray()
+            }.getOrNull() ?: return plain(Response.Status.NOT_FOUND, "Not found")
+            return newFixedLengthResponse(Response.Status.OK, "image/jpeg", java.io.ByteArrayInputStream(small), small.size.toLong())
+                .apply { addHeader("Cache-Control", "max-age=3600") }
+        }
+        val input = runCatching { context.contentResolver.openInputStream(c.uri) }.getOrNull() ?: return plain(Response.Status.NOT_FOUND, "Not found")
+        val size = runCatching { context.contentResolver.openAssetFileDescriptor(c.uri, "r")?.use { it.length } }.getOrNull() ?: -1L
+        val at = java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.ROOT).format(java.util.Date(c.at))
+        val name = GameDrop.safeName("${c.game} $at.${if (c.clip) "mp4" else "jpg"}")
+        val mime = if (c.clip) "video/mp4" else "image/jpeg"
+        val res = if (size > 0) newFixedLengthResponse(Response.Status.OK, mime, input, size) else newChunkedResponse(Response.Status.OK, mime, input)
+        return res.apply { addHeader("Content-Disposition", "attachment; filename=\"${name.replace("\"", "")}\"") }
     }
 
     private fun have(name: String, size: Long): String {
@@ -164,6 +199,8 @@ class GameDropServer(
         private const val PORT_START = 8094
         private const val PORT_END = 8104
         private const val TOKEN_CHARS = "abcdefghjkmnpqrstuvwxyz23456789"
+        /** How many captures and clips each the page lists. */
+        private const val MOST_SHOWN = 60
         private val random = SecureRandom()
 
         /** Starts a page on the first free port; its address, or null without a network. Never on the main thread. */
