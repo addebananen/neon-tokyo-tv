@@ -1697,6 +1697,9 @@ internal fun warmThemeThumbs(context: Context) {
 private object ThemeThumbs {
     private val pictures = HashMap<String, ImageBitmap>()
 
+    // (small pictures for the theme picker: let go when the box runs low, made again when shown)
+    init { com.lumera.app.os.OsMemory.onLow { synchronized(this) { pictures.clear() } } }
+
     @Synchronized
     fun cached(key: String): ImageBitmap? = pictures[key]
 

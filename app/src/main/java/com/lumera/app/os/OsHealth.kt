@@ -475,14 +475,28 @@ object OsMemory {
         return cache
     }
 
-    fun size(): Int = caches.size
+    private val others = CopyOnWriteArrayList<() -> Unit>()
+
+    /**
+     * For a cache that isn't an LruCache (the full-screen pictures Home keeps for its next
+     * return): [drop] lets go of what it can when the box runs low; it is made again when needed.
+     */
+    fun onLow(drop: () -> Unit) {
+        if (NeonOs.active) others += drop
+    }
+
+    fun size(): Int = caches.size + others.size
 
     internal fun trim(level: Int) {
         when {
-            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL || level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE ->
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL || level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> {
                 caches.forEach { it.evictAll() }
-            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW || level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE ->
+                others.forEach { runCatching(it) }
+            }
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW || level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE -> {
                 caches.forEach { it.trimToSize(it.maxSize() / 2) }
+                others.forEach { runCatching(it) }
+            }
         }
     }
 }

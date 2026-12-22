@@ -4199,6 +4199,9 @@ private object TideStills {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 2
     }
 
+    // Neon Tokyo OS: let go when the box runs low (read again from the APK when next shown)
+    init { com.lumera.app.os.OsMemory.onLow { synchronized(this) { pictures.clear() } } }
+
     @Synchronized
     fun cached(look: String): ImageBitmap? = pictures[look]
 
@@ -4222,6 +4225,9 @@ internal object PaintingCache {
     // Neon Tokyo OS: the default style's painting is kept apart, never pushed out by the theme
     // picker's pictures, so Home always has it under the first frames back from an app
     private var home: ImageBitmap? = null
+
+    // (when the box runs low the others go; Home's own painting stays, it is under every return)
+    init { com.lumera.app.os.OsMemory.onLow { synchronized(this) { pictures.clear() } } }
 
     private fun isHome(drawable: Int) = com.lumera.app.os.NeonOs.active && drawable == HomeStyle.BASE.backdrop
 
@@ -4395,6 +4401,9 @@ private object SkylineCache {
     private val pictures = object : LinkedHashMap<NeonWallpaper, ImageBitmap>(4, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<NeonWallpaper, ImageBitmap>?): Boolean = size > 3
     }
+
+    // Neon Tokyo OS: let go when the box runs low (decoded again when next shown)
+    init { com.lumera.app.os.OsMemory.onLow { synchronized(this) { pictures.clear() } } }
 
     @Synchronized
     fun cached(wallpaper: NeonWallpaper): ImageBitmap? = pictures[wallpaper]
