@@ -32,6 +32,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
@@ -147,6 +148,12 @@ fun HomeScreen(
         drawerRequester.requestFocus()
     }
 
+    // Neon Tokyo OS: OK held on a title opens its menu (Play, its page, My list, watched)
+    val osMenus = com.lumera.app.os.NeonOs.active
+    var menuFor by remember { mutableStateOf<MetaItem?>(null) }
+    var menuContinues by remember { mutableStateOf(false) }
+    var okHeld by remember { mutableStateOf(false) }
+    var eatOkUp by remember { mutableStateOf(false) }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -154,6 +161,34 @@ fun HomeScreen(
                 isContentFocused = it.hasFocus
                 if (it.hasFocus) focusEverSet = true
             }
+            .then(if (osMenus) Modifier.onPreviewKeyEvent { e ->
+                if (menuFor != null) return@onPreviewKeyEvent false
+                if (e.key != Key.DirectionCenter && e.key != Key.Enter && e.key != Key.NumPadEnter) return@onPreviewKeyEvent false
+                when (e.type) {
+                    KeyEventType.KeyDown -> {
+                        val n = e.nativeKeyEvent
+                        when {
+                            n.repeatCount == 0 -> { okHeld = true; eatOkUp = false; false }
+                            eatOkUp -> true
+                            okHeld && OsTitleMenu.isHold(n) -> {
+                                val item = OsTitleMenu.focused
+                                if (item != null) {
+                                    menuContinues = OsTitleMenu.focusedContinues
+                                    menuFor = item
+                                    eatOkUp = true
+                                    true
+                                } else false
+                            }
+                            else -> false
+                        }
+                    }
+                    KeyEventType.KeyUp -> {
+                        okHeld = false
+                        if (eatOkUp) { eatOkUp = false; true } else false
+                    }
+                    else -> false
+                }
+            } else Modifier)
     ) {
         LumeraBackground {
         CompositionLocalProvider(com.lumera.app.ui.components.LocalWatchedIds provides state.watchedIds) {
@@ -237,6 +272,19 @@ fun HomeScreen(
         }
         } // CompositionLocalProvider
     }
+        // Neon Tokyo OS: the title menu over the rows; closing it gives the focus back to the rows
+        menuFor?.let { item ->
+            OsTitleMenuSheet(
+                item = item,
+                continues = menuContinues,
+                viewModel = viewModel,
+                onOpen = onMovieClick,
+                onDismiss = {
+                    menuFor = null
+                    runCatching { entryRequester.requestFocus() }
+                }
+            )
+        }
 }
 }
 
@@ -375,6 +423,8 @@ fun CinematicLayout(
     }
 
     fun updatePreviewItem(item: MetaItem?) {
+        OsTitleMenu.focused = item
+        OsTitleMenu.focusedContinues = false
         // Neon Tokyo OS: a service's hero stays until the title's own picture is ready (below)
         if (!com.lumera.app.ui.motion.NeonMotion.enabled) focusedHub = null
         if (item == null) return
@@ -486,7 +536,16 @@ fun CinematicLayout(
                                 }
                             }
                             Spacer(modifier = Modifier.height(10.dp))
-                            HomeMetaStrip(item = item)
+                            // Neon Tokyo OS: a film left part way says how much is left, as the
+                            // Top Shelf and the Apple TV app do
+                            val leftMs = if (com.lumera.app.os.NeonOs.active) remember(item.id, state.history) {
+                                state.history.firstOrNull { it.id == item.id && !it.watched && it.duration > 0L && it.position > 60_000L }
+                                    ?.let { it.duration - it.position }?.takeIf { it > 60_000L }
+                            } else null
+                            val leftOf = if (leftMs != null) remember(item.id, state.history) {
+                                state.history.firstOrNull { it.id == item.id }?.let { it.position.toFloat() / it.duration }
+                            } else null
+                            HomeMetaStrip(item = item, leftMs = leftMs, done = leftOf)
                             Spacer(modifier = Modifier.height(10.dp))
                             Synopsis(
                                 text = item.description ?: "",
@@ -596,6 +655,7 @@ fun CinematicLayout(
                                     onFocused = remember(wrappedOnFocusChange) {
                                         { item: MetaItem?, key: String ->
                                             updatePreviewItem(item)
+                                            OsTitleMenu.focusedContinues = true
                                             wrappedOnFocusChange(key)
                                         }
                                     },
@@ -659,6 +719,7 @@ fun CinematicLayout(
                                         startPadding = startPadding,
                                         onHubClick = onHubClick,
                                         onFocused = { hubItem, focusKey ->
+                                            OsTitleMenu.focused = null
                                             instantFocusItem = null
                                             displayedItem = null
                                             focusedHub = FocusedHub(
@@ -731,6 +792,7 @@ fun CinematicLayout(
                                         onFocused = remember(wrappedOnFocusChange) {
                                             { focusItem: MetaItem?, key: String ->
                                                 updatePreviewItem(focusItem)
+                                                OsTitleMenu.focusedContinues = false
                                                 wrappedOnFocusChange(key)
                                             }
                                         },
@@ -1059,7 +1121,11 @@ fun SimpleLayout(
                         onMovieClick = onMovieClick,
                         onViewMore = { onViewMore("Continue Watching", historyItems, "") },
                         onFocused = remember(wrappedOnFocusChange) {
-                            { _: MetaItem?, key: String -> wrappedOnFocusChange(key) }
+                            { item: MetaItem?, key: String ->
+                                OsTitleMenu.focused = item
+                                OsTitleMenu.focusedContinues = true
+                                wrappedOnFocusChange(key)
+                            }
                         },
                         entryRequester = entryRequester,
                         drawerRequester = drawerRequester,
@@ -1122,6 +1188,7 @@ fun SimpleLayout(
                             startPadding = startPadding,
                             onHubClick = onHubClick,
                             onFocused = { _, focusKey ->
+                                OsTitleMenu.focused = null
                                 wrappedOnFocusChange("hub_$focusKey")
                             },
                             entryRequester = entryRequester,
@@ -1185,7 +1252,11 @@ fun SimpleLayout(
                         }
                         
                         val onRowFocused = remember(wrappedOnFocusChange) {
-                            { _: MetaItem?, key: String -> wrappedOnFocusChange(key) }
+                            { item: MetaItem?, key: String ->
+                                OsTitleMenu.focused = item
+                                OsTitleMenu.focusedContinues = false
+                                wrappedOnFocusChange(key)
+                            }
                         }
 
                         InfiniteLoopRow(
@@ -1367,7 +1438,10 @@ internal fun Modifier.backdropFades(backgroundColor: Color, mask: Boolean = fals
             1.0f to shade(0f)
         ),
         startX = 0f,
-        endX = size.width * 0.7f
+        // (Neon Tokyo OS, as a mask over a look's coloured night: the picture comes in whole a
+        // little sooner, so a face in it keeps its own colour instead of the look's, critic round 0
+        // saw Aurora's green on it)
+        endX = size.width * if (mask && com.lumera.app.os.NeonOs.active) 0.6f else 0.7f
     )
     val bottomFade = Brush.verticalGradient(
         colorStops = arrayOf(
@@ -1406,7 +1480,7 @@ fun Badge(text: String, color: Color, textColor: Color) {
 }
 
 @Composable
-private fun HomeMetaStrip(item: MetaItem) {
+private fun HomeMetaStrip(item: MetaItem, leftMs: Long? = null, done: Float? = null) {
     val typeLabel = item.type.replaceFirstChar { it.uppercase() }
     val genreLabel = item.genres
         ?.firstOrNull()
@@ -1444,6 +1518,31 @@ private fun HomeMetaStrip(item: MetaItem) {
             HomeMetaDot()
             HomeImdbBadge()
             Text(text = rating, style = textStyle, color = valueColor)
+        }
+
+        if (leftMs != null) {
+            HomeMetaDot()
+            // how far in, as a short bar, then the time left ("1 h 4 min left", as the guide)
+            if (done != null) Box(
+                Modifier
+                    .width(44.dp)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(1.5.dp))
+                    .background(Color.White.copy(alpha = 0.25f))
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(done.coerceIn(0.04f, 1f))
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+            }
+            val left = (leftMs / 60_000L).coerceAtLeast(1L)
+            Text(
+                text = if (left >= 60) "${left / 60} h ${left % 60} min left".replace(" 0 min", "") else "$left min left",
+                style = textStyle,
+                color = valueColor
+            )
         }
     }
 }

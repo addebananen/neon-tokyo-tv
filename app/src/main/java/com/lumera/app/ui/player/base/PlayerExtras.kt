@@ -401,7 +401,15 @@ internal fun SeekPreviewBubble(
     }
     val noFrames = remember { kotlinx.coroutines.flow.MutableStateFlow(0) }
     val version by (thumbnailer?.version ?: noFrames).collectAsState()
-    val frame: Bitmap? = remember(thumbnailer, version, positionMs / SeekThumbnailer.BUCKET_MS) { thumbnailer?.frameFor(positionMs) }
+    val exact: Bitmap? = remember(thumbnailer, version, positionMs / SeekThumbnailer.BUCKET_MS) { thumbnailer?.frameFor(positionMs) }
+    // Neon Tokyo OS: the frame never goes empty while the next one is decoded. The last frame shown
+    // stays until the new one is there, and before the first one the film itself stands in, soft
+    // (its tiny copy, blown up), so the box always holds a picture of this film
+    val os = com.lumera.app.os.NeonOs.active
+    var lastFrame by remember(thumbnailer) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(exact) { if (exact != null) lastFrame = exact }
+    val frame: Bitmap? = exact ?: if (os) lastFrame else null
+    val standIn = if (os && thumbnailer != null) com.lumera.app.ui.player.os.rememberFilmSample(active = frame == null).value else null
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 520f)) }
     val density = LocalDensity.current
@@ -448,6 +456,17 @@ internal fun SeekPreviewBubble(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
+                        } else if (standIn != null) {
+                            Box(Modifier.fillMaxSize()) {
+                                Image(
+                                    bitmap = standIn.image,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+                                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.85f }
+                                )
+                                ScanShimmer(accent)
+                            }
                         } else {
                             ScanShimmer(accent)
                         }
@@ -642,7 +661,8 @@ internal fun NextUpCard(
                 // Neon Tokyo OS: one eyebrow line, as on the details page
                 text = "UP NEXT  ·  S${info.seasonNumber} E${info.episodeNumber}",
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp),
-                color = Color(0xFF39C6FF).copy(alpha = 0.92f)
+                // (the OS's one cyan, as every eyebrow of the player and the guide)
+                color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.92f)
             ) else {
                 Text(
                     text = "Up next",
@@ -697,20 +717,25 @@ internal fun NextUpCard(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(38.dp)
+                .size(if (osCard) 44.dp else 38.dp)
                 .drawWithCache {
                     val stroke = 3.dp.toPx()
                     val inset = stroke / 2f
                     val arcSize = Size(size.width - stroke, size.height - stroke)
                     onDrawBehind {
                         // Neon Tokyo OS: the card in focus lights its button as every OS focus, a white disc
-                        if (osCard && focused) drawCircle(Color.White, radius = size.minDimension / 2f - stroke)
-                        drawArc(Color.White.copy(alpha = 0.18f), 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
-                        drawArc(Color.White, -90f, 360f * ring, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+                        // (inside the ring, with a gap, so the time left still reads round it: on
+                        // a disc out to the ring the white arc was lost, round 0)
+                        if (osCard && focused) drawCircle(Color.White, radius = size.minDimension / 2f - stroke * 2.1f)
+                        drawArc(Color.White.copy(alpha = if (osCard) 0.22f else 0.18f), 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+                        drawArc(
+                            if (osCard) com.lumera.app.ui.components.NeonPalette.Cyan else Color.White,
+                            -90f, 360f * ring, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round)
+                        )
                     }
                 }
         ) {
-            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = if (osCard && focused) Color(0xFF0A1530) else Color.White, modifier = Modifier.size(20.dp))
+            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = if (osCard && focused) Color(0xFF0A1530) else Color.White, modifier = Modifier.size(if (osCard) 18.dp else 20.dp))
         }
     }
 }
@@ -955,7 +980,12 @@ internal fun PlayerPillButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Default.SkipNext,
     outerPadding: androidx.compose.ui.unit.Dp = 32.dp,
     /** Where the pill grows from in focus: the right edge keeps it on the controls' edge */
-    growFrom: androidx.compose.ui.graphics.TransformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
+    growFrom: androidx.compose.ui.graphics.TransformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center,
+    /**
+     * How much of what the pill skips has played, 0..1, read at draw time: a light fills the pill
+     * from the left as the intro runs, so you can see how much is left to skip (Neon Tokyo OS)
+     */
+    progress: (() -> Float)? = null
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -990,6 +1020,16 @@ internal fun PlayerPillButton(
             .height(44.dp)
             .clip(shape)
             .background(fill)
+            .then(
+                if (progress == null) Modifier
+                else Modifier.drawBehind {
+                    val p = progress().coerceIn(0f, 1f)
+                    if (p > 0f) drawRect(
+                        if (focused) Color(0x1F0A1726) else Color.White.copy(alpha = 0.13f),
+                        size = androidx.compose.ui.geometry.Size(size.width * p, size.height)
+                    )
+                }
+            )
             .border(1.dp, if (focused) Color.Transparent else PlayerGlass.Hairline, shape)
             .clickable(interactionSource = interaction, indication = null) { onClick() }
             .focusRequester(focusRequester)

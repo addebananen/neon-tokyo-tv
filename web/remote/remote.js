@@ -17,6 +17,13 @@
 
   const $ = (sel, root = document) => root.querySelector(sel);
   const app = $('#app');
+  // Neon Tokyo OS: the box's own night instead of the app's dusk, from the first frame once known
+  const OS_LOOK = 'nt.remote.os';
+  try { if (localStorage.getItem(OS_LOOK) === '1') document.documentElement.classList.add('os'); } catch { /* private mode */ }
+  const osLook = (on) => {
+    document.documentElement.classList.toggle('os', on);
+    try { localStorage.setItem(OS_LOOK, on ? '1' : '0'); } catch { /* private mode */ }
+  };
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
@@ -165,6 +172,7 @@
       }
       try {
         const hello = await (await fetch('/api/hello', { headers: { 'X-Neon-Key': key }, cache: 'no-store' })).json();
+        osLook(!!hello.os);
         if (!hello.paired) { pair(); return; }
         keepKey(key);
         remote(hello);

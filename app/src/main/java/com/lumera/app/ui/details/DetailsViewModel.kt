@@ -110,6 +110,8 @@ class DetailsViewModel @Inject constructor(
         val tmdbEnrichment: TmdbEnrichment? = null,
         val tmdbRecommendations: List<TmdbMetaPreview> = emptyList(),
         val tmdbTrailer: TmdbVideoInfo? = null,
+        /** Neon Tokyo OS: the title's trailers, teasers and clips, for its "Trailers and extras" row. */
+        val tmdbExtras: List<TmdbVideoInfo> = emptyList(),
         val tmdbCollection: List<TmdbMetaPreview> = emptyList(),
         val tmdbCollectionName: String? = null,
         val bestSource: BestSource? = null,
@@ -226,6 +228,7 @@ class DetailsViewModel @Inject constructor(
                     tmdbEnrichment = null,
                     tmdbRecommendations = emptyList(),
                     tmdbTrailer = null,
+                    tmdbExtras = emptyList(),
                     tmdbCollection = emptyList(),
                     tmdbCollectionName = null,
                     bestSource = null,
@@ -485,10 +488,20 @@ class DetailsViewModel @Inject constructor(
                 val enrichmentDeferred = async { tmdbMetadataService.fetchEnrichment(tmdbId, mediaType, language) }
                 val recommendationsDeferred = async { tmdbMetadataService.fetchRecommendations(tmdbId, mediaType, language) }
                 val trailerDeferred = async { tmdbMetadataService.fetchBestTrailerKey(tmdbId, mediaType, language) }
+                // Neon Tokyo OS: every trailer and clip TMDB has (in English when the language has none)
+                val extrasDeferred = async {
+                    if (!com.lumera.app.os.NeonOs.active) emptyList()
+                    else runCatching {
+                        tmdbMetadataService.fetchVideos(tmdbId, mediaType, language).ifEmpty {
+                            if (language.startsWith("en")) emptyList() else tmdbMetadataService.fetchVideos(tmdbId, mediaType, "en")
+                        }.distinctBy { it.key }.take(12)
+                    }.getOrDefault(emptyList())
+                }
 
                 val enrichment = enrichmentDeferred.await()
                 val recommendations = recommendationsDeferred.await()
                 val trailer = trailerDeferred.await()
+                val extras = extrasDeferred.await()
 
                 // Fetch collection if available (movies only)
                 val collection = if (enrichment?.collectionId != null) {
@@ -541,6 +554,7 @@ class DetailsViewModel @Inject constructor(
                     tmdbEnrichment = enrichment,
                     tmdbRecommendations = recommendations,
                     tmdbTrailer = trailer,
+                    tmdbExtras = extras,
                     tmdbCollection = collection,
                     tmdbCollectionName = enrichment?.collectionName,
                     episodeEnrichmentMap = episodeEnrichmentMap

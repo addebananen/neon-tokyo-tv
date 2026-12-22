@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -200,7 +201,7 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                             }
                             Spacer(Modifier.width(20.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                MatchStep(1, "Each of you scans the code with the phone's camera")
+                                MatchStep(1, "Each of you scans the code with the phone\u2019s camera")
                                 MatchStep(2, "Swipe right for yes, left for\u00A0no")
                                 MatchStep(3, "The first film you all like shows up here")
                             }
@@ -238,7 +239,7 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                             when {
                                 problem != null -> problem
                                 loading -> "Getting the most watched…"
-                                else -> "$pile of the most watched, in a new order each time. A new choice starts everyone's swipes again."
+                                else -> "$pile of the most watched, in a new order each time. A new choice starts everyone\u2019s swipes again."
                             },
                             style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (problem != null) Warm else Faint, lineHeight = 17.sp)
                         )
@@ -261,7 +262,7 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                             BasicText("Waiting for the first phone", style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft))
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                players.take(6).forEach { p -> PlayerRow(p, pile) }
+                                players.take(if (closest.isNotEmpty()) 4 else 6).forEach { p -> PlayerRow(p, pile) }
                             }
                             if (inRoom < 2) {
                                 Spacer(Modifier.height(10.dp))
@@ -269,11 +270,16 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                             }
                         }
                         if (closest.isNotEmpty()) {
-                            Spacer(Modifier.height(22.dp))
+                            Spacer(Modifier.height(18.dp))
                             BasicText("CLOSEST SO FAR", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
                             Spacer(Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                closest.forEach { (t, yes) -> CloseCard(t, yes, inRoom) }
+                            // (the posters take the height that is left, two lines of words under them: at a
+                            // fixed 96 dp, three phones pushed them up over this heading, round 52)
+                            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                                val w = ((maxHeight - 44.dp) * (2f / 3f)).coerceIn(52.dp, 96.dp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    closest.forEach { (t, yes) -> CloseCard(t, yes, inRoom, w) }
+                                }
                             }
                         }
                     }
@@ -356,8 +362,8 @@ private fun PlayerRow(p: WatchMatch.Player, pile: Int) {
 
 /** A film close to a match: its poster and how many said yes. */
 @Composable
-private fun CloseCard(t: WatchMatch.Title, yes: Int, of: Int) {
-    Column(Modifier.width(96.dp)) {
+private fun CloseCard(t: WatchMatch.Title, yes: Int, of: Int, width: androidx.compose.ui.unit.Dp = 96.dp) {
+    Column(Modifier.width(width)) {
         AsyncImage(
             model = posterOf(t.id),
             contentDescription = t.name,
