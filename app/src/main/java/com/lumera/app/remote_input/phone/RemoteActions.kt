@@ -78,6 +78,10 @@ object RemoteActions {
             if (service.performGlobalAction(action)) return "ok"
         }
         if (PhoneRemote.neonInFront && inject(code)) return "ok"
+        // Neon Tokyo OS: the Siri Remote's bridge (the shell user, started at boot by the box's
+        // module) presses it into whatever app is in front, as a real remote does: Netflix, Kodi
+        // and the rest, where moving the focus by hand reaches nothing (function critic)
+        if (com.lumera.app.os.NeonOs.active && com.lumera.app.siri.StatusLink.ask("key $code", 600) == "ok") return "ok"
         // Android 11 and 12: move the focus by hand, as far as the app lets anything see it
         if (service != null && byFocus(service, code)) return "ok"
         return if (service == null) "service" else "none"
