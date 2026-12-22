@@ -398,11 +398,23 @@ private fun FilmographyCard(
         Column(Modifier.width(120.dp)) {
             FilmographyPoster(item, accentColor, cardShape, isFocused, scale, os, interactionSource, modifier, onClick)
             Spacer(Modifier.height(12.dp))
+            // (the film first, then their part in it and when: "Tom · 2014" alone under a poster
+            // with no title on it said nothing of which film, critic film round 10)
             Text(
-                listOfNotNull(item.role, item.releaseInfo?.takeIf { it.isNotBlank() }).joinToString("  ·  ").ifEmpty { item.name },
-                color = textColor.copy(alpha = if (isFocused) 0.92f else 0.6f),
-                fontSize = 12.sp,
-                lineHeight = 15.sp,
+                item.name,
+                color = textColor.copy(alpha = if (isFocused) 0.96f else 0.78f),
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val part = listOfNotNull(item.role, item.releaseInfo?.take(4)?.takeIf { it.isNotBlank() }).joinToString("  ·  ")
+            if (part.isNotEmpty()) Text(
+                part,
+                color = textColor.copy(alpha = if (isFocused) 0.72f else 0.5f),
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

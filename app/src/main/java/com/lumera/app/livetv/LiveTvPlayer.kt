@@ -584,11 +584,25 @@ fun LiveTvPlayer(
                     while (pausedSince != 0L) { tick = System.currentTimeMillis(); delay(1_000) }
                 }
                 val behind = behindMs + if (pausedSince != 0L) (tick - pausedSince).coerceAtLeast(0L) else 0L
-                OsLiveBehind(paused = pausedSince != 0L, behindMs = behind, modifier = Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp), key = !banner)
+                // (played on behind live with the banner up, the banner's bar says how far; the
+                // pill stands back till it goes, critic film round 10; paused, it stays)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = pausedSince != 0L || !banner,
+                    enter = fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 300)),
+                    exit = fadeOut(androidx.compose.animation.core.tween(150)),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp)
+                ) {
+                    OsLiveBehind(paused = pausedSince != 0L, behindMs = behind, key = !banner)
+                }
             }
             if (os && typed.isNotEmpty()) {
                 val n = typed.toIntOrNull()
-                OsLiveDigits(typed, channels.firstOrNull { it.number == n }?.name, Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp))
+                val dialled = channels.firstOrNull { it.number == n }
+                val onAt = dialled?.let { c -> guide[c.epgId]?.firstOrNull { it.isOn(System.currentTimeMillis()) } }
+                OsLiveDigits(
+                    typed, dialled?.name, Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp),
+                    on = onAt?.let { "${it.title}  ·  ${leftOf(it.stop - System.currentTimeMillis())}" }
+                )
             }
             if (due != null && typed.isEmpty()) OsLiveReminder(
                 due, clock, canWatch = channels.any { it.id == due.channelId },

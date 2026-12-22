@@ -346,6 +346,21 @@ internal fun CinematicPauseOverlay(
 
 @Composable
 private fun RatingChip(rating: String) {
+    // Neon Tokyo OS: IMDb's badge, then the number beside it in the line's own white, as the
+    // title page and Home write it (critic film round 10: the number inside the badge here was
+    // a third way)
+    if (com.lumera.app.os.NeonOs.active) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(id = com.lumera.app.R.drawable.imdb_logo),
+                contentDescription = "IMDb",
+                modifier = Modifier.height(16.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(rating, color = Color.White.copy(alpha = 0.86f), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+        }
+        return
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -724,7 +739,9 @@ internal fun NextUpCard(
                     com.lumera.app.os.OsKeyHint("OK", "Play now", wordColor = Color.White.copy(alpha = 0.66f))
                     Spacer(Modifier.width(14.dp))
                 }
-                com.lumera.app.os.OsKeyHint(if (running) "Back" else "OK", if (running) "Keep watching" else "Play", wordColor = Color.White.copy(alpha = 0.66f))
+                // ("Watch the credits", as the film end says it: "Keep watching" meant going on to
+                // the next episode on the Still watching? card, critic film round 10)
+                com.lumera.app.os.OsKeyHint(if (running) "Back" else "OK", if (running) "Watch the credits" else "Play", wordColor = Color.White.copy(alpha = 0.66f))
             } else Text(
                 text = if (running) "Plays in $countdownSeconds s  ·  Back to stay" else "Paused  ·  OK to play",
                 style = MaterialTheme.typography.labelSmall,
@@ -752,7 +769,15 @@ internal fun NextUpCard(
                     }
                 }
         ) {
-            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = if (osCard && focused) Color(0xFF0A1530) else Color.White, modifier = Modifier.size(if (osCard) 18.dp else 20.dp))
+            // (OS: while it counts, the seconds left in the ring, not a second Play mark beside
+            // "OK Play now", critic film round 10; stopped, the Play mark)
+            if (osCard && running && countdownSeconds > 0) Text(
+                "$countdownSeconds",
+                color = if (focused) Color(0xFF0A1530) else Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            ) else Icon(Icons.Default.PlayArrow, contentDescription = null, tint = if (osCard && focused) Color(0xFF0A1530) else Color.White, modifier = Modifier.size(if (osCard) 18.dp else 20.dp))
         }
     }
 }

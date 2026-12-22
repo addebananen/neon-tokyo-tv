@@ -1062,6 +1062,9 @@ private fun OsSourceItem(
     // "Dune Part Two 2024" and ran onto two lines)
     val sheetTitle = LocalOsSourceTitle.current
     val release = remember(text, sheetTitle) { osReleaseShort(osReleaseName(text), sheetTitle) }
+    // (chips only for what the line doesn't say: "2160p … Atmos 7.1" over 4K and Atmos 7.1 said
+    // it twice, critic film round 10)
+    val chips = remember(labels, release) { osChipsBeside(labels, release) }
     val addon = remember(stream) {
         stream.name?.substringAfter("[", "")?.substringBefore("]")?.trim()?.takeIf { it.isNotEmpty() }
             ?: SourceRanker.addonLabel(stream)
@@ -1086,7 +1089,7 @@ private fun OsSourceItem(
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (isBest) OsSourceChip("Best", focused, best = true)
-            labels.take(6).forEach { OsSourceChip(it, focused) }
+            chips.take(6).forEach { OsSourceChip(it, focused) }
             val tail = listOfNotNull(addon, if (isPlaying) "Playing" else null).joinToString("  ·  ")
             if (tail.isNotEmpty()) Text(
                 tail,
@@ -1138,6 +1141,25 @@ private fun OsAddonChips(names: List<String>, chosen: String, onChoose: (String)
                     .clickable { onChoose(name) }
                     .padding(horizontal = 14.dp, vertical = 7.dp)
             )
+        }
+    }
+}
+
+/**
+ * The chips a source keeps beside its release line: the ones the line doesn't already say ("4K"
+ * beside "2160p", "Atmos 7.1" beside "DDP5.1 Atmos" go), so size, "Instant" and the like stay.
+ */
+internal fun osChipsBeside(labels: List<String>, release: String): List<String> {
+    val line = release.lowercase()
+    if (line.isBlank()) return labels
+    return labels.filterNot { chip ->
+        val c = chip.trim().lowercase()
+        when {
+            c.isEmpty() -> true
+            c == "4k" -> "2160p" in line || "uhd" in line || Regex("\\b4k\\b").containsMatchIn(line)
+            c == "dolby vision" -> "dolby vision" in line || Regex("\\bdv\\b").containsMatchIn(line)
+            c.endsWith(" gb") || c.endsWith(" mb") -> false
+            else -> c.split(' ').filter { it.isNotEmpty() }.all { it in line }
         }
     }
 }

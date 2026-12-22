@@ -80,7 +80,9 @@ private fun RateButton(choice: RateChoice, chosen: Boolean, wide: Boolean, modif
     val rest = if (chosen) NeonPalette.Cyan else Color.White.copy(alpha = 0.86f)
     // (chosen and in focus: the white plate with its mark and word in the deep cyan, so the
     // choice still shows under the focus, critic film round 6)
-    val ink = lerp(rest, if (chosen) Color(0xFF0B7FA8) else Color(0xFF0A1726), lit)
+    // (then dark as any focused word: the deep cyan read at about 3:1 on the white, critic film
+    // round 10; the cyan rim alone says it is the one chosen)
+    val ink = lerp(rest, Color(0xFF0A1726), lit)
     Row(
         modifier
             .height(if (wide) 44.dp else 42.dp)

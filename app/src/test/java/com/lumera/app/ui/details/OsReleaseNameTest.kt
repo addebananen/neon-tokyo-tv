@@ -36,4 +36,25 @@ class OsReleaseNameTest {
         assertEquals("Other Film 2024 720p", osReleaseShort("Other Film 2024 720p", "Dune: Part Two"))
         assertEquals("Dune Part Two", osReleaseShort("Dune Part Two", "Dune: Part Two"))
     }
+
+    @Test
+    fun `chips the release line already says go, the rest stay`() {
+        assertEquals(
+            listOf("62 GB", "Instant"),
+            osChipsBeside(listOf("4K", "HDR", "Atmos 7.1", "62 GB", "Instant"), "2160p UHD Remux DV HDR10 HEVC TrueHD Atmos 7.1")
+        )
+        assertEquals(
+            listOf("31 GB", "Instant"),
+            osChipsBeside(listOf("1080p", "DTS-HD MA 7.1", "31 GB", "Instant"), "1080p Remux AVC DTS-HD MA 7.1")
+        )
+        assertEquals(
+            listOf("Atmos 5.1", "18 GB"),
+            osChipsBeside(listOf("4K", "Atmos 5.1", "18 GB"), "2160p WEB-DL DDP5.1 H.265")
+        )
+    }
+
+    @Test
+    fun `with no release line every chip stays`() {
+        assertEquals(listOf("4K", "HDR"), osChipsBeside(listOf("4K", "HDR"), " "))
+    }
 }

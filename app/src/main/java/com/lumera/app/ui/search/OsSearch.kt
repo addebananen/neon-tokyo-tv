@@ -1131,8 +1131,10 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(18.dp)
     Box(
+        // (a hair short of the column, so grown from its left edge it ends on the row's right
+        // line, not 19 px past it, critic film round 10)
         modifier = modifier
-            .fillMaxWidth()
+            .fillMaxWidth(1f / 1.03f)
             .height(190.dp)
             .neonFocus(focused, shape, lift = 1.03f, breathe = false, pinLeft = true)
             .clip(shape)
@@ -1202,7 +1204,8 @@ private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, art: 
     val shape = RoundedCornerShape(20.dp)
     Box(
         modifier
-            .fillMaxWidth()
+            // (ending on the row's right line once grown, as a film's top result does)
+            .fillMaxWidth(1f / 1.03f)
             // (as tall as a film's top result: at 150 dp the rows under it jumped while typing
             // turned a title into a name, critic film round 7)
             .height(190.dp)

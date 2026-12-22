@@ -200,8 +200,13 @@ internal fun OsLiveBanner(
                                 }
                             } else Progress(on.progress(now), Modifier.width(180.dp))
                             Spacer(Modifier.width(14.dp))
-                            // (played off the archive: what is left of it where the picture is)
-                            Text(leftOf(on.stop - (if (fromStart != 0L && on.start == fromStart) now - behindMs else now)), style = words(15.sp, Color.White.copy(alpha = 0.8f)))
+                            // (played off the archive: how far behind live the picture is, beside the
+                            // bar that shows it, where the pill far up in the corner said it alone,
+                            // critic film round 10; live, what is left of it)
+                            if (fromStart != 0L && on.start == fromStart && behindMs >= 60_000L) Text(
+                                "${behindOf(behindMs)} behind live",
+                                style = words(15.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.Medium)
+                            ) else Text(leftOf(on.stop - now), style = words(15.sp, Color.White.copy(alpha = 0.8f)))
                         }
                         // What follows on a line of its own, whole (beside the times it was cut to
                         // "Next 09:44 H…", critic round 1)
@@ -245,7 +250,9 @@ internal fun OsLiveBanner(
             // The time now and where in the list, then the keys, their chips on one left line
             // (critic round 1: no clock, and the right-aligned hints made a ragged column; film
             // round 7: as wide as its words, it stood at another x on every banner)
-            Column(Modifier.width(264.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // (264 dp left the longest hint some 70 dp short of the screen's right line, the pill and
+            // the digits' edge, critic film round 10)
+            Column(Modifier.width(244.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(hhmm(now), style = words(20.sp, Color.White, FontWeight.SemiBold))
                     Spacer(Modifier.width(12.dp))
@@ -324,7 +331,7 @@ private fun KeyHint(key: String, word: String, column: Boolean = true) {
  * for the next digit, and the channel it will tune when the typing stops.
  */
 @Composable
-internal fun OsLiveDigits(typed: String, name: String?, modifier: Modifier = Modifier) {
+internal fun OsLiveDigits(typed: String, name: String?, modifier: Modifier = Modifier, on: String? = null) {
     val shape = RoundedCornerShape(18.dp)
     Column(
         modifier
@@ -343,6 +350,14 @@ internal fun OsLiveDigits(typed: String, name: String?, modifier: Modifier = Mod
             name ?: "No channel with that number yet",
             style = words(14.sp, Color.White.copy(alpha = if (name != null) 0.78f else 0.5f)),
             maxLines = 1
+        )
+        // (and what is on it, so the number is worth the wait, critic film round 10)
+        if (name != null && on != null) Text(
+            on,
+            style = words(13.sp, Color.White.copy(alpha = 0.56f)),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 300.dp)
         )
     }
 }
@@ -454,6 +469,12 @@ internal fun OsLiveBehind(paused: Boolean, behindMs: Long, modifier: Modifier = 
 internal fun startsIn(ms: Long): String {
     val wait = (ms / 60_000L).coerceAtLeast(1)
     return if (wait >= 60) "Starts in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "Starts in $wait min"
+}
+
+/** "26 min", "1 h 4 min": how far behind live, as the guide writes a length. */
+internal fun behindOf(ms: Long): String {
+    val m = (ms / 60_000L).coerceAtLeast(1)
+    return if (m >= 60) "${m / 60} h ${m % 60} min".replace(" 0 min", "") else "$m min"
 }
 
 /** "1 h 4 min left", "42 min left", as the Top Shelf and the guide write it. */

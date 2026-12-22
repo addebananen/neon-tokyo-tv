@@ -1144,7 +1144,9 @@ private fun DetailsScreenBody(
                     item(key = "os_extras") {
                         Column(modifier = Modifier.padding(top = 28.dp)) {
                             SectionHeader("Trailers and extras", textColor, Modifier.padding(start = 48.dp))
-                            Spacer(modifier = Modifier.height(10.dp))
+                            // (a wide picture grows further up than a poster: at 10 dp the one in
+                            // focus all but touched the heading, critic film round 10)
+                            Spacer(modifier = Modifier.height(18.dp))
                             OsExtrasRow(state.tmdbExtras) { v -> onTrailerClick(v.key, v.name) }
                         }
                     }
