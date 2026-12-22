@@ -34,8 +34,9 @@ internal class HomeSounds(context: Context) {
     init {
         if (os) com.lumera.app.os.OsSounds.init(context)
         pool.setOnLoadCompleteListener { _, id, status -> if (status == 0) ready += id }
-        move = pool.load(context, R.raw.nt_ui_move, 1)
-        select = pool.load(context, R.raw.nt_ui_select, 1)
+        // (the OS plays its own move and select sounds: only the console wake chime is its here)
+        move = if (os) 0 else pool.load(context, R.raw.nt_ui_move, 1)
+        select = if (os) 0 else pool.load(context, R.raw.nt_ui_select, 1)
         wake = pool.load(context, R.raw.nt_ui_wake, 1)
     }
 

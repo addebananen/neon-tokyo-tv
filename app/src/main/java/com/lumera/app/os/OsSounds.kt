@@ -66,8 +66,10 @@ object OsSounds {
         trying = was
     }
 
-    private var pool: SoundPool? = null
-    private val ids = HashMap<Kind, Int>()
+    // (made on OsWarm's thread as the process starts, or by the first Home if that comes first:
+    // [pool] is set last, so a play() that sees it sees every id)
+    @Volatile private var pool: SoundPool? = null
+    private val ids = java.util.concurrent.ConcurrentHashMap<Kind, Int>()
     private val ready = HashSet<Int>()
     private var app: Context? = null
     private var lastMove = 0L
@@ -76,6 +78,7 @@ object OsSounds {
     @Volatile private var claimedAt = 0L
 
     /** Loads the sounds once per process; cheap to call from every activity and service. */
+    @Synchronized
     @Synchronized
     fun init(context: Context) {
         if (!NeonOs.active || pool != null) return
