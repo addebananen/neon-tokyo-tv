@@ -87,6 +87,10 @@ object OsHealth {
     @Volatile var testing = false
         private set
 
+    /** The CI's health pass asks the glass to relight the film at this size (debug.neon.tidescale). */
+    @Volatile var tideScaleTest: Float? = null
+        private set
+
     /** When an activity of the OS last came to the front (uptime ms): someone is at the TV. */
     @Volatile var lastActiveAt = 0L
         private set
@@ -110,6 +114,8 @@ object OsHealth {
             if (Build.VERSION.SDK_INT >= 30) runCatching { exits() }.onFailure { Log.w(TAG, "exit reasons: ${it.message}") }
             testing = prop("debug.neon.health") == "1"
             if (testing) {
+                tideScaleTest = prop("debug.neon.tidescale").toFloatOrNull()?.takeIf { it > 0f && it < 1f }
+                tideScaleTest?.let { Log.i(TAG, "the glass relights the film at $it of the screen") }
                 Log.i(TAG, "health pass: StrictMode and the probe are on")
                 main.post { strictMode() }
                 probe()
@@ -330,7 +336,7 @@ object OsHealth {
     private fun violation(where: String, v: Throwable) {
         strictTotal.incrementAndGet()
         val kind = "$where ${v.javaClass.simpleName} " + signature(v.stackTrace, 4)
-        if (strict.size >= MAX_STRICT_KINDS && kind !in strict) return
+        if (strict.size >= MAX_STRICT_KINDS && !strict.containsKey(kind)) return
         val n = strict.getOrPut(kind) { AtomicInteger() }.incrementAndGet()
         if (n == 1) {
             val frames = v.stackTrace.dropWhile { !it.className.startsWith("com.lumera.") }.ifEmpty { v.stackTrace.toList() }

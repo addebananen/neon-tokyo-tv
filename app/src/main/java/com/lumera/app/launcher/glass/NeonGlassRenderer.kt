@@ -133,6 +133,15 @@ internal class NeonGlassRenderer private constructor() {
     private var tideAt = 0L
     private var expoBase = 0f
     private val tideStart = SystemClock.elapsedRealtime()
+    // The relit film at less than the screen's size, when the chip can't keep 60 frames a second
+    // with FS_TIDE on every 4K pixel ([tideLevel], learned from the frame times; see perf()):
+    // drawn into its own target and stretched onto the screen, so the film stays smooth
+    private var progCopy = 0
+    private val sharpFbo = IntArray(1)
+    private val sharpTex = IntArray(1)
+    private var sharpW = 0
+    private var sharpH = 0
+    private var tideTestSeen = false
 
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
@@ -366,6 +375,7 @@ internal class NeonGlassRenderer private constructor() {
         progTide = if (progMotes != 0) program(VS_FILM, FS_TIDE) ?: 0 else 0
         if (progTide == 0) Log.w(TAG, "tide shaders failed, Deep Blue keeps its own light")
         else Log.i(TAG, "tide shaders ready")
+        if (progTide != 0) progCopy = program(VS, FS_COPY) ?: 0
         dirty = true
     }
 
@@ -462,22 +472,41 @@ internal class NeonGlassRenderer private constructor() {
     // the film behind Home can't keep 60 frames a second at 4K
     private val perfMs = IntArray(600)
     private var perfN = 0
+    private var perfRelit = 0
     private var perfAt = 0L
 
     private fun perf(ms: Long) {
         if (softChip) return
-        if (perfN < perfMs.size) perfMs[perfN++] = ms.toInt()
+        if (perfN < perfMs.size) {
+            perfMs[perfN++] = ms.toInt()
+            if (tideOn) perfRelit++
+        }
         val now = SystemClock.elapsedRealtime()
         if (perfAt == 0L) perfAt = now
         if (now - perfAt < 10_000L || perfN == 0) return
         val sorted = perfMs.copyOf(perfN).also { it.sort() }
         val over = sorted.count { it > 16 }
-        Log.i("NeonGlassPerf", "${perfN} frames in ${now - perfAt} ms at ${outW}x$outH: p50 ${sorted[perfN / 2]} p95 ${sorted[perfN * 95 / 100]} max ${sorted[perfN - 1]} ms, $over over 16 ms (relit $tideOn)")
+        val p95 = sorted[perfN * 95 / 100]
+        Log.i("NeonGlassPerf", "${perfN} frames in ${now - perfAt} ms at ${outW}x$outH: p50 ${sorted[perfN / 2]} p95 $p95 max ${sorted[perfN - 1]} ms, $over over 16 ms (relit $tideOn at ${TIDE_SCALES[tideLevel]})")
+        // The film playing relit (10+ frames a second, nearly all of them relit) and a frame in 20
+        // late: the relight is what the chip can't keep up with at this size; one step smaller,
+        // for as long as this process lives (a box doesn't get faster)
+        if (progCopy != 0 && perfN >= 100 && perfRelit * 10 >= perfN * 8 && p95 >= TIDE_LATE_MS && tideLevel < TIDE_SCALES.lastIndex) {
+            tideLevel++
+            Log.i("NeonGlassPerf", "relit film now drawn at ${TIDE_SCALES[tideLevel]} of the screen to keep up")
+        }
         perfN = 0
+        perfRelit = 0
         perfAt = now
     }
 
     private fun makeTargets() {
+        if (sharpW != 0) {
+            GLES20.glDeleteFramebuffers(1, sharpFbo, 0)
+            GLES20.glDeleteTextures(1, sharpTex, 0)
+            sharpW = 0
+            sharpH = 0
+        }
         GLES20.glDeleteFramebuffers(3, fbo, 0)
         GLES20.glDeleteTextures(3, fboTex, 0)
         GLES20.glDeleteFramebuffers(2, blurFbo, 0)
@@ -601,8 +630,45 @@ internal class NeonGlassRenderer private constructor() {
         } else {
             easeAt = 0L
         }
-        // 2. The film sharp on the screen
-        film(0, outW, outH, r)
+        // 2. The film sharp on the screen (relit at a smaller size and stretched, if the chip
+        // couldn't keep up with it at the screen's own)
+        if (tideOn && !tideTestSeen) {
+            // (the CI's health pass draws it smaller on purpose, to see the stretched film is whole)
+            com.lumera.app.os.OsHealth.tideScaleTest?.let { want ->
+                tideTestSeen = true
+                tideLevel = TIDE_SCALES.indexOfFirst { it <= want }.takeIf { it >= 0 } ?: TIDE_SCALES.lastIndex
+                Log.i("NeonGlassPerf", "relit film at ${TIDE_SCALES[tideLevel]} of the screen (asked by the test)")
+            }
+        }
+        val scale = TIDE_SCALES[tideLevel]
+        if (tideOn && scale < 1f && progCopy != 0) {
+            val w = maxOf(1, (outW * scale).toInt())
+            val h = maxOf(1, (outH * scale).toInt())
+            if (w != sharpW || h != sharpH) {
+                if (sharpW != 0) {
+                    GLES20.glDeleteFramebuffers(1, sharpFbo, 0)
+                    GLES20.glDeleteTextures(1, sharpTex, 0)
+                }
+                GLES20.glGenFramebuffers(1, sharpFbo, 0)
+                GLES20.glGenTextures(1, sharpTex, 0)
+                target(sharpFbo[0], sharpTex[0], w, h)
+                sharpW = w
+                sharpH = h
+            }
+            film(sharpFbo[0], sharpW, sharpH, r)
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            GLES20.glViewport(0, 0, outW, outH)
+            // (cleared first: a tiled chip then needn't read the last frame back in)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+            GLES20.glDisable(GLES20.GL_BLEND)
+            use(progCopy)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, sharpTex[0])
+            GLES20.glUniform1i(loc(progCopy, "uTex"), 0)
+            ndc(0f, 0f, 1f, 1f)
+        } else {
+            film(0, outW, outH, r)
+        }
         // 3. Each pane of glass
         if (!glassShows) return
         use(progPane)
@@ -995,6 +1061,15 @@ internal class NeonGlassRenderer private constructor() {
         private const val MAX_LIT = 32
 
         /** A renderer with its GL thread running, or null where the chip can't do it (the old path stays). */
+        /** The sizes the relit film can be drawn at, of the screen's; [tideLevel] picks one. */
+        private val TIDE_SCALES = floatArrayOf(1f, 0.75f, 0.5f)
+
+        /** A frame this late at the 95th percentile means the film behind Home stutters. */
+        private const val TIDE_LATE_MS = 18
+
+        /** Learned once per process and kept by every glass after it (Home, the screensaver). */
+        @Volatile private var tideLevel = 0
+
         fun create(): NeonGlassRenderer? {
             val startedAt = SystemClock.elapsedRealtime()
             val r = NeonGlassRenderer()
@@ -1554,6 +1629,15 @@ uniform float uRate;
 varying vec2 vUv;
 void main() {
     gl_FragColor = mix(texture2D(uPrev, vUv), texture2D(uNow, vUv), uRate);
+}"""
+
+        // A target stretched onto the screen as it is (the relit film drawn smaller)
+        private const val FS_COPY = """
+precision mediump float;
+uniform sampler2D uTex;
+varying vec2 vUv;
+void main() {
+    gl_FragColor = texture2D(uTex, vUv);
 }"""
 
         // Dual Kawase down-sample: the centre and four diagonal neighbours

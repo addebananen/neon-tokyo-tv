@@ -203,6 +203,62 @@ anrs=$(grep -c answered "$OUT/health-anr.txt" 2>/dev/null || true)
 stalls=$(grep -c "STALL" "$OUT/health-stalls.txt" || true)
 kinds=$(grep -c "^.*NeonHealth: strict [0-9]*x " "$OUT/health-log.txt" || true)
 
+# --- 4b. The relit film drawn smaller ----------------------------------------------------------------
+# On a chip that can't relight every 4K pixel 60 times a second the glass draws the relit film
+# smaller and stretches it (NeonGlassRenderer TIDE_SCALES). The emulator never needs it, so the
+# pass asks for half size and checks the screen still shows the film whole, not black. (After the
+# logs are collected: it restarts the app, whose StrictMode counts the summary asks for.)
+mean_of() {  # mean brightness 0..255 of a raw screencap (header = whatever is before w*h*4 bytes)
+  python3 - "$1" <<'PY'
+import struct, sys
+d = open(sys.argv[1], "rb").read()
+if len(d) < 16:
+    print(0); sys.exit()
+w, h = struct.unpack("<II", d[:8])
+px = d[max(0, len(d) - w * h * 4):]
+step = 4 * 97  # every 97th pixel is plenty
+tot = n = 0
+for i in range(0, len(px) - 3, step):
+    tot += px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114
+    n += 1
+print(int(tot / max(n, 1)))
+PY
+}
+tide_check() {
+  start_home > /dev/null; sleep 8
+  adb exec-out screencap > "$OUT/tide-full.raw"; adb exec-out screencap -p > "$OUT/health-tide-full.png"
+  full=$(mean_of "$OUT/tide-full.raw")
+  adb shell setprop debug.neon.tidescale 0.5
+  local crashed0; crashed0=$(adb logcat -d -b crash 2>/dev/null | grep -c "Process: $PKG," || true)
+  adb shell am force-stop "$PKG"; sleep 3
+  start_home > /dev/null
+  local i seen=""
+  for i in $(seq 1 45); do adb logcat -d -s NeonGlassPerf:I | grep -q "of the screen (asked by the test)" && { seen=1; break; }; sleep 1; done
+  sleep 8
+  adb exec-out screencap > "$OUT/tide-half.raw"; adb exec-out screencap -p > "$OUT/health-tide-half.png"
+  half=$(mean_of "$OUT/tide-half.raw")
+  rm -f "$OUT/tide-full.raw" "$OUT/tide-half.raw"
+  adb shell setprop debug.neon.tidescale 1
+  adb shell am force-stop "$PKG"; sleep 3
+  start_home > /dev/null; sleep 6
+  local crashed1; crashed1=$(adb logcat -d -b crash 2>/dev/null | grep -c "Process: $PKG," || true)
+  if [ "${crashed1:-0}" -gt "${crashed0:-0}" ]; then
+    tide_note="the OS app crashed with the relit film at half size"
+    fail "$tide_note: $(adb logcat -d -b crash 2>/dev/null | tr -d '\r' | grep -A3 "Process: $PKG," | tail -4 | tr '\n' ' ')"
+  elif [ -z "$seen" ]; then
+    tide_note="not checked: the relight was off (or the glass didn't come up) in the time given"
+    warn "relit film at half size: $tide_note"
+  elif [ "${half:-0}" -lt 8 ] || [ $(( ${half:-0} * 100 )) -lt $(( ${full:-0} * 60 )) ]; then
+    tide_note="brightness $half against $full at full size: the stretched film is missing"
+    fail "relit film at half size: $tide_note"
+  else
+    tide_note="whole (brightness $half against $full at full size)"
+  fi
+  echo "relit film at half size: $tide_note"
+}
+tide_note="not run"
+tide_check
+
 # --- 5. The summary ----------------------------------------------------------------------------------
 md "## Memory and resources per round (after two full GCs)"
 md ""
@@ -240,6 +296,10 @@ md ""
 md "- Home settled: ${home_idle}% · behind another app: ${behind}% (threads then: $threads_behind)"
 awk -v b="$behind" 'BEGIN { exit !(b > 8) }' && fail "the OS app used ${behind}% of a core behind another app (it should be about nothing)"
 awk -v b="$behind" 'BEGIN { exit !(b > 2 && b <= 8) }' && warn "the OS app used ${behind}% of a core behind another app"
+md ""
+md "## The relit film drawn smaller (what a slow chip gets)"
+md ""
+md "- Half size, stretched: $tide_note"
 md ""
 md "## Problems"
 md ""
