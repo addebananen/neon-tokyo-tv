@@ -1,26 +1,306 @@
 package com.lumera.app.dojo
 
+import android.content.Intent
 import android.os.Bundle
+import android.util.Log
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import com.lumera.app.jam.Jam
+import com.lumera.app.os.OsSounds
 
-/** Bass Dojo, the OS's bass practice app (its lessons come in the next commit). */
+/** Where the Dojo is, and what the remote moves. */
+internal object DojoNav {
+    sealed class Screen {
+        data object Home : Screen()
+        data class Levels(val skill: Skill) : Screen()
+        data class Play(val lesson: Lesson) : Screen()
+        data class Tune(val tuner: Tuner) : Screen()
+    }
+
+    var screen by mutableStateOf<Screen>(Screen.Home)
+    var homeFocus by mutableIntStateOf(1)
+    var levelFocus by mutableIntStateOf(0)
+    var resultFocus by mutableIntStateOf(0)
+
+    /** The result's buttons: the next level when this one is cleared, again, the levels. */
+    fun resultChoices(lesson: Lesson, r: DojoProgress.Result): List<Pair<String, () -> Unit>> {
+        val out = ArrayList<Pair<String, () -> Unit>>()
+        val nextOpen = lesson.index + 1 < lesson.skill.levels.size && DojoProgress.levelOpen(lesson.skill, lesson.index + 1)
+        if (r.stars > 0 && nextOpen) out += "Next level" to { DojoActivity.current?.play(lesson.skill, lesson.index + 1) }
+        out += "Play again" to { DojoActivity.current?.play(lesson.skill, lesson.index) }
+        out += "Levels" to { levelFocus = lesson.index; screen = Screen.Levels(lesson.skill) }
+        return out
+    }
+}
+
+/**
+ * Bass Dojo, Neon Tokyo OS's bass practice app (its own app and task): Winter arc's bass branch
+ * grown into lessons played on a real bass through the sound card, heard by the bass mode's
+ * engine (note starts to the millisecond, pitch from its tuner), with stars, combos, XP and belts.
+ * With no sound card, every lesson plays itself as a demo.
+ */
 class DojoActivity : ComponentActivity() {
+    private var startedSim = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!com.lumera.app.os.NeonOs.active) { finish(); return }
-        com.lumera.app.jam.Jam.init(this)
-        setContent {
-            Box(Modifier.fillMaxSize().background(Color(0xFF050B18)), contentAlignment = Alignment.Center) {
-                BasicText("Bass Dojo")
+        current = this
+        Jam.init(this)
+        DojoProgress.init(this)
+        DojoSound.init(this)
+        // the Dojo is a bass school: the bass mode's bass sounds while it is open
+        Jam.pickInstrument(false)
+        if (Jam.cardIn && !Jam.live) Jam.start(this, "Bass Dojo")
+        handle(intent)
+        setContent { DojoRoot() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handle(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Jam.watching++
+        DojoProgress.init(this)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        Jam.watching = (Jam.watching - 1).coerceAtLeast(0)
+        // a lesson stops where it is (its click too) when the Dojo is left
+        (DojoNav.screen as? DojoNav.Screen.Play)?.lesson?.let { if (!it.done) { it.stop(); DojoNav.screen = DojoNav.Screen.Levels(it.skill) } }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (current === this) current = null
+        DojoSound.release()
+        if (startedSim && Jam.simulated) Jam.stop("Bass Dojo closed")
+    }
+
+    /** From the CI or a PC: `--es open home|levels|lesson|tuner --es skill <id> --ei level <n> --ei xp <n> --ei focus <n>`. */
+    private fun handle(i: Intent?) {
+        i ?: return
+        if (i.hasExtra("xp")) getSharedPreferences("neon_os_dojo", MODE_PRIVATE).edit().putInt("xp", i.getIntExtra("xp", 0)).apply().also { DojoProgress.init(this) }
+        if (i.getBooleanExtra("fresh", false)) getSharedPreferences("neon_os_dojo", MODE_PRIVATE).edit().clear().apply().also { DojoProgress.init(this) }
+        i.getStringExtra("stars")?.let { spec ->
+            // "notes:0:3,groove:0:2": stars already earned, for pictures of a Dojo in use
+            val ed = getSharedPreferences("neon_os_dojo", MODE_PRIVATE).edit()
+            for (p in spec.split(',')) { val k = p.split(':'); if (k.size == 3) ed.putInt("s_${k[0]}_${k[1]}", k[2].toIntOrNull() ?: 0) }
+            ed.apply(); DojoProgress.init(this)
+        }
+        val skill = i.getStringExtra("skill")?.let { id -> DojoData.SKILLS.firstOrNull { it.id == id } }
+        if (i.hasExtra("focus")) DojoNav.homeFocus = i.getIntExtra("focus", 1).coerceIn(0, DojoData.SKILLS.size - 1)
+        when (i.getStringExtra("open")) {
+            "home" -> DojoNav.screen = DojoNav.Screen.Home
+            "levels" -> if (skill != null) { DojoNav.levelFocus = i.getIntExtra("level", 0); DojoNav.screen = DojoNav.Screen.Levels(skill) }
+            "lesson" -> if (skill != null) play(skill, i.getIntExtra("level", 0))
+            "tuner" -> tune()
+        }
+    }
+
+    /** Starts a level: on the bass if a sound card plays, else as a demo on the engine's own clock. */
+    internal fun play(skill: Skill, level: Int) {
+        (DojoNav.screen as? DojoNav.Screen.Play)?.lesson?.stop()
+        val demo = demoInput()
+        val lesson: Lesson = when (skill.levels[level].game) {
+            is Game.Groove, is Game.Roots -> GrooveLesson(skill, level, demo)
+            else -> NoteLesson(skill, level, demo)
+        }
+        DojoNav.resultFocus = 0
+        DojoNav.screen = DojoNav.Screen.Play(lesson)
+        Log.i(TAG, "play ${skill.id} ${level + 1}${if (demo) " (demo)" else ""}")
+    }
+
+    fun tune() {
+        DojoNav.screen = DojoNav.Screen.Tune(Tuner(demoInput()))
+    }
+
+    /** Whether the lessons play themselves: no sound card live. Starts the engine's own clock then. */
+    private fun demoInput(): Boolean {
+        // a sound card in (its engine may still be starting): the bass plays the lessons
+        if (Jam.cardIn || (Jam.live && !Jam.simulated)) return false
+        // (the demo bass plays the notes the lesson asks: the test source on queued notes)
+        Jam.startSim(this, 3)
+        startedSim = true
+        return true
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && onKey(event.keyCode, event.repeatCount)) return true
+        if (event.action == KeyEvent.ACTION_UP && event.keyCode in taken) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    private val taken = setOf(
+        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+    )
+
+    private fun snd(k: OsSounds.Kind) = OsSounds.play(k, claim = true)
+
+    private fun onKey(code: Int, repeat: Int): Boolean {
+        // number keys: the bass sound, anywhere in the Dojo
+        val digit = when (code) {
+            in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 -> code - KeyEvent.KEYCODE_1
+            KeyEvent.KEYCODE_0 -> 9
+            else -> -1
+        }
+        if (digit >= 0) {
+            if (digit in Jam.modes.indices) Jam.pickMode(digit)
+            return true
+        }
+        val ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER
+        when (val s = DojoNav.screen) {
+            is DojoNav.Screen.Home -> {
+                val n = DojoData.SKILLS.size
+                val f = DojoNav.homeFocus
+                val to = when (code) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> if (f % 5 > 0) f - 1 else -1
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> if (f % 5 < 4 && f + 1 < n) f + 1 else -1
+                    KeyEvent.KEYCODE_DPAD_DOWN -> if (f + 5 < n) f + 5 else if (f < 5 && n > 5) n - 1 else -1
+                    KeyEvent.KEYCODE_DPAD_UP -> if (f >= 5) f - 5 else -1
+                    else -> -2
+                }
+                if (to >= 0) { DojoNav.homeFocus = to; snd(OsSounds.Kind.Move); return true }
+                if (to == -1) { snd(OsSounds.Kind.Edge); return true }
+                if (ok && repeat == 0) {
+                    val skill = DojoData.SKILLS[f]
+                    when {
+                        skill.id == "tune" -> { tune(); snd(OsSounds.Kind.Select) }
+                        DojoProgress.open(skill) -> {
+                            DojoNav.levelFocus = DojoProgress.next(skill)
+                            DojoNav.screen = DojoNav.Screen.Levels(skill)
+                            snd(OsSounds.Kind.Select)
+                        }
+                        else -> snd(OsSounds.Kind.Edge)
+                    }
+                    return true
+                }
+                return false
             }
+            is DojoNav.Screen.Levels -> {
+                val n = s.skill.levels.size
+                when (code) {
+                    KeyEvent.KEYCODE_DPAD_UP -> { if (DojoNav.levelFocus > 0) { DojoNav.levelFocus--; snd(OsSounds.Kind.Move) } else snd(OsSounds.Kind.Edge); return true }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> { if (DojoNav.levelFocus < n - 1) { DojoNav.levelFocus++; snd(OsSounds.Kind.Move) } else snd(OsSounds.Kind.Edge); return true }
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> { snd(OsSounds.Kind.Edge); return true }
+                    KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { DojoNav.screen = DojoNav.Screen.Home; snd(OsSounds.Kind.Back); return true }
+                }
+                if (ok && repeat == 0) {
+                    if (DojoProgress.levelOpen(s.skill, DojoNav.levelFocus)) { play(s.skill, DojoNav.levelFocus); snd(OsSounds.Kind.Select) } else snd(OsSounds.Kind.Edge)
+                    return true
+                }
+                return false
+            }
+            is DojoNav.Screen.Play -> {
+                val lesson = s.lesson
+                val r = lesson.result
+                if (r != null) {
+                    val choices = DojoNav.resultChoices(lesson, r)
+                    when (code) {
+                        KeyEvent.KEYCODE_DPAD_LEFT -> { if (DojoNav.resultFocus > 0) { DojoNav.resultFocus--; snd(OsSounds.Kind.Move) } else snd(OsSounds.Kind.Edge); return true }
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> { if (DojoNav.resultFocus < choices.size - 1) { DojoNav.resultFocus++; snd(OsSounds.Kind.Move) } else snd(OsSounds.Kind.Edge); return true }
+                        KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { DojoNav.levelFocus = lesson.index; DojoNav.screen = DojoNav.Screen.Levels(lesson.skill); snd(OsSounds.Kind.Back); return true }
+                    }
+                    if (ok && repeat == 0) { choices.getOrNull(DojoNav.resultFocus)?.second?.invoke(); snd(OsSounds.Kind.Select); return true }
+                    return code in taken
+                }
+                if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
+                    lesson.stop()
+                    DojoNav.levelFocus = lesson.index
+                    DojoNav.screen = DojoNav.Screen.Levels(lesson.skill)
+                    snd(OsSounds.Kind.Back)
+                    return true
+                }
+                if (lesson.key(code)) return true
+                return code in taken
+            }
+            is DojoNav.Screen.Tune -> {
+                if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) { DojoNav.screen = DojoNav.Screen.Home; snd(OsSounds.Kind.Back); return true }
+                return code in taken
+            }
+        }
+        @Suppress("UNREACHABLE_CODE")
+        return false
+    }
+
+    companion object {
+        private const val TAG = "BassDojo"
+        @Volatile var current: DojoActivity? = null
+    }
+}
+
+@Composable
+private fun DojoRoot() {
+    val screen = DojoNav.screen
+    AnimatedContent(
+        targetState = screen,
+        modifier = Modifier.fillMaxSize(),
+        transitionSpec = {
+            (fadeIn(tween(260, delayMillis = 60)) + scaleIn(tween(320), initialScale = 0.96f)) togetherWith
+                (fadeOut(tween(160)) + scaleOut(tween(220), targetScale = 1.03f))
+        },
+        contentKey = { it::class to ((it as? DojoNav.Screen.Play)?.lesson?.hashCode() ?: 0) },
+        label = "DojoScreen"
+    ) { s ->
+        Box(Modifier.fillMaxSize()) {
+            when (s) {
+                is DojoNav.Screen.Home -> DojoHomeScreen()
+                is DojoNav.Screen.Levels -> LevelsScreen(s.skill)
+                is DojoNav.Screen.Play -> { LessonLoop(s.lesson); LessonScreen(s.lesson) }
+                is DojoNav.Screen.Tune -> { TunerLoop(s.tuner); TunerScreen(s.tuner) }
+            }
+        }
+    }
+}
+
+/** Every frame while a lesson is on: what the ear heard, to the lesson. */
+@Composable
+private fun LessonLoop(lesson: Lesson) {
+    LaunchedEffect(lesson) {
+        val ear = DojoEar()
+        val onsets = ArrayList<Onset>()
+        val notes = ArrayList<Heard>()
+        lesson.start()
+        ear.reset()
+        while (!lesson.done) {
+            withFrameMillis { }
+            onsets.clear(); notes.clear()
+            ear.poll(onsets, notes)
+            lesson.tick(onsets, notes)
+        }
+    }
+}
+
+@Composable
+private fun TunerLoop(t: Tuner) {
+    LaunchedEffect(t) {
+        while (true) {
+            withFrameMillis { }
+            t.tick()
         }
     }
 }

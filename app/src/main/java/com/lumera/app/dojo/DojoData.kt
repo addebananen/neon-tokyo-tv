@@ -1,0 +1,231 @@
+package com.lumera.app.dojo
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import java.time.LocalDate
+
+/** What a level asks for: the lesson kind and its settings. */
+internal sealed class Game {
+    /** Find a note anywhere on [strings] between [frets]. */
+    data class Fret(val strings: List<Int>, val frets: IntRange, val naturals: Boolean = true) : Game()
+    /** The neck note by note: in order with the map, then shuffled without; [seconds] a limit per note. */
+    data class Neck(val strings: List<Int> = listOf(0), val all: Boolean = false, val across: Boolean = false, val seconds: Float = 0f) : Game()
+    /** A scale or an arpeggio, shown first, then from memory. */
+    data class Pattern(val scales: List<String>? = null, val chords: List<String>? = null) : Game()
+    /** Play by ear: the chords' roots. */
+    data class EarBass(val degs: List<String>, val keys: List<String> = listOf("C", "G", "D", "A", "E"), val bass: Boolean = true, val first: Boolean = false) : Game()
+    /** Echo a phrase. */
+    data class Echo(val pool: List<String>, val len: Int, val step: Int, val minor: Boolean = false, val anyStart: Boolean = false) : Game()
+    /** Hit on the click: [pattern] from [Theory.RHYTHMS] at [bpm] for [bars] bars. */
+    data class Groove(val pattern: String, val bpm: Float, val bars: Int = 4) : Game()
+    /** The chords' roots in time: [degs] one per bar in [key], [perBar] the notes in each bar. */
+    data class Roots(val key: String, val degs: List<String>, val bpm: Float, val perBar: List<String> = listOf("1"), val hits: List<Float> = listOf(0f)) : Game()
+}
+
+internal class Level(val name: String, val goal: String, val game: Game, val tip: String? = null)
+
+internal class Skill(
+    val id: String,
+    val name: String,
+    val line: String,
+    val color: Color,
+    val levels: List<Level>,
+    /** Opens once these skills' levels have a star: (skill, level index). */
+    val needs: List<Pair<String, Int>> = emptyList(),
+)
+
+/** The belts, from the first lesson to black: (name, colour, XP it starts at). */
+internal class Belt(val name: String, val color: Color, val from: Int)
+
+internal object DojoData {
+    val BELTS = listOf(
+        Belt("White belt", Color(0xFFF2F5FF), 0),
+        Belt("Yellow belt", Color(0xFFFFE066), 300),
+        Belt("Orange belt", Color(0xFFFFA94D), 800),
+        Belt("Green belt", Color(0xFF63E6BE), 1600),
+        Belt("Blue belt", Color(0xFF4DABF7), 2800),
+        Belt("Purple belt", Color(0xFFB197FC), 4500),
+        Belt("Brown belt", Color(0xFFC08A5B), 7000),
+        Belt("Black belt", Color(0xFF2B2F3A), 10000),
+    )
+
+    val TUNE = Skill("tune", "Tune up", "Every string in tune before you play", Color(0xFF63E6BE), emptyList())
+
+    val SKILLS: List<Skill> = listOf(
+        TUNE,
+        Skill(
+            "notes", "Find the note", "Know where every note lives", Color(0xFF39C4FF), listOf(
+                Level("E string", "E F G A, frets 0 to 5", Game.Fret(listOf(0), 0..5), "Between E and F, and between B and C, there is no fret between."),
+                Level("E and A", "The low strings, frets 0 to 7", Game.Fret(listOf(0, 1), 0..7)),
+                Level("The whole neck", "All four strings, frets 0 to 12", Game.Fret(listOf(0, 1, 2, 3), 0..12)),
+                Level("Sharps and flats", "Every note, everywhere", Game.Fret(listOf(0, 1, 2, 3), 0..12, naturals = false), "F♯ is one fret above F. B♭ is one fret below B."),
+            )
+        ),
+        Skill(
+            "groove", "Groove", "Lock in with the click", Color(0xFFFF5FA2), listOf(
+                Level("Quarter notes", "Even beats at 80 BPM", Game.Groove("quarters", 80f), "Play right on the click. Any note, or muted strings."),
+                Level("Eighth notes", "Twice as many, 80 BPM", Game.Groove("eighths", 80f), "Count “one-and-two-and”."),
+                Level("Rock groove", "One, two-and, three, four. 90 BPM", Game.Groove("rock", 90f)),
+                Level("Syncopation", "Push the “ands”. 90 BPM", Game.Groove("push", 90f)),
+                Level("Motown push", "The sixteenth before two. 96 BPM", Game.Groove("motown", 96f), "Think “one – e – and – a”: the push comes on the “a” before two."),
+                Level("Steady eighths", "Eighths at 120 BPM, no drift", Game.Groove("eighths", 120f, bars = 6)),
+            )
+        ),
+        Skill(
+            "echo", "Echo the bass", "Hear a line, play it back", Color(0xFFFFB340), listOf(
+                Level("Three notes", "Steps from the root: 1, 2, 3", Game.Echo(listOf("1", "2", "3"), 3, 1), "It always starts on the root. Listen: up or down?"),
+                Level("Four in steps", "Degrees 1 to 5, a step at a time", Game.Echo(listOf("1", "2", "3", "4", "5"), 4, 1)),
+                Level("The triad", "Jumps between 1, 3, 5 and 8", Game.Echo(listOf("1", "3", "5", "8"), 4, 2)),
+                Level("The major scale", "Steps and small jumps", Game.Echo(listOf("1", "2", "3", "4", "5", "6", "7", "8"), 4, 2)),
+                Level("Minor rock riff", "Minor pentatonic: 1, ♭3, 4, 5, ♭7", Game.Echo(listOf("1", "b3", "4", "5", "b7", "8"), 4, 2, minor = true)),
+                Level("Five notes, any start", "It can begin anywhere in the scale", Game.Echo(listOf("1", "2", "3", "4", "5", "6", "7", "8"), 5, 2, anyStart = true)),
+            )
+        ),
+        Skill(
+            "neck", "Whole neck", "Every fret to 12, from memory", Color(0xFF8FB8FF), listOf(
+                Level("E string", "E F G A B C D on the lowest string", Game.Neck(listOf(0)), "Landmarks: F at 1, G at 3, A at 5, B at 7, C at 8, D at 10."),
+                Level("A string", "A B C D E F G", Game.Neck(listOf(1)), "The same gaps as the E string, moved over."),
+                Level("D string", "D E F G A B C", Game.Neck(listOf(2)), "Octave shape: the same note two strings up and two frets up."),
+                Level("G string", "G A B C D E F", Game.Neck(listOf(3))),
+                Level("E and A, every note", "All twelve on the two low strings", Game.Neck(listOf(0, 1), all = true)),
+                Level("D and G, every note", "All twelve on the two high strings", Game.Neck(listOf(2, 3), all = true)),
+                Level("Same note, every string", "Four notes across all strings", Game.Neck(across = true), "The same note is five frets lower on the next string up."),
+                Level("Against the clock", "Four seconds a note, the whole neck", Game.Neck(listOf(0, 1, 2, 3), all = true, seconds = 4f), "Don’t hesitate. A wrong note is quicker to fix than a long pause."),
+            ),
+            needs = listOf("notes" to 1)
+        ),
+        Skill(
+            "roots", "Root grooves", "Chords, roots, in the pocket", Color(0xFF4CD07D), listOf(
+                Level("Pop in C", "C G Am F, a root per bar. 80 BPM", Game.Roots("C", listOf("I", "V", "vi", "IV"), 80f), "Play each chord’s root on beat one."),
+                Level("Quarter roots in G", "G C D C, four per bar. 84 BPM", Game.Roots("G", listOf("I", "IV", "V", "IV"), 84f, hits = listOf(0f, 1f, 2f, 3f))),
+                Level("Root and five", "A D E D: root, then the fifth. 90 BPM", Game.Roots("A", listOf("I", "IV", "V", "IV"), 90f, perBar = listOf("1", "5"), hits = listOf(0f, 2f))),
+                Level("Eighths in E", "E C♯m A B, driving eighths. 100 BPM", Game.Roots("E", listOf("I", "vi", "IV", "V"), 100f, hits = listOf(0f, 0.5f, 1f, 1.5f, 2f, 2.5f, 3f, 3.5f))),
+            ),
+            needs = listOf("groove" to 0, "notes" to 0)
+        ),
+        Skill(
+            "scales", "Scales", "Patterns under your fingers", Color(0xFFC3A6FF), listOf(
+                Level("Major scale", "One octave from the root", Game.Pattern(scales = listOf("major")), "Fingers 2-4, 1-2-4, 1-3-4. Whole, whole, half, whole, whole, whole, half."),
+                Level("Minor pentatonic", "The scale of rock and blues", Game.Pattern(scales = listOf("minPent"))),
+                Level("Natural minor", "The minor scale", Game.Pattern(scales = listOf("minor"))),
+                Level("Major pentatonic", "Country and soul", Game.Pattern(scales = listOf("majPent"))),
+                Level("Modal colours", "Mixolydian, Dorian and blues", Game.Pattern(scales = listOf("mixo", "dorian", "blues"))),
+            ),
+            needs = listOf("notes" to 1)
+        ),
+        Skill(
+            "arps", "Arpeggios", "The chord, one note at a time", Color(0xFFFF7EB6), listOf(
+                Level("Major triad", "1 – 3 – 5 – 8", Game.Pattern(chords = listOf("maj"))),
+                Level("Minor triad", "1 – ♭3 – 5 – 8", Game.Pattern(chords = listOf("min")), "The same shape as major, the third one fret closer to the root."),
+                Level("Major or minor", "Mixed", Game.Pattern(chords = listOf("maj", "min"))),
+                Level("Sevenths", "7, maj7 and m7", Game.Pattern(chords = listOf("dom7", "maj7", "min7"))),
+            ),
+            needs = listOf("scales" to 0)
+        ),
+        Skill(
+            "ear", "Play by ear", "Hear the chords, find the roots", Color(0xFFFFD43B), listOf(
+                Level("Three chords", "I, IV and V, the root under the piano", Game.EarBass(listOf("I", "IV", "V"), first = true), "The first chord is always the key’s own."),
+                Level("Four chords", "Now vi too, a minor chord", Game.EarBass(listOf("I", "IV", "V", "vi"), first = true)),
+                Level("Six chords", "Every chord of the key but the seventh", Game.EarBass(listOf("I", "ii", "iii", "IV", "V", "vi"))),
+                Level("No bass note", "Only the chords: find the root yourself", Game.EarBass(listOf("I", "IV", "V", "vi"), bass = false)),
+                Level("Every key", "Eight keys, six chords", Game.EarBass(listOf("I", "ii", "iii", "IV", "V", "vi"), keys = Theory.KEYS, bass = false)),
+            ),
+            needs = listOf("echo" to 0)
+        ),
+    )
+
+    fun skill(id: String) = SKILLS.first { it.id == id }
+}
+
+/**
+ * What the player has done, kept on the box (prefs neon_os_dojo): the best stars of every level,
+ * the XP and belt, the days in a row and today's lessons.
+ */
+internal object DojoProgress {
+    private const val PREFS = "neon_os_dojo"
+    private var app: Context? = null
+
+    var xp by mutableIntStateOf(0)
+        private set
+    var streak by mutableIntStateOf(0)
+        private set
+    var today by mutableIntStateOf(0)
+        private set
+    /** Bumped whenever stars change, so screens that read them recompose. */
+    var version by mutableIntStateOf(0)
+        private set
+    var lastBelt by mutableStateOf(0)
+        private set
+
+    const val DAILY_GOAL = 3
+
+    fun init(context: Context) {
+        val c = context.applicationContext
+        app = c
+        val sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        xp = sp.getInt("xp", 0)
+        val day = LocalDate.now().toString()
+        val last = sp.getString("day", null)
+        streak = sp.getInt("streak", 0)
+        today = if (last == day) sp.getInt("today", 0) else 0
+        // (a day missed ends the streak)
+        if (last != null && last != day && last != LocalDate.now().minusDays(1).toString()) streak = 0
+        lastBelt = beltIndex(xp)
+        version++
+    }
+
+    private fun prefs() = app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun stars(skill: String, level: Int): Int { version; return prefs()?.getInt("s_${skill}_$level", 0) ?: 0 }
+
+    fun starsOf(skill: Skill): Int = skill.levels.indices.sumOf { stars(skill.id, it) }
+
+    fun open(skill: Skill): Boolean = skill.needs.all { (id, lvl) -> stars(id, lvl) > 0 }
+
+    fun levelOpen(skill: Skill, i: Int): Boolean = open(skill) && (i == 0 || stars(skill.id, i - 1) > 0)
+
+    /** The first level without three stars that is open: where OK takes the player. */
+    fun next(skill: Skill): Int {
+        val i = skill.levels.indices.firstOrNull { levelOpen(skill, it) && stars(skill.id, it) == 0 }
+        return i ?: skill.levels.indices.lastOrNull { levelOpen(skill, it) && stars(skill.id, it) < 3 } ?: 0
+    }
+
+    fun beltIndex(x: Int = xp) = DojoData.BELTS.indexOfLast { x >= it.from }.coerceAtLeast(0)
+    fun belt() = DojoData.BELTS[beltIndex()]
+    fun nextBelt() = DojoData.BELTS.getOrNull(beltIndex() + 1)
+
+    /** A lesson finished: its stars (kept if better), the XP, today's count and the streak. */
+    class Result(val stars: Int, val xp: Int, val firstClear: Boolean, val beltUp: Boolean, val newBest: Boolean)
+
+    fun finish(skill: String, level: Int, stars: Int, accuracy: Float, bestCombo: Int): Result {
+        val sp = prefs() ?: return Result(stars, 0, false, false, false)
+        val before = sp.getInt("s_${skill}_$level", 0)
+        val first = before == 0 && stars > 0
+        val gained = if (stars == 0) 10 else 20 + 30 * stars + 2 * bestCombo + (if (first) 50 else 0) + (if (stars > before && !first) 25 else 0)
+        val beltBefore = beltIndex()
+        xp += gained
+        val day = LocalDate.now().toString()
+        val last = sp.getString("day", null)
+        if (last != day) {
+            streak = if (last == LocalDate.now().minusDays(1).toString()) streak + 1 else 1
+            today = 0
+        }
+        today++
+        sp.edit()
+            .putInt("s_${skill}_$level", maxOf(before, stars))
+            .putInt("xp", xp)
+            .putInt("streak", streak)
+            .putInt("today", today)
+            .putString("day", day)
+            .putFloat("acc_${skill}_$level", maxOf(sp.getFloat("acc_${skill}_$level", 0f), accuracy))
+            .apply()
+        version++
+        val up = beltIndex() > beltBefore
+        lastBelt = beltIndex()
+        return Result(stars, gained, first, up, stars > before)
+    }
+}

@@ -1,0 +1,705 @@
+package com.lumera.app.dojo
+
+import android.os.SystemClock
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/** Milliseconds since an event, ticking every frame (for pops and bursts drawn in the draw alone). */
+@Composable
+private fun clockMs(): () -> Long {
+    var now by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
+    LaunchedEffect(Unit) { while (true) withFrameMillis { now = SystemClock.uptimeMillis() } }
+    return { now }
+}
+
+// ==================================================================== the lesson's frame
+
+@Composable
+internal fun LessonScreen(lesson: Lesson) {
+    val accent = lesson.skill.color
+    Box(Modifier.fillMaxSize()) {
+        DojoBackdrop(accent)
+        Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 30.dp)) {
+            LessonHeader(lesson)
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                when (lesson) {
+                    is NoteLesson -> NoteLessonUi(lesson)
+                    is GrooveLesson -> GrooveLessonUi(lesson)
+                }
+                JudgePop(lesson, Modifier.align(Alignment.TopCenter).padding(top = if (lesson is GrooveLesson) 4.dp else 0.dp))
+            }
+        }
+        lesson.result?.let { ResultsCard(lesson, it) }
+    }
+}
+
+@Composable
+private fun LessonHeader(lesson: Lesson) {
+    val accent = lesson.skill.color
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp).drawBehind {
+            drawCircle(accent.copy(alpha = 0.14f))
+            skillMark(lesson.skill.id, accent)
+        })
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Say(lesson.skill.name.uppercase(), 11.sp, color = accent, font = Heavy, spacing = 2.sp)
+            Say("${lesson.index + 1} · ${lesson.level.name}", 22.sp, font = Heavy)
+        }
+        if (lesson.demo) {
+            Box(Modifier.drawBehind { drawRoundRect(Amber.copy(alpha = 0.18f), cornerRadius = CornerRadius(size.height / 2)) }.padding(horizontal = 12.dp, vertical = 5.dp)) {
+                Say("DEMO · it plays itself", 11.sp, color = Amber, font = Heavy)
+            }
+            Spacer(Modifier.width(16.dp))
+        }
+        Combo(lesson)
+        Spacer(Modifier.width(22.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            Say("SCORE", 10.sp, color = Faint, font = Heavy, spacing = 2.sp)
+            val shown by animateFloatAsState(lesson.points.toFloat(), tween(400), label = "DojoScore")
+            Say("${shown.roundToInt()}", 26.sp, font = Digits)
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    // how far into the lesson
+    val progress = when (lesson) {
+        is NoteLesson -> (lesson.q + if (lesson.phase == NoteLesson.Phase.Between) 1f else 0f) / lesson.questions.size.coerceAtLeast(1)
+        is GrooveLesson -> ((lesson.beatNow - 4f) / (lesson.lastBeat - 4f)).coerceIn(0f, 1f)
+        else -> 0f
+    }
+    val p by animateFloatAsState(progress, tween(500, easing = FastOutSlowInEasing), label = "DojoProgress")
+    Box(Modifier.fillMaxWidth().height(5.dp).drawBehind { bar(p, accent) })
+}
+
+/** The run of right notes, growing and burning brighter the longer it goes. */
+@Composable
+private fun Combo(lesson: Lesson) {
+    val c = lesson.combo
+    val pulse = remember { Animatable(1f) }
+    LaunchedEffect(c) {
+        if (c > 0) { pulse.snapTo(1.35f); pulse.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 500f)) }
+    }
+    val hot = (c / 12f).coerceIn(0f, 1f)
+    val color = lerp(Color.White, Gold, hot)
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(96.dp)) {
+        Say("COMBO", 10.sp, color = Faint, font = Heavy, spacing = 2.sp)
+        Box(Modifier.graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }) {
+            Say(if (c > 0) "×$c" else "–", 26.sp, color = if (c > 0) color else Faint, font = Digits, glow = if (c >= 5) Gold else null)
+        }
+    }
+}
+
+/** The judgement word, popping in big and settling, then fading. */
+@Composable
+private fun JudgePop(lesson: Lesson, modifier: Modifier) {
+    val j = lesson.judge ?: return
+    val at = lesson.judgeAt
+    val now = clockMs()
+    Box(modifier.graphicsLayer {
+        val t = (now() - at) / 1000f
+        val inP = (t / 0.12f).coerceIn(0f, 1f)
+        val s = if (t < 0.12f) 0.6f + 0.6f * inP else 1.2f - 0.2f * ((t - 0.12f) / 0.2f).coerceIn(0f, 1f)
+        scaleX = s; scaleY = s
+        alpha = if (t < 0.7f) 1f else (1f - (t - 0.7f) / 0.35f).coerceIn(0f, 1f)
+        translationY = -12.dp.toPx() * (t / 1f).coerceIn(0f, 1f)
+    }) {
+        Say(j.word, 34.sp, color = j.color, font = Display, glow = j.color, align = TextAlign.Center)
+    }
+}
+
+// ==================================================================== note lessons
+
+@Composable
+private fun NoteLessonUi(l: NoteLesson) {
+    val q = l.question
+    val accent = l.skill.color
+    val now = clockMs()
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.height(40.dp))
+        when (l.phase) {
+            NoteLesson.Phase.Ready -> {
+                Say(l.level.name, 44.sp, font = Display, glow = accent)
+                Say(l.level.goal, 16.sp, color = Soft)
+                l.level.tip?.let { Spacer(Modifier.height(10.dp)); Say(it, 13.sp, color = Faint, lines = 2, align = TextAlign.Center) }
+            }
+            else -> if (q != null) {
+                // what to play: the note large, the scale's degrees under it
+                val tg = l.target
+                if (q.targets.size == 1 && tg != null) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Say("Play ", 26.sp, color = Soft, font = Heavy, modifier = Modifier.padding(bottom = 12.dp))
+                        NoteBig(tg.name, accent, l.judgeAt, now)
+                        val where = q.prompt.substringAfter(tg.name, "").trim()
+                        if (where.isNotEmpty()) Say(" $where", 22.sp, color = Soft, font = Heavy, modifier = Modifier.padding(bottom = 14.dp))
+                    }
+                } else {
+                    Say(q.title + (q.key?.let { if (q.title.contains(it)) "" else " · $it" } ?: ""), 30.sp, font = Display, glow = accent)
+                    Say(if (l.phase == NoteLesson.Phase.Listen) "Listen…" else q.prompt, 15.sp, color = Soft)
+                    Spacer(Modifier.height(14.dp))
+                    NoteRow(l, q, accent)
+                }
+                Spacer(Modifier.height(8.dp))
+                // a wrong note, said kindly
+                val w = l.wrong
+                val showWrong = w != null && now() - l.wrongAt < 1_800
+                Box(Modifier.height(24.dp)) {
+                    if (showWrong && w != null) Say("That was ${Theory.pcName(w.midi)}. Try again.", 15.sp, color = Color(0xFFFF8FA8), font = Heavy)
+                    else if (q.seconds > 0f && l.phase == NoteLesson.Phase.Play) Box(Modifier.width(220.dp).height(6.dp).offset(y = 9.dp).drawBehind { bar(l.clock, if (l.clock > 0.35f) accent else Pink) })
+                    else if (l.phase == NoteLesson.Phase.Play && q.play.isNotEmpty()) Say("▲ hear it again", 12.sp, color = Faint)
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        if (q != null) Fretboard(l, q, accent, now, Modifier.fillMaxWidth().height(170.dp))
+        Spacer(Modifier.height(8.dp))
+        Say(
+            when {
+                l.phase == NoteLesson.Phase.Listen -> "Listening to the question…"
+                l.showMap -> "The neck shows where · play it on your bass"
+                else -> "From memory · play it on your bass"
+            },
+            12.sp, color = Faint
+        )
+    }
+}
+
+/** The note to play, large, with a ring that bursts when it is hit. */
+@Composable
+private fun NoteBig(name: String, accent: Color, hitAt: Long, now: () -> Long) {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(150.dp).drawBehind {
+        val t = (now() - hitAt) / 1000f
+        drawCircle(accent.copy(alpha = 0.1f), size.minDimension * 0.42f)
+        drawCircle(accent.copy(alpha = 0.55f), size.minDimension * 0.42f, style = Stroke(2.dp.toPx()))
+        if (t in 0f..0.6f) burst(center, size.minDimension * 0.42f, t / 0.6f, accent)
+    }) {
+        Say(name, 72.sp, font = Display, glow = accent)
+    }
+}
+
+/** A ring and sparks flying out: the hit. [p] 0..1 through it. */
+internal fun DrawScope.burst(c: Offset, r: Float, p: Float, color: Color) {
+    val e = 1f - (1f - p) * (1f - p)
+    drawCircle(color.copy(alpha = 0.7f * (1f - p)), r * (1f + 0.6f * e), c, style = Stroke((6f * (1f - p) + 1f) * density))
+    drawCircle(Color.White.copy(alpha = 0.5f * (1f - p)), r * (1f + 0.25f * e), c, style = Stroke(2f * density))
+    for (i in 0 until 14) {
+        val a = i * (2 * PI / 14) + 0.3
+        val d0 = r * (1f + 0.15f * e)
+        val d1 = r * (1.1f + 0.9f * e)
+        val dir = Offset(cos(a).toFloat(), sin(a).toFloat())
+        drawLine(
+            (if (i % 2 == 0) color else Color.White).copy(alpha = 1f - p), c + dir * d0, c + dir * d1,
+            strokeWidth = 3f * density * (1f - p) + 0.5f, cap = StrokeCap.Round
+        )
+    }
+}
+
+/** A scale's or a phrase's notes in a row: done ones lit, the next one ringed, the rest waiting. */
+@Composable
+private fun NoteRow(l: NoteLesson, q: Theory.Question, accent: Color) {
+    val hideNames = l.skill.id == "echo" || l.skill.id == "ear"
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        q.targets.forEachIndexed { i, tg ->
+            val done = i < l.t || (i == l.t && l.phase == NoteLesson.Phase.Between)
+            val next = i == l.t && l.phase == NoteLesson.Phase.Play
+            val lit by animateFloatAsState(if (done) 1f else 0f, spring(dampingRatio = 0.5f, stiffness = 600f), label = "DojoNoteLit")
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier.size(58.dp).graphicsLayer { val s = 1f + 0.12f * lit * (1f - lit) * 4f; scaleX = s; scaleY = s }.drawBehind {
+                        val r = size.minDimension / 2f
+                        if (done) {
+                            drawCircle(accent.copy(alpha = 0.3f), r)
+                            drawCircle(accent, r, style = Stroke(2.5f * density))
+                        } else if (next) {
+                            drawCircle(Color.White.copy(alpha = 0.1f), r)
+                            drawCircle(Color.White, r, style = Stroke(2.5f * density))
+                        } else drawCircle(Color.White.copy(alpha = 0.22f), r, style = Stroke(1.5f * density))
+                    },
+                    contentAlignment = Alignment.Center
+                ) {
+                    val text = when {
+                        done || !hideNames -> tg.name
+                        else -> "?"
+                    }
+                    Say(text, 20.sp, font = Heavy, color = if (done) Color.White else if (next) Color.White else Faint)
+                }
+                Spacer(Modifier.height(4.dp))
+                Say(tg.label ?: "", 11.sp, color = if (done) accent else Faint, font = Digits)
+            }
+            if (q.gaps != null && i < q.gaps.size) Say(q.gaps[i], 10.sp, color = Faint, modifier = Modifier.padding(bottom = 18.dp))
+        }
+    }
+}
+
+/**
+ * The neck as a player sees it (the G string on top, the E string at the bottom): frets, the
+ * inlays, where the notes are while learning, the next one asked ringed, what was played lit,
+ * and a wrong note shown where it was.
+ */
+@Composable
+private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () -> Long, modifier: Modifier) {
+    val frets = q.frets
+    Canvas(modifier) {
+        val n = frets.last - frets.first + 1
+        val left = 30.dp.toPx()
+        val right = size.width - 8.dp.toPx()
+        val top = 14.dp.toPx()
+        val bottom = size.height - 26.dp.toPx()
+        val fw = (right - left) / n
+        fun x(f: Int) = left + (f - frets.first + 0.5f) * fw
+        fun y(s: Int) = bottom - s * (bottom - top) / 3f
+        // the wood: a dark band with a faint sheen
+        drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF141B2E), Color(0xFF0D1324))), Offset(left, top - 12.dp.toPx()), Size(right - left, bottom - top + 24.dp.toPx()), CornerRadius(10.dp.toPx()))
+        // inlays
+        for (f in frets) if (f in setOf(3, 5, 7, 9)) drawCircle(Color.White.copy(alpha = 0.08f), 6.dp.toPx(), Offset(x(f), (top + bottom) / 2))
+        if (12 in frets) { drawCircle(Color.White.copy(alpha = 0.08f), 6.dp.toPx(), Offset(x(12), top + (bottom - top) / 3f)); drawCircle(Color.White.copy(alpha = 0.08f), 6.dp.toPx(), Offset(x(12), bottom - (bottom - top) / 3f)) }
+        // frets (the nut thicker)
+        for (f in frets.first..frets.last + 1) {
+            val fx = left + (f - frets.first) * fw
+            val nut = f == 1 && frets.first == 0
+            if (f == 0 || (f == frets.first && f > 0) || f > frets.first) drawLine(Color.White.copy(alpha = if (nut) 0.5f else 0.18f), Offset(fx, top - 8.dp.toPx()), Offset(fx, bottom + 8.dp.toPx()), if (nut) 4.dp.toPx() else 1.5.dp.toPx())
+        }
+        // strings, thicker to the low E; the strings asked about brighter
+        for (s in 0 until 4) {
+            val on = s in q.strings
+            drawLine(Color.White.copy(alpha = if (on) 0.55f else 0.2f), Offset(left - 4.dp.toPx(), y(s)), Offset(right, y(s)), (3.2f - s * 0.55f).dp.toPx())
+        }
+        // fret numbers
+        // (drawn by the column under it)
+        // the map while learning
+        val map = q.map
+        if (l.showMap && map != null) for ((i, sp) in map.withIndex()) {
+            if (sp == null || sp.f !in frets) continue
+            val c = Offset(x(sp.f), y(sp.s))
+            val doneHere = q.targets.size > 1 && i < l.t
+            drawCircle(if (doneHere) accent.copy(alpha = 0.85f) else accent.copy(alpha = 0.22f), 11.dp.toPx(), c)
+            drawCircle(accent, 11.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+        }
+        // the next note, ringed and breathing, when its place is known and shown
+        val tg = l.target
+        val sp = tg?.spot
+        val breathe = 0.5f + 0.5f * sin(now() / 260.0).toFloat()
+        if (l.showMap && sp != null && sp.f in frets && l.phase == NoteLesson.Phase.Play) {
+            val c = Offset(x(sp.f), y(sp.s))
+            drawCircle(Color.White.copy(alpha = 0.25f + 0.35f * breathe), (14f + 3f * breathe).dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
+        }
+        // what was played right: lit where that exact note sits in view, bursting as it lands
+        val t = (now() - l.judgeAt) / 1000f
+        for ((i, m) in l.played.withIndex()) {
+            for (s in 0 until 4) {
+                val f = m - Theory.STRING_MIDI[s]
+                if (f !in frets) continue
+                if (q.strings.size == 1 && s != q.strings[0]) continue
+                val c = Offset(x(f), y(s))
+                drawCircle(accent, 9.dp.toPx(), c)
+                drawCircle(Color.White, 4.dp.toPx(), c)
+                if (i == l.played.lastIndex && t in 0f..0.55f) burst(c, 12.dp.toPx(), t / 0.55f, accent)
+            }
+        }
+        // a wrong note: a red ring where it was, fading
+        val w = l.wrong
+        val wt = (now() - l.wrongAt) / 1000f
+        if (w != null && wt < 1.6f) for (s in 0 until 4) {
+            val f = w.midi - Theory.STRING_MIDI[s]
+            if (f !in frets) continue
+            drawCircle(Color(0xFFFF6B8B).copy(alpha = 1f - wt / 1.6f), 11.dp.toPx(), Offset(x(f), y(s)), style = Stroke(3.dp.toPx()))
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(start = 30.dp, end = 8.dp)) {
+        for (f in frets) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Say("$f", 10.sp, color = if (f in setOf(3, 5, 7, 9, 12)) Soft else Faint, font = Digits)
+        }
+    }
+}
+
+// ==================================================================== grooves
+
+@Composable
+private fun GrooveLessonUi(l: GrooveLesson) {
+    val accent = l.skill.color
+    val b = l.beatNow
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.height(44.dp))
+        // the count-in, then the bar and beat
+        val counting = b < 4f
+        val beatInBar = if (b >= 0f) ((b % 4f).toInt() + 1) else 0
+        Box(Modifier.height(96.dp), contentAlignment = Alignment.Center) {
+            if (!l.started) Say("Ready…", 40.sp, font = Display, color = Soft)
+            else if (counting) {
+                val pulse = 1f - (b - b.toInt())
+                Box(Modifier.graphicsLayer { val s = 1f + 0.35f * pulse * pulse; scaleX = s; scaleY = s }) {
+                    Say("${4 - b.toInt()}", 76.sp, font = Display, glow = accent)
+                }
+            } else {
+                val bar = ((b - 4f) / 4f).toInt() + 1
+                val chord = l.chart?.getOrNull(bar - 1)
+                if (chord != null) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Say(chord.name, 64.sp, font = Display, glow = accent)
+                        l.chart?.getOrNull(bar)?.let { Say("   then ${it.name}", 18.sp, color = Faint, font = Heavy, modifier = Modifier.padding(bottom = 14.dp)) }
+                    }
+                } else Say("Bar ${bar.coerceAtMost(l.bars)} of ${l.bars}", 30.sp, font = Display, color = Soft)
+            }
+        }
+        // the four beats of the bar, lighting with the click
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            for (i in 1..4) {
+                val on = beatInBar == i && b >= 0f
+                val frac = if (on) 1f - (b - b.toInt()) else 0f
+                Box(Modifier.size(16.dp).drawBehind {
+                    drawCircle(if (on) lerp(Color.White.copy(alpha = 0.3f), accent, frac) else Color.White.copy(alpha = 0.18f), size.minDimension / 2 * (1f + 0.3f * frac))
+                })
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Highway(l, accent, Modifier.fillMaxWidth().height(150.dp))
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Say("${l.bpm.roundToInt()} BPM", 13.sp, color = Faint, font = Digits)
+            Spacer(Modifier.width(18.dp))
+            val m = l.meanMs
+            val judged = l.hits.count { it.judge != null && it.judge != Judge.Miss }
+            Say(
+                if (judged < 3) "Play on the click" else if (abs(m) < 6f) "Right in the pocket" else if (m > 0) "${m.roundToInt()} ms behind the beat" else "${(-m).roundToInt()} ms ahead of the beat",
+                13.sp, color = if (judged >= 3 && abs(m) < 12f) Mint else Soft, font = Heavy
+            )
+        }
+    }
+}
+
+/**
+ * The timeline: the hits coming from the right to the line where the click is now, judged as
+ * they pass (each one bursting in its judgement's colour), the bar lines and the beats.
+ */
+@Composable
+private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
+    val now = clockMs()
+    Canvas(modifier) {
+        now()
+        val b = l.beatNow
+        val lineX = size.width * 0.22f
+        val perBeat = size.width * 0.12f
+        val cy = size.height / 2f
+        drawRoundRect(Color.White.copy(alpha = 0.05f), Offset(0f, cy - 34.dp.toPx()), Size(size.width, 68.dp.toPx()), CornerRadius(34.dp.toPx()))
+        // beats and bars
+        val first = (b - lineX / perBeat).toInt() - 1
+        val last = (b + (size.width - lineX) / perBeat).toInt() + 1
+        for (k in first..last) {
+            if (k < 0 || k > l.lastBeat) continue
+            val x = lineX + (k - b) * perBeat
+            val barLine = k % 4 == 0
+            drawLine(Color.White.copy(alpha = if (barLine) 0.3f else 0.1f), Offset(x, cy - (if (barLine) 40 else 26).dp.toPx()), Offset(x, cy + (if (barLine) 40 else 26).dp.toPx()), (if (barLine) 2f else 1f).dp.toPx())
+        }
+        // the line the hits land on
+        drawLine(accent.copy(alpha = 0.3f), Offset(lineX, cy - 52.dp.toPx()), Offset(lineX, cy + 52.dp.toPx()), 10.dp.toPx(), StrokeCap.Round)
+        drawLine(Color.White, Offset(lineX, cy - 48.dp.toPx()), Offset(lineX, cy + 48.dp.toPx()), 3.dp.toPx(), StrokeCap.Round)
+        // the hits
+        for (h in l.hits) {
+            val x = lineX + (h.beat - b) * perBeat
+            if (x < -40f || x > size.width + 40f) continue
+            val j = h.judge
+            val c = Offset(x, cy)
+            when {
+                j == null -> {
+                    drawCircle(accent.copy(alpha = 0.25f), 17.dp.toPx(), c)
+                    drawCircle(accent, 17.dp.toPx(), c, style = Stroke(3.dp.toPx()))
+                }
+                j == Judge.Miss -> drawCircle(Color.White.copy(alpha = 0.15f), 12.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+                else -> {
+                    // where it was really played, against where it should have been
+                    val off = h.errMs / (60_000f / l.bpm) * perBeat
+                    val at = Offset(x + off, cy)
+                    val sinceBeats = b - h.beat
+                    val p = (sinceBeats / 1.2f).coerceIn(0f, 1f)
+                    if (p < 1f) burst(at, 17.dp.toPx(), p, j.color)
+                    drawCircle(j.color, 9.dp.toPx(), at)
+                }
+            }
+        }
+    }
+    // the notes of the bar under the timeline, for root grooves
+    if (l.chart != null) {
+        val bar = ((l.beatNow - 4f) / 4f).toInt().coerceIn(0, l.bars - 1)
+        val hit = l.hits.firstOrNull { it.judge == null && it.beat >= 4f + bar * 4 }
+        Say("Next: ${hit?.label ?: "–"}${hit?.chord?.let { "  ($it)" } ?: ""}", 14.sp, color = Soft, font = Heavy)
+    }
+}
+
+// ==================================================================== results
+
+@Composable
+private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
+    val accent = lesson.skill.color
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(r) {
+        enter.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessLow))
+    }
+    // the stars land one by one, each with its own ping
+    val shown = remember { Animatable(0f) }
+    LaunchedEffect(r) {
+        kotlinx.coroutines.delay(500)
+        for (i in 0 until r.stars) {
+            shown.animateTo(i + 1f, tween(420, easing = LinearEasing))
+            DojoSound.play(listOf(DojoSound.Fx.Star0, DojoSound.Fx.Star1, DojoSound.Fx.Star2)[i])
+        }
+        kotlinx.coroutines.delay(250)
+        if (r.beltUp) DojoSound.play(DojoSound.Fx.BeltUp) else if (r.stars > 0) DojoSound.play(DojoSound.Fx.Complete)
+    }
+    val xpShown = remember { Animatable(0f) }
+    LaunchedEffect(r) { kotlinx.coroutines.delay(900); xpShown.animateTo(r.xp.toFloat(), tween(1_100, easing = FastOutSlowInEasing)) }
+    val now = clockMs()
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(Night.copy(alpha = 0.72f * enter.value)) }, contentAlignment = Alignment.Center) {
+        Column(
+            Modifier
+                .graphicsLayer { alpha = enter.value.coerceIn(0f, 1f); val s = 0.85f + 0.15f * enter.value; scaleX = s; scaleY = s }
+                .width(560.dp)
+                .drawBehind {
+                    drawRoundRect(Brush.verticalGradient(listOf(Deep, Night)), cornerRadius = CornerRadius(28.dp.toPx()))
+                    drawRoundRect(accent.copy(alpha = 0.6f), cornerRadius = CornerRadius(28.dp.toPx()), style = Stroke(2.dp.toPx()))
+                }
+                .padding(horizontal = 36.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Say(
+                when (r.stars) { 3 -> "FLAWLESS"; 2 -> "GREAT JOB"; 1 -> "LEVEL CLEARED"; else -> "KEEP GOING" },
+                34.sp, font = Display, glow = if (r.stars > 0) Gold else accent
+            )
+            Say(lesson.level.name, 15.sp, color = Soft)
+            Spacer(Modifier.height(18.dp))
+            // three big stars
+            Box(Modifier.width(300.dp).height(90.dp).drawBehind {
+                val rr = size.height * 0.42f
+                for (i in 0 until 3) {
+                    val c = Offset(size.width / 2f + (i - 1) * size.width * 0.33f, size.height / 2f + if (i == 1) -6.dp.toPx() else 4.dp.toPx())
+                    val p = (shown.value - i).coerceIn(0f, 1f)
+                    star(c, rr * (if (i == 1) 1.1f else 0.9f), null, Color.White.copy(alpha = 0.22f), 2.dp.toPx())
+                    if (p > 0f) {
+                        val s = if (p < 0.6f) p / 0.6f * 1.3f else 1.3f - 0.3f * ((p - 0.6f) / 0.4f)
+                        drawCircle(Gold.copy(alpha = 0.22f * p), rr * 1.5f * s, c)
+                        star(c, rr * (if (i == 1) 1.1f else 0.9f) * s, Gold, Color.White.copy(alpha = 0.7f), 1.5.dp.toPx())
+                        if (p in 0.55f..1f) burst(c, rr * 0.9f, ((p - 0.55f) / 0.45f), Gold)
+                    }
+                }
+            })
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(34.dp)) {
+                Stat("ACCURACY", "${(lesson.accuracy * 100).roundToInt()} %")
+                Stat("BEST COMBO", "×${lesson.bestCombo}")
+                if (lesson is GrooveLesson) Stat("TIMING", if (abs(lesson.meanMs) < 1f) "±0 ms" else "${if (lesson.meanMs > 0) "+" else "−"}${abs(lesson.meanMs).roundToInt()} ms")
+                Stat("XP", "+${xpShown.value.roundToInt()}", Gold)
+            }
+            Spacer(Modifier.height(16.dp))
+            // the belt, its bar filling
+            val belt = DojoProgress.belt()
+            val next = DojoProgress.nextBelt()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BeltKnot(belt.color, Modifier.size(width = 46.dp, height = 22.dp))
+                Spacer(Modifier.width(10.dp))
+                Say(belt.name, 14.sp, font = Heavy)
+                Spacer(Modifier.width(12.dp))
+                val v = if (next == null) 1f else (DojoProgress.xp - belt.from).toFloat() / (next.from - belt.from)
+                val p by animateFloatAsState(v, tween(1_200, delayMillis = 900), label = "DojoBelt")
+                Box(Modifier.width(200.dp).height(8.dp).drawBehind { bar(p, belt.color.takeIf { it.luminanceOk() } ?: Cyan) })
+                next?.let { Spacer(Modifier.width(10.dp)); Say("${it.from - DojoProgress.xp} XP to ${it.name.substringBefore(" ")}", 11.sp, color = Faint) }
+            }
+            if (r.beltUp) {
+                Spacer(Modifier.height(10.dp))
+                val t = now() / 1000f
+                Say("NEW BELT: ${belt.name.uppercase()}", 20.sp, font = Display, color = belt.color, glow = belt.color, modifier = Modifier.graphicsLayer { val s = 1f + 0.04f * sin(t * 4f); scaleX = s; scaleY = s })
+            } else if (r.newBest && r.stars > 0) {
+                Spacer(Modifier.height(10.dp))
+                Say("New best", 13.sp, color = Gold, font = Heavy)
+            }
+            Spacer(Modifier.height(20.dp))
+            ResultButtons(lesson, r)
+        }
+    }
+}
+
+private fun Color.luminanceOk() = (red + green + blue) / 3f > 0.25f
+
+@Composable
+private fun Stat(label: String, value: String, color: Color = Color.White) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Say(label, 10.sp, color = Faint, font = Heavy, spacing = 2.sp)
+        Say(value, 24.sp, color = color, font = Digits)
+    }
+}
+
+/** The result's three choices, the one in focus on a white plate. */
+@Composable
+private fun ResultButtons(lesson: Lesson, r: DojoProgress.Result) {
+    val choices = DojoNav.resultChoices(lesson, r)
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        choices.forEachIndexed { i, (label, _) ->
+            val focused = DojoNav.resultFocus == i
+            val lit by animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 1f, stiffness = 700f), label = "DojoBtn")
+            Box(
+                Modifier
+                    .graphicsLayer { val s = 1f + 0.06f * lit; scaleX = s; scaleY = s }
+                    .drawBehind {
+                        drawRoundRect(lerp(Color.White.copy(alpha = 0.1f), Color.White, lit), cornerRadius = CornerRadius(size.height / 2))
+                    }
+                    .padding(horizontal = 22.dp, vertical = 10.dp)
+            ) {
+                Say(label, 15.sp, color = lerp(Color.White, Ink, lit), font = Heavy)
+            }
+        }
+    }
+}
+
+/** A belt's knot: the colour, folded, with its two ends hanging. */
+@Composable
+internal fun BeltKnot(color: Color, modifier: Modifier) {
+    Canvas(modifier) {
+        val c = if (color.luminanceOk()) color else Color(0xFF3A3F4F)
+        val h = size.height
+        val w = size.width
+        drawRoundRect(c, Offset(0f, h * 0.3f), Size(w, h * 0.34f), CornerRadius(h * 0.1f))
+        drawRoundRect(c, Offset(w * 0.38f, h * 0.12f), Size(w * 0.24f, h * 0.7f), CornerRadius(h * 0.12f))
+        val p = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.42f, h * 0.7f); lineTo(w * 0.3f, h); lineTo(w * 0.42f, h); lineTo(w * 0.5f, h * 0.75f)
+            lineTo(w * 0.58f, h); lineTo(w * 0.7f, h); lineTo(w * 0.58f, h * 0.7f); close()
+        }
+        drawPath(p, c)
+        drawRoundRect(Color.Black.copy(alpha = 0.25f), Offset(w * 0.38f, h * 0.12f), Size(w * 0.24f, h * 0.7f), CornerRadius(h * 0.12f), style = Stroke(1.dp.toPx()))
+    }
+}
+
+// ==================================================================== the tuner
+
+@Composable
+internal fun TunerScreen(t: Tuner) {
+    val accent = DojoData.TUNE.color
+    val now = clockMs()
+    Box(Modifier.fillMaxSize()) {
+        DojoBackdrop(accent)
+        Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Box(Modifier.size(44.dp).drawBehind { drawCircle(accent.copy(alpha = 0.14f)); skillMark("tune", accent) })
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Say("TUNE UP", 11.sp, color = accent, font = Heavy, spacing = 2.sp)
+                    Say("Play each open string", 22.sp, font = Heavy)
+                }
+                if (t.demo) Box(Modifier.drawBehind { drawRoundRect(Amber.copy(alpha = 0.18f), cornerRadius = CornerRadius(size.height / 2)) }.padding(horizontal = 12.dp, vertical = 5.dp)) {
+                    Say("DEMO · it plays itself", 11.sp, color = Amber, font = Heavy)
+                }
+            }
+            Spacer(Modifier.height(30.dp))
+            // the needle: the string's note, cents either way
+            val n = com.lumera.app.jam.Jam.note
+            val s = t.string
+            val cents = if (s >= 0) t.cents else 0f
+            val needle by animateFloatAsState((cents / 50f).coerceIn(-1f, 1f), spring(stiffness = 300f, dampingRatio = 0.8f), label = "DojoNeedle")
+            val inTune = s >= 0 && abs(cents) <= 4f
+            Box(Modifier.width(560.dp).height(220.dp).drawBehind {
+                val c = Offset(size.width / 2f, size.height * 0.95f)
+                val r = size.height * 0.85f
+                for (i in -10..10) {
+                    val a = Math.toRadians(-90.0 + i * 5.0)
+                    val big = i % 5 == 0
+                    val r0 = r * (if (big) 0.86f else 0.9f)
+                    val col = if (i == 0) Mint else Color.White.copy(alpha = if (big) 0.5f else 0.25f)
+                    drawLine(col, c + Offset(cos(a).toFloat(), sin(a).toFloat()) * r0, c + Offset(cos(a).toFloat(), sin(a).toFloat()) * r, (if (big) 3f else 1.5f).dp.toPx(), StrokeCap.Round)
+                }
+                // the in-tune zone
+                drawArc(Mint.copy(alpha = 0.25f), -92f, 4f, false, Offset(c.x - r * 0.8f, c.y - r * 0.8f), Size(r * 1.6f, r * 1.6f), style = Stroke(10.dp.toPx()))
+                if (s >= 0) {
+                    val a = Math.toRadians(-90.0 + needle * 50.0)
+                    val col = if (inTune) Mint else if (abs(cents) < 15f) Gold else Pink
+                    drawLine(col.copy(alpha = 0.3f), c, c + Offset(cos(a).toFloat(), sin(a).toFloat()) * r * 0.95f, 10.dp.toPx(), StrokeCap.Round)
+                    drawLine(col, c, c + Offset(cos(a).toFloat(), sin(a).toFloat()) * r * 0.95f, 4.dp.toPx(), StrokeCap.Round)
+                }
+                drawCircle(Color.White, 8.dp.toPx(), c)
+            }, contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.offset(y = 40.dp)) {
+                    Say(if (s >= 0) Theory.STRING_NAMES[s] else (n?.name ?: "–"), 64.sp, font = Display, color = if (inTune) Mint else Color.White, glow = if (inTune) Mint else null)
+                    Say(
+                        when {
+                            s < 0 -> if (n == null) "Pluck a string" else "Not an open string"
+                            inTune -> "In tune"
+                            cents > 0 -> "${cents.roundToInt()} cents sharp · tune down"
+                            else -> "${(-cents).roundToInt()} cents flat · tune up"
+                        },
+                        15.sp, color = if (inTune) Mint else Soft, font = Heavy
+                    )
+                }
+            }
+            Spacer(Modifier.height(26.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                for (i in 0 until 4) {
+                    val done = t.tuned[i]
+                    val on = t.string == i
+                    val pop by animateFloatAsState(if (done) 1f else 0f, spring(dampingRatio = 0.4f, stiffness = 400f), label = "DojoString")
+                    Box(
+                        Modifier.size(86.dp).graphicsLayer { val k = 1f + 0.08f * pop; scaleX = k; scaleY = k }.drawBehind {
+                            val r = size.minDimension / 2f
+                            drawCircle(if (done) Mint.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f), r)
+                            drawCircle(if (done) Mint else if (on) Color.White else Color.White.copy(alpha = 0.25f), r, style = Stroke((if (on || done) 3f else 1.5f).dp.toPx()))
+                        },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Say(Theory.STRING_NAMES[i], 26.sp, font = Heavy, color = if (done) Mint else Color.White)
+                            Say(if (done) "✓" else "${"%.1f".format(Theory.hz(t.strings[i].toFloat()))} Hz", 10.sp, color = if (done) Mint else Faint, font = Digits)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            if (t.allAt > 0) {
+                val p = ((now() - t.allAt) / 900f).coerceIn(0f, 1f)
+                Box(Modifier.graphicsLayer { val k = 0.7f + 0.3f * p; scaleX = k; scaleY = k; alpha = p }) {
+                    Say("ALL IN TUNE · LET’S PLAY", 26.sp, font = Display, color = Mint, glow = Mint)
+                }
+            } else Say("Back when you’re done", 12.sp, color = Faint)
+        }
+    }
+}

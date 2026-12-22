@@ -75,6 +75,67 @@ j_close
 jam --es jam stop
 sleep 4
 jam --es mode bass:2
+
+# Bass Dojo: its own app on Home's row, then the app itself, every lesson kind played by the demo
+# bass (no sound card here: the engine's own clock, the test source playing the notes asked)
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+sleep 8
+shot dojo-home-tile
+dojo() { adb shell am start -n "$PKG/com.lumera.app.dojo.DojoActivity" "$@" > /dev/null 2>&1; }
+# a Dojo in use: some stars, 240 XP (the first lesson's XP takes it to the yellow belt)
+dojo --ez fresh true --es stars "notes:0:3,notes:1:2,groove:0:3,groove:1:1,echo:0:2,echo:1:1" --ei xp 240 --es open home --ei focus 1
+sleep 12
+j_shot dojo-home
+dojo --es open home --ei focus 2
+sleep 6
+j_shot dojo-home-groove
+dojo --es open levels --es skill notes --ei level 2
+sleep 6
+j_shot dojo-levels
+# Find the note, level 3 (the whole neck): the question, a hit, a wrong note, the result
+dojo --es open lesson --es skill notes --ei level 2
+sleep 3
+j_shot dojo-note-ready
+sleep 5
+j_shot dojo-note-play
+sleep 5
+j_shot dojo-note-wrong
+for _ in $(seq 1 40); do adb logcat -d -s BassDojo:I | grep -q "result" && break; sleep 1; done
+sleep 4
+j_shot dojo-note-result
+# Groove, the rock groove at 90: the count-in, the highway mid-bar, the result
+dojo --es open lesson --es skill groove --ei level 2
+sleep 3
+j_shot dojo-groove-count
+sleep 6
+j_shot dojo-groove-play
+sleep 5
+j_shot dojo-groove-play2
+for _ in $(seq 1 30); do adb logcat -d -s BassDojo:I | grep -c "result" | grep -q 2 && break; sleep 1; done
+sleep 4
+j_shot dojo-groove-result
+# Root grooves: the chord, the root, in time
+dojo --es open lesson --es skill roots --ei level 0
+sleep 9
+j_shot dojo-roots-play
+# Scales: the map first, the degrees and the steps
+dojo --es open lesson --es skill scales --ei level 0
+sleep 9
+j_shot dojo-scale-play
+# Echo the bass: listen, then play it back
+dojo --es open lesson --es skill echo --ei level 2
+sleep 10
+j_shot dojo-echo-play
+# Tune up: the needle, then every string in tune
+dojo --es open tuner
+sleep 4
+j_shot dojo-tuner
+sleep 16
+j_shot dojo-tuner-done
+adb logcat -d -s BassDojo:* | tail -n 30 >> "$j_log"
+grep -q "BassDojo.*play notes 3" "$j_log" || fail "Bass Dojo: the note lesson never started"
+grep -q "BassDojo.*result" "$j_log" || fail "Bass Dojo: no lesson reached its result"
+
 adb logcat -d -s NeonJam:* JamPanel:* JamWidgets:* JamDebug:* | tail -n 60 >> "$j_log"
 grep -q "JamPanel.*open" "$j_log" || fail "bass mode: the panel never opened"
 grep -q "JamPanel.*drawn" "$j_log" || fail "bass mode: the panel was never drawn"

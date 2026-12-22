@@ -55,6 +55,8 @@ class LumeraApplication : Application(), ImageLoaderFactory {
         // first frame, so it never slows the way in)
         if (com.lumera.app.os.NeonOs.active) {
             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ com.lumera.app.jam.Jam.init(this) }, 1_500L)
+            // Bass Dojo, the bass practice app, as an app of its own on Home
+            com.lumera.app.dojo.DojoEntry.register()
         }
     }
 
