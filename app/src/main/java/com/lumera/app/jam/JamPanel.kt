@@ -745,7 +745,7 @@ private fun SongNow(chord: SongChord, accent: Color, plate: Boolean) {
         Words("Song", 11.sp, ink.copy(alpha = 0.7f), shade = !plate)
         Spacer(Modifier.width(8.dp))
         ChordName(chord, 16.sp, accent, Modifier.width(50.dp), ink = ink, glow = !plate)
-        SongNeck(chord, Jam.guitar, accent, JamSong.changedAt, Modifier.weight(1f).height(26.dp), frets = 7, ink = ink)
+        SongNeck(chord, Jam.guitar, accent, JamSong.changedAt, Modifier.weight(1f).height(26.dp), frets = 7, ink = ink, played = playedPc())
         Spacer(Modifier.width(6.dp))
         Words(JamSong.key?.name ?: "", 10.sp, ink.copy(alpha = 0.55f), shade = !plate)
     }

@@ -45,9 +45,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.lumera.app.launcher.btPanel
 import com.lumera.app.overlay.NeonOverlayService
 import com.lumera.app.overlay.OverlayWindow
+
+/** A chord's note played: green, as the tuner's in tune. */
+private val LiveGreenHit = Color(0xFF4CD07D)
 
 /** The open strings, low to high (bass: E A D G; guitar: E A D G B E). */
 private val BASS_OPEN = intArrayOf(28, 33, 38, 43)
@@ -59,11 +63,16 @@ private val GUITAR_OPEN = intArrayOf(40, 45, 50, 55, 59, 64)
  * chord's other notes as rings; on a new chord the roots land with a small pop.
  */
 @Composable
-internal fun SongNeck(chord: SongChord?, guitar: Boolean, accent: Color, changedAt: Long, modifier: Modifier, frets: Int = 12, ink: Color = Color.White) {
+internal fun SongNeck(chord: SongChord?, guitar: Boolean, accent: Color, changedAt: Long, modifier: Modifier, frets: Int = 12, ink: Color = Color.White, played: Int? = null) {
     var now by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
     val fresh = SystemClock.uptimeMillis() - changedAt < 700
     if (fresh) LaunchedEffect(changedAt) { while (SystemClock.uptimeMillis() - changedAt < 700) withFrameMillis { now = SystemClock.uptimeMillis() } }
     val shown by animateFloatAsState(if (chord != null) 1f else 0f, tween(260), label = "SongNeck")
+    // the note played now, when it is one of the chord's: its places light up (the root brightest)
+    val hitPc = played?.takeIf { p -> chord?.tones?.contains(p) == true }
+    val lastHit = remember { intArrayOf(-1) }
+    if (hitPc != null) lastHit[0] = hitPc
+    val hit by animateFloatAsState(if (hitPc != null) 1f else 0f, if (hitPc != null) tween(90) else tween(520), label = "SongNeckHit")
     Canvas(modifier) {
         val open = if (guitar) GUITAR_OPEN else BASS_OPEN
         val n = open.size
@@ -98,11 +107,14 @@ internal fun SongNeck(chord: SongChord?, guitar: Boolean, accent: Color, changed
             val i = tones.indexOf(pc)
             if (i < 0) continue
             val at = Offset(x(f), y(s))
+            val lit = if (pc == lastHit[0]) hit else 0f
             if (i == 0) {
-                drawCircle(accent.copy(alpha = 0.28f * shown), r * 2.1f * pop, at)
+                drawCircle(accent.copy(alpha = (0.28f + 0.3f * lit) * shown), r * (2.1f + 0.9f * lit) * pop, at)
                 drawCircle(accent.copy(alpha = shown), r * pop, at)
+                if (lit > 0f) drawCircle(Color.White.copy(alpha = 0.85f * lit * shown), r * 0.45f, at)
             } else {
-                drawCircle(ink.copy(alpha = 0.6f * shown), r * 0.7f, at, style = Stroke(1.3.dp.toPx()))
+                if (lit > 0f) drawCircle(LiveGreenHit.copy(alpha = 0.9f * lit * shown), r * 0.75f, at)
+                drawCircle((if (lit > 0.5f) LiveGreenHit else ink).copy(alpha = (0.6f + 0.4f * lit) * shown), r * 0.7f, at, style = Stroke(1.3.dp.toPx()))
             }
         }
     }
@@ -163,6 +175,8 @@ internal object JamSongHud {
         val w = OverlayWindow(service, OverlayWindow.TOP_LEFT, exitMs = 220L, align = Alignment.TopStart) { shown -> HudCard(shown) }
         if (w.show()) {
             window = w
+            // (the tuner runs while it shows: a note of the chord played lights its places)
+            Jam.watching++
             Log.i(TAG, "shown")
         }
     }
@@ -171,6 +185,7 @@ internal object JamSongHud {
         val w = window ?: return
         window = null
         w.hide()
+        Jam.watching = (Jam.watching - 1).coerceAtLeast(0)
         Log.i(TAG, "hidden")
     }
 }
@@ -216,7 +231,7 @@ private fun HudCard(shown: Boolean) {
                 HudWords(key?.name ?: "Listening…", 10.5.sp, Color.White.copy(alpha = 0.65f))
             }
             Spacer(Modifier.width(8.dp))
-            SongNeck(chord, guitar, accent, JamSong.changedAt, Modifier.size(214.dp, if (guitar) 62.dp else 54.dp))
+            SongNeck(chord, guitar, accent, JamSong.changedAt, Modifier.size(214.dp, if (guitar) 62.dp else 54.dp), played = playedPc())
         }
     }
 }
@@ -228,3 +243,6 @@ private fun HudWords(text: String, size: TextUnit, color: Color, spaced: Boolean
         style = TextStyle(color = color, fontSize = size, fontFamily = Body, letterSpacing = if (spaced) 1.6.sp else 0.sp, shadow = Shadow(Color.Black.copy(alpha = 0.4f), Offset(0f, 1f), 6f))
     )
 }
+
+/** The pitch class of the note the bass plays now (0 = C), or null. */
+internal fun playedPc(): Int? = Jam.note?.let { n -> ((n.midi.roundToInt() % 12) + 12) % 12 }
