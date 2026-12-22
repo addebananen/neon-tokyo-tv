@@ -529,8 +529,16 @@ class YtModel(private val scope: CoroutineScope) {
                 }
             } else null
             val ytm = if (com.lumera.app.os.NeonOs.active) launch {
-                musicHome = runCatching { YtMusicApi.home(mood) }.getOrDefault(emptyList())
-                if (mood == null) musicMoods.value = YtMusicApi.moods
+                musicHome = runCatching {
+                    YtMusicApi.home(mood) { found ->
+                        // (shown at once, before the home's later parts and the TV's music rows)
+                        if (musicMoods.value != found) {
+                            musicMoods.value = found
+                            Log.i("NeonYouTube", "music moods: ${found.size} (${found.joinToString { it.name }})")
+                        }
+                    }
+                }.getOrDefault(emptyList())
+                if (mood == null && YtMusicApi.moods.isNotEmpty()) musicMoods.value = YtMusicApi.moods
                 // (a mood that didn't come keeps the shelves on screen and its chip goes back:
                 // critic round 4 saw a failed mood wipe the tab)
                 if (mood != null && musicHome.isEmpty() && moodSwitch) {

@@ -738,6 +738,9 @@ if [ ${#YTS[@]} -gt 0 ]; then
   # (the hook puts the deck away too: the stats show only over the bare video)
   sleep 3
   yshot yt-stats
+  # (run 381: the video stopped on "Can't play this video" (a runtime check) by this shot: what broke)
+  perr=$(adb logcat -d -s NeonYouTube:W 2>/dev/null | grep -E "player error" | tail -n 2 | tr '\n' ' ' | cut -c1-500)
+  if [ -n "$perr" ]; then echo "::warning::YouTube player error by the stats shot: $perr"; fi
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez stats false > /dev/null 2>&1
   sleep 1
   # More (the deck's last button): thumbs down with its count, the description, the comments
@@ -800,7 +803,8 @@ if [ ${#YTS[@]} -gt 0 ]; then
   # (the card takes no keys and steps aside while the deck shows: no key here, the deck fades after
   # 5 s and the card shows; the video then runs out and the next one plays by itself)
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 19000 > /dev/null 2>&1
-  sleep 11
+  # (run 381's shot came a second before the card, which shows at ten seconds left)
+  sleep 14
   yshot yt-countdown
   adb logcat -d -s NeonYouTube:I | grep -q "over the video's end" || echo "::warning::The next video did not count down over the video's last seconds"
   sleep 12
@@ -884,6 +888,12 @@ key DPAD_DOWN; sleep 2
 shot ytm-focus
 # YouTube Music's moods over the music tab: up to the chips, one to the right of All (Relax), OK
 # shows that mood's shelves alone
+# (the chips come with YouTube Music's first answer: run 381's emulator had none yet at this point,
+# and the keys played a song instead; waited for here, up to 40 s)
+for i in $(seq 1 20); do
+  adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -qE "music moods: [1-9]" && break
+  sleep 2
+done
 key DPAD_UP DPAD_UP; sleep 1
 key DPAD_RIGHT DPAD_CENTER; sleep 9
 shot ytm-mood
