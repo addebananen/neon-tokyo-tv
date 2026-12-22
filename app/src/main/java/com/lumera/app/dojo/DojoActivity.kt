@@ -69,6 +69,7 @@ class DojoActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (!com.lumera.app.os.NeonOs.active) { finish(); return }
         current = this
+        com.lumera.app.jam.JamWidgets.ownFlash = true
         com.lumera.app.os.NeonOs.fullScreen(this)
         Jam.init(this)
         DojoProgress.init(this)
@@ -86,14 +87,12 @@ class DojoActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         Jam.watching++
-        com.lumera.app.jam.JamWidgets.ownFlash = true
         DojoProgress.init(this)
     }
 
     override fun onPause() {
         super.onPause()
         Jam.watching = (Jam.watching - 1).coerceAtLeast(0)
-        com.lumera.app.jam.JamWidgets.ownFlash = false
         // a lesson stops where it is (its click too) when the Dojo is left
         (DojoNav.screen as? DojoNav.Screen.Play)?.lesson?.let { if (!it.done) { it.stop(); DojoNav.screen = DojoNav.Screen.Levels(it.skill) } }
         (DojoNav.screen as? DojoNav.Screen.Sync)?.test?.let { if (it.doneAt == 0L) { it.stop(); DojoNav.screen = DojoNav.Screen.Home } }
@@ -101,6 +100,9 @@ class DojoActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // (the Dojo says a picked sound itself, at the bottom, from the moment it is on the
+        // screen: also while it is only paused, an intent arriving, the demo starting under it)
+        com.lumera.app.jam.JamWidgets.ownFlash = true
         DojoSound.init(this)
         // the Dojo is a bass school: the bass mode's bass sounds while it is open (the guitar
         // comes back when it is left)
@@ -115,6 +117,7 @@ class DojoActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (current !== this) return
+        com.lumera.app.jam.JamWidgets.ownFlash = false
         DojoSound.release()
         if (wasGuitar) { Jam.pickInstrument(true); wasGuitar = false }
         if (startedSim && Jam.simulated) Jam.stop("Bass Dojo left")

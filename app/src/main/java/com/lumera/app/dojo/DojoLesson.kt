@@ -463,10 +463,18 @@ internal class Tuner(val demo: Boolean) {
         }
         val n = Jam.note
         if (n == null) { holdSince = 0L; return }
-        val i = strings.indices.minByOrNull { abs(strings[it] - n.midi) } ?: return
-        if (abs(strings[i] - n.midi) > 2.5f) { string = -1; return }
+        // the open string nearest; or one an octave or two away, close (the 12th fret's
+        // harmonic, or a low string heard an octave up as it fades)
+        var m = n.midi
+        var i = strings.indices.minByOrNull { abs(strings[it] - m) } ?: return
+        if (abs(strings[i] - m) > 2.5f) {
+            val folded = floatArrayOf(m - 12f, m - 24f, m + 12f).firstOrNull { f -> strings.any { abs(it - f) <= 1f } }
+            if (folded == null) { string = -1; return }
+            m = folded
+            i = strings.indices.minByOrNull { abs(strings[it] - m) } ?: return
+        }
         string = i
-        cents = (n.midi - strings[i]) * 100f
+        cents = (m - strings[i]) * 100f
         val now = SystemClock.uptimeMillis()
         if (abs(cents) <= 4f) {
             if (holdSince == 0L) holdSince = now

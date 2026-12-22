@@ -30,8 +30,11 @@ internal data class JamMeters(
 )
 
 /** The tuner's note: its name, octave and how far off (cents); null when no clear note. */
-/** [Jam.tuneFrom]'s answer: whether enough was played to look yet, and the note if one rings clearly. */
-internal data class TuneFrom(val ready: Boolean, val note: JamNote?)
+/**
+ * [Jam.pluckAsk]'s answer for the pluck at engine frame [onset]: [status] 1 its note was heard
+ * ([note]), -1 no clear note before the next pluck or 450 ms (a muted or ghost note).
+ */
+internal class PluckNote(val onset: Long, val status: Int, val note: JamNote?)
 
 internal data class JamNote(val name: String, val octave: Int, val cents: Float, val midi: Float, val hz: Float)
 
@@ -576,50 +579,39 @@ internal object Jam {
         }
     }
 
-    private val fromOut = FloatArray(4)
+    private val pluckBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val pluckDone = java.util.concurrent.ConcurrentLinkedQueue<PluckNote>()
 
     /**
-     * The pitch of what was played from engine frame [frame] on, and nothing before (a pluck's own
-     * note, never the last one's tail): [TuneFrom.ready] is false while too little is there yet.
+     * Asks the notes of the plucks that started at engine frames [onsets] (the first [n], oldest
+     * first), on the engine's thread (the pitch search is too heavy for the main thread): each
+     * one read from what rang after it only, out of the engine's kept history, so an ask that
+     * comes late (a slow frame) loses nothing. The answers come out of [pluckTake] a moment
+     * later, in order, up to the first pluck not played long enough yet. An ask while one runs
+     * is dropped (the next one asks again).
      */
-    fun tuneFrom(frame: Long, lo: Float, hi: Float): TuneFrom {
-        if (handle == 0L || !live) return TuneFrom(false, null)
-        JamNative.nativeTunerFrom(handle, frame, lo, hi, fromOut)
-        if (fromOut[2] < 0f) return TuneFrom(false, null)
-        val n = if (fromOut[0] > 0f && fromOut[2] >= 0.88f) noteOf(fromOut[1], fromOut[0]) else null
-        return TuneFrom(true, n)
-    }
-
-    private val fromBusy = java.util.concurrent.atomic.AtomicBoolean(false)
-    @Volatile private var fromLast: FromReading? = null
-    private var fromSeq = 0L
-
-    /** A [tuneFrom] reading done on the engine's thread: which frame it was asked from, its number. */
-    internal class FromReading(val frame: Long, val seq: Long, val r: TuneFrom)
-
-    /**
-     * Asks [tuneFrom] on the engine's thread (the pitch search is too heavy for the main thread
-     * every 20 ms); [tuneFromLast] has it a moment later. An ask while one runs is dropped.
-     */
-    fun tuneFromAsk(frame: Long, lo: Float, hi: Float) {
-        if (handle == 0L || !live) return
-        if (!fromBusy.compareAndSet(false, true)) return
+    fun pluckAsk(onsets: LongArray, n: Int, lo: Float, hi: Float) {
+        if (handle == 0L || !live || n <= 0) return
+        if (!pluckBusy.compareAndSet(false, true)) return
         val h = handle
+        val ask = onsets.copyOf(n)
         work.execute {
             try {
                 val out = FloatArray(4)
-                JamNative.nativeTunerFrom(h, frame, lo, hi, out)
-                val r = if (out[2] < 0f) TuneFrom(false, null)
-                else TuneFrom(true, if (out[0] > 0f && out[2] >= 0.88f) noteOf(out[1], out[0]) else null)
-                fromLast = FromReading(frame, ++fromSeq, r)
+                for (o in ask) {
+                    JamNative.nativePluckPitch(h, o, lo, hi, out)
+                    val status = out[0].toInt()
+                    if (status == 0) break
+                    pluckDone.add(PluckNote(o, status, if (status == 1) noteOf(out[2], out[1]) else null))
+                }
             } finally {
-                fromBusy.set(false)
+                pluckBusy.set(false)
             }
         }
     }
 
-    /** The latest [tuneFromAsk] reading for [frame], or null. */
-    internal fun tuneFromLast(frame: Long): FromReading? = fromLast?.takeIf { it.frame == frame }
+    /** The next answer of [pluckAsk], or null. */
+    fun pluckTake(): PluckNote? = pluckDone.poll()
 
     /** The tuner now (also fills [note]); between the instrument's lowest and highest. */
     fun tune(): JamNote? {

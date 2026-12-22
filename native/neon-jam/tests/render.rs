@@ -454,3 +454,51 @@ fn a_ringing_note_is_one_note() {
         assert_eq!(on.len(), 1, "detune {detune} Hz, vibrato {vib_cents} cents: {:?}", on.iter().map(|(f, _)| *f as f32 / SR).collect::<Vec<_>>());
     }
 }
+
+#[test]
+fn a_plucks_note_is_read_from_its_onset_however_late_it_is_asked() {
+    // the Dojo's demo: notes queued on the test source (a slip, then the right one; two quick
+    // ones), their onsets found, and each pluck's note asked for only now and then (a slow screen
+    // on a busy box asks every 400 ms or less often): every one is still heard, and right
+    let plan: [(f32, f32); 6] = [(0.5, 31.0), (1.6, 45.0), (2.5, 47.0), (2.72, 40.0), (3.6, 28.0), (4.3, 55.0)];
+    for ask_every in [0.02f32, 0.4, 0.9] {
+        let host = neon_jam::host::Host::new();
+        let sh = host.shared.clone();
+        let mut e = Engine::new(sh.clone(), SR);
+        e.open();
+        presets::apply(&sh.params, &presets::BASS[1]);
+        sh.params.set(p::TEST_SOURCE, 3.0);
+        for (t, m) in plan {
+            assert!(sh.notes.push(m, (t * SR) as u64));
+        }
+        let mut out = vec![0f32; BLOCK * 2];
+        let mut cursor = 0u64;
+        let mut pending: Vec<u64> = Vec::new();
+        let mut heard: Vec<(u64, f32)> = Vec::new();
+        let mut gave_up = 0;
+        let every = ((ask_every * SR) as usize / BLOCK).max(1);
+        for b in 0..(5.5 * SR / BLOCK as f32) as usize {
+            e.process(&[], 0, &mut out, 2, BLOCK);
+            if b % every != 0 {
+                continue;
+            }
+            let mut on = Vec::new();
+            cursor = sh.onsets.read_since(cursor, &mut on);
+            pending.extend(on.iter().map(|(f, _)| *f));
+            while let Some(&o) = pending.first() {
+                let r = host.pluck_pitch(o, 36.0, 450.0);
+                match r.status {
+                    1 => { heard.push((o, r.midi)); pending.remove(0); }
+                    -1 => { gave_up += 1; pending.remove(0); }
+                    _ => break,
+                }
+            }
+        }
+        let notes: Vec<i32> = heard.iter().map(|(_, m)| m.round() as i32).collect();
+        assert_eq!(notes, vec![31, 45, 47, 40, 28, 55], "asked every {ask_every} s: heard {heard:?}, {gave_up} with no clear note");
+        for ((o, _), (t, _)) in heard.iter().zip(plan.iter()) {
+            let late = (*o as f32 / SR - t) * 1000.0;
+            assert!((-5.0..=25.0).contains(&late), "asked every {ask_every} s: onset {late:.1} ms from the note");
+        }
+    }
+}

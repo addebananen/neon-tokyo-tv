@@ -20,6 +20,20 @@ pub struct Host {
     tuner: Mutex<(Pitch, Vec<f32>)>,
 }
 
+/// A pluck's note is clear from this clarity on.
+pub const PLUCK_CLEAR: f32 = 0.88;
+
+/// What [Host::pluck_pitch] made of a pluck.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PluckReading {
+    /// 1 its note was heard (hz, midi), 0 not yet (too little played since), -1 no clear note
+    /// before the next pluck or 450 ms (a muted or ghost note: it still counts for timing).
+    pub status: i32,
+    pub hz: f32,
+    pub midi: f32,
+    pub clarity: f32,
+}
+
 /// One look of the tuner.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct TunerReading {
@@ -66,27 +80,58 @@ impl Host {
         }
     }
 
-    /// The pitch of what was played from engine frame `from` on, and nothing before it: a
-    /// pluck's own note, never the tail of the one before (the newest window alone still holds
-    /// it 50-120 ms after a new pluck). Clarity -1 while too little is there to look at yet
-    /// (two and a half cycles of `min_hz`, at least 40 ms).
-    pub fn tuner_from(&self, from: u64, min_hz: f32, max_hz: f32) -> TunerReading {
-        let rate = self.shared.sample_rate() / SCOPE_DECIMATE as f32;
-        let now = self.shared.frame();
-        let have = if now > from { ((now - from) / SCOPE_DECIMATE as u64) as usize } else { 0 };
+    /// The note of the pluck that started at engine frame `onset`, from what rang after it only:
+    /// looks of two and a half cycles of `min_hz` from 15 ms after it (past the attack), 20 ms
+    /// apart, until two in a row agree on the note. Read from the kept history, so the answer is
+    /// the same however late it is asked (a slow frame loses nothing), and never from past the
+    /// next pluck. A look is only taken once 30 ms more have been played than it needs, so a
+    /// pluck in that time is already known.
+    pub fn pluck_pitch(&self, onset: u64, min_hz: f32, max_hz: f32) -> PluckReading {
+        let sr = self.shared.sample_rate();
+        let dec = SCOPE_DECIMATE as u64;
+        let rate = sr / SCOPE_DECIMATE as f32;
         let lo = min_hz.max(20.0);
-        let need = ((2.5 * rate / lo) as usize).max((0.04 * rate) as usize);
-        if have < need {
-            return TunerReading { clarity: -1.0, ..Default::default() };
+        let hi = max_hz.min(rate * 0.4);
+        let need = (((2.5 * rate / lo) as usize).max((0.04 * rate) as usize)).min(TUNER_WINDOW);
+        let span = need as u64 * dec;
+        let now = self.shared.frame();
+        let mut end = onset + (0.45 * sr) as u64;
+        if let Some(next) = self.shared.onsets.next_after(onset) {
+            end = end.min(next);
         }
-        let n = have.min(TUNER_WINDOW);
+        let step = ((0.02 * sr) as u64).max(1);
+        let settle = (0.03 * sr) as u64;
+        let mut t = onset + (0.015 * sr) as u64;
+        let mut prev: Option<i32> = None;
         let mut g = self.tuner.lock().unwrap_or_else(|e| e.into_inner());
         let (pitch, buf) = &mut *g;
-        self.shared.scope.latest(&mut buf[..n]);
-        let (rd, rms) = pitch.detect(&buf[..n], rate, lo, max_hz.min(rate * 0.4));
-        match rd {
-            Some(r) => TunerReading { hz: r.hz, midi: midi_of(r.hz), clarity: r.clarity, rms },
-            None => TunerReading { hz: 0.0, midi: 0.0, clarity: 0.0, rms },
+        while t + span <= end {
+            if t + span + settle > now {
+                return PluckReading::default();
+            }
+            if !self.shared.scope_from(t, &mut buf[..need]) {
+                // (gone from the history: asked far too late)
+                return PluckReading { status: -1, ..Default::default() };
+            }
+            let (rd, _) = pitch.detect(&buf[..need], rate, lo, hi);
+            match rd {
+                Some(r) if r.clarity >= PLUCK_CLEAR && r.hz > 0.0 => {
+                    let m = midi_of(r.hz);
+                    let k = m.round() as i32;
+                    if prev == Some(k) {
+                        return PluckReading { status: 1, hz: r.hz, midi: m, clarity: r.clarity };
+                    }
+                    prev = Some(k);
+                }
+                _ => prev = None,
+            }
+            t += step;
+        }
+        // every look there was room for, and no two agreed (or the next pluck came too soon)
+        if end <= now {
+            PluckReading { status: -1, ..Default::default() }
+        } else {
+            PluckReading::default()
         }
     }
 

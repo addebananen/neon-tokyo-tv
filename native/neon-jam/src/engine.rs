@@ -62,7 +62,9 @@ pub const S_ERROR: u32 = 16;
 /// The tuner hears the input at a quarter of the rate (12 kHz from 48 kHz): plenty up to the
 /// guitar's top E, and the pitch search costs a sixteenth.
 pub const SCOPE_DECIMATE: u32 = 4;
-const SCOPE_LEN: usize = 8192;
+/// Two and a half seconds of the tuner's feed: a pluck's pitch can still be read from it when the
+/// app asks late (a slow frame, a busy moment).
+const SCOPE_LEN: usize = 32_768;
 const EVENTS_LEN: usize = 256;
 const NOTES_LEN: usize = 128;
 
@@ -93,6 +95,21 @@ impl Scope {
             *o = if k < len - n || back > w { 0.0 } else { f32::from_bits(self.buf[((w - back) as usize) % SCOPE_LEN].load(Ordering::Relaxed)) };
         }
         w
+    }
+
+    /// Copies the samples from absolute index `start` on (the `start`-th sample ever written),
+    /// oldest first. False when they aren't all written yet, or are gone from the ring.
+    pub fn at(&self, start: u64, out: &mut [f32]) -> bool {
+        let w = self.w.load(Ordering::Acquire);
+        let end = start + out.len() as u64;
+        if end > w || w - start > (SCOPE_LEN - 512) as u64 {
+            return false;
+        }
+        for (k, o) in out.iter_mut().enumerate() {
+            *o = f32::from_bits(self.buf[((start + k as u64) as usize) % SCOPE_LEN].load(Ordering::Relaxed));
+        }
+        // (still there after the copy: the writer didn't lap what was read)
+        self.w.load(Ordering::Acquire) - start <= (SCOPE_LEN - 512) as u64
     }
 }
 
@@ -127,6 +144,20 @@ impl Events {
             out.push((self.frames[i].load(Ordering::Relaxed), f32::from_bits(self.vals[i].load(Ordering::Relaxed))));
         }
         w
+    }
+
+    /// The first note start after `frame` that is still kept, if any.
+    pub fn next_after(&self, frame: u64) -> Option<u64> {
+        let w = self.w.load(Ordering::Acquire);
+        let from = w.saturating_sub(EVENTS_LEN as u64 - 8);
+        let mut best: Option<u64> = None;
+        for k in from..w {
+            let f = self.frames[(k as usize) % EVENTS_LEN].load(Ordering::Relaxed);
+            if f > frame && best.map_or(true, |b| f < b) {
+                best = Some(f);
+            }
+        }
+        best
     }
 }
 
@@ -246,6 +277,9 @@ pub struct Shared {
     /// The safety chain's own hold-back, frames.
     chain_latency: AtomicU32,
     pub scope: Scope,
+    /// The engine frame of the scope's sample 0 (frame = base + SCOPE_DECIMATE * index), set as
+    /// each engine starts.
+    scope_base: std::sync::atomic::AtomicI64,
     pub onsets: Events,
     pub notes: NoteQueue,
     grid: GridCell,
@@ -267,6 +301,7 @@ impl Shared {
             device_latency: AtomicU32::new(0),
             chain_latency: AtomicU32::new(0),
             scope: Scope::new(),
+            scope_base: std::sync::atomic::AtomicI64::new(0),
             onsets: Events::new(),
             notes: NoteQueue::new(),
             grid: GridCell::new(),
@@ -280,6 +315,17 @@ impl Shared {
     /// Frames the engine has made since it started (the clock every frame number refers to).
     pub fn frame(&self) -> u64 {
         self.frame.load(Ordering::Acquire)
+    }
+    /// The tuner's feed from engine frame `from` on (`out.len()` samples at a quarter of the
+    /// rate); false when it isn't all played yet or is no longer kept.
+    pub fn scope_from(&self, from: u64, out: &mut [f32]) -> bool {
+        let base = self.scope_base.load(Ordering::Acquire);
+        let rel = from as i64 - base;
+        if rel < 0 {
+            return false;
+        }
+        let start = (rel as u64).div_ceil(SCOPE_DECIMATE as u64);
+        self.scope.at(start, out)
     }
     /// Reads the meters; the taken ones start again from zero.
     pub fn meters(&self, out: &mut [f32]) {
@@ -673,6 +719,9 @@ impl Engine {
             e.duck = e.howl.gain_now();
             e.safety.set_duck_now(e.duck);
         }
+        // (the scope's first sample from this engine is written on its frame + 3: the fourth)
+        let base = e.frame as i64 + (SCOPE_DECIMATE as i64 - 1) - SCOPE_DECIMATE as i64 * e.scope_w as i64;
+        e.shared.scope_base.store(base, Ordering::Release);
         e.apply_params();
         e
     }

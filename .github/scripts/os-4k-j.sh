@@ -151,7 +151,7 @@ sleep 9
 j_shot dojo-scale-play
 # a number key picks another bass sound: the Dojo says it at the bottom (not the OS banner over its score)
 adb shell input keyevent 10
-sleep 1.2
+sleep 0.8
 j_shot dojo-tone
 # Echo the bass: listen, then play it back
 dojo --es open lesson --es skill echo --ei level 2

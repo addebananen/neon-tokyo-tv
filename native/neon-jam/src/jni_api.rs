@@ -190,13 +190,13 @@ pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeTuner(env: JNIEnv
     let _ = env.set_float_array_region(&out, 0, &[r.hz, r.midi, r.clarity, r.rms]);
 }
 
-/// The pitch since engine frame `from` only (see Host::tuner_from): [hz, midi, clarity, rms],
-/// clarity -1 while too little has been played since.
+/// The note of the pluck at engine frame `onset` (see Host::pluck_pitch): [status, hz, midi,
+/// clarity]; status 1 heard, 0 not yet, -1 no clear note.
 #[no_mangle]
-pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeTunerFrom(env: JNIEnv, _c: JClass, h: jlong, from: jlong, min_hz: jfloat, max_hz: jfloat, out: JFloatArray) {
+pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativePluckPitch(env: JNIEnv, _c: JClass, h: jlong, onset: jlong, min_hz: jfloat, max_hz: jfloat, out: JFloatArray) {
     let Some(j) = jam(h) else { return };
-    let r = j.host.tuner_from(from.max(0) as u64, min_hz, max_hz);
-    let _ = env.set_float_array_region(&out, 0, &[r.hz, r.midi, r.clarity, r.rms]);
+    let r = j.host.pluck_pitch(onset.max(0) as u64, min_hz, max_hz);
+    let _ = env.set_float_array_region(&out, 0, &[r.status as f32, r.hz, r.midi, r.clarity]);
 }
 
 /// Note starts since cursor[0]: their frames and loudness (dB); cursor[0] moves on. Returns how many.

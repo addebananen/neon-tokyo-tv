@@ -34,7 +34,7 @@ internal fun TonePill() {
     val shown = remember(t) { Animatable(0f) }
     LaunchedEffect(t) {
         shown.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 500f))
-        delay(1_600)
+        delay(2_200)
         shown.animateTo(0f, tween(280))
         if (DojoNav.tone === t) DojoNav.tone = null
     }

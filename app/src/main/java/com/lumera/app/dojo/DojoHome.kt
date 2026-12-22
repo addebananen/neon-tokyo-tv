@@ -43,11 +43,12 @@ internal fun DojoHomeScreen() {
     DojoProgress.version
     Box(Modifier.fillMaxSize()) {
         DojoBackdrop(focused.color)
-        Column(Modifier.fillMaxSize().padding(horizontal = 42.dp, vertical = 30.dp)) {
+        // (all of it on a 540 dp screen: two rows of five cards and the line under them)
+        Column(Modifier.fillMaxSize().padding(horizontal = 42.dp, vertical = 24.dp)) {
             TopLine()
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(12.dp))
             BeltLine()
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(18.dp))
             // the skills: five over four
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 skills.chunked(5).forEachIndexed { row, line ->
@@ -56,7 +57,7 @@ internal fun DojoHomeScreen() {
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(18.dp))
             FocusLine(focused)
         }
     }
@@ -166,7 +167,7 @@ private fun SkillCard(s: Skill, focused: Boolean) {
     val max = s.levels.size * 3
     Box(
         Modifier
-            .size(162.dp, 158.dp)
+            .size(162.dp, 136.dp)
             .graphicsLayer { val k = 1f + 0.07f * lit; scaleX = k; scaleY = k; alpha = if (open) 1f else 0.55f + 0.3f * lit }
             .drawBehind {
                 val r = CornerRadius(22.dp.toPx())
