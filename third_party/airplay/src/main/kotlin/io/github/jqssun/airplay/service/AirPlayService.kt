@@ -61,6 +61,7 @@ import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filter
@@ -370,7 +371,9 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         val effectiveName = prefs[Prefs.SERVER_NAME].ifBlank { Prefs.SERVER_NAME.def }
 
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "airplay:server").apply { acquire() }
+        // (held only while a phone is connected: on offer all day, it kept the box from ever
+        // sleeping with the TV off, and every timer of the OS running all night)
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "airplay:server").apply { setReferenceCounted(false) }
 
         nsdManager = NsdServiceManager(this).apply { acquireMulticastLock() }
 
@@ -515,7 +518,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         }
         nsdManager?.release()
         nsdManager = null
-        wakeLock?.release()
+        runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
         wakeLock = null
         _serverState.value = ServerState.ERROR
         if (foregroundStarted) {
@@ -550,7 +553,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         usbAdvertiser = null
         nsdManager?.release()
         nsdManager = null
-        wakeLock?.release()
+        runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
         wakeLock = null
         videoRenderer.release()
         airPlayVideoPlayer.stop()
@@ -800,6 +803,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     override fun onConnectionInit() {
         val firstConnection = _connectionCount.value == 0
         _connectionCount.value++
+        if (firstConnection) runCatching { wakeLock?.acquire() }
         log("Sender connected (${_connectionCount.value})")
         if (firstConnection && shouldLaunchOnConnect()) launchMainActivity()
     }
@@ -807,6 +811,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     override fun onConnectionDestroy() {
         _connectionCount.value = (_connectionCount.value - 1).coerceAtLeast(0)
         if (_connectionCount.value == 0) {
+            runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
             // clients may drop without POST /stop; must run before the poll-state reset
             _endVideoPlayback("AirPlay Video stopped (disconnect)")
             // last client gone: release audio output devices to save power
@@ -1199,7 +1204,15 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         /** The running service, for the app's screen-sharing screen. */
         @Volatile
         var current: AirPlayService? = null
-            private set
+            private set(value) {
+                field = value
+                _running.value = value
+            }
+
+        private val _running = MutableStateFlow<AirPlayService?>(null)
+
+        /** [current] as it comes and goes, to watch without a timer. */
+        val running: StateFlow<AirPlayService?> = _running.asStateFlow()
 
         /** The app's player for AirPlay Video; null = video isn't offered. */
         @Volatile
