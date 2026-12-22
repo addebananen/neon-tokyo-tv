@@ -165,6 +165,8 @@ object YtCast {
             Command.TYPE_GET_STATE -> postNow()
             Command.TYPE_VOLUME -> volume(context, command)
             Command.TYPE_DPAD -> key(context, command.key)
+            // The phone's "Play next" / "Add to queue": up next is read again from its queue
+            Command.TYPE_UPDATE_PLAYLIST -> YtPlayback.refreshQueue(command.playlistId)
         }
     }
 
