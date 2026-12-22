@@ -311,7 +311,7 @@ internal object Jam {
         set(JamP.LEVEL_DB, levelDb)
     }
 
-    fun setMusic(v: Float) {
+    fun changeMusic(v: Float) {
         music = v.coerceIn(0f, 1f)
         prefs()?.edit()?.putFloat("music", music)?.apply()
         if (live) musicBus(true)
@@ -323,7 +323,7 @@ internal object Jam {
         set(JamP.CEILING_DB, ceilingDb)
     }
 
-    fun setSpeakers(s: Int) {
+    fun changeSpeakers(s: Int) {
         speakers = s.coerceIn(0, 2)
         prefs()?.edit()?.putInt("speakers", speakers)?.apply()
         set(JamP.SPEAKERS, speakers.toFloat())
@@ -377,8 +377,13 @@ internal object Jam {
         val clarity = tunerOut[2]
         val n = if (hz > 0f && clarity >= 0.88f) noteOf(tunerOut[1], hz) else null
         note = n
+        reads++
         return n
     }
+
+    /** How many times the tuner has been read (the practice app counts new readings by it). */
+    @Volatile var reads = 0L
+        private set
 
     // ---------------------------------------------------------------- the readings, while playing
 

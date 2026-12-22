@@ -1,0 +1,7 @@
+Bass Dojo's sounds
+
+inst/piano-*.mp3: Salamander Grand Piano by Alexander Holm, CC BY 3.0
+  (via Tone.js, github.com/Tonejs/audio), shortened, mono, re-encoded.
+inst/bass-*.mp3: electric bass from nbrosowsky/tonejs-instruments, CC BY 3.0,
+  shortened, mono, re-encoded. Both as used by Winter arc's music tree.
+fx/dojo_*.ogg: made for Neon Tokyo OS (tools/sounds/make_dojo_sounds.py).

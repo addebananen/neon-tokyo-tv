@@ -315,7 +315,7 @@ internal object JamPanel {
         }
         when (row) {
             JamRow.Level -> Jam.setLevel(Jam.levelDb + dx * (if (repeat > 6) 2f else 1f))
-            JamRow.Music -> Jam.setMusic(Jam.music + dx * 0.05f)
+            JamRow.Music -> Jam.changeMusic(Jam.music + dx * 0.05f)
             else -> {
                 val to = col + dx
                 if (to in 0 until cols(row)) { col = to; tick() } else edge()
@@ -425,7 +425,7 @@ internal object JamPanel {
         }
         out += JLine.Head("h-spk", "Speakers")
         val spk = listOf("Headphones" to "Everything, down to 20 Hz", "TV or small speakers" to "Nothing under 55 Hz", "Hi-fi or a bass amp" to "Down to the low B, 28 Hz")
-        spk.forEachIndexed { i, (label, detail) -> out += JLine.Pick("spk-$i", label, detail, { Jam.speakers == i }) { Jam.setSpeakers(i) } }
+        spk.forEachIndexed { i, (label, detail) -> out += JLine.Pick("spk-$i", label, detail, { Jam.speakers == i }) { Jam.changeSpeakers(i) } }
         out += JLine.Slider("ceiling", "Never louder than", { Jam.ceilingDb }, -24f, -1f, 1f, { dbText(it) }, { Jam.setCeiling(it) })
         return out
     }

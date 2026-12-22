@@ -413,12 +413,11 @@ impl Driver {
             }
             Err(msg)
         };
-        let out = match open(&api, DIRECTION_OUTPUT, out_device, want_sr, 2, exclusive, Some((on_audio, on_error, d as *mut c_void))) {
+        // The way out is always shared: YouTube (and the practice app's own sounds) play on the same
+        // speakers at the same time, which an exclusive stream would shut out. Only the way in may
+        // be exclusive (nothing else listens to the sound card's input).
+        let out = match open(&api, DIRECTION_OUTPUT, out_device, want_sr, 2, false, Some((on_audio, on_error, d as *mut c_void))) {
             Ok(s) => s,
-            Err(_) if exclusive => match open(&api, DIRECTION_OUTPUT, out_device, want_sr, 2, false, Some((on_audio, on_error, d as *mut c_void))) {
-                Ok(s) => s,
-                Err(r) => return fail(format!("output: {}", text(&api, r)), d),
-            },
             Err(r) => return fail(format!("output: {}", text(&api, r)), d),
         };
         let sr = call!(api, AAudioStream_getSampleRate(out));
@@ -499,7 +498,7 @@ impl Driver {
         }
         shared.set_state(S_DISCONNECTED, false);
         shared.set_state(S_ERROR, false);
-        shared.set_state(S_EXCLUSIVE, info.in_exclusive && info.out_exclusive);
+        shared.set_state(S_EXCLUSIVE, info.in_exclusive);
         shared.set_state(S_RUNNING, true);
         let mut info = info;
         info.buffer = call!(api, AAudioStream_getBufferSizeInFrames(out));

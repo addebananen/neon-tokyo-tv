@@ -1,0 +1,143 @@
+package com.lumera.app.dojo
+
+import com.lumera.app.jam.Jam
+import com.lumera.app.jam.JamP
+import kotlin.math.roundToInt
+
+/** A note heard from the cable: its pitch, and the engine frame it started at. */
+internal data class Heard(val midi: Int, val cents: Float, val frame: Long, val db: Float)
+
+/** A note start heard (for timing): the engine frame it started at and how loud it was. */
+internal data class Onset(val frame: Long, val db: Float)
+
+/**
+ * Bass Dojo's ear on the cable: the engine's note starts (each one a pluck, to the millisecond)
+ * joined with the tuner's pitch read a moment later, when the string has settled. A note changed
+ * without a new pluck (a hammer-on, a slide) is heard from the pitch alone. No microphone: what
+ * the sound card's input carries, after nothing but the engine's own clean-up.
+ */
+internal class DojoEar {
+    private val cursor = LongArray(1)
+    private val frames = LongArray(64)
+    private val dbs = FloatArray(64)
+    private var pending: Onset? = null
+    private var candidate = -1
+    private var candidateSince = 0L
+    private var lastMidi = -1
+    private var lastFrame = 0L
+    private var lastVersion = -1L
+    private var readings = 0
+    private var started = false
+
+    /** Starts listening from now (what came before is not this question's). */
+    fun reset() {
+        cursor[0] = -1
+        if (Jam.live) Jam.onsets(cursor, frames, dbs)
+        pending = null
+        candidate = -1
+        lastMidi = -1
+        readings = 0
+        started = true
+    }
+
+    /**
+     * What was heard since the last call: note starts (for timing) and notes (for pitch). Called
+     * every frame while a lesson listens.
+     */
+    fun poll(onsets: MutableList<Onset>, notes: MutableList<Heard>) {
+        if (!Jam.live) return
+        if (!started) reset()
+        val n = Jam.onsets(cursor, frames, dbs)
+        val sr = Jam.sampleRate()
+        for (i in 0 until n) {
+            val o = Onset(frames[i], dbs[i])
+            onsets += o
+            pending = o
+            candidate = -1
+            readings = 0
+        }
+        val now = Jam.frame()
+        // (one reading per tuner update, the poll's own pace)
+        val version = Jam.reads
+        if (version == lastVersion) return
+        lastVersion = version
+        val note = Jam.note
+        val midi = note?.midi?.roundToInt() ?: -1
+        val p = pending
+        if (p != null) {
+            // the string has to ring 50 ms before its pitch is the new note's, not the last one's tail
+            val settled = now - p.frame >= (0.05f * sr).toLong()
+            val stale = now - p.frame > (0.45f * sr).toLong()
+            if (settled && midi >= 0) {
+                if (midi == candidate) readings++ else { candidate = midi; readings = 1 }
+                if (readings >= 2) {
+                    notes += Heard(midi, note!!.cents, p.frame, p.db)
+                    lastMidi = midi
+                    lastFrame = p.frame
+                    pending = null
+                }
+            }
+            if (stale && pending != null) {
+                // a muted or ghost note: no pitch to it (it still counts for timing)
+                if (candidate >= 0) {
+                    notes += Heard(candidate, note?.cents ?: 0f, p.frame, p.db)
+                    lastMidi = candidate
+                    lastFrame = p.frame
+                }
+                pending = null
+            }
+            return
+        }
+        // no pluck: a new pitch held for three readings is a hammer-on or a slide
+        if (midi < 0 || midi == lastMidi) { candidate = -1; readings = 0; return }
+        if (midi == candidate) readings++ else { candidate = midi; readings = 1; candidateSince = now }
+        if (readings >= 3) {
+            notes += Heard(midi, note!!.cents, candidateSince, -30f)
+            lastMidi = midi
+            lastFrame = candidateSince
+            candidate = -1
+            readings = 0
+        }
+    }
+}
+
+/**
+ * The engine's click for the groove lessons: on at [bpm], restarted from beat one, and where
+ * beat [n] falls in the engine's frames (as heard at the input, so the round trip through the
+ * sound card is taken out of every hit's timing).
+ */
+internal object DojoClick {
+    private val grid = DoubleArray(5)
+
+    fun start(bpm: Float, levelDb: Float = -9f) {
+        Jam.set(JamP.METRO_BPM, bpm)
+        Jam.set(JamP.METRO_BEATS, 4f)
+        Jam.set(JamP.METRO_LEVEL_DB, levelDb)
+        Jam.set(JamP.METRO_ON, 1f)
+        Jam.restartClick()
+    }
+
+    fun stop() {
+        Jam.set(JamP.METRO_ON, 0f)
+    }
+
+    /** The engine frame where beat [n] (from the restart, 0 = the first click) comes back in. */
+    fun frameOf(n: Float): Long? {
+        Jam.grid(grid)
+        if (grid[0] < 0.5 || grid[3] <= 0.0) return null
+        return (grid[1] + (n - grid[2]) * grid[3]).toLong() + Jam.roundTripFrames()
+    }
+
+    /** The beat the engine is on now (as heard back), fractional; null before the click starts. */
+    fun beatNow(): Float? {
+        Jam.grid(grid)
+        if (grid[0] < 0.5 || grid[3] <= 0.0) return null
+        val f = Jam.frame() - Jam.roundTripFrames()
+        return (grid[2] + (f - grid[1]) / grid[3]).toFloat()
+    }
+
+    fun periodFrames(): Double? {
+        Jam.grid(grid)
+        return grid[3].takeIf { grid[0] > 0.5 && it > 0.0 }
+    }
+}
