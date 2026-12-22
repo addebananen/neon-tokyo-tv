@@ -188,7 +188,8 @@ class NeonHomeActivity : ComponentActivity() {
     private fun playOsIntro(style: String? = null, held: Float? = null, shown: () -> Unit = {}) {
         if (osIntro != null) { shown(); return }
         HomeMotion.load(this)
-        val wakeStyle = style ?: HomeMotion.wakeStyle
+        // ("Follows the day": the neon sign by day, the rising tide after sunset)
+        val wakeStyle = wakeForNow(style ?: HomeMotion.wakeStyle)
         val tide = wakeStyle == "tide"
         // (the old set warming up: the theme picker's "Old TV")
         val crt = wakeStyle == "crt"
@@ -200,21 +201,7 @@ class NeonHomeActivity : ComponentActivity() {
         // (to the profile it wakes on, by name, where it has one: Settings › Profiles)
         val greeting = com.lumera.app.os.OsGreeting.say(com.lumera.app.os.OsProfilesWake.nameFor(this)).uppercase()
         // The tide's quieter second line: the weather outside, when the Today card knows it from the last few hours
-        val outside = if (!tide) null else HomeWeather.last(this)
-            ?.takeIf { System.currentTimeMillis() - it.at in 0..3 * 3_600_000L }
-            ?.let { w ->
-                val degrees = if (w.celsius < 0) "\u2212${-w.celsius}°" else "${w.celsius}°"
-                val sky = when (w.kind) {
-                    WeatherKind.Clear -> if (w.day) "CLEAR" else "CLEAR NIGHT"
-                    WeatherKind.Clouds -> "CLOUDY"
-                    WeatherKind.Fog -> "FOG"
-                    WeatherKind.Drizzle -> "DRIZZLE"
-                    WeatherKind.Rain -> "RAIN"
-                    WeatherKind.Snow -> "SNOW"
-                    WeatherKind.Storm -> "THUNDER"
-                }
-                "$degrees · $sky"
-            }
+        val outside = if (!tide) null else wakeWeatherLine(this)
         view.setContent {
             androidx.compose.runtime.LaunchedEffect(Unit) {
                 androidx.compose.runtime.withFrameNanos { }
@@ -377,7 +364,7 @@ class NeonHomeActivity : ComponentActivity() {
             if (osIntro != null) OsWelcome.afterIntro = true else OsWelcome.step = 0
         }
         // The CI asks for one of the welcome's steps ("off" closes it)
-        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("welcome")) OsWelcome.step = intent.getStringExtra("welcome")?.toIntOrNull()
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("welcome")) OsWelcome.step = OsWelcome.stepOf(intent.getStringExtra("welcome"))
     }
 
     /** Deep Blue's light held at one look or hour, for the CI's pictures (Neon Tokyo OS). */
@@ -432,7 +419,7 @@ class NeonHomeActivity : ComponentActivity() {
             return
         }
         // The CI asks for one of the welcome's steps, "off" closes it (no other change)
-        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("welcome")) { OsWelcome.step = intent.getStringExtra("welcome")?.toIntOrNull(); return }
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("welcome")) { OsWelcome.step = OsWelcome.stepOf(intent.getStringExtra("welcome")); return }
         // The CI sets the OS's accessibility: "still", "contrast", "both" or "off" (no other change)
         if (com.lumera.app.os.NeonOs.active && intent.hasExtra("access")) {
             val a = intent.getStringExtra("access")

@@ -293,7 +293,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     val focusMotion = previewFocus ?: OsThemePreview.focus ?: if (own) profile.focusMotion else GlassFocus.DEFAULT
     // (Neon Tokyo OS, Increase contrast: the small writing brighter)
     val contrast = com.lumera.app.os.OsAccess.contrast
-    val look = remember(style, glass, focusMotion, contrast) {
+    // (and Bold text: the look's typeface is read as it is made, so it is made again when that
+    // changes; round t2 found Home's words no heavier with Bold text on)
+    val bold = com.lumera.app.os.OsAccess.bold
+    val look = remember(style, glass, focusMotion, contrast, bold) {
         style.look.inGlass(glass).copy(focusMotion = focusMotion).let { if (contrast) it.copy(dim = lerp(it.dim, it.text, 0.8f)) else it }
     }
     val inputs = remember { TvInputs(appContext) }
@@ -3809,8 +3812,10 @@ private fun HomeClock(resumes: () -> Int, light: () -> Float, ignite: () -> Floa
             ),
             // An unlit tube still shows a little. The alpha goes on each stroke rather than on an
             // offscreen copy of the text, which would cut the glow off at the edges of the text
+            // (and none of it while a wake still holds Home under it: the Old TV's green greeting
+            // stands where the clock is, round t2 read "13:34" through it)
             modifier = Modifier.graphicsLayer {
-                alpha = 0.14f + 0.86f * light()
+                alpha = (0.14f + 0.86f * light()) * (1f - TideVeil.amount.floatValue)
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             },
             glow = light

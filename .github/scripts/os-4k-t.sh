@@ -73,12 +73,34 @@ t_tab icons 7 icons
 t_tab motion 2 motion
 t_tab clock 6 clock
 t_tab screensaver 3 dream
+# Play on a screensaver's card shows it full screen before it is chosen; any key ends it
+w0=$(t_count OsThemes "watching screensaver")
+adb shell input keyevent KEYCODE_MEDIA_PLAY
+if t_wait OsThemes "watching screensaver" "$w0" 10; then
+  sleep 8
+  shot themes-screensaver-watch
+  key DPAD_LEFT; sleep 5
+else
+  echo "::warning::Play never showed the screensaver full screen"
+fi
 t_tab wake 3 wake
 # The Old TV's card playing, then on to the still "Straight to Home" before the next tab (the slow
 # emulator draws a playing sample frame by frame)
 t_walk wake:crt 3
 sleep 6
 shot themes-wake-crt
+# Play on its card plays the wake full screen over Home, the picker out of the way; any key ends it
+p0=$(t_count OsThemes "playing wake crt")
+adb shell input keyevent KEYCODE_MEDIA_PLAY
+t_wait OsThemes "playing wake crt" "$p0" 15 || echo "::warning::Play never played the old TV wake full screen"
+sleep 1.5
+shot themes-wake-played
+adb shell input keyevent DPAD_LEFT
+sleep 6
+shot themes-wake-played-back
+t_walk wake:day 3
+sleep 4
+shot themes-wake-day
 t_walk wake:off 3
 sleep 2
 t_tab sound 3 sound
@@ -128,7 +150,7 @@ t_home --es ambient now
 t_wait HomeAmbient "quiet" 0 20 || echo "::warning::Home never went quiet"
 sleep 10
 shot home-quiet
-for face in neon stacked centre dial; do
+for face in neon stacked centre dial flip; do
   seen=$(t_count QuietClock "face $face")
   t_home --es ambient now --es clock "$face"
   t_wait QuietClock "face $face" "$seen" 20 || echo "::warning::the quiet Home never showed the $face face"
@@ -215,6 +237,16 @@ t_welcome 1 network; sleep 4
 shot welcome-network
 t_welcome 2 controllers; sleep 4
 shot welcome-controllers
+# (the phone as the remote: its code to scan, as the connect sheet's)
+p0=$(t_count OsWelcome "phone code drawn")
+t_welcome phone phone
+t_wait OsWelcome "phone code drawn" "$p0" 15 || echo "::warning::the welcome's phone step drew no code"
+sleep 3
+shot welcome-phone
+# (the name the first profile goes by, typed on the keys at the right; asked for by name: the
+# numbers stay the steps they were before it came)
+t_welcome you you; sleep 4
+shot welcome-you
 t_welcome 3 look; sleep 7
 shot welcome-look
 key DPAD_RIGHT; sleep 7
@@ -362,6 +394,19 @@ t_wait OsThemes "shown" "$n0" 30 || echo "::warning::Look & feel's Wake row neve
 sleep 5
 shot settings-look-wake-picker
 key BACK; sleep 4
+# An own look: what is worn kept under a name (the hook stands in for the name sheet), named by
+# Look & feel's Look row and first among the picker's looks, then forgotten again
+t_home --es os_my_look save:Evenings; sleep 3
+t_settings settings:look
+shot settings-look-mine
+t_close
+n0=$(t_count OsThemes "shown")
+t_home --es panel themes:looks
+t_wait OsThemes "shown" "$n0" 30 || echo "::warning::the picker never stood on its Look tab"
+sleep 6
+shot themes-looks-mine
+key BACK; sleep 4
+t_home --es os_my_look forget; sleep 2
 # Accessibility: Bold text and the text sizes
 t_settings settings:access
 t_to_row access:text 6
@@ -384,6 +429,15 @@ t_home --es os_daynight follow
 t_wait OsDayNight "put on the night look" "$n0" 15 || echo "::warning::Day & night never put on the night look"
 sleep 12
 shot home-daynight-night
+# Its two looks chosen in Look & feel while it is on: By day, After sunset
+t_settings settings:look
+t_to_row look:night 6
+shot settings-look-daynight
+t_ok_until "values look:night"
+sleep 5
+shot settings-look-daynight-night
+key BACK; sleep 3
+t_close
 t_home --es tide clock; sleep 2
 t_home --es os_daynight follow; sleep 6
 t_home --es os_daynight off; sleep 2

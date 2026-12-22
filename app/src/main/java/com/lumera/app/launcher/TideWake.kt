@@ -24,6 +24,19 @@ import kotlin.math.hypot
 import kotlin.math.max
 
 /**
+ * The tide's quieter line: the weather outside in Home's own words and form ("8° RAIN" as Today's
+ * "8° Rain", round t1: "6° · CLOUDY" here beside the clock face's "6° Cloudy"), when Today has
+ * heard it in the last few hours; else null.
+ */
+internal fun wakeWeatherLine(context: android.content.Context): String? =
+    HomeWeather.last(context)
+        ?.takeIf { System.currentTimeMillis() - it.at in 0..3 * 3_600_000L }
+        ?.let { w ->
+            val degrees = if (w.celsius < 0) "\u2212${-w.celsius}°" else "${w.celsius}°"
+            "$degrees  ${HomeWeather.words(w.kind, w.day).uppercase()}"
+        }
+
+/**
  * Neon Tokyo OS, the calm way the TV wakes ("Rising tide" in the theme picker's Wake tab): the
  * night it went off on holds a moment with the greeting in small letters, then opens from the
  * middle as a ring of light spreading on water, Home coming up inside it (on Deep Blue the sea

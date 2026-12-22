@@ -97,7 +97,7 @@ private fun smooth(x: Float) = x * x * (3f - 2f * x)
  * corners, and [tag] in the corner ([osd]: the letters' height as a share of the screen's).
  * Shared by the wake itself and its card in the theme picker.
  */
-internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: android.graphics.Paint?, osd: Float = 0.034f) {
+internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: android.graphics.Paint?, osd: Float = 0.05f) {
     val w = size.width
     val h = size.height
     val cx = w / 2f
@@ -112,13 +112,16 @@ internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: and
     // The opening the picture shows through: a line drawn out from the middle, then opened top and bottom
     val halfW = cx * (1f - (1f - line) * (1f - line) * (1f - line))
     val halfH = thick / 2f + (cy - thick / 2f) * smooth(open)
+    // (the opening rounded at its ends and corners as a tube's face is, from the first line on:
+    // round t2 found the band square-ended, its corners only coming once it had settled)
     if (open < 1f) {
-        drawRect(night, Offset.Zero, Size(w, (cy - halfH).coerceAtLeast(0f)))
-        drawRect(night, Offset(0f, cy + halfH), Size(w, (h - cy - halfH).coerceAtLeast(0f)))
-        if (halfW < cx) {
-            drawRect(night, Offset(0f, cy - halfH), Size(cx - halfW, halfH * 2f))
-            drawRect(night, Offset(cx + halfW, cy - halfH), Size(cx - halfW, halfH * 2f))
+        val rr = minOf(halfH, h * 0.11f)
+        val dark = Path().apply {
+            fillType = PathFillType.EvenOdd
+            addRect(Rect(0f, 0f, w, h))
+            addRoundRect(RoundRect(cx - halfW, cy - halfH, cx + halfW, cy + halfH, CornerRadius(minOf(rr * 1.5f, halfW), rr)))
         }
+        drawPath(dark, night)
     }
     // The point of light the set starts from, gone into the line as it draws out
     val point = dot * (1f - line)
@@ -173,8 +176,12 @@ internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: and
     val top = cy - halfH
     val tall = halfH * 2f
     // The picture's glare as it opens, settling as the set warms
-    val glare = ((1f - smooth(open)) * 0.85f + 0.22f * (1f - settle)).coerceIn(0f, 1f)
-    if (glare > 0.005f) drawRect(Color(0xFFF2F7FF).copy(alpha = glare), Offset(0f, top), Size(w, tall))
+    // (held to a little over half: round t2 found the opening band a washed-out white slab)
+    val glare = ((1f - smooth(open)) * 0.5f + 0.16f * (1f - settle)).coerceIn(0f, 0.58f)
+    if (glare > 0.005f) {
+        val rr = minOf(halfH, h * 0.11f)
+        drawRoundRect(Color(0xFFF2F7FF).copy(alpha = glare), Offset(0f, top), Size(w, tall), CornerRadius(rr * 1.5f, rr))
+    }
     // the opening's two bright edges while it moves
     if (open < 1f) {
         val edge = (1f - open) * 0.9f
@@ -235,6 +242,7 @@ internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: and
         paint.color = android.graphics.Color.argb((a * 240).toInt(), 156, 255, 176)
         paint.setShadowLayer(h * osd * 0.45f, 0f, 0f, android.graphics.Color.argb((a * 200).toInt(), 60, 255, 120))
         // (alone at the top left: Home's clock comes up there only once the letters have gone)
-        drawContext.canvas.nativeCanvas.drawText(tag, w * 0.06f, h * 0.05f + h * osd, paint)
+        // (larger and further in, round t2: the letters were 16 px of 720 and hugged the corner)
+        drawContext.canvas.nativeCanvas.drawText(tag, w * 0.075f, h * 0.065f + h * osd, paint)
     }
 }
