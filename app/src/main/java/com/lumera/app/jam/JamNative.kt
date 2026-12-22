@@ -20,6 +20,7 @@ internal object JamNative {
     @JvmStatic external fun nativeStart(h: Long, inDevice: Int, outDevice: Int, sampleRate: Int, exclusive: Boolean): Int
     @JvmStatic external fun nativeStartSim(h: Long, sampleRate: Int)
     @JvmStatic external fun nativeStop(h: Long)
+    @JvmStatic external fun nativeTunerFrom(h: Long, fromFrame: Long, minHz: Float, maxHz: Float, out: FloatArray)
     @JvmStatic external fun nativeLastError(h: Long): String?
     @JvmStatic external fun nativeSetParam(h: Long, i: Int, v: Float)
     @JvmStatic external fun nativeSetAll(h: Long, vals: FloatArray)
@@ -122,7 +123,8 @@ internal object JamP {
     const val C_XRUNS = 4
     const val C_BLOCKS = 5
     const val C_ONSETS = 6
-    const val C_COUNT = 7
+    const val C_DRIFT = 7
+    const val C_COUNT = 8
 
     // state flags (engine.rs S_*)
     const val S_RUNNING = 1

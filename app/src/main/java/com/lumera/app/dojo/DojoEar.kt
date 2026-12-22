@@ -17,6 +17,12 @@ internal data class Onset(val frame: Long, val db: Float)
  * the sound card's input carries, after nothing but the engine's own clean-up.
  */
 internal class DojoEar {
+    private companion object {
+        /** A bass in standard tuning: the low E is 41 Hz, the G string's 12th fret 196 Hz. */
+        const val LOW_HZ = 36f
+        const val HIGH_HZ = 450f
+    }
+
     private val cursor = LongArray(1)
     private val frames = LongArray(64)
     private val dbs = FloatArray(64)
@@ -28,6 +34,7 @@ internal class DojoEar {
     private var lastVersion = -1L
     private var readings = 0
     private var started = false
+    private var lastTry = 0L
 
     /** Starts listening from now (what came before is not this question's). */
     fun reset() {
@@ -57,37 +64,41 @@ internal class DojoEar {
             readings = 0
         }
         val now = Jam.frame()
+        val p = pending
+        if (p != null) {
+            // the pitch of what rang after this pluck only (15 ms on, past the attack): never the
+            // last note's tail; read every 20 ms until two readings agree
+            val stale = now - p.frame > (0.45f * sr).toLong()
+            if (now - lastTry >= (0.02f * sr).toLong()) {
+                lastTry = now
+                val r = Jam.tuneFrom(p.frame + (0.015f * sr).toLong(), LOW_HZ, HIGH_HZ)
+                val m = r.note?.midi?.roundToInt() ?: -1
+                if (r.ready && m >= 0) {
+                    if (m == candidate) readings++ else { candidate = m; readings = 1 }
+                    if (readings >= 2) {
+                        notes += Heard(m, r.note!!.cents, p.frame, p.db)
+                        lastMidi = m
+                        lastFrame = p.frame
+                        pending = null
+                        candidate = -1
+                        readings = 0
+                    }
+                }
+            }
+            if (stale && pending != null) {
+                // a muted or ghost note: no clear pitch to it (it still counts for timing)
+                pending = null
+                candidate = -1
+                readings = 0
+            }
+            return
+        }
         // (one reading per tuner update, the poll's own pace)
         val version = Jam.reads
         if (version == lastVersion) return
         lastVersion = version
         val note = Jam.note
         val midi = note?.midi?.roundToInt() ?: -1
-        val p = pending
-        if (p != null) {
-            // the string has to ring 50 ms before its pitch is the new note's, not the last one's tail
-            val settled = now - p.frame >= (0.05f * sr).toLong()
-            val stale = now - p.frame > (0.45f * sr).toLong()
-            if (settled && midi >= 0) {
-                if (midi == candidate) readings++ else { candidate = midi; readings = 1 }
-                if (readings >= 2) {
-                    notes += Heard(midi, note!!.cents, p.frame, p.db)
-                    lastMidi = midi
-                    lastFrame = p.frame
-                    pending = null
-                }
-            }
-            if (stale && pending != null) {
-                // a muted or ghost note: no pitch to it (it still counts for timing)
-                if (candidate >= 0) {
-                    notes += Heard(candidate, note?.cents ?: 0f, p.frame, p.db)
-                    lastMidi = candidate
-                    lastFrame = p.frame
-                }
-                pending = null
-            }
-            return
-        }
         // no pluck: a new pitch held for three readings is a hammer-on or a slide
         if (midi < 0 || midi == lastMidi) { candidate = -1; readings = 0; return }
         if (midi == candidate) readings++ else { candidate = midi; readings = 1; candidateSince = now }

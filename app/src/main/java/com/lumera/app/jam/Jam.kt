@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /** One mode (a sound of the music app, or the OS's own Octave). */
@@ -29,6 +30,9 @@ internal data class JamMeters(
 )
 
 /** The tuner's note: its name, octave and how far off (cents); null when no clear note. */
+/** [Jam.tuneFrom]'s answer: whether enough was played to look yet, and the note if one rings clearly. */
+internal data class TuneFrom(val ready: Boolean, val note: JamNote?)
+
 internal data class JamNote(val name: String, val octave: Int, val cents: Float, val midi: Float, val hz: Float)
 
 /** What the panel says needs doing (a one-line note under the header), or null. */
@@ -52,6 +56,16 @@ internal object Jam {
     private const val PREFS = "neon_os_jam"
 
     private val main = Handler(Looper.getMainLooper())
+    /**
+     * The engine's slow calls (opening and closing streams can wait up to a second; the tuner's
+     * pitch search is ~1 ms), one at a time and in order, off the main thread, so the panel and
+     * the Dojo never stutter. Results come back to the main thread.
+     */
+    private val work = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "neon-jam").apply { isDaemon = true } }
+    private val tuning = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val measuring = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** When the stream was started again after losing it (at most 3 in 30 s, then it says so). */
+    private val restarts = ArrayDeque<Long>()
     private var handle = 0L
     private var app: Context? = null
 
@@ -103,11 +117,18 @@ internal object Jam {
      */
     var inputPick by mutableStateOf(-1)
         private set
+    /** The input's gain, dB (-12 to +24): an iRig on a headset adapter comes in far lower than a Scarlett. */
+    var inGainDb by mutableStateOf(0f)
+        private set
+    /** "Set it for me" is listening (5 s of playing). */
+    var leveling by mutableStateOf(false)
+        private set
     /** How many inputs the card has: 2 on a Scarlett 2i2, 1 on an iRig through a headset adapter. */
     var inputs by mutableStateOf(1)
         private set
 
     private val params = FloatArray(JamP.COUNT)
+    private const val HEADPHONE_CEILING = -12f
 
     val modes: List<JamMode> get() = if (guitar) guitarModes else bassModes
     val bassModes: List<JamMode> by lazy { load(false) }
@@ -132,10 +153,11 @@ internal object Jam {
         guitar = sp.getBoolean("guitar", false)
         mode = sp.getInt(if (guitar) "mode_g" else "mode_b", if (guitar) 0 else 1)
         levelDb = sp.getFloat("level", 0f)
+        inGainDb = sp.getFloat("in_gain", 0f)
         music = sp.getFloat("music", 0.7f)
         ceilingDb = sp.getFloat("ceiling", -6f)
-        speakers = sp.getInt("speakers", 1)
         outPick = sp.getString("out", null)?.let { n -> OutKind.values().firstOrNull { it.name == n } }
+        speakers = speakersFor(outPick ?: OutKind.Card)
         inputPick = sp.getInt(if (guitar) "in_g" else "in_b", -1)
         applyMode()
         pushGlobals()
@@ -162,7 +184,9 @@ internal object Jam {
     fun start(context: Context, why: String) {
         init(context)
         val c = app ?: return
-        if (live) return
+        if (live && !simulated) return
+        // (the demo gives way to a real card)
+        if (simulated) stop("a sound card instead of the demo")
         if (c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             problem = JamProblem.Permission
             JamAllowActivity.ask(c)
@@ -178,30 +202,51 @@ internal object Jam {
         JamService.start(c)
     }
 
-    /** Called by [JamService] once it is in the foreground: opens the card. */
-    internal fun engineUp(): Boolean {
-        val c = app ?: return false
+    /**
+     * Called by [JamService] once it is in the foreground: opens the card (on the engine's own
+     * thread), then [done] on the main thread with whether it plays.
+     */
+    internal fun engineUp(done: (Boolean) -> Unit = {}) {
+        val c = app ?: return done(false)
         val r = route ?: JamDevices.route(c, outPick).also { route = it }
-        val code = JamNative.nativeStart(handle, r.input?.id ?: 0, r.output?.id ?: 0, 48_000, true)
-        if (code != 0) {
-            Log.w(TAG, "the card didn't start: ${JamNative.nativeLastError(handle)}")
-            problem = JamProblem.Failed
-            return false
+        val h = handle
+        work.execute {
+            val code = JamNative.nativeStart(h, r.input?.id ?: 0, r.output?.id ?: 0, 48_000, true)
+            val err = if (code != 0) JamNative.nativeLastError(h) else null
+            val info = IntArray(12)
+            if (code == 0) JamNative.nativeDeviceInfo(h, info)
+            main.post {
+                if (code != 0) {
+                    Log.w(TAG, "the card didn't start: $err")
+                    problem = JamProblem.Failed
+                    JamWidgets.publish()
+                    done(false)
+                    return@post
+                }
+                live = true
+                simulated = false
+                // the card's own inputs (a shared stream always opens two, even on a mono adapter)
+                val hw = r.input?.channelCounts?.maxOrNull() ?: 0
+                inputs = if (hw >= 2 || (hw == 0 && info[1] >= 2 && r.input?.productName?.toString()?.contains("2i2", true) == true)) 2 else if (hw == 0) info[1].coerceIn(1, 2) else 1
+                speakers = speakersFor(r.outKind)
+                pushGlobals()
+                applyInput()
+                Log.i(TAG, "inputs $inputs, listening to ${inputName(inputNow())}")
+                problem = if (r.outKind.tooSlow) JamProblem.Bluetooth else null
+                announce()
+                musicBus(true)
+                poll()
+                JamWidgets.publish()
+                done(true)
+            }
         }
-        live = true
-        simulated = false
-        // (what the card opened with: its inputs decide which one each instrument listens to)
-        val info = IntArray(12)
-        JamNative.nativeDeviceInfo(handle, info)
-        inputs = info[1].coerceAtLeast(1)
-        applyInput()
-        Log.i(TAG, "inputs $inputs, listening to ${inputName(inputNow())}")
-        problem = if (r.outKind.tooSlow) JamProblem.Bluetooth else null
-        announce()
-        musicBus(true)
-        poll()
+    }
+
+    /** The service could not come to the front (Android can refuse a microphone service): said. */
+    internal fun serviceFailed() {
+        problem = JamProblem.Failed
+        JamWidgets.banner("Bass couldn’t start", "Open Bass in Control Center to start it")
         JamWidgets.publish()
-        return true
     }
 
     /**
@@ -211,9 +256,10 @@ internal object Jam {
     fun startSim(context: Context, source: Int) {
         init(context)
         if (app == null) return
-        if (live) JamNative.nativeStop(handle)
+        val h = handle
+        if (live) work.execute { JamNative.nativeStop(h) }
         set(JamP.TEST_SOURCE, source.toFloat())
-        JamNative.nativeStartSim(handle, 48_000)
+        work.execute { JamNative.nativeStartSim(h, 48_000) }
         route = JamRoute(null, null, "Demo bass", "TV", OutKind.Tv)
         live = true
         simulated = true
@@ -230,7 +276,9 @@ internal object Jam {
     fun stop(why: String) {
         if (!live) return
         Log.i(TAG, "stop ($why)")
-        JamNative.nativeStop(handle)
+        val h = handle
+        // (the engine fades out over a few ms before the stream ends: no step, no pop)
+        work.execute { JamNative.nativeStop(h) }
         if (simulated) set(JamP.TEST_SOURCE, 0f)
         live = false
         simulated = false
@@ -248,7 +296,7 @@ internal object Jam {
         cardIn = JamDevices.input(c) != null
         if (added && cardIn && !had) {
             Log.i(TAG, "a sound card came")
-            if (prefs()?.getBoolean("auto", true) != false && !live) start(c, "plugged in")
+            if (prefs()?.getBoolean("auto", true) != false && (!live || simulated)) start(c, "plugged in")
             else JamWidgets.banner("Sound card connected", "Open Bass in Control Center to play")
         }
         if (!added && !cardIn && live && !simulated) {
@@ -275,9 +323,9 @@ internal object Jam {
 
     /** The input listened to now: 0 both, 1, 2 (see [inputPick]). */
     fun inputNow(): Int = when {
+        inputs < 2 -> 1
         inputPick >= 0 -> inputPick
-        inputs >= 2 -> if (guitar) 2 else 1
-        else -> 0
+        else -> if (guitar) 2 else 1
     }
 
     fun inputName(i: Int) = when (i) { 1 -> "input 1"; 2 -> "input 2"; else -> "both inputs" }
@@ -356,33 +404,86 @@ internal object Jam {
         if (live) musicBus(true)
     }
 
+    fun setInGain(db: Float) {
+        inGainDb = db.coerceIn(-12f, 24f)
+        prefs()?.edit()?.putFloat("in_gain", inGainDb)?.apply()
+        set(JamP.IN_GAIN_DB, inGainDb)
+    }
+
+    /**
+     * Sets the input's gain from 5 s of playing: its loudest pluck lands at -12 dB, where the
+     * modes are matched in loudness and the tuner and the Dojo's ear hear best.
+     */
+    fun autoLevel() {
+        if (!live || leveling) return
+        leveling = true
+        var peak = -120f
+        val until = SystemClock.uptimeMillis() + 5_000L
+        main.post(object : Runnable {
+            override fun run() {
+                if (!live) { leveling = false; return }
+                peak = maxOf(peak, meters.inPeakDb)
+                if (SystemClock.uptimeMillis() < until) { main.postDelayed(this, 50L); return }
+                leveling = false
+                if (peak < -60f) {
+                    JamWidgets.banner("Nothing heard", "Play while it listens · check the cable")
+                    return
+                }
+                setInGain(-12f - peak)
+                Log.i(TAG, "input level set: peak ${"%.1f".format(peak)} dB, gain ${"%.1f".format(inGainDb)} dB")
+                JamWidgets.banner("Input level set", "${if (inGainDb >= 0) "+" else ""}${inGainDb.roundToInt()} dB on the way in")
+            }
+        })
+    }
+
     fun setCeiling(db: Float) {
         ceilingDb = db.coerceIn(-24f, -1f)
         prefs()?.edit()?.putFloat("ceiling", ceilingDb)?.apply()
-        set(JamP.CEILING_DB, ceilingDb)
+        set(JamP.CEILING_DB, ceilingNow)
+        if (live) musicBus(true)
     }
 
+    /**
+     * The loudest it may be now: the ceiling, and never over -12 dB into headphones (a sound
+     * card's headphone amp is loud, and ears are closer than speakers).
+     */
+    val ceilingNow: Float get() = if (speakers == 0) minOf(ceilingDb, HEADPHONE_CEILING) else ceilingDb
+
+    /** The speakers on the output playing now (kept for each output: the hi-fi's setting never follows to the TV). */
     fun changeSpeakers(s: Int) {
         speakers = s.coerceIn(0, 2)
-        prefs()?.edit()?.putInt("speakers", speakers)?.apply()
+        val kind = route?.outKind ?: outPick ?: OutKind.Card
+        prefs()?.edit()?.putInt("speakers_${kind.name}", speakers)?.apply()
         set(JamP.SPEAKERS, speakers.toFloat())
+        set(JamP.CEILING_DB, ceilingNow)
+        if (live) musicBus(true)
     }
+
+    /** An output's speakers: as set there, else small speakers (a TV, a jack, Bluetooth are never told they are a hi-fi). */
+    private fun speakersFor(kind: OutKind): Int =
+        prefs()?.getInt("speakers_${kind.name}", if (kind == OutKind.Card) (prefs()?.getInt("speakers", 1) ?: 1) else 1) ?: 1
 
     fun pickOutput(context: Context, k: OutKind) {
         outPick = k
         prefs()?.edit()?.putString("out", k.name)?.apply()
-        // (a new output means a new stream: the sound dips and comes back on the new one)
+        // (a new output means a new stream: the sound fades and comes back on the new one)
         if (live && !simulated) {
-            JamNative.nativeStop(handle)
+            val h = handle
+            work.execute { JamNative.nativeStop(h) }
             route = JamDevices.route(context, k)
-            if (!engineUp()) stop("output change failed")
-        } else route = JamDevices.route(context, k)
+            engineUp { ok -> if (!ok) stop("output change failed") }
+        } else {
+            route = JamDevices.route(context, k)
+            speakers = speakersFor(k)
+            pushGlobals()
+        }
     }
 
     /** Settings any engine run keeps (they live in the engine across streams too). */
     private fun pushGlobals() {
+        set(JamP.IN_GAIN_DB, inGainDb)
         set(JamP.LEVEL_DB, levelDb)
-        set(JamP.CEILING_DB, ceilingDb)
+        set(JamP.CEILING_DB, ceilingNow)
         set(JamP.SPEAKERS, speakers.toFloat())
     }
 
@@ -405,6 +506,38 @@ internal object Jam {
     fun curve(freqs: FloatArray, out: FloatArray) { if (handle != 0L) JamNative.nativeCurve(handle, freqs, out) }
 
     private val tunerOut = FloatArray(4)
+
+    /** The tuner, read on the engine's thread; [note] and [reads] change on the main thread when it has. */
+    private fun tuneLater() {
+        if (!tuning.compareAndSet(false, true)) return
+        val h = handle
+        val lo = if (guitar) 70f else 28f
+        val hi = if (guitar) 1400f else 450f
+        work.execute {
+            val out = FloatArray(4)
+            JamNative.nativeTuner(h, lo, hi, out)
+            main.post {
+                tuning.set(false)
+                if (!live) return@post
+                note = if (out[0] > 0f && out[2] >= 0.88f) noteOf(out[1], out[0]) else null
+                reads++
+            }
+        }
+    }
+
+    private val fromOut = FloatArray(4)
+
+    /**
+     * The pitch of what was played from engine frame [frame] on, and nothing before (a pluck's own
+     * note, never the last one's tail): [TuneFrom.ready] is false while too little is there yet.
+     */
+    fun tuneFrom(frame: Long, lo: Float, hi: Float): TuneFrom {
+        if (handle == 0L || !live) return TuneFrom(false, null)
+        JamNative.nativeTunerFrom(handle, frame, lo, hi, fromOut)
+        if (fromOut[2] < 0f) return TuneFrom(false, null)
+        val n = if (fromOut[0] > 0f && fromOut[2] >= 0.88f) noteOf(fromOut[1], fromOut[0]) else null
+        return TuneFrom(true, n)
+    }
 
     /** The tuner now (also fills [note]); between the instrument's lowest and highest. */
     fun tune(): JamNote? {
@@ -452,14 +585,20 @@ internal object Jam {
         JamNative.nativeMeters(handle, m)
         fun db(v: Float) = if (v <= 1e-6f) -120f else 20f * kotlin.math.log10(v)
         meters = JamMeters(db(m[JamP.M_IN_PEAK]), db(m[JamP.M_OUT_PEAK]), m[JamP.M_OUT_RMS_DB], -m[JamP.M_LIMIT_DB], -m[JamP.M_COMP_DB], m[JamP.M_GATE] > 0.5f, m[JamP.M_DUCK_DB], m[JamP.M_CPU])
-        if (watching > 0) tune()
+        if (watching > 0) tuneLater()
         val st = JamNative.nativeState(handle)
         if (st and JamP.S_DISCONNECTED != 0 || st and JamP.S_ERROR != 0) {
             // (a stream lost: once more on the same card, or stop if it is gone)
             val c = app
             stop("stream lost")
-            if (c != null && JamDevices.input(c) != null) main.postDelayed({ start(c, "after a lost stream") }, 400L)
-            else problem = JamProblem.Unplugged
+            val t = SystemClock.uptimeMillis()
+            while (restarts.isNotEmpty() && t - restarts.first() > 30_000L) restarts.removeFirst()
+            when {
+                c == null || JamDevices.input(c) == null -> problem = JamProblem.Unplugged
+                // (a flaky cable or hub: three tries, then it says so instead of clicking on and on)
+                restarts.size >= 3 -> { problem = JamProblem.Failed; JamWidgets.banner(JamProblem.Failed.title, JamProblem.Failed.detail); JamWidgets.publish() }
+                else -> { restarts.addLast(t); main.postDelayed({ start(c, "after a lost stream") }, 400L) }
+            }
             return
         }
         JamNative.nativeCounters(handle, counters)
@@ -477,12 +616,17 @@ internal object Jam {
         }
         seenClip = clip
         val now = SystemClock.uptimeMillis()
-        if (!simulated && now - lastMeasure > 1_000L) {
+        if (!simulated && now - lastMeasure > 1_000L && measuring.compareAndSet(false, true)) {
             lastMeasure = now
-            JamNative.nativeMeasure(handle, measure)
-            if (measure[0] >= 0f && measure[1] >= 0f) {
-                // string to speaker: the card's way in and out, the engine's 1 ms look-ahead
-                latencyMs = measure[0] + measure[1] + 1f
+            val h = handle
+            work.execute {
+                val m = FloatArray(4)
+                JamNative.nativeMeasure(h, m)
+                main.post {
+                    measuring.set(false)
+                    // string to speaker: the card's way in and out, the engine's 1 ms look-ahead
+                    if (live && m[0] >= 0f && m[1] >= 0f) latencyMs = m[0] + m[1] + 1f
+                }
             }
         }
     }
@@ -493,9 +637,13 @@ internal object Jam {
     private fun musicBus(on: Boolean) {
         runCatching {
             if (on) {
-                com.lumera.app.youtube.YtPlayback.setMusicLevel(music)
-                val out = route?.takeIf { it.outKind == OutKind.Card }?.output
-                com.lumera.app.youtube.YtPlayback.setAudioOutput(out)
+                // the music and the instrument together stay under full scale (the mixer would
+                // clip): the slider's 100 % is the most there is room for over the ceiling
+                val room = (0.95f - 10f.pow(ceilingNow / 20f)).coerceIn(0.3f, 1f)
+                com.lumera.app.youtube.YtPlayback.setMusicLevel(music * room)
+                // YouTube on the same output as the instrument, whichever it is (with a sound
+                // card plugged in, Android would otherwise send it there even with the bass on the TV)
+                com.lumera.app.youtube.YtPlayback.setAudioOutput(route?.output)
             } else {
                 com.lumera.app.youtube.YtPlayback.setMusicLevel(1f)
                 com.lumera.app.youtube.YtPlayback.setAudioOutput(null)

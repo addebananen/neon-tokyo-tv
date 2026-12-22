@@ -64,7 +64,7 @@ internal object DojoSound {
         val p = pool ?: return
         val id = fx[f] ?: return
         if (id !in ready) return
-        val v = f.volume * gain
+        val v = f.volume * gain * room()
         p.play(id, v, v, 1, 0, rate)
     }
 
@@ -85,9 +85,15 @@ internal object DojoSound {
         if (id !in ready) return
         // (SoundPool plays from half to double speed: a semitone or two either way is clean)
         val rate = 2f.pow((midi - near) / 12f).coerceIn(0.5f, 2f)
-        val v = (if (inst == "bass") 0.95f else 0.55f) * vel.coerceIn(0f, 1f)
+        val v = (if (inst == "bass") 0.95f else 0.55f) * vel.coerceIn(0f, 1f) * room()
         p.play(id, v, v, 2, 0, rate)
     }
+
+    /**
+     * The Dojo's own sounds go round the engine's limiter (Android mixes them), so they follow
+     * its ceiling: full at -6 dB, half at -12 dB and on headphones, never over full.
+     */
+    private fun room(): Float = 10f.pow((com.lumera.app.jam.Jam.ceilingNow + 6f) / 20f).coerceIn(0.1f, 1f)
 
     /** Plays a question's sounds at [bpm] (beats in [Theory.Play.t]); [done] after the last. */
     fun perform(plays: List<Theory.Play>, bpm: Float, done: (() -> Unit)? = null) {

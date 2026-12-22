@@ -8,10 +8,10 @@
 use std::ffi::{c_void, CStr};
 use std::os::raw::{c_char, c_int};
 use std::ptr;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 
-use crate::engine::{Engine, Shared, C_XRUNS, S_DISCONNECTED, S_ERROR, S_EXCLUSIVE, S_RUNNING};
+use crate::engine::{Engine, Shared, C_DRIFT, C_XRUNS, S_DISCONNECTED, S_ERROR, S_EXCLUSIVE, S_RUNNING};
 
 type Stream = c_void;
 type Builder = c_void;
@@ -146,6 +146,11 @@ struct Duplex {
     xruns: i32,
     checks: u32,
     stopping: Arc<AtomicBool>,
+    /// A stop asked for: 0 none, 1 fade now, 2 faded (the callback says so; stop() then ends it).
+    fade: Arc<AtomicU32>,
+    fading: bool,
+    /// The input's last sample per channel (for [fill_short]).
+    last_in: [f32; 2],
 }
 
 // (the raw stream pointers are only used by the callback thread and by stop() after the callback ended)
@@ -158,6 +163,11 @@ extern "C" fn on_audio(_s: *mut Stream, user: *mut c_void, data: *mut c_void, fr
         d.silence(data, n);
         return CALLBACK_CONTINUE;
     }
+    // a stop: the sound fades over a few ms here, on the audio thread, before the stream ends
+    if !d.fading && d.fade.load(Ordering::Acquire) == 1 {
+        d.fading = true;
+        d.engine.fade_out();
+    }
     let mut done = 0;
     while done < n {
         // (a callback bigger than the buffers is worked through in pieces)
@@ -166,10 +176,7 @@ extern "C" fn on_audio(_s: *mut Stream, user: *mut c_void, data: *mut c_void, fr
             break;
         }
         let got = d.read_input(k);
-        let in_n = got * d.in_ch;
-        for v in d.in_f[in_n..k * d.in_ch].iter_mut() {
-            *v = 0.0;
-        }
+        d.fill_short(got, k);
         let out_ch = d.out_ch;
         let (inp, out) = (&d.in_f[..k * d.in_ch], &mut d.out_f[..k * out_ch]);
         d.engine.process(inp, d.in_ch, out, out_ch, k);
@@ -180,6 +187,9 @@ extern "C" fn on_audio(_s: *mut Stream, user: *mut c_void, data: *mut c_void, fr
         d.silence_from(data, done, n);
     }
     d.tune_buffer();
+    if d.fading && d.engine.faded() {
+        d.fade.store(2, Ordering::Release);
+    }
     CALLBACK_CONTINUE
 }
 
@@ -219,8 +229,31 @@ impl Duplex {
             self.cushion -= 1;
             return 0;
         }
+        // Two clocks (an iRig adapter in, the TV out; or the Scarlett in, HDMI out) drift apart:
+        // when the input runs ahead, what piled up beyond a burst of slack is skipped, so the
+        // delay never creeps up; when it runs behind, the short block is held and faded
+        // ([fill_short]), never a step to zero.
+        if self.discard == 0 && self.burst > 0 {
+            let avail = call!(self.api, AAudioStream_getFramesWritten(self.input)) - call!(self.api, AAudioStream_getFramesRead(self.input));
+            let slack = 2 * self.burst as i64;
+            if avail > k as i64 + slack {
+                let skip = (avail - k as i64 - self.burst as i64).min(k as i64) as i32;
+                if skip > 0 {
+                    call!(self.api, AAudioStream_read(self.input, ptr, skip, 0));
+                    self.shared.add_counter(C_DRIFT, skip as u64);
+                }
+            }
+        }
         let r = call!(self.api, AAudioStream_read(self.input, ptr, k as i32, 0));
-        let got = r.max(0) as usize;
+        if r < 0 {
+            // the way in failed while the way out still runs: said, so the app starts again
+            // (never "Live" with a silent input)
+            self.shared.set_state(S_DISCONNECTED, r == -899);
+            self.shared.set_state(S_ERROR, r != -899);
+            self.stopping.store(true, Ordering::Release);
+            return 0;
+        }
+        let got = r as usize;
         if self.discard > 0 {
             self.discard -= 1;
             return 0;
@@ -231,6 +264,33 @@ impl Duplex {
             }
         }
         got
+    }
+
+    /// The input's frames past `got` (a short read): each channel's last sample held and faded
+    /// out over the gap, so a late input never cuts to zero with a click.
+    fn fill_short(&mut self, got: usize, k: usize) {
+        let ch = self.in_ch;
+        if ch == 0 || got >= k {
+            if got > 0 && ch > 0 {
+                for c in 0..ch.min(2) {
+                    self.last_in[c] = self.in_f[(got - 1) * ch + c];
+                }
+            }
+            return;
+        }
+        for c in 0..ch {
+            let mut v = if c < 2 { self.last_in[c] } else { 0.0 };
+            if got > 0 {
+                v = self.in_f[(got - 1) * ch + c];
+            }
+            for i in got..k {
+                v *= 0.96;
+                self.in_f[i * ch + c] = v;
+            }
+            if c < 2 {
+                self.last_in[c] = v;
+            }
+        }
     }
 
     fn write_output(&mut self, data: *mut c_void, at: usize, k: usize) {
@@ -287,6 +347,7 @@ pub struct Driver {
     api: Arc<Api>,
     duplex: *mut Duplex,
     stopping: Arc<AtomicBool>,
+    fade: Arc<AtomicU32>,
     pub info: Info,
 }
 
@@ -383,6 +444,7 @@ impl Driver {
     pub fn start(shared: Arc<Shared>, in_device: i32, out_device: i32, want_sr: i32, exclusive: bool) -> Result<Driver, String> {
         let api = Arc::new(Api::load().ok_or_else(|| "AAudio is not on this box".to_string())?);
         let stopping = Arc::new(AtomicBool::new(false));
+        let fade = Arc::new(AtomicU32::new(0));
         // the duplex first (the output's callback needs its address), its streams after
         let d = Box::into_raw(Box::new(Duplex {
             api: api.clone(),
@@ -404,6 +466,9 @@ impl Driver {
             xruns: 0,
             checks: 0,
             stopping: stopping.clone(),
+            fade: fade.clone(),
+            fading: false,
+            last_in: [0.0; 2],
         }));
         let fail = |msg: String, d: *mut Duplex| -> Result<Driver, String> {
             unsafe {
@@ -502,7 +567,7 @@ impl Driver {
         shared.set_state(S_RUNNING, true);
         let mut info = info;
         info.buffer = call!(api, AAudioStream_getBufferSizeInFrames(out));
-        Ok(Driver { api, duplex: d, stopping, info })
+        Ok(Driver { api, duplex: d, stopping, fade, info })
     }
 
     /// Round trip as the streams' clocks tell it, frames: what the output still holds plus what the
@@ -549,6 +614,15 @@ impl Driver {
     pub fn stop(&mut self) {
         if self.duplex.is_null() {
             return;
+        }
+        // fade first (the callback turns it down over a few ms and says when it is silent), at
+        // most 80 ms: a stream that has stopped calling back has nothing left to hear
+        if !self.stopping.load(Ordering::Acquire) {
+            self.fade.store(1, Ordering::Release);
+            let t0 = std::time::Instant::now();
+            while self.fade.load(Ordering::Acquire) != 2 && t0.elapsed() < std::time::Duration::from_millis(80) {
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
         }
         self.stopping.store(true, Ordering::Release);
         unsafe {

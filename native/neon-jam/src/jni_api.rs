@@ -188,6 +188,15 @@ pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeTuner(env: JNIEnv
     let _ = env.set_float_array_region(&out, 0, &[r.hz, r.midi, r.clarity, r.rms]);
 }
 
+/// The pitch since engine frame `from` only (see Host::tuner_from): [hz, midi, clarity, rms],
+/// clarity -1 while too little has been played since.
+#[no_mangle]
+pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeTunerFrom(env: JNIEnv, _c: JClass, h: jlong, from: jlong, min_hz: jfloat, max_hz: jfloat, out: JFloatArray) {
+    let Some(j) = jam(h) else { return };
+    let r = j.host.tuner_from(from.max(0) as u64, min_hz, max_hz);
+    let _ = env.set_float_array_region(&out, 0, &[r.hz, r.midi, r.clarity, r.rms]);
+}
+
 /// Note starts since cursor[0]: their frames and loudness (dB); cursor[0] moves on. Returns how many.
 #[no_mangle]
 pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeOnsets(env: JNIEnv, _c: JClass, h: jlong, cursor: JLongArray, frames: JLongArray, dbs: JFloatArray) -> jint {

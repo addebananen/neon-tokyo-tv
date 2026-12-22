@@ -48,7 +48,9 @@ pub const C_XRUNS: usize = 4;
 pub const C_BLOCKS: usize = 5;
 /// Note starts heard (all time).
 pub const C_ONSETS: usize = 6;
-pub const C_COUNT: usize = 7;
+/// Input frames skipped because the input's clock ran ahead of the output's.
+pub const C_DRIFT: usize = 7;
+pub const C_COUNT: usize = 8;
 
 // ---- state flags
 pub const S_RUNNING: u32 = 1;
@@ -585,6 +587,8 @@ pub struct Engine {
     last_gen: u32,
     in_gain: Smooth,
     in_channel: u32,
+    /// Each input's own fade in and out (see [input_at]).
+    in_w: [Smooth; 2],
     clean: InputClean,
     rig: Rig,
     level: Smooth,
@@ -625,6 +629,7 @@ impl Engine {
             last_gen: 0,
             in_gain: Smooth::new(1.0, sr, 30.0),
             in_channel: 0,
+            in_w: [Smooth::new(1.0, sr, 10.0), Smooth::new(1.0, sr, 10.0)],
             clean: InputClean::new(sr),
             rig: Rig::new(sr),
             level: Smooth::new(db_to_gain(-3.0), sr, 40.0),
@@ -671,10 +676,20 @@ impl Engine {
         self.safety.open();
     }
 
-    /// Silence now, from wherever it stands (a stop, an unplug).
+    /// Silence now, from wherever it stands (a stream already gone).
     pub fn close(&mut self) {
         self.open = false;
         self.safety.close();
+    }
+
+    /// Down to silence over a few ms (every stop): [faded] says when it is there.
+    pub fn fade_out(&mut self) {
+        self.open = false;
+        self.safety.fade_out();
+    }
+
+    pub fn faded(&self) -> bool {
+        self.safety.faded()
     }
 
     fn apply_params(&mut self) {
@@ -705,22 +720,35 @@ impl Engine {
         self.rig.update(prm);
     }
 
+    /// The instrument's sample from the card's inputs, and the loudest raw input sample (for the
+    /// clip count, before any choosing or adding). Each input comes in through its own 10 ms
+    /// fade, so changing input (bass on 1, guitar on 2) never clicks.
     #[inline]
-    fn input_at(&self, input: &[f32], in_ch: usize, i: usize) -> f32 {
+    fn input_at(&mut self, input: &[f32], in_ch: usize, i: usize) -> (f32, f32) {
+        let (w0, w1) = match self.in_channel {
+            1 => (1.0, 0.0),
+            2 => (0.0, 1.0),
+            // both: an instrument on either input is heard, one on each adds
+            _ => (1.0, 1.0),
+        };
+        self.in_w[0].to(w0);
+        self.in_w[1].to(w1);
+        let (g0, g1) = (self.in_w[0].tick(), self.in_w[1].tick());
         if in_ch == 0 {
-            return 0.0;
+            return (0.0, 0.0);
         }
         let base = i * in_ch;
         if base + in_ch > input.len() {
-            return 0.0;
+            return (0.0, 0.0);
         }
-        match (in_ch, self.in_channel) {
-            (1, _) => input[base],
-            (_, 1) => input[base],
-            (_, 2) => input[base + 1],
-            // both: an instrument on either input is heard, one on each adds
-            _ => input[base] + input[base + 1],
+        let a = input[base];
+        let a = if a.is_finite() { a } else { 0.0 };
+        if in_ch == 1 {
+            return (a, a.abs());
         }
+        let b = input[base + 1];
+        let b = if b.is_finite() { b } else { 0.0 };
+        (a * g0 + b * g1, a.abs().max(b.abs()))
     }
 
     /// One block. `input` holds `in_ch` interleaved channels (empty or 0 channels = silence);
@@ -748,9 +776,7 @@ impl Engine {
                 self.test.note(m);
                 due = sh.notes.pop_due(start + frames as u64);
             }
-            let raw = self.input_at(input, in_ch, i);
-            let raw = if raw.is_finite() { raw } else { 0.0 };
-            let ra = raw.abs();
+            let (raw, ra) = self.input_at(input, in_ch, i);
             in_pk = in_pk.max(ra);
             if ra >= 0.999 {
                 clips += 1;

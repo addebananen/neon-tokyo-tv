@@ -100,17 +100,13 @@ class DojoActivity : ComponentActivity() {
         if (startedSim && Jam.simulated) Jam.stop("Bass Dojo closed")
     }
 
-    /** From the CI or a PC: `--es open home|levels|lesson|tuner --es skill <id> --ei level <n> --ei xp <n> --ei focus <n>`. */
+    /**
+     * Where to open (the CI's pictures): `--es open home|levels|lesson|tuner --es skill <id>
+     * --ei level <n> --ei focus <n>`. Only places: progress is set through the bass mode's
+     * DUMP-protected debug broadcast (`--es dojo ...`), never by an intent any app could send.
+     */
     private fun handle(i: Intent?) {
         i ?: return
-        if (i.hasExtra("xp")) getSharedPreferences("neon_os_dojo", MODE_PRIVATE).edit().putInt("xp", i.getIntExtra("xp", 0)).apply().also { DojoProgress.init(this) }
-        if (i.getBooleanExtra("fresh", false)) getSharedPreferences("neon_os_dojo", MODE_PRIVATE).edit().clear().apply().also { DojoProgress.init(this) }
-        i.getStringExtra("stars")?.let { spec ->
-            // "notes:0:3,groove:0:2": stars already earned, for pictures of a Dojo in use
-            val ed = getSharedPreferences("neon_os_dojo", MODE_PRIVATE).edit()
-            for (p in spec.split(',')) { val k = p.split(':'); if (k.size == 3) ed.putInt("s_${k[0]}_${k[1]}", k[2].toIntOrNull() ?: 0) }
-            ed.apply(); DojoProgress.init(this)
-        }
         val skill = i.getStringExtra("skill")?.let { id -> DojoData.SKILLS.firstOrNull { it.id == id } }
         if (i.hasExtra("focus")) DojoNav.homeFocus = i.getIntExtra("focus", 1).coerceIn(0, DojoData.SKILLS.size - 1)
         when (i.getStringExtra("open")) {

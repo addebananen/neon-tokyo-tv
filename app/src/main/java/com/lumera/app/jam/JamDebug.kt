@@ -38,6 +38,8 @@ internal object JamDebug {
             Jam.pickInstrument(parts[0] == "guitar")
             parts.getOrNull(1)?.toIntOrNull()?.let { Jam.pickMode(it - 1) }
         }
+        // Bass Dojo's progress for the CI's pictures: `--es dojo "fresh;xp:240;stars:notes:0:3,...;saves"`
+        intent.getStringExtra("dojo")?.let { com.lumera.app.dojo.DojoProgress.debug(c, it) }
         when (intent.getStringExtra("jam")) {
             "sim" -> Jam.startSim(c, 1)
             "guitar-sim" -> { Jam.pickInstrument(true); Jam.startSim(c, 2) }

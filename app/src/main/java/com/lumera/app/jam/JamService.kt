@@ -38,15 +38,20 @@ class JamService : Service() {
             if (Build.VERSION.SDK_INT >= 30) startForeground(ID, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
             else startForeground(ID, note)
         }.onFailure { Log.w("NeonJam", "no foreground", it) }.isSuccess
-        if (!ok || !Jam.engineUp()) {
+        if (!ok) {
+            // (Android 14 can refuse a microphone service started from the background: said,
+            // never a silent bass)
+            Jam.serviceFailed()
             stopSelf()
             return START_NOT_STICKY
         }
+        Jam.engineUp { up -> if (!up) stopSelf() }
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
-        // (the process stays; the engine stops only when asked or unplugged)
+        // the system ended the service: the card stops too (never live with the input taken away)
+        if (Jam.live && !Jam.simulated) Jam.stop("service ended")
         super.onDestroy()
     }
 
@@ -57,7 +62,7 @@ class JamService : Service() {
 
         fun start(context: Context) {
             runCatching { context.startForegroundService(Intent(context, JamService::class.java)) }
-                .onFailure { Log.w("NeonJam", "the service didn't start", it) }
+                .onFailure { Log.w("NeonJam", "the service didn't start", it); Jam.serviceFailed() }
         }
 
         fun stop(context: Context) {

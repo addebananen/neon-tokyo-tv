@@ -256,6 +256,60 @@ fn a_feedback_loop_is_caught() {
 }
 
 #[test]
+fn a_quiet_feedback_loop_is_caught_and_held_when_it_returns() {
+    // an iRig on a headset jack, the speakers close: the loop loses 30 dB, the fuzz gains it back,
+    // the input sits near -45 dBFS and the output stays at the top
+    let mut run = Run::new();
+    presets::apply(&run.sh.params, &presets::BASS[6]);
+    run.set(p::LEVEL_DB, 6.0);
+    let mut out = vec![0f32; BLOCK * 2];
+    let mut inp = vec![0f32; BLOCK];
+    let mut seed = 7u32;
+    let mut first = None;
+    for b in 0..(40.0 * SR / BLOCK as f32) as usize {
+        for j in 0..BLOCK {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            let noise = ((seed >> 9) as f32 / (1u32 << 22) as f32 - 1.0) * 1e-4;
+            // (a note starts it, then only the loop keeps it going)
+            let kick = if b < 25 { 0.2 * ((b * BLOCK + j) as f32 * 41.2 * std::f32::consts::TAU / SR).sin() } else { 0.0 };
+            inp[j] = (0.1 * out[2 * j]).clamp(-0.006, 0.006) + noise + kick;
+        }
+        run.e.process(&inp, 1, &mut out, 2, BLOCK);
+        if first.is_none() && run.sh.counter(C_HOWL) >= 1 {
+            first = Some(b);
+        }
+    }
+    assert!(first.map_or(false, |b| (b * BLOCK) as f32 / SR < 6.0), "the quiet loop was not caught within 6 s ({first:?})");
+    // (caught once, back within 30 s, then held down: it never comes back every 5 s)
+    assert!(run.sh.counter(C_HOWL) <= 3, "caught {} times in 40 s", run.sh.counter(C_HOWL));
+}
+
+#[test]
+fn a_stop_fades_without_a_step() {
+    let mut run = Run::new();
+    presets::apply(&run.sh.params, &presets::BASS[2]);
+    run.set(p::TEST_SOURCE, 1.0);
+    run.set(p::CEILING_DB, -1.0);
+    run.render(1.5, None);
+    let playing = run.peak(run.l.len() - (0.3 * SR) as usize);
+    run.e.fade_out();
+    let at = run.l.len();
+    let mut blocks = 0;
+    while !run.e.faded() {
+        run.render(BLOCK as f32 / SR, None);
+        blocks += 1;
+        assert!(blocks < 200, "never faded");
+    }
+    let took_ms = (run.l.len() - at) as f32 / SR * 1000.0;
+    assert!(took_ms < 60.0, "the fade took {took_ms} ms");
+    // (no sample after the fade began is louder than the playing was, and the last are silent)
+    let fade_peak = run.peak(at);
+    assert!(fade_peak <= playing * 1.05, "fade peak {fade_peak} over playing {playing}");
+    let tail = run.l[run.l.len() - 8..].iter().fold(0f32, |m, v| m.max(v.abs()));
+    assert!(tail < 1e-3, "{tail}");
+}
+
+#[test]
 fn switching_instrument_and_mode_never_jumps() {
     let mut run = Run::new();
     presets::apply(&run.sh.params, &presets::BASS[1]);

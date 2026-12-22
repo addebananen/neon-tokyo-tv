@@ -107,7 +107,10 @@ sleep 5
 j_shot dojo-home-tile
 dojo() { adb shell am start -n "$PKG/com.lumera.app.dojo.DojoActivity" "$@" > /dev/null 2>&1; }
 # a Dojo in use: some stars, 240 XP (the first lesson's XP takes it to the yellow belt)
-dojo --ez fresh true --es stars "notes:0:3,notes:1:2,groove:0:3,groove:1:1,echo:0:2,echo:1:1" --ei xp 240 --es open home --ei focus 1
+# (through the DUMP-protected debug broadcast; "saves": the demo's results are kept for these pictures)
+jam --es dojo "'fresh;saves;xp:240;stars:notes:0:3,notes:1:2,groove:0:3,groove:1:1,echo:0:2,echo:1:1'"
+sleep 2
+dojo --es open home --ei focus 1
 sleep 12
 j_shot dojo-home
 dojo --es open home --ei focus 2

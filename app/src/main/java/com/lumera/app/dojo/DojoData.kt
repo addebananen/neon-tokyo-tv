@@ -201,11 +201,49 @@ internal object DojoProgress {
     /** A lesson finished: its stars (kept if better), the XP, today's count and the streak. */
     class Result(val stars: Int, val xp: Int, val firstClear: Boolean, val beltUp: Boolean, val newBest: Boolean)
 
+    /** The CI's pictures keep demo results (set by its debug broadcast only). */
+    @Volatile var demoSaves = false
+
+    /** What a run would earn, kept nowhere (a demo: the Dojo playing itself). */
+    fun preview(skill: String, level: Int, stars: Int, bestCombo: Int): Result {
+        val before = prefs()?.getInt("s_${skill}_$level", 0) ?: 0
+        val first = before == 0 && stars > 0
+        return Result(stars, gainOf(stars, before, first, bestCombo), first, false, stars > before)
+    }
+
+    private fun gainOf(stars: Int, before: Int, first: Boolean, bestCombo: Int) =
+        if (stars == 0) 10 else 20 + 30 * stars + 2 * bestCombo + (if (first) 50 else 0) + (if (stars > before && !first) 25 else 0)
+
+    /**
+     * For the CI (through the bass mode's DUMP-protected debug broadcast, never an intent any app
+     * can send): `fresh`, `xp:N`, `stars:skill:level:n,...`, `saves` (demo results kept), by `;`.
+     */
+    fun debug(context: Context, spec: String) {
+        val sp = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        for (part in spec.split(';')) {
+            val k = part.trim()
+            when {
+                k == "fresh" -> sp.edit().clear().commit()
+                k == "saves" -> demoSaves = true
+                k.startsWith("xp:") -> sp.edit().putInt("xp", k.removePrefix("xp:").toIntOrNull() ?: 0).commit()
+                k.startsWith("stars:") -> {
+                    val ed = sp.edit()
+                    for (p in k.removePrefix("stars:").split(',')) {
+                        val f = p.split(':')
+                        if (f.size == 3) ed.putInt("s_${f[0]}_${f[1]}", f[2].toIntOrNull() ?: 0)
+                    }
+                    ed.commit()
+                }
+            }
+        }
+        init(context)
+    }
+
     fun finish(skill: String, level: Int, stars: Int, accuracy: Float, bestCombo: Int): Result {
         val sp = prefs() ?: return Result(stars, 0, false, false, false)
         val before = sp.getInt("s_${skill}_$level", 0)
         val first = before == 0 && stars > 0
-        val gained = if (stars == 0) 10 else 20 + 30 * stars + 2 * bestCombo + (if (first) 50 else 0) + (if (stars > before && !first) 25 else 0)
+        val gained = gainOf(stars, before, first, bestCombo)
         val beltBefore = beltIndex()
         xp += gained
         val day = LocalDate.now().toString()

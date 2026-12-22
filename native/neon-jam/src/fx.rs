@@ -11,6 +11,9 @@ pub struct Octave {
     lp2: Biquad,
     out_lp: Biquad,
     out_lp2: Biquad,
+    /// (two sections at 35 Hz: the octave under a low E is 20.6 Hz, under a low B 15 Hz, which
+    /// no speaker plays and every cone hates)
+    sub_hp: [Biquad; 2],
     env: Envelope,
     high: bool,
     flip: f32,
@@ -24,6 +27,7 @@ impl Octave {
             lp2: Biquad::new(Kind::Lowpass, sr, 260.0, 0.707, 0.0),
             out_lp: Biquad::new(Kind::Lowpass, sr, 380.0, 0.707, 0.0),
             out_lp2: Biquad::new(Kind::Lowpass, sr, 380.0, 0.707, 0.0),
+            sub_hp: [Biquad::new(Kind::Highpass, sr, 35.0, 0.5412, 0.0), Biquad::new(Kind::Highpass, sr, 35.0, 1.3066, 0.0)],
             env: Envelope::new(sr, 3.0, 70.0),
             high: false,
             flip: 1.0,
@@ -44,13 +48,16 @@ impl Octave {
         }
         let gate = if e > 0.0025 { 1.0 } else { e / 0.0025 };
         let _ = self.sr;
-        self.out_lp2.run(self.out_lp.run(self.flip * e * 1.3 * gate))
+        let sub = self.out_lp2.run(self.out_lp.run(self.flip * e * 1.3 * gate));
+        let once = self.sub_hp[0].run(sub);
+        self.sub_hp[1].run(once)
     }
     pub fn reset(&mut self) {
         self.lp1.reset();
         self.lp2.reset();
         self.out_lp.reset();
         self.out_lp2.reset();
+        self.sub_hp.iter_mut().for_each(|b| b.reset());
         self.env.v = 0.0;
     }
 }

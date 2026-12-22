@@ -69,7 +69,9 @@ internal abstract class Lesson(val skill: Skill, val index: Int, val demo: Boole
         stop()
         val a = accuracy
         val s = starsFor(a)
-        result = DojoProgress.finish(skill.id, index, s, a, bestCombo)
+        // (a demo, the Dojo playing itself with no sound card, earns nothing: it shows what it would)
+        result = if (demo && !DojoProgress.demoSaves) DojoProgress.preview(skill.id, index, s, bestCombo)
+        else DojoProgress.finish(skill.id, index, s, a, bestCombo)
         android.util.Log.i("BassDojo", "result ${skill.id} ${index + 1}: $s stars, ${(a * 100).toInt()} %, combo $bestCombo, +${result?.xp} XP${if (result?.beltUp == true) ", new belt" else ""}")
         done = true
     }
@@ -317,7 +319,10 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
     }
 
     val lastBeat: Float get() = 4f + bars * 4
-    override val accuracy: Float get() = if (hits.isEmpty()) 0f else hits.sumOf { it.judge?.points ?: 0 } / (100f * hits.size)
+    /** Notes played where the groove has none (muted strums between the beats count too). */
+    var extras by mutableIntStateOf(0)
+        private set
+    override val accuracy: Float get() = if (hits.isEmpty()) 0f else hits.sumOf { it.judge?.points ?: 0 } / (100f * (hits.size + extras))
 
     override fun starsFor(a: Float): Int = when {
         a >= 0.9f -> 3
@@ -352,7 +357,15 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
                 if (abs(ms) < abs(bestMs)) { bestMs = ms; best = h }
             }
             val h = best
-            if (h == null || abs(bestMs) > windowMs) continue
+            if (h == null || abs(bestMs) > windowMs) {
+                // nothing to hit here: an extra note, unless it is near a hit already played (a
+                // pluck's own buzz) or outside the groove (the count-in, after the end)
+                val period = (DojoClick.periodFrames() ?: 0.0).toFloat().coerceAtLeast(1f)
+                val atBeat = b - (Jam.frame() - o.frame) / period
+                val nearPlayed = hits.any { it.onset >= 0 && abs(it.onset - o.frame) < windowMs * sr / 1000f }
+                if (!nearPlayed && atBeat > 3.7f && atBeat < lastBeat + 0.3f) extras++
+                continue
+            }
             h.errMs = bestMs
             h.onset = o.frame
             val j = when {

@@ -447,8 +447,11 @@ internal object JamPanel {
                 out += JLine.Pick("in-$i", label, detail, { Jam.inputNow() == i }) { Jam.pickInput(if (i == auto) -1 else i) }
             }
         }
+        out += JLine.Head("h-lvl", "Input level")
+        out += JLine.Action("autolevel", if (Jam.leveling) "Listening… play your loudest" else "Set it for me", if (Jam.leveling) "5 seconds" else "Play for 5 seconds: the input finds its level") { Jam.autoLevel() }
+        out += JLine.Slider("ingain", "Input", { Jam.inGainDb }, -12f, 24f, 1f, { "${if (it > 0f) "+" else ""}${it.roundToInt()} dB" }, { Jam.setInGain(it) }, 0f)
         out += JLine.Head("h-spk", "Speakers")
-        val spk = listOf("Headphones" to "Everything, down to 20 Hz", "TV or small speakers" to "Nothing under 55 Hz", "Hi-fi or a bass amp" to "Down to the low B, 28 Hz")
+        val spk = listOf("Headphones" to "Down to 20 Hz · never over −12 dB", "TV or small speakers" to "Nothing under 55 Hz", "Hi-fi or a bass amp" to "Down to the low B, 28 Hz")
         spk.forEachIndexed { i, (label, detail) -> out += JLine.Pick("spk-$i", label, detail, { Jam.speakers == i }) { Jam.changeSpeakers(i) } }
         out += JLine.Slider("ceiling", "Never louder than", { Jam.ceilingDb }, -24f, -1f, 1f, { dbText(it) }, { Jam.setCeiling(it) })
         return out
@@ -647,7 +650,7 @@ private fun Chip(label: String, focused: Boolean, chosen: Boolean, accent: Color
 @Composable
 private fun Meter(accent: Color) {
     val m = Jam.meters
-    val ceil = Jam.ceilingDb
+    val ceil = Jam.ceilingNow
     // (the bar spans 48 dB under the ceiling)
     fun place(db: Float) = ((db - (ceil - 48f)) / 48f).coerceIn(0f, 1f)
     val level by animateFloatAsState(if (Jam.live) place(m.outPeakDb) else 0f, spring(stiffness = 1400f), label = "JamLevel")

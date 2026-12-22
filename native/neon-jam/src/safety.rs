@@ -51,6 +51,8 @@ pub struct Safety {
     mute: Smooth,
     duck: Smooth,
     ceiling: Smooth,
+    /// The level and ceiling not yet set (the first setting is jumped to, not glided to).
+    fresh: bool,
     // the limiter
     look: usize,
     dl_l: Vec<f32>,
@@ -84,6 +86,7 @@ impl Safety {
             mute: Smooth::new(1.0, sr, 8.0),
             duck: Smooth::new(1.0, sr, 30.0),
             ceiling: Smooth::new(db_to_gain(-6.0), sr, 30.0),
+            fresh: true,
             look,
             dl_l: vec![0.0; look],
             dl_r: vec![0.0; look],
@@ -121,18 +124,41 @@ impl Safety {
 
     /// The instrument's level (dB, capped at +6) and the ceiling (dB, held between -24 and -1).
     pub fn set_level(&mut self, level_db: f32, ceiling_db: f32) {
-        self.level.to(db_to_gain(level_db.clamp(-60.0, 6.0)));
-        self.ceiling.to(db_to_gain(ceiling_db.clamp(MIN_CEILING_DB, MAX_CEILING_DB)));
+        let level = db_to_gain(level_db.clamp(-60.0, 6.0));
+        let ceiling = db_to_gain(ceiling_db.clamp(MIN_CEILING_DB, MAX_CEILING_DB));
+        if self.fresh {
+            // (a lower ceiling than the default holds from the first sample, never glides down to it)
+            self.fresh = false;
+            self.level.jump(level);
+            self.ceiling.jump(ceiling);
+        } else {
+            self.level.to(level);
+            self.ceiling.to(ceiling);
+        }
     }
 
     /// The sound may come up now: a soft fade in over about half a second.
     pub fn open(&mut self) {
+        self.start.set_time(self.sr, 180.0);
         self.start.to(1.0);
     }
 
-    /// Silence at once (from where it stands, over a few ms): a stop, an unplug, an error.
+    /// Silence at once: only for a stream already gone (an unplug, an error), where nothing more
+    /// is heard anyway. A stop fades ([fade_out]).
     pub fn close(&mut self) {
         self.start.jump(0.0);
+    }
+
+    /// Down to silence over a few milliseconds, with no step: every stop, restart and change of
+    /// output goes through this before the stream ends.
+    pub fn fade_out(&mut self) {
+        self.start.set_time(self.sr, 6.0);
+        self.start.to(0.0);
+    }
+
+    /// The fade has reached silence.
+    pub fn faded(&self) -> bool {
+        self.start.target() < 0.5 && self.start.v < 1e-4
     }
 
     pub fn is_open(&self) -> bool {
@@ -238,6 +264,10 @@ pub struct HowlGuard {
     hist: [f32; 160],
     n: usize,
     hold_ms: f32,
+    /// How deep the hold turns down, dB (deeper when the loop came back).
+    hold_db: f32,
+    /// Time since the last catch, ms (a second catch within 30 s means the loop is still there).
+    since_ms: f32,
     pinned: u32,
     /// How many times it has stepped in (for the panel's note).
     pub caught: u32,
@@ -245,7 +275,7 @@ pub struct HowlGuard {
 
 impl HowlGuard {
     pub fn new() -> Self {
-        HowlGuard { hist: [-120.0; 160], n: 0, hold_ms: 0.0, pinned: 0, caught: 0 }
+        HowlGuard { hist: [-120.0; 160], n: 0, hold_ms: 0.0, hold_db: -24.0, since_ms: 1.0e9, pinned: 0, caught: 0 }
     }
 
     /// Fed every 10 ms with the input's loudness (dB), the limiter's turn-down (dB, <= 0) and how
@@ -254,9 +284,11 @@ impl HowlGuard {
         let i = self.n % self.hist.len();
         self.hist[i] = in_db;
         self.n += 1;
+        self.since_ms += 10.0;
         if self.hold_ms > 0.0 {
             self.hold_ms -= 10.0;
-            return if self.hold_ms > 2000.0 { db_to_gain(-24.0) } else { db_to_gain(-24.0 * (self.hold_ms / 2000.0).max(0.0)) };
+            let d = self.hold_db;
+            return if self.hold_ms > 2000.0 { db_to_gain(d) } else { db_to_gain(d * (self.hold_ms / 2000.0).max(0.0)) };
         }
         // (the output up at the top: the limiter holding it, or a fuzz's own ceiling near it)
         let hot = limiter_db < -3.0 || headroom_db < 6.0;
@@ -292,13 +324,19 @@ impl HowlGuard {
                 lo = lo.min(at(k));
                 hi = hi.max(at(k));
             }
-            lo > -30.0 && hi - lo < 1.0
+            // (a quiet loop too: an iRig on a headset jack can sit at -45 dB in and still hold
+            // the output at the top through a fuzz; a string never stands this still)
+            lo > -60.0 && hi - lo < 1.0
         };
         if growing || stuck {
             self.caught += 1;
-            self.hold_ms = 5000.0;
+            // once: 5 s at -24 dB; back within 30 s: the loop is still there, 30 s at -40 dB
+            let again = self.since_ms < 30_000.0;
+            self.since_ms = 0.0;
+            self.hold_db = if again { -40.0 } else { -24.0 };
+            self.hold_ms = if again { 30_000.0 } else { 5000.0 };
             self.pinned = 0;
-            return db_to_gain(-24.0);
+            return db_to_gain(self.hold_db);
         }
         1.0
     }
@@ -307,6 +345,8 @@ impl HowlGuard {
         self.hist = [-120.0; 160];
         self.n = 0;
         self.hold_ms = 0.0;
+        self.hold_db = -24.0;
+        self.since_ms = 1.0e9;
         self.pinned = 0;
     }
 }
