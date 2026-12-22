@@ -880,12 +880,15 @@ private fun ModeTile(m: JamMode, chosen: Boolean, focused: Boolean, accent: Colo
     val lit by animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 1f, stiffness = 700f), label = "JamTile")
     val on by animateFloatAsState(if (chosen) 1f else 0f, tween(220), label = "JamTileOn")
     val shape = RoundedCornerShape(14.dp)
+    // (says once the chosen mode in focus has turned into the plate: the CI shoots it then)
+    val told = remember(focused, chosen) { booleanArrayOf(!(focused && chosen)) }
     Box(
         Modifier
             .size(w.dp, 48.dp)
             .graphicsLayer { val s = 1f + 0.07f * lit; scaleX = s; scaleY = s }
             .ccPane(shape, { lit })
             .drawBehind {
+                if (!told[0] && lit > 0.98f && on > 0.98f) { told[0] = true; Log.i("JamPanel", "drawn mode ${m.name}") }
                 if (on > 0f && lit < 1f) drawOutline(shape.createOutline(size, layoutDirection, this), accent.copy(alpha = 0.9f * on * (1f - lit)))
             }
     ) {

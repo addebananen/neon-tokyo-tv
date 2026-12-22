@@ -116,7 +116,11 @@ j_shot jam-panel-song
 j_song "focused chords off" --es chords off
 j_shot jam-panel-chords-off
 j_song "focused chords on" --es chords on
-j_show --es mode bass:7 --es page main --ei focus 2
+# (Fuzz chosen and in focus: until it has turned into the plate)
+f0=$(adb logcat -d -s JamPanel:I | grep -c "drawn mode Fuzz")
+jam --es mode bass:7 --es page main --ei focus 2
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn mode Fuzz")" -gt "$f0" ] && break; sleep 0.5; done
+sleep 3
 j_shot jam-panel-bass-fuzz
 # (the first pedal in focus: until it has turned into the plate)
 p0=$(adb logcat -d -s JamPanel:I | grep -c "drawn pedal")
