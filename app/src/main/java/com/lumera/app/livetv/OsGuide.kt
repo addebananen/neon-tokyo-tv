@@ -122,7 +122,8 @@ internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier, shift: Long 
                 val x = guideX(mark, start)
                 // A mark too near either end to read whole is left out, and so is one the now pill
                 // would sit on: "19:11" covered "19:00"
-                if (x + 30.dp > w || x < (if (shift > 0L) 130.dp else 24.dp) || (shift == 0L && abs((x - xNow).value) < 52f)) continue
+                val nearest = if (shift > 0L) 130.dp else 24.dp
+                if (x + 30.dp > w || nearest > x || (shift == 0L && abs((x - xNow).value) < 52f)) continue
                 // Centred on its half hour, a short tick under it, so "20:30" reads at 20:30
                 Text(
                     hhmm(mark),

@@ -164,8 +164,14 @@ fun HomeScreen(
                 if (it.hasFocus) focusEverSet = true
             }
             .then(if (osMenus) Modifier.onPreviewKeyEvent { e ->
-                if (menuFor != null) return@onPreviewKeyEvent false
                 if (e.key != Key.DirectionCenter && e.key != Key.Enter && e.key != Key.NumPadEnter) return@onPreviewKeyEvent false
+                // The rest of the hold that opened the menu (its repeats and its release) goes
+                // nowhere: in the first CI run they reached the menu's Play and started the film
+                if (eatOkUp && !(e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0)) {
+                    if (e.type == KeyEventType.KeyUp) { eatOkUp = false; okHeld = false }
+                    return@onPreviewKeyEvent true
+                }
+                if (menuFor != null) return@onPreviewKeyEvent false
                 when (e.type) {
                     KeyEventType.KeyDown -> {
                         val n = e.nativeKeyEvent
