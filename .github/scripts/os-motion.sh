@@ -830,6 +830,21 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_sear
 sleep 7
 yshot yt-search-live
 adb logcat -d -s NeonYouTube:I | grep -E "search \"" | tail -n 4 > "$OUT/yt-search.txt" 2>&1 || true
+# Shorts in the menu down the left (started afresh on Home): the menu opens on Home, Down is
+# Shorts, OK goes straight into the Shorts player as YouTube's TV app does
+adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
+ytn=$(adb logcat -d -s NeonYouTube:I | grep -c 'stand-in for' || true)
+sleep 12
+quick DPAD_LEFT DPAD_LEFT DPAD_LEFT
+sleep 1.2
+key DPAD_DOWN; sleep 1.2
+yshot yt-rail-shorts
+key DPAD_CENTER
+if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 6; else sleep 12; fi
+yshot yt-shorts-tab
+adb logcat -d -s NeonYouTube:I | grep -E "shorts tab" | tail -n 2 > "$OUT/yt-shorts-tab.txt" 2>&1 || true
+grep -qE "shorts tab: [1-9]" "$OUT/yt-shorts-tab.txt" || echo "::warning::Shorts in the menu did not open the Shorts player"
+key BACK; sleep 1.5
 
 # YouTube Music: the music tab, then a song in Now Playing (playing the stand-in's sound, its clock
 # running, YouTube's own up next beside it), then its words
