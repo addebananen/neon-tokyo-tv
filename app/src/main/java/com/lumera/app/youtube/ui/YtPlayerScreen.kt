@@ -487,7 +487,14 @@ fun YtPlayerScreen(
             // Neon Tokyo OS: with the deck up the subtitles stand over its buttons, white and clear
             // of the bar, as YouTube's TV app lifts them (critic round 4: they sank under the Up next
             // hint at the frame's very edge, greyed by the bar's shade)
-            update = { v -> if (os) v.subtitleView?.setBottomPaddingFraction(if (controls && !browseShown) 0.42f else 0.08f) },
+            // (run 375: a bottom padding did nothing for subtitles that carry their own place, as
+            // YouTube's do: the subtitles' layer itself is lifted)
+            update = { v ->
+                if (os) v.subtitleView?.let { sv ->
+                    val lift = if (controls && !browseShown) -0.40f * (sv.height.takeIf { it > 0 } ?: v.height) else 0f
+                    if (sv.translationY != lift) sv.animate().translationY(lift).setDuration(220).start()
+                }
+            },
             modifier = Modifier.fillMaxSize().then(
                 if (os) Modifier.graphicsLayer { intoWatchFrame(browseIn.value, deepIn.value) } else Modifier
             )
@@ -846,19 +853,22 @@ private fun ControlDeck(
                     DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) osEn("Pausa", "Pause") else osEn("Spela", "Play"), big = true, requester = playButton, busy = buffering && osDeck, onClick = onPlayPause)
                     DeckButton(Icons.Rounded.SkipNext, osEn("Nästa", "Next")) { YtPlayback.next(context) }
                 }
+                // (Neon Tokyo OS: what you do with the video on slightly smaller discs, so a clear gap
+                // keeps them apart from Previous/Play/Next: run 375 had Like 12 px from Next)
+                val side: androidx.compose.ui.unit.Dp? = if (osDeck) 46.dp else null
                 Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(if (osDeck) 12.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) osEn("Gillad", "Liked") else osEn("Gilla", "Like"), lit = now.liked) { YtPlayback.toggleLike() }
-                    DeckButton(Icons.Rounded.Headphones, osEn("Lyssna", "Listen"), onClick = onListen)
+                    DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) osEn("Gillad", "Liked") else osEn("Gilla", "Like"), lit = now.liked, disc = side) { YtPlayback.toggleLike() }
+                    DeckButton(Icons.Rounded.Headphones, osEn("Lyssna", "Listen"), disc = side, onClick = onListen)
                     // Neon Tokyo OS: the subtitles button's place is held from the first frame, so the
                     // buttons beside it never shift when the video's subtitles become known
                     val ccIn by animateFloatAsState(if (now.captions.isNotEmpty()) 1f else 0f, tween(200), label = "ccIn")
                     // With no subtitles yet the button shows, quiet and out of reach, so the row has no hole
                     // (laid out as the buttons are, its unseen name under it, so it sits on their line)
-                    if (osDeck && now.captions.isEmpty()) Column(Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (osDeck && now.captions.isEmpty()) Column(Modifier.width(46.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         // (the buttons' own dark disc and fine edge, only fainter: round 38 read a
                         // grey wash disc as a button of another kind)
                         Box(
-                            Modifier.size(52.dp).graphicsLayer { alpha = 0.5f }.clip(CircleShape).drawBehind {
+                            Modifier.size(46.dp).graphicsLayer { alpha = 0.5f }.clip(CircleShape).drawBehind {
                                 drawCircle(Color(0x99101318))
                                 drawCircle(Color.White.copy(alpha = 0.18f), size.minDimension / 2f - 0.5.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
                             },
@@ -875,18 +885,18 @@ private fun ControlDeck(
                     if (now.captions.isNotEmpty()) Box(Modifier.graphicsLayer { alpha = if (osDeck) ccIn else 1f }) {
                         DeckButton(
                             if (now.caption >= 0) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
-                            if (now.caption >= 0) osEn("Undertexter på", "Captions on") else osEn("Undertexter", "Captions"), lit = now.caption >= 0, requester = ccButton, onClick = onCaptions
+                            if (now.caption >= 0) osEn("Undertexter på", "Captions on") else osEn("Undertexter", "Captions"), lit = now.caption >= 0, requester = ccButton, disc = side, onClick = onCaptions
                         )
                     }
                     // the gear, as on YouTube: quality, speed and subtitles; what plays now on a small badge
                     DeckButton(
-                        Icons.Rounded.Settings, osEn("Inställningar", "Settings"), lit = now.qualityPick > 0 || now.speed != 1f, requester = gearButton,
+                        Icons.Rounded.Settings, osEn("Inställningar", "Settings"), lit = now.qualityPick > 0 || now.speed != 1f, requester = gearButton, disc = side,
                         badge = if (now.speed != 1f) speedLabel(now.speed) else now.playingQuality?.let { if (it.height >= 2160) it.label.removeSuffix("60").removeSuffix(" HDR").removeSuffix("60") else "${it.height}" },
                         onClick = onSettings
                     )
                     // Neon Tokyo OS: what else you do with the video, as YouTube's "More": thumbs
                     // down, save, description, chapters, comments
-                    if (osDeck && onMore != null) DeckButton(Icons.Rounded.MoreHoriz, "More", lit = now.disliked || now.inWatchLater == true, requester = moreButton, onClick = onMore)
+                    if (osDeck && onMore != null) DeckButton(Icons.Rounded.MoreHoriz, "More", lit = now.disliked || now.inWatchLater == true, requester = moreButton, disc = side, onClick = onMore)
                 }
             } }
             if (osDeck) deck()

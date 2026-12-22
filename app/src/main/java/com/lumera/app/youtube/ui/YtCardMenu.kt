@@ -213,7 +213,10 @@ fun CardMenuSheet(video: YtVideo?, onAction: (YtVideo, CardAction) -> Unit) {
             var inside by remember { mutableStateOf(false) }
             // (OK was still held when the panel came: its repeats and its lift must not press a row)
             var armed by remember(v.key) { mutableStateOf(false) }
-            LaunchedEffect(v.key) { while (true) { delay(if (inside) 400 else 60); if (!inside) runCatching { first.requestFocus() } } }
+            // (only while it is meant to show: closing, it slid away still taking the focus back
+            // from More, and the screen then put it on Play, so Right went to Next; run 375)
+            val open by androidx.compose.runtime.rememberUpdatedState(video != null && !playlists)
+            LaunchedEffect(v.key) { while (true) { delay(if (inside) 400 else 60); if (!inside && open) runCatching { first.requestFocus() } } }
             Column(
                 Modifier
                     .onFocusChanged { inside = it.hasFocus }
