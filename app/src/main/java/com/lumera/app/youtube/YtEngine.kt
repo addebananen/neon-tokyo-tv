@@ -169,6 +169,56 @@ object YtEngine {
         runCatching { (if (on) items.subscribeObserve(channelId) else items.unsubscribeObserve(channelId)).blockingSubscribe() }
     }
 
+    /** Neon Tokyo OS: a thumbs down (or taken back); a like and a dislike never stand together. */
+    suspend fun dislike(video: YtVideo, on: Boolean) = io {
+        runCatching { (if (on) items.setDislikeObserve(video.raw) else items.removeDislikeObserve(video.raw)).blockingSubscribe() }
+    }
+
+    /** Neon Tokyo OS: the dislikes YouTube no longer shows, counted by Return YouTube Dislike (null: unknown). */
+    suspend fun dislikes(videoId: String): String? = io {
+        runCatching { items.getDislikeDataObserve(videoId).awaitFirstOrNull()?.dislikeCount?.takeIf { it.isNotBlank() } }
+            .onFailure { Log.w(TAG, "No dislike count for $videoId", it) }.getOrNull()
+    }
+
+    /** The account's playlists, each marked if [videoId] is in it (Watch later first, as YouTube lists them). */
+    suspend fun playlistsFor(videoId: String): List<YtPlaylistSlot> = io {
+        runCatching { items.getPlaylistsInfoObserve(videoId).awaitFirstOrNull().orEmpty() }
+            .onFailure { Log.w(TAG, "No playlists for $videoId", it) }.getOrDefault(emptyList())
+            .mapNotNull { p -> p.playlistId?.let { YtPlaylistSlot(it, p.title.orEmpty(), p.isSelected) } }
+    }
+
+    /** Puts [videoId] in the playlist [playlistId] ("WL": Watch later), or takes it out. True when YouTube took it. */
+    suspend fun keepIn(playlistId: String, videoId: String, on: Boolean): Boolean = io {
+        runCatching {
+            (if (on) items.addToPlaylistObserve(playlistId, videoId) else items.removeFromPlaylistObserve(playlistId, videoId)).blockingSubscribe()
+        }.onFailure { Log.w(TAG, "Playlist $playlistId not changed", it) }.isSuccess
+    }
+
+    /** Saves a whole playlist to the account's library. */
+    suspend fun savePlaylist(item: YtVideo): Boolean = io {
+        runCatching { items.savePlaylistObserve(item.raw).blockingSubscribe() }.isSuccess
+    }
+
+    /** "Not interested": YouTube shows fewer like it. False when the card carries no way to say so. */
+    suspend fun notInterested(item: YtVideo): Boolean = io {
+        val token = item.raw?.feedbackToken ?: return@io false
+        runCatching { items.markAsNotInterestedObserve(token).blockingSubscribe() }.isSuccess
+    }
+
+    /** A page of a video's comments ([key] from its metadata, then each page's next key). */
+    suspend fun comments(key: String): YtCommentPage? = io {
+        runCatching { manager.commentsService.getCommentsObserve(key).awaitFirstOrNull() }
+            .onFailure { Log.w(TAG, "No comments", it) }.getOrNull()
+            ?.let { g ->
+                YtCommentPage(
+                    g.comments.orEmpty().filter { !it.isEmpty }.map { c ->
+                        YtComment(c.authorName.orEmpty(), c.authorPhoto, c.message.orEmpty(), c.publishedDate.orEmpty(), c.likeCount.orEmpty(), c.replyCount.orEmpty())
+                    },
+                    g.nextCommentsKey
+                )
+            }
+    }
+
     // ── Helpers ───────────────────────────────────────────────────────────────────────
 
     private fun rows(source: Observable<List<MediaGroup>>): Flow<List<YtRow>> = source.asFlow()
@@ -193,6 +243,13 @@ sealed interface SignInStep {
 data class YtAccount(val name: String, val email: String, val avatar: String?, val selected: Boolean = true)
 
 data class YtSegment(val startMs: Long, val endMs: Long, val category: String)
+
+/** One of the account's playlists, and whether the video asked about is in it. */
+data class YtPlaylistSlot(val id: String, val title: String, val has: Boolean)
+
+/** A page of comments and the key of the next one (null: the last). */
+data class YtCommentPage(val comments: List<YtComment>, val next: String?)
+data class YtComment(val author: String, val photo: String?, val text: String, val published: String, val likes: String, val replies: String)
 
 /** A row of cards, as YouTube groups them ("Recommended", "Mixes", a channel's uploads...). */
 data class YtRow(val title: String, val items: List<YtVideo>, val raw: MediaGroup?, val type: Int) {

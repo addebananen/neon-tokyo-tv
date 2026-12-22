@@ -189,7 +189,11 @@ object CoverArt {
                 val artistOk = foundArtist.isNotEmpty() && (foundArtist.contains(a) || a.contains(foundArtist))
                 val trackOk = foundTrack.isNotEmpty() && (foundTrack.contains(t) || t.contains(foundTrack))
                 if (artistOk && trackOk) {
-                    item.optJSONObject("album")?.optString("cover_big")?.takeIf { it.startsWith("http") }?.let { return Answer.Found(it) }
+                    // (Neon Tokyo OS: the 1000 px cover, the 500 px one is soft on a 4K screen)
+                    val album = item.optJSONObject("album")
+                    val url = (if (com.lumera.app.os.NeonOs.active) album?.optString("cover_xl")?.takeIf { it.startsWith("http") } else null)
+                        ?: album?.optString("cover_big")
+                    url?.takeIf { it.startsWith("http") }?.let { return Answer.Found(it) }
                 }
             }
             Answer.Missing

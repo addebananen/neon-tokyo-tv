@@ -3,6 +3,7 @@ package com.lumera.app.youtube.ui
 import com.lumera.app.os.wordPool
 import com.lumera.app.ui.motion.osTrailingFade
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import com.lumera.app.os.osEn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -51,6 +52,7 @@ import androidx.compose.material.icons.rounded.ClosedCaptionOff
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
@@ -127,7 +129,14 @@ private const val CONTROLS_HIDE_MS = 5_000L
  * The player's side panels, as in YouTube's TV app: the gear opens [Settings], whose rows open
  * [Quality], [Speed] and [Captions]; the CC button opens [Captions] straight away.
  */
-private enum class Menu { Settings, Quality, Speed, Captions }
+private enum class Menu { Settings, Quality, Speed, Captions, Audio, Stats, More, Playlists, Description, Chapters, Comments }
+
+/** The More panel's switches (not lists): kept apart from the panels' own keys. */
+private const val MORE_DISLIKE = 100
+private const val MORE_WATCH_LATER = 101
+
+/** Neon Tokyo OS: YouTube's "stats for nerds" over the video (the gear's settings turn it on). */
+internal val statsForNerds = androidx.compose.runtime.mutableStateOf(false)
 
 /** How the player's position looks to the screen, read four times a second while controls show. */
 private data class Clock(val pos: Long = 0, val dur: Long = 0, val buffered: Long = 0, val playing: Boolean = false, val buffering: Boolean = false)
@@ -162,6 +171,9 @@ fun YtPlayerScreen(
     // (Back then steps up to them) or straight from a button (Back goes to the controls)
     var menu by remember { mutableStateOf<Menu?>(null) }
     var viaSettings by remember { mutableStateOf(false) }
+    // Neon Tokyo OS: the panel a sub-panel came from (the gear's settings or the More panel)
+    var parentMenu by remember { mutableStateOf(Menu.Settings) }
+    val moreButton = remember { FocusRequester() }
     // The settings row the last sub-panel came from, so Back lands on it again
     var settingsRow by remember { mutableStateOf(Menu.Quality) }
     // Every key press: read only by the auto-hide below, never by the screen, so pressing keys
@@ -256,14 +268,14 @@ fun YtPlayerScreen(
     }
 
     fun openMenu(m: Menu, fromSettings: Boolean = false) {
-        if (m == Menu.Settings) viaSettings = false
+        if (m == Menu.Settings || m == Menu.More) { viaSettings = false; parentMenu = m }
         if (fromSettings) { viaSettings = true; settingsRow = m }
         menu = m
         controls = false
     }
     /** Closes every panel and brings the controls back, focus on the button that opened them. */
     fun closeMenu() {
-        returnTo[0] = if (menu == Menu.Captions && !viaSettings) ccButton else gearButton
+        returnTo[0] = if (menu == Menu.Captions && !viaSettings) ccButton else if (menu == Menu.More || (viaSettings && parentMenu == Menu.More)) moreButton else gearButton
         menu = null
         viaSettings = false
         controls = true
@@ -297,6 +309,13 @@ fun YtPlayerScreen(
                 // Any button first shows how far the video has come (the bar and the controls);
                 // Down from the controls opens Härnäst, and Up from Härnäst comes back to them.
                 // (Home is never ours: it always goes to the home screen.)
+                // Neon Tokyo OS: a video that ended counts down to the next: Back stays on it, the
+                // card's own buttons take the rest
+                if (now.countdown != null && (e.key == Key.Back || e.key == Key.Escape)) {
+                    if (repeat == 0) { YtPlayback.cancelCountdown(); controls = true }
+                    return@onPreviewKeyEvent true
+                }
+                if (now.countdown != null) return@onPreviewKeyEvent false
                 val sheet = upNext || menu != null || browse
                 val canShow = now.problem == null
                 fun show(onBar: Boolean = false) { if (!controls) { toBar[0] = onBar; controls = true } }
@@ -312,7 +331,7 @@ fun YtPlayerScreen(
                     // nothing over the video does Back leave it. A held Back never runs through them.
                     Key.Back, Key.Escape -> when {
                         menu != null -> {
-                            if (repeat == 0) { if (viaSettings && menu != Menu.Settings) menu = Menu.Settings else closeMenu() }
+                            if (repeat == 0) { if (viaSettings && menu != parentMenu) menu = parentMenu else closeMenu() }
                             true
                         }
                         upNext -> { if (repeat == 0) { upNext = false; controls = true }; true }
@@ -436,6 +455,13 @@ fun YtPlayerScreen(
 
         SkipToast(now, Modifier.align(Alignment.TopEnd).padding(36.dp))
 
+        // Neon Tokyo OS: the stats sit at the top left while the controls are away (the title is there with them)
+        AnimatedVisibility(
+            os && statsForNerds.value && !controls && !browseShown && menu == null,
+            enter = fadeIn(tween(160)), exit = fadeOut(tween(200)),
+            modifier = Modifier.align(Alignment.TopStart)
+        ) { StatsForNerds() }
+
         AnimatedVisibility(
             controls && now.problem == null,
             enter = fadeIn(tween(160)) + slideInVertically(tween(260)) { it / 10 },
@@ -451,13 +477,43 @@ fun YtPlayerScreen(
                 onChannel = { now.channelId?.let { id -> onChannel(id, now.channel) } },
                 onUpNext = { if (os) browse = true else upNext = true; controls = false },
                 onCaptions = { openMenu(Menu.Captions) },
-                onSettings = { openMenu(Menu.Settings) }
+                onSettings = { openMenu(Menu.Settings) },
+                moreButton = moreButton,
+                onMore = { openMenu(Menu.More) }
             )
         }
 
         // The side panels slide in from the right; a sub-panel replaces the settings in place
         SidePanel(menu == Menu.Settings) {
-            SettingsSheet(now, active = menu == Menu.Settings, current = settingsRow) { openMenu(it, fromSettings = true) }
+            SettingsSheet(now, active = menu == Menu.Settings, current = settingsRow) { m ->
+                // (the stats are a switch, not a list: on or off, and back to the video)
+                if (m == Menu.Stats) { statsForNerds.value = !statsForNerds.value; settingsRow = Menu.Stats; closeMenu() }
+                else openMenu(m, fromSettings = true)
+            }
+        }
+        SidePanel(menu == Menu.More) {
+            MoreSheet(now, active = menu == Menu.More, current = settingsRow) { key ->
+                when (key) {
+                    MORE_DISLIKE -> YtPlayback.toggleDislike()
+                    MORE_WATCH_LATER -> YtPlayback.toggleWatchLater()
+                    else -> openMenu(Menu.values()[key], fromSettings = true)
+                }
+            }
+        }
+        SidePanel(menu == Menu.Playlists && now.video != null) {
+            now.video?.let { v -> PlaylistsSheet(v.id, active = menu == Menu.Playlists, back = viaSettings) { id, on -> if (id == "WL") YtPlayback.markWatchLater(on) } }
+        }
+        SidePanel(menu == Menu.Description) {
+            DescriptionPanel(now, active = menu == Menu.Description, back = viaSettings)
+        }
+        SidePanel(menu == Menu.Chapters && now.chapters.isNotEmpty()) {
+            ChaptersSheet(now, { player.currentPosition }, active = menu == Menu.Chapters, back = viaSettings) { ms -> player.seekTo(ms); closeMenu() }
+        }
+        SidePanel(menu == Menu.Comments && now.commentsKey != null) {
+            now.commentsKey?.let { k -> CommentsPanel(k, active = menu == Menu.Comments, back = viaSettings) }
+        }
+        SidePanel(menu == Menu.Audio && now.audioTracks.size > 1) {
+            AudioSheet(now, active = menu == Menu.Audio, back = viaSettings) { tag -> YtPlayback.pickAudio(tag); closeMenu() }
         }
         SidePanel(menu == Menu.Quality && now.qualities.isNotEmpty()) {
             QualitySheet(now, active = menu == Menu.Quality, back = viaSettings) { h -> YtPlayback.pickQuality(h); closeMenu() }
@@ -500,6 +556,11 @@ fun YtPlayerScreen(
             )
         }
 
+        // Neon Tokyo OS: the video ended; what comes next counts down at the bottom right
+        now.countdown?.let { c ->
+            if (os && !browseShown) UpNextCountdown(c, onPlay = { YtPlayback.playCountdown() }, onCancel = { YtPlayback.cancelCountdown(); controls = true }, modifier = Modifier.align(Alignment.BottomEnd))
+        }
+
         // (Neon Tokyo OS: put away while more videos are shown over it, back when they go)
         if (!(os && browseShown)) now.problem?.let { why -> ProblemPanel(why, now.video, onRetry = { now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) }) }
     }
@@ -532,7 +593,9 @@ private fun ControlDeck(
     onChannel: () -> Unit,
     onUpNext: () -> Unit,
     onCaptions: () -> Unit,
-    onSettings: () -> Unit
+    onSettings: () -> Unit,
+    moreButton: FocusRequester? = null,
+    onMore: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     Box(Modifier.fillMaxSize()) {
@@ -670,6 +733,8 @@ private fun ControlDeck(
                 Row(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = chipsIn }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (now.channelId != null) TextChip(osEn("Kanal", "Channel")) { onChannel() }
                     if (now.channelId != null) TextChip(if (now.subscribed) osEn("Prenumererar", "Subscribed") else osEn("Prenumerera", "Subscribe"), lit = !now.subscribed && !osDeck) { YtPlayback.toggleSubscribe() }
+                    // Neon Tokyo OS: a SponsorBlock skip taken back, for a while after it
+                    if (osDeck && now.skippedFrom >= 0) TextChip("Undo skip") { YtPlayback.undoSkip() }
                 }
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(if (osDeck) 24.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     DeckButton(Icons.Rounded.SkipPrevious, osEn("Föregående", "Previous")) { YtPlayback.previous(context) }
@@ -711,9 +776,12 @@ private fun ControlDeck(
                     // the gear, as on YouTube: quality, speed and subtitles; what plays now on a small badge
                     DeckButton(
                         Icons.Rounded.Settings, osEn("Inställningar", "Settings"), lit = now.qualityPick > 0 || now.speed != 1f, requester = gearButton,
-                        badge = if (now.speed != 1f) speedLabel(now.speed) else now.playingQuality?.let { if (it.height >= 2160) it.label.removeSuffix("60") else "${it.height}" },
+                        badge = if (now.speed != 1f) speedLabel(now.speed) else now.playingQuality?.let { if (it.height >= 2160) it.label.removeSuffix("60").removeSuffix(" HDR").removeSuffix("60") else "${it.height}" },
                         onClick = onSettings
                     )
+                    // Neon Tokyo OS: what else you do with the video, as YouTube's "More": thumbs
+                    // down, save, description, chapters, comments
+                    if (osDeck && onMore != null) DeckButton(Icons.Rounded.MoreHoriz, "More", lit = now.disliked || now.inWatchLater == true, requester = moreButton, onClick = onMore)
                 }
             } }
             if (osDeck) deck()
@@ -1058,7 +1126,7 @@ private fun qualityChip(now: com.lumera.app.youtube.YtNowPlaying): String {
 }
 
 /** One choice in a side panel: [key] is handed back when picked, [note] sits muted at the right. */
-private data class PickItem(val key: Int, val label: String, val note: String? = null)
+internal data class PickItem(val key: Int, val label: String, val note: String? = null)
 
 /** The speeds YouTube offers, in hundredths, and how each is named. */
 private val SPEEDS = listOf(25, 50, 75, 100, 125, 150, 175, 200)
@@ -1075,9 +1143,69 @@ private fun SettingsSheet(now: YtNowPlaying, active: Boolean, current: Menu, onO
         if (now.qualities.isNotEmpty()) add(PickItem(Menu.Quality.ordinal, osEn("Kvalitet", "Quality"), qualityChip(now)))
         add(PickItem(Menu.Speed.ordinal, osEn("Hastighet", "Speed"), speedLabel(now.speed)))
         if (now.captions.isNotEmpty()) add(PickItem(Menu.Captions.ordinal, osEn("Undertexter", "Captions"), now.captions.getOrNull(now.caption)?.label ?: osEn("Av", "Off")))
+        // Neon Tokyo OS: YouTube's dubs (the original plays first), and the stats for nerds
+        if (now.audioTracks.size > 1) add(PickItem(Menu.Audio.ordinal, "Audio track", now.audioTracks.firstOrNull { it.tag == now.audioTrack }?.label ?: "Auto"))
+        if (com.lumera.app.os.NeonOs.active) add(PickItem(Menu.Stats.ordinal, "Stats for nerds", if (statsForNerds.value) "On" else "Off"))
     }
     val start = rows.firstOrNull { it.key == current.ordinal }?.key ?: rows.first().key
     PickSheet(osEn("INSTÄLLNINGAR", "SETTINGS"), rows, start, active, dots = false, more = true) { onOpen(Menu.values()[it]) }
+}
+
+/**
+ * Neon Tokyo OS: YouTube's "More" for the video: thumbs down (with Return YouTube Dislike's count),
+ * Watch later, a playlist, the description, the chapters and the comments.
+ */
+@Composable
+private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick: (Int) -> Unit) {
+    val signedIn = com.lumera.app.youtube.YtEngine.account.collectAsState().value != null
+    val rows = buildList {
+        add(PickItem(MORE_DISLIKE, if (now.disliked) "Disliked" else "Dislike", now.dislikeCount.takeIf { it.isNotBlank() }?.let { "$it dislikes" }))
+        if (signedIn) add(PickItem(MORE_WATCH_LATER, if (now.inWatchLater == true) "In Watch later" else "Save to Watch later", if (now.inWatchLater == true) "✓" else null))
+        if (signedIn) add(PickItem(Menu.Playlists.ordinal, "Save to playlist"))
+        add(PickItem(Menu.Description.ordinal, "Description", listOf(now.views, osDate(now.published)).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null }))
+        if (now.chapters.isNotEmpty()) add(PickItem(Menu.Chapters.ordinal, "Chapters", "${now.chapters.size}"))
+        if (now.commentsKey != null) add(PickItem(Menu.Comments.ordinal, "Comments"))
+    }
+    val start = rows.firstOrNull { it.key == current.ordinal }?.key ?: rows.first().key
+    PickSheet("MORE", rows, start, active, dots = false, more = true, onPick = onPick)
+}
+
+/**
+ * Neon Tokyo OS: the video's sound tracks (YouTube's dubs), the original first and marked, as
+ * YouTube's own "Audio track" list has them.
+ */
+@Composable
+private fun AudioSheet(now: YtNowPlaying, active: Boolean, back: Boolean, onPick: (String) -> Unit) {
+    val tracks = now.audioTracks
+    val items = tracks.mapIndexed { i, t -> PickItem(i, t.label, t.note) }
+    PickSheet("AUDIO TRACK", items, tracks.indexOfFirst { it.tag == now.audioTrack }.coerceAtLeast(0), active, back = back) { i -> tracks.getOrNull(i)?.let { onPick(it.tag) } }
+}
+
+/**
+ * Neon Tokyo OS: "stats for nerds", as on YouTube: what plays and how, twice a second, in a small
+ * dark box at the top left (only under its words: the video stays bright round it).
+ */
+@Composable
+private fun StatsForNerds() {
+    val context = LocalContext.current
+    var lines by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
+    LaunchedEffect(Unit) { while (true) { lines = YtPlayback.stats(context); delay(500) } }
+    if (lines.isEmpty()) return
+    Column(
+        Modifier
+            .padding(start = 48.dp, top = 40.dp)
+            .widthIn(max = 760.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xB3000000))
+            .padding(horizontal = 18.dp, vertical = 12.dp)
+    ) {
+        lines.forEach { (name, value) ->
+            Row(Modifier.padding(vertical = 1.dp)) {
+                Text(name, style = Yt.body(13.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.width(112.dp))
+                Text(value, style = Yt.body(13.sp, Yt.Text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
 }
 
 /** The playback speed: 0.25× to 2×, Normal in the middle. */
@@ -1117,7 +1245,7 @@ private fun QualitySheet(now: com.lumera.app.youtube.YtNowPlaying, active: Boole
  * puts a "‹" before the title (Back returns to the settings), [more] a "›" on every row.
  */
 @Composable
-private fun PickSheet(
+internal fun PickSheet(
     title: String,
     items: List<PickItem>,
     current: Int,
@@ -1156,7 +1284,7 @@ private fun PickSheet(
 }
 
 @Composable
-private fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "pick")
     Row(

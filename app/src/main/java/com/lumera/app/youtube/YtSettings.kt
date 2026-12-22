@@ -47,6 +47,16 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getLong(KEY_BANDWIDTH, 0L)
         set(value) = prefs.edit().putLong(KEY_BANDWIDTH, value).apply()
 
+    /** Neon Tokyo OS: loud videos and songs are turned down to YouTube's level, as YouTube itself does. */
+    var evenLoudness: Boolean
+        get() = prefs.getBoolean(KEY_LOUDNESS, true)
+        set(value) = prefs.edit().putBoolean(KEY_LOUDNESS, value).apply()
+
+    /** Neon Tokyo OS: HDR videos play in HDR when the TV shows it (off: always SDR). */
+    var hdr: Boolean
+        get() = prefs.getBoolean(KEY_HDR, true)
+        set(value) = prefs.edit().putBoolean(KEY_HDR, value).apply()
+
     /** The music player shows the song's words instead of the queue. */
     var showLyrics: Boolean
         get() = prefs.getBoolean(KEY_LYRICS, false)
@@ -68,6 +78,8 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         private const val KEY_HISTORY = "search_history"
         private const val MAX_HISTORY = 20
         private const val KEY_LYRICS = "show_lyrics"
+        private const val KEY_LOUDNESS = "even_loudness"
+        private const val KEY_HDR = "hdr"
         private const val KEY_BANDWIDTH = "last_bandwidth"
         private const val KEY_CAPTIONS = "captions_lang"
         private const val KEY_SKIP = "sb_skip"

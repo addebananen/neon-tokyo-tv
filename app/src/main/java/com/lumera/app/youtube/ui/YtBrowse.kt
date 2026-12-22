@@ -668,6 +668,8 @@ private fun SearchPill(onClick: () -> Unit) {
 @Composable
 fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
     var row by remember(screen) { mutableStateOf<YtRow?>(null) }
+    // The page being fetched: the last eight cards each asked for it, up to eight times at once
+    var paging by remember(screen) { mutableStateOf<String?>(null) }
     var loading by remember(screen) { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
@@ -704,7 +706,14 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
                         itemsIndexed(r.items, key = { i, v -> "${v.key}#$i" }) { i, v ->
                             if (i >= r.items.size - 8 && r.canGrow) {
                                 LaunchedEffect(r.items.size) {
+                                    val os = com.lumera.app.os.NeonOs.active
+                                    val key = r.raw?.nextPageKey
+                                    if (os && (key == null || key == paging)) return@LaunchedEffect
+                                    paging = key
                                     val more = runCatching { com.lumera.app.youtube.YtEngine.more(r) }.getOrNull()
+                                    // (Neon Tokyo OS: a page that didn't come is asked for again later,
+                                    // the list keeps its way on)
+                                    if (more == null && os) { delay(5_000); paging = null; return@LaunchedEffect }
                                     row = r.grownBy(more)
                                 }
                             }
@@ -746,7 +755,7 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard) {
     Box(Modifier.fillMaxSize()) {
         YtBackground()
         Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
-            SectionTitle(screen.title, "KANAL", Modifier.padding(start = Yt.Gutter, bottom = 18.dp))
+            SectionTitle(screen.title, com.lumera.app.os.osEn("KANAL", "CHANNEL"), Modifier.padding(start = Yt.Gutter, bottom = 18.dp))
             when {
                 state.rows.isEmpty() && state.loading -> YtSkeletonRows()
                 state.rows.isEmpty() -> EmptyNote(state.error ?: osEn("Kanalen är tom", "This channel is empty"))
