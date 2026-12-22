@@ -45,7 +45,7 @@ import androidx.tv.material3.Surface
  */
 internal data class HomeSlot(val key: String, val known: KnownApp?, val label: String) {
     val name: String get() = known?.takeUnless { it.useLabel }?.name ?: label
-    val color: Color get() = known?.color ?: HomeCatalog.monogramColor(label)
+    val color: Color get() = known?.color ?: HomeExtraApps.of(key)?.color ?: HomeCatalog.monogramColor(label)
 }
 
 /** The keys of the Home tiles when Adrian hasn't picked his own: the four favourites. */
@@ -53,10 +53,11 @@ internal val DefaultHomeKeys = HomeCatalog.favourites.map { it.packages.first() 
 
 /** The Home tiles for the saved [keys], named from the [apps] on the TV where it has them. */
 internal fun homeSlots(keys: List<String>, apps: List<InstalledApp>): List<HomeSlot> =
-    keys.ifEmpty { DefaultHomeKeys }.distinct().map { key ->
+    // (Neon Tokyo OS: the apps inside Neon Tokyo that want a place come after the four)
+    keys.ifEmpty { DefaultHomeKeys + HomeExtraApps.shown().filter { it.onHome }.map { it.key } }.distinct().map { key ->
         val app = apps.firstOrNull { it.packageName == key }
         val known = HomeCatalog.favourites.firstOrNull { key in it.packages } ?: app?.known ?: HomeCatalog.known(key, app?.label ?: "")
-        HomeSlot(key, known, app?.label ?: known?.name ?: key)
+        HomeSlot(key, known, app?.label ?: known?.name ?: HomeExtraApps.of(key)?.label ?: key)
     }
 
 /**
@@ -100,7 +101,12 @@ internal fun PinToHomeDialog(app: InstalledApp, slots: List<HomeSlot>, onPick: (
             Spacer(Modifier.height(4.dp))
             // Or away with it: an app of one's own comes off the TV; one that came with the TV can't,
             // but can lose its updates and data, or be switched off, in its app info, or be hidden
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // (an app inside Neon Tokyo is not the TV's to uninstall or show the page of: it can be hidden)
+            val inside = HomeExtraApps.of(app.packageName) != null
+            if (inside) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PanelButton("Hide", look, onClick = onHide)
+                PanelButton("Cancel", look, onClick = onDismiss)
+            } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (kind) {
                     HomeApps.Kind.Own -> PanelButton("Uninstall", look) {
                         HomeApps.uninstall(context, app.packageName)
@@ -119,7 +125,7 @@ internal fun PinToHomeDialog(app: InstalledApp, slots: List<HomeSlot>, onPick: (
                 }
                 PanelButton("Cancel", look, onClick = onDismiss)
             }
-            if (kind != HomeApps.Kind.Own) BasicText(
+            if (!inside && kind != HomeApps.Kind.Own) BasicText(
                 "It came with the TV, so it can't be uninstalled. App info can clear its data or switch it off.",
                 style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 12.sp, color = look.dim)
             )

@@ -104,6 +104,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import com.lumera.app.ui.components.TitleLogo
 import com.lumera.app.ui.motion.kenBurns
+import com.lumera.app.ui.motion.osLeadingFade
 import com.lumera.app.ui.motion.lightLeak
 import com.lumera.app.ui.motion.shine
 import com.lumera.app.ui.motion.glint
@@ -469,6 +470,24 @@ private fun DetailsScreenBody(
             )
 
             Box(modifier = heroShade)
+            // Neon Tokyo OS: the look's own light, low on the left under the buttons, as a sign
+            // glows on a wet street (critic round 2: a look changed only the dots and Play's glow)
+            if (com.lumera.app.os.NeonOs.active) {
+                val lookLight = MaterialTheme.colorScheme.primary
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer { alpha = contentAlpha }.drawBehind {
+                        drawRect(
+                            Brush.radialGradient(
+                                0f to lookLight.copy(alpha = 0.2f),
+                                0.45f to lookLight.copy(alpha = 0.07f),
+                                1f to Color.Transparent,
+                                center = androidx.compose.ui.geometry.Offset(size.width * 0.1f, size.height * 0.92f),
+                                radius = size.width * 0.42f
+                            )
+                        )
+                    }
+                )
+            }
             com.lumera.app.ui.components.NoiseOverlay()
 
             val enrichment = state.tmdbEnrichment
@@ -614,7 +633,19 @@ private fun DetailsScreenBody(
                         )
                     }
 
-                    runtimeMin?.let {
+                    // Neon Tokyo OS: a series says how many seasons it has, not one episode's length
+                    // (Home's hero leaves that out; the page said "59 min", critic round 3)
+                    val osSeasons = if (com.lumera.app.os.NeonOs.active && currentMovie.type == "series")
+                        currentMovie.videos.orEmpty().map { v -> v.season }.filter { n -> n > 0 }.distinct().size else 0
+                    if (osSeasons > 0) {
+                        MetaDot(textColor)
+                        Text(
+                            text = if (osSeasons == 1) "1 season" else "$osSeasons seasons",
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                            color = textColor.copy(alpha = 0.95f)
+                        )
+                    }
+                    runtimeMin?.takeIf { osSeasons == 0 && !(com.lumera.app.os.NeonOs.active && currentMovie.type == "series") }?.let {
                         MetaDot(textColor)
                         val hours = it / 60
                         val mins = it % 60
@@ -629,6 +660,8 @@ private fun DetailsScreenBody(
                         if (currentMovie.type == "movie" && it in 20..400) {
                             // A film already started ends when what is left of it has played
                             val leftMs = state.movieLeftMs?.takeIf { left -> left < it * 60_000L }
+                            // (Neon Tokyo OS: one separator through the whole line, as Home's hero)
+                            if (com.lumera.app.os.NeonOs.active) MetaDot(textColor)
                             Text(
                                 text = (if (leftMs != null) com.lumera.app.ui.player.base.durationWords(leftMs) + " left  ·  " else "") +
                                     "Ends at " + remember(minuteTick, it, leftMs) { com.lumera.app.ui.player.base.clockIn(detailsContext, leftMs ?: (it * 60_000L)) },
@@ -640,7 +673,7 @@ private fun DetailsScreenBody(
                     }
 
                     currentMovie.imdbRating?.takeIf { it.isNotBlank() }?.let { rating ->
-                        Spacer(modifier = Modifier.width(4.dp))
+                        if (com.lumera.app.os.NeonOs.active) MetaDot(textColor) else Spacer(modifier = Modifier.width(4.dp))
                         ImdbBadge()
                         Text(
                             text = rating,
@@ -1460,8 +1493,10 @@ private fun CastRow(
     val rowState = rememberLazyListState()
     val repeatGate = remember { DpadRepeatGate(horizontalRepeatIntervalMs = 150L) }
     val density = LocalDensity.current
-    val startPad = 48.dp
-    val paddingPx = remember(density) { with(density) { startPad.toPx() } }
+    // (Neon Tokyo OS: the first photo, 18 dp into its 108 dp cell, stands on the 48 dp keyline
+    // with the heading over it: at 48 the cells put it at 66, critic round 3)
+    val startPad = if (com.lumera.app.os.NeonOs.active) 30.dp else 48.dp
+    val paddingPx = remember(density, startPad) { with(density) { startPad.toPx() } }
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val endPadding = (screenWidth - startPad - 96.dp).coerceAtLeast(120.dp)
 
@@ -1475,6 +1510,9 @@ private fun CastRow(
     CompositionLocalProvider(LocalBringIntoViewSpec provides pivotSpec) {
         LazyRow(
             state = rowState,
+            // OS: people scrolled past the keyline melt away before the screen's edge, as every
+            // row of the page does (critic round 3: "Kondo" cut hard at the edge)
+            modifier = Modifier.osLeadingFade(clearUntil = 30.dp, opaqueAt = 40.dp, tail = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(0.dp),
             contentPadding = PaddingValues(start = startPad, end = endPadding)
         ) {
@@ -1590,6 +1628,9 @@ private fun CastCard(member: TmdbCastInfo, accentColor: Color, textColor: Color,
                 ),
                 color = if (isFocused) Color.White else textColor.copy(alpha = 0.85f),
                 maxLines = if (com.lumera.app.os.NeonOs.active) 2 else 1,
+                // (OS: two lines kept for every name, so the roles stand on one line across the
+                // row: under "Timothée / Chalamet" his role sat 20 px under the rest, round 3)
+                minLines = if (com.lumera.app.os.NeonOs.active) 2 else 1,
                 overflow = TextOverflow.Ellipsis
             )
             member.character?.let {
@@ -1633,6 +1674,7 @@ private fun StudioRow(
     CompositionLocalProvider(LocalBringIntoViewSpec provides pivotSpec) {
         LazyRow(
             state = rowState,
+            modifier = Modifier.osLeadingFade(clearUntil = 37.dp, opaqueAt = 44.dp, tail = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(start = startPad, end = endPadding)
         ) {
@@ -1729,6 +1771,7 @@ private fun RecommendationRow(
     CompositionLocalProvider(LocalBringIntoViewSpec provides pivotSpec) {
         LazyRow(
             state = rowState,
+            modifier = Modifier.osLeadingFade(clearUntil = 38.dp, opaqueAt = 44.dp, tail = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(start = startPad, end = endPadding)
         ) {

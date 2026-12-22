@@ -73,6 +73,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -225,9 +226,9 @@ internal fun OsSearch(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
-                    // (standing alone, asked from Home: no menu at the left, so the keys come to the
-                    // OS's keyline, as every sheet of it starts)
-                    start = if (isTopNav || com.lumera.app.remote_input.phone.RemoteSearch.alone) 56.dp else 96.dp,
+                    // (one keyline however it was opened: from Home it stood 40 dp further left with bigger
+                    // posters, critic round 3)
+                    start = if (isTopNav) 56.dp else 96.dp,
                     end = 56.dp,
                     top = if (isTopNav) 64.dp else 36.dp
                 )
@@ -464,7 +465,7 @@ private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewMod
         // The catalogs a little apart from the kinds: two choices, one of each
         val apart = isNotEmpty()
         state.availableCatalogs.forEachIndexed { n, c ->
-            add(Chip(c.catalogName, c == state.selectedCatalog, gap = apart && n == 0) { viewModel.selectCatalog(c) })
+            add(Chip(com.lumera.app.os.osListName(c.catalogName), c == state.selectedCatalog, gap = apart && n == 0) { viewModel.selectCatalog(c) })
         }
     }
     val chipRow = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -492,7 +493,21 @@ private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewMod
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .then(if (chip.gap) Modifier.padding(start = 12.dp) else Modifier)
+                    // the lists a little apart from the kinds, a hairline between the two groups
+                    // (critic round 3: two groups in one undivided row)
+                    .then(
+                        if (chip.gap) Modifier
+                            .padding(start = 18.dp)
+                            .drawBehind {
+                                val line = 16.dp.toPx()
+                                drawRect(
+                                    Color.White.copy(alpha = 0.22f),
+                                    topLeft = androidx.compose.ui.geometry.Offset(-12.dp.toPx(), (size.height - line) / 2f),
+                                    size = androidx.compose.ui.geometry.Size(1.dp.toPx(), line)
+                                )
+                            }
+                        else Modifier
+                    )
                     .then(if (i == chips.lastIndex) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
                     .height(32.dp)
                     .clip(shape)
@@ -510,7 +525,15 @@ private fun OsChips(state: SearchViewModel.SearchState, viewModel: SearchViewMod
                     // (round 43: "Featured" still cut at 13: three kinds and three lists in 460 dp)
                     .padding(horizontal = 11.dp)
             ) {
-                Text(chip.label, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = if (chip.on) 1f else 0.75f), fontSize = 14.sp, maxLines = 1)
+                Text(
+                    chip.label,
+                    // (the chosen one in full white and a weight up, the rest quieter: chosen read
+                    // only as a slightly lighter glass, round 3)
+                    color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = if (chip.on) 1f else 0.6f),
+                    fontWeight = if (chip.on) FontWeight.SemiBold else FontWeight.Normal,
+                    fontSize = 14.sp,
+                    maxLines = 1
+                )
             }
         }
     }
@@ -786,7 +809,9 @@ private fun OsPosterCell(
             m.name,
             fontFamily = GlassFamily, fontSize = 13.sp, fontWeight = FontWeight.Medium, lineHeight = 16.sp,
             color = Color.White.copy(alpha = if (focused) 0.96f else 0.74f),
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            // (two lines, kept for every name so the year lines stand level: on one, four names
+            // in five were cut, "Dune: Part …", critic round 3)
+            maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 2.dp)
         )
         Text(

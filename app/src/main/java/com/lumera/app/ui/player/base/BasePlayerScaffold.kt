@@ -244,6 +244,7 @@ fun BasePlayerScaffold(
     LaunchedEffect(playbackController) {
         if (isTrailer) return@LaunchedEffect
         if (PlayerPrefs.nightMode(context)) playbackController.setNightMode(true)
+        if (com.lumera.app.os.NeonOs.active && PlayerPrefs.clearVoices(context)) playbackController.setClearVoices(true)
         PlayerPrefs.audioDelayMs(context).takeIf { it != 0L }?.let { playbackController.setAudioDelay(it) }
         PlayerPrefs.resizeMode(context, titleKey).takeIf { it != ResizeModes.FIT }?.let { playbackController.setResizeMode(it) }
     }
@@ -927,8 +928,7 @@ fun BasePlayerScaffold(
                     val top = (size.height - h) / 2f
                     val r = androidx.compose.ui.geometry.CornerRadius(28.dp.toPx() * recede)
                     val frame = androidx.compose.ui.geometry.RoundRect(left, top, left + w, top + h, r)
-                    // Black around the frame (it also rounds the film's corners), the film dimmed
-                    // inside, a hairline of light on its edge
+                    // Black around the frame (it also rounds the film's corners), the film dimmed inside
                     val outside = androidx.compose.ui.graphics.Path().apply {
                         fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
                         addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
@@ -953,11 +953,8 @@ fun BasePlayerScaffold(
                         Color.Black.copy(alpha = 0.36f * recede),
                         topLeft = Offset(left, top), size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = r
                     )
-                    drawRoundRect(
-                        Color.White.copy(alpha = 0.10f * recede),
-                        topLeft = Offset(left, top), size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = r,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx())
-                    )
+                    // (no hairline on its edge: it read as a bezel round a window, not a lit
+                    // frame, critic film round 3; the film's own light past the edge draws it)
                 }
             )
         }
@@ -1377,6 +1374,9 @@ fun BasePlayerScaffold(
                     uiState.nightMode -> "On · quieter bangs, clearer voices"
                     else -> "Off"
                 }))
+                // Neon Tokyo OS: the voices lifted on their own, the film's dynamics left whole
+                // (tvOS's Enhance Dialogue; critic film round 3)
+                if (com.lumera.app.os.NeonOs.active && !passthrough) add(PanelItem("voices", "Clear voices", if (uiState.clearVoices) "On · words lifted over the score" else "Off"))
                 add(PanelItem("sync", "Sound sync", formatSyncLabel(uiState.audioDelayMs)))
                 // Neon Tokyo OS: a little faster or slower, the voices kept at their own pitch (not
                 // while the sound goes to the soundbar as it is: nothing on the box can stretch it)
@@ -1405,6 +1405,12 @@ fun BasePlayerScaffold(
                         val ok = playbackController.setNightMode(on)
                         PlayerPrefs.setNightMode(context, on && ok)
                         if (on && !ok) notify("Night mode isn't available for this sound")
+                    }
+                    "voices" -> {
+                        val on = !uiState.clearVoices
+                        val ok = playbackController.setClearVoices(on)
+                        PlayerPrefs.setClearVoices(context, on && ok)
+                        if (on && !ok) notify("Clear voices isn't available for this sound")
                     }
                     "sync" -> {
                         closePanel()
@@ -1659,7 +1665,11 @@ fun BasePlayerScaffold(
                     .align(Alignment.BottomEnd)
                     .offset { androidx.compose.ui.unit.IntOffset(0, -buttonBottomPadding.value.roundToPx()) }
             ) {
-                SkipIntroButton(onSkip = {}, focusRequester = previewSkip, takeFocus = !showControls)
+                // (filling over the stand-in's 16 s as a real intro's would: without it the CI
+                // shot showed the plain white pill, critic film round 3)
+                val previewFill = remember { androidx.compose.animation.core.Animatable(0f) }
+                LaunchedEffect(Unit) { previewFill.animateTo(1f, tween(16_000, easing = androidx.compose.animation.core.LinearEasing)) }
+                SkipIntroButton(onSkip = {}, focusRequester = previewSkip, takeFocus = !showControls, progress = { previewFill.value })
             }
             AnimatedVisibility(
                 visible = previewPhase == 2,
@@ -1688,7 +1698,7 @@ fun BasePlayerScaffold(
                 show = (seriesTitle?.takeIf { it.isNotBlank() } ?: pauseInfo?.title ?: headerInfo.primaryText),
                 nextLine = (nextEpisodeInfo ?: NextEpisodeInfo(title = "The Harbour at Night", thumbnail = null, seasonNumber = 2, episodeNumber = 5)
                     .takeIf { com.lumera.app.os.OsPlayerPreview.testFile != null })?.let { info ->
-                    "Next: S${info.seasonNumber} E${info.episodeNumber}" + if (info.title.isNotBlank()) "  ·  ${info.title}" else ""
+                    "Up next  ·  S${info.seasonNumber} E${info.episodeNumber}" + if (info.title.isNotBlank()) "  ·  ${info.title}" else ""
                 },
                 onContinue = {
                     askStillWatching = false
@@ -4239,6 +4249,11 @@ private fun BoxScope.SelectionSidePanel(
         // (Picture, Night mode, Speed) can be seen on the film while it is made (critic round 1)
         panelWidth = if (com.lumera.app.os.NeonOs.active) 400.dp else 500.dp,
         overlayAlpha = if (com.lumera.app.os.NeonOs.active) 0.16f else 0.45f,
+        // ...on a card of the popovers' glass, its heading in their small capitals (round 3: an
+        // opaque black slab beside rounded glass popovers)
+        card = com.lumera.app.os.NeonOs.active,
+        panelPadding = if (com.lumera.app.os.NeonOs.active) androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 0.dp)
+            else androidx.compose.foundation.layout.PaddingValues(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 0.dp),
         enter = slideInHorizontally(
             initialOffsetX = { it },
             animationSpec = tween(durationMillis = 220)
@@ -4255,7 +4270,12 @@ private fun BoxScope.SelectionSidePanel(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                if (com.lumera.app.os.NeonOs.active) Text(
+                    text = title.uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, fontSize = 12.sp),
+                    color = Color.White.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(start = 14.dp, top = 4.dp)
+                ) else Text(
                     text = title,
                     color = Color.White,
                     style = MaterialTheme.typography.headlineSmall,

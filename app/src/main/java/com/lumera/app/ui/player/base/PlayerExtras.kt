@@ -130,6 +130,9 @@ internal object PlayerPrefs {
 
     fun nightMode(context: Context): Boolean = prefs(context).getBoolean("night_mode", false)
     fun setNightMode(context: Context, on: Boolean) = prefs(context).edit().putBoolean("night_mode", on).apply()
+    /** Clear voices, kept on for the TV once chosen, as Night mode is */
+    fun clearVoices(context: Context): Boolean = prefs(context).getBoolean("clear_voices", false)
+    fun setClearVoices(context: Context, on: Boolean) = prefs(context).edit().putBoolean("clear_voices", on).apply()
 
     /** Sound sync belongs to the sound system, not the film: one value for the TV. */
     fun audioDelayMs(context: Context): Long = prefs(context).getLong("audio_delay_ms", 0L)
@@ -246,8 +249,10 @@ internal fun CinematicPauseOverlay(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 64.dp, end = 64.dp, bottom = 56.dp)
-                .widthIn(max = 560.dp),
+                // (on the player's own keyline, its line as long as the player's: round 2 found the
+                // pause screen 13 px in and its line two thirds as long)
+                .padding(start = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 64.dp, end = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 64.dp, bottom = 56.dp)
+                .then(if (com.lumera.app.os.NeonOs.active) Modifier else Modifier.widthIn(max = 560.dp)),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(Modifier.step(1)) {
@@ -305,7 +310,7 @@ internal fun CinematicPauseOverlay(
                     color = Color.White.copy(alpha = 0.72f),
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.step(3)
+                    modifier = Modifier.widthIn(max = 560.dp).step(3)
                 )
             }
             Spacer(Modifier.height(6.dp))

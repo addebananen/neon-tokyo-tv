@@ -107,6 +107,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // Neon Tokyo OS: names kept, so every crash, ANR, freeze and StrictMode stack from the
+            // box or the CI reads as it is (the repository is public; R8 still shrinks and optimises)
+            if ((project.findProperty("ntEdition") as String?) == "os") proguardFile("proguard-os.pro")
         }
     }
 

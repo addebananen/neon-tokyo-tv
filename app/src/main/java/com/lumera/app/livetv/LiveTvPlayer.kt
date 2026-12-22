@@ -121,6 +121,16 @@ fun LiveTvPlayer(
     var listAt by remember { mutableIntStateOf(0) }
     var eatUp by remember { mutableIntStateOf(-1) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // Neon Tokyo OS: a programme the viewer asked to be reminded of, about to start
+    var clock by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(5_000)
+            clock = System.currentTimeMillis()
+        }
+    }
+    val due = if (com.lumera.app.os.NeonOs.active) LiveReminders.due(clock) else null
+    LaunchedEffect(due) { if (due != null) Log.i("NeonLive", "reminder due: ${due.title}") }
     val focus = remember { FocusRequester() }
     val channel = channels[index.coerceIn(0, channels.size - 1)]
 
@@ -335,6 +345,21 @@ fun LiveTvPlayer(
                         }
                         return@onPreviewKeyEvent true
                     }
+                    // A reminder up: OK tunes to its channel, Back puts it away
+                    if (due != null && e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0 &&
+                        (code == AndroidKeyEvent.KEYCODE_DPAD_CENTER || code == AndroidKeyEvent.KEYCODE_ENTER ||
+                            code == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER || code == AndroidKeyEvent.KEYCODE_BACK)) {
+                        val at = channels.indexOfFirst { it.id == due.channelId }
+                        if (code != AndroidKeyEvent.KEYCODE_BACK && at >= 0) {
+                            Log.i("NeonLive", "reminder: tune ${channels[at].name}")
+                            index = at
+                            banner = true
+                            poke = System.currentTimeMillis()
+                        }
+                        LiveReminders.dismiss(due)
+                        eatUp = code
+                        return@onPreviewKeyEvent true
+                    }
                     // (the release of a play/pause the channel answered goes nowhere else either)
                     if (e.type == KeyEventType.KeyUp && com.lumera.app.os.NeonOs.active && (code == AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
                             code == AndroidKeyEvent.KEYCODE_MEDIA_PAUSE || code == AndroidKeyEvent.KEYCODE_MEDIA_PLAY)) return@onPreviewKeyEvent true
@@ -454,6 +479,10 @@ fun LiveTvPlayer(
                 val n = typed.toIntOrNull()
                 OsLiveDigits(typed, channels.firstOrNull { it.number == n }?.name, Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp))
             }
+            if (due != null && typed.isEmpty()) OsLiveReminder(
+                due, clock, canWatch = channels.any { it.id == due.channelId },
+                Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp)
+            )
             if (os) toast?.let { OsLiveToast(it, Modifier.align(Alignment.TopCenter).padding(top = 40.dp)) }
             else toast?.let {
                 Text(

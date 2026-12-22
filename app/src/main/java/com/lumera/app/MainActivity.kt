@@ -739,6 +739,9 @@ class MainActivity : ComponentActivity() {
         com.lumera.app.os.OsPlayerPreview.on = intent?.getBooleanExtra("nt_preview", false) == true
         com.lumera.app.os.OsPlayerPreview.resumeAtMs = intent?.getLongExtra("nt_resume_at", 0L) ?: 0L
         com.lumera.app.os.OsPlayerPreview.stillWatching = intent?.getBooleanExtra("nt_still", false) == true
+        // How many minutes ahead a Live TV reminder comes up (the CI's OS pass, so a programme
+        // still a while off can be seen coming up); a minute otherwise
+        com.lumera.app.livetv.LiveReminders.leadMs = (intent?.getIntExtra("nt_remind_lead", 0) ?: 0).takeIf { it > 0 }?.let { it * 60_000L } ?: 60_000L
         intent?.removeExtra("nt_play")
         // A search to open the Search page on (the CI's OS pass), as the phone remote's search does
         intent?.getStringExtra("nt_search")?.takeIf { it.isNotBlank() }?.let { com.lumera.app.remote_input.phone.RemoteSearch.want(it) }

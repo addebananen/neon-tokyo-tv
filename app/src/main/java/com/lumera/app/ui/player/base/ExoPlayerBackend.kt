@@ -739,6 +739,15 @@ class ExoPlayerBackend(
         return ok
     }
 
+    override fun setClearVoices(on: Boolean): Boolean {
+        if (released) return false
+        _uiState.update { it.copy(clearVoices = on) }
+        if (audioSessionId <= 0) return true
+        val ok = nightAudio.voices(audioSessionId, on)
+        if (!ok && on) _uiState.update { it.copy(clearVoices = false) }
+        return ok
+    }
+
     override fun setResizeMode(mode: Int) {
         if (released) return
         _uiState.update { it.copy(resizeMode = mode.coerceIn(ResizeModes.FIT, ResizeModes.STRETCH)) }
@@ -1288,6 +1297,7 @@ class ExoPlayerBackend(
             player.setAudioSessionId(audioSessionId)
         }
         if (_uiState.value.nightMode && audioSessionId > 0) nightAudio.apply(audioSessionId, true)
+        if (_uiState.value.clearVoices && audioSessionId > 0) nightAudio.voices(audioSessionId, true)
         if (frameRateManager != null) {
             player.videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
         }

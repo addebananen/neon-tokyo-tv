@@ -1,9 +1,11 @@
 package com.lumera.app.ui.details
 
+import com.lumera.app.ui.motion.osLeadingFade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -73,6 +75,8 @@ internal fun OsExtrasRow(videos: List<TmdbVideoInfo>, onPlay: (TmdbVideoInfo) ->
     }
     CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
         LazyRow(
+            // (one leading fade for every row of the page, critic round 3)
+            modifier = Modifier.osLeadingFade(clearUntil = 34.dp, opaqueAt = 41.dp, tail = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(22.dp),
             contentPadding = PaddingValues(start = 48.dp, end = 360.dp)
         ) {
@@ -165,7 +169,8 @@ internal fun OsInformation(enrichment: TmdbEnrichment, series: Boolean, modifier
                 val name = runCatching { java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.ENGLISH) }.getOrNull()
                 name?.takeIf { it.isNotBlank() && !it.equals(code, true) }?.let { add("Original language" to it.replaceFirstChar { c -> c.uppercase() }) }
             }
-            enrichment.countries?.takeIf { it.isNotEmpty() }?.let { add((if (it.size > 1) "Countries" else "Country") to it.take(3).joinToString(", ")) }
+            // (named, not coded: "COUNTRY US" sat beside "27 February 2024", critic round 3)
+            enrichment.countries?.takeIf { it.isNotEmpty() }?.let { add((if (it.size > 1) "Countries" else "Country") to it.take(3).joinToString(", ") { c -> osCountryName(c) }) }
             enrichment.directorMembers.takeIf { it.isNotEmpty() }?.let { add((if (series) "Created by" else "Directed by") to it.take(2).joinToString(", ") { p -> p.name }) }
             enrichment.writerMembers.takeIf { it.isNotEmpty() && !series }?.let { add("Written by" to it.take(2).joinToString(", ") { p -> p.name }) }
             val studios = if (series) enrichment.networks else enrichment.productionCompanies
@@ -182,6 +187,8 @@ internal fun OsInformation(enrichment: TmdbEnrichment, series: Boolean, modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(Color.White.copy(alpha = 0.06f * lit))
+            // (in focus it wears the white ring everything else on the page does, round 3)
+            .border(2.dp, Color.White.copy(alpha = 0.9f * lit), RoundedCornerShape(18.dp))
             .onFocusChanged { focused = it.isFocused }
             .focusable()
             .padding(horizontal = 12.dp, vertical = 14.dp)
@@ -199,7 +206,8 @@ internal fun OsInformation(enrichment: TmdbEnrichment, series: Boolean, modifier
                 about,
                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp).themed(),
                 color = Color.White.copy(alpha = 0.86f),
-                modifier = Modifier.widthIn(max = 760.dp)
+                // (some 85 letters to a line: at 760 dp it ran 115, critic round 3)
+                modifier = Modifier.widthIn(max = 600.dp)
             )
             if (facts.isNotEmpty()) Spacer(Modifier.height(20.dp))
         }
@@ -236,3 +244,11 @@ internal fun osLongDate(iso: String): String = runCatching {
     val d = java.time.LocalDate.parse(iso.trim().take(10))
     "${d.dayOfMonth} ${d.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)} ${d.year}"
 }.getOrDefault(iso)
+
+/** A country's English name for an ISO code ("US" gives "United States"); anything else as given. */
+internal fun osCountryName(code: String): String {
+    val c = code.trim()
+    if (c.length != 2 || !c.all { it.isLetter() }) return c
+    val name = runCatching { java.util.Locale("", c.uppercase()).getDisplayCountry(java.util.Locale.ENGLISH) }.getOrNull()
+    return name?.takeIf { it.isNotBlank() && !it.equals(c, true) } ?: c
+}

@@ -103,7 +103,7 @@ internal fun CaptureCard(
                         android.graphics.BitmapFactory.decodeStream(s, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 })
                     }
                 }.onFailure { android.util.Log.w("HomeCaptures", "no thumbnail: ${it.message}") }.getOrNull()?.asImageBitmap()
-                    ?.also { CaptureThumbs.small[capture.uri] = it }
+                    ?.also { CaptureThumbs.small.put(capture.uri, it) }
             }
         }
         val t = thumb
@@ -550,7 +550,10 @@ internal fun CaptureViewer(
 
 /** The small copies the Captures cards drew, kept for the viewer to open on at once. */
 internal object CaptureThumbs {
-    val small = java.util.concurrent.ConcurrentHashMap<android.net.Uri, androidx.compose.ui.graphics.ImageBitmap>()
+    // (by bytes, 16 MB: some 30 of the 480x270 copies; it was a map that only ever grew)
+    val small = object : android.util.LruCache<android.net.Uri, androidx.compose.ui.graphics.ImageBitmap>(16 * 1024 * 1024) {
+        override fun sizeOf(key: android.net.Uri, value: androidx.compose.ui.graphics.ImageBitmap): Int = value.width * value.height * 4
+    }.let(com.lumera.app.os.OsMemory::keep)
 }
 
 /** The system's own small copy of a capture (quick), or null. */

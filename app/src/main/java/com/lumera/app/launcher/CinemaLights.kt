@@ -35,7 +35,7 @@ internal object CinemaLights {
 
     private enum class Phase { Off, Playing, Paused }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.lumera.app.os.OsHealth.guard("cinema lights"))
     /** One change to the lights at a time: a cancelled dim can't race the restore that follows it. */
     private val lock = Mutex()
     @Volatile private var job: Job? = null

@@ -1317,7 +1317,9 @@ if [ -n "$rkey" ]; then
   adb shell cat /data/local/tmp/neon-siri.log 2>/dev/null | grep -q "key 20 from the phone: ok" \
     || fail "phone remote: the arrows did not reach another app through the bridge ($(adb shell cat /data/local/tmp/neon-siri.log 2>/dev/null | grep -E 'from the phone|crashed|running' | tail -n 1 | tr -d '\r'))"
   adb shell "pkill -f com.lumera.app.siri.SiriBridge" > /dev/null 2>&1
-  key HOME; sleep 2
+  # Neon Home back in front as the box has it (the emulator's Home key goes to its own launcher:
+  # run 51073638718's room then never opened from the phone)
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 4
 fi
 
 # What should we watch?: the phone remote's button opens the room on the TV and takes the phone
@@ -1330,7 +1332,12 @@ o0=$(wlog | grep -c "sheet: open")
 if [ -n "$rkey" ]; then
   r=$(curl -s -m 30 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{}' "http://127.0.0.1:18765/api/watch")
   echo "from the phone remote: $r" >> "$wm"
-  echo "$r" | grep -q '"url":"http' || fail "what should we watch: the phone remote's button did not open the room ($r)"
+  if ! echo "$r" | grep -q '"url":"http'; then
+    fail "what should we watch: the phone remote's button did not open the room ($r)"
+    # what was in front, and whether Android held back the start
+    { adb shell dumpsys activity activities 2>/dev/null | grep -E "topResumedActivity|mResumedActivity" | head -n 3
+      adb logcat -d -t 600 2>/dev/null | grep -E "Background activity start|Abort background|START u0.*panel|WatchMatch|PhoneRemote" | tail -n 12; } >> "$wm"
+  fi
 else
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel watch > /dev/null 2>&1
 fi

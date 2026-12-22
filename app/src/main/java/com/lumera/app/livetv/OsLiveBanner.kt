@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -65,6 +66,9 @@ internal fun OsLiveBanner(
     val nowNext = remember(programmes, now) { programmes?.nowNext(now) }
     val on = nowNext?.now
     val next = nowNext?.next
+    // The keys are said on the first few banners only; after that the clock and the place in the
+    // list stand alone (critic round 3: three hint chips on every banner)
+    val hints = remember { bannersShown++ < 3 }
     Box(
         Modifier
             .fillMaxWidth()
@@ -81,7 +85,9 @@ internal fun OsLiveBanner(
             .padding(start = Edge, end = Edge, top = 140.dp, bottom = 44.dp)
     ) {
         Row(verticalAlignment = Alignment.Bottom) {
-            LogoPlate(channel)
+            // (level with the channel line and the title: at the foot it hung below the words,
+            // critic round 3)
+            LogoPlate(channel, Modifier.align(Alignment.Top).padding(top = 2.dp))
             Spacer(Modifier.width(28.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -157,20 +163,25 @@ internal fun OsLiveBanner(
                     Spacer(Modifier.width(12.dp))
                     Text("$position of $count", style = words(13.sp, Color.White.copy(alpha = 0.5f)), modifier = Modifier.padding(bottom = 2.dp))
                 }
-                KeyHint("▲ ▼", "Change channel")
-                if (count > 1) KeyHint("◀", "All channels")
-                KeyHint("Hold OK", if (favourite) "Unfavourite" else "Favourite")
+                if (hints) {
+                    KeyHint("▲ ▼", "Change channel")
+                    if (count > 1) KeyHint("◀", "All channels")
+                    KeyHint("Hold OK", if (favourite) "Unfavourite" else "Favourite")
+                }
             }
         }
     }
 }
 
+/** How many channel banners have shown since the app started (their key hints go after three). */
+private var bannersShown = 0
+
 @Composable
-private fun LogoPlate(channel: IptvChannel) {
+private fun LogoPlate(channel: IptvChannel, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(14.dp)
     Box(
-        Modifier
-            .size(width = 136.dp, height = 76.dp)
+        modifier
+            .size(width = 120.dp, height = 68.dp)
             .clip(shape)
             .background(Color.White.copy(alpha = 0.1f))
             .border(1.dp, Color.White.copy(alpha = 0.18f), shape),
@@ -226,6 +237,39 @@ internal fun OsLiveDigits(typed: String, name: String?, modifier: Modifier = Mod
             style = words(14.sp, Color.White.copy(alpha = if (name != null) 0.78f else 0.5f)),
             maxLines = 1
         )
+    }
+}
+
+/**
+ * Neon Tokyo OS: a programme the viewer asked to be reminded of is about to start (or has just):
+ * what and where, and the keys, on the glass of the digits' chip.
+ */
+@Composable
+internal fun OsLiveReminder(reminder: LiveReminders.Reminder, now: Long, canWatch: Boolean, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(18.dp)
+    val wait = ((reminder.start - now) / 60_000L).coerceAtLeast(0L)
+    Column(
+        modifier
+            .widthIn(max = 420.dp)
+            .clip(shape)
+            .background(Night.copy(alpha = 0.86f))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+            .padding(horizontal = 22.dp, vertical = 16.dp)
+    ) {
+        Text(
+            (if (reminder.start > now) (if (wait >= 1) "Starts in $wait min" else "Starting now") else "On now").uppercase(),
+            style = words(12.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.SemiBold).copy(letterSpacing = 1.3.sp),
+            maxLines = 1
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(reminder.title, style = words(22.sp, Color.White, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(2.dp))
+        Text("${hhmm(reminder.start)}  ·  ${reminder.channelName}", style = words(14.sp, Color.White.copy(alpha = 0.72f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            if (canWatch) KeyHint("OK", "Watch")
+            KeyHint("Back", "Dismiss")
+        }
     }
 }
 
@@ -411,9 +455,14 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
+                // the one on screen says so in a word (critic round 3: a bare cyan dot said nothing)
                 if (playing) {
                     Spacer(Modifier.width(10.dp))
-                    Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(if (chosen) Color(0xFF0B8FB8) else NeonPalette.Cyan))
+                    Text(
+                        "WATCHING",
+                        style = words(10.sp, if (chosen) Color(0xFF0B6F92) else NeonPalette.Cyan, FontWeight.SemiBold).copy(letterSpacing = 1.2.sp, shadow = null),
+                        maxLines = 1
+                    )
                 }
             }
             if (on != null) {
@@ -424,7 +473,8 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
                         style = words(13.sp, ink.copy(alpha = if (chosen) 0.7f else 0.6f)).copy(shadow = null),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
+                        // (the bars in one column at the line's end: after each name they zig-zagged, round 3)
+                        modifier = Modifier.weight(1f)
                     )
                     Spacer(Modifier.width(10.dp))
                     // How far the programme has come, in the ink of the line
