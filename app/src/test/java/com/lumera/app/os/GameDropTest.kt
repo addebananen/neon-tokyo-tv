@@ -1,6 +1,7 @@
 package com.lumera.app.os
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -143,6 +144,28 @@ class GameDropTest {
         assertEquals(listOf("Crash Bandicoot (USA).cue", "Final Fantasy VII (USA).m3u"), GameDrop.playable(kept).map { it.name }.sorted())
         assertEquals(2, GameDrop.discOf("Metal Gear Solid (Europe) (Disc 2 of 2).chd"))
         assertNull(GameDrop.discOf("Crash Bandicoot (USA).cue"))
+    }
+
+    @Test
+    fun removingADiscTakesItsOwnFilesOnly() {
+        val cue = "FILE \"Crash Bandicoot (USA) (Track 1).bin\" BINARY\n  TRACK 01 MODE2/2352\nFILE \"Crash Bandicoot (USA) (Track 2).bin\" BINARY\n"
+        val named = GameDrop.sheetNames("Crash Bandicoot (USA).cue", cue)
+        assertEquals(setOf("Crash Bandicoot (USA) (Track 1).bin", "Crash Bandicoot (USA) (Track 2).bin"), named)
+        val goes = listOf(
+            "Crash Bandicoot (USA).cue", "Crash Bandicoot (USA) (Track 1).bin", "Crash Bandicoot (USA) (Track 2).bin",
+            "Crash Bandicoot (USA) (Rev 1).cue", "Crash Bandicoot (USA) (Rev 1).bin", "Crash Bandicoot 2 (USA).cue"
+        ).filter { GameDrop.partOfSheet("Crash Bandicoot (USA).cue", it, named) }
+        assertEquals(listOf("Crash Bandicoot (USA).cue", "Crash Bandicoot (USA) (Track 1).bin", "Crash Bandicoot (USA) (Track 2).bin"), goes)
+        // a single-track disc named alike, a cue naming its bin by another name
+        assertTrue(GameDrop.partOfSheet("Spyro (USA).cue", "Spyro (USA).bin", emptySet()))
+        assertTrue(GameDrop.partOfSheet("Spyro (USA).cue", "spyro.bin", GameDrop.sheetNames("Spyro (USA).cue", "FILE spyro.bin BINARY")))
+        // a disc list takes its discs and their tracks
+        val m3u = GameDrop.sheetNames("FF7 (USA).m3u", "FF7 (USA) (Disc 1).cue\r\nFF7 (USA) (Disc 2).cue\r\n")
+        assertTrue(GameDrop.partOfSheet("FF7 (USA).m3u", "FF7 (USA) (Disc 2).cue", m3u))
+        assertTrue(GameDrop.partOfSheet("FF7 (USA).m3u", "FF7 (USA) (Disc 2) (Track 1).bin", m3u))
+        assertFalse(GameDrop.partOfSheet("FF7 (USA).m3u", "FF7 (USA) (Rev 1) (Disc 1).cue", m3u))
+        // a Dreamcast gdi's tracks by its lines
+        assertEquals(setOf("track01.bin", "track02.raw"), GameDrop.sheetNames("Game.gdi", "2\n1 0 4 2352 track01.bin 0\n2 600 0 2352 \"track02.raw\" 0\n"))
     }
 
     @Test

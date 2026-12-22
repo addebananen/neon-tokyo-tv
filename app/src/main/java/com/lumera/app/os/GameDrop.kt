@@ -442,8 +442,11 @@ object GameDrop {
         val folder = path.removePrefix("$ROOT_PATH/").substringBeforeLast('/', "")
         val name = path.substringAfterLast('/')
         val sheet = RetroStage.isSheet(path)
-        val base = name.substringBeforeLast('.')
-        fun goes(n: String) = if (sheet) n.startsWith(base) else n == name
+        // (a sheet's own files only: the ones it names, and its tracks or discs by name; never
+        // "X (USA) (Rev 1)" beside "X (USA)")
+        val named = if (!sheet) emptySet() else sheetNames(name, runCatching { java.io.File(path).readText() }.getOrNull()
+            ?: if (RootShell.possible && !OsGames.demo) RootShell.run("head -c 65536 ${RootShell.quote(RetroStage.lower(path))}; echo", 4_000) else null)
+        fun goes(n: String) = if (sheet) partOfSheet(name, n, named) else n == name
         runCatching {
             val where = if (folder.isEmpty()) "${Environment.DIRECTORY_DOWNLOADS}/$ROOT/" else "${Environment.DIRECTORY_DOWNLOADS}/$ROOT/$folder/"
             val ids = ArrayList<Long>()
@@ -456,16 +459,65 @@ object GameDrop {
         }.onFailure { Log.w(TAG, "remove: ${it.message}") }
         if (RootShell.possible && !OsGames.demo) {
             val dir = RetroStage.lower(path.substringBeforeLast('/'))
-            val pattern = RootShell.quote(if (sheet) base else name) + if (sheet) "*" else ""
-            val staged = OsGames.services.firstOrNull { it.name == "RetroArch" }?.packages.orEmpty().joinToString(" ") { pkg ->
-                RootShell.quote("${RetroStage.dir(pkg)}/games") + "/*/" + pattern
-            }
-            RootShell.run("rm -f ${RootShell.quote(dir)}/$pattern $staged 2>/dev/null; echo done", 8_000)
+            val stores = listOf(RootShell.quote(dir)) + OsGames.services.firstOrNull { it.name == "RetroArch" }?.packages.orEmpty()
+                .map { pkg -> RootShell.quote("${RetroStage.dir(pkg)}/games") + "/*" }
+            // (each file looked at by name in its folder and in RetroArch's own copies)
+            val script = "for d in ${stores.joinToString(" ")}; do [ -d \"\$d\" ] || continue; " +
+                "for f in \"\$d\"/*; do [ -f \"\$f\" ] || continue; case \"\$(basename \"\$f\")\" in " +
+                (if (sheet) (listOf("${RootShell.quote(name.substringBeforeLast('.'))}*") + named.map { RootShell.quote(it) }).joinToString("|")
+                else RootShell.quote(name)) +
+                ") echo \"\$f\";; esac; done; done; echo end"
+            val doomed = RootShell.run(script, 8_000)?.lines().orEmpty()
+                .filter { it.startsWith("/") && goes(it.substringAfterLast('/')) }
+            if (doomed.isNotEmpty()) RootShell.run("rm -f ${doomed.joinToString(" ") { RootShell.quote(it) }} 2>/dev/null; echo done", 8_000)
         }
         val gone = !java.io.File(path).exists()
         Log.i(TAG, "removed $name: $gone")
         return gone
     }
+
+    /**
+     * The files a disc's sheet [sheet] names in its [text] ("FILE "x.bin" BINARY" in a cue, the
+     * fifth field of a gdi line, an m3u's lines; a ccd's img/sub and an mds's mdf share its name).
+     */
+    internal fun sheetNames(sheet: String, text: String?): Set<String> {
+        val base = sheet.substringBeforeLast('.')
+        val out = HashSet<String>()
+        when (sheet.substringAfterLast('.').lowercase()) {
+            "ccd" -> out += listOf("$base.img", "$base.sub")
+            "mds" -> out += "$base.mdf"
+        }
+        for (raw in text.orEmpty().lineSequence().take(400)) {
+            val line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#")) continue
+            val named = when (sheet.substringAfterLast('.').lowercase()) {
+                "cue" -> CUE_FILE.find(line)?.let { it.groupValues[1].ifEmpty { it.groupValues[2] } }
+                "gdi" -> GDI_LINE.find(line)?.let { it.groupValues[1].ifEmpty { it.groupValues[2] } }
+                "m3u" -> line
+                else -> null
+            } ?: continue
+            out += named.replace('\\', '/').substringAfterLast('/')
+        }
+        return out
+    }
+
+    /**
+     * Whether file [n] goes with disc sheet [sheet]: the sheet itself, a file it names ([named]),
+     * or one of its by name: "X (USA).bin", "X (USA) (Track 2).bin", and for a disc list
+     * "X (USA) (Disc 1).cue" with its tracks; never "X (USA) (Rev 1).cue", another game.
+     */
+    internal fun partOfSheet(sheet: String, n: String, named: Set<String>): Boolean {
+        if (n == sheet || n in named) return true
+        val base = sheet.substringBeforeLast('.')
+        if (!n.startsWith(base)) return false
+        val rest = n.substring(base.length)
+        if (rest.startsWith(".") && rest.count { it == '.' } == 1) return true
+        val list = sheet.substringAfterLast('.').equals("m3u", ignoreCase = true)
+        return rest.startsWith(" (Track", ignoreCase = true) || (list && DISC.find(rest)?.range?.first == 0)
+    }
+
+    private val CUE_FILE = Regex("""^FILE\s+(?:"([^"]+)"|(\S+))""", RegexOption.IGNORE_CASE)
+    private val GDI_LINE = Regex("""^\d+\s+\d+\s+\d+\s+\d+\s+(?:"([^"]+)"|(\S+))""")
 
     /**
      * The box's own address for a game kept here at [path] (a content URI another app can be let
