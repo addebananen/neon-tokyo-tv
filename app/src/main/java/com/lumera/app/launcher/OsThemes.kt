@@ -1139,7 +1139,8 @@ private fun WakePreview(style: String, skip: Boolean, onDone: () -> Unit) {
         "tide" -> TideWake(
             tag = greeting, skip = skip, night = night,
             onRing = { x, y -> com.lumera.app.launcher.glass.NeonGlass.ripple(x, y) },
-            onDone = onDone
+            onDone = onDone,
+            line = remember { wakeWeatherLine(context) }
         )
         "neon" -> com.lumera.app.ui.player.os.NeonFilmStart(title = "Neon Tokyo", lifted = true, skip = skip, tag = greeting, onDone = onDone)
         else -> LaunchedEffect(Unit) { onDone() }

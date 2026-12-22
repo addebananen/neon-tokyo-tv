@@ -200,21 +200,7 @@ class NeonHomeActivity : ComponentActivity() {
         // (to the profile it wakes on, by name, where it has one: Settings › Profiles)
         val greeting = com.lumera.app.os.OsGreeting.say(com.lumera.app.os.OsProfilesWake.nameFor(this)).uppercase()
         // The tide's quieter second line: the weather outside, when the Today card knows it from the last few hours
-        val outside = if (!tide) null else HomeWeather.last(this)
-            ?.takeIf { System.currentTimeMillis() - it.at in 0..3 * 3_600_000L }
-            ?.let { w ->
-                val degrees = if (w.celsius < 0) "\u2212${-w.celsius}°" else "${w.celsius}°"
-                val sky = when (w.kind) {
-                    WeatherKind.Clear -> if (w.day) "CLEAR" else "CLEAR NIGHT"
-                    WeatherKind.Clouds -> "CLOUDY"
-                    WeatherKind.Fog -> "FOG"
-                    WeatherKind.Drizzle -> "DRIZZLE"
-                    WeatherKind.Rain -> "RAIN"
-                    WeatherKind.Snow -> "SNOW"
-                    WeatherKind.Storm -> "THUNDER"
-                }
-                "$degrees · $sky"
-            }
+        val outside = if (!tide) null else wakeWeatherLine(this)
         view.setContent {
             androidx.compose.runtime.LaunchedEffect(Unit) {
                 androidx.compose.runtime.withFrameNanos { }
