@@ -12,6 +12,7 @@ import android.util.Log
  * - `--es os_profile_name <name>`: the profile on Home renamed (the wake's greeting by name).
  * - `--es os_profiles two`: a second profile on the box ("Sara"), the first kept on Home.
  * - `--es os_ask_wake on|off`: Who's watching? as the box wakes.
+ * - `--es os_daynight on|follow|off`: Day & night (with `--es tide night` for the evening).
  */
 object OsCiHooks {
     private const val TAG = "OsCiHooks"
@@ -40,6 +41,17 @@ object OsCiHooks {
         }
         intent.getStringExtra("os_ask_wake")?.let {
             OsProfilesWake.setAsk(context, it == "on")
+            took = true
+        }
+        // Day & night: "on" (the look for now put on), "follow" (the look for now, where the sun
+        // or the CI's held light has turned), "off"
+        intent.getStringExtra("os_daynight")?.let {
+            val dn = com.lumera.app.launcher.OsDayNight
+            when (it) {
+                "on" -> { dn.set(context, true, worn = false); dn.follow(context) }
+                "off" -> dn.set(context, false)
+                else -> dn.follow(context)
+            }
             took = true
         }
         return took

@@ -122,6 +122,82 @@ internal object OsThemeStart {
     internal fun take(): String? = tab.also { tab = null }
 }
 
+/**
+ * Day & night (the Looks tab): Neon Tokyo by day, Still water after sunset, by the sun where the box
+ * is. The look for the time of day is put on as Home comes up and, while Home shows, only once it
+ * has gone quiet (never under someone's hands); choosing anything in the picker turns it off.
+ */
+internal object OsDayNight {
+    private const val PREFS = "neon_os_day_night"
+    const val DAY = "look:neontokyo"
+    const val NIGHT = "look:still"
+    // (after the sun has set and before it rises: dusk and the hour before dawn count as night)
+    internal val NIGHT_BEATS = setOf("dusk", "night", "holiday", "newyear", "predawn", "moon")
+    private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
+    private var ticking = false
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun on(context: Context): Boolean = com.lumera.app.os.NeonOs.active && prefs(context).getBoolean("on", false)
+
+    /** On or off; [worn]: the look for now counts as put on (the picker has just put it on). */
+    fun set(context: Context, on: Boolean, worn: Boolean = true) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        val p = prefs(context)
+        if (!on && !p.getBoolean("on", false)) return
+        p.edit().putBoolean("on", on).putString("worn", if (on && worn) phase() else null).apply()
+        android.util.Log.i("OsDayNight", "day & night ${if (on) "on" else "off"}")
+        if (on) tick(context)
+    }
+
+    /** Whether the sun is down where the box is (whatever light the sea is held in; the CI's test light counts). */
+    fun nightNow(millis: Long = System.currentTimeMillis()): Boolean = runCatching {
+        val tide = DeepBlueTide
+        if (tide.test.isNotEmpty()) {
+            val t = tide.turn(millis)
+            return@runCatching (if (t.f < 0.5) t.from else t.to) in NIGHT_BEATS
+        }
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = millis }
+        val hour = cal.get(java.util.Calendar.HOUR_OF_DAY) + cal.get(java.util.Calendar.MINUTE) / 60.0
+        val tz = cal.timeZone.getOffset(millis) / 3_600_000.0
+        val (rise, set) = tide.sunTimes(cal.get(java.util.Calendar.DAY_OF_YEAR), tz)
+        hour >= set + 0.35 || hour < rise - 0.75
+    }.getOrDefault(false)
+
+    private fun phase() = if (nightNow()) "night" else "day"
+
+    /** The look for now put on, where the sun has turned since the last one ([quietOnly]: only on a quiet Home). */
+    fun follow(context: Context, quietOnly: Boolean = false) {
+        if (!on(context)) return
+        val app = context.applicationContext
+        DeepBlueTide.load(app)
+        tick(app)
+        val now = phase()
+        val p = prefs(app)
+        if (p.getString("worn", null) == now) return
+        if (quietOnly && !HomeAmbient.on) return
+        val pick = lookPicks().firstOrNull { it.key == if (now == "night") NIGHT else DAY } ?: return
+        val profiles = HomeProfiles.get(app)
+        putOn(app, profiles, profiles.active(), pick, scheduled = true)
+        p.edit().putString("worn", now).apply()
+        android.util.Log.i("OsDayNight", "put on the $now look (${pick.key})")
+    }
+
+    /** Looked at again every five minutes while it is on. */
+    private fun tick(context: Context) {
+        if (ticking) return
+        ticking = true
+        val app = context.applicationContext
+        ticker.postDelayed(object : Runnable {
+            override fun run() {
+                if (!on(app)) { ticking = false; return }
+                ticking = false
+                follow(app, quietOnly = true)
+            }
+        }, 5 * 60_000L)
+    }
+}
+
 /** One card in the picker: a style, and for Deep Blue the light it holds (empty = follow the sun). */
 internal class OsTheme(
     val key: String,
@@ -186,6 +262,8 @@ internal fun wornLookName(context: android.content.Context, profile: HomeProfile
 
 /** A look is in use only when everything it puts on is what the box has now. */
 private fun wears(context: android.content.Context, profile: HomeProfile, inUse: OsTheme, p: ThemePick): Boolean =
+    // (Day & night is in use while it turns the looks; the look it has put on then isn't chosen on its own)
+    if (p.dayNight || (p.look && OsDayNight.on(context))) p.dayNight && OsDayNight.on(context) else
     p.theme === inUse && p.glass == profile.glassLook && p.icons == profile.icons &&
         (p.icons == IconPack.Neon || p.tint == profile.tint) && (p.motion == null || p.motion == profile.focusMotion) &&
         p.clock == QuietClock.face && p.dream == com.lumera.app.dream.NeonDreamStyle.get(context) &&
@@ -292,7 +370,9 @@ private class ThemePick(
     val yt: String? = null,
     val film: String? = null,
     /** A whole look: every field above at once. */
-    val look: Boolean = false
+    val look: Boolean = false,
+    /** Day & night: the whole look for the time of day, turned by the sun ([OsDayNight]). */
+    val dayNight: Boolean = false
 ) {
     val name = name.titled()
     val label = label.titled()
@@ -422,7 +502,7 @@ private fun lookPicks(): List<ThemePick> {
         yt = apps[key]?.first, film = apps[key]?.second, look = true
     )
     val home = com.lumera.app.dream.NeonDreamStyle.HOME
-    return listOf(
+    val all = listOf(
         look(
             "neontokyo", "Neon Tokyo", "The OS as it was made: Deep Blue following the sun, liquid glass and every app's own icon, the neon sign as the box wakes.",
             listOf("Deep Blue", "Liquid glass", "Neon sign"), "deepblue", HomeGlass.Liquid, IconPack.Original, IconTint.Own, GlassFocus.Depth, "classic", home, "neon", com.lumera.app.os.OsSounds.Voice.Soft
@@ -464,6 +544,18 @@ private fun lookPicks(): List<ThemePick> {
             listOf("Still", "Mono", "Instant"), "clean", HomeGlass.Frost, IconPack.Original, IconTint.Mono, null, "classic", home, "off", com.lumera.app.os.OsSounds.Voice.Whisper
         )
     )
+    // Day & night: the OS as made by day and Still water after sunset, put on by themselves as the
+    // sun goes (OsDayNight); tried on as the one for now
+    val now = all.first { it.key == if (OsDayNight.nightNow()) OsDayNight.NIGHT else OsDayNight.DAY }
+    val dayNight = ThemePick(
+        "look:daynight", "Day & night", "Day & night",
+        "Neon Tokyo by day and Still water after sunset, by the sun where the box is: the glass, the icons, the wake and the sounds turn calmer for the evening by themselves.",
+        listOf("By the sun", "Automatic"), group,
+        theme = now.theme, glass = now.glass, motion = now.motion, clock = now.clock, dream = now.dream,
+        icons = now.icons, tint = now.tint, sound = now.sound, wake = now.wake, yt = now.yt, film = now.film,
+        look = true, dayNight = true
+    )
+    return all.take(2) + dayNight + all.drop(2)
 }
 
 /** How the TV wakes: the neon sign (the film start), the rising tide, or straight to Home. */
@@ -576,8 +668,12 @@ private fun tryOn(pick: ThemePick) {
     android.util.Log.i("OsThemes", "trying ${pick.key}")
 }
 
-/** [pick] put on [profile] (and on the box, for what is box-wide) for good. */
-private fun putOn(context: Context, profiles: HomeProfiles, profile: HomeProfile, pick: ThemePick) {
+/**
+ * [pick] put on [profile] (and on the box, for what is box-wide) for good. Choosing anything turns
+ * Day & night off, as a choice of one's own; Day & night itself turns it on ([scheduled]: put on by it).
+ */
+private fun putOn(context: Context, profiles: HomeProfiles, profile: HomeProfile, pick: ThemePick, scheduled: Boolean = false) {
+    if (!scheduled) OsDayNight.set(context, pick.dayNight)
     pick.theme?.let { theme ->
         profiles.edit(profile.id) { it.wearing(theme.style) }
         if (theme.style == HomeStyle.DeepBlue) DeepBlueTide.choose(context.applicationContext, theme.light.orEmpty())
@@ -919,6 +1015,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                                 onPick = { choose(pick) }
                                             ) { k ->
                                                 when {
+                                                    pick.dayNight -> DayNightSample(playing = k > 0.5f)
                                                     pick.look && pick.theme != null -> {
                                                         ThemePicture(pick.theme)
                                                         IconSample(pick.icons ?: IconPack.Original, pick.tint ?: IconTint.Own)
@@ -1252,6 +1349,21 @@ private fun WakeSample(style: String, theme: OsTheme, playing: Boolean) {
             ThemePicture(theme)
             MiniHome()
         }
+    }
+}
+
+/**
+ * Day & night drawn small: the look for the hour (in focus it walks the day, the sea in each
+ * light, Neon Tokyo's icons by day and Still water's after sunset).
+ */
+@Composable
+private fun DayNightSample(playing: Boolean) {
+    val looks = remember { lookPicks().let { l -> l.first { it.key == OsDayNight.DAY } to l.first { it.key == OsDayNight.NIGHT } } }
+    DayLookSample(playing) { phase ->
+        val look = if (phase in OsDayNight.NIGHT_BEATS) looks.second else looks.first
+        val light = OsThemes.firstOrNull { it.key == "deepblue:$phase" } ?: look.theme
+        if (light != null) ThemePicture(light)
+        IconSample(look.icons ?: IconPack.Original, look.tint ?: IconTint.Own)
     }
 }
 

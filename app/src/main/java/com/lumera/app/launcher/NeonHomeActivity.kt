@@ -98,6 +98,8 @@ class NeonHomeActivity : ComponentActivity() {
         // Neon Tokyo OS: back on Home means back to the UI's 4K60, whatever a film or app left behind
         if (com.lumera.app.os.NeonOs.active) {
             com.lumera.app.os.HdmiModeOwner.home(this)
+            // Day & night: the look for the time of day, put on as Home comes up
+            OsDayNight.follow(this)
             // A mode picked in the Control Center's Picture page shows at once behind it
             com.lumera.app.os.DisplayPrefs.onChange = { runOnUiThread { com.lumera.app.os.HdmiModeOwner.home(this) } }
             // Once per start: what the box's own picture settings hold, for box day (no root)

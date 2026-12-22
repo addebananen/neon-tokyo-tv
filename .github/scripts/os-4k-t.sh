@@ -88,6 +88,10 @@ sleep 5
 key DPAD_DOWN DPAD_RIGHT
 sleep 8
 shot themes-looks
+# Day & night, the look that turns with the sun (in focus it walks the day)
+key DPAD_RIGHT
+sleep 8
+shot themes-looks-daynight
 key BACK
 sleep 4
 # Opened on a tab of its own, as Settings' Look & feel rows open it (the CI's themes:wake)
@@ -334,3 +338,16 @@ t_settings settings:system
 shot settings-system
 t_close
 adb logcat -d -s OsSettings:I OsRest:I OsProfiles:I OsCiHooks:I HomeProfiles:I | tail -n 120 > "$OUT/settings-t.txt" 2>&1
+
+# ---- Day & night: put on, then the evening (the sea held at night stands in for sunset) ----
+t_home --es os_daynight on; sleep 4
+t_home --es tide night; sleep 3
+n0=$(t_count OsDayNight "put on the night look")
+t_home --es os_daynight follow
+t_wait OsDayNight "put on the night look" "$n0" 15 || echo "::warning::Day & night never put on the night look"
+sleep 12
+shot home-daynight-night
+t_home --es tide clock; sleep 2
+t_home --es os_daynight follow; sleep 6
+t_home --es os_daynight off; sleep 2
+adb logcat -d -s OsDayNight:I > "$OUT/daynight.txt" 2>&1
