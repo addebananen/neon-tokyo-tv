@@ -120,4 +120,27 @@ class GameDropTest {
         // a plain dump: its own CRC alone
         assertEquals(listOf(crc(payload)), GameDrop.crcsOfBytes(payload))
     }
+
+    @Test
+    fun aGameOnSeveralDiscsIsOneGame() {
+        val names = listOf(
+            "Final Fantasy VII (USA) (Disc 1).cue", "Final Fantasy VII (USA) (Disc 1).bin",
+            "Final Fantasy VII (USA) (Disc 2).cue", "Final Fantasy VII (USA) (Disc 2).bin",
+            "Final Fantasy VII (USA) (Disc 3).cue", "Final Fantasy VII (USA) (Disc 3).bin",
+            "Crash Bandicoot (USA).cue", "Crash Bandicoot (USA).bin"
+        )
+        val lists = GameDrop.discLists(names)
+        assertEquals(setOf("Final Fantasy VII (USA).m3u"), lists.keys)
+        assertEquals(
+            listOf("Final Fantasy VII (USA) (Disc 1).cue", "Final Fantasy VII (USA) (Disc 2).cue", "Final Fantasy VII (USA) (Disc 3).cue"),
+            lists.getValue("Final Fantasy VII (USA).m3u")
+        )
+        // once its list is there it isn't asked for again, and the library shows the list alone
+        assertEquals(emptyMap<String, List<String>>(), GameDrop.discLists(names + "Final Fantasy VII (USA).m3u"))
+        val ps = GameDrop.kindOf("x.cue")!!
+        val kept = (names + "Final Fantasy VII (USA).m3u").map { GameDrop.Kept(it, ps, "/x/$it", 1L, 0L) }
+        assertEquals(listOf("Crash Bandicoot (USA).cue", "Final Fantasy VII (USA).m3u"), GameDrop.playable(kept).map { it.name }.sorted())
+        assertEquals(2, GameDrop.discOf("Metal Gear Solid (Europe) (Disc 2 of 2).chd"))
+        assertNull(GameDrop.discOf("Crash Bandicoot (USA).cue"))
+    }
 }

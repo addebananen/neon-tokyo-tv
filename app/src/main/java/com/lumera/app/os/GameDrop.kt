@@ -523,9 +523,59 @@ object GameDrop {
         val games = kept.filter { it.kind != BIOS }
         val sheets = games.filter { it.name.endsWith(".cue", true) || it.name.endsWith(".m3u", true) }
         val covered = sheets.map { it.name.substringBeforeLast('.').lowercase() }.toSet()
+        // (a game on several discs is one game, its list of discs: function critic 4 found each
+        // disc a game of its own)
+        val lists = games.filter { it.name.endsWith(".m3u", true) }.map { it.name.substringBeforeLast('.').lowercase() }.toSet()
         return games.filter { g ->
             val ending = g.name.substringAfterLast('.', "").lowercase()
-            !(ending == "bin" && g.kind == PS1 && covered.any { c -> g.name.lowercase().startsWith(c) })
+            !(ending == "bin" && g.kind == PS1 && covered.any { c -> g.name.lowercase().startsWith(c) }) &&
+                !(ending != "m3u" && discOf(g.name) != null && discBase(g.name).lowercase() in lists)
         }
+    }
+
+    /** "(Disc 2)", "(Disc 2 of 3)", "(CD2)" in a name. */
+    private val DISC = Regex("""\s*\((?:Disc|Disk|CD)\s*(\d+)(?:\s*of\s*\d+)?\)""", RegexOption.IGNORE_CASE)
+
+    /** Which disc of its game [name] is, or null for a game on one. */
+    fun discOf(name: String): Int? = DISC.find(name)?.groupValues?.get(1)?.toIntOrNull()
+
+    /** [name] without its disc and its ending: "Final Fantasy VII (USA) (Disc 2).cue" is "Final Fantasy VII (USA)". */
+    fun discBase(name: String): String = name.substringBeforeLast('.').replace(DISC, "").trim()
+
+    /**
+     * The disc lists a folder of [names] wants: for each game on two discs or more (by their
+     * sheets or single-file discs), its list's name and the discs in order. A game that has its
+     * list already is left out.
+     */
+    fun discLists(names: List<String>): Map<String, List<String>> {
+        val have = names.filter { it.endsWith(".m3u", true) }.map { it.substringBeforeLast('.').lowercase() }.toSet()
+        val discs = names.filter { n -> discOf(n) != null && n.substringAfterLast('.', "").lowercase() in DISC_FILES }
+        return discs.groupBy { discBase(it) }
+            .filter { (base, list) -> list.mapNotNull { discOf(it) }.distinct().size >= 2 && base.lowercase() !in have }
+            .mapKeys { "${it.key}.m3u" }
+            .mapValues { (_, list) -> list.sortedBy { discOf(it) }.distinctBy { discOf(it) } }
+    }
+
+    /** What a disc is opened by: its sheet, or a disc in one file. */
+    private val DISC_FILES = setOf("cue", "chd", "pbp", "iso", "ccd")
+
+    /**
+     * Writes the disc list each game on several discs among the box's own PlayStation games
+     * lacks, beside its discs, so it is one game that changes disc in play. The names written.
+     */
+    fun makeDiscLists(context: Context): List<String> {
+        val ps1 = list(context).filter { it.kind == PS1 }
+        val wanted = discLists(ps1.map { it.name })
+        for ((name, discs) in wanted) runCatching {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, name)
+                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$ROOT/${PS1.folder}/")
+                put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+            }
+            val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("no room")
+            context.contentResolver.openOutputStream(uri)?.use { it.write((discs.joinToString("\n") + "\n").toByteArray()) }
+            Log.i(TAG, "disc list $name: ${discs.size} discs")
+        }.onFailure { Log.w(TAG, "disc list $name: ${it.message}") }
+        return wanted.keys.toList()
     }
 }

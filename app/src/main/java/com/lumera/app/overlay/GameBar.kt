@@ -102,6 +102,7 @@ internal class GameBar(private val context: Context, private val actions: Action
         Save("Save", Glyph.Download),
         Load("Load", Glyph.Layers),
         Restart("Restart", Glyph.Restart),
+        Disc("Next disc", Glyph.Ring),
         Screenshot("Screenshot", Glyph.Picture),
         Clip("Save a clip", Glyph.Replay),
         Mode("Game mode", Glyph.Pulse),
@@ -151,7 +152,13 @@ internal class GameBar(private val context: Context, private val actions: Action
 
     /** The cards along the foot, for what plays now. */
     private fun acts(): List<Act> =
-        if (retro.value != null) listOf(Act.Resume, Act.Save, Act.Load, Act.Restart, Act.Screenshot, Act.Mode, Act.Home, Act.Quit)
+        if (retro.value != null) listOfNotNull(
+            Act.Resume, Act.Save, Act.Load, Act.Restart,
+            // (a game on several discs, its list of them: the disc changed as the console's lid
+            // was; function critic 4)
+            Act.Disc.takeIf { classic.value?.path?.endsWith(".m3u", ignoreCase = true) == true },
+            Act.Screenshot, Act.Mode, Act.Home, Act.Quit
+        )
         else listOfNotNull(
             Act.Resume, Act.Screenshot, Act.Clip.takeIf { GameClips.recording }, Act.Mode, Act.Switcher, Act.Home,
             // (Dolphin and Android games end from the menu too, as a console's do; a PC's game is
@@ -370,6 +377,18 @@ internal class GameBar(private val context: Context, private val actions: Action
                 // (asks once: a second OK starts the game over)
                 if (asked.value != "restart") { asked.value = "restart"; return }
                 retroDo("RESET")
+                close()
+            }
+            Act.Disc -> {
+                // (the lid opened, the next disc in, the lid shut, then back to the game)
+                retroLane.execute {
+                    com.lumera.app.os.RetroCommand.send("DISK_EJECT_TOGGLE")
+                    Thread.sleep(DISC_STEP_MS)
+                    com.lumera.app.os.RetroCommand.send("DISK_NEXT")
+                    Thread.sleep(DISC_STEP_MS)
+                    com.lumera.app.os.RetroCommand.send("DISK_EJECT_TOGGLE")
+                }
+                android.util.Log.i("GameBar", "classic: next disc")
                 close()
             }
             Act.Screenshot -> shot()
@@ -603,6 +622,8 @@ internal class GameBar(private val context: Context, private val actions: Action
         private const val SHOT_HOLD_MS = 1_800L
         /** How long a game app has, once Home is in front, to write what it keeps before it is ended. */
         private const val QUIT_APP_WAIT_MS = 5_000L
+        /** Between the lid opening, the disc changing and the lid shutting (RetroArch takes each on its next frame). */
+        private const val DISC_STEP_MS = 400L
 
         /**
          * The RetroArch whose game the menu left paused as it went to Home or the app switcher
@@ -866,6 +887,7 @@ private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Bool
         GameBar.Act.Save -> act.words to (m.retro?.said ?: "Into a slot")
         GameBar.Act.Load -> act.words to "From a slot"
         GameBar.Act.Restart -> if (asking) "Restart?" to "Press again" else act.words to "From the start"
+        GameBar.Act.Disc -> act.words to "When it asks"
         GameBar.Act.Screenshot -> act.words to "To Captures"
         GameBar.Act.Clip -> act.words to "Last 30 s"
         GameBar.Act.Resume -> act.words to "Back to it"
@@ -907,7 +929,8 @@ private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Bool
             NeonGlyph(Glyph.Check, if (onPlate) Color(0xFF1F9E3A) else Good, Modifier.size(15.dp).align(Alignment.TopEnd), plain = true)
         }
         Column(Modifier.align(Alignment.BottomStart)) {
-            BasicText(word, style = style(13.5f, 1f, true, if (asking && !onPlate) Warm else ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // (nine cards, with a game's discs, are narrower: the words a step smaller there)
+            BasicText(word, style = style(if (width < 92.dp) 12.5f else 13.5f, 1f, true, if (asking && !onPlate) Warm else ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicText(
                 under,
                 style = style(10.5f, if (asking) 1f else if (onPlate) 0.62f else 0.52f, false, if (asking) (if (onPlate) Color(0xFFB4461E) else Warm) else ink),

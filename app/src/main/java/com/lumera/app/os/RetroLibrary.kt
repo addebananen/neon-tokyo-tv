@@ -323,6 +323,8 @@ object RetroLibrary {
 
     private fun readSent(app: Context) {
         run {
+            // (a game sent on several discs gets its list of them first, so it reads as one game)
+            GameDrop.makeDiscLists(app)
             readAt = 0L
             val l = load(app, freshMs = 0L)
             val sent = l.games.filter { it.path.startsWith(GameDrop.ROOT_PATH) }
