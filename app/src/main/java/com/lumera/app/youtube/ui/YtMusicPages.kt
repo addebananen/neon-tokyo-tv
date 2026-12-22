@@ -69,7 +69,8 @@ fun YtMusicPageScreen(
     screen: YtScreen.MusicPage,
     open: OpenCard,
     onPlay: (songs: List<YtVideo>, shuffle: Boolean) -> Unit,
-    onRadio: (YtVideo) -> Unit
+    onRadio: (YtVideo) -> Unit,
+    onRadioList: (List<YtVideo>) -> Unit = { it.firstOrNull()?.let(onRadio) }
 ) {
     // (Neon Tokyo OS: Try again, or the network coming back, asks for a page that failed again)
     var attempt by remember(screen.id) { mutableStateOf(0) }
@@ -96,7 +97,7 @@ fun YtMusicPageScreen(
                 if (com.lumera.app.os.NeonOs.active) RetryNote("YouTube Music didn't open this page") { attempt++ }
                 else EmptyNote("YouTube Music didn't open this page. Try again in a moment")
             }
-            artist -> ArtistPage(model, page, first, open, onPlay, onRadio)
+            artist -> ArtistPage(model, page, first, open, onPlay, onRadio, onRadioList)
             else -> AlbumPage(model, page, first, open, onPlay)
         }
     }
@@ -190,7 +191,8 @@ private fun ArtistPage(
     first: FocusRequester,
     open: OpenCard,
     onPlay: (List<YtVideo>, Boolean) -> Unit,
-    onRadio: (YtVideo) -> Unit
+    onRadio: (YtVideo) -> Unit,
+    onRadioList: (List<YtVideo>) -> Unit
 ) {
     // Neon Tokyo OS: with the focus on the page's own buttons the page stands at its top, its cover
     // and name in sight (critic round 4: the pivot scrolled them off when Play or Shuffle took the focus)
@@ -241,7 +243,8 @@ private fun ArtistPage(
                                     val songs = runCatching { YtMusicApi.watchList(radio) }.getOrNull().orEmpty()
                                     busy = false
                                     android.util.Log.i("NeonYouTube", "artist radio ${page.id}: ${songs.size} songs")
-                                    if (songs.size >= 3) onPlay(songs, false) else onRadio(page.songs.first())
+                                    // (as a radio, not "Your queue": critic round 4)
+                                    if (songs.size >= 3) onRadioList(songs) else onRadio(page.songs.first())
                                 }
                             }
                         }

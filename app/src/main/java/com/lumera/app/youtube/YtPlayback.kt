@@ -1521,6 +1521,23 @@ object YtPlayback {
         if (!os && s.queued <= 1) s.copy(upNext = s.upNext.shuffled()) else s.copy(upNext = own + rest)
     }
 
+    /** Neon Tokyo OS: shuffle on, as the mode, for the music that starts next (an album's or an artist's Shuffle). */
+    fun shuffleNext() { if (com.lumera.app.os.NeonOs.active) musicShuffle = true }
+
+    /**
+     * Neon Tokyo OS: [songs] as a radio (an artist's Radio, YouTube Music's own list for them):
+     * they follow as a radio does, not as "Your queue" (critic round 4: 49 songs landed there).
+     */
+    fun playRadioList(context: Context, songs: List<YtVideo>) {
+        val list = songs.distinctBy { it.id }
+        val first = list.firstOrNull() ?: return
+        play(context, first, emptyList(), music = true)
+        musicRadio = list
+        musicRadioFor = first.id
+        _state.update { s -> if (s.video?.id != first.id) s else s.copy(upNext = list.drop(1).let { if (s.shuffled) it.shuffled() else it }.take(60), queued = 0) }
+        Log.i("NeonYouTube", "radio list from ${first.id}: ${list.size} songs")
+    }
+
     /** Neon Tokyo OS: the order of the songs before shuffle mixed them, to put back when it goes off. */
     private var unshuffled: List<String>? = null
 

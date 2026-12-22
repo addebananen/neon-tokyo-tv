@@ -214,7 +214,8 @@ class YouTubeActivity : ComponentActivity() {
                             is YtScreen.MusicPage -> com.lumera.app.youtube.ui.YtMusicPageScreen(
                                 model, screen, open,
                                 onPlay = { songs, shuffle -> playAll(songs, shuffle) },
-                                onRadio = { v -> YtPlayback.startRadio(this@YouTubeActivity, v); model.push(YtScreen.NowPlaying) }
+                                onRadio = { v -> YtPlayback.startRadio(this@YouTubeActivity, v); model.push(YtScreen.NowPlaying) },
+                                onRadioList = { songs -> mini.value = false; miniGrowing.value = false; YtPlayback.playRadioList(this@YouTubeActivity, songs); model.push(YtScreen.NowPlaying) }
                             )
                         }
                     }
@@ -463,6 +464,9 @@ class YouTubeActivity : ComponentActivity() {
         val first = list.firstOrNull() ?: return
         mini.value = false
         miniGrowing.value = false
+        // Neon Tokyo OS: Shuffle turns shuffle on as the mode, lit on Now Playing (the player
+        // mixes the rest and can put them back in order), as YouTube Music's Shuffle does
+        if (shuffle && NeonOs.active) YtPlayback.shuffleNext()
         YtPlayback.play(this, first, list.drop(1), true)
         android.util.Log.i("NeonYouTube", "play all: ${list.size} songs${if (shuffle) ", shuffled" else ""}")
         model.push(YtScreen.NowPlaying)

@@ -54,7 +54,7 @@ import kotlinx.coroutines.launch
  * behind it. Subscribers and whether you subscribe come with the first of its videos' details.
  */
 @Composable
-internal fun ChannelHeader(screen: YtScreen.Channel, rows: List<YtRow>, onPlayAll: (List<YtVideo>, Boolean) -> Unit) {
+internal fun ChannelHeader(screen: YtScreen.Channel, rows: List<YtRow>, onPlayAll: (List<YtVideo>, Boolean) -> Unit, onSignIn: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val account by YtEngine.account.collectAsState()
@@ -131,7 +131,10 @@ internal fun ChannelHeader(screen: YtScreen.Channel, rows: List<YtRow>, onPlayAl
                     val on = subscribed
                     // Neon Tokyo OS: Subscribe stands here signed out too, and says what it needs
                     // (critic round 4 found no Subscribe on the channel's own page)
-                    if (account == null && com.lumera.app.os.NeonOs.active) TextChip("Subscribe") { YtPlayback.say("Sign in to subscribe") }
+                    // (and opens the sign-in from here: critic round 4 found a toast alone a dead end)
+                    if (account == null && com.lumera.app.os.NeonOs.active) TextChip("Subscribe") {
+                        if (onSignIn != null) { YtPlayback.say("Sign in to subscribe"); onSignIn() } else YtPlayback.say("Sign in to subscribe")
+                    }
                     if (account != null && on != null) TextChip(if (on) "Subscribed" else "Subscribe", lit = false) {
                         subscribed = !on
                         Log.i("NeonYouTube", "channel ${if (on) "unsubscribe" else "subscribe"} ${screen.channelId}")
