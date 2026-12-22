@@ -997,7 +997,12 @@ class MainActivity : ComponentActivity() {
             val openRequest by pendingOpen
             LaunchedEffect(openRequest, currentProfile?.id) {
                 val open = openRequest ?: return@LaunchedEffect
-                if (currentProfile?.id != open.profileId) {
+                if (open.profileId == OPEN_ANY_PROFILE && currentProfile == null) {
+                    // (sent before the box had a profile: shown for the first one made or chosen)
+                    android.util.Log.i("HandoffOpen", "page of ${open.id} waits for a profile (none in use yet)")
+                    return@LaunchedEffect
+                }
+                if (open.profileId != OPEN_ANY_PROFILE && currentProfile?.id != open.profileId) {
                     android.util.Log.i("HandoffOpen", "page of ${open.id} waits for profile ${open.profileId} (now ${currentProfile?.id})")
                     if (sessionProfileId != open.profileId || sessionRestoreAttemptedProfileId != open.profileId) {
                         activeView = "menu"
@@ -2678,6 +2683,8 @@ class MainActivity : ComponentActivity() {
 
         /** Neon Home's Continue watching: the profile to log in as and the title to open. */
         const val EXTRA_OPEN_PROFILE = "nt_open_profile"
+        /** For [EXTRA_OPEN_PROFILE]: whichever profile is in use, once there is one (a new box has none). */
+        const val OPEN_ANY_PROFILE = Int.MAX_VALUE
         const val EXTRA_OPEN_TYPE = "nt_open_type"
         const val EXTRA_OPEN_ID = "nt_open_id"
         const val EXTRA_OPEN_NAME = "nt_open_name"
