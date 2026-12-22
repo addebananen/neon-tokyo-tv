@@ -70,6 +70,29 @@ object OsGames {
 
     private const val PREFS = "neon_os_games"
 
+    // ── Favourites ──
+
+    /**
+     * The games marked as favourites in their own options, by the game view's keys ("pc:<key>",
+     * "classic:<path>", "app:<pkg>"); null until read. The view's Favourites group follows it.
+     */
+    var favouritesNow by mutableStateOf<Set<String>?>(null)
+        private set
+
+    /** The favourites as kept (no state written: safe to call while a view is drawn). */
+    fun readFavourites(context: Context): Set<String> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet("favourites", null).orEmpty().toSet()
+
+    fun favourites(context: Context): Set<String> = favouritesNow ?: readFavourites(context)
+
+    fun isFavourite(context: Context, key: String): Boolean = key in favourites(context)
+
+    fun setFavourite(context: Context, key: String, on: Boolean) {
+        val now = if (on) favourites(context) + key else favourites(context) - key
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putStringSet("favourites", now).apply()
+        favouritesNow = now
+    }
+
     fun mode(context: Context): Mode =
         if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("mode", "auto") == "off") Mode.Off else Mode.Auto
 

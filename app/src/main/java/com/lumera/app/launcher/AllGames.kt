@@ -117,6 +117,14 @@ internal class AnyGame(
 /** The group of the games played last, wherever they play: first on the All shelf. */
 internal const val LATELY = "Continue playing"
 
+/** The group of the games marked Favourite in their options: after Continue playing. */
+internal const val FAVOURITES = "Favourites"
+
+/** The games of [games] marked Favourite ([keys]), in the view's order, as a group of their own. */
+internal fun favouritesOf(games: List<AnyGame>, keys: Set<String>): List<AnyGame> =
+    if (keys.isEmpty()) emptyList()
+    else games.filter { it.key in keys }.map { g -> AnyGame("fav:${g.key}", g.title, g.shelf, FAVOURITES, g.color, g.pc, g.classic, g.app) }
+
 /** The one group of the Classic shelf while no console has a row of its own. */
 private const val EVERY_CLASSIC = "Classic games"
 
@@ -181,7 +189,25 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
             }
         })
     }
-    val shown = remember(games, shelf, lately) { if (shelf == Shelf.All) lately + games else games.filter { it.shelf == shelf } }
+    // OK held on a cover: that game's own options, over the view
+    var held by remember { mutableStateOf<AnyGame?>(null) }
+    // The games marked Favourite in their options: their own group after Continue playing, on
+    // every shelf (each shelf its own of them)
+    val storedFavourites = remember(games) {
+        OsGames.readFavourites(context).ifEmpty {
+            // (the CI's stand-ins: two marked, so the group is in its shots)
+            if (demo) games.filter { it.title == "Super Mario World" || it.title == "Hades II" }.map { it.key }.toSet() else emptySet()
+        }
+    }
+    // (taken in as the game's options close, not while they are up: the covers don't shift under them)
+    var favouriteKeys by remember(storedFavourites) { mutableStateOf(storedFavourites) }
+    val favouritesNow = OsGames.favouritesNow
+    LaunchedEffect(held, favouritesNow) { if (held == null && favouritesNow != null) favouriteKeys = favouritesNow }
+    val favourites = remember(games, favouriteKeys) { favouritesOf(games, favouriteKeys) }
+    val shown = remember(games, shelf, lately, favourites) {
+        if (shelf == Shelf.All) lately + favourites + games
+        else favourites.filter { it.shelf == shelf } + games.filter { it.shelf == shelf }
+    }
     // (games only: a PC's desktop and Big Picture are ways in, shown last on its shelf and not
     // counted, so the count is the one the Games tab's tile gives)
     val counts = remember(games) {
@@ -189,8 +215,6 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
         Shelf.entries.associateWith { s -> if (s == Shelf.All) real.size else real.count { it.shelf == s } }
     }
     var focused by remember { mutableStateOf<AnyGame?>(null) }
-    // OK held on a cover: that game's own options, over the view
-    var held by remember { mutableStateOf<AnyGame?>(null) }
     held?.let { h ->
         val close = { held = null }
         val playIt = { play(context, h); held = null; onDone() }
@@ -323,6 +347,11 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                 val first = remember { FocusRequester() }
                 var landed by remember { mutableStateOf(false) }
                 FocusOnceShown(first) { landed }
+                // (the cover in focus gone from the view, as a favourite taken off in its own group
+                // is: the focus goes to the first cover, not nowhere)
+                LaunchedEffect(favourites) {
+                    if (landed && inCovers && focused != null && shown.none { it.key == focused?.key }) runCatching { first.requestFocus() }
+                }
                 val grid = rememberLazyGridState()
                 LaunchedEffect(shelf) { if (grid.firstVisibleItemIndex > 0) grid.scrollToItem(0) }
                 val groups = remember(shown, shelf) {
@@ -330,7 +359,10 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                     // (round 50: on the Classic shelf, consoles of a few games each left most of
                     // every row empty: while none fills a row they flow together under one name,
                     // the game in focus saying its console over the top)
-                    if (shelf == Shelf.Classic && by.size > 1 && by.values.all { it.size < 6 }) mapOf(EVERY_CLASSIC to shown) else by
+                    val consoles = by.filterKeys { it != FAVOURITES }
+                    if (shelf == Shelf.Classic && consoles.size > 1 && consoles.values.all { it.size < 6 })
+                        by.filterKeys { it == FAVOURITES } + mapOf(EVERY_CLASSIC to consoles.values.flatten())
+                    else by
                 }
                 // Classic games whose box lies wide (Super Nintendo, Nintendo 64): two columns
                 // each, at the row's height, so the box fills its cover instead of standing small
@@ -561,11 +593,11 @@ private fun ShelfPill(label: String, count: Int, chosen: Boolean, modifier: Modi
 @Composable
 private fun GroupHead(group: String, count: Int, any: AnyGame, waysIn: List<String> = emptyList()) {
     val name = when {
-        group == LATELY -> group
+        group == LATELY || group == FAVOURITES -> group
         any.shelf == Shelf.Pc -> "On $group"
         else -> group
     }
-    val dot = if (group == LATELY || group == EVERY_CLASSIC) OsChosen else any.color
+    val dot = if (group == LATELY || group == FAVOURITES || group == EVERY_CLASSIC) OsChosen else any.color
     Row(Modifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.Bottom) {
         Box(Modifier.padding(bottom = 4.dp).size(7.dp).clip(RoundedCornerShape(4.dp)).background(dot))
         Spacer(Modifier.width(9.dp))

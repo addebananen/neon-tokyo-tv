@@ -106,10 +106,13 @@ internal fun PcGameOptions(game: com.lumera.app.os.PcLibrary.Game, onPlay: () ->
     val face: @Composable (Modifier) -> Unit = { m ->
         CoverFace(PcBlue, null, "PC", if (game.isFrontEnd) Glyph.TvScreen else Glyph.Gamepad, game.title, lit = 0f, modifier = m)
     }
-    OptionsSheet(game.title, Glyph.Pc, "open pc game ${game.title}", onDone, cover, face, restLine = "On ${game.pcName}  \u00B7  ${if (game.hdr) "HDR" else "SDR"}") { _, _ ->
-        listOf(
+    val context = LocalContext.current
+    OptionsSheet(game.title, Glyph.Pc, "open pc game ${game.title}", onDone, cover, face, restLine = "On ${game.pcName}  \u00B7  ${if (game.hdr) "HDR" else "SDR"}") { _, changed ->
+        listOfNotNull(
             OsSetRow("pcgame:play", "Play", null, kind = RowKind.Act, glyph = Glyph.Play,
                 note = "Starts it on ${game.pcName} and plays it here; a sleeping PC is woken first") { onPlay() },
+            // (the PC's desktop and Big Picture are ways in, not games to keep)
+            favouriteRow(context, "pc:${game.key}", changed).takeUnless { game.isFrontEnd },
             OsSetRow("pcgame:where", "Plays on", game.pcName, kind = RowKind.Info, glyph = Glyph.Pc,
                 note = "Streamed from ${game.pcName} by Moonlight"),
             OsSetRow("pcgame:picture", "Picture", if (game.hdr) "HDR" else "SDR", kind = RowKind.Info, glyph = Glyph.Sparkle,
@@ -146,6 +149,7 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
     return listOfNotNull(
         OsSetRow("classic:play", "Play", null, kind = RowKind.Act, glyph = Glyph.Play,
             note = "Starts it in ${if (dolphin) "Dolphin" else "RetroArch"}, set for your controller") { onPlay() },
+        favouriteRow(context, "classic:${game.path}", changed),
         OsSetRow("classic:engine", "Plays in", engine, kind = RowKind.Info, glyph = Glyph.Arcade,
             note = if (dolphin) "Dolphin plays GameCube and Wii games best on this box" else "RetroArch's ${game.console.name} engine, chosen by itself"),
         // (Dolphin keeps no moment of its own as a game is left: only the game's own saves, on its
@@ -159,6 +163,21 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
         },
         remove
     )
+}
+
+/**
+ * A game's Favourite switch: on, it joins the Favourites group at the top of the game view
+ * (function critic 4: a library of hundreds had no way to keep the few played most at hand).
+ */
+private fun favouriteRow(context: Context, key: String, changed: () -> Unit): OsSetRow {
+    val on = OsGames.isFavourite(context, key)
+    return OsSetRow(
+        "fav:$key", "Favourite", if (on) "On" else "Off", kind = RowKind.Toggle, on = on, glyph = Glyph.Star,
+        note = if (on) "First in All your games, under Favourites" else "Puts it first in All your games"
+    ) {
+        OsGames.setFavourite(context, key, !on)
+        changed()
+    }
 }
 
 /** The classic game asked about removing and when (a second OK within [REMOVE_ASK_MS] removes it). */
@@ -285,6 +304,7 @@ private fun gameRows(context: Context, app: InstalledApp, tick: Int, changed: ()
             .onFailure { Log.w("GameOptions", "no page for ${intent.action}") }
     }
     return listOf(
+        favouriteRow(context, "app:$pkg", changed),
         OsSetRow(
             "game:mode", "Game mode", if (mode == OsGames.Mode.Auto) "On" else "Off",
             kind = RowKind.Toggle, on = mode == OsGames.Mode.Auto, glyph = Glyph.Pulse,
