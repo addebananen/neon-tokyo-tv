@@ -75,7 +75,7 @@ h_shot banner-app
 adb logcat -d -s OsAppNotices:I | tail -n 4 >> "$h_log"
 adb logcat -d -s OsAppNotices:I | grep -q "kept from com.android.shell" || fail "an app's notification never reached the notices ($(adb shell cmd notification list 2>/dev/null | tr -d '\r' | tr '\n' ' ' | cut -c1-200))"
 sleep 22
-adb shell "cmd notification post -t 'New episode' nt-ep 'The Bear: season 4 is out now'" >> "$h_log" 2>&1
+adb shell "cmd notification post -t 'New episode' nt-ep 'The Bear: season 4 is out now, all ten episodes in 4K with Dolby Atmos'" >> "$h_log" 2>&1
 sleep 4
 # (then one of the box's own: headphones connecting; their notice opens the Sound page)
 adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show banner --es devices "'AirPods Pro'" > /dev/null 2>&1
@@ -97,7 +97,11 @@ adb shell cmd notification list >> "$h_log" 2>&1
 
 # A notice's own buttons: Right from a notice into them; OK on Clear takes just that one away
 h_open control:notices
-hkey DPAD_DOWN DPAD_RIGHT
+hkey DPAD_DOWN
+sleep 2
+# (an app's notice in focus: its app's name over the title, its words on two lines)
+h_shot cc-notice-focused
+hkey DPAD_RIGHT
 sleep 3
 h_shot cc-notice-chips
 hkey DPAD_CENTER; sleep 3
@@ -135,6 +139,24 @@ sleep 18
 shot switcher-playing
 key DPAD_LEFT; sleep 3
 shot switcher-side
+key BACK; sleep 3
+
+# An app inside Neon Tokyo (the bass thread's Dojo registers itself; a stand-in here): its own tile
+# after the four on Home, a place in All apps, and a card of its own in the app switcher
+adb shell am force-stop "$PKG"
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es extra demo > /dev/null 2>&1
+sleep 16
+shot home-extra
+key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; sleep 3
+shot home-extra-focus
+key DPAD_UP; sleep 2; key DPAD_RIGHT; sleep 5
+shot all-apps-extra
+adb logcat -d -s HomeExtraApps:I | tail -n 2 >> "$h_log"
+adb logcat -d -s HomeExtraApps:I | grep -q "stand-in registered" || echo "::warning::the stand-in app inside Neon Tokyo never registered"
+adb shell am force-stop "$PKG"
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es extra demo --es switcher "com.android.tv.settings,neon.demo" > /dev/null 2>&1
+sleep 18
+shot switcher-extra
 key BACK; sleep 3
 
 # The YouTube tile's Top Shelf: with the remote brought onto the YouTube tile, Home's picture

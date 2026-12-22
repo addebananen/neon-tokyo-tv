@@ -530,11 +530,48 @@ private const val CYCLE_MS = 7_000L
 
 /** A shelf backdrop at screen size at most, one memory key for the fetch and the drawing. */
 private fun shelfArt(context: android.content.Context, url: String): ImageRequest =
-    ImageRequest.Builder(context).data(url).size(1920, 1080).precision(coil.size.Precision.INEXACT).crossfade(false).build()
+    ImageRequest.Builder(context).data(url).size(1920, 1080).precision(coil.size.Precision.INEXACT).crossfade(false)
+        // (a video's thumbnail often carries a wide film's black bars inside it: critic h2 saw one
+        // as a hard black band under the clock; they are cut off, so the picture fills edge to edge)
+        .apply { if (url.contains("ytimg.com")) transformations(TrimBars) }
+        .build()
+
+/** Cuts off black letterbox bars baked into a picture (rows with nothing brighter than near black). */
+private object TrimBars : coil.transform.Transformation {
+    override val cacheKey = "trim-bars-v1"
+    override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
+        val w = input.width
+        val h = input.height
+        if (w < 16 || h < 16) return input
+        val step = (w / 64).coerceAtLeast(1)
+        val row = IntArray(w)
+        fun dark(y: Int): Boolean {
+            input.getPixels(row, 0, w, 0, y, w, 1)
+            var x = 0
+            while (x < w) {
+                val p = row[x]
+                val l = (android.graphics.Color.red(p) * 3 + android.graphics.Color.green(p) * 6 + android.graphics.Color.blue(p)) / 10
+                if (l > 30) return false
+                x += step
+            }
+            return true
+        }
+        var top = 0
+        while (top < h / 4 && dark(top)) top++
+        var bottom = 0
+        while (bottom < h / 4 && dark(h - 1 - bottom)) bottom++
+        // (only real bars: a few rows of a dark picture's edge stay)
+        if (top + bottom < h / 25) return input
+        // (a little more, past the bar's soft edge from the video's compression)
+        val cutTop = if (top > 0) (top + 2).coerceAtMost(h / 4) else 0
+        val cutBottom = if (bottom > 0) (bottom + 2).coerceAtMost(h / 4) else 0
+        return android.graphics.Bitmap.createBitmap(input, 0, cutTop, w, h - cutTop - cutBottom)
+    }
+}
 
 /** Neon Tokyo OS: the same picture as its colours alone, for under the rows. */
 private fun shelfSoft(context: android.content.Context, url: String): ImageRequest =
-    ImageRequest.Builder(context).data(url).size(320, 180).transformations(SoftArt).crossfade(false).build()
+    ImageRequest.Builder(context).data(url).size(320, 180).transformations(if (url.contains("ytimg.com")) listOf(TrimBars, SoftArt) else listOf(SoftArt)).crossfade(false).build()
 
 /** A picture's light and colours without its shapes: down to 24 x 14, then up again in steps. */
 private object SoftArt : coil.transform.Transformation {

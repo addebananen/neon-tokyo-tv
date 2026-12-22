@@ -597,6 +597,8 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
     val chips = Os && focused && row.chips.isNotEmpty()
     val onChip = chips && model.chip >= 0
     val lit by animateFloatAsState(if (focused && !onChip) 1f else 0f, tween(120), label = "CcRowLit")
+    val appRowH by androidx.compose.animation.core.animateDpAsState(
+        when { row.detail == null -> 48.dp; focused -> 70.dp; else -> 56.dp }, tween(180), label = "CcAppRowH")
     val scale by animateFloatAsState(if (focused) (if (Os) 1.03f else 1.05f) else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "CcRowScale")
     val shape = RoundedCornerShape(50)
     val ink = lerp(Color.White, Ink, lit)
@@ -613,7 +615,11 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp)
-            .height(if ((row.detail != null && !(Os && row.key in OsValueRows)) || row.battery != null) 48.dp else 42.dp)
+            .height(
+                // (an app's notice: its name over the title, its words on two lines in focus)
+                if (Os && row.eyebrow != null) appRowH
+                else if ((row.detail != null && !(Os && row.key in OsValueRows)) || row.battery != null) 48.dp else 42.dp
+            )
             .graphicsLayer { val s = scale * (1f - 0.05f * pulse.value); scaleX = s; scaleY = s }
             .then(if (Os) Modifier.osRow(shape) { lit } else Modifier.ccPane(shape) { lit })
             .padding(start = 8.dp, end = 10.dp),
@@ -682,8 +688,9 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
         }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            BasicText(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = 13.sp, color = ink, shadow = shade(lit)))
             val small = lerp(Soft, Ink.copy(alpha = 0.65f), lit)
+            if (Os && row.eyebrow != null) BasicText(row.eyebrow, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = 10.sp, color = small.copy(alpha = small.alpha * 0.85f)))
+            BasicText(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = 13.sp, color = ink, shadow = shade(lit)))
             if (row.battery != null && Os) {
                 // As the connect banner says it: what it is doing, then the battery ("Connected · 98%")
                 BasicText(
@@ -699,7 +706,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                     row.detail?.let { BasicText((if (Os) " · " else "  ·  ") + it, style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = small)) }
                 }
             } else if (!(Os && row.key in OsValueRows)) {
-                row.detail?.let { BasicText(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = small)) }
+                row.detail?.let { BasicText(it, maxLines = if (Os && row.eyebrow != null && focused) 2 else 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, lineHeight = if (Os) 13.sp else androidx.compose.ui.unit.TextUnit.Unspecified, color = small)) }
             }
         }
         if (Os && row.key in OsValueRows && row.detail != null) {
@@ -719,9 +726,10 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             Spacer(Modifier.width(8.dp))
         }
         if (chips) {
-            // A notice in focus shows its buttons where its time was: Right into them
+            // A notice in focus shows its buttons where its time and arrow were: Right into them
+            // (no arrow beside them: it promised a way Right does not go, critic h2)
             NoticeChips(row.chips, model.chip, lit)
-            if (row.opens && !onChip) { Spacer(Modifier.width(2.dp)); Chevron(ink) } else Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(4.dp))
         } else if (row.value != null && Os) {
             // (a choice that steps on with each press: its value as the switches' word is; a
             // notice's time, fixed at the right so a long body never pushes it out: critic h1)

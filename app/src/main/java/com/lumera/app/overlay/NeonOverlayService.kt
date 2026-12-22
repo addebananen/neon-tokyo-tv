@@ -651,6 +651,10 @@ class NeonOverlayService : AccessibilityService() {
     private var banner: OverlayWindow? = null
     private val bannerNote = mutableStateOf<BannerNote?>(null)
     private var bannerJob: Job? = null
+    /** Banners that came while another was still being read: each gets its turn (at most [BANNER_QUEUE] wait). */
+    private val bannerQueue = ArrayDeque<Pair<BannerNote, Long>>()
+    /** The banner showing has been up long enough to be read once: a new one may take its place. */
+    @Volatile private var bannerRead = true
     private var btReceiver: BroadcastReceiver? = null
     /** Neon Tokyo OS: the TV's low-latency mode while a game is in front. */
     private var gameMode: GameMode? = null
@@ -692,6 +696,7 @@ class NeonOverlayService : AccessibilityService() {
             ?.let { com.lumera.app.os.OsGames.kindOf(it.name ?: "", it.vendorId) }
         // (a banner up there would show through it: it goes as the bar comes, round 20)
         bannerJob?.cancel()
+        bannerQueue.clear()
         hideBanner()
         bar.open(pkg, kind, idleMs)
     }
@@ -761,7 +766,8 @@ class NeonOverlayService : AccessibilityService() {
     }
 
     /**
-     * Shows [note] for a few seconds; a second note while one shows takes its place. [notice]: it
+     * Shows [note] for a few seconds; a second note takes its place once the first has been read
+     * (before that, it waits its turn). [notice]: it
      * leaves a notice in the Control Center (another app's notification has left its own).
      */
     internal fun showBanner(note: BannerNote, holdMs: Long = OsBanners.SHOW_MS, notice: Boolean = true) {
@@ -769,7 +775,19 @@ class NeonOverlayService : AccessibilityService() {
         // Every banner leaves a notice in the Control Center, in case it was missed
         if (notice) com.lumera.app.os.OsNotices.add(this, note.glyph, note.title, note.detail.takeIf { it.isNotEmpty() })
         if (diagnostics?.isShowing == true) return
+        // A burst (two apps at once, headphones and a controller together): the banner showing
+        // keeps its place until it has been read once, the next waits its turn, never a flash
+        if (banner?.isShowing == true && !bannerRead) {
+            if (bannerQueue.size < BANNER_QUEUE) bannerQueue.addLast(note to holdMs)
+            Log.i("OsBanner", "waits ${note.title}")
+            return
+        }
+        present(note, holdMs)
+    }
+
+    private fun present(note: BannerNote, holdMs: Long) {
         OsBanners.drawn.value = null
+        bannerRead = false
         bannerNote.value = note
         if (banner?.isShowing != true) {
             val window = OverlayWindow(this, OverlayWindow.TOP_RIGHT, exitMs = 240L) { shown ->
@@ -787,8 +805,13 @@ class NeonOverlayService : AccessibilityService() {
             // The hold counts from the first frame drawn all the way in, not from the ask: a busy
             // box (the 4K emulator: 3 s) took most of a short banner's time just drawing it
             kotlinx.coroutines.withTimeoutOrNull(4_000L) { OsBanners.drawn.first { it == note } }
-            delay(holdMs)
-            hideBanner()
+            val read = minOf(holdMs, BANNER_READ_MS)
+            delay(read)
+            bannerRead = true
+            delay(holdMs - read)
+            // (the next that waited comes in its place; the last one goes)
+            val next = bannerQueue.removeFirstOrNull()
+            if (next != null) present(next.first, next.second) else hideBanner()
         }
         Log.i("OsBanner", "shown ${note.title} · ${note.detail}")
     }
@@ -990,6 +1013,10 @@ class NeonOverlayService : AccessibilityService() {
     private val switcherShots by lazy { SwitcherShots(this) }
 
     companion object {
+        /** How long a banner stands before a new one may take its place: long enough to read it once. */
+        private const val BANNER_READ_MS = 1_800L
+        /** How many banners wait their turn in a burst; more only leave their notices. */
+        private const val BANNER_QUEUE = 3
         /**
          * Neon Tokyo OS: while a panel of another part of the OS is open (the bass & guitar mode's,
          * com.lumera.app.jam), every key goes to it first: true keeps the press, false lets it go on

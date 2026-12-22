@@ -136,6 +136,32 @@ class SwitcherRulesTest {
     }
 
     @Test
+    fun anAppInsideNeonTokyoIsACardOfItsOwn() {
+        val recents = """
+          * Recent #0: Task{a1 #51 type=standard A=10090:com.neontokyo.os.dojo U=0}
+            realActivity={com.neontokyo.os/com.lumera.app.dojo.DojoActivity}
+          * Recent #1: Task{b2 #30 type=home A=10090:com.neontokyo.os U=0}
+            realActivity=com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity
+          * Recent #2: Task{c3 #41 type=standard A=10090:com.neontokyo.tv.youtube U=0}
+            realActivity=com.neontokyo.os/com.lumera.app.youtube.YouTubeActivity
+        """.trimIndent()
+        val ps = "NAME\ncom.neontokyo.os\n"
+        val extras = mapOf("com.lumera.app.dojo.DojoActivity" to "neon.dojo")
+        assertEquals(
+            listOf("neon.dojo", "com.neontokyo.os", SwitcherRules.NEON_YOUTUBE),
+            SwitcherRules.systemRunning(recents, ps, "com.neontokyo.os", extras)
+        )
+        // (written short by the system, inside the package's own name: the same card)
+        val short = recents.replace("com.neontokyo.os/com.lumera.app.dojo.DojoActivity", "com.neontokyo.os/.dojo.DojoActivity")
+        assertEquals(
+            listOf("neon.dojo", "com.neontokyo.os", SwitcherRules.NEON_YOUTUBE),
+            SwitcherRules.systemRunning(short, ps, "com.neontokyo.os", mapOf("com.neontokyo.os.dojo.DojoActivity" to "neon.dojo"))
+        )
+        // Without the OS, it is Neon Tokyo's own window, as before
+        assertEquals(listOf("com.neontokyo.os"), SwitcherRules.systemRunning(recents, ps, null, extras))
+    }
+
+    @Test
     fun neonTokyoKeepsItsPlaceAmongTheSystemsApps() {
         val before = listOf(RecentApp("yt", 3), RecentApp("own", 2), RecentApp("spotify", 1))
         assertEquals(listOf("yt", "own", "spotify"), SwitcherRules.withOwn(listOf("yt", "spotify"), before, "own"))

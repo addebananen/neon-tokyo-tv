@@ -83,7 +83,9 @@ data class CcRow(
     /** Neon Tokyo OS: another app's notification: that app's package, for its own icon in the row. */
     val pkg: String? = null,
     /** Neon Tokyo OS: a notice's own buttons, Right from the row into them (its app's, then Clear). */
-    val chips: List<String> = emptyList()
+    val chips: List<String> = emptyList(),
+    /** Neon Tokyo OS: a small line over the title (an app's notice: the app's name, as its banner has it). */
+    val eyebrow: String? = null
 ) {
     enum class Kind { Plain, Tv, Hdmi, Headphones, Earbuds, Speaker, Wifi, Profile, Timer, Settings, Note, Eq, Display, Film, Pulse, Theme }
 }
@@ -182,10 +184,12 @@ class CcModel {
             add(
                 CcRow(
                     "notice:${n.at}:$i", n.title,
-                    // An app's: its name, then its own words (critic h1: the icon alone did not say
-                    // whose); the box's own: what it tells. The time stands at the right
-                    listOfNotNull(n.app?.takeIf { n.pkg != null }, n.detail).distinct().joinToString(" \u00b7 ").ifEmpty { null },
+                    // An app's: its name small over the title, as its banner has it (critic h1: the
+                    // icon alone did not say whose; h2: the name before the words cut them at 28
+                    // letters), its words under it. The time stands at the right
+                    n.detail,
                     CcRow.Kind.Note, glyph = n.glyph, pkg = n.pkg,
+                    eyebrow = n.app?.takeIf { n.pkg != null && it != n.title },
                     value = com.lumera.app.os.OsNotices.ago(n.at, now),
                     // (its app's button a TV can press, then a way to clear just this one)
                     chips = com.lumera.app.os.OsAppNotices.buttonsOf(n.key) + "Clear",
