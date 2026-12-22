@@ -98,6 +98,8 @@ class ScreenShareActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         NeonOs.fullScreen(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // (an iPhone that starts sharing wakes the box and, over HDMI-CEC, the TV)
+        com.lumera.app.os.WakeTv.forPhone(this, "screen sharing")
         demo(intent)
         ScreenShare.ensure(this)
         Log.i("ScreenShare", "screen opened")

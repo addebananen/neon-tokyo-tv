@@ -319,6 +319,8 @@ private fun rowsOf(
 ): List<OsSetRow> {
     // (read so that a change made here is shown at once)
     @Suppress("UNUSED_VARIABLE") val t = tick
+    // Forget all phones asks twice: the first OK says what it does, the second does it
+    var forgetArmed by remember(page) { mutableStateOf(false) }
     val still = OsAccess.reduceMotion
     val contrast = OsAccess.moreContrast
     val gameMode = OsGames.modeNow
@@ -443,6 +445,17 @@ private fun rowsOf(
                 OsSetRow("phone:remote", "Phone remote", if (remote) "On" else "Off", kind = RowKind.Toggle, on = remote, glyph = Glyph.Phone,
                     note = "A phone on the same network as the remote: the arrows, typing with its keyboard, links pasted or shared to the box") {
                     com.lumera.app.remote_input.phone.PhoneRemote.setOn(context, !remote); changed()
+                },
+                // (for a lost or sold phone: every phone needs the code again; the TV app's own page had it, the OS's had not)
+                OsSetRow("phone:forget", "Forget all phones", if (forgetArmed) "OK again to forget" else null, kind = RowKind.Act, glyph = Glyph.Bin,
+                    note = if (forgetArmed) "Every phone will need the code on the TV again" else "For a lost or sold phone: each phone needs the code again") {
+                    if (!forgetArmed) forgetArmed = true
+                    else {
+                        com.lumera.app.remote_input.phone.PhoneRemote.forgetPhones(context)
+                        forgetArmed = false
+                        android.widget.Toast.makeText(context, "Every phone is forgotten: connect each with the code again", android.widget.Toast.LENGTH_SHORT).show()
+                        changed()
+                    }
                 }
             )
         }

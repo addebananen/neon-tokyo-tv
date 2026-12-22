@@ -237,6 +237,20 @@ abstract class OsManifestPermissions : DefaultTask() {
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
 """
         if ("ScreenShareActivity" !in out) out = out.replaceFirst("</application>", "$share    </application>")
+        // A page sent from the phone opens in the TV app that takes its links (Netflix, SVT Play):
+        // Android 11+ shows the app which apps take web links only when it says it looks for them
+        val webLinks = """
+        <!-- neontokyo-os-web-links -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+"""
+        if ("neontokyo-os-web-links" !in out) {
+            check("</queries>" in out) { "the OS manifest has no <queries> to add web links to" }
+            out = out.replaceFirst("</queries>", "$webLinks    </queries>")
+        }
         updatedManifest.get().asFile.writeText(out)
     }
 }

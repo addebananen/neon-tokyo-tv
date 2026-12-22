@@ -717,12 +717,21 @@ class MainActivity : ComponentActivity() {
     private val pendingOpen = mutableStateOf<OpenRequest?>(null)
     /** Neon Tokyo OS test files: a file to play in Neon's own player (sk3-measure.ps1), OS app only. */
     private val ntPlay = mutableStateOf<String?>(null)
+    /** The name a sent video goes by in the player (EXTRA_PLAY_TITLE), taken with [ntPlay]. */
+    private var ntPlayTitle: String? = null
     private fun takeNtPlay(intent: Intent?) {
         if (!com.lumera.app.os.NeonOs.active) return
         intent?.getStringExtra("nt_play")?.takeIf { it.isNotBlank() }?.let {
             ntPlay.value = it
             com.lumera.app.os.OsPlayerPreview.testFile = it
         }
+        // A video file or stream sent from the phone (a link to a .mp4 or .m3u8): the same player, not a test file
+        intent?.getStringExtra(EXTRA_PLAY_URL)?.takeIf { it.isNotBlank() }?.let {
+            ntPlay.value = it
+            ntPlayTitle = intent?.getStringExtra(EXTRA_PLAY_TITLE)
+            com.lumera.app.os.WakeTv.forPhone(this, "a video from a phone")
+        }
+        intent?.removeExtra(EXTRA_PLAY_URL)
         com.lumera.app.os.OsPlayerPreview.on = intent?.getBooleanExtra("nt_preview", false) == true
         com.lumera.app.os.OsPlayerPreview.resumeAtMs = intent?.getLongExtra("nt_resume_at", 0L) ?: 0L
         com.lumera.app.os.OsPlayerPreview.stillWatching = intent?.getBooleanExtra("nt_still", false) == true
@@ -922,7 +931,7 @@ class MainActivity : ComponentActivity() {
         }
         super.onCreate(safeState)
         com.lumera.app.os.NeonOs.fullScreen(this)
-        OpenRequest.from(intent)?.let { pendingOpen.value = it }
+        OpenRequest.from(intent)?.let { pendingOpen.value = it; wakeFor(it) }
         takeNtPlay(intent)
         window.setFormat(android.graphics.PixelFormat.RGBA_8888)
 
@@ -1109,7 +1118,9 @@ class MainActivity : ComponentActivity() {
                 android.util.Log.i("NeonSignal", "play $url")
                 selectedPlaybackId = ""
                 selectedPlaybackType = "movie"
-                selectedPlaybackTitle = android.net.Uri.decode(url.substringAfterLast('/')).substringBeforeLast('.')
+                selectedPlaybackTitle = ntPlayTitle?.takeIf { it.isNotBlank() }
+                    ?: android.net.Uri.decode(url.substringAfterLast('/')).substringBeforeLast('.')
+                ntPlayTitle = null
                 // A loose file: nothing of the last film opened (its logo, name, poster) goes with it
                 selectedMovieTitle = ""
                 selectedMovieLogo = ""
@@ -2633,9 +2644,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        OpenRequest.from(intent)?.let { pendingOpen.value = it }
+        OpenRequest.from(intent)?.let { pendingOpen.value = it; wakeFor(it) }
         takeNtPlay(intent)
     }
+
+    /** A title sent from a phone (a link, a hand-off, the room's match) wakes the box and the TV (OS only). */
+    private fun wakeFor(open: OpenRequest) = com.lumera.app.os.WakeTv.forPhone(this, "the page of ${open.id}")
 
     /** A title Neon Home asked to open: whose, and which, as its Continue watching row showed it. */
     data class OpenRequest(
@@ -2682,6 +2696,10 @@ class MainActivity : ComponentActivity() {
         private const val KEY_SPLASH_ON = "splash_on"
 
         /** Neon Home's Continue watching: the profile to log in as and the title to open. */
+        /** A video file or stream to play in the film player (a link sent from the phone); OS only. */
+        const val EXTRA_PLAY_URL = "nt_play_url"
+        /** Its name in the player, with [EXTRA_PLAY_URL]. */
+        const val EXTRA_PLAY_TITLE = "nt_play_title"
         const val EXTRA_OPEN_PROFILE = "nt_open_profile"
         /** For [EXTRA_OPEN_PROFILE]: whichever profile is in use, once there is one (a new box has none). */
         const val OPEN_ANY_PROFILE = Int.MAX_VALUE

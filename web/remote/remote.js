@@ -90,8 +90,13 @@
   // =====================================================================
   function launcher() {
     const tvs = store.get(TVS, []);
+    // Shared to Neon Tokyo from Android's share menu (the installed web app's share target): the
+    // link goes on to the TV, which opens it where it belongs (Neon Tokyo OS boxes)
+    const sp = new URLSearchParams(location.search);
+    const shared = (sp.get('url') || sp.get('text') || sp.get('title') || '').trim().slice(0, 500);
     const hashTv = new URLSearchParams(location.hash.slice(1)).get('tv');
     if (hashTv) { remember(hashTv); open(hashTv); return; }
+    if (shared && tvs.length === 1) { open(tvs[0].host); return; }
 
     function remember(host, name) {
       const list = store.get(TVS, []).filter((t) => t.host !== host);
@@ -99,7 +104,10 @@
       store.set(TVS, list.slice(0, 6));
     }
     function open(host, pin) {
-      const url = `http://${host}/${pin ? `#pin=${encodeURIComponent(pin)}` : ''}`;
+      const h = new URLSearchParams();
+      if (pin) h.set('pin', pin);
+      if (shared) h.set('send', shared);
+      const url = `http://${host}/${h.toString() ? `#${h.toString()}` : ''}`;
       location.href = url;
     }
 
@@ -107,6 +115,7 @@
       <div class="top"><div class="who"><h1>Neon Remote</h1><div class="now">Your phone as the TV's remote</div></div>
         <a class="round" href="../" aria-label="Back to Neon Tokyo">${svg('close')}</a></div>
       <div class="center" style="justify-content:flex-start;padding-top:12px;overflow-y:auto">
+        ${shared ? `<p class="say" style="margin:0 4px 6px">${tvs.length ? 'Send it to which TV?' : 'Add your TV, and what you shared goes to it.'}</p>` : ''}
         ${tvs.length ? `<div class="section">Your TVs</div><div class="list" style="gap:10px">${tvs.map((t) => `
           <button class="tv-row" data-host="${esc(t.host)}">${svg('tv')}<span class="who"><b>${esc(t.name)}</b><small>${esc(t.host)}</small></span>${svg('right')}</button>`).join('')}</div>` : ''}
         <div class="card">
@@ -146,6 +155,8 @@
     const hash = new URLSearchParams(location.hash.slice(1));
     key = hash.get('k') || store.get(KEY, '') || '';
     const pinFromWeb = hash.get('pin');
+    // Something shared to the web app on its way to this TV (see launcher()); taken once
+    const sharedText = (hash.get('send') || '').trim();
 
     // The key stays in the address: a home-screen remote on iOS starts with its own empty storage
     const keepKey = (k) => {
@@ -204,7 +215,10 @@
       app.innerHTML = `<div class="center">
         <div class="logo">Neon Remote</div>
         <div><h2 style="font-size:24px">Type the code on the TV</h2>
-        <p class="say" id="pair-note">${esc(note || 'On the TV: Neon Tokyo › Settings › Personalization › Phone remote › Show the code. Or scan its QR code with the Camera.')}</p></div>
+        <p class="say" id="pair-note">${esc(note || (document.documentElement.classList.contains('os')
+          // (a Neon Tokyo OS box keeps it all in one place: the Control Center's Phone, or Settings)
+          ? 'On the TV: the Control Center › Phone, or Settings › Phone & sharing › Connect a phone. Or scan its QR code with the Camera.'
+          : 'On the TV: Neon Tokyo › Settings › Personalization › Phone remote › Show the code. Or scan its QR code with the Camera.'))}</p></div>
         <label class="pins" id="pins"><span></span><span></span><span></span><span></span>
           <input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="one-time-code" aria-label="Four-digit code"></label>
       </div>`;
@@ -485,7 +499,7 @@
         q.placeholder = 'Search, or paste a link';
         const links = document.createElement('p');
         links.className = 'say';
-        links.innerHTML = 'Paste a <b>YouTube</b>, <b>YouTube Music</b> or <b>Spotify</b> link and it plays on the TV; an <b>IMDb</b> or <b>Stremio</b> link opens the film or series.';
+        links.innerHTML = 'Paste any link: <b>YouTube</b>, <b>YouTube Music</b>, <b>Spotify</b> and video files play on the TV, an <b>IMDb</b> or <b>Stremio</b> link opens the film or series, and another site\u2019s page opens in its TV app (Netflix, SVT Play) or is looked up by its name.';
         $('#where-say').after(links);
         // Straight from the share menu: an iPhone Shortcut that sends what is shared to this
         // address, made once in the Shortcuts app (a page can't add one to the share menu itself)
@@ -566,6 +580,11 @@
         else if (r?.result !== 'service') toast('The TV couldn’t search that', true);
       }
       q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(q.value); } });
+      // Shared from the phone's share menu on its way here: an OS box opens it where it belongs
+      if (sharedText) {
+        if (hello.os) go(sharedText, 'smart');
+        else toast('This TV opens shared links with Neon Tokyo OS', true, 3200);
+      }
 
       // ---------- Voice ----------
       const voice = makeVoice({

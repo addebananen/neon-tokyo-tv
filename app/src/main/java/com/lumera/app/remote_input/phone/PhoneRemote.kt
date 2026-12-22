@@ -142,6 +142,8 @@ object PhoneRemote {
     /** What the phone calls this TV. */
     fun name(context: Context): String =
         prefs(context).getString(KEY_NAME, null)
+            // (the OS box goes by one name everywhere: on the phone's remote as in AirPlay and Cast)
+            ?: (if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.share.ScreenShare.name(context) else null)
             ?: runCatching { android.provider.Settings.Global.getString(context.contentResolver, "device_name") }.getOrNull()?.takeIf { it.isNotBlank() }
             ?: Build.MODEL.orEmpty().ifBlank { "Neon Tokyo TV" }
 

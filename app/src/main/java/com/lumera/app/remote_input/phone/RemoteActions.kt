@@ -275,7 +275,72 @@ object RemoteActions {
                 "Opening it in Spotify"
             }
         }
+        is com.lumera.app.os.SentLink.Media -> {
+            // A file or stream of its own: Neon Tokyo's player, named by the file (or the site for a stream)
+            val file = android.net.Uri.decode(link.url.substringBefore('?').substringAfterLast('/')).substringBeforeLast('.')
+            val title = file.takeUnless { it.isBlank() || it.lowercase() in setOf("index", "master", "playlist", "manifest", "stream", "video") }
+                ?: android.net.Uri.parse(link.url).host.orEmpty().removePrefix("www.")
+            startOnMain(context, Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                .putExtra(MainActivity.EXTRA_PLAY_URL, link.url)
+                .putExtra(MainActivity.EXTRA_PLAY_TITLE, title))
+            "Playing it on the TV"
+        }
+        is com.lumera.app.os.SentLink.Web -> openPage(context, link)
     }
+
+    /**
+     * Another site's page: the TV app that takes its links (Netflix for a netflix.com title, SVT
+     * Play for svtplay.se), never a browser; with none, the page's own title is looked up in Neon
+     * Tokyo's search (a film's page on any site finds the film). Null when neither works.
+     */
+    private fun openPage(context: Context, link: com.lumera.app.os.SentLink.Web): String? {
+        val pm = context.packageManager
+        val view = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link.url)).addCategory(Intent.CATEGORY_BROWSABLE)
+        // (what takes any address at all is a browser: an app of the site's own takes this one only)
+        val browsers = pm.queryIntentActivities(
+            Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://neontokyo.invalid/")).addCategory(Intent.CATEGORY_BROWSABLE), 0
+        ).map { it.activityInfo.packageName }.toSet()
+        val app = pm.queryIntentActivities(view, 0)
+            .map { it.activityInfo }
+            .firstOrNull { it.packageName !in browsers && it.packageName != context.packageName }
+        if (app != null) {
+            val label = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(app.packageName, 0)).toString() }.getOrDefault(link.host)
+            Log.i("PhoneRemote", "page of ${link.host} to ${app.packageName}")
+            onMain { context.startActivity(Intent(view).setClassName(app.packageName, app.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            return "Opening it in $label"
+        }
+        val title = pageTitle(link.url) ?: return null
+        Log.i("PhoneRemote", "page of ${link.host} has no app here: searching for \u201C$title\u201D")
+        neon(context, title)
+        return "Looking for \u201C$title\u201D in Neon Tokyo"
+    }
+
+    /**
+     * A page's own name for itself (og:title, else <title>), without the site's name after it
+     * ("Dune: Part Two | Netflix" -> "Dune: Part Two"); null when the page can't be read in 3 s.
+     */
+    private fun pageTitle(url: String): String? = runCatching {
+        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 1500; c.readTimeout = 1500
+        c.instanceFollowRedirects = true
+        try {
+            if (c.responseCode !in 200..299) return@runCatching null
+            // (the head is enough: the first 64 KB)
+            val head = c.inputStream.bufferedReader().use { r ->
+                val buf = CharArray(65_536); var n = 0
+                while (n < buf.size) { val got = r.read(buf, n, buf.size - n); if (got < 0) break; n += got; if ("</head>" in String(buf, maxOf(0, n - got - 7), got + minOf(7, n - got))) break }
+                String(buf, 0, n)
+            }
+            val og = Regex("""<meta[^>]+property=["']og:title["'][^>]*content=["']([^"']+)["']""", RegexOption.IGNORE_CASE).find(head)?.groupValues?.get(1)
+                ?: Regex("""<meta[^>]+content=["']([^"']+)["'][^>]*property=["']og:title["']""", RegexOption.IGNORE_CASE).find(head)?.groupValues?.get(1)
+            val raw = og ?: Regex("""<title[^>]*>([^<]+)</title>""", RegexOption.IGNORE_CASE).find(head)?.groupValues?.get(1)
+            raw?.let { androidx.core.text.HtmlCompat.fromHtml(it, androidx.core.text.HtmlCompat.FROM_HTML_MODE_LEGACY).toString() }
+                ?.split(" | ", " - ", " \u2013 ", " \u2014 ")?.first()?.trim()
+                ?.removePrefix("Watch ")?.trim()
+                ?.takeIf { it.length in 2..120 }
+        } finally { c.disconnect() }
+    }.getOrNull()
 
     /**
      * Whether IMDb's [id] is a film or a series, by asking Cinemeta for it as a film first; null
