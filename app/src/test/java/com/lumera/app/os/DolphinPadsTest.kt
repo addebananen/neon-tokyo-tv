@@ -1,0 +1,42 @@
+package com.lumera.app.os
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DolphinPadsTest {
+    @Test
+    fun theGameCubePadIsLaidOutAsNintendosOnTheFirstPad() {
+        val ini = DolphinPads.gameCube(DolphinPads.device(1, "Wireless Controller")).lines()
+        assertEquals("[GCPad1]", ini[0])
+        assertTrue("Device = Android/1/Wireless Controller" in ini)
+        assertTrue("Buttons/A = `Button A`" in ini)
+        assertTrue("Buttons/B = `Button X`" in ini)
+        assertTrue("Main Stick/Up = `Axis 1-`" in ini)
+        assertTrue("C-Stick/Right = `Axis 11+`" in ini)
+        assertTrue("Triggers/R-Analog = `Axis 18+` | `Axis 22+`" in ini)
+        assertTrue("D-Pad/Left = `Axis 15-` | `Left`" in ini)
+    }
+
+    @Test
+    fun aWiiGameGetsARemoteWithANunchukAndTheGameCubePadToo() {
+        val files = DolphinPads.files("Wii", "Android/1/8BitDo Pro 2")
+        assertEquals(setOf("WiimoteNew.ini", "GCPadNew.ini"), files.keys)
+        val wii = files.getValue("WiimoteNew.ini").lines()
+        assertTrue("Source = 1" in wii)
+        assertTrue("Extension = Nunchuk" in wii)
+        assertTrue("Nunchuk/Stick/Left = `Axis 0-`" in wii)
+        assertTrue("IR/Up = `Axis 14-`" in wii)
+        assertEquals(setOf("GCPadNew.ini"), DolphinPads.files("GameCube", "x").keys)
+    }
+
+    @Test
+    fun mappingsMadeInDolphinAreLeftAlone() {
+        val files = DolphinPads.files("GameCube", "Android/1/x")
+        val s = DolphinPads.script("org.dolphinemu.dolphinemu", files, mapOf("GCPadNew.ini" to "abc"))
+        assertTrue(s.contains("! grep -q '^Buttons/A'"))
+        assertTrue(s.contains("= 'abc' ]"))
+        assertTrue(s.endsWith("fi; echo done"))
+        assertEquals(32, DolphinPads.md5("x").length)
+    }
+}

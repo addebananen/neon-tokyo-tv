@@ -471,6 +471,8 @@ object RetroLibrary {
      * didn't make), and its path as well for a build that reads paths.
      */
     private fun startOwn(context: Context, game: Game, engine: String): Boolean {
+        // (the controller in hand set up in Dolphin first: it maps nothing by itself on Android)
+        runCatching { DolphinTune.ensure(context, engine, game.console.short) }.onFailure { Log.w(TAG, "pads for $engine: ${it.message}") }
         val uri = GameDrop.uriOf(context, game.path)
         val pm = context.packageManager
         // (the TV's own front door where the box is a TV to Android, else the phone's: both start

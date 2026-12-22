@@ -1,0 +1,145 @@
+package com.lumera.app.os
+
+/**
+ * Neon Tokyo OS: the controller set up in Dolphin by the box (plain Kotlin, no Android: the
+ * Android side picks the pad and runs the script as root).
+ *
+ * Dolphin on Android maps nothing by itself (its GameCube defaults there are rumble alone), so a
+ * GameCube or Wii game started from Games would sit unplayable until a pad was mapped by hand in
+ * its menus. Before such a game starts, the box writes Dolphin's own controller files for the
+ * first pad connected: a GameCube controller on port 1 laid out as Nintendo's (A on the bottom
+ * face button, B left of it, X right, Y top, Z on R1, L and R on the triggers, analog where the
+ * pad has them) and a Wii Remote with a Nunchuk (the stick, C and Z on the left shoulders, B on
+ * the right trigger, pointing with the right stick, a shake on the right face button). Names as
+ * Dolphin's Android input reads them: the device "Android/<controller number>/<name>", keys
+ * "Button A", "Start", "Up", axes "Axis 0-" (Android's axis number and a direction).
+ *
+ * Never over mappings made in Dolphin: a file is written only where it is missing, maps nothing
+ * yet, or is still exactly what the box wrote last time.
+ */
+object DolphinPads {
+    /** Dolphin's own folder of settings in shared storage, as root reads it underneath. */
+    fun configDir(pkg: String): String = "/data/media/0/Android/data/$pkg/files/Config"
+
+    /** The pad as Dolphin names it: "Android/1/Wireless Controller". */
+    fun device(controllerNumber: Int, name: String): String = "Android/${controllerNumber.coerceAtLeast(0)}/$name"
+
+    private fun k(name: String) = "`$name`"
+
+    // Android's axes: X/Y the left stick, Z/RZ the right, HAT the D-pad as a hat, the triggers
+    // as LTRIGGER/RTRIGGER or BRAKE/GAS depending on the pad
+    private val STICK_UP = k("Axis 1-")
+    private val STICK_DOWN = k("Axis 1+")
+    private val STICK_LEFT = k("Axis 0-")
+    private val STICK_RIGHT = k("Axis 0+")
+    private val RIGHT_UP = k("Axis 14-")
+    private val RIGHT_DOWN = k("Axis 14+")
+    private val RIGHT_LEFT = k("Axis 11-")
+    private val RIGHT_RIGHT = k("Axis 11+")
+    private val L_ANALOG = "${k("Axis 17+")} | ${k("Axis 23+")}"
+    private val R_ANALOG = "${k("Axis 18+")} | ${k("Axis 22+")}"
+    private val DPAD = listOf(
+        "Up" to "${k("Axis 16-")} | ${k("Up")}",
+        "Down" to "${k("Axis 16+")} | ${k("Down")}",
+        "Left" to "${k("Axis 15-")} | ${k("Left")}",
+        "Right" to "${k("Axis 15+")} | ${k("Right")}"
+    )
+
+    /** GCPadNew.ini: port 1 the pad [device] as a GameCube controller. */
+    fun gameCube(device: String): String = buildString {
+        appendLine("[GCPad1]")
+        appendLine("Device = $device")
+        appendLine("Buttons/A = ${k("Button A")}")
+        appendLine("Buttons/B = ${k("Button X")}")
+        appendLine("Buttons/X = ${k("Button B")}")
+        appendLine("Buttons/Y = ${k("Button Y")}")
+        appendLine("Buttons/Z = ${k("Button R1")}")
+        appendLine("Buttons/Start = ${k("Start")}")
+        appendLine("Main Stick/Up = $STICK_UP")
+        appendLine("Main Stick/Down = $STICK_DOWN")
+        appendLine("Main Stick/Left = $STICK_LEFT")
+        appendLine("Main Stick/Right = $STICK_RIGHT")
+        appendLine("C-Stick/Up = $RIGHT_UP")
+        appendLine("C-Stick/Down = $RIGHT_DOWN")
+        appendLine("C-Stick/Left = $RIGHT_LEFT")
+        appendLine("C-Stick/Right = $RIGHT_RIGHT")
+        appendLine("Triggers/L = ${k("Button L2")}")
+        appendLine("Triggers/R = ${k("Button R2")}")
+        appendLine("Triggers/L-Analog = $L_ANALOG")
+        appendLine("Triggers/R-Analog = $R_ANALOG")
+        for ((d, e) in DPAD) appendLine("D-Pad/$d = $e")
+        appendLine("Rumble/Motor = ${k("Motor 0")}")
+    }
+
+    /** WiimoteNew.ini: Wii Remote 1 emulated, with a Nunchuk, on the pad [device]. */
+    fun wii(device: String): String = buildString {
+        appendLine("[Wiimote1]")
+        appendLine("Device = $device")
+        appendLine("Source = 1")
+        appendLine("Buttons/A = ${k("Button A")}")
+        appendLine("Buttons/B = ${k("Button R2")} | ${k("Axis 18+")} | ${k("Axis 22+")}")
+        appendLine("Buttons/1 = ${k("Button X")}")
+        appendLine("Buttons/2 = ${k("Button Y")}")
+        appendLine("Buttons/- = ${k("Select")}")
+        appendLine("Buttons/+ = ${k("Start")}")
+        appendLine("Buttons/Home = ${k("Button L3")}")
+        for ((d, e) in DPAD) appendLine("D-Pad/$d = $e")
+        appendLine("IR/Up = $RIGHT_UP")
+        appendLine("IR/Down = $RIGHT_DOWN")
+        appendLine("IR/Left = $RIGHT_LEFT")
+        appendLine("IR/Right = $RIGHT_RIGHT")
+        appendLine("IR/Recenter = ${k("Button R3")}")
+        appendLine("Shake/X = ${k("Button B")}")
+        appendLine("Shake/Y = ${k("Button B")}")
+        appendLine("Shake/Z = ${k("Button B")}")
+        appendLine("Extension = Nunchuk")
+        appendLine("Nunchuk/Buttons/C = ${k("Button L1")}")
+        appendLine("Nunchuk/Buttons/Z = ${k("Button L2")} | ${k("Axis 17+")} | ${k("Axis 23+")}")
+        appendLine("Nunchuk/Stick/Up = $STICK_UP")
+        appendLine("Nunchuk/Stick/Down = $STICK_DOWN")
+        appendLine("Nunchuk/Stick/Left = $STICK_LEFT")
+        appendLine("Nunchuk/Stick/Right = $STICK_RIGHT")
+        appendLine("Nunchuk/Shake/X = ${k("Button R1")}")
+        appendLine("Nunchuk/Shake/Y = ${k("Button R1")}")
+        appendLine("Nunchuk/Shake/Z = ${k("Button R1")}")
+        appendLine("Rumble/Motor = ${k("Motor 0")}")
+    }
+
+    /** The files the box writes for a game of [console] ("GameCube" or "Wii"), by name. */
+    fun files(console: String, device: String): Map<String, String> =
+        if (console == "Wii") mapOf("WiimoteNew.ini" to wii(device), "GCPadNew.ini" to gameCube(device))
+        else mapOf("GCPadNew.ini" to gameCube(device))
+
+    /** The md5 of [text] as md5sum prints it, to know the box's own file again. */
+    fun md5(text: String): String =
+        java.security.MessageDigest.getInstance("MD5").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    /**
+     * The script, as root, that writes each of [files] into Dolphin [pkg]'s settings folder where
+     * that file is missing, maps nothing yet (no "Buttons/A" line), or is what the box wrote last
+     * ([written]: file name to the md5 written then), owned and labelled as the folder is. Says
+     * "wrote <name>" or "kept <name>" for each, then "done"; "no dolphin folder" before Dolphin's
+     * first start (its folder is made as it first runs).
+     */
+    fun script(pkg: String, files: Map<String, String>, written: Map<String, String>): String = buildString {
+        val dir = quote(configDir(pkg))
+        val files0 = quote(configDir(pkg).substringBeforeLast('/'))
+        append("d=$dir; if [ ! -d $files0 ]; then echo 'no dolphin folder'; else ")
+        append("[ -d \"\$d\" ] || { mkdir -p \"\$d\" && chown \$(stat -c %u:%g $files0) \"\$d\" && chmod 771 \"\$d\"; chcon \$(ls -Zd $files0 | awk '{print \$1}') \"\$d\" 2>/dev/null; }; ")
+        append("o=\$(stat -c %u:%g \"\$d\"); c=\$(ls -Zd \"\$d\" | awk '{print \$1}'); ")
+        for ((name, text) in files) {
+            val f = "\"\$d\"/${quote(name)}"
+            val mine = written[name]?.let { quote(it) } ?: "''"
+            val b64 = java.util.Base64.getEncoder().encodeToString(text.toByteArray())
+            append("f=$f; ")
+            append("if [ ! -f \"\$f\" ] || ! grep -q '^Buttons/A' \"\$f\" || [ \"\$(md5sum \"\$f\" | cut -d' ' -f1)\" = $mine ]; then ")
+            append("echo '$b64' | base64 -d > \"\$f.neon\" && mv \"\$f.neon\" \"\$f\" && chown \"\$o\" \"\$f\" && chmod 660 \"\$f\"; ")
+            append("chcon \"\$c\" \"\$f\" 2>/dev/null || restorecon \"\$f\" 2>/dev/null; echo ${quote("wrote $name")}; ")
+            append("else echo ${quote("kept $name")}; fi; ")
+        }
+        append("fi; echo done")
+    }
+
+    /** [s] in single quotes for the shell. */
+    private fun quote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
+}
