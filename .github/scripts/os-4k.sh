@@ -1115,6 +1115,12 @@ else
   # (a link it can't open is searched for instead, never an error)
   r=$(curl -s -m 15 -X POST -H "X-Neon-Key: $k" -H 'Content-Type: application/json' -d '{"url":"not a link at all"}' "$R/api/send")
   echo "send text: $r" >> "$ps"
+  # The Search tab's results as the phone types (apps, films and series, YouTube): Cinemeta answers
+  # the CI, YouTube's servers don't, so films and series are what is checked
+  r=$(curl -s -m 25 -H "X-Neon-Key: $k" "$R/api/find?q=interstellar")
+  echo "find: $(echo "$r" | head -c 600)" >> "$ps"
+  echo "$r" | grep -q '"titles":\[{' || echo "::warning::phone search: no films or series found for interstellar ($(adb logcat -d -s PhoneFind:I | tail -n 2 | tr '\n' ' '))"
+  echo "$r" | grep -q '"link":"https://www.imdb.com/title/tt' || echo "::warning::phone search: a title found has no link to open it with"
 fi
 adb forward --remove tcp:18765 > /dev/null 2>&1
 adb logcat -d -s PhoneRemote:I | tail -n 12 >> "$ps"

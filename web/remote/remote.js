@@ -307,6 +307,12 @@
               <button class="chip" data-where="tv">Google TV</button>
             </div>
             <p class="say" id="where-say"></p>
+            <div class="found" id="found" hidden>
+              <div class="section" id="f-apps-h" hidden>Apps</div><div class="f-apps" id="f-apps"></div>
+              <div class="section" id="f-titles-h" hidden>Films and series</div><div class="f-titles" id="f-titles"></div>
+              <div class="section" id="f-videos-h" hidden>On YouTube</div><div class="list" id="f-videos"></div>
+              <p class="say" id="f-none" hidden></p>
+            </div>
             <div class="section" id="recent-h">Recent</div>
             <div class="list" id="recent"></div>
           </section>
@@ -619,6 +625,59 @@
         else if (r?.result !== 'service') toast('The TV couldn’t search that', true);
       }
       q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(q.value); } });
+
+      // An OS box shows what it has as you type: its apps, films and series, YouTube; tap one
+      // and the TV opens it (a link back through search, the way a pasted one goes)
+      if (hello.find) {
+        const found = $('#found'), page = found.closest('.page');
+        let findTimer = 0, asked = '';
+        const wants = (kind) => where === 'smart' || (where === 'neon' && kind === 'titles') || (where === 'youtube' && kind === 'videos');
+        const fill = (r) => {
+          const apps = wants('apps') ? r.apps || [] : [];
+          const titles = wants('titles') ? r.titles || [] : [];
+          const videos = wants('videos') ? r.videos || [] : [];
+          $('#f-apps-h').hidden = !apps.length;
+          $('#f-apps').innerHTML = apps.map((a) => `<button class="f-app" data-pkg="${esc(a.pkg)}" data-label="${esc(a.label)}"><span class="art"><img alt="" decoding="async" src="/api/icon?pkg=${encodeURIComponent(a.pkg)}&k=${encodeURIComponent(key)}"><b class="letter">${esc((a.label || '?').slice(0, 1))}</b></span><span class="name">${esc(a.label)}</span></button>`).join('');
+          $('#f-titles-h').hidden = !titles.length;
+          $('#f-titles').innerHTML = titles.map((t) => `<button class="f-title" data-link="${esc(t.link)}" data-label="${esc(t.name)}"><span class="poster"><img alt="" loading="lazy" decoding="async" src="${esc(t.poster)}"><b>${esc(t.name)}</b></span><span class="name">${esc(t.name)}</span><span class="meta">${esc(t.year)}${t.type === 'series' ? ' · Series' : ''}</span></button>`).join('');
+          $('#f-videos-h').hidden = !videos.length;
+          $('#f-videos').innerHTML = videos.map((v) => `<button class="f-video" data-link="${esc(v.link)}" data-label="${esc(v.title)}"><span class="thumb"><img alt="" loading="lazy" decoding="async" src="${esc(v.thumb || '')}">${v.length ? `<i>${esc(v.length)}</i>` : ''}</span><span class="words"><span class="name">${esc(v.title)}</span><span class="meta">${esc(v.channel)}</span></span></button>`).join('');
+          found.querySelectorAll('img').forEach((img) => { const done = () => img.classList.add('in'); if (img.complete && img.naturalWidth) done(); else img.addEventListener('load', done, { once: true }); });
+          const any = apps.length || titles.length || videos.length;
+          $('#f-none').hidden = !!any;
+          $('#f-none').textContent = any ? '' : `Nothing for “${r.q}” yet. Search sends it to the TV.`;
+          found.hidden = false;
+          page.classList.add('finding');
+        };
+        const clear = () => { found.hidden = true; page.classList.remove('finding'); asked = ''; };
+        const ask = async () => {
+          const text = q.value.trim();
+          if (text.length < 2 || !['smart', 'neon', 'youtube'].includes(where) || /^https?:\/\//i.test(text)) { clear(); return; }
+          if (text === asked) return;
+          asked = text;
+          let r;
+          try { r = await api(`find?q=${encodeURIComponent(text)}`); } catch { return; }
+          if (q.value.trim() === text) fill(r);
+        };
+        q.addEventListener('input', () => { clearTimeout(findTimer); findTimer = setTimeout(ask, 380); });
+        $('#where').addEventListener('click', () => { asked = ''; setTimeout(ask, 0); });
+        const pick = (b, how) => {
+          haptic(true);
+          const typed = q.value.trim();
+          if (typed) { store.set(RECENT, [typed, ...store.get(RECENT, []).filter((r) => r.toLowerCase() !== typed.toLowerCase())].slice(0, 8)); recent(); }
+          q.blur();
+          const label = b.dataset.label;
+          (how === 'open' ? send('open', { pkg: b.dataset.pkg }) : send('search', { q: b.dataset.link, where: 'smart' })).then((r) => {
+            r = outcome(r);
+            if (r?.result === 'ok' || r === 'ok') toast(`Opening ${label} on the TV`);
+            else if (r?.result !== 'service') toast('The TV couldn’t open it', true);
+          });
+        };
+        found.addEventListener('click', (e) => {
+          const app = e.target.closest('.f-app'); if (app) { pick(app, 'open'); return; }
+          const b = e.target.closest('.f-title, .f-video'); if (b) pick(b, 'link');
+        });
+      }
       // Shared from the phone's share menu on its way here: an OS box opens it where it belongs
       if (sharedText) {
         if (hello.os) go(sharedText, 'smart');
