@@ -313,6 +313,43 @@ done
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_filmlook deep_blue > /dev/null 2>&1
 sleep 3
 
+# --- Film and series pages ---------------------------------------------------------------------
+# A film's page, the rows under it, a series' page with its seasons and episodes, and the sources
+# a held OK on Play opens. Opened the way Neon Home's Continue watching opens them (the profile
+# made above is the first, id 1)
+open_title() {
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --ei nt_open_profile 1 \
+    --es nt_open_type "$1" --es nt_open_id "$2" --es nt_open_name "'$3'" > /dev/null 2>&1
+}
+open_title movie tt15239678 "Dune: Part Two"
+wait_for "Play\\|Resume" 30 || echo "::warning::the film's page never showed its Play button"
+sleep 6
+shot page-film
+key DPAD_DOWN; sleep 2.5
+shot page-film-cast
+key DPAD_DOWN DPAD_DOWN; sleep 2.5
+shot page-film-more
+key DPAD_UP DPAD_UP DPAD_UP; sleep 2
+# Held OK on Play: every source to choose from
+hold_keys 23 1.4; sleep 6
+shot page-film-sources
+key BACK; sleep 1.5
+key BACK; sleep 2
+open_title series tt2788316 "Shogun"
+wait_for "Play\\|Resume" 30 || echo "::warning::the series' page never showed its Play button"
+sleep 6
+shot page-series
+key DPAD_DOWN; sleep 2.5
+shot page-series-episodes
+key DPAD_RIGHT DPAD_RIGHT; sleep 2
+shot page-series-episode-focus
+key DPAD_UP; sleep 1.5
+# The Episodes button (the side panel, where the series' page has no row of its own)
+key DPAD_RIGHT; sleep 1; key DPAD_CENTER; sleep 4
+shot page-series-panel
+key BACK; sleep 1.5
+key BACK; sleep 2
+
 # Search as the OS lays it out: a compact grid of keys, the best match wide, one grid of results,
 # then the letters taken away again for what to watch
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_search dune > /dev/null 2>&1
@@ -386,6 +423,12 @@ with open(out + "/guide.xml", "w") as f:
             at += length; i += 1
     f.write("</tv>\n")
 PY
+# A channel that really plays: a minute and a half of the test film as a transport stream
+if command -v ffmpeg > /dev/null && [ -f "film/Tokyo Nights.mp4" ]; then
+  for c in hockey sport; do
+    ffmpeg -hide_banner -loglevel error -y -i "film/Tokyo Nights.mp4" -t 90 -c copy -bsf:v h264_mp4toannexb -f mpegts "/tmp/iptv/$c.ts" || true
+  done
+fi
 (cd /tmp/iptv && python3 -m http.server 8091 --bind 127.0.0.1 > /dev/null 2>&1) & IPTV=$!
 adb reverse tcp:8091 tcp:8091 > /dev/null
 sleep 1
@@ -396,6 +439,15 @@ adb logcat -d -s NeonGuide:* | tail -n 3 > "$OUT/guide-log.txt"
 shot live-guide
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 1.5
 shot live-guide-hockey
+# OK plays the channel in focus: its banner over the picture (a minute of the test film as the
+# channel's stream, when the runner made one)
+if [ -s /tmp/iptv/hockey.ts ]; then
+  key DPAD_CENTER; sleep 7
+  shot live-channel
+  key DPAD_DOWN; sleep 5
+  shot live-channel-zap
+  key BACK; sleep 2
+fi
 key BACK; sleep 1; key BACK; sleep 1
 kill "$IPTV" 2> /dev/null
 adb reverse --remove tcp:8091 > /dev/null 2>&1
@@ -487,6 +539,16 @@ PY
   adb shell input keyevent DPAD_RIGHT; sleep 0.8
   adb shell input keyevent DPAD_RIGHT; sleep 1
   pshot player-seekbar
+  # Paused and left alone for ten seconds: the pause screen over the dimmed frame; then the
+  # Picture and sound panel (Up out of it, Up to the buttons, along to the last but one)
+  adb shell input keyevent DPAD_CENTER; sleep 12
+  pshot player-pause-info
+  adb shell input keyevent DPAD_UP; sleep 2
+  adb shell input keyevent DPAD_UP; sleep 1.2
+  for k in 1 2 3; do adb shell input keyevent DPAD_RIGHT; sleep 0.8; done
+  adb shell input keyevent DPAD_CENTER; sleep 2.5
+  pshot player-tools
+  adb shell input keyevent BACK; sleep 1.5
   adb logcat -d | grep -iE "PlaybackException|ExoPlayerImpl|MediaCodecRenderer|ExoPlayerBackend|Codec.*error|NeonSignal|SeekThumbnailer" | tail -n 60 > "$OUT/player-errors.txt"
   sleep 3
   record_end player-controls
