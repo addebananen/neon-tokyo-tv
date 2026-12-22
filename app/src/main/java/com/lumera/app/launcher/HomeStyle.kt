@@ -19,10 +19,12 @@ import com.lumera.app.ui.theme.KanitFamily
 // The other faces the styles letter in (SIL Open Font License, see third_party/fonts)
 private val OutfitMedium = FontFamily(Font(R.font.outfit_medium, FontWeight.Medium))
 
-// Neon Tokyo OS › Accessibility › Bold text: the same words a weight heavier (semibold for the
-// medium the OS writes in, bold for its semibold headings)
+// Neon Tokyo OS › Accessibility › Bold text: the same words two weights heavier, bold for the
+// medium the OS writes in and for its headings, semibold for its few regular words (round t1:
+// one weight heavier barely showed from the sofa)
 private val OutfitHeavier = FontFamily(
-    Font(R.font.outfit_semibold, FontWeight.Medium),
+    Font(R.font.outfit_semibold, FontWeight.Normal),
+    Font(R.font.outfit_bold, FontWeight.Medium),
     Font(R.font.outfit_bold, FontWeight.SemiBold),
     Font(R.font.outfit_bold, FontWeight.Bold)
 )

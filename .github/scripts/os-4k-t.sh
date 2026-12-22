@@ -51,30 +51,46 @@ shot themes-golden
 t_walk deepblue:aurora 10
 sleep 7
 shot themes-aurora
-# Each tab in turn: Up to the tabs, Right opens the next, Down lands on its card in use, Right tries the next card
+# Each tab in turn: Up to the tabs, Right opens the next, Down lands on its card in use, Right tries
+# the next card; waited for by the picker's own word that it tried a card of that kind (round t1:
+# a tab switch lost under the playing Old TV card left every shot after it one tab behind)
 t_tab() {
-  key DPAD_UP DPAD_RIGHT
-  sleep 4
-  key DPAD_DOWN DPAD_RIGHT
+  local n a
+  n=$(t_count OsThemes "trying $3:")
+  for a in 1 2; do
+    key DPAD_UP DPAD_RIGHT
+    sleep 4
+    key DPAD_DOWN DPAD_RIGHT
+    t_wait OsThemes "trying $3:" "$((n + 1))" 25 && break
+    echo "::warning::the $1 tab tried no second card (try $a)"
+    n=$(t_count OsThemes "trying $3:")
+  done
   sleep "$2"
   shot "themes-$1"
 }
-t_tab glass 8
-t_tab icons 7
-t_tab motion 2
-t_tab clock 6
-t_tab screensaver 3
-t_tab wake 3
-# (off the playing sample before the tabs: the slow emulator draws it frame by frame)
-key DPAD_RIGHT; sleep 2
-t_tab sound 3
-t_tab youtube 3
+t_tab glass 8 glass
+t_tab icons 7 icons
+t_tab motion 2 motion
+t_tab clock 6 clock
+t_tab screensaver 3 dream
+t_tab wake 3 wake
+# The Old TV's card playing, then on to the still "Straight to Home" before the next tab (the slow
+# emulator draws a playing sample frame by frame)
+t_walk wake:crt 3
+sleep 6
+shot themes-wake-crt
+t_walk wake:off 3
+sleep 2
+t_tab sound 3 sound
+t_tab youtube 3 youtube
 quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
 sleep 5
 shot themes-youtube-ambient
+n0=$(t_count OsThemes "trying films:")
 key DPAD_UP DPAD_RIGHT
 sleep 4
 key DPAD_DOWN
+t_wait OsThemes "trying films:" "$n0" 20 || echo "::warning::the Films tab never tried a card"
 quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
 sleep 3
 shot themes-films
@@ -88,8 +104,8 @@ sleep 5
 key DPAD_DOWN DPAD_RIGHT
 sleep 8
 shot themes-looks
-# Day & night, the look that turns with the sun (in focus it walks the day)
-key DPAD_RIGHT
+# Day & night, the look that turns with the sun (in focus the sun crosses its arc)
+t_walk look:daynight 3
 sleep 8
 shot themes-looks-daynight
 key BACK
@@ -165,6 +181,8 @@ t_crt() {
 t_crt 0.12 wake-crt-line
 t_crt 0.24 wake-crt-open
 t_crt 0.55 wake-crt-greeting
+# (the greeting gone, Home's clock and rows coming up under the set as it settles)
+t_crt 0.9 wake-crt-home
 adb logcat -d -s NeonHome:I | grep "os intro" > "$OUT/intro.txt" 2>&1
 grep -q "ADRIAN" "$OUT/intro.txt" || echo "::warning::the wake never greeted Adrian by name"
 
@@ -304,15 +322,34 @@ t_ok_until "values profiles:wake"
 sleep 6
 shot settings-profiles-wake
 key BACK; sleep 4
-# A profile changed over Settings: the editor, then Back to Settings
+# A profile's own page (round t1: a page of Settings in place of the chip editor): its rows, the
+# picker's own cards as value lists, the name typed with the remote, then Back to Profiles
 key DPAD_UP DPAD_UP DPAD_UP
 sleep 2
-e0=$(t_count HomeProfiles "open")
-key DPAD_CENTER
-t_wait HomeProfiles "open" "$e0" 15 || echo "::warning::the profile editor never opened from Settings"
+t_ok_until "page profile"
 sleep 6
-shot settings-profile-edit
+shot settings-profile
+t_to_row profile:glass 6
+t_ok_until "values profile:glass"
+sleep 6
+shot settings-profile-glass
 key BACK; sleep 4
+t_to_row profile:motion 4
+t_ok_until "values profile:motion"
+sleep 6
+shot settings-profile-motion
+key BACK; sleep 4
+key DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP
+sleep 2
+n0=$(t_count OsName "open")
+key DPAD_CENTER
+t_wait OsName "open" "$n0" 12 || echo "::warning::the name sheet never opened"
+sleep 5
+key DPAD_RIGHT DPAD_DOWN
+sleep 3
+shot settings-profile-name
+key BACK; sleep 4
+key BACK; sleep 5
 shot settings-profile-back
 t_close
 # Look & feel: a row for each of the picker's tabs, by what is worn there now

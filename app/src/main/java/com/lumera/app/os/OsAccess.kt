@@ -58,6 +58,18 @@ object OsAccess {
         android.util.Log.i("OsAccess", "bold text ${if (on) "on" else "off"}")
     }
 
+    /** The name of the text size the box has now ("Small" under the default). */
+    fun textScaleName(context: Context): String {
+        val scale = runCatching { android.provider.Settings.System.getFloat(context.contentResolver, android.provider.Settings.System.FONT_SCALE) }.getOrNull()
+            ?: context.resources.configuration.fontScale
+        return when {
+            scale < 0.95f -> "Small"
+            scale <= 1.07f -> "Default"
+            scale <= 1.22f -> "Large"
+            else -> "Largest"
+        }
+    }
+
     /** Android's font scale for the whole box; false where the box may not write it. */
     fun setTextScale(context: Context, scale: Float): Boolean = runCatching {
         android.provider.Settings.System.putFloat(context.contentResolver, android.provider.Settings.System.FONT_SCALE, scale)

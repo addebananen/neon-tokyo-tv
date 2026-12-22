@@ -195,7 +195,9 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                         // With Reduce motion on, Home holds still whatever these say, so they step aside
                         // (three rows a side: round 42's panel had four here and two on the right,
                         // then a void; the TV's intro is the box's own, so it stands with those)
-                        MotionRows(context, first, still = com.lumera.app.os.OsAccess.still, waiting = !landed, onLanded = { landed = true }, wake = false)
+                        // (four a side from round t1: the box's wake joins Home's rows, Bold text and
+                        // Text size the box-wide ones)
+                        MotionRows(context, first, still = com.lumera.app.os.OsAccess.still, waiting = !landed, onLanded = { landed = true }, wake = true)
                     }
                     Box(Modifier.padding(horizontal = 24.dp).width(1.dp).fillMaxHeight().background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f)))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -238,9 +240,18 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                             PanelButton("Off", look, primary = !access.moreContrast, modifier = waitOut) { access.set(context, moreContrast = false) }
                             PanelButton("On", look, primary = access.moreContrast, modifier = waitOut) { access.set(context, moreContrast = true) }
                         }
-                        MotionRow(WakeTitle, WakeNote) {
-                            PanelButton("Off", look, primary = !HomeMotion.wakeIntro, modifier = waitOut) { HomeMotion.set(context, wakeIntro = false) }
-                            PanelButton("On", look, primary = HomeMotion.wakeIntro, modifier = waitOut) { HomeMotion.set(context, wakeIntro = true) }
+                        // Bold text and the text size, here as in Settings › Accessibility (round t1)
+                        MotionRow("BOLD TEXT", "Every word of the box\u2019s own screens heavier") {
+                            PanelButton("Off", look, primary = !access.bold, modifier = waitOut) { access.setBold(context, false) }
+                            PanelButton("On", look, primary = access.bold, modifier = waitOut) { access.setBold(context, true) }
+                        }
+                        var sizeNow by remember { mutableStateOf(access.textScaleName(context)) }
+                        MotionRow("TEXT SIZE", "Larger words on every screen of the box, and in the apps") {
+                            access.textScales.forEach { (scale, name) ->
+                                PanelButton(name, look, primary = name == sizeNow, modifier = waitOut) {
+                                    if (access.setTextScale(context, scale)) sizeNow = name
+                                }
+                            }
                         }
                     }
                 }

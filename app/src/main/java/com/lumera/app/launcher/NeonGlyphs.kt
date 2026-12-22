@@ -187,7 +187,23 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     // A sound wave in a circle: the synth's voice
     Wave(circle(50, 50, 34) + "M26 50 Q32 34 38 50 Q44 66 50 50 Q56 34 62 50 Q68 66 74 50"),
     // Sun and moon halves: a look that changes from day to night
-    DayNight(circle(50, 50, 26) + "M50 24 V76 M50 8 V16 M50 84 V92 M8 50 H16 M84 50 H92 M20 20 L26 26 M74 74 L80 80 M80 20 L74 26 M26 74 L20 80");
+    DayNight(circle(50, 50, 26) + "M50 24 V76 M50 8 V16 M50 84 V92 M8 50 H16 M84 50 H92 M20 20 L26 26 M74 74 L80 80 M80 20 L74 26 M26 74 L20 80"),
+    // A name tag on its string: what someone or something is called
+    Tag("M16 30 H62 L84 50 L62 70 H16 Z M66 50 H66.1 M30 44 H48 M30 56 H44"),
+    // A painter's palette: a whole look (paint, wallpaper and the rest together)
+    Palette("M50 14 A36 36 0 1 0 50 86 Q60 86 60 76 Q60 68 68 68 H76 Q86 68 86 54 Q86 14 50 14 Z" + circle(32, 44, 5) + circle(46, 30, 5) + circle(64, 32, 5) + circle(36, 64, 5)),
+    // A speech bubble saying hello: the wake greeting someone by name
+    Hello("M16 22 H84 V66 H46 L28 82 V66 H16 Z M34 38 V52 M34 45 H46 M46 38 V52 M58 38 V52 M66 38 V52"),
+    // Two people, one behind the other: whose Home it is
+    People(circle(38, 34, 13) + "M12 84 Q12 58 38 58 Q64 58 64 84" + "M58 24 A13 13 0 1 1 64 47 M70 60 Q88 64 88 84"),
+    // An hourglass: after this long
+    Hourglass("M28 14 H72 M28 86 H72 M32 14 Q32 40 50 50 Q68 40 68 14 M32 86 Q32 60 50 50 Q68 60 68 86 M42 78 H58"),
+    // A frame with arrows out to its corners: a picture brought up to a bigger size
+    Expand(rect(30, 30, 40, 40, 6) + "M14 30 V14 H30 M70 14 H86 V30 M86 70 V86 H70 M30 86 H14 V70 M18 18 L30 30 M82 18 L70 30 M82 82 L70 70 M18 82 L30 70"),
+    // A clock face: the time of day
+    Clock(circle(50, 50, 34) + "M50 28 V50 L64 60"),
+    // Home's tiles: a wide one over two smaller
+    Tiles(rect(14, 22, 72, 24, 7) + rect(14, 54, 33, 24, 7) + rect(53, 54, 33, 24, 7));
 
     /** The icon's outline on the 100 by 100 grid, made once. */
     val path: Path by lazy { PathParser().parsePathString(pathData).toPath() }

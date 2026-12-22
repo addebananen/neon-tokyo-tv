@@ -1,0 +1,261 @@
+package com.lumera.app.launcher
+
+import android.util.Log
+import android.view.KeyEvent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import com.lumera.app.os.OsAccess
+
+/**
+ * Neon Tokyo OS: a name typed with the remote, laid over Settings as its own page (Settings ›
+ * Profiles › a profile › Name). On the left the face the name makes (its first letter) or a tag,
+ * and the name as it is typed; on the right a grid of keys six across, as the OS's search has
+ * (Adrian chose a compact grid over the one-row alphabet), the letters Swedish names need
+ * included, and under them Space, Delete and Done. Letters start each word in capitals. A
+ * keyboard's own keys type too. Back leaves the name as it was.
+ */
+@Composable
+internal fun OsNameSheet(
+    title: String,
+    initial: String,
+    face: HomeProfile?,
+    maxLength: Int = 20,
+    onDone: (String) -> Unit,
+    onClose: () -> Unit
+) {
+    var name by remember { mutableStateOf(initial) }
+    fun type(c: Char) {
+        if (name.length >= maxLength) return
+        val capital = name.isEmpty() || name.last() == ' ' || name.last() == '-'
+        name += if (capital) c.uppercaseChar() else c
+    }
+    fun space() { if (name.isNotEmpty() && name.last() != ' ' && name.length < maxLength) name += ' ' }
+    fun delete() { if (name.isNotEmpty()) name = name.dropLast(1) }
+    fun done() {
+        val clean = name.trim().replace(Regex(" +"), " ")
+        Log.i("OsName", "done ${if (clean.isEmpty()) "(kept)" else clean}")
+        if (clean.isNotEmpty()) onDone(clean) else onClose()
+    }
+    LaunchedEffect(Unit) { Log.i("OsName", "open $title") }
+    OverASheet()
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = false)
+    ) {
+        val view = LocalView.current
+        DisposableEffect(view) {
+            (view.parent as? DialogWindowProvider)?.window?.setDimAmount(0f)
+            onDispose { }
+        }
+        val rise = remember { Animatable(0f) }
+        LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 220 else 420, easing = FastOutSlowInEasing)) }
+        val first = remember { FocusRequester() }
+        var landed by remember { mutableStateOf(false) }
+        FocusOnceShown(first) { landed }
+        Row(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = rise.value
+                    if (!OsAccess.still) translationY = (1f - rise.value) * 14.dp.toPx()
+                }
+                // A keyboard's own keys type as well (a phone's or a USB keyboard)
+                .onPreviewKeyEvent { e ->
+                    val k = e.nativeKeyEvent
+                    if (k.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
+                    val c = k.unicodeChar.toChar()
+                    when {
+                        k.keyCode == KeyEvent.KEYCODE_DEL -> { delete(); true }
+                        k.keyCode == KeyEvent.KEYCODE_SPACE -> { space(); true }
+                        k.keyCode == KeyEvent.KEYCODE_ENTER && k.isFromKeyboard() -> { done(); true }
+                        c.isLetter() || c == '-' -> { type(c.lowercaseChar()); true }
+                        else -> false
+                    }
+                }
+                .padding(start = Side, end = Side, top = 44.dp, bottom = 24.dp)
+        ) {
+            // The face the name makes, and the name as it is typed, where Settings shows the row in focus
+            Box(Modifier.weight(0.4f).fillMaxHeight()) {
+                Column(Modifier.fillMaxSize().padding(bottom = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    if (face != null) Showcase(Glyph.Person to " ", face = face.copy(name = name.ifBlank { " " }))
+                    else Showcase(Glyph.Tag to " ")
+                }
+                Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+                    SheetHint("OK", "Type")
+                    SheetHint("Back", if (initial.isBlank()) "Cancel" else "Keep \u2018$initial\u2019")
+                }
+            }
+            Spacer(Modifier.width(40.dp))
+            Column(Modifier.weight(0.6f).fillMaxHeight()) {
+                OsSheetTitle(title, Modifier.padding(start = 18.dp))
+                Spacer(Modifier.height(18.dp))
+                NameLine(name, Modifier.padding(start = 18.dp, end = 24.dp))
+                Spacer(Modifier.height(22.dp))
+                Keys(
+                    first = first,
+                    onLanded = { landed = true },
+                    onKey = { type(it) },
+                    onSpace = { space() },
+                    onDelete = { delete() },
+                    onDone = { done() },
+                    modifier = Modifier.padding(start = 18.dp)
+                )
+            }
+        }
+    }
+}
+
+/** The name as it stands, large on one line over a fine rule, the caret blinking after it. */
+@Composable
+private fun NameLine(name: String, modifier: Modifier) {
+    val blink = rememberInfiniteTransition(label = "caret")
+    val on by blink.animateFloat(1f, 0f, infiniteRepeatable(tween(560), RepeatMode.Reverse), label = "caretOn")
+    Column(modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(44.dp)) {
+            BasicText(
+                name,
+                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 30.sp, color = Color.White),
+                maxLines = 1,
+                overflow = TextOverflow.Clip
+            )
+            Box(
+                Modifier
+                    .padding(start = 3.dp)
+                    .size(2.dp, 30.dp)
+                    .graphicsLayer { alpha = if (OsAccess.still) 1f else on }
+                    .background(Color.White)
+            )
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.3f)))
+    }
+}
+
+/** The letters six across (Swedish names' Å, Ä and Ö among them), then Space, Delete and Done. */
+private val Letters = "abcdefghijklmnopqrstuvwxyzåäö-".toList()
+
+@Composable
+private fun Keys(
+    first: FocusRequester,
+    onLanded: () -> Unit,
+    onKey: (Char) -> Unit,
+    onSpace: () -> Unit,
+    onDelete: () -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier
+) {
+    val gap = 6.dp
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
+        Letters.chunked(6).forEachIndexed { r, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                row.forEachIndexed { i, c ->
+                    Key(
+                        c.uppercase(),
+                        Modifier.width(KeyW).then(if (r == 0 && i == 0) Modifier.focusRequester(first) else Modifier),
+                        onFocus = onLanded
+                    ) { onKey(c) }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            val wide = KeyW * 2 + gap
+            Key("Space", Modifier.width(wide), onFocus = onLanded, onClick = onSpace)
+            Key("Delete", Modifier.width(wide), onFocus = onLanded, onClick = onDelete)
+            Key("Done", Modifier.width(wide), onFocus = onLanded, strong = true, onClick = onDone)
+        }
+    }
+}
+
+private val KeyW = 54.dp
+
+/** A key: a breath of glass at rest, the OS's white plate with dark writing in focus. */
+@Composable
+private fun Key(label: String, modifier: Modifier, onFocus: () -> Unit, strong: Boolean = false, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 120 else 200), label = "key")
+    Box(
+        modifier
+            .height(40.dp)
+            .graphicsLayer {
+                val grow = if (OsAccess.still) 1f else 1f + 0.06f * lit
+                scaleX = grow; scaleY = grow
+            }
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocus()
+            }
+            .onPreviewKeyEvent { e ->
+                val k = e.nativeKeyEvent
+                val ok = k.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || (k.keyCode == KeyEvent.KEYCODE_ENTER && !k.isFromKeyboard())
+                if (ok && k.action == KeyEvent.ACTION_UP) { onClick(); true } else ok
+            }
+            .focusable()
+            .clip(RoundedCornerShape(10.dp))
+            .drawBehind {
+                val rest = if (strong) 0.16f else if (OsAccess.contrast) 0.14f else 0.08f
+                drawRect(lerp(Color.White.copy(alpha = rest), Color.White.copy(alpha = 0.95f), lit))
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        BasicText(
+            label,
+            style = TextStyle(
+                fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = if (label.length > 1) 14.sp else 17.sp,
+                color = lerp(Color.White, Color(0xFF0A1222), lit)
+            )
+        )
+    }
+}
+
+/** A key from a real keyboard (a phone's or a USB one), not the remote's OK. */
+private fun KeyEvent.isFromKeyboard(): Boolean =
+    device?.keyboardType == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC

@@ -13,16 +13,26 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.nativeCanvas
 import kotlin.math.hypot
 
 /**
  * Neon Tokyo OS, the old set's way to wake ("Old TV" in the theme picker's Wake tab): a point of
  * light in the middle of the dark glass draws out into a bright line across it, the line opens
- * top and bottom into the picture, Home comes up overexposed with the set's lines over it and
- * settles as the set warms, and the greeting stands in the corner in an old set's green letters.
- * About two and a half seconds; a key brings it to an end at once.
+ * top and bottom into the picture, the wallpaper comes up overexposed with the set's lines and dark
+ * rounded corners over it and settles as the set warms, the greeting standing alone in the corner
+ * in an old set's green letters; Home's clock and rows come up once the letters have gone (round
+ * t1: the greeting stood over the clock). About three seconds; a key brings it to an end at once.
  *
  * [night] is the colour the TV went dark on (the sleep cover's), so the first frame is no change.
  */
@@ -36,6 +46,15 @@ internal fun CrtWake(
 ) {
     val clock = remember { Animatable(0f) }
     val paint = remember { crtPaint() }
+    // Home's own things wait under the set's picture and come up once the greeting has gone,
+    // as the tide holds them (see TideVeil)
+    LaunchedEffect(Unit) {
+        snapshotFlow { clock.value }.collect { t ->
+            val k = span(t, CRT_UI_FROM, 1f)
+            TideVeil.amount.floatValue = 1f - smooth(k)
+        }
+    }
+    DisposableEffect(Unit) { onDispose { TideVeil.amount.floatValue = 0f } }
     LaunchedEffect(Unit) {
         // The CI's picture: one moment held for a few seconds (the emulator draws too few frames to catch one)
         if (held != null) {
@@ -58,7 +77,10 @@ internal fun CrtWake(
 }
 
 /** The whole wake in ms (the picture is open after a third of it; the rest is it settling). */
-internal const val CRT_MS = 2600
+internal const val CRT_MS = 3000
+
+/** Where Home's clock and rows start to come up (the greeting has gone by then). */
+private const val CRT_UI_FROM = 0.8f
 
 /** The paint the greeting is written in: a bold fixed-width face, as an old set's on-screen letters. */
 internal fun crtPaint() = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -114,22 +136,38 @@ internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: and
             Offset(cx, cy)
         )
     }
-    // The line of light, white hot in its own glow, until it opens
-    if (line > 0f && open < 1f) {
+    // The line of light, white hot in its own glow, until it opens: brightest in the middle and
+    // thinning out to its ends (round t1: its glow ended in a hard box at both sides)
+    if (line > 0f && open < 1f && halfW > 0.5f) {
         val glow = (1f - open) * line
-        val band = 14f * unit
-        drawRect(
-            Brush.verticalGradient(
-                0f to Color.Transparent,
-                0.5f to Color(0xFFBFDFFF).copy(alpha = 0.45f * glow),
-                1f to Color.Transparent,
-                startY = cy - halfH - band,
-                endY = cy + halfH + band
+        val band = 16f * unit + halfH
+        val reach = halfW * 1.04f
+        withTransform({ scale(reach / band, 1f, Offset(cx, cy)) }) {
+            drawCircle(
+                Brush.radialGradient(
+                    0f to Color(0xFFCFE6FF).copy(alpha = 0.55f * glow),
+                    0.35f to Color(0xFFBFDFFF).copy(alpha = 0.28f * glow),
+                    1f to Color.Transparent,
+                    center = Offset(cx, cy),
+                    radius = band
+                ),
+                band,
+                Offset(cx, cy)
+            )
+        }
+        if (open <= 0f) drawRect(
+            Brush.horizontalGradient(
+                0f to Color(0x00F4F9FF),
+                0.18f to Color(0xB3F4F9FF),
+                0.5f to Color(0xFFF8FBFF),
+                0.82f to Color(0xB3F4F9FF),
+                1f to Color(0x00F4F9FF),
+                startX = cx - halfW,
+                endX = cx + halfW
             ),
-            Offset(cx - halfW, cy - halfH - band),
-            Size(halfW * 2f, halfH * 2f + band * 2f)
+            Offset(cx - halfW, cy - halfH),
+            Size(halfW * 2f, halfH * 2f)
         )
-        if (open <= 0f) drawRect(Color(0xFFF4F9FF), Offset(cx - halfW, cy - halfH), Size(halfW * 2f, halfH * 2f))
     }
     if (open <= 0f) return
     val top = cy - halfH
@@ -164,20 +202,31 @@ internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: and
             y += step
         }
     }
-    val corners = (1f - settle) * 0.75f
-    if (corners > 0.01f) drawRect(
-        Brush.radialGradient(
-            0f to Color.Transparent,
-            0.62f to Color.Transparent,
-            1f to Color.Black.copy(alpha = corners),
-            center = Offset(cx, cy),
-            radius = hypot(cx, cy)
-        ),
-        Offset(0f, top),
-        Size(w, tall)
-    )
+    // dark towards the edges, and the tube's rounded corners black (round t1: the corners did not read)
+    val corners = 1f - smooth(settle)
+    if (corners > 0.01f) {
+        drawRect(
+            Brush.radialGradient(
+                0f to Color.Transparent,
+                0.5f to Color.Transparent,
+                0.82f to Color.Black.copy(alpha = 0.5f * corners),
+                1f to Color.Black.copy(alpha = 0.9f * corners),
+                center = Offset(cx, cy),
+                radius = hypot(cx, cy)
+            ),
+            Offset(0f, top),
+            Size(w, tall)
+        )
+        val r = h * 0.11f
+        val tube = Path().apply {
+            fillType = PathFillType.EvenOdd
+            addRect(Rect(0f, top, w, top + tall))
+            addRoundRect(RoundRect(0f, 0f, w, h, CornerRadius(r * 1.5f, r)))
+        }
+        clipRect(0f, top, w, top + tall) { drawPath(tube, night.copy(alpha = corners)) }
+    }
     // The greeting in the corner, as an old set says its channel: in as the picture opens, out at the end
-    val said = span(t, 0.3f, 0.36f) * (1f - span(t, 0.86f, 1f))
+    val said = span(t, 0.3f, 0.36f) * (1f - span(t, 0.7f, 0.8f))
     if (tag != null && paint != null && said > 0f) {
         // (it flickers once as it comes, as such letters did)
         val flicker = if (t in 0.33f..0.345f) 0.35f else 1f
@@ -185,6 +234,7 @@ internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: and
         paint.textSize = h * osd
         paint.color = android.graphics.Color.argb((a * 240).toInt(), 156, 255, 176)
         paint.setShadowLayer(h * osd * 0.45f, 0f, 0f, android.graphics.Color.argb((a * 200).toInt(), 60, 255, 120))
-        drawContext.canvas.nativeCanvas.drawText(tag, w * 0.065f, h * 0.1f + h * osd, paint)
+        // (alone at the top left: Home's clock comes up there only once the letters have gone)
+        drawContext.canvas.nativeCanvas.drawText(tag, w * 0.06f, h * 0.05f + h * osd, paint)
     }
 }

@@ -303,6 +303,31 @@ internal fun wornOn(context: Context, profile: HomeProfile, tab: String): String
     inUseOn(app, profile, inUse, t, picks).label
 }.getOrNull()
 
+/** The picker's cards on one of its tabs as a list of values for a Settings row, and what choosing one does. */
+internal class TabValues(val choices: List<SetChoice>, val chosen: String, val chosenTitle: String, val choose: (String) -> Unit)
+
+/**
+ * The cards of the picker's tab [tab] ("Glass", "Icons", "Motion"...) for [profile], as a value
+ * list in Settings: the same cards in the same order under the same names (round t1: the profile
+ * editor said "Original" and "Soft glass" for the picker's "As Drawn" and "Soft Glass", and left
+ * out the motion in use), the one it wears ticked, and choosing one putting it on as OK in the
+ * picker does.
+ */
+internal fun tabValues(context: Context, profiles: HomeProfiles, profile: HomeProfile, tab: String): TabValues? = runCatching {
+    val t = ThemeTab.entries.firstOrNull { it.name == tab } ?: return@runCatching null
+    val app = context.applicationContext
+    DeepBlueTide.load(app)
+    QuietClock.load(app)
+    com.lumera.app.os.OsAppLooks.load(app)
+    val inUse = inUseOf(profile)
+    val picks = picksOf(app, t, profile, inUse)
+    val now = inUseOn(app, profile, inUse, t, picks)
+    TabValues(picks.map { SetChoice(it.key, it.label, it.blurb.typeset()) }, now.key, now.label) { key ->
+        val pick = picks.firstOrNull { it.key == key } ?: return@TabValues
+        putOn(app, profiles, profiles.profiles.value.firstOrNull { it.id == profile.id } ?: profile, pick)
+    }
+}.getOrNull()
+
 /** The cards of a tab. */
 private fun picksOf(context: Context, tab: ThemeTab, profile: HomeProfile, inUse: OsTheme): List<ThemePick> = when (tab) {
     ThemeTab.Looks -> lookPicks()
@@ -325,7 +350,8 @@ internal fun osThemeName(style: HomeStyle): String = OsThemes.firstOrNull {
 
 /** The kinds of theme the picker offers, one tab each. */
 private enum class ThemeTab(val title: String, val use: String) {
-    Looks("Looks", "Use this look"),
+    // (each by the name Settings' rows give it too, round t1)
+    Looks("Look", "Use this look"),
     Wallpaper("Wallpaper", "Use this wallpaper"),
     Glass("Glass", "Use this glass"),
     Icons("Icons", "Use these icons"),
@@ -1299,22 +1325,55 @@ private fun SoundSample(voice: com.lumera.app.os.OsSounds.Voice, playing: Boolea
         val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "soundSample")
         tr.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(1600, easing = androidx.compose.animation.core.LinearEasing)), label = "wave").value
     } else 0.25f
+    // Each voice drawn as it sounds (round t1: all five cards showed one wave): the drop of water,
+    // the marimba's struck bars dying away, the warm set's round low swell, the light set's quick
+    // small ripple, the whisper a hairline, and none a flat line struck through
     Canvas(Modifier.fillMaxSize().background(Color(0x59020814))) {
         val mid = size.height / 2f
-        val amp = size.height * 0.22f * voice.gain.coerceAtLeast(0f)
-        val cycles = 2.2f * voice.rate
-        val path = androidx.compose.ui.graphics.Path()
-        val n = 64
-        for (i in 0..n) {
-            val x = size.width * (0.1f + 0.8f * i / n)
-            val u = i.toFloat() / n
-            // a drop's shape: quick to rise, dying away along the card
-            val env = (1f - u) * (1f - u) * kotlin.math.min(1f, u * 6f)
-            val y = mid - amp * env * kotlin.math.sin((u * cycles - t) * 2f * Math.PI.toFloat())
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        val ink = Color.White.copy(alpha = 0.85f)
+        val left = size.width * 0.1f
+        val span = size.width * 0.8f
+        fun wave(amp: Float, cycles: Float, env: (Float) -> Float, width: Float) {
+            val path = androidx.compose.ui.graphics.Path()
+            val n = 72
+            for (i in 0..n) {
+                val u = i.toFloat() / n
+                val y = mid - amp * env(u) * kotlin.math.sin((u * cycles - t) * 2f * Math.PI.toFloat())
+                if (i == 0) path.moveTo(left + span * u, y) else path.lineTo(left + span * u, y)
+            }
+            drawPath(path, ink, style = Stroke(width, cap = androidx.compose.ui.graphics.StrokeCap.Round))
         }
-        drawPath(path, Color.White.copy(alpha = if (voice.gain > 0f) 0.85f else 0.35f), style = Stroke(1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
-        if (voice.gain <= 0f) drawLine(Color.White.copy(alpha = 0.5f), Offset(size.width * 0.44f, mid - 8.dp.toPx()), Offset(size.width * 0.56f, mid + 8.dp.toPx()), 1.6.dp.toPx())
+        val h = size.height
+        when (voice) {
+            com.lumera.app.os.OsSounds.Voice.Wood -> {
+                // three notes struck along the card, each a bar of short strokes dying away
+                val bar = 3.dp.toPx()
+                val gap = 3.dp.toPx()
+                for (note in 0 until 3) {
+                    val x0 = left + span * (0.04f + note * 0.33f)
+                    val lift = 0.85f - note * 0.18f
+                    var k = 0
+                    var x = x0
+                    while (k < 9) {
+                        // (the strokes ripple a little while the card plays)
+                        val ripple = 1f + 0.12f * kotlin.math.sin((t * 6f - k * 0.5f) * Math.PI.toFloat())
+                        val tall = h * 0.32f * lift * kotlin.math.exp(-k * 0.34f) * ripple
+                        drawRoundRect(ink, Offset(x, mid - tall), Size(bar, tall * 2f), androidx.compose.ui.geometry.CornerRadius(bar / 2f))
+                        x += bar + gap
+                        k++
+                    }
+                }
+            }
+            com.lumera.app.os.OsSounds.Voice.Warm -> wave(h * 0.24f, 1.1f, { u -> kotlin.math.sin(u * Math.PI.toFloat()) }, 3.dp.toPx())
+            com.lumera.app.os.OsSounds.Voice.Light -> wave(h * 0.12f, 6.5f, { u -> (1f - u) * kotlin.math.min(1f, u * 10f) }, 1.4.dp.toPx())
+            com.lumera.app.os.OsSounds.Voice.Whisper -> wave(h * 0.05f, 3f, { u -> (1f - u) * kotlin.math.min(1f, u * 6f) }, 0.8.dp.toPx())
+            com.lumera.app.os.OsSounds.Voice.Off -> {
+                drawLine(Color.White.copy(alpha = 0.35f), Offset(left, mid), Offset(left + span, mid), 1.6.dp.toPx())
+                drawLine(Color.White.copy(alpha = 0.6f), Offset(size.width * 0.44f, mid - 9.dp.toPx()), Offset(size.width * 0.56f, mid + 9.dp.toPx()), 1.8.dp.toPx())
+            }
+            // the drop: quick to rise, dying away along the card
+            else -> wave(h * 0.22f * voice.gain.coerceAtLeast(0f), 2.2f * voice.rate, { u -> (1f - u) * (1f - u) * kotlin.math.min(1f, u * 6f) }, 1.6.dp.toPx())
+        }
     }
 }
 
@@ -1326,7 +1385,8 @@ private fun SoundSample(voice: com.lumera.app.os.OsSounds.Voice, playing: Boolea
 @Composable
 private fun WakeSample(style: String, theme: OsTheme, playing: Boolean) {
     // (at rest, each holds its telling moment: the old set's picture half open and glaring)
-    val still = when (style) { "tide" -> 0.5f; "crt" -> 0.24f; else -> 1f }
+    // (the old set at rest: its bright line across the dark glass, round t1 found the half-open glare a washed band)
+    val still = when (style) { "tide" -> 0.5f; "crt" -> 0.15f; else -> 1f }
     val clock = remember(style) { Animatable(still) }
     LaunchedEffect(playing) {
         if (!playing || style == "off") { clock.snapTo(still); return@LaunchedEffect }
@@ -1358,17 +1418,69 @@ private fun WakeSample(style: String, theme: OsTheme, playing: Boolean) {
 }
 
 /**
- * Day & night drawn small: the look for the hour (in focus it walks the day, the sea in each
- * light, Neon Tokyo's icons by day and Still water's after sunset).
+ * Day & night drawn small, split along a slant (round t1: one look at a time read as any other
+ * card): Neon Tokyo by day on the left under the sun's arc, Still water after sunset on the right
+ * under the moon, the same three icons crossing from one to the other. In focus the sun crosses
+ * its arc and sets, and the night's side opens wider as it goes down.
  */
 @Composable
 private fun DayNightSample(playing: Boolean) {
     val looks = remember { lookPicks().let { l -> l.first { it.key == OsDayNight.DAY } to l.first { it.key == OsDayNight.NIGHT } } }
-    DayLookSample(playing) { phase ->
-        val look = if (phase in OsDayNight.NIGHT_BEATS) looks.second else looks.first
-        val light = OsThemes.firstOrNull { it.key == "deepblue:$phase" } ?: look.theme
-        if (light != null) ThemePicture(light)
-        IconSample(look.icons ?: IconPack.Original, look.tint ?: IconTint.Own)
+    val dayLight = remember { OsThemes.firstOrNull { it.key == "deepblue:day" } ?: looks.first.theme }
+    val nightLight = remember { looks.second.theme }
+    val sun = remember { Animatable(0.3f) }
+    LaunchedEffect(playing) {
+        if (!playing) { sun.snapTo(0.3f); return@LaunchedEffect }
+        while (true) {
+            sun.animateTo(1f, tween(3600, easing = androidx.compose.animation.core.LinearEasing))
+            delay(900)
+            sun.snapTo(0f)
+        }
+    }
+    // where the slant crosses the top and the foot (the night's side widening as the sun goes down)
+    val k = sun.value
+    val top = 0.64f - 0.12f * k
+    val foot = 0.4f - 0.12f * k
+    val night = remember(top, foot) {
+        androidx.compose.foundation.shape.GenericShape { sz, _ ->
+            moveTo(sz.width * top, 0f); lineTo(sz.width, 0f); lineTo(sz.width, sz.height); lineTo(sz.width * foot, sz.height); close()
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
+            if (dayLight != null) ThemePicture(dayLight)
+            IconSample(looks.first.icons ?: IconPack.Original, looks.first.tint ?: IconTint.Own)
+        }
+        Box(Modifier.fillMaxSize().clip(night)) {
+            if (nightLight != null) ThemePicture(nightLight)
+            IconSample(looks.second.icons ?: IconPack.Original, looks.second.tint ?: IconTint.Night)
+        }
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            // the seam: a fine line of light along the slant
+            drawLine(
+                Brush.linearGradient(listOf(Color.White.copy(alpha = 0f), Color.White.copy(alpha = 0.7f), Color.White.copy(alpha = 0f)), Offset(w * top, 0f), Offset(w * foot, h)),
+                Offset(w * top, 0f), Offset(w * foot, h), 1.4.dp.toPx()
+            )
+            // the sun's arc over the day, and the sun on it
+            val r = w * 0.15f
+            val c = Offset(w * 0.24f, h * 0.36f)
+            drawArc(Color.White.copy(alpha = 0.45f), 180f, 180f, false, Offset(c.x - r, c.y - r), Size(2 * r, 2 * r), style = Stroke(1.2.dp.toPx()))
+            drawLine(Color.White.copy(alpha = 0.35f), Offset(c.x - r - 6.dp.toPx(), c.y), Offset(c.x + r + 6.dp.toPx(), c.y), 1.dp.toPx())
+            val a = Math.PI * (1.0 + k)
+            val p = Offset(c.x + r * kotlin.math.cos(a).toFloat(), c.y + r * kotlin.math.sin(a).toFloat())
+            val warm = androidx.compose.ui.graphics.lerp(Color(0xFFFFF4D6), Color(0xFFFFB46B), (k * 1.4f - 0.4f).coerceIn(0f, 1f))
+            drawCircle(warm.copy(alpha = 0.3f), 9.dp.toPx(), p)
+            drawCircle(warm, 4.5.dp.toPx(), p)
+            // the moon over the night, and a few stars
+            val m = Offset(w * 0.84f, h * 0.24f)
+            val mr = 7.dp.toPx()
+            drawCircle(Color(0xFFE6EEFF).copy(alpha = 0.25f), mr * 1.9f, m)
+            drawCircle(Color(0xFFE6EEFF), mr, m)
+            drawCircle(Color(0xFF0B1630), mr * 0.86f, Offset(m.x + mr * 0.5f, m.y - mr * 0.28f))
+            for ((x, y) in listOf(0.72f to 0.14f, 0.93f to 0.4f, 0.68f to 0.32f)) drawCircle(Color.White.copy(alpha = 0.75f), 1.2.dp.toPx(), Offset(w * x, h * y))
+        }
     }
 }
 

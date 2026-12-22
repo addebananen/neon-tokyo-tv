@@ -116,7 +116,9 @@ internal enum class OsSetPage(val title: String, val glyph: Glyph, val blurb: St
     System("System", Glyph.Chip, "About this box, updates and Android’s own settings"),
 
     // Pages opened from a row of another page, not on the main list
-    Rest("Screen saver & sleep", Glyph.Dream, "When Home goes quiet, the screen saver starts and the box sleeps", parent = General);
+    Rest("Screensaver & sleep", Glyph.Dream, "When Home goes quiet, the screensaver starts and the box sleeps", parent = General),
+    // (one profile's own page, titled by its name: round t1 found the old chip editor unlike the rest of Settings)
+    Profile("Profile", Glyph.Person, "Their name, their photo and their own Home", parent = Profiles);
 
     /** How deep in Settings: the main list 0, its pages 1, a page opened from one 2. */
     val depth: Int get() = if (parent == null) 1 else 2
@@ -190,10 +192,13 @@ internal fun OsSettingsSheet(
     var pairing by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     var backingUp by remember { mutableStateOf(false) }
-    // A profile being changed over Settings (its id)
-    var editingProfile by remember { mutableStateOf<String?>(null) }
+    // The profile whose own page is open (Settings › Profiles › a profile), and a sheet laid over
+    // that page (its name, photo, background, videos, widgets, Today cards)
+    var profileId by remember { mutableStateOf(ProfileOpen.id) }
+    LaunchedEffect(profileId) { ProfileOpen.id = profileId }
+    var profileSheet by remember { mutableStateOf<String?>(null) }
     // (the list steps away while a sheet is laid over it)
-    val under by androidx.compose.animation.core.animateFloatAsState(if (backingUp || SubSheet.on || editingProfile != null) 0f else 1f, tween(240), label = "OsSettingsUnder")
+    val under by androidx.compose.animation.core.animateFloatAsState(if (backingUp || SubSheet.on || profileSheet != null) 0f else 1f, tween(240), label = "OsSettingsUnder")
 
     fun back() {
         val c = choosing
@@ -201,6 +206,8 @@ internal fun OsSettingsSheet(
         when {
             c != null -> { cameFromRow = c; choosing = null }
             p == null -> onDone()
+            // (back on Profiles, on the profile's own row)
+            p == OsSetPage.Profile -> { cameFromRow = "profile:$profileId"; page = p.parent }
             else -> { cameFromRow = "page:${p.name}"; page = p.parent }
         }
     }
@@ -234,6 +241,27 @@ internal fun OsSettingsSheet(
         val profiles = remember { HomeProfiles.get(context) }
         val profileList by profiles.profiles.collectAsState()
         val activeProfile by profiles.activeId.collectAsState()
+        val profileShown = profileList.firstOrNull { it.id == profileId }
+        // A profile's page is titled by its name
+        fun titleOf(p: OsSetPage?): String = if (p == OsSetPage.Profile) profileShown?.name ?: OsSetPage.Profile.title else p?.title ?: "Settings"
+        // (asked for from Who's watching?'s Add: a new profile, its name first)
+        LaunchedEffect(Unit) {
+            if (!ProfileOpen.adding) return@LaunchedEffect
+            ProfileOpen.adding = false
+            val made = profiles.add("Profile ${profiles.profiles.value.size + 1}", HomeStyle.BASE)
+            profileId = made.id
+            profileSheet = "name"
+            page = OsSetPage.Profile
+        }
+        // (its profile removed: back to Profiles)
+        LaunchedEffect(page, profileShown == null) {
+            if (page != OsSetPage.Profile || profileShown != null) return@LaunchedEffect
+            // (read again a moment later: a profile being made as Settings opens is not there yet)
+            kotlinx.coroutines.delay(400)
+            if (page == OsSetPage.Profile && profiles.profiles.value.none { it.id == profileId }) {
+                cameFromRow = "profiles:add"; choosing = null; page = OsSetPage.Profiles
+            }
+        }
         Box(
             Modifier
                 .fillMaxSize()
@@ -263,7 +291,7 @@ internal fun OsSettingsSheet(
                         SheetHint("OK", "Choose")
                         // (says where Back goes: the page a value list came from, the page above, Settings)
                         SheetHint("Back", when {
-                            choosing != null -> page?.title ?: "Settings"
+                            choosing != null -> titleOf(page)
                             page == null -> "Close"
                             else -> page?.parent?.title ?: "Settings"
                         })
@@ -274,7 +302,7 @@ internal fun OsSettingsSheet(
                     // (on the rows' own keyline, where their marks start: round 31 found the title
                     // 26 px left of them)
                     Crossfade(
-                        targetState = if (choosing != null) choosingTitle else page?.title ?: "Settings",
+                        targetState = if (choosing != null) choosingTitle else titleOf(page),
                         animationSpec = tween(if (OsAccess.still) 160 else 220),
                         label = "OsSettingsTitle"
                     ) { title ->
@@ -314,7 +342,20 @@ internal fun OsSettingsSheet(
                             test = { testing = true },
                             backup = { backingUp = true },
                             welcome = onWelcome,
-                            editProfile = { editingProfile = it }
+                            editProfile = { id ->
+                                // A profile's own page; one added is made at once, its name asked first
+                                if (id == NEW_PROFILE) {
+                                    val made = profiles.add("Profile ${profileList.size + 1}", HomeStyle.BASE)
+                                    profileId = made.id
+                                    profileSheet = "name"
+                                } else profileId = id
+                                cameFromRow = null
+                                choosing = null
+                                page = OsSetPage.Profile
+                            },
+                            profileId = profileId,
+                            profileSheet = { profileSheet = it },
+                            closeProfile = { cameFromRow = "profiles:add"; choosing = null; page = OsSetPage.Profiles }
                         ).map { r ->
                             // A row with values to choose from opens their list
                             if (r.choices == null) r else OsSetRow(
@@ -382,15 +423,30 @@ internal fun OsSettingsSheet(
     if (pairing) PadPair(over = true, onClose = { pairing = false })
     if (testing) PadTest(over = true, onClose = { testing = false })
     if (backingUp) OsBackupSheet(onClose = { backingUp = false })
-    editingProfile?.let { id ->
-        HomeProfilesDialog(
-            HomeProfiles.get(context),
-            onDismiss = { cameFromRow = if (id == NEW_PROFILE) "profiles:add" else "profile:$id"; editingProfile = null; tick++ },
-            onThemes = { editingProfile = null; onPanel("themes", OsSetPage.Profiles) },
-            startOn = if (id == NEW_PROFILE) null else id,
-            adding = id == NEW_PROFILE
-        )
+    profileSheet?.let { which ->
+        val hp = remember { HomeProfiles.get(context) }
+        val list by hp.profiles.collectAsState()
+        val pr = list.firstOrNull { it.id == profileId }
+        if (pr == null) LaunchedEffect(Unit) { profileSheet = null }
+        else ProfileSheet(which, pr, hp) { cameFromRow = "profile:$which"; profileSheet = null; tick++ }
     }
+}
+
+/** The profile whose page Settings had open, kept while the theme picker opened from it is up. */
+private object ProfileOpen {
+    var id: String? = null
+    /** A profile to be made as Settings opens, its name asked first (Who's watching?'s Add). */
+    var adding = false
+}
+
+/**
+ * Settings opened on a profile's own page ([id]), or on a new profile's name ([id] null): what
+ * Who's watching?'s Customise and Add do in the OS, one place to change a profile (round t1).
+ */
+internal fun openProfileSettings(id: String?) {
+    ProfileOpen.id = id
+    ProfileOpen.adding = id == null
+    HomePanelAsk.want = "settings:profile"
 }
 
 /** [OsSettingsSheet]'s word for a profile being added rather than changed. */
@@ -416,7 +472,10 @@ private fun rowsOf(
     test: () -> Unit,
     backup: () -> Unit,
     welcome: () -> Unit,
-    editProfile: (String) -> Unit
+    editProfile: (String) -> Unit,
+    profileId: String?,
+    profileSheet: (String) -> Unit,
+    closeProfile: () -> Unit
 ): List<OsSetRow> {
     // (read so that a change made here is shown at once)
     @Suppress("UNUSED_VARIABLE") val t = tick
@@ -466,18 +525,18 @@ private fun rowsOf(
                 }
                 OsSetPage.Notices -> if (unread > 0) "$unread new" else "Nothing new"
                 OsSetPage.System -> "Neon Tokyo OS ${BuildConfig.VERSION_NAME}"
-                OsSetPage.Rest -> null
+                OsSetPage.Rest, OsSetPage.Profile -> null
             }
             OsSetRow("page:${p.name}", p.title, value, glyph = p.glyph, note = p.blurb, act = { open(p) })
         }
         OsSetPage.General -> listOf(
-            OsSetRow("general:name", "Name", deviceName(context), note = "What phones and speakers call this box, changed in Android’s About page") {
+            OsSetRow("general:name", "Name", deviceName(context), glyph = Glyph.Tag, note = "What phones and speakers call this box, changed in Android’s About page") {
                 openAndroid(Settings.ACTION_DEVICE_INFO_SETTINGS)
             },
-            OsSetRow("general:language", "Language", Locale.getDefault().getDisplayLanguage(Locale.ENGLISH), note = "The box’s own words are English; this sets Android’s and the apps'") {
+            OsSetRow("general:language", "Language", Locale.getDefault().getDisplayLanguage(Locale.ENGLISH), glyph = Glyph.Globe, note = "The box’s own words are English; this sets Android’s and the apps'") {
                 openAndroid(Settings.ACTION_LOCALE_SETTINGS)
             },
-            OsSetRow("general:time", "Date & time", TimeZone.getDefault().id.substringAfterLast('/').replace('_', ' '), note = "The time zone the clock, the sky card and Deep Blue’s light follow") {
+            OsSetRow("general:time", "Date & time", TimeZone.getDefault().id.substringAfterLast('/').replace('_', ' '), glyph = Glyph.Calendar, note = "The time zone the clock, the sky card and Deep Blue’s light follow") {
                 openAndroid(Settings.ACTION_DATE_SETTINGS)
             },
             OsSetRow("general:weather", "Weather & Today", HomeWeather.place(context)?.name ?: "The time zone’s", glyph = Glyph.Sun,
@@ -485,7 +544,8 @@ private fun rowsOf(
             run {
                 @Suppress("UNUSED_VARIABLE") val r = restTick
                 val after = com.lumera.app.os.OsRest.saverMinutes(context)
-                OsSetRow("page:Rest", "Screen saver & sleep", if (after <= 0) "No screen saver" else "After ${com.lumera.app.os.OsRest.name(after)}", glyph = Glyph.Dream,
+                // (what plays and when, round t1: "No screen saver" stood against the screensaver chosen)
+                OsSetRow("page:Rest", "Screensaver & sleep", "${dreamName(context, active)} · ${if (after <= 0) "never" else com.lumera.app.os.OsRest.name(after)}", glyph = Glyph.Dream,
                     note = OsSetPage.Rest.blurb) { open(OsSetPage.Rest) }
             }
         )
@@ -499,9 +559,9 @@ private fun rowsOf(
             fun after(v: Int, seconds: Boolean = false) = if (v <= 0) "Never" else "After ${rest.name(v, seconds)}"
             val system = if (own) "" else ". Needs Neon Tokyo OS installed as the box’s system"
             listOfNotNull(
-                OsSetRow("rest:dream", "Screen saver", dreamName(context, active), glyph = Glyph.Dream,
+                OsSetRow("rest:dream", "Screensaver", dreamName(context, active), glyph = Glyph.Dream,
                     note = "What plays when the box rests: Home’s own wallpaper, the neon skyline, the night drive or your video") { themes("Screensaver") },
-                OsSetRow("rest:preview", "Preview the screen saver", null, kind = RowKind.Act, glyph = Glyph.Play,
+                OsSetRow("rest:preview", "Preview the screensaver", null, kind = RowKind.Act, glyph = Glyph.Play,
                     note = "It starts right away; any key ends it") {
                     // (the system's own start of the screen saver, as the box would at rest; else ours played as a page)
                     val system = Intent(Intent.ACTION_MAIN).setComponent(android.content.ComponentName("com.android.systemui", "com.android.systemui.Somnambulator"))
@@ -511,11 +571,11 @@ private fun rowsOf(
                         context.startActivity(Intent(context, com.lumera.app.dream.NeonDreamPreviewActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
                 },
-                OsSetRow("rest:quiet", "Home goes quiet", after(quiet, seconds = true), glyph = Glyph.Timer,
+                OsSetRow("rest:quiet", "Home goes quiet", after(quiet, seconds = true), glyph = Glyph.Hourglass,
                     note = "With no key pressed, Home’s rows and glass fade away over its picture and a large clock comes in",
                     choices = rest.quietChoices.map { SetChoice("$it", if (it <= 0) "Never" else "After ${rest.name(it, seconds = true)}") },
                     chosen = "$quiet", choose = { rest.setQuiet(context, it.toInt()) }),
-                OsSetRow("rest:saver", "Start the screen saver", after(saver), glyph = Glyph.Dream,
+                OsSetRow("rest:saver", "Start the screensaver", after(saver), glyph = Glyph.Timer,
                     note = "After this long with no key pressed and nothing playing$system",
                     choices = rest.saverChoices.map { SetChoice("$it", if (it <= 0) "Never" else "After ${rest.name(it)}") },
                     chosen = "$saver", choose = { rest.setSaver(context, it.toInt()) }),
@@ -527,14 +587,14 @@ private fun rowsOf(
         }
         OsSetPage.Profiles -> profileList.map { pr ->
             OsSetRow(
-                "profile:${pr.id}", pr.name, if (pr.id == active?.id) "On Home now" else osThemeName(pr.style), face = pr,
-                note = "${osThemeName(pr.style)}. OK changes the name, the photo and the look"
+                "profile:${pr.id}", pr.name, if (pr.id == active?.id) "In use now" else (wornLookName(context, pr) ?: osThemeName(pr.style)), face = pr,
+                note = "${wornLookName(context, pr) ?: osThemeName(pr.style)}. Their name, photo and own Home"
             ) { editProfile(pr.id) }
         } + listOf(
             OsSetRow("profiles:add", "Add a profile", null, glyph = Glyph.PersonAdd,
                 note = "Someone else’s own Home: their name, photo, wallpaper and looks, their own Continue watching") { editProfile(NEW_PROFILE) },
             OsSetRow("profiles:wake", "As the box wakes", if (com.lumera.app.os.OsProfilesWake.ask(context)) "Ask who’s watching" else "Last one watching",
-                glyph = Glyph.Welcome,
+                glyph = Glyph.People,
                 note = "Whose Home the box wakes on",
                 choices = listOf(
                     SetChoice("last", "Last one watching", "The box wakes on the Home that was showing"),
@@ -543,30 +603,93 @@ private fun rowsOf(
                 chosen = if (com.lumera.app.os.OsProfilesWake.ask(context)) "ask" else "last",
                 choose = { com.lumera.app.os.OsProfilesWake.setAsk(context, it == "ask") }),
             com.lumera.app.os.OsProfilesWake.greets(context).let { greet ->
-                OsSetRow("profiles:greet", "Greet by name", if (greet) "On" else "Off", kind = RowKind.Toggle, on = greet, glyph = Glyph.Sparkle,
+                OsSetRow("profiles:greet", "Greet by name", if (greet) "On" else "Off", kind = RowKind.Toggle, on = greet, glyph = Glyph.Hello,
                     note = "The wake says “${com.lumera.app.os.OsGreeting.now()}, ${active?.name ?: "you"}” to the profile it wakes on") {
                     com.lumera.app.os.OsProfilesWake.setGreets(context, !greet); changed()
                 }
             }
         )
+        OsSetPage.Profile -> {
+            val pr = profileList.firstOrNull { it.id == profileId } ?: return emptyList()
+            val hp = HomeProfiles.get(context)
+            val who = pr.name
+            // The picker on one of its tabs dresses the profile on Home, so this one is put on Home first
+            fun dress(tab: String) { hp.select(pr.id); themes(tab) }
+            fun values(tab: String) = tabValues(context, hp, pr, tab)
+            var removing by remember(pr.id) { mutableStateOf(false) }
+            LaunchedEffect(removing) { if (removing) { kotlinx.coroutines.delay(4000); removing = false } }
+            listOfNotNull(
+                OsSetRow("profile:name", "Name", who, glyph = Glyph.Tag, note = "What Who’s watching? and the wake’s greeting call them") { profileSheet("name") },
+                OsSetRow("profile:photo", "Photo", if (pr.photo != null) "From a phone" else "First letter", glyph = Glyph.Person, face = pr,
+                    note = "A photo sent from a phone with a code: their face on Who’s watching? and in the Control Center") { profileSheet("photo") },
+                OsSetRow("profile:look", "Look", wornLookName(context, pr) ?: "Their own mix", glyph = Glyph.Palette,
+                    note = "Opens the theme picker on $who’s Home, to try the whole looks on it") { dress("Looks") },
+                OsSetRow("profile:wallpaper", "Wallpaper", wornOn(context, pr, "Wallpaper"), glyph = Glyph.Picture,
+                    note = "Opens the theme picker’s wallpapers on $who’s Home") { dress("Wallpaper") },
+                values("Glass")?.let { v ->
+                    OsSetRow("profile:glass", "Glass", v.chosenTitle, glyph = Glyph.Layers, note = "What $who’s tiles and menus are made of",
+                        choices = v.choices, chosen = v.chosen, choose = v.choose)
+                },
+                values("Icons")?.let { v ->
+                    OsSetRow("profile:icons", "Icons", v.chosenTitle, glyph = Glyph.Grid, note = "Every app’s own icon, remixed into one set of colours, or Neon Tokyo’s line signs",
+                        choices = v.choices, chosen = v.chosen, choose = v.choose)
+                },
+                values("Motion")?.let { v ->
+                    OsSetRow("profile:motion", "Motion", v.chosenTitle, glyph = Glyph.Pulse, note = "What a tile of liquid glass plays as the focus lands on it",
+                        choices = v.choices, chosen = v.chosen, choose = v.choose)
+                },
+                OsSetRow("profile:rows", "Watch & listen", if (pr.watchDown) "At the bottom" else "At the top", glyph = Glyph.Clapper,
+                    note = "Where the row of films, music and videos sits on $who’s Home",
+                    choices = listOf(SetChoice("top", "At the top", "The row of films, music and videos first, the apps under it"), SetChoice("bottom", "At the bottom", "The apps first, the row of films, music and videos under them")),
+                    chosen = if (pr.watchDown) "bottom" else "top", choose = { k -> hp.edit(pr.id) { it.copy(rowsDown = k == "bottom") } }),
+                OsSetRow("profile:consoles", "Consoles on Home", if (pr.showConsoles) "On" else "Off", kind = RowKind.Toggle, on = pr.showConsoles, glyph = Glyph.Gamepad,
+                    note = "The consoles on the TV’s inputs as tiles on $who’s Home") { hp.edit(pr.id) { it.copy(consolesOnHome = !pr.showConsoles) }; changed() },
+                OsSetRow("profile:names", "App names", if (pr.namesAlways) "Always" else "In focus", glyph = Glyph.TextSize,
+                    note = "The apps’ names under their tiles",
+                    choices = listOf(SetChoice("always", "Always", "Every tile’s name under it"), SetChoice("focus", "In focus", "Only the name of the tile in focus")),
+                    chosen = if (pr.namesAlways) "always" else "focus", choose = { k -> hp.edit(pr.id) { it.copy(names = k == "always") } }),
+                OsSetRow("profile:tiles", "Tiles", if (pr.square) "Square icons" else "Wide", glyph = Glyph.Tiles,
+                    note = "The shape of the apps’ tiles",
+                    choices = listOf(SetChoice("wide", "Wide", "Wide tiles, as the apps’ banners are drawn"), SetChoice("square", "Square icons", "Square tiles, more of them on a row")),
+                    chosen = if (pr.square) "square" else "wide", choose = { k -> hp.edit(pr.id) { it.copy(squareIcons = k == "square") } }),
+                OsSetRow("profile:widgets", "Under the clock", null, glyph = Glyph.Sun, note = "What stands under $who’s clock on Home") { profileSheet("widgets") },
+                OsSetRow("profile:today", "Today cards", null, glyph = Glyph.Calendar, note = "The cards in $who’s Today row: the weather, the match, the lights") { profileSheet("today") },
+                OsSetRow("profile:background", "Background photo", if (pr.background != null) "From a phone" else null, glyph = Glyph.Phone,
+                    note = "A photo of their own behind Home instead of the wallpaper, sent from a phone") { profileSheet("background") },
+                OsSetRow("profile:video", "Background video", null, glyph = Glyph.Projector,
+                    note = "A video of their own looping behind Home, sent from a phone") { profileSheet("video") },
+                OsSetRow("profile:dream", "Screensaver video", if (pr.dreamVideo != null) "From a phone" else null, glyph = Glyph.Dream,
+                    note = "A video of their own as the screensaver, sent from a phone") { profileSheet("dream") },
+                if (pr.background != null) OsSetRow("profile:nobackground", "Remove the background", null, RowKind.Act, glyph = Glyph.Bin,
+                    note = "Back to the look’s own wallpaper; the file goes from the box") { hp.edit(pr.id) { it.copy(background = null) }; changed() } else null,
+                if (pr.dreamVideo != null) OsSetRow("profile:nodream", "Remove the screensaver video", null, RowKind.Act, glyph = Glyph.Bin,
+                    note = "Back to the screensaver chosen in Look & feel; the file goes from the box") { hp.edit(pr.id) { it.copy(dreamVideo = null) }; changed() } else null,
+                if (profileList.size > 1) OsSetRow("profile:remove", if (removing) "OK again to remove $who" else "Remove this profile", null, RowKind.Act, glyph = Glyph.Bin,
+                    note = "$who’s Home, looks and Continue watching go from the box") {
+                    if (!removing) removing = true
+                    else { removing = false; hp.remove(pr.id); closeProfile() }
+                } else null
+            )
+        }
         OsSetPage.Look -> {
             // Each of the theme picker's tabs, by what is worn there now, opening the picker on it
             val pr = active
             fun worn(tab: String) = pr?.let { wornOn(context, it, tab) }
             listOf(
-                OsSetRow("look:themes", "Whole look", lookName ?: "Your own mix", glyph = Glyph.Sparkle,
-                    note = "A wallpaper with the glass, icons, clock, screen saver, wake and sounds that go with it, put on together") { themes("Looks") },
+                // (each row by its tab's own name in the picker, round t1: "Whole look" against "Looks")
+                OsSetRow("look:themes", "Look", lookName ?: "Your own mix", glyph = Glyph.Palette,
+                    note = "A wallpaper with the glass, icons, clock, screensaver, wake and sounds that go with it, put on together") { themes("Looks") },
                 OsSetRow("look:wallpaper", "Wallpaper", worn("Wallpaper"), glyph = Glyph.Picture,
                     note = "Deep Blue’s living sea in its lights of the day, the films, the paintings, the neon city") { themes("Wallpaper") },
                 OsSetRow("look:glass", "Glass", worn("Glass"), glyph = Glyph.Layers, note = "What Home’s tiles and the menus are made of") { themes("Glass") },
-                OsSetRow("look:icons", "App icons", worn("Icons"), glyph = Glyph.Grid, note = "Every app’s own icon, remixed into one set of colours, or Neon Tokyo’s line signs") { themes("Icons") },
-                OsSetRow("look:focus", "Focus motion", worn("Motion"), glyph = Glyph.Pulse, note = "What a tile of liquid glass plays as the focus lands on it") { themes("Motion") },
-                OsSetRow("look:clock", "Quiet clock", worn("Clock"), glyph = Glyph.Timer, note = "The clock’s face when Home goes quiet") { themes("Clock") },
-                OsSetRow("look:saver", "Screen saver", worn("Screensaver"), glyph = Glyph.Dream, note = "What plays when the box rests") { themes("Screensaver") },
-                OsSetRow("look:wake", "Wake", worn("Wake"), glyph = Glyph.Power, note = "How the box comes on: the neon sign, the rising tide, or straight to Home") { themes("Wake") },
-                OsSetRow("look:sounds", "Interface sounds", OsSounds.voice.title, glyph = Glyph.Note, note = "The faint sounds as you move and choose, in another voice") { themes("Sound") },
-                OsSetRow("look:youtube", "YouTube’s look", worn("YouTube"), glyph = Glyph.YouTube, note = "YouTube’s night and its light in focus, for the whole box") { themes("YouTube") },
-                OsSetRow("look:films", "The film app’s look", worn("Films"), glyph = Glyph.Clapper, note = "Deep Blue’s glass in the film app, in another light") { themes("Films") },
+                OsSetRow("look:icons", "Icons", worn("Icons"), glyph = Glyph.Grid, note = "Every app’s own icon, remixed into one set of colours, or Neon Tokyo’s line signs") { themes("Icons") },
+                OsSetRow("look:focus", "Motion", worn("Motion"), glyph = Glyph.Pulse, note = "What a tile of liquid glass plays as the focus lands on it") { themes("Motion") },
+                OsSetRow("look:clock", "Clock", worn("Clock"), glyph = Glyph.Clock, note = "The clock’s face when Home goes quiet") { themes("Clock") },
+                OsSetRow("look:saver", "Screensaver", worn("Screensaver"), glyph = Glyph.Dream, note = "What plays when the box rests") { themes("Screensaver") },
+                OsSetRow("look:wake", "Wake", worn("Wake"), glyph = Glyph.Power, note = "How the box comes on: the neon sign, the rising tide, the old TV, or straight to Home") { themes("Wake") },
+                OsSetRow("look:sounds", "Sound", OsSounds.voice.title, glyph = Glyph.Note, note = "The faint sounds as you move and choose, in another voice") { themes("Sound") },
+                OsSetRow("look:youtube", "YouTube", worn("YouTube"), glyph = Glyph.YouTube, note = "YouTube’s night and its light in focus, for the whole box") { themes("YouTube") },
+                OsSetRow("look:films", "Films", worn("Films"), glyph = Glyph.Clapper, note = "Deep Blue’s glass in the film app, in another light") { themes("Films") },
                 OsSetRow("look:motion", "How Home moves", null, glyph = Glyph.Motion, note = "How far Home’s picture leans, how tiles grow, the apps' own icons, the intro") { panel("motion") }
             )
         }
@@ -576,7 +699,7 @@ private fun rowsOf(
                 note = "Films play at the rate they were shot (24, 25 or 30 a second), no judder") {
                 DisplayPrefs.setMatchRate(context, !DisplayPrefs.matchRate(context)); changed()
             },
-            OsSetRow("video:upscale", "Upscale films under 4K", DisplayPrefs.upscaleName(DisplayPrefs.upscale(context)), RowKind.Act, glyph = Glyph.Sparkle,
+            OsSetRow("video:upscale", "Upscale films under 4K", DisplayPrefs.upscaleName(DisplayPrefs.upscale(context)), RowKind.Act, glyph = Glyph.Expand,
                 note = "Who brings 720p and 1080p up to the screen: the box’s own AI, or the TV’s (the film then goes out at its own size). 4K films and games are left alone; OK tries the next") {
                 DisplayPrefs.setUpscale(context, DisplayPrefs.nextUpscale(DisplayPrefs.upscale(context))); changed()
             },
@@ -668,7 +791,7 @@ private fun rowsOf(
             },
             OsAccess.bold.let { bold ->
                 OsSetRow("access:bold", "Bold text", if (bold) "On" else "Off", kind = RowKind.Toggle, on = bold, glyph = Glyph.Bold,
-                    note = "Every word of the box’s own screens a weight heavier") {
+                    note = "Every word of the box’s own screens heavier, the clock’s too") {
                     OsAccess.setBold(context, !bold); changed()
                 }
             },
@@ -875,6 +998,15 @@ internal fun Showcase(what: Pair<Glyph, String>, face: HomeProfile? = null) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 Modifier.size(220.dp).drawBehind {
+                    // (a face stands on its own: round t1 found a circle in a rounded square, a double frame)
+                    if (person != null) {
+                        drawCircle(
+                            Brush.radialGradient(0f to Color.Black.copy(alpha = 0.4f), 0.7f to Color.Black.copy(alpha = 0.18f), 1f to Color.Transparent,
+                                center = center.copy(y = center.y + 10.dp.toPx()), radius = size.minDimension * 0.52f),
+                            radius = size.minDimension * 0.52f, center = center.copy(y = center.y + 10.dp.toPx())
+                        )
+                        return@drawBehind
+                    }
                     val r = androidx.compose.ui.geometry.CornerRadius(44.dp.toPx())
                     // Clear glass: a little deeper than what is behind it, a sheen along its top
                     // and a rim that catches the light above, no milky fill
@@ -891,8 +1023,8 @@ internal fun Showcase(what: Pair<Glyph, String>, face: HomeProfile? = null) {
                     // A profile: its face large in the glass, as Who's watching? shows it
                     ProfileFace(
                         person,
-                        Modifier.size(150.dp).border(1.5.dp, Color.White.copy(alpha = 0.3f), androidx.compose.foundation.shape.CircleShape),
-                        letterSize = 64.sp
+                        Modifier.size(190.dp).border(1.5.dp, Color.White.copy(alpha = 0.3f), androidx.compose.foundation.shape.CircleShape),
+                        letterSize = 80.sp
                     )
                 } else {
                     // (lines, as the list's marks: round 32 found a filled monitor among outline pictures)

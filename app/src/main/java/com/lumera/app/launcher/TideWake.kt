@@ -180,8 +180,8 @@ private const val LINE_PX = 0.024f
 private const val HOLD = 0.7f
 private const val END = 2.6f
 // Home's rows come up as the ring goes from a little over half way to most of the way out
-private const val VEIL_FROM = 0.5f
-private const val VEIL_TO = 0.86f
+private const val VEIL_FROM = 0.62f
+private const val VEIL_TO = 0.92f
 
 /** How far the ring has gone out at [t] seconds (0 through the hold, 1 a moment before the end). */
 private fun ringOf(t: Float): Float = ((t - HOLD) / (END - HOLD - 0.12f)).coerceIn(0f, 1f)
