@@ -73,6 +73,16 @@ t_tab icons 7 icons
 t_tab motion 2 motion
 t_tab clock 6 clock
 t_tab screensaver 3 dream
+# Play on a screensaver's card shows it full screen before it is chosen; any key ends it
+w0=$(t_count OsThemes "watching screensaver")
+adb shell input keyevent KEYCODE_MEDIA_PLAY
+if t_wait OsThemes "watching screensaver" "$w0" 10; then
+  sleep 8
+  shot themes-screensaver-watch
+  key DPAD_LEFT; sleep 5
+else
+  echo "::warning::Play never showed the screensaver full screen"
+fi
 t_tab wake 3 wake
 # The Old TV's card playing, then on to the still "Straight to Home" before the next tab (the slow
 # emulator draws a playing sample frame by frame)

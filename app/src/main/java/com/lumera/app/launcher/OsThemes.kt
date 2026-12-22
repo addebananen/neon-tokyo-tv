@@ -963,8 +963,11 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                 .onPreviewKeyEvent { e ->
                     val code = e.nativeKeyEvent.keyCode
                     val play = code == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == android.view.KeyEvent.KEYCODE_MEDIA_PLAY
-                    if (!play || tab != ThemeTab.Wake) return@onPreviewKeyEvent false
-                    if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_UP) focused.wake?.takeIf { it != "off" }?.let { previewWake = it }
+                    if (!play || (tab != ThemeTab.Wake && tab != ThemeTab.Screensaver)) return@onPreviewKeyEvent false
+                    if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_UP) {
+                        if (tab == ThemeTab.Wake) focused.wake?.takeIf { it != "off" }?.let { previewWake = it }
+                        else focused.dream?.let { watchDream(context, it) }
+                    }
                     true
                 }
                 .drawBehind {
@@ -1142,6 +1145,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                                 onPick = { choose(pick) },
                                                 // (a wake played full screen, as the box will wake)
                                                 onHold = pick.wake?.takeIf { tab == ThemeTab.Wake && it != "off" }?.let { w -> { previewWake = w } }
+                                                    ?: pick.dream?.takeIf { tab == ThemeTab.Screensaver }?.let { d -> { watchDream(context, d) } }
                                             ) { k ->
                                                 when {
                                                     pick.dayNight -> DayNightSample(playing = k > 0.5f)
@@ -1198,11 +1202,24 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                     val whose = when (tab) { ThemeTab.YouTube -> " on YouTube"; ThemeTab.Films -> " in the film app"; else -> "" }
                     SheetHint("Back", if (lookWorn) "Keep \u2018${inUsePick.label}\u2019$whose" else "Keep yours")
                     if (tab == ThemeTab.Wake && focused.wake != "off") SheetHint("Hold OK", "Play it full screen")
+                    if (tab == ThemeTab.Screensaver && focused.dream != null) SheetHint("Hold OK", "Watch it full screen")
                 }
             }
         }
         // The wake in focus played over Home as the box will play it, the picker out of the way
         previewWake?.let { style -> WakePreview(style, previewSkip) { previewWake = null } }
+    }
+}
+
+/** A screensaver card's own screensaver, full screen at once (any key ends it), before it is chosen. */
+private fun watchDream(context: Context, dream: String) {
+    android.util.Log.i("OsThemes", "watching screensaver $dream")
+    runCatching {
+        context.startActivity(
+            android.content.Intent(context, com.lumera.app.dream.NeonDreamPreviewActivity::class.java)
+                .putExtra("dream", dream)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
     }
 }
 
