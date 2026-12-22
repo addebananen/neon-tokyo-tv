@@ -1348,6 +1348,12 @@ key BACK; sleep 2
 fi
 
 
+# A thread's own part of the pass, in a file of its own (2026-12-22: the OS threads work side by
+# side): os-4k-<letter>.sh, run for that letter (e.g. "[os-ci 4k:h]" for os-4k-h.sh), after the
+# setup above; it numbers its own shots and starts Home itself
+own_part="$(dirname "$0")/os-4k-$PART.sh"
+if [ "$PART" != all ] && [ -f "$own_part" ]; then . "$own_part"; fi
+
 # Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then)
 if adb logcat -d | grep -q "AndroidRuntime: Process: com.neontokyo.os"; then
   adb logcat -d | grep -B1 -A20 "AndroidRuntime: Process: com.neontokyo.os" | head -40 > "$OUT/crash.txt"

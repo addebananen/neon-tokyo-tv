@@ -84,6 +84,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
+/** Neon Tokyo OS, for the CI: a stand-in for what plays (`--es nowplaying video|music` with the switcher's preview). */
+internal object SwitcherNow {
+    @Volatile var demo: Track? = null
+
+    fun ask(intent: android.content.Intent) {
+        demo = if (NeonOs.active) com.lumera.app.control.NowDemo.track(intent.getStringExtra("nowplaying")) else null
+    }
+}
+
 /** An app on a card of the switcher: its package and its name. */
 private data class SwitcherEntry(val packageName: String, val label: String)
 
@@ -122,6 +131,14 @@ internal fun AppSwitcher(
     val peekDone by rememberUpdatedState(onPeekDone)
 
     val recent by remember { RecentApps.list(appContext) }.collectAsState()
+    // Neon Tokyo OS: what plays now, said by its card ("Playing · <title>")
+    val nowHub = remember { NowPlaying(appContext) }
+    androidx.compose.runtime.DisposableEffect(nowHub) {
+        if (NeonOs.active) nowHub.start()
+        onDispose { nowHub.stop() }
+    }
+    val liveNow by nowHub.track.collectAsState()
+    val nowTrack = if (NeonOs.active) SwitcherNow.demo ?: liveNow else null
     // Read off the main thread: which of them are still on the TV, and their names
     val entries by produceState<List<SwitcherEntry>?>(null, recent, preview) {
         val remembered = preview ?: SwitcherRules.onScreen(recent.orEmpty()).map { it.packageName }
@@ -429,6 +446,7 @@ internal fun AppSwitcher(
                 ) {
                     CardHeader(
                         app,
+                        now = nowTrack?.takeIf { SwitcherRules.plays(app.packageName, it.packageName, it.tag, appContext.packageName) },
                         // (the app being left gets its name once the switcher is open)
                         front = { (1f - abs(dState.value) * 1.6f).coerceIn(0f, 1f) * (1f - grown()) * (if (newest && grows) shown.value * (1f - grown()) else 1f) },
                         stacked = { dState.value < -0.5f },
@@ -508,7 +526,7 @@ internal fun AppSwitcher(
  * is to the front, leaving out its growing to the whole screen as it opens.
  */
 @Composable
-private fun CardHeader(app: SwitcherEntry, front: () -> Float, stacked: () -> Boolean, near: () -> Float = front, back: () -> Float = { 0f }, side: () -> Float = { 0f }) {
+private fun CardHeader(app: SwitcherEntry, now: Track? = null, front: () -> Float, stacked: () -> Boolean, near: () -> Float = front, back: () -> Float = { 0f }, side: () -> Float = { 0f }) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
     val art = remember(app.packageName) { artOf(context, app.packageName) }
@@ -541,6 +559,21 @@ private fun CardHeader(app: SwitcherEntry, front: () -> Float, stacked: () -> Bo
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.graphicsLayer { alpha = front() }
             )
+            // What plays in it, beside its name: a living meter while it plays, then its title
+            if (now != null) {
+                Spacer(Modifier.width(16.dp))
+                Box(Modifier.size(15.dp).graphicsLayer { alpha = front() }) {
+                    if (now.playing) PlayingBars(Color.White.copy(alpha = 0.8f)) else NeonGlyph(Glyph.Pause, Color.White.copy(alpha = 0.7f), Modifier.fillMaxSize(), plain = true)
+                }
+                Spacer(Modifier.width(9.dp))
+                BasicText(
+                    SwitcherRules.nowLine(now.playing, now.title),
+                    style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 16.sp, color = Color.White.copy(alpha = 0.68f)),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).graphicsLayer { alpha = front() }
+                )
+            }
         }
         return
     }
@@ -571,6 +604,27 @@ private fun CardHeader(app: SwitcherEntry, front: () -> Float, stacked: () -> Bo
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.graphicsLayer { alpha = front() }
         )
+    }
+}
+
+/** Three bars rising and falling while something plays (drawn from a clock, never composed again). */
+@Composable
+private fun PlayingBars(color: Color) {
+    val t = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        val start = android.os.SystemClock.uptimeMillis()
+        while (true) {
+            withFrameNanos { }
+            t.floatValue = (android.os.SystemClock.uptimeMillis() - start) / 1000f
+            delay(60)
+        }
+    }
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val w = size.width / 5f
+        for (i in 0 until 3) {
+            val h = size.height * (0.35f + 0.65f * (0.5f + 0.5f * kotlin.math.sin(t.floatValue * (3.1f + i * 1.3f) + i * 1.7f)))
+            drawRoundRect(color, topLeft = Offset(i * 2f * w, size.height - h), size = Size(w, h), cornerRadius = CornerRadius(w / 2f))
+        }
     }
 }
 

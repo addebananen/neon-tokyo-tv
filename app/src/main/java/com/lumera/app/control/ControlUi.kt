@@ -50,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -130,7 +131,7 @@ private fun shade(lit: Float) = Shadow(Color.Black.copy(alpha = 0.5f * (1f - lit
  * A button: clear liquid glass lit at its rim at rest, a white plate in focus, the way Apple TV's
  * buttons turn.
  */
-private fun Modifier.ccPane(shape: Shape, lit: () -> Float): Modifier =
+internal fun Modifier.ccPane(shape: Shape, lit: () -> Float): Modifier =
     drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), Clear) }
         .glassPane(HomeGlass.Liquid, shape, lit).drawBehind {
         val l = lit()
@@ -206,7 +207,12 @@ internal fun ControlPanel(model: CcModel, shown: Boolean) {
                 },
                 label = "CcPage"
             ) { page ->
-                if (page == CcPage.Main) MainPage(model) else ListPage(model, page)
+                when (page) {
+                    CcPage.Main -> MainPage(model)
+                    // Neon Tokyo OS: Now Playing's own page, the cover large and its buttons
+                    CcPage.Playing -> NowPage(model, LIST_W) { lit -> ccPane(RoundedCornerShape(50), lit) }
+                    else -> ListPage(model, page)
+                }
             }
         }
         if (model.poweringOff) PowerOff()
@@ -338,6 +344,7 @@ private fun Button(model: CcModel, item: CcItem) {
             scaleY = s
         }
     when {
+        item == CcItem.NowPlaying -> NowTile(model, focused) { l -> ccPane(RoundedCornerShape(22.dp), l) }
         item == CcItem.Power -> Box(
             mod.fillMaxSize().ccPane(shape) { lit },
             contentAlignment = Alignment.Center
@@ -376,7 +383,10 @@ private fun Button(model: CcModel, item: CcItem) {
                 ),
                 contentAlignment = Alignment.Center
             ) {
-                NeonGlyph(if (item == CcItem.Audio) soundGlyph(model) else glyphOf(item), { if (on) (if (Os) OnSystemBlue else Ink) else lerp(Color.White, Ink, lit) }, Modifier.size(17.dp), plain = true)
+                val markInk = { if (on) (if (Os) OnSystemBlue else Ink) else lerp(Color.White, Ink, lit) }
+                val extraIcon = if (item == CcItem.Extra) CcExtra.icon else null
+                if (extraIcon != null) Box(Modifier.size(17.dp), contentAlignment = Alignment.Center) { extraIcon(markInk()) }
+                else NeonGlyph(if (item == CcItem.Audio) soundGlyph(model) else glyphOf(item), markInk, Modifier.size(17.dp), plain = true)
             }
             Spacer(Modifier.width(6.dp))
             // As on Apple TV, a button that is off says only its name, over two lines if it needs them
@@ -421,6 +431,8 @@ private fun glyphOf(item: CcItem): Glyph = when (item) {
     CcItem.Bluetooth -> Glyph.Bluetooth
     CcItem.Motion -> Glyph.Sparkle
     CcItem.Notices -> Glyph.Bell
+    CcItem.NowPlaying -> Glyph.Play
+    CcItem.Extra -> Glyph.Note
 }
 
 /** The Sound button's mark: what plays the sound now (the device, the soundbar or the TV). */
@@ -443,6 +455,8 @@ private fun labelOf(item: CcItem): String = when (item) {
     CcItem.Bluetooth -> "Bluetooth"
     CcItem.Motion -> "Motion"
     CcItem.Notices -> "Notifications"
+    CcItem.NowPlaying -> "Now playing"
+    CcItem.Extra -> CcExtra.title
 }
 
 private fun accentOf(item: CcItem): Color = when (item) {
@@ -457,6 +471,7 @@ private fun activeOf(model: CcModel, item: CcItem): Boolean = when (item) {
     CcItem.Audio -> model.connected != null
     CcItem.Sleep -> model.sleepLeft > 0
     CcItem.Notices -> com.lumera.app.os.OsNotices.unread > 0
+    CcItem.Extra -> CcExtra.live
     else -> false
 }
 
@@ -477,6 +492,7 @@ private fun detailOf(model: CcModel, item: CcItem): String? = when (item) {
         val new = com.lumera.app.os.OsNotices.unread
         if (new > 0) "$new new \u00b7 " + n.title else n.title + " \u00b7 " + com.lumera.app.os.OsNotices.ago(n.at)
     } ?: "Nothing new"
+    CcItem.Extra -> CcExtra.status
     else -> null
 }
 
@@ -519,7 +535,7 @@ private fun ListPage(model: CcModel, page: CcPage) {
                     CcPage.Picture -> "Picture"
                     CcPage.Modes -> "Resolution"
                     CcPage.Notices -> "Notifications"
-                    CcPage.Main -> ""
+                    CcPage.Main, CcPage.Playing -> ""
                 },
                 style = TextStyle(fontFamily = Body, fontSize = 14.sp, color = Color.White, shadow = shade(0f))
             )
@@ -611,6 +627,9 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             Spacer(Modifier.width(6.dp))
         } else if (row.profile != null) {
             ProfileFace(row.profile, Modifier.size(28.dp), letterSize = 13.sp)
+        } else if (Os && row.pkg != null) {
+            // Another app's notice: that app's own icon, as a phone's notification centre shows it
+            AppIconDisc(row.pkg)
         } else {
             val glyph = row.glyph ?: when (row.kind) {
                 CcRow.Kind.Tv -> Glyph.TvScreen
@@ -708,6 +727,20 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
         } else if (row.toggle != null) Switch(row.toggle, lit)
         else if (row.key == "eq-open" || row.opens || (Os && row.kind == CcRow.Kind.Settings)) Chevron(ink)
         else if (row.kind != CcRow.Kind.Settings && row.kind != CcRow.Kind.Note) Tick(row.checked, ink, lit)
+    }
+}
+
+/** [pkg]'s own icon in the row's 30 dp disc, read off the main thread; a bell until it comes. */
+@Composable
+private fun AppIconDisc(pkg: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val icon by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, pkg) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.overlay.OsBanners.appIcon(context, pkg) }
+    }
+    Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+        val i = icon
+        if (i != null) androidx.compose.foundation.Image(i, null, Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        else NeonGlyph(Glyph.Bell, Color.White.copy(alpha = 0.7f), Modifier.size(17.dp), plain = true)
     }
 }
 

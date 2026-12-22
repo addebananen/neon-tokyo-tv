@@ -177,7 +177,7 @@ class NeonOverlayService : AccessibilityService() {
                 "off" -> { hideDiagnostics(); hideHud(); control?.close() }
                 "control" -> control?.toggle()
                 // What diagnostics read now, printed by am broadcast
-                "control:audio", "control:wifi", "control:profiles", "control:sleep", "control:eq", "control:picture", "control:modes", "control:notices", "control:main" -> {
+                "control:audio", "control:wifi", "control:profiles", "control:sleep", "control:eq", "control:picture", "control:modes", "control:notices", "control:main", "control:playing" -> {
                     val page = when (intent.getStringExtra("show")) {
                         "control:audio" -> CcPage.Audio
                         "control:wifi" -> CcPage.Wifi
@@ -187,10 +187,13 @@ class NeonOverlayService : AccessibilityService() {
                         "control:picture" -> CcPage.Picture
                         "control:modes" -> CcPage.Modes
                         "control:notices" -> CcPage.Notices
+                        "control:playing" -> CcPage.Playing
                         else -> CcPage.Main
                     }
                     val devices = intent.getStringExtra("devices")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
-                    control?.open(page, devices)
+                    // (Neon Tokyo OS, for the CI: a stand-in for what plays, a button in focus)
+                    val focus = intent.getStringExtra("focus")?.let { f -> com.lumera.app.control.CcItem.entries.firstOrNull { it.name.equals(f, ignoreCase = true) } }
+                    control?.open(page, devices, intent.getStringExtra("nowplaying"), focus)
                 }
                 "report" -> resultData = Dumps.readings(build(layer = null, audioMs = AudioLatency.recent()))
                 // Neon Tokyo OS, the CI's Home press (keys from adb never reach this filter): as the
@@ -226,6 +229,18 @@ class NeonOverlayService : AccessibilityService() {
                 "clip" -> if (com.lumera.app.os.NeonOs.active) clipGame(intent.getStringExtra("game") ?: "RetroArch", holdMs = 25_000L)
                 "replay:off" -> if (com.lumera.app.os.NeonOs.active) GameClips.setSeconds(this@NeonOverlayService, 0)
                 "gamebar:off" -> gameBar?.close()
+                // (the CI: other apps' banners held this long, `--es ms 25000`, for its slow emulator)
+                "banner:hold" -> OsBanners.testHoldMs = intent.getStringExtra("ms")?.toLongOrNull() ?: 0L
+                // Neon Tokyo OS, for the CI: a button of the remote inside the open Control Center
+                // (`--es key DPAD_DOWN`; keys from adb never reach this filter)
+                "control:key" -> if (com.lumera.app.os.NeonOs.active) {
+                    val code = KeyEvent.keyCodeFromString("KEYCODE_" + (intent.getStringExtra("key") ?: ""))
+                    if (code != KeyEvent.KEYCODE_UNKNOWN) {
+                        val t = SystemClock.uptimeMillis()
+                        control?.onKey(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0))
+                        control?.onKey(KeyEvent(t, t + 60, KeyEvent.ACTION_UP, code, 0))
+                    }
+                }
                 // The bar's R1, for the CI: the volume a step up, said in the bar
                 "gamebar:vol" -> gameBar?.takeIf { it.isOpen }?.key(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_R1))
                 // The bar's R2 over a classic game, for the CI: the game saved where it is
@@ -291,6 +306,9 @@ class NeonOverlayService : AccessibilityService() {
             val cec = (event.source and android.view.InputDevice.SOURCE_HDMI) == android.view.InputDevice.SOURCE_HDMI
             if (event.deviceId != android.view.KeyCharacterMap.VIRTUAL_KEYBOARD || cec) com.lumera.app.launcher.HomePress.pressed(event.eventTime)
         }
+        // Neon Tokyo OS: an open panel of another part of the OS takes the remote first (the bass &
+        // guitar mode's, see keyFirst)
+        if (com.lumera.app.os.NeonOs.active) keyFirst?.invoke(event)?.let { return it }
         // Neon Tokyo OS: a controller's Guide button (the Xbox button, the PS button) is the remote's
         // Home: once goes Home, twice opens the app switcher, as on the remote
         // In a game the button is the game's (Steam Link's Steam button, a menu in RetroArch): there
@@ -741,11 +759,14 @@ class NeonOverlayService : AccessibilityService() {
         handler.post { performGlobalAction(GLOBAL_ACTION_HOME) }
     }
 
-    /** Shows [note] for a few seconds; a second note while one shows takes its place. */
-    internal fun showBanner(note: BannerNote, holdMs: Long = OsBanners.SHOW_MS) {
+    /**
+     * Shows [note] for a few seconds; a second note while one shows takes its place. [notice]: it
+     * leaves a notice in the Control Center (another app's notification has left its own).
+     */
+    internal fun showBanner(note: BannerNote, holdMs: Long = OsBanners.SHOW_MS, notice: Boolean = true) {
         if (!com.lumera.app.os.NeonOs.active) return
         // Every banner leaves a notice in the Control Center, in case it was missed
-        com.lumera.app.os.OsNotices.add(this, note.glyph, note.title, note.detail.takeIf { it.isNotEmpty() })
+        if (notice) com.lumera.app.os.OsNotices.add(this, note.glyph, note.title, note.detail.takeIf { it.isNotEmpty() })
         if (diagnostics?.isShowing == true) return
         bannerNote.value = note
         if (banner?.isShowing != true) {
@@ -964,6 +985,14 @@ class NeonOverlayService : AccessibilityService() {
     private val switcherShots by lazy { SwitcherShots(this) }
 
     companion object {
+        /**
+         * Neon Tokyo OS: while a panel of another part of the OS is open (the bass & guitar mode's,
+         * com.lumera.app.jam), every key goes to it first: true keeps the press, false lets it go on
+         * to the app, null when it isn't the panel's. Called on the key filter's thread; set it as
+         * the panel opens and clear it as it closes.
+         */
+        @Volatile var keyFirst: ((KeyEvent) -> Boolean?)? = null
+
         private const val TAG = "NeonOverlay"
         private const val ACTION_ADB = "com.neontokyo.tv.OVERLAY"
         private const val CONSOLE_WAIT_MS = 8_000L
@@ -993,6 +1022,19 @@ class NeonOverlayService : AccessibilityService() {
             val service = instance ?: return
             // (a little longer than a device's banner: the TV changed by itself, and this says why)
             service.handler.post { service.showBanner(BannerNote(com.lumera.app.launcher.Glyph.Phone, "From your phone", what), PHONE_BANNER_MS) }
+        }
+
+        /**
+         * Neon Tokyo OS: another app's notification, as the box's own banner with that app's icon
+         * ([com.lumera.app.os.OsAppNotices] has kept it for the Control Center already).
+         */
+        fun appNotice(pkg: String, title: String, detail: String) {
+            if (!com.lumera.app.os.NeonOs.active) return
+            val service = instance ?: return
+            Thread {
+                val icon = com.lumera.app.overlay.OsBanners.appIcon(service, pkg)
+                service.handler.post { service.showBanner(BannerNote(com.lumera.app.launcher.Glyph.Bell, title, detail, icon = icon), maxOf(OsBanners.APP_MS, OsBanners.testHoldMs), notice = false) }
+            }.apply { isDaemon = true }.start()
         }
 
         /** Neon Tokyo OS: a phone's YouTube app joined the box (Cast or "Link with TV code"). */

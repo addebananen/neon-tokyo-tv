@@ -1,0 +1,122 @@
+package com.lumera.app.launcher
+
+import android.content.Context
+import android.util.Log
+import androidx.compose.ui.graphics.Color
+import com.lumera.app.domain.ContinueEntry
+import com.lumera.app.youtube.YtEngine
+import com.lumera.app.youtube.YtVideo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * Neon Tokyo OS: the YouTube tile's Top Shelf. With the remote brought onto the YouTube tile, the
+ * picture behind Home becomes YouTube: what was left part way (signed in), then what YouTube
+ * would put first on its own home, one after another as the Neon Tokyo tile's shelf does with
+ * films. Read from the OS's own YouTube (the tile opens it), at most every [STALE_MS].
+ */
+internal object YtShelf {
+    private const val TAG = "YtShelf"
+    private const val MAX = 5
+    private const val STALE_MS = 30L * 60_000L
+
+    /** YouTube's red, which YouTube keeps everywhere in the OS. */
+    val RED = Color(0xFFFF1F3D)
+
+    private val _entries = MutableStateFlow<List<ContinueEntry>?>(null)
+    val entries: StateFlow<List<ContinueEntry>?> = _entries.asStateFlow()
+
+    /** The words under each title, by its entry's id ("Continue watching · Blender"). */
+    private val lines = java.util.concurrent.ConcurrentHashMap<String, String>()
+    @Volatile private var fetchedAt = 0L
+    @Volatile private var fetching = false
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** The CI's stand-in: four of Blender's open films, as a feed would bring them. */
+    @Volatile var demo = false
+
+    fun lineOf(entry: ContinueEntry): String? = lines[entry.id]
+
+    /** Reads YouTube again when the last reading is old (the tile just took the focus). */
+    fun refresh(context: Context) {
+        if (demo) {
+            if (_entries.value == null) _entries.value = demoEntries()
+            return
+        }
+        val now = System.currentTimeMillis()
+        if (fetching || (now - fetchedAt < STALE_MS && _entries.value != null)) return
+        fetching = true
+        val app = context.applicationContext
+        scope.launch {
+            try {
+                YtEngine.init(app)
+                val signedIn = runCatching { YtEngine.refreshAccount() }.getOrNull() != null
+                val partway = if (signedIn) YtEngine.history()?.items.orEmpty().filter { YtShelfRules.partway(it.watchedPercent) && shelfable(it) } else emptyList()
+                val more = if (partway.size >= MAX) emptyList() else withTimeoutOrNull(15_000L) {
+                    YtEngine.home().firstOrNull { rows -> rows.any { it.items.isNotEmpty() } }
+                }.orEmpty().flatMap { it.items }.filter { shelfable(it) }
+                val picks = (partway.take(3) + more).distinctBy { it.id }.take(MAX)
+                val list = picks.map { v -> entryOf(v, partway = v in partway) }
+                _entries.value = list
+                fetchedAt = System.currentTimeMillis()
+                Log.i(TAG, "read ${list.size} (${partway.size} part way, signed in $signedIn)")
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Log.w(TAG, "could not read YouTube: ${e.javaClass.simpleName}")
+            } finally {
+                fetching = false
+            }
+        }
+    }
+
+    /** A video for the shelf: one that plays, wide (no Shorts), not waiting to premiere. */
+    private fun shelfable(v: YtVideo) = v.playable && !v.isShorts && !v.isUpcoming && v.id.isNotBlank()
+
+    private fun entryOf(v: YtVideo, partway: Boolean): ContinueEntry {
+        val id = "yt:${v.id}"
+        lines[id] = YtShelfRules.line(partway, v.channel, v.durationMs, v.isLive)
+        return ContinueEntry(
+            id = id, type = "youtube", name = v.title, poster = null,
+            background = "https://i.ytimg.com/vi/${v.id}/hq720.jpg", logo = null,
+            progress = if (partway) v.watchedPercent / 100f else 0f, hasNewEpisode = false,
+            season = null, episode = null, lastActivity = 0L,
+            leftMs = if (partway && v.durationMs > 0) v.durationMs * (100 - v.watchedPercent) / 100 else 0L
+        )
+    }
+
+    private fun demoEntries(): List<ContinueEntry> = listOf(
+        Triple("aqz-KE-bpKQ", "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film", 635_000L),
+        Triple("eRsGyueVLvQ", "Sintel - Third Open Movie by Blender Foundation", 888_000L),
+        Triple("R6MlUcmOul8", "Tears of Steel - Blender VFX Open Movie", 734_000L),
+        Triple("WhWc3b3KhnY", "Spring - Blender Open Movie", 464_000L)
+    ).mapIndexed { i, (id, title, ms) ->
+        val v = YtVideo(id, title, "", "Blender", null, null, ms, null, if (i == 0) 42 else 0, false, false, false, YtVideo.Kind.Video, null, -1, null)
+        entryOf(v, partway = i == 0).copy(background = "https://i.ytimg.com/vi/$id/maxresdefault.jpg")
+    }
+}
+
+/** The YouTube shelf's rules, as plain values so they can be tested off a TV. */
+internal object YtShelfRules {
+    /** Left part way: begun, and not all but finished. */
+    fun partway(percent: Int): Boolean = percent in 3..95
+
+    /** "Continue watching · Blender", "Blender · 14 min", "Blender · Live". */
+    fun line(partway: Boolean, channel: String, durationMs: Long, live: Boolean): String {
+        val who = channel.trim().takeIf { it.isNotEmpty() }
+        if (partway) return listOfNotNull("Continue watching", who).joinToString(" \u00b7 ")
+        val long = when {
+            live -> "Live"
+            durationMs >= 3_600_000L -> "${durationMs / 3_600_000L} h ${(durationMs / 60_000L) % 60} min".replace(" 0 min", "")
+            durationMs >= 60_000L -> "${(durationMs + 30_000L) / 60_000L} min"
+            else -> null
+        }
+        return listOfNotNull(who, long).joinToString(" \u00b7 ").ifEmpty { "On YouTube" }
+    }
+}

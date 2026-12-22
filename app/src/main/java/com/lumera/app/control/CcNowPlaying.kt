@@ -1,0 +1,551 @@
+package com.lumera.app.control
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.os.SystemClock
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.lumera.app.R
+import com.lumera.app.launcher.GlassInk
+import com.lumera.app.launcher.Glyph
+import com.lumera.app.launcher.NeonGlyph
+import com.lumera.app.launcher.Track
+import kotlinx.coroutines.delay
+
+/**
+ * Neon Tokyo OS: Now Playing in the Control Center, as tvOS 26 has it. Whatever plays on the box
+ * (YouTube, YouTube Music, Spotify, a film once its player has a media session) heads the panel
+ * as a wide tile: the cover, the title, who and where, and the time. OK on it opens a page of its
+ * own with the cover large, the time line and the buttons, so a song can be paused, skipped or
+ * found again without leaving the film or game in front.
+ */
+object NowRules {
+    /** What the page's controls are, left to right and then top to bottom. */
+    enum class Key { Previous, Back, Play, Ahead, Next, Open, Sound }
+
+    /** How far Back and Ahead step. */
+    const val STEP_MS = 10_000L
+
+    /** From this long a track is a film or a long video: its side buttons step 10 s rather than skip. */
+    const val LONG_MS = 10L * 60_000L
+
+    private const val SKIPS = PLAYBACK_SKIP_PREVIOUS or PLAYBACK_SKIP_NEXT
+    private const val SEEKS = PLAYBACK_SEEK_TO or PLAYBACK_REWIND or PLAYBACK_FAST_FORWARD
+
+    /**
+     * The transport row for a track the app lets do [actions], [duration] long: a song skips
+     * between songs; a film or a long video steps 10 s back and ahead; an app that says nothing
+     * gets the buttons its length suggests; one that only plays and pauses gets just that.
+     */
+    fun transport(actions: Long, duration: Long): List<Key> {
+        val long = duration >= LONG_MS
+        val skips = actions and SKIPS != 0L
+        val seeks = actions and SEEKS != 0L
+        return when {
+            actions == 0L -> if (long) listOf(Key.Back, Key.Play, Key.Ahead) else listOf(Key.Previous, Key.Play, Key.Next)
+            long && seeks -> listOf(Key.Back, Key.Play, Key.Ahead)
+            skips -> listOf(Key.Previous, Key.Play, Key.Next)
+            seeks -> listOf(Key.Back, Key.Play, Key.Ahead)
+            else -> listOf(Key.Play)
+        }
+    }
+
+    /** Every control on the page, in the order the focus takes them. */
+    fun keys(actions: Long, duration: Long): List<Key> = transport(actions, duration) + Key.Open + Key.Sound
+
+    /** Where the focus lands as the page opens: on play/pause. */
+    fun first(keys: List<Key>): Int = keys.indexOf(Key.Play).coerceAtLeast(0)
+
+    /** "3:07", "1:02:03"; nothing for an unknown time. */
+    fun clock(ms: Long): String {
+        if (ms < 0) return "--:--"
+        val s = ms / 1000
+        return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, (s / 60) % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+    }
+
+    /** The way the focus moves on the page: along the buttons, then down the two rows under them. */
+    fun move(keys: List<Key>, at: Int, dir: Direction): Int? {
+        val transport = keys.indexOf(Key.Open).let { if (it < 0) keys.size else it }
+        val inRow = at < transport
+        return when (dir) {
+            Direction.Left -> if (inRow && at > 0) at - 1 else null
+            Direction.Right -> if (inRow && at < transport - 1) at + 1 else null
+            Direction.Down -> when {
+                inRow -> transport.takeIf { it < keys.size }
+                at + 1 < keys.size -> at + 1
+                else -> null
+            }
+            Direction.Up -> when {
+                inRow -> null
+                at == transport -> first(keys)
+                else -> at - 1
+            }
+        }
+    }
+}
+
+// (PlaybackState's flags, as constants the rules can be tested with off a TV)
+private const val PLAYBACK_SKIP_PREVIOUS = 16L
+private const val PLAYBACK_SKIP_NEXT = 32L
+private const val PLAYBACK_SEEK_TO = 256L
+private const val PLAYBACK_REWIND = 8L
+private const val PLAYBACK_FAST_FORWARD = 64L
+
+/** The name of the app that plays [track], as the box calls it. */
+internal fun nowAppName(context: Context, track: Track): String {
+    if (track.packageName == context.packageName) {
+        val tag = track.tag.orEmpty()
+        return when {
+            tag.contains("youtube", ignoreCase = true) ->
+                if (runCatching { com.lumera.app.youtube.YtPlayback.state.value.songMode }.getOrDefault(false)) "YouTube Music" else "YouTube"
+            else -> "Neon Tokyo"
+        }
+    }
+    return runCatching {
+        val pm = context.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(track.packageName, 0)).toString()
+    }.getOrNull() ?: when {
+        track.packageName.contains("youtube.music") || track.packageName.contains("ytmusic") -> "YouTube Music"
+        track.packageName.contains("spotify") -> "Spotify"
+        else -> track.packageName.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+    }
+}
+
+/** A video's picture is wide; a song's cover is square. */
+internal fun Track.wideArt(): Boolean {
+    val a = art
+    if (a != null) return a.width > a.height * 1.25f
+    return duration >= NowRules.LONG_MS || tag?.contains("film", ignoreCase = true) == true
+}
+
+private val Body = FontFamily(Font(R.font.outfit_medium, FontWeight.Medium))
+private val Ink = GlassInk
+private val Line = Color.White.copy(alpha = 0.24f)
+
+/** Where the track is now, ticking on twice a second while it plays (drawn from a state, never recomposing the page). */
+@Composable
+private fun rememberPosition(track: Track): androidx.compose.runtime.LongState {
+    val pos = remember(track) { mutableLongStateOf(track.positionNow()) }
+    LaunchedEffect(track) {
+        while (true) {
+            pos.longValue = track.positionNow()
+            if (!track.playing) break
+            delay(500)
+        }
+    }
+    return pos
+}
+
+@Composable
+private fun Cover(track: Track, modifier: Modifier) {
+    val art = track.art
+    when {
+        art != null -> Image(art.asImageBitmap(), null, modifier, contentScale = ContentScale.Crop)
+        !track.artUri.isNullOrBlank() -> AsyncImage(track.artUri, null, modifier, contentScale = ContentScale.Crop)
+        else -> Box(
+            modifier.drawBehind { drawRect(Brush.linearGradient(listOf(Color(0xFF2A1450), Color(0xFF0B2A4A)))) },
+            contentAlignment = Alignment.Center
+        ) { NeonGlyph(Glyph.Note, Color.White.copy(alpha = 0.7f), Modifier.size(22.dp), plain = true) }
+    }
+}
+
+/** The thin line of how far it has come: white on a faint track, dark on the white plate in focus. */
+private fun Modifier.timeLine(done: () -> Float, lit: () -> Float): Modifier = drawBehind {
+    val r = CornerRadius(size.height / 2f)
+    val l = lit()
+    drawRoundRect(lerp(Line, Ink.copy(alpha = 0.18f), l), cornerRadius = r)
+    drawRoundRect(lerp(Color.White, Ink, l), size = Size(size.width * done().coerceIn(0f, 1f), size.height), cornerRadius = r)
+}
+
+/**
+ * The Now Playing tile at the head of the front page: cover, title, the artist (or channel) and
+ * the app, the time line, and whether it plays. Clear glass at rest, the white plate in focus.
+ */
+@Composable
+internal fun NowTile(model: CcModel, focused: Boolean, pane: Modifier.(lit: () -> Float) -> Modifier) {
+    val track = model.track ?: return
+    val context = LocalContext.current
+    val lit by animateFloatAsState(if (focused) 1f else 0f, tween(120), label = "NowLit")
+    val scale by animateFloatAsState(if (focused) 1.035f else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "NowScale")
+    val pos = rememberPosition(track)
+    val app = remember(track.packageName, track.tag, track.title) { nowAppName(context, track) }
+    val wide = remember(track.art, track.duration, track.tag) { track.wideArt() }
+    val ink = lerp(Color.White, Ink, lit)
+    val small = lerp(Color.White.copy(alpha = 0.74f), Ink.copy(alpha = 0.62f), lit)
+    Row(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .pane { lit }
+            .padding(start = 8.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Cover(track, Modifier.height(54.dp).width(if (wide) 96.dp else 54.dp).clip(RoundedCornerShape(12.dp)))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            BasicText(
+                track.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = TextStyle(fontFamily = Body, fontSize = 12.5.sp, color = ink, shadow = shadeOf(lit))
+            )
+            BasicText(
+                listOfNotNull(track.artist, app).distinct().joinToString(" \u00b7 "), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = TextStyle(fontFamily = Body, fontSize = 10.5.sp, color = small, shadow = shadeOf(lit))
+            )
+            if (track.duration > 0 && track.position >= 0) {
+                Spacer(Modifier.height(7.dp))
+                Box(Modifier.fillMaxWidth().height(3.dp).timeLine({ pos.longValue.toFloat() / track.duration }, { lit }))
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        // Playing: the bars of a meter; paused: the pause mark, so the state reads at a glance
+        if (track.playing) Bars(ink, Modifier.size(14.dp)) else NeonGlyph(Glyph.Pause, { ink }, Modifier.size(13.dp), plain = true)
+    }
+}
+
+/** Three bars that rise and fall while something plays: the box's "playing" mark. */
+@Composable
+private fun Bars(color: Color, modifier: Modifier) {
+    val t = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        val start = SystemClock.uptimeMillis()
+        while (true) {
+            t.floatValue = (SystemClock.uptimeMillis() - start) / 1000f
+            delay(66)
+        }
+    }
+    Canvas(modifier) {
+        val w = size.width / 5f
+        for (i in 0 until 3) {
+            val phase = t.floatValue * (3.1f + i * 1.3f) + i * 1.7f
+            val h = size.height * (0.35f + 0.65f * (0.5f + 0.5f * kotlin.math.sin(phase)))
+            drawRoundRect(color, topLeft = Offset(i * 2f * w, size.height - h), size = Size(w, h), cornerRadius = CornerRadius(w / 2f))
+        }
+    }
+}
+
+private fun shadeOf(lit: Float) = Shadow(Color.Black.copy(alpha = 0.5f * (1f - lit)), Offset(0f, 1f), 6f)
+
+/**
+ * The Now Playing page: the cover large (a song's square with its glow, a video's wide frame),
+ * the title and who, the time line with the time gone and left, the buttons, and under them the
+ * way into the app and the sound output.
+ */
+@Composable
+internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Float) -> Modifier) {
+    val track = model.track ?: return
+    val context = LocalContext.current
+    val keys = remember(track.actions, track.duration) { NowRules.keys(track.actions, track.duration) }
+    val focus = keys.getOrNull(model.row)
+    val pos = rememberPosition(track)
+    val app = remember(track.packageName, track.tag, track.title) { nowAppName(context, track) }
+    val wide = remember(track.art, track.duration, track.tag) { track.wideArt() }
+    Column(Modifier.width(width.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        PageHead("Now playing")
+        Spacer(Modifier.height(10.dp))
+        val coverShape = RoundedCornerShape(if (wide) 16.dp else 18.dp)
+        val coverMod = if (wide) Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(((width - 8) * 9f / 16f).dp)
+        else Modifier.size(168.dp)
+        // The cover's own colour as a soft light round it, as the music shelf's widget glows
+        val glow = remember(track.art) { track.art?.let { vividOf(it) } ?: Color(0xFF39C4FF) }
+        Box(
+            coverMod.drawBehind {
+                drawRoundRect(
+                    Brush.radialGradient(listOf(glow.copy(alpha = 0.38f), Color.Transparent), center = Offset(size.width / 2f, size.height * 0.62f), radius = size.maxDimension * 0.75f),
+                    topLeft = Offset(-size.width * 0.25f, -size.height * 0.2f), size = Size(size.width * 1.5f, size.height * 1.45f),
+                    cornerRadius = CornerRadius(size.minDimension * 0.4f)
+                )
+            }
+        ) {
+            Cover(track, Modifier.fillMaxSize().clip(coverShape))
+        }
+        Spacer(Modifier.height(14.dp))
+        BasicText(
+            track.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            style = TextStyle(fontFamily = Body, fontSize = 15.sp, lineHeight = 18.sp, color = Color.White, textAlign = TextAlign.Center, shadow = shadeOf(0f))
+        )
+        Spacer(Modifier.height(2.dp))
+        BasicText(
+            listOfNotNull(track.artist, track.album?.takeIf { !wide }).distinct().joinToString(" \u00b7 ").ifEmpty { app },
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.72f), textAlign = TextAlign.Center, shadow = shadeOf(0f))
+        )
+        if (track.duration > 0 && track.position >= 0) {
+            Spacer(Modifier.height(12.dp))
+            Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(4.dp).timeLine({ pos.longValue.toFloat() / track.duration }, { 0f }))
+            Spacer(Modifier.height(5.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+                val time = TextStyle(fontFamily = Body, fontSize = 10.5.sp, color = Color.White.copy(alpha = 0.7f), shadow = shadeOf(0f))
+                TimeText({ NowRules.clock(pos.longValue) }, time)
+                Spacer(Modifier.weight(1f))
+                TimeText({ "-" + NowRules.clock((track.duration - pos.longValue).coerceAtLeast(0L)) }, time)
+            }
+        } else Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
+        // The transport: the middle button larger, as Apple's play button is
+        Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
+            keys.filter { it != NowRules.Key.Open && it != NowRules.Key.Sound }.forEach { key ->
+                RoundKey(key, track.playing, focus == key, model.pressedKey(key), pane)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        NowRow(Glyph.Play, "Open $app", null, focus == NowRules.Key.Open, pane)
+        Spacer(Modifier.height(6.dp))
+        val out = model.connected?.name ?: model.wired?.let { if (it.inUse == com.lumera.app.launcher.WiredOutput.Hdmi) "Soundbar" else null } ?: "TV Speakers"
+        NowRow(Glyph.Speaker, "Sound output", out, focus == NowRules.Key.Sound, pane, chevron = true)
+        Spacer(Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun TimeText(text: () -> String, style: TextStyle) {
+    // (re-read each time the position ticks; a tiny text, cheap to set)
+    BasicText(text(), style = style, maxLines = 1)
+}
+
+/** A page's title, with the back chevron the other pages have. */
+@Composable
+private fun PageHead(title: String) {
+    Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(13.dp)) {
+            val k = size.minDimension / 100f
+            val p = Path().apply { moveTo(64f * k, 14f * k); lineTo(28f * k, 50f * k); lineTo(64f * k, 86f * k) }
+            drawPath(p, Color.White, style = Stroke(width = 13f * k, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        Spacer(Modifier.width(9.dp))
+        BasicText(title, style = TextStyle(fontFamily = Body, fontSize = 14.sp, color = Color.White, shadow = shadeOf(0f)))
+    }
+}
+
+/** One of the round transport buttons, glass at rest and white in focus; play/pause the larger. */
+@Composable
+private fun RoundKey(key: NowRules.Key, playing: Boolean, focused: Boolean, pressedAt: Long?, pane: Modifier.(lit: () -> Float) -> Modifier) {
+    val lit by animateFloatAsState(if (focused) 1f else 0f, tween(120), label = "NowKeyLit")
+    val scale by animateFloatAsState(if (focused) 1.12f else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "NowKeyScale")
+    val dip = remember { Animatable(1f) }
+    LaunchedEffect(pressedAt) {
+        if (pressedAt == null) return@LaunchedEffect
+        dip.snapTo(0.9f)
+        dip.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium))
+    }
+    val big = key == NowRules.Key.Play
+    val side = if (big) 56.dp else 44.dp
+    Box(
+        Modifier.size(side).graphicsLayer { val s = scale * dip.value; scaleX = s; scaleY = s }.clip(CircleShape).pane { lit },
+        contentAlignment = Alignment.Center
+    ) {
+        val ink = { lerp(Color.White, Ink, lit) }
+        when (key) {
+            NowRules.Key.Play -> NeonGlyph(if (playing) Glyph.Pause else Glyph.Play, ink, Modifier.size(22.dp).padding(start = if (playing) 0.dp else 2.dp), plain = true)
+            NowRules.Key.Previous -> NeonGlyph(Glyph.Previous, ink, Modifier.size(17.dp), plain = true)
+            NowRules.Key.Next -> NeonGlyph(Glyph.Next, ink, Modifier.size(17.dp), plain = true)
+            NowRules.Key.Back -> Skip(back = true, ink, Modifier.size(24.dp))
+            NowRules.Key.Ahead -> Skip(back = false, ink, Modifier.size(24.dp))
+            else -> Unit
+        }
+    }
+}
+
+/** 10 s back or ahead: a round arrow with the seconds in it, as every TV player draws it. */
+@Composable
+private fun Skip(back: Boolean, ink: () -> Color, modifier: Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val c = ink()
+            val w = size.minDimension * 0.075f
+            val r = size.minDimension * 0.42f
+            val centre = Offset(size.width / 2f, size.height / 2f)
+            // a circle open over a quarter, from the top round to the side, the head at the top
+            // pointing the way it turns (Material's replay mark; mirrored for ahead)
+            drawArc(c, -90f, if (back) 270f else -270f, false,
+                topLeft = Offset(centre.x - r, centre.y - r), size = Size(2 * r, 2 * r), style = Stroke(width = w, cap = StrokeCap.Round))
+            val d = if (back) -1f else 1f
+            val top = Offset(centre.x, centre.y - r)
+            val head = Path().apply {
+                moveTo(top.x + d * r * 0.44f, top.y)
+                lineTo(top.x, top.y - r * 0.32f)
+                lineTo(top.x, top.y + r * 0.32f)
+                close()
+            }
+            drawPath(head, c)
+        }
+        BasicText(
+            "10",
+            style = TextStyle(fontFamily = Body, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, color = ink(), textAlign = TextAlign.Center),
+            modifier = Modifier.padding(top = 1.dp)
+        )
+    }
+}
+
+/** A row under the buttons, as the Control Center's lists draw theirs. */
+@Composable
+private fun NowRow(glyph: Glyph, title: String, value: String?, focused: Boolean, pane: Modifier.(lit: () -> Float) -> Modifier, chevron: Boolean = false) {
+    val lit by animateFloatAsState(if (focused) 1f else 0f, tween(120), label = "NowRowLit")
+    val scale by animateFloatAsState(if (focused) 1.03f else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "NowRowScale")
+    val ink = lerp(Color.White, Ink, lit)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(42.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(RoundedCornerShape(50))
+            .pane { lit }
+            .padding(start = 8.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(30.dp).drawBehind { drawCircle(lerp(Color.White.copy(alpha = 0.14f), Ink.copy(alpha = 0.08f), lit)) },
+            contentAlignment = Alignment.Center
+        ) { NeonGlyph(glyph, { ink }, Modifier.size(15.dp), plain = true) }
+        Spacer(Modifier.width(8.dp))
+        BasicText(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), style = TextStyle(fontFamily = Body, fontSize = 13.sp, color = ink, shadow = shadeOf(lit)))
+        value?.let {
+            BasicText(it, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp),
+                style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
+        }
+        if (chevron) {
+            Spacer(Modifier.width(8.dp))
+            Canvas(Modifier.size(10.dp)) {
+                val k = size.minDimension / 100f
+                val p = Path().apply { moveTo(36f * k, 14f * k); lineTo(72f * k, 50f * k); lineTo(36f * k, 86f * k) }
+                drawPath(p, ink.copy(alpha = 0.7f), style = Stroke(width = 12f * k, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
+    }
+}
+
+/** The cover's strongest colour, lifted to glow; null for a grey cover. */
+private fun vividOf(art: Bitmap): Color? {
+    val small = runCatching { Bitmap.createScaledBitmap(art, 12, 12, true) }.getOrNull() ?: return null
+    val hsv = FloatArray(3)
+    var best = 0f
+    var hue = 0f
+    for (y in 0 until small.height) for (x in 0 until small.width) {
+        android.graphics.Color.colorToHSV(small.getPixel(x, y), hsv)
+        val s = hsv[1] * hsv[2]
+        if (s > best) { best = s; hue = hsv[0] }
+    }
+    if (best < 0.3f) return null
+    // (the one colour floor: no olive or brown glow over the night)
+    return com.lumera.app.os.glowOf(Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.75f, 1f))), Color(0xFF39C4FF))
+}
+
+/** The CI's stand-ins, since the emulator plays nothing: a song (the music shelf's) or a video. */
+internal object NowDemo {
+    fun track(kind: String?): Track? = when (kind) {
+        "music", "song" -> com.lumera.app.launcher.MusicShelfDemo.track.copy(positionAt = SystemClock.elapsedRealtime(), actions = 16L or 32L or 512L or 256L)
+        "video", "youtube" -> Track(
+            title = "Tokyo after midnight: a walk through Shinjuku in the rain",
+            artist = "Night Walks Japan",
+            packageName = "com.neontokyo.os",
+            playing = true,
+            art = paintVideo(),
+            duration = 47L * 60_000L + 12_000L,
+            position = 18L * 60_000L + 40_000L,
+            positionAt = SystemClock.elapsedRealtime(),
+            actions = 256L or 512L or 8L or 64L,
+            tag = "neon-youtube"
+        )
+        else -> null
+    }
+
+    /** A rainy neon street at night, 16:9. */
+    private fun paintVideo(): Bitmap {
+        val w = 640; val h = 360
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = AndroidCanvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), intArrayOf(0xFF0A0F2E.toInt(), 0xFF2A1048.toInt(), 0xFF0B0B18.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+        // buildings with lit windows
+        p.shader = null
+        val rnd = java.util.Random(7)
+        var x = 0f
+        while (x < w) {
+            val bw = 40f + rnd.nextInt(60)
+            val top = 60f + rnd.nextInt(120)
+            p.color = 0xFF0D0A1E.toInt()
+            c.drawRect(x, top, x + bw, h * 0.78f, p)
+            var y = top + 10f
+            while (y < h * 0.74f) {
+                var wx = x + 6f
+                while (wx < x + bw - 8f) {
+                    if (rnd.nextInt(3) == 0) { p.color = if (rnd.nextBoolean()) 0xFFFFC46B.toInt() else 0xFF5FD3FF.toInt(); c.drawRect(wx, y, wx + 5f, y + 7f, p) }
+                    wx += 11f
+                }
+                y += 14f
+            }
+            x += bw + 4f
+        }
+        // neon signs
+        p.shader = RadialGradient(w * 0.3f, h * 0.45f, 90f, intArrayOf(0x88FF3FA4.toInt(), 0x00FF3FA4), null, Shader.TileMode.CLAMP)
+        c.drawCircle(w * 0.3f, h * 0.45f, 90f, p)
+        p.shader = RadialGradient(w * 0.72f, h * 0.38f, 80f, intArrayOf(0x8800E5FF.toInt(), 0x0000E5FF), null, Shader.TileMode.CLAMP)
+        c.drawCircle(w * 0.72f, h * 0.38f, 80f, p)
+        p.shader = null
+        p.color = 0xFFFF4FA3.toInt(); c.drawRect(w * 0.27f, h * 0.36f, w * 0.33f, h * 0.55f, p)
+        p.color = 0xFF39E1FF.toInt(); c.drawRect(w * 0.69f, h * 0.3f, w * 0.75f, h * 0.34f, p)
+        // wet street with reflections
+        p.shader = LinearGradient(0f, h * 0.78f, 0f, h.toFloat(), intArrayOf(0xFF1A0E2C.toInt(), 0xFF07060F.toInt()), null, Shader.TileMode.CLAMP)
+        c.drawRect(0f, h * 0.78f, w.toFloat(), h.toFloat(), p)
+        p.shader = null
+        p.color = 0x55FF4FA3; c.drawRect(w * 0.27f, h * 0.8f, w * 0.33f, h * 0.98f, p)
+        p.color = 0x5539E1FF; c.drawRect(w * 0.69f, h * 0.8f, w * 0.75f, h * 0.9f, p)
+        return bmp
+    }
+}

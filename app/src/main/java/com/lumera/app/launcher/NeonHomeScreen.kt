@@ -331,10 +331,13 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     var shelfOn by remember { mutableStateOf(false) }
     // ...and the music shelf while YT Music or Spotify has it (their packages, else null)
     var musicShelf by remember { mutableStateOf<List<String>?>(null) }
+    // ...and YouTube's while the remote brought the focus onto the YouTube tile (YtShelf.kt)
+    var ytShelf by remember { mutableStateOf(false) }
     fun focusMoved() {
         if (SystemClock.uptimeMillis() - lastArrow[0] < 400) sounds.move()
         shelfOn = false
         musicShelf = null
+        ytShelf = false
     }
     var apps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
     var installed by remember { mutableStateOf(HomeCatalog.favourites.toSet()) }
@@ -1054,6 +1057,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     })
                     TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() })
                     MusicShelf(musicShelf, tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() })
+                    val ytEntries by YtShelf.entries.collectAsState()
+                    LaunchedEffect(ytShelf) { if (ytShelf) YtShelf.refresh(appContext) }
+                    TopShelf(ytEntries, ytShelf && tab == HomeTab.Home, tabsTop, YtShelf.RED, ignite = { shown() }, video = true, lineOf = YtShelf::lineOf)
                 }
 
                 Row(
@@ -1245,6 +1251,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                                 val known = slots.firstOrNull { it.key == pkg }?.known
                                 shelfOn = com.lumera.app.os.NeonOs.active && known == HomeCatalog.NeonTokyo
                                 musicShelf = if (com.lumera.app.os.NeonOs.active && (known == HomeCatalog.YtMusic || known == HomeCatalog.Spotify)) known.packages else null
+                                // (only when the remote brought it there: Home at rest keeps its own picture)
+                                ytShelf = com.lumera.app.os.NeonOs.active && known == HomeCatalog.YouTube && SystemClock.uptimeMillis() - lastArrow[0] < 800 &&
+                                    com.lumera.app.youtube.YtSettings.get(appContext).homeTilesOpenNeon
                             },
                             onSpot = {
                                 spot = it

@@ -3,6 +3,7 @@ package com.lumera.app.overlay
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.content.Context
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -50,12 +51,20 @@ internal data class BannerNote(
     val detail: String,
     val battery: Int? = null,
     /** What was kept, small (a capture or a clip): shown in place of the sign's disc. */
-    val thumb: androidx.compose.ui.graphics.ImageBitmap? = null
+    val thumb: androidx.compose.ui.graphics.ImageBitmap? = null,
+    /** Another app's notification: that app's icon, in the disc in place of the sign. */
+    val icon: androidx.compose.ui.graphics.ImageBitmap? = null
 )
 
 internal object OsBanners {
     /** How long a banner stays before it goes by itself. */
     const val SHOW_MS = 3_400L
+
+    /** Another app's notification has words to read: it stays a little longer. */
+    const val APP_MS = 5_000L
+
+    /** The CI's slow emulator takes seconds to draw a 4K window: it asks for app banners to stay (0: as on the box). */
+    @Volatile var testHoldMs = 0L
 
     /** A banner is in the top right corner: Home's buttons there step back for it (as for the Control Center). */
     var over by mutableStateOf(false)
@@ -66,6 +75,17 @@ internal object OsBanners {
         BtKind.Speaker -> Glyph.Speaker
         BtKind.Other -> Glyph.Bluetooth
     }
+
+    /** [pkg]'s own icon, small, for its notifications' banners and rows; null when it has none. */
+    fun appIcon(context: Context, pkg: String): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
+        val d = context.packageManager.getApplicationIcon(pkg)
+        val px = (40 * context.resources.displayMetrics.density).toInt().coerceIn(48, 192)
+        val b = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(b)
+        d.setBounds(0, 0, px, px)
+        d.draw(c)
+        b.asImageBitmap()
+    }.getOrNull()
 
     /** The note for a sound device that just came or went; its battery where it says. */
     @SuppressLint("MissingPermission")
@@ -151,7 +171,12 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                         .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.2f), Color.White.copy(alpha = 0.08f)))),
                     contentAlignment = Alignment.Center
                 ) {
-                    NeonGlyph(note.glyph, Color.White, Modifier.size(19.dp), plain = true)
+                    // (another app's notification: its own icon fills the disc)
+                    if (note.icon != null) androidx.compose.foundation.Image(
+                        note.icon, null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.matchParentSize()
+                    ) else NeonGlyph(note.glyph, Color.White, Modifier.size(19.dp), plain = true)
                 }
             }
             Spacer(Modifier.width(13.dp))
