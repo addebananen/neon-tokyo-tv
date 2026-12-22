@@ -150,7 +150,7 @@ t_home --es ambient now
 t_wait HomeAmbient "quiet" 0 20 || echo "::warning::Home never went quiet"
 sleep 10
 shot home-quiet
-for face in neon stacked centre dial; do
+for face in neon stacked centre dial flip; do
   seen=$(t_count QuietClock "face $face")
   t_home --es ambient now --es clock "$face"
   t_wait QuietClock "face $face" "$seen" 20 || echo "::warning::the quiet Home never showed the $face face"
