@@ -92,7 +92,7 @@ class GameDropServer(
 
     private fun have(name: String, size: Long): String {
         val clean = GameDrop.safeName(name)
-        val same = if (clean.isBlank() || size <= 0L) null else GameDrop.list(context).firstOrNull { it.name == clean && it.size == size }
+        val same = if (clean.isBlank() || size <= 0L) null else GameDrop.list(context).firstOrNull { it.name == clean && it.bytes == size }
         return JSONObject().put("have", same != null).put("console", same?.kind?.folder ?: JSONObject.NULL).toString()
     }
 
