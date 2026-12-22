@@ -73,8 +73,16 @@ adb install -r -g "$APK" > "$OUT/install.txt" 2>&1 || { fail "install: $(cat "$O
 # the "isn't responding" dialog then stayed over every shot after it (run 145); hiding error dialogs
 # instead has the system kill the app (run 146: Home died in the middle of the theme picker). So a
 # watcher answers the dialog with Wait, as someone at the TV would, and notes it in anr.txt
+# It also notes each time the OS app's process is a new one (nothing here stops it: a new pid is
+# a death, whose reason is read from the system at the end, exit-info.txt)
 anr_watch() {
+  local lastpid="" p
   while sleep 3; do
+    p=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}')
+    if [ -n "$p" ] && [ "$p" != "$lastpid" ]; then
+      [ -n "$lastpid" ] && echo "$(date +%T) $lastpid -> $p" >> "$OUT/pids.txt"
+      lastpid=$p
+    fi
     adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding" || continue
     timeout 20 adb shell uiautomator dump /sdcard/anr.xml > /dev/null 2>&1
     b=$(adb shell cat /sdcard/anr.xml 2>/dev/null | grep -o 'text="Wait"[^>]*bounds="[^"]*"' | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | head -n 1)
@@ -86,7 +94,12 @@ anr_watch() {
     # is a debug build, so su reads the system's own record of it)
     if [ "$(grep -c answered "$OUT/anr.txt")" -le 8 ]; then
       f=$(adb shell su 0 sh -c "'ls -t /data/anr/ | head -n 1'" 2>/dev/null | tr -d '\r')
-      [ -n "$f" ] && { echo "=== $(date +%T) $f"; adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | awk 'NR<=4 || /^Subject/ {print} /^"main"/ {p=1} p {print; n++} n>50 {exit}'; } >> "$OUT/anr-traces.txt"
+      # (the main thread, and the threads it most often waits on: hwui's RenderThread, the
+      # glass's GL thread, the replay encoder; up to 45 lines each)
+      [ -n "$f" ] && { echo "=== $(date +%T) $f"; adb shell su 0 cat "/data/anr/$f" 2>/dev/null | tr -d '\r' | awk '
+        NR <= 4 || /^Subject/ { print }
+        /^"/ { p = ($0 ~ /^"(main|RenderThread|NeonGlass|hwuiTask[0-9]*|replay-video|GLThread[^"]*)"/); n = 0 }
+        p && n < 45 { print; n++ }'; } >> "$OUT/anr-traces.txt"
     fi
   done
 }
@@ -1344,10 +1357,24 @@ key BACK; sleep 2
 fi
 
 
-# Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then)
+# Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then).
+# The crash buffer as well as the main log: a long pass rolls an early crash out of the main one
+adb logcat -d -b crash 2>/dev/null | tr -d '\r' > "$OUT/crashes.txt" || true
 if adb logcat -d | grep -q "AndroidRuntime: Process: com.neontokyo.os"; then
   adb logcat -d | grep -B1 -A20 "AndroidRuntime: Process: com.neontokyo.os" | head -40 > "$OUT/crash.txt"
   fail "the OS app crashed: $(head -3 "$OUT/crash.txt" | tr '\n' ' ')"
+elif grep -q "Process: com.neontokyo.os," "$OUT/crashes.txt"; then
+  grep -B1 -A20 "Process: com.neontokyo.os," "$OUT/crashes.txt" | head -40 > "$OUT/crash.txt"
+  fail "the OS app crashed: $(head -3 "$OUT/crash.txt" | tr '\n' ' ')"
+fi
+# Why the OS app's process ended each time it did (killed for memory, for not answering, a native
+# crash), and its own journal (OsHealth: crashes, exits, freezes over 1.5 s)
+adb shell dumpsys activity exit-info "$PKG" 2>/dev/null | tr -d '\r' | head -n 240 > "$OUT/exit-info.txt" || true
+adb shell cat "/sdcard/Android/data/$PKG/files/health/journal.txt" > "$OUT/journal.txt" 2>/dev/null \
+  || adb shell su 0 cat "/data/media/0/Android/data/$PKG/files/health/journal.txt" > "$OUT/journal.txt" 2>/dev/null || true
+if [ -s "$OUT/pids.txt" ]; then
+  echo "::warning::the OS app's process ended and started again $(grep -c . "$OUT/pids.txt") time(s) ($(tr '\n' ' ' < "$OUT/pids.txt")); why: exit-info.txt"
+  grep -E "reason=|description=" "$OUT/exit-info.txt" | head -n 12 | sed 's/^ */  /'
 fi
 adb shell wm density reset
 [ -s "$OUT/FAILURES.txt" ] && exit 1 || exit 0

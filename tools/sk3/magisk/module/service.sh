@@ -52,6 +52,10 @@ esac
     if [ "$waited" -ge 90 ] && [ "$crashes" -ge 3 ]; then
       pm disable "$pkg/$pkg.NeonHome" > /dev/null 2>&1
       cmd role remove-role-holder android.app.role.HOME "$pkg" > /dev/null 2>&1
+      # Stopped for this boot: its overlay service and boot receivers started the crashing process
+      # again and again, with "keeps stopping" over the box's own launcher. The next boot's Home
+      # start (above) lifts the stop, and the app turns its overlay back on by itself.
+      am force-stop "$pkg" > /dev/null 2>&1
       am start -a android.intent.action.MAIN -c android.intent.category.HOME > /dev/null 2>&1
       if [ -n "$up" ]; then
         log "Neon Home came up but then crashed $crashes times (java $java, native $native, not answering $anr): the box's own launcher has Home for this boot"
@@ -60,8 +64,11 @@ esac
       fi
       exit 0
     fi
-    sleep 5
-    waited=$((waited + 5))
+    # (every 5 s until Home is up, then every 15 s: three log reads a turn for ten minutes)
+    step=5
+    [ -n "$up" ] && step=15
+    sleep "$step"
+    waited=$((waited + step))
   done
   [ -n "$up" ] && exit 0
   echo 0 > "$state/boots"
@@ -105,8 +112,10 @@ fi
 #   density=stock  -> leave Ugoos' density alone
 #   afr=neon       -> Neon owns the HDMI mode: Ugoos' AFR service off (it sticks on 24 Hz after DV);
 #                     without it Ugoos' AFR switches and Neon only takes the mode back after a film
+# (only when not so already: each change rebuilds every screen, Home's included)
 if grep -q '^ui4k=1' "$state/config" 2>/dev/null; then
-  wm size 3840x2160 && wm density 640 && log "ui 4K density 640"
+  [ "$(wm size | sed -n 's/^Override size: //p')" = "3840x2160" ] || { wm size 3840x2160 && log "ui 4K"; }
+  [ "$(wm density | sed -n 's/^Override density: //p')" = "640" ] || { wm density 640 && log "ui 4K density 640"; }
 fi
 afr=com.ugoos.afr
 if grep -q '^afr=neon' "$state/config" 2>/dev/null; then

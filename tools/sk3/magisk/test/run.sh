@@ -45,8 +45,8 @@ case "$t $*" in
   "dumpsys package com.neontokyo.os") echo "    dataDir=$ROOT/data/user/0/com.neontokyo.os" ;;
   "logcat -b crash -d") cat "$ROOT/crashes" 2>/dev/null ;;
   "logcat -b events -d") cat "$ROOT/anrs" 2>/dev/null ;;
-  "wm size") echo "Physical size: 3840x2160" ;;
-  "wm density") echo "Physical density: 240" ;;
+  "wm size") echo "Physical size: 3840x2160"; cat "$ROOT/wm-size" 2>/dev/null ;;
+  "wm density") echo "Physical density: 240"; cat "$ROOT/wm-density" 2>/dev/null ;;
 esac
 exit 0
 STUB
@@ -118,6 +118,7 @@ expect "the boot is not counted as good" [ "$(cat "$ROOT/data/adb/neon-os/boots"
 expect "Neon Home switched off for this boot" has "$ROOT/calls" "pm disable com.neontokyo.os/com.neontokyo.os.NeonHome"
 expect "the HOME role handed back" has "$ROOT/calls" "cmd role remove-role-holder android.app.role.HOME com.neontokyo.os"
 expect "the log says why" has "$ROOT/data/adb/neon-os/log" "crashed 3 times (java 3, native 0"
+expect "the crashing app stopped for this boot (no restart loop)" has "$ROOT/calls" "am force-stop com.neontokyo.os"
 run post-fs-data.sh
 expect "the third bad boot switches the module off" [ -f "$ROOT/data/adb/modules/neon-os/disable" ]
 expect "and the counter starts over" [ "$(cat "$ROOT/data/adb/neon-os/boots")" = "0" ]
@@ -147,6 +148,7 @@ run service.sh
 expect "the boot itself counted as good" [ "$(cat "$ROOT/data/adb/neon-os/boots")" = "0" ]
 expect "Home handed back for this boot after it came up" has "$ROOT/calls" "pm disable com.neontokyo.os/com.neontokyo.os.NeonHome"
 expect "the log names the kinds" has "$ROOT/data/adb/neon-os/log" "came up but then crashed 3 times (java 0, native 2, not answering 1)"
+expect "stopped for this boot too" has "$ROOT/calls" "am force-stop com.neontokyo.os"
 
 echo "== 5c. Home came up and stays up: watched 10 minutes, nothing done"
 fresh calm
@@ -157,6 +159,19 @@ run service.sh
 expect "one crash is not a loop" bash -c "! grep -q 'pm disable' '$ROOT/calls'"
 expect "came up, logged once" [ "$(grep -c 'came up' "$ROOT/data/adb/neon-os/log")" = "1" ]
 expect "no 'not seen' line after it came up" bash -c "! grep -q 'not seen in 10 min' '$ROOT/data/adb/neon-os/log'"
+expect "nothing stopped" bash -c "! grep -q 'am force-stop' '$ROOT/calls'"
+expect "once up, the logs are read every 15 s" bash -c "grep -q '^sleep 15' '$ROOT/calls'"
+
+echo "== 5d. a 4K UI asked for in config: set once, not again at every boot"
+fresh ui4k
+echo "ui4k=1" > "$ROOT/data/adb/neon-os/config"
+run service.sh
+expect "4K size and density set" bash -c "grep -q 'wm size 3840x2160' '$ROOT/calls' && grep -q 'wm density 640' '$ROOT/calls'"
+: > "$ROOT/calls"
+echo "Override size: 3840x2160" > "$ROOT/wm-size"
+echo "Override density: 640" > "$ROOT/wm-density"
+run service.sh
+expect "already so: neither set again (each change rebuilds every screen)" bash -c "! grep -qE 'wm (size 3840x2160|density 640)' '$ROOT/calls'"
 
 echo "== 6. OS app missing"
 fresh missing
