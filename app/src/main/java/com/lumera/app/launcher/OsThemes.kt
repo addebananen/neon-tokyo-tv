@@ -131,6 +131,12 @@ internal object OsDayNight {
     private const val PREFS = "neon_os_day_night"
     const val DAY = "look:neontokyo"
     const val NIGHT = "look:still"
+    /** The looks it puts on by day and after sunset (Settings › Look & feel › By day, After sunset). */
+    @Volatile var day = DAY
+        private set
+    @Volatile var night = NIGHT
+        private set
+    private var loaded = false
     // (after the sun has set and before it rises: dusk and the hour before dawn count as night)
     internal val NIGHT_BEATS = setOf("dusk", "night", "holiday", "newyear", "predawn", "moon")
     private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
@@ -138,7 +144,29 @@ internal object OsDayNight {
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun on(context: Context): Boolean = com.lumera.app.os.NeonOs.active && prefs(context).getBoolean("on", false)
+    fun on(context: Context): Boolean = com.lumera.app.os.NeonOs.active && prefs(context).getBoolean("on", false).also { if (!loaded) load(context) }
+
+    fun load(context: Context) {
+        val p = prefs(context)
+        val keys = lookPicks().map { it.key }
+        day = p.getString("day", null)?.takeIf { it in keys } ?: DAY
+        night = p.getString("night", null)?.takeIf { it in keys } ?: NIGHT
+        loaded = true
+    }
+
+    /** The look for the day ([byDay]) or the night chosen, and put on now if it is that time. */
+    fun choose(context: Context, byDay: Boolean, key: String) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        prefs(context).edit().putString(if (byDay) "day" else "night", key).putString("worn", null).apply()
+        load(context)
+        android.util.Log.i("OsDayNight", "${if (byDay) "by day" else "after sunset"}: $key")
+        follow(context)
+    }
+
+    /** The whole looks it can put on (not itself). */
+    fun choices(): List<SetChoice> = lookPicks().filter { !it.dayNight }.map { SetChoice(it.key, it.label) }
+
+    fun nameOf(key: String): String = lookPicks().firstOrNull { it.key == key }?.label ?: key
 
     /** On or off; [worn]: the look for now counts as put on (the picker has just put it on). */
     fun set(context: Context, on: Boolean, worn: Boolean = true) {
@@ -176,7 +204,7 @@ internal object OsDayNight {
         val p = prefs(app)
         if (p.getString("worn", null) == now) return
         if (quietOnly && !HomeAmbient.on) return
-        val pick = lookPicks().firstOrNull { it.key == if (now == "night") NIGHT else DAY } ?: return
+        val pick = lookPicks().firstOrNull { it.key == if (now == "night") night else day } ?: return
         val profiles = HomeProfiles.get(app)
         putOn(app, profiles, profiles.active(), pick, scheduled = true)
         p.edit().putString("worn", now).apply()
@@ -572,10 +600,16 @@ private fun lookPicks(): List<ThemePick> {
     )
     // Day & night: the OS as made by day and Still water after sunset, put on by themselves as the
     // sun goes (OsDayNight); tried on as the one for now
-    val now = all.first { it.key == if (OsDayNight.nightNow()) OsDayNight.NIGHT else OsDayNight.DAY }
+    fun named(key: String, or: String) = all.firstOrNull { it.key == key } ?: all.first { it.key == or }
+    val byDay = named(OsDayNight.day, OsDayNight.DAY)
+    val byNight = named(OsDayNight.night, OsDayNight.NIGHT)
+    val now = if (OsDayNight.nightNow()) byNight else byDay
     val dayNight = ThemePick(
         "look:daynight", "Day & night", "Day & night",
-        "Neon Tokyo by day and Still water after sunset, by the sun where the box is: the glass, the icons, the wake and the sounds turn calmer for the evening by themselves.",
+        // (the pair is chosen in Settings › Look & feel once it is on)
+        if (byDay.key == OsDayNight.DAY && byNight.key == OsDayNight.NIGHT)
+            "Neon Tokyo by day and Still water after sunset, by the sun where the box is: the glass, the icons, the wake and the sounds turn calmer for the evening by themselves. Choose the two in Settings."
+        else "${byDay.label} by day and ${byNight.label} after sunset, by the sun where the box is, each put on whole by itself as the sun goes.",
         listOf("By the sun", "Automatic"), group,
         theme = now.theme, glass = now.glass, motion = now.motion, clock = now.clock, dream = now.dream,
         icons = now.icons, tint = now.tint, sound = now.sound, wake = now.wake, yt = now.yt, film = now.film,
@@ -1470,9 +1504,17 @@ private fun WakeSample(style: String, theme: OsTheme, playing: Boolean) {
  */
 @Composable
 private fun DayNightSample(playing: Boolean) {
-    val looks = remember { lookPicks().let { l -> l.first { it.key == OsDayNight.DAY } to l.first { it.key == OsDayNight.NIGHT } } }
-    val dayLight = remember { OsThemes.firstOrNull { it.key == "deepblue:day" } ?: looks.first.theme }
-    val nightLight = remember { looks.second.theme }
+    val looks = remember {
+        lookPicks().let { l ->
+            fun named(key: String, or: String) = l.firstOrNull { it.key == key } ?: l.first { it.key == or }
+            named(OsDayNight.day, OsDayNight.DAY) to named(OsDayNight.night, OsDayNight.NIGHT)
+        }
+    }
+    // (Deep Blue following the sun drawn in its light for that side)
+    fun lit(t: OsTheme?, light: String) =
+        if (t != null && t.style == HomeStyle.DeepBlue && t.light.isNullOrEmpty()) OsThemes.firstOrNull { it.key == "deepblue:$light" } ?: t else t
+    val dayLight = remember { lit(looks.first.theme, "day") }
+    val nightLight = remember { lit(looks.second.theme, "night") }
     val sun = remember { Animatable(0.3f) }
     LaunchedEffect(playing) {
         if (!playing) { sun.snapTo(0.3f); return@LaunchedEffect }

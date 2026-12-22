@@ -397,6 +397,15 @@ t_home --es os_daynight follow
 t_wait OsDayNight "put on the night look" "$n0" 15 || echo "::warning::Day & night never put on the night look"
 sleep 12
 shot home-daynight-night
+# Its two looks chosen in Look & feel while it is on: By day, After sunset
+t_settings settings:look
+t_to_row look:night 6
+shot settings-look-daynight
+t_ok_until "values look:night"
+sleep 5
+shot settings-look-daynight-night
+key BACK; sleep 3
+t_close
 t_home --es tide clock; sleep 2
 t_home --es os_daynight follow; sleep 6
 t_home --es os_daynight off; sleep 2

@@ -689,10 +689,21 @@ private fun rowsOf(
             // Each of the theme picker's tabs, by what is worn there now, opening the picker on it
             val pr = active
             fun worn(tab: String) = pr?.let { wornOn(context, it, tab) }
-            listOf(
+            // Day & night's two looks, chosen here while it is the look (round t1: always the same pair)
+            val dayNight = OsDayNight.on(context)
+            val wholeLooks = if (dayNight) OsDayNight.choices() else emptyList()
+            listOfNotNull(
                 // (each row by its tab's own name in the picker, round t1: "Whole look" against "Looks")
                 OsSetRow("look:themes", "Look", lookName ?: "Your own mix", glyph = Glyph.Palette,
                     note = "A wallpaper with the glass, icons, clock, screensaver, wake and sounds that go with it, put on together") { themes("Looks") },
+                if (dayNight) OsSetRow("look:day", "By day", OsDayNight.nameOf(OsDayNight.day), glyph = Glyph.Sun,
+                    note = "The whole look Day & night puts on while the sun is up where the box is",
+                    choices = wholeLooks, chosen = OsDayNight.day,
+                    choose = { OsDayNight.choose(context, byDay = true, key = it); changed() }) else null,
+                if (dayNight) OsSetRow("look:night", "After sunset", OsDayNight.nameOf(OsDayNight.night), glyph = Glyph.Moon,
+                    note = "The whole look it turns to as the sun goes down, until it rises",
+                    choices = wholeLooks, chosen = OsDayNight.night,
+                    choose = { OsDayNight.choose(context, byDay = false, key = it); changed() }) else null,
                 OsSetRow("look:wallpaper", "Wallpaper", worn("Wallpaper"), glyph = Glyph.Picture,
                     note = "Deep Blue’s living sea in its lights of the day, the films, the paintings, the neon city") { themes("Wallpaper") },
                 OsSetRow("look:glass", "Glass", worn("Glass"), glyph = Glyph.Layers, note = "What Home’s tiles and the menus are made of") { themes("Glass") },
