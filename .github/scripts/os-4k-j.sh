@@ -145,7 +145,9 @@ j_shot dojo-note-play
 sleep 5
 j_shot dojo-note-wrong
 for _ in $(seq 1 40); do adb logcat -d -s BassDojo:I | grep -q "result" && break; sleep 1; done
-sleep 4
+# (once its stars have all landed: the software GPU draws slowly)
+for _ in $(seq 1 30); do adb logcat -d -s BassDojo:I | grep -q "stars landed" && break; sleep 0.5; done
+sleep 2
 j_shot dojo-note-result
 # Groove, the rock groove at 90: the count-in, the highway mid-bar, the result
 dojo --es open lesson --es skill groove --ei level 2
@@ -156,7 +158,8 @@ j_shot dojo-groove-play
 sleep 5
 j_shot dojo-groove-play2
 for _ in $(seq 1 30); do adb logcat -d -s BassDojo:I | grep -c "result" | grep -q 2 && break; sleep 1; done
-sleep 4
+for _ in $(seq 1 30); do [ "$(adb logcat -d -s BassDojo:I | grep -c "stars landed")" -ge 2 ] && break; sleep 0.5; done
+sleep 2
 j_shot dojo-groove-result
 # Root grooves: the chord, the root, in time
 dojo --es open lesson --es skill roots --ei level 0

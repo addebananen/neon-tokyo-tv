@@ -507,6 +507,8 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
         }
         kotlinx.coroutines.delay(250)
         if (r.beltUp) DojoSound.play(DojoSound.Fx.BeltUp) else if (r.stars > 0) DojoSound.play(DojoSound.Fx.Complete)
+        // (the CI shoots the card once they have all landed)
+        android.util.Log.i("BassDojo", "stars landed ${r.stars}")
     }
     val xpShown = remember { Animatable(0f) }
     LaunchedEffect(r) { kotlinx.coroutines.delay(900); xpShown.animateTo(r.xp.toFloat(), tween(1_100, easing = FastOutSlowInEasing)) }
