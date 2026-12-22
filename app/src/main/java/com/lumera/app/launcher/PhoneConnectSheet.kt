@@ -80,6 +80,10 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
     val name = remember { com.lumera.app.os.share.ScreenShare.name(context) }
     var sharing by remember { mutableStateOf(com.lumera.app.os.share.ScreenShare.isOn(context)) }
     var ytCast by remember { mutableStateOf(com.lumera.app.youtube.YtCast.isOn(context)) }
+    // (live: the hub says what a phone is doing with the box right now, not only what it could do)
+    val ytPhone by com.lumera.app.youtube.YtCast.phone.collectAsState()
+    val shareFlow = remember { com.lumera.app.os.share.ScreenShare.engine?.state ?: kotlinx.coroutines.flow.MutableStateFlow<com.lumera.app.os.share.ScreenShare.State>(com.lumera.app.os.share.ScreenShare.State.Off) }
+    val shareNow by shareFlow.collectAsState()
 
     DisposableEffect(Unit) {
         // (asked for, so on: the code is no use with the remote off)
@@ -207,7 +211,7 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                     ) {
                         BasicText("WITH THE CODE", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
                         Can(Glyph.Phone, "Remote, keyboard and voice", "The keyboard opens by itself when the TV asks for text")
-                        Can(Glyph.Search, "Search and links", "Or paste a YouTube, Spotify or IMDb link: it opens here")
+                        Can(Glyph.Search, "Search and links", "Or share or paste any link: it opens here")
                         Can(Glyph.Popcorn, "What should we watch?", "Swipe films together until you all match", act = "Start") {
                             android.util.Log.i("PhoneConnect", "what should we watch")
                             onWatch()
@@ -216,7 +220,12 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                         BasicText("NO CODE NEEDED", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
                         Can(
                             Glyph.AirPlay, "Share your screen",
-                            if (sharing) "Screen Mirroring or Smart View, then $name" else "Built in: nothing to install on the phone",
+                            when {
+                                !sharing -> "Built in: nothing to install on the phone"
+                                shareNow is com.lumera.app.os.share.ScreenShare.State.Mirroring -> "A phone\u2019s screen is on the TV now"
+                                shareNow is com.lumera.app.os.share.ScreenShare.State.Music || shareNow is com.lumera.app.os.share.ScreenShare.State.Video -> "A phone is playing on the TV now"
+                                else -> "Screen Mirroring or Smart View, then $name"
+                            },
                             dim = !sharing, act = if (sharing) "Show how" else "Turn on"
                         ) {
                             if (!sharing) {
@@ -229,7 +238,11 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                         }
                         Can(
                             Glyph.YouTube, "YouTube from the phone",
-                            if (ytCast) "Cast in the YouTube app, then $name" else "The YouTube app finds the box under Cast",
+                            when {
+                                !ytCast -> "The YouTube app finds the box under Cast"
+                                ytPhone != null -> "$ytPhone"
+                                else -> "Cast in the YouTube app, then $name"
+                            },
                             dim = !ytCast, act = if (ytCast) "TV code" else "Turn on"
                         ) {
                             if (!ytCast) {
