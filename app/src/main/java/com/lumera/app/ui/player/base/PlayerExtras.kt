@@ -586,7 +586,8 @@ internal fun NextUpCard(
                 // Neon Tokyo OS: grows from its right edge, which stays on the controls' edge
                 if (osCard) transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)
             }
-            .width(if (com.lumera.app.os.NeonOs.active) 468.dp else 400.dp)
+            // (OS: wide enough for both keys' words, "Back Keep watching" was cut to "Keep")
+            .width(if (com.lumera.app.os.NeonOs.active) 528.dp else 400.dp)
             .then(
                 // A soft shadow under the card in focus, so it floats over the film like the OS's panels
                 if (osCard) Modifier.shadow(if (focused) 22.dp else 10.dp, RoundedCornerShape(18.dp), ambientColor = Color.Black, spotColor = Color.Black)
