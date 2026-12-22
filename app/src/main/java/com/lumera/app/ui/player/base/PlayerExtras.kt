@@ -246,8 +246,10 @@ internal fun CinematicPauseOverlay(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 64.dp, end = 64.dp, bottom = 56.dp)
-                .widthIn(max = 560.dp),
+                // (on the player's own keyline, its line as long as the player's: round 2 found the
+                // pause screen 13 px in and its line two thirds as long)
+                .padding(start = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 64.dp, end = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 64.dp, bottom = 56.dp)
+                .then(if (com.lumera.app.os.NeonOs.active) Modifier else Modifier.widthIn(max = 560.dp)),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(Modifier.step(1)) {
@@ -305,7 +307,7 @@ internal fun CinematicPauseOverlay(
                     color = Color.White.copy(alpha = 0.72f),
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.step(3)
+                    modifier = Modifier.widthIn(max = 560.dp).step(3)
                 )
             }
             Spacer(Modifier.height(6.dp))

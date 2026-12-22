@@ -855,7 +855,11 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
         var on2 = strike(t, startAt + glyphs.size * .045f + .15f)
         if (cut >= 0f) on2 = if (post >= 0f) (if (post < 2f / 30f) 1f else .55f) else if (cut < .04f) on2 else if (cut < .08f) .15f else if (cut < .12f) .8f else 0f
         if (on2 <= .01f) return
-        reset(true); p.typeface = jp; p.textSize = 24f
+        // A greeting in the tag's place (the neon-sign wake's "GOOD MORNING, ADRIAN") is read from
+        // the sofa: larger, its Latin white; the film start keeps its small tag (themes thread's
+        // critic: 13 px capitals under a 100 px sign)
+        val greeting = tag != "NEON TOKYO"
+        reset(true); p.typeface = jp; p.textSize = if (greeting) 40f else 24f
         // Each part set whole with the font's own spacing and tracking, placed by its ink, and the
         // dot exactly halfway between them (round 31: set a letter at a time, the narrow I left
         // "MORN ING", and the dot sat 22 px from the Japanese but 15 from the Latin)
@@ -884,6 +888,7 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
             p.color = if (pass == 0) argb(look.tagGlow, on2) else argb(look.tag, .95f * on2)
             var tx = CX - tw / 2f
             for ((i, part) in parts.withIndex()) {
+                if (pass == 1 && greeting) p.color = if (i == 2) argb(0xF4FBFF, .97f * on2) else argb(look.tag, .95f * on2)
                 p.letterSpacing = part.second
                 c.drawText(part.first, tx - ink[i].left, tagY, p)
                 tx += ink[i].width() + gap

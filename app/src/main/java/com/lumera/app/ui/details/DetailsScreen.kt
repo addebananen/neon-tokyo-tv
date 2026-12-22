@@ -469,6 +469,24 @@ private fun DetailsScreenBody(
             )
 
             Box(modifier = heroShade)
+            // Neon Tokyo OS: the look's own light, low on the left under the buttons, as a sign
+            // glows on a wet street (critic round 2: a look changed only the dots and Play's glow)
+            if (com.lumera.app.os.NeonOs.active) {
+                val lookLight = MaterialTheme.colorScheme.primary
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer { alpha = contentAlpha }.drawBehind {
+                        drawRect(
+                            Brush.radialGradient(
+                                0f to lookLight.copy(alpha = 0.2f),
+                                0.45f to lookLight.copy(alpha = 0.07f),
+                                1f to Color.Transparent,
+                                center = androidx.compose.ui.geometry.Offset(size.width * 0.1f, size.height * 0.92f),
+                                radius = size.width * 0.42f
+                            )
+                        )
+                    }
+                )
+            }
             com.lumera.app.ui.components.NoiseOverlay()
 
             val enrichment = state.tmdbEnrichment
@@ -629,6 +647,8 @@ private fun DetailsScreenBody(
                         if (currentMovie.type == "movie" && it in 20..400) {
                             // A film already started ends when what is left of it has played
                             val leftMs = state.movieLeftMs?.takeIf { left -> left < it * 60_000L }
+                            // (Neon Tokyo OS: one separator through the whole line, as Home's hero)
+                            if (com.lumera.app.os.NeonOs.active) MetaDot(textColor)
                             Text(
                                 text = (if (leftMs != null) com.lumera.app.ui.player.base.durationWords(leftMs) + " left  ·  " else "") +
                                     "Ends at " + remember(minuteTick, it, leftMs) { com.lumera.app.ui.player.base.clockIn(detailsContext, leftMs ?: (it * 60_000L)) },
@@ -640,7 +660,7 @@ private fun DetailsScreenBody(
                     }
 
                     currentMovie.imdbRating?.takeIf { it.isNotBlank() }?.let { rating ->
-                        Spacer(modifier = Modifier.width(4.dp))
+                        if (com.lumera.app.os.NeonOs.active) MetaDot(textColor) else Spacer(modifier = Modifier.width(4.dp))
                         ImdbBadge()
                         Text(
                             text = rating,
