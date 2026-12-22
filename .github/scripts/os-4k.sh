@@ -104,6 +104,10 @@ adb shell dumpsys display > "$OUT/dumpsys-display.txt" 2>&1
 cat "$OUT/display.txt"
 grep -q "Override size: 3840x2160" "$OUT/display.txt" || { ! grep -q "Override size" "$OUT/display.txt" && grep -q "Physical size: 3840x2160" "$OUT/display.txt"; } || fail "the emulator is not 3840x2160: $(tr '\n' ' ' < "$OUT/display.txt")"
 
+# The AirPlay receiver's own log at debug (a debug.* property: the product logs errors only), set
+# before Home first comes up and starts the receiver, so screen-share.txt shows a request through
+adb shell setprop debug.neon.airplay 2 > /dev/null 2>&1 || true
+
 # Home as Neon Tokyo OS opens it: Deep Blue, NeonGlass on
 adb logcat -c
 # A big log, so the early lines (glass, tide) are still there at the checks after many sounds and dumps
@@ -1131,7 +1135,7 @@ share_open "" ""
 for _ in $(seq 1 30); do adb logcat -d -s AirPlayService:I | grep -qE "Server started on port|no native receiver|Native init failed" && break; sleep 0.5; done
 sleep 2
 shot share-waiting
-adb logcat -d -s ScreenShare:I AirPlayService:I NsdServiceManager:I NsdServiceManager:E | tail -n 25 >> "$ss"
+adb logcat -d -s ScreenShare:I AirPlayService:I NsdServiceManager:I | tail -n 25 >> "$ss"
 port=$(adb logcat -d -s AirPlayService:I | sed -n 's/.*Server started on port \([0-9]*\).*/\1/p' | tail -1)
 if [ -n "$port" ]; then
   adb logcat -d -s NsdServiceManager:I | grep -q "_airplay._tcp registered" || fail "screen sharing: the box is not on offer on the network (no _airplay._tcp)"
@@ -1155,13 +1159,13 @@ sys.stdout.buffer.write(data)
 PY
   head -c 200 "$OUT/airplay-info.bin" | tr -d '\r' | head -n 4 >> "$ss"
   # (the native receiver's own word on the request: run 285 had no answer at all)
-  { echo "--- receiver log"; adb logcat -d -s AirPlayNative:V AirPlayService:V | tail -n 30; } >> "$ss"
+  { echo "--- receiver log"; adb logcat -d -s AirPlayNative:V AirPlayService:V | tail -n 80; } >> "$ss"
   grep -a -q "200 OK" "$OUT/airplay-info.bin" || fail "screen sharing: the AirPlay receiver did not answer /info"
   grep -a -q "bplist00" "$OUT/airplay-info.bin" || fail "screen sharing: /info is not the property list an iPhone reads"
   strings "$OUT/airplay-info.bin" | grep -E "^(name|model|features|deviceID|Neon|AppleTV)" | head -12 >> "$ss"
   adb forward --remove tcp:17000 > /dev/null 2>&1
 else
-  fail "screen sharing: the AirPlay receiver did not start ($(adb logcat -d -s AirPlayService:W AirPlayService:I | tail -n 3 | tr '\n' ' '))"
+  fail "screen sharing: the AirPlay receiver did not start ($(adb logcat -d -s AirPlayService:I | tail -n 3 | tr '\n' ' '))"
 fi
 sleep 2
 share_open music music
