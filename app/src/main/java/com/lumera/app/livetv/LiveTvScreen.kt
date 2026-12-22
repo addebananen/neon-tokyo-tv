@@ -40,7 +40,11 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.RemoveDone
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.NotificationAdd
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PlaylistRemove
@@ -1369,7 +1373,7 @@ private fun qrCode(url: String, size: Int = 512): Bitmap? = runCatching {
 
 /** A short menu of choices, each closing it; Back or Cancel closes it with nothing done. */
 @Composable
-private fun ChoiceDialog(
+internal fun ChoiceDialog(
     title: String,
     choices: List<Pair<String, () -> Unit>>,
     onDismiss: () -> Unit,
@@ -1484,6 +1488,11 @@ private fun OsChoiceRow(label: String, modifier: Modifier, onClick: () -> Unit) 
         label.startsWith("New list") -> Icons.Rounded.Add
         label.startsWith("Delete") -> Icons.Rounded.DeleteOutline
         label.startsWith("Hide") -> Icons.Rounded.VisibilityOff
+        // (an episode's menu on a series page)
+        label == "Choose a source" -> Icons.Rounded.Tune
+        label == "Mark as watched" -> Icons.Rounded.CheckCircleOutline
+        label == "Mark as unwatched" -> Icons.Rounded.RemoveDone
+        label == "Mark watched up to here" -> Icons.Rounded.DoneAll
         label.startsWith("Show") -> Icons.Rounded.Visibility
         else -> null
     }

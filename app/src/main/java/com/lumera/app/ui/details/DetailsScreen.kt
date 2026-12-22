@@ -535,6 +535,28 @@ private fun DetailsScreenBody(
                     forceSourcePicker = choose, autoSelectSource = autoSelectSource, rememberSourceSelection = rememberSourceSelection
                 )
             }
+            // Neon Tokyo OS: hold OK on an episode, its menu: a source of one's own choosing, watched
+            // or not, and everything out before it watched in one go (critic film round 7, as Plex
+            // and Infuse offer)
+            var osEpisodeMenu by remember { mutableStateOf<MetaVideo?>(null) }
+            osEpisodeMenu?.let { ep ->
+                val seen = state.episodeProgressMap["S${ep.season}:E${ep.episode}"]?.watched == true
+                val behind = remember(ep, currentMovie.videos, state.episodeProgressMap) {
+                    episodesUpTo(currentMovie.videos, ep.season, ep.episode)
+                        .any { e -> (e.season != ep.season || e.episode != ep.episode) && state.episodeProgressMap["S${e.season}:E${e.episode}"]?.watched != true }
+                }
+                LaunchedEffect(ep) { android.util.Log.i("NeonFilm", "episode menu: S${ep.season} E${ep.episode}") }
+                com.lumera.app.livetv.ChoiceDialog(
+                    title = episodeDisplayTitle(ep),
+                    subtitle = "Season ${ep.season}  ·  Episode ${ep.episode}",
+                    choices = buildList<Pair<String, () -> Unit>> {
+                        add("Choose a source" to { osPlayEpisode(ep, choose = true) })
+                        add((if (seen) "Mark as unwatched" else "Mark as watched") to { viewModel.toggleEpisodeWatched(ep) })
+                        if (behind) add("Mark watched up to here" to { viewModel.markWatchedUpTo(ep) })
+                    },
+                    onDismiss = { osEpisodeMenu = null }
+                )
+            }
 
             @OptIn(ExperimentalFoundationApi::class)
             CompositionLocalProvider(LocalBringIntoViewSpec provides verticalPivot) {
@@ -983,7 +1005,7 @@ private fun DetailsScreenBody(
                         entryRequester = osEntryRequester,
                         upRequester = firstButtonFocusRequester,
                         onPlay = { osPlayEpisode(it, choose = false) },
-                        onChooseSource = { osPlayEpisode(it, choose = true) },
+                        onHold = { osEpisodeMenu = it },
                         modifier = Modifier.padding(top = 12.dp)
                     )
                 }

@@ -93,7 +93,8 @@ internal fun OsEpisodeShelf(
     /** Up from the top of the shelf: back to Play. */
     upRequester: FocusRequester,
     onPlay: (MetaVideo) -> Unit,
-    onChooseSource: (MetaVideo) -> Unit,
+    /** Hold OK on an episode: its menu (a source, watched, watched up to here). */
+    onHold: (MetaVideo) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val seasons = remember(videos) { videos.filter { it.season > 0 }.groupBy { it.season }.toSortedMap() }
@@ -188,7 +189,7 @@ internal fun OsEpisodeShelf(
                             }
                             .onPreviewKeyEvent { repeatGate.shouldConsume(it) },
                         onPlay = { onPlay(ep) },
-                        onChooseSource = { onChooseSource(ep) }
+                        onChooseSource = { onHold(ep) }
                     )
                 }
             }

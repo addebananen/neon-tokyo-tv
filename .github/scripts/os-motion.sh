@@ -396,6 +396,17 @@ shot page-series-episode-focus
 # where the page shows them itself)
 key DPAD_DOWN; sleep 2.5
 shot page-series-below
+# Up to the episodes again, OK held on one: its menu (a source, watched, watched up to here);
+# Back closes it only when it came up, so the Back after it still leaves the page
+key DPAD_UP; sleep 2.5
+hold_keys 23 1.4; sleep 2
+adb logcat -d -s NeonFilm:* | grep "episode menu" | tail -n 2 > "$OUT/episode-menu-log.txt"
+if [ -s "$OUT/episode-menu-log.txt" ]; then
+  screen_has 'Mark as' >> "$OUT/episode-menu-log.txt" 2>&1 && echo "menu shows Mark as" >> "$OUT/episode-menu-log.txt"
+  key BACK; sleep 1.5
+else
+  echo "::warning::OK held on an episode did not open its menu (episode-menu-log.txt)"
+fi
 key BACK; sleep 2
 
 # Search as the OS lays it out: a compact grid of keys, the best match wide, one grid of results,

@@ -40,4 +40,14 @@ class SeriesWatchedTest {
     fun anUnreadableDateCountsAsOut() {
         assertEquals(1, airedEpisodes(listOf(ep(1, 1, "soon")), today).size)
     }
+
+    @Test
+    fun upToHereTakesEarlierSeasonsAndThisOne() {
+        val videos = listOf(ep(2, 3), ep(1, 1), ep(1, 2), ep(2, 1), ep(2, 2), ep(3, 1), ep(0, 1), ep(2, 4, "2027-03-01"))
+        assertEquals(
+            listOf(1 to 1, 1 to 2, 2 to 1, 2 to 2),
+            episodesUpTo(videos, 2, 2, today).map { it.season to it.episode }
+        )
+        assertEquals(listOf(1 to 1), episodesUpTo(videos, 1, 1, today).map { it.season to it.episode })
+    }
 }
