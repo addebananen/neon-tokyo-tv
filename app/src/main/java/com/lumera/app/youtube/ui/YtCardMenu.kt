@@ -222,10 +222,15 @@ fun CardMenuSheet(video: YtVideo?, onAction: (YtVideo, CardAction) -> Unit) {
             ) {
                 Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     val round = v.kind == YtVideo.Kind.Channel
-                    val shape = if (round) CircleShape else RoundedCornerShape(12.dp)
+                    // Neon Tokyo OS: a song whose square cover is known (Now Playing shows it) wears
+                    // that cover here too, not its video's still (round 306: Queen II's still over
+                    // A Night at the Opera)
+                    val cover = if (com.lumera.app.os.NeonOs.active && v.playable) com.lumera.app.youtube.CoverArt.known(v) else null
+                    val shape = if (round) CircleShape else RoundedCornerShape(if (cover != null) 10.dp else 12.dp)
                     AsyncImage(
-                        if (v.playable) "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" else v.thumb, null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.width(if (round) 64.dp else 112.dp).aspectRatio(if (round) 1f else 16f / 9f).clip(shape).background(Color08)
+                        cover ?: if (v.playable) "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" else v.thumb, null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.width(if (round) 64.dp else if (cover != null) 64.dp else 112.dp)
+                            .aspectRatio(if (round || cover != null) 1f else 16f / 9f).clip(shape).background(Color08)
                     )
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {

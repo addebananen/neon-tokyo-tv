@@ -109,6 +109,8 @@ data class YtNowPlaying(
     val countdown: YtCountdown? = null,
     /** Neon Tokyo OS: where the last skipped segment began, so the skip can be taken back. */
     val skippedFrom: Long = -1L,
+    /** Neon Tokyo OS: a segment playing now that is offered, not skipped ("Skip intro"). */
+    val asking: YtSegment? = null,
     /** Neon Tokyo OS: the music's repeat (off, the queue round, this song) and shuffle, kept from song to song. */
     val repeat: YtRepeat = YtRepeat.Off,
     val shuffled: Boolean = false,
@@ -300,6 +302,11 @@ object YtPlayback {
         player.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) = com.lumera.app.control.NeonEq.ownPlayer(ctx, audioSessionId)
 
+            // Neon Tokyo OS: gapless music, the player ran into the song put behind the last one
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && appended != null && mediaItem?.mediaId == appended) gaplessInto()
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) onEnded()
                 if (playbackState == Player.STATE_READY) {
@@ -408,6 +415,13 @@ object YtPlayback {
         if (!video.isShorts) shortsMode = false
         val shortsNow = os && shortsMode && video.isShorts && !music
         val shuffleNow = os && music && musicShuffle
+        // Neon Tokyo OS: the player already moved into this song by itself (gapless): it plays on
+        // untouched, and only what is known about it changes
+        val continued = os && continuing && appended == video.id
+        val continuedFormats = if (continued) appendedFormats else null
+        appendJob?.cancel()
+        appended = null
+        appendedFormats = null
         val queue = if (shuffleNow && fresh && given.size > 1) given.shuffled().also { unshuffled = given.map { v -> v.id } } else given
         if (fresh && !shuffleNow) unshuffled = null
         if (os) player.repeatMode = if (repeatNow == YtRepeat.One || shortsNow) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
@@ -428,7 +442,7 @@ object YtPlayback {
         val history = (listOfNotNull(previous) + _state.value.history).distinctBy { it.id }.take(30)
         val keep = _state.value.addedBy
         _state.value = YtNowPlaying(
-            video = video, music = music, loading = true,
+            video = video, music = music, loading = !continued,
             title = video.title, channel = video.channel, channelId = video.channelId,
             upNext = queue, showVideo = !music, startedAsMusic = music, history = history,
             addedBy = keep.filterKeys { id -> id == video.id || queue.any { it.id == id } },
@@ -442,7 +456,7 @@ object YtPlayback {
         // the speed picked stays for the videos that follow in this sitting, as on YouTube; songs play at 1
         player.setPlaybackSpeed(if (music) 1f else speed)
         setVideoShown(!music)
-        player.stop()
+        if (!continued) player.stop()
         // the last video's subtitle choice must not carry over to this one's tracks (a quality
         // picked by hand does: it holds until Auto is picked again)
         captionsWanted = -2
@@ -461,17 +475,18 @@ object YtPlayback {
         loadJob = scope.launch {
             val meta = async { YtEngine.metadata(video) }
             val segments = async {
-                if (settings.sponsorBlock && !video.isLive) YtEngine.sponsorSegments(video.id, settings.skipCategories) else emptyList()
+                if (settings.sponsorBlock && !video.isLive) YtEngine.sponsorSegments(video.id, sbCategories(settings)) else emptyList()
             }
             // Neon Tokyo OS test hook: the CI's stand-in plays in place of YouTube's streams (which
             // YouTube never sends to a cloud address), so the player is pictured while it plays
             standIn?.takeIf { com.lumera.app.os.NeonOs.active }?.let { sub ->
-                playStandIn(context, player, video, sub, music, settings)
+                playStandIn(context, player, video, sub, music, settings, continued)
                 applyMetadata(meta.await())
                 _state.update { it.copy(segments = segments.await()) }
                 return@launch
             }
-            val formats = takePrefetched(video.id)?.also { Log.i("NeonYouTube", "prefetched streams for ${video.id}") }
+            val formats = continuedFormats
+                ?: takePrefetched(video.id)?.also { Log.i("NeonYouTube", "prefetched streams for ${video.id}") }
                 ?: fetchFormats(video)
             if (formats == null || formats.isUnplayable || !formats.containsMedia()) {
                 val why = formats?.playabilityReason?.takeIf { it.isNotBlank() } ?: osEn("YouTube svarade inte", "YouTube didn't answer")
@@ -495,10 +510,11 @@ object YtPlayback {
                 moveOnFromProblem(video)
                 return@launch
             }
-            val source = runCatching { withContext(Dispatchers.IO) { sourceFor(formats, video) } }
+            // (gapless: the song already plays from the source made for it; nothing is set again)
+            val source = if (continued) null else runCatching { withContext(Dispatchers.IO) { sourceFor(formats, video) } }
                 .onFailure { Log.w(TAG, "No source for ${video.id}", it) }
                 .getOrNull()
-            if (source == null) {
+            if (source == null && !continued) {
                 _state.update { it.copy(loading = false, problem = osEn("Den här videon går inte att spela här än", "This video can't play here yet")) }
                 applyMetadata(meta.await())
                 moveOnFromProblem(video)
@@ -512,9 +528,11 @@ object YtPlayback {
             if (com.lumera.app.os.NeonOs.active) soundOf(player, video, formats, settings)
             val lengthMs = (formats.lengthSeconds?.toLongOrNull() ?: 0L) * 1000
             val startMs = resumeAt(video, lengthMs)
-            player.setMediaSource(source, startMs)
+            if (source != null) player.setMediaSource(source, startMs)
             // Music may start behind other apps (a party guest's song, the queue going on); a video waits for the screen
-            if (inBackground && !(music && settings.musicInBackground)) {
+            if (continued) {
+                // (it plays already)
+            } else if (inBackground && !(music && settings.musicInBackground)) {
                 // Home was pressed while it opened: it waits, without the decoder, for the return
                 suspended = true
                 player.playWhenReady = false
@@ -555,8 +573,34 @@ object YtPlayback {
     /** The stand-in plays now: its made-up 4K ladder stays as it is (the file has one size). */
     private var standInNow = false
 
-    private fun playStandIn(context: Context, player: ExoPlayer, video: YtVideo, sub: StandIn, music: Boolean, settings: YtSettings) {
+    private fun playStandIn(context: Context, player: ExoPlayer, video: YtVideo, sub: StandIn, music: Boolean, settings: YtSettings, continued: Boolean = false) {
         standInNow = true
+        val source = standInSource(context, video, sub, music)
+        val board = sub.board?.let { url -> YtStoryboard(sub.boardEachMs, 5, 5, 160, 90) { n -> if (n == 0) url else null } }
+        val captions = if (sub.vtt != null && !music) listOf(YtCaption("English", "en", false)) else emptyList()
+        captionsWanted = if (captions.isNotEmpty() && settings.captionLang.equals("en", true)) 0 else -1
+        val start = sentStart?.let { (id, ms) -> sentStart = null; ms.takeIf { id == video.id } } ?: 0L
+        loudnessVolume = 1f
+        applyVolume()
+        loudnessLevel = 0.5f
+        streamKind = "CI stand-in film (local MP4)"
+        if (!continued) {
+            player.setMediaSource(source, start)
+            player.prepare()
+            player.playWhenReady = !inBackground || music
+        }
+        Log.i("NeonYouTube", "stand-in for ${video.id}: ${sub.url}")
+        _state.update {
+            it.copy(
+                loading = false, storyboard = board, captions = captions, caption = -1,
+                qualities = listOf(2160, 1440, 1080, 720, 480, 360).map { h -> YtQuality(h, if (h >= 720) 60 else 30) },
+                playingQuality = YtQuality(if (qualityPick > 0) qualityPick else 2160, 60)
+            )
+        }
+    }
+
+    /** The CI stand-in's film as [video]'s source (its id kept, so the player can tell the songs apart). */
+    private fun standInSource(context: Context, video: YtVideo, sub: StandIn, music: Boolean): MediaSource {
         val item = MediaItem.Builder()
             .setMediaId(video.id)
             // (a Short gets an upright stand-in of its own, where the CI made one)
@@ -572,26 +616,7 @@ object YtPlayback {
                 ))
             }
             .build()
-        val source = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context).createMediaSource(item)
-        val board = sub.board?.let { url -> YtStoryboard(sub.boardEachMs, 5, 5, 160, 90) { n -> if (n == 0) url else null } }
-        val captions = if (sub.vtt != null && !music) listOf(YtCaption("English", "en", false)) else emptyList()
-        captionsWanted = if (captions.isNotEmpty() && settings.captionLang.equals("en", true)) 0 else -1
-        val start = sentStart?.let { (id, ms) -> sentStart = null; ms.takeIf { id == video.id } } ?: 0L
-        loudnessVolume = 1f
-        applyVolume()
-        loudnessLevel = 0.5f
-        streamKind = "CI stand-in film (local MP4)"
-        player.setMediaSource(source, start)
-        player.prepare()
-        player.playWhenReady = !inBackground || music
-        Log.i("NeonYouTube", "stand-in for ${video.id}: ${sub.url}")
-        _state.update {
-            it.copy(
-                loading = false, storyboard = board, captions = captions, caption = -1,
-                qualities = listOf(2160, 1440, 1080, 720, 480, 360).map { h -> YtQuality(h, if (h >= 720) 60 else 30) },
-                playingQuality = YtQuality(if (qualityPick > 0) qualityPick else 2160, 60)
-            )
-        }
+        return androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context).createMediaSource(item)
     }
 
     /** Neon Tokyo OS: where a video sent from a phone's YouTube app starts (the phone's own place in it). */
@@ -1182,7 +1207,14 @@ object YtPlayback {
         val suggestions = meta.suggestions.orEmpty()
             .flatMap { g -> g.mediaItems.orEmpty().mapNotNull { YtVideo.from(it) } }
             .filter { it.playable && it.id != _state.value.video?.id }
+        val os = com.lumera.app.os.NeonOs.active
         val next = meta.nextVideo?.let { YtVideo.from(it) }
+            // Neon Tokyo OS: YouTube's "next" for a song is often a whole mix (an RD… list named
+            // "Synthpop, New Wave… mix", no picture): as a song in the radio it read as a blank
+            // row; the songs of the radio come from the suggestions anyway
+            ?.takeUnless { os && _state.value.songMode && it.playlistId?.startsWith("RD") == true }
+            // (and a song without a picture of its own gets its video's still)
+            ?.let { v -> if (os && v.thumb.isNullOrBlank() && v.playable) v.copy(thumb = "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg") else v }
         _state.update { s ->
             // A queue of one's own stays as it is, with YouTube's "up next" after it as a radio
             // (Neon Tokyo OS: never back to what just played; each song's own suggestions often hold the last one)
@@ -1268,6 +1300,21 @@ object YtPlayback {
         _state.update { it.copy(upNext = queue, queued = queued + 1, addedBy = if (by != null) it.addedBy + (video.id to by) else it.addedBy) }
     }
 
+    /**
+     * Neon Tokyo OS: [video] into the songs queued by hand, at [at] among them (a party's turns);
+     * with nothing playing it starts, as [enqueue] does.
+     */
+    fun enqueueAt(context: Context, video: YtVideo, at: Int, by: String?) {
+        val s = _state.value
+        val finished = exo == null || exo?.playbackState == Player.STATE_ENDED || (s.problem != null && exo?.isPlaying != true)
+        if (s.video == null || (finished && s.upNext.isEmpty())) { enqueue(context, video, false, by); return }
+        val idx = s.upNext.indexOfFirst { it.id == video.id }
+        val rest = s.upNext.filterIndexed { i, _ -> i != idx }
+        val queued = (if (idx in 0 until s.queued) s.queued - 1 else s.queued).coerceAtMost(rest.size)
+        val queue = rest.toMutableList().apply { add(at.coerceIn(0, queued), video) }
+        _state.update { it.copy(upNext = queue, queued = queued + 1, addedBy = if (by != null) it.addedBy + (video.id to by) else it.addedBy) }
+    }
+
     /** Mixes up what is queued, keeping the current song playing. */
     fun shuffle() = _state.update { s ->
         if (s.queued > 1) s.copy(upNext = s.upNext.take(s.queued).shuffled() + s.upNext.drop(s.queued)) else s.copy(upNext = s.upNext.shuffled())
@@ -1335,6 +1382,28 @@ object YtPlayback {
         }
         _state.update { it.copy(upNext = emptyList(), queued = 0, addedBy = it.addedBy.filterKeys { id -> id == video.id }) }
         scope.launch { applyMetadata(YtEngine.metadata(video)) }
+    }
+
+    private var queueRefresh: Job? = null
+
+    /**
+     * Neon Tokyo OS: the phone's YouTube app changed its queue ("Play next", "Add to queue"; the
+     * lounge's TYPE_UPDATE_PLAYLIST with the queue's [playlistId]): up next is read again for the
+     * video playing, from that list (else its own). Quick changes in a row are read once.
+     */
+    fun refreshQueue(playlistId: String?) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        val v = _state.value.video ?: return
+        val list = playlistId?.takeIf { it.isNotBlank() } ?: v.playlistId ?: return
+        queueRefresh?.cancel()
+        queueRefresh = scope.launch {
+            delay(600)
+            val meta = YtEngine.metadata(v.copy(playlistId = list)) ?: return@launch
+            // (another video may have started meanwhile: its own up next stands)
+            if (_state.value.video?.id != v.id) return@launch
+            applyMetadata(meta)
+            Log.i("NeonYouTube", "queue from the phone: up next read again from $list (${_state.value.upNext.size} after it)")
+        }
     }
 
     /**
@@ -1516,6 +1585,27 @@ object YtPlayback {
     /** Neon Tokyo OS: Watch later changed from the playlists list (YouTube already told). */
     fun markWatchLater(on: Boolean) = _state.update { it.copy(inWatchLater = on) }
 
+    /** Neon Tokyo OS, for CI: a segment of [category] offered from now on (the stand-in film has none of its own). */
+    fun offerForTest(category: String) {
+        val p = exo ?: return
+        val at = p.currentPosition
+        askKinds = askKinds + category
+        _state.update { it.copy(segments = it.segments + YtSegment((at - 500).coerceAtLeast(0), at + 45_000, category)) }
+        Log.i("NeonYouTube", "test segment $category at ${at / 1000} s")
+    }
+
+    /** Neon Tokyo OS: the offered segment playing now is skipped (its chip pressed). */
+    fun skipAsked() {
+        val player = exo ?: return
+        val hit = _state.value.asking ?: return
+        skippedOnce += hit.startMs
+        val target = if (player.duration != C.TIME_UNSET) hit.endMs.coerceAtMost(player.duration - 500) else hit.endMs
+        player.seekTo(target)
+        Log.i("NeonYouTube", "skipped ${hit.category} when asked")
+        _state.update { it.copy(asking = null, skipped = hit.category to System.currentTimeMillis(), skippedFrom = hit.startMs) }
+        scope.launch { delay(15_000); _state.update { if (it.skippedFrom == hit.startMs) it.copy(skippedFrom = -1L) else it } }
+    }
+
     /** Neon Tokyo OS: back to where the skipped segment began; it is not skipped again this time. */
     fun undoSkip() {
         val player = exo ?: return
@@ -1646,6 +1736,7 @@ object YtPlayback {
                 if (!player.isPlaying) break
                 skipSegments(player)
                 maybePrefetch(player)
+                maybeAppend(player)
                 val now = System.currentTimeMillis()
                 if (now - lastSaveAt > SAVE_EVERY_MS) saveNow()
                 delay(250)
@@ -1653,12 +1744,94 @@ object YtPlayback {
         }
     }
 
+    // ---- Neon Tokyo OS: gapless music ----
+
+    /** The next song, already in the player behind the one playing, and the streams it was made from. */
+    @Volatile private var appended: String? = null
+    private var appendedFormats: MediaItemFormatInfo? = null
+    private var appendJob: Job? = null
+    /** True while [play] is called for the song the player already ran into. */
+    private var continuing = false
+
+    /** Songs heard as music, going on to the next by themselves (not one on repeat, not a video, not Shorts). */
+    private fun gaplessFits(s: YtNowPlaying): Boolean =
+        s.music && !s.showVideo && s.repeat != YtRepeat.One && !s.shorts && s.countdown == null &&
+            (s.queued > 0 || app?.let { YtSettings.get(it).autoplay } == true)
+
+    /**
+     * In a song's last 20 seconds the next one (its streams fetched already) goes into the player
+     * behind it, so one song runs into the next with no pause, as on an album. It comes out again
+     * when the queue changes under it.
+     */
+    private fun maybeAppend(player: ExoPlayer) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        val s = _state.value
+        val next = s.upNext.firstOrNull()
+        if (appended != null) {
+            if (next?.id != appended || !gaplessFits(s)) dropAppended(player)
+            return
+        }
+        if (next == null || next.isLive || !gaplessFits(s) || appendJob?.isActive == true || player.mediaItemCount != 1) return
+        val duration = player.duration
+        if (duration == C.TIME_UNSET || duration <= 0 || duration - player.currentPosition > 20_000) return
+        val current = s.video?.id ?: return
+        val ctx = app ?: return
+        standIn?.let { sub ->
+            player.addMediaSource(standInSource(ctx, next, sub, true))
+            appended = next.id
+            Log.i("NeonYouTube", "gapless: ${next.id} waits behind $current")
+            return
+        }
+        val f = prefetched?.takeIf { it.id == next.id }?.formats ?: return
+        appendJob = scope.launch {
+            val source = runCatching { withContext(Dispatchers.IO) { sourceFor(f, next) } }.getOrNull() ?: return@launch
+            val now = _state.value
+            if (now.video?.id != current || now.upNext.firstOrNull()?.id != next.id || player.mediaItemCount != 1) return@launch
+            player.addMediaSource(source)
+            appended = next.id
+            appendedFormats = f
+            prefetched = null
+            Log.i("NeonYouTube", "gapless: ${next.id} waits behind $current")
+        }
+    }
+
+    private fun dropAppended(player: ExoPlayer) {
+        val from = player.currentMediaItemIndex + 1
+        if (player.mediaItemCount > from) player.removeMediaItems(from, player.mediaItemCount)
+        Log.i("NeonYouTube", "gapless: $appended taken out, the queue changed")
+        appended = null
+        appendedFormats = null
+    }
+
+    /** The player ran into the next song: the one that ended leaves its list, and the state moves on with it. */
+    private fun gaplessInto() {
+        val ctx = app ?: return
+        val player = exo ?: return
+        if (player.currentMediaItemIndex > 0) player.removeMediaItems(0, player.currentMediaItemIndex)
+        Log.i("NeonYouTube", "gapless: into $appended")
+        continuing = true
+        try { next(ctx, auto = true) } finally { continuing = false }
+    }
+
+    /** The kinds of segment fetched: skipped ones, and (Neon Tokyo OS) the ones offered. */
+    private fun sbCategories(settings: YtSettings): Set<String> {
+        askKinds = if (com.lumera.app.os.NeonOs.active) settings.askCategories - settings.skipCategories else emptySet()
+        return settings.skipCategories + askKinds
+    }
+    @Volatile private var askKinds: Set<String> = emptySet()
+
     /** SponsorBlock: jumps over a segment the moment playback enters it, once per segment. */
     private fun skipSegments(player: ExoPlayer) {
         val s = _state.value
         if (s.segments.isEmpty()) return
         val pos = player.currentPosition
+        // Neon Tokyo OS: an offered segment shows its chip while it plays, and lets go after
+        s.asking?.let { a -> if (pos < a.startMs - 300 || pos >= a.endMs - 400 || a.startMs in skippedOnce) _state.update { it.copy(asking = null) } }
         val hit = s.segments.firstOrNull { pos >= it.startMs && pos < it.endMs - 400 && it.startMs !in skippedOnce } ?: return
+        if (hit.category in askKinds) {
+            if (s.asking != hit) { _state.update { it.copy(asking = hit) }; Log.i("NeonYouTube", "offering to skip ${hit.category}") }
+            return
+        }
         skippedOnce += hit.startMs
         val target = if (player.duration != C.TIME_UNSET) hit.endMs.coerceAtMost(player.duration - 500) else hit.endMs
         player.seekTo(target)

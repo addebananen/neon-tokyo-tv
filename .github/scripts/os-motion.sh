@@ -739,6 +739,20 @@ if [ ${#YTS[@]} -gt 0 ]; then
   yshot yt-comments
   key BACK BACK; sleep 1
   key BACK; sleep 1.5
+  # SponsorBlock's offered kinds (intros, recaps, credits): a "Skip intro" pill on the picture, a
+  # key shows the deck with "Skip intro" in focus, OK skips it (the stand-in gets an intro by hook)
+  # (the hook grows the video in the corner back first; the deck that comes with it goes by
+  # itself after 5 s, then the pill shows)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es sb_ask intro > /dev/null 2>&1
+  sleep 9
+  yshot yt-skip-intro
+  key DPAD_CENTER; sleep 1.5
+  yshot yt-skip-intro-deck
+  key DPAD_CENTER; sleep 1.2
+  yshot yt-skip-intro-done
+  adb logcat -d -s NeonYouTube:I | grep -E "segment|offering|when asked" | tail -n 6 > "$OUT/yt-skip-intro.txt" 2>&1 || true
+  # (the deck goes by itself, as it was before)
+  sleep 6
   { adb logcat -d -s NeonYouTube:I | grep -E "stand-in|speed|quality|frame rate|sound|picture" | tail -n 14
     adb logcat -d -s NeonMode:I | tail -n 4; } > "$OUT/yt-standin.txt" 2>&1 || true
 fi
@@ -792,11 +806,32 @@ adb logcat -d -s NeonYouTube:I | grep -E "shorts" | tail -n 8 > "$OUT/yt-shorts.
 # A live video's chat (step 5): a 24/7 live stream's page and chat are YouTube's own (the stand-in
 # plays in place of its picture); the chat floats at the right, each line on a pool of its own
 ytn=$(adb logcat -d -s NeonYouTube:I | grep -c 'stand-in for' || true)
-adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video jfKfPfyJRdk --ez chat true > /dev/null 2>&1
-if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 14; else sleep 18; fi
+# (the stream is found by a search for what is live now: a fixed id stops being live when its
+# stream is restarted, as jfKfPfyJRdk had by run 306, and then has no chat)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es live_search "'lofi hip hop radio'" > /dev/null 2>&1
+if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 20; else sleep 22; fi
+sleep 4
 yshot yt-live-chat
+adb logcat -d -s NeonYouTube:I | grep -E "live search|live chat" | tail -n 6 > "$OUT/yt-live-chat.txt" 2>&1 || true
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez chat false > /dev/null 2>&1
 key BACK; sleep 1.5
+# A channel's page: its head (picture, name, subscribers, Play all, Shuffle, Subscribe), then its rows
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_channel "'UCuAXFkgsw1L7xaCfnd5JJOw|Rick Astley'" > /dev/null 2>&1
+sleep 9
+yshot yt-channel
+key DPAD_DOWN; sleep 2
+yshot yt-channel-down
+adb logcat -d -s NeonYouTube:I | grep -E "channel" | tail -n 5 > "$OUT/yt-channel.txt" 2>&1 || true
+key BACK; sleep 1.5
+# Search with its filters (step 5): the chips over the results, All and then Live (started afresh,
+# so no player or page stands over the search)
+adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_search "'city pop'" > /dev/null 2>&1
+sleep 10
+yshot yt-search
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_search "'lofi|Live'" > /dev/null 2>&1
+sleep 7
+yshot yt-search-live
+adb logcat -d -s NeonYouTube:I | grep -E "search \"" | tail -n 4 > "$OUT/yt-search.txt" 2>&1 || true
 
 # YouTube Music: the music tab, then a song in Now Playing (playing the stand-in's sound, its clock
 # running, YouTube's own up next beside it), then its words
@@ -848,11 +883,46 @@ adb shell input keyevent --longpress DPAD_CENTER; sleep 1.5
 yshot ytm-queue-menu
 key BACK; sleep 1.5
 adb logcat -d -s NeonYouTube:I | grep -E "repeat|shuffle|card menu|radio" | tail -n 12 > "$OUT/ytm-modes.txt" 2>&1 || true
+# Step 6: a party with three guests (their phones' messages handed to the TV by a hook, as if they
+# came over the brokers): the host's sheet with the night's rules and the guests, then a guest's
+# skip taking the song away at once (no votes, no reactions: Adrian 2026-12-22)
+pg() { adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es party_guest "'$1'" > /dev/null 2>&1; }
+pg '{"op":"hello","g":"gsara00001","n":"Sara","l":"en"}'; sleep 1
+pg '{"op":"hello","g":"gerik00002","n":"Erik","l":"en"}'
+pg '{"op":"hello","g":"gmoa000003","n":"Moa","l":"sv"}'
+# a phone that typed the code knocks in the lobby and is handed the room's secret (the QR carries it)
+pg '{"op":"knock","g":"glea000004","n":"Lea","l":"en"}'
+pg '{"op":"add","g":"gsara00001","n":"Sara","id":"9Gj47G2e1Jc","t":"Plastic Love","c":"Mariya Takeuchi"}'
+pg '{"op":"add","g":"gsara00001","n":"Sara","id":"eDdUMyG7tM0","t":"Sparkle","c":"Tatsuro Yamashita"}'
+pg '{"op":"add","g":"gerik00002","n":"Erik","id":"Q6ttKWKQx5o","t":"Mayonaka no Door","c":"Miki Matsubara"}'
+sleep 2
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez party true > /dev/null 2>&1
+sleep 4
+yshot ytm-party-host
+key BACK; sleep 2
+pg '{"op":"skip","g":"gerik00002","n":"Erik"}'; sleep 3
+yshot ytm-party-skipped
+adb logcat -d -s NeonYouTube:I | grep -E "party" | tail -n 24 > "$OUT/ytm-party.txt" 2>&1 || true
+adb logcat -d -s NeonYouTube:I | grep -q "party knock from Lea: in" || echo "::warning::A typed code's knock was not let in (party lobby)"
+adb logcat -d -s NeonYouTube:I | grep -q "party skip by Erik" || echo "::warning::A guest's skip did not skip the song at once"
 # The song's words (the pane's choice is kept; the hook picks it for the shot)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez lyrics true > /dev/null 2>&1
 sleep 8
 yshot ytm-lyrics
 adb logcat -d -s NeonLyrics:I | tail -n 3 > "$OUT/ytm-lyrics.txt" 2>&1 || true
+# Now Playing at rest (after 45 s with no key; the hook asks at once): the song has the screen,
+# its words' line when they are timed; the first key only wakes it
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez rest true > /dev/null 2>&1
+sleep 3.5
+yshot ytm-rest
+key DPAD_LEFT; sleep 1.5
+yshot ytm-rest-woken
+# Gapless music: in a song's last seconds the next one waits in the player behind it, and the
+# music runs into it with no pause (the log says so; the shot shows the next song playing)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true > /dev/null 2>&1
+sleep 7
+yshot ytm-gapless
+adb logcat -d -s NeonYouTube:I | grep -E "gapless|stand-in for" | tail -n 6 > "$OUT/ytm-gapless.txt" 2>&1 || true
 key BACK; sleep 1; key BACK; sleep 1
 [ -n "$YSRV" ] && { adb reverse --remove tcp:8091 > /dev/null 2>&1; kill "$YSRV" 2> /dev/null; }
 adb shell settings put global animator_duration_scale 0

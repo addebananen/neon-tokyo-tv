@@ -95,19 +95,31 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                 .width(column)
                 .padding(bottom = 48.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AsyncImage(
-                    now.channelAvatar, null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f))
+            val title = now.title.ifBlank { now.video?.title.orEmpty() }
+            val channel = now.channel.ifBlank { now.video?.channel.orEmpty() }
+            // (still on its way from YouTube: soft bars where its words will stand, not an empty
+            // ring and nothing; run 326 showed a lone grey circle for seconds)
+            if (title.isBlank() && channel.isBlank()) {
+                Box(Modifier.width(column * 0.5f).height(14.dp).clip(RoundedCornerShape(7.dp)).background(Color.White.copy(alpha = 0.1f)))
+                Box(Modifier.padding(top = 16.dp).width(column * 0.9f).height(16.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.1f)))
+                Box(Modifier.padding(top = 8.dp).width(column * 0.65f).height(16.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.1f)))
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!now.channelAvatar.isNullOrBlank()) {
+                        AsyncImage(
+                            now.channelAvatar, null, contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f))
+                        )
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Text(channel, style = Yt.body(15.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(
+                    playerTitle(title),
+                    style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), maxLines = 4, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 12.dp)
                 )
-                Spacer(Modifier.width(10.dp))
-                Text(now.channel.ifBlank { now.video?.channel.orEmpty() }, style = Yt.body(15.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(
-                playerTitle(now.title.ifBlank { now.video?.title.orEmpty() }),
-                style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), maxLines = 4, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 12.dp)
-            )
             val facts = listOfNotNull(now.views.ifBlank { null }, now.published.ifBlank { null }).joinToString("  ·  ")
             if (facts.isNotEmpty()) Text(facts, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
             if (now.likeCount.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
@@ -164,7 +176,7 @@ internal val liveChatOn = androidx.compose.runtime.mutableStateOf(false)
  * whole). Fetched only while it shows.
  */
 @Composable
-internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier) {
+internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: Boolean = false) {
     val lines = remember(chatKey) { androidx.compose.runtime.mutableStateListOf<com.lumera.app.youtube.YtChatLine>() }
     LaunchedEffect(chatKey) {
         com.lumera.app.youtube.YtEngine.liveChat(chatKey).collect { line ->
@@ -183,7 +195,9 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier) {
             "Waiting for messages …", style = Yt.body(13.sp, Yt.Muted),
             modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)).padding(horizontal = 12.dp, vertical = 7.dp)
         )
-        lines.forEach { line ->
+        // (with the deck up the chat sits above it, under the title: the newest four only; run 326's
+        // nine lines climbed over the title and the clock)
+        lines.takeLast(if (compact) 4 else 7).forEach { line ->
             Row(
                 Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)).padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.Top
@@ -196,7 +210,7 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier) {
                         append(line.author); append("  "); pop()
                         append(line.text)
                     },
-                    style = Yt.body(13.sp, Yt.Text), maxLines = 3, overflow = TextOverflow.Ellipsis
+                    style = Yt.body(13.sp, Yt.Text), maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis
                 )
             }
         }

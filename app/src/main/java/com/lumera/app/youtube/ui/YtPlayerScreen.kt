@@ -165,6 +165,13 @@ fun YtPlayerScreen(
     // Neon Tokyo OS: more videos to browse while this one plays on in a frame ([WatchMore])
     val os = com.lumera.app.os.NeonOs.active
     var browse by remember { mutableStateOf(false) }
+    // Neon Tokyo OS: a run of Shorts starts on the Short itself, never under rows left open
+    LaunchedEffect(now.shorts) {
+        if (now.shorts && browse) { browse = false; android.util.Log.i("YtPlayer", "browse: closed for Shorts") }
+        // (and with the deck away: the Short's own words stand beside it; run 326 opened a run of
+        // Shorts from a video with its deck up, over the Short)
+        if (com.lumera.app.os.NeonOs.active && now.shorts) controls = false
+    }
     var browseDeep by remember { mutableStateOf(false) }
     val browseIn = remember { androidx.compose.animation.core.Animatable(0f) }
     val deepIn = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -190,6 +197,8 @@ fun YtPlayerScreen(
     var seekAt by remember { mutableLongStateOf(0L) }
     val root = remember { FocusRequester() }
     val playButton = remember { FocusRequester() }
+    // Neon Tokyo OS: "Skip intro" while an offered SponsorBlock segment plays; the deck opens on it
+    val skipChip = remember { FocusRequester() }
     val bar = remember { FocusRequester() }
     val ccButton = remember { FocusRequester() }
     val gearButton = remember { FocusRequester() }
@@ -242,6 +251,9 @@ fun YtPlayerScreen(
         }
     }
     LaunchedEffect(seekAt) { if (seekAt > 0) { delay(1100); seekBubble = null } }
+    // Neon Tokyo OS: the end's countdown takes the deck's place (run 326: its card lay over the
+    // deck's buttons, both lit); Back from it brings the deck back
+    LaunchedEffect(now.countdown != null) { if (os && now.countdown != null && !browse) { controls = false; upNext = false } }
     LaunchedEffect(Unit) { runCatching { root.requestFocus() } }
     LaunchedEffect(browse) {
         if (!browse) browseDeep = false
@@ -260,7 +272,7 @@ fun YtPlayerScreen(
     LaunchedEffect(controls) {
         // tried again until it lands: a sheet closing or the deck sliding in can swallow the first ask
         if (controls) {
-            val target = returnTo[0] ?: if (toBar[0]) bar else playButton
+            val target = returnTo[0] ?: if (toBar[0]) bar else if (os && YtPlayback.state.value.asking != null) skipChip else playButton
             repeat(15) {
                 delay(40)
                 if (deckFocus) return@repeat
@@ -315,11 +327,18 @@ fun YtPlayerScreen(
                 // (Home is never ours: it always goes to the home screen.)
                 // Neon Tokyo OS: a video that ended counts down to the next: Back stays on it, the
                 // card's own buttons take the rest
-                if (now.countdown != null && (e.key == Key.Back || e.key == Key.Escape)) {
+                // (while more videos are browsed the countdown is out of sight: Back puts the rows
+                // away first and the countdown shows alone, as when a video ends with nothing over
+                // it; it used to cancel the unseen countdown and lay the deck over the rows)
+                if (now.countdown != null && browse && (e.key == Key.Back || e.key == Key.Escape)) {
+                    if (repeat == 0) { browse = false; controls = false; android.util.Log.i("YtPlayer", "browse: back to the video (it ended)") }
+                    return@onPreviewKeyEvent true
+                }
+                if (now.countdown != null && !browse && (e.key == Key.Back || e.key == Key.Escape)) {
                     if (repeat == 0) { YtPlayback.cancelCountdown(); controls = true }
                     return@onPreviewKeyEvent true
                 }
-                if (now.countdown != null) return@onPreviewKeyEvent false
+                if (now.countdown != null && !browse) return@onPreviewKeyEvent false
                 val sheet = upNext || menu != null || browse
                 val canShow = now.problem == null
                 fun show(onBar: Boolean = false) { if (!controls) { toBar[0] = onBar; controls = true } }
@@ -462,11 +481,14 @@ fun YtPlayerScreen(
         }
 
         SkipToast(now, Modifier.align(Alignment.TopEnd).padding(36.dp))
+        // Neon Tokyo OS: an intro, recap or credits offered for skipping (a key shows the deck, its
+        // "Skip intro" first in focus; OK there skips it)
+        if (os) AskPill(now.asking.takeIf { !controls && menu == null && !browseShown }, Modifier.align(Alignment.BottomEnd).padding(end = 56.dp, bottom = 48.dp))
 
         // Neon Tokyo OS: a live video's chat at the right, above where the deck comes
         val chat = now.chatKey
         if (os && chat != null && liveChatOn.value && !browseShown && menu == null) {
-            LiveChat(chat, Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = if (controls) 210.dp else 48.dp))
+            LiveChat(chat, Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = if (controls) 210.dp else 48.dp), compact = controls)
         }
 
         // Neon Tokyo OS: a Short's own words beside it while the controls are away
@@ -486,7 +508,7 @@ fun YtPlayerScreen(
             modifier = Modifier.onFocusChanged { deckFocus = it.hasFocus }
         ) {
             ControlDeck(
-                now, { clock }, playing, playButton, bar, ccButton, gearButton,
+                now, { clock }, playing, playButton, bar, ccButton, gearButton, skipChip = skipChip,
                 buffering = buffering || (waiting && now.problem == null),
                 onPlayPause = { if (player.isPlaying) player.pause() else player.play(); poke.longValue = System.currentTimeMillis() },
                 onSeek = { seekBy(it) },
@@ -614,7 +636,8 @@ private fun ControlDeck(
     onCaptions: () -> Unit,
     onSettings: () -> Unit,
     moreButton: FocusRequester? = null,
-    onMore: (() -> Unit)? = null
+    onMore: (() -> Unit)? = null,
+    skipChip: FocusRequester? = null
 ) {
     val context = LocalContext.current
     Box(Modifier.fillMaxSize()) {
@@ -754,6 +777,8 @@ private fun ControlDeck(
                     if (now.channelId != null) TextChip(if (now.subscribed) osEn("Prenumererar", "Subscribed") else osEn("Prenumerera", "Subscribe"), lit = !now.subscribed && !osDeck) { YtPlayback.toggleSubscribe() }
                     // Neon Tokyo OS: a SponsorBlock skip taken back, for a while after it
                     if (osDeck && now.skippedFrom >= 0) TextChip("Undo skip") { YtPlayback.undoSkip() }
+                    // Neon Tokyo OS: an offered segment playing now
+                    now.asking?.let { a -> if (osDeck) TextChip("Skip " + askName(a.category), lit = true, modifier = if (skipChip != null) Modifier.focusRequester(skipChip) else Modifier) { YtPlayback.skipAsked() } }
                     // Neon Tokyo OS: a live video watched from behind its edge goes back to it
                     val behind by remember { derivedStateOf { clock().behindLive > 20_000 } }
                     if (osDeck && now.video?.isLive == true && behind) TextChip("Go live", lit = true) { YtPlayback.goLive() }
@@ -1110,6 +1135,41 @@ fun TextChip(text: String, lit: Boolean = false, modifier: Modifier = Modifier, 
     )
 }
 
+/** Neon Tokyo OS: how an offered segment is named on its chip: "Skip intro", "Skip credits". */
+internal fun askName(category: String): String = when (category) {
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_INTRO -> "intro"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_OUTRO -> "credits"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_PREVIEW_RECAP -> "recap"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_FILLER -> "filler"
+    else -> (YtSettings.CATEGORIES[category] ?: category).lowercase()
+}
+
+/** Neon Tokyo OS: the offered segment's pill on the picture while the deck is hidden. */
+@Composable
+private fun AskPill(asking: com.lumera.app.youtube.YtSegment?, modifier: Modifier = Modifier) {
+    var last by remember { mutableStateOf(asking) }
+    if (asking != null) last = asking
+    AnimatedVisibility(
+        asking != null, modifier = modifier,
+        enter = fadeIn(tween(200)) + slideInHorizontally(tween(320)) { it / 3 },
+        exit = fadeOut(tween(220)) + slideOutHorizontally(tween(300)) { it / 3 }
+    ) {
+        val a = last ?: return@AnimatedVisibility
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(28.dp))
+                .background(Color(0xE6101318))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(28.dp))
+                .padding(horizontal = 22.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(10.dp))
+            Text("Skip " + askName(a.category), style = Yt.body(16.sp, Color.White, FontWeight.SemiBold))
+        }
+    }
+}
+
 /** SponsorBlock's "skipped" note: slides in, says what was skipped, slides out. */
 @Composable
 fun SkipToast(now: YtNowPlaying, modifier: Modifier = Modifier) {
@@ -1402,7 +1462,10 @@ private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNe
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         // Neon Tokyo OS: the video's own picture stays behind, blurred and sunk into the night, so
         // the screen still says which video this was (round 16: a bare black page read as a crash)
-        val thumb = video?.thumb?.takeIf { os && it.isNotBlank() }
+        // (a video sent from a phone comes with its id alone: its still is fetched by the id, so
+        // that page is not a flat black one either; round 52, 4k-133)
+        val thumb = (video?.thumb?.takeIf { it.isNotBlank() } ?: video?.id?.takeIf { it.length == 11 }?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" })
+            ?.takeIf { os }
         // (its colours alone, never its shapes: on a box without blur the picture's own lettering,
         // "NEVER GONNA GIVE YOU UP", ran into the heading; round 46)
         if (thumb != null) AsyncImage(

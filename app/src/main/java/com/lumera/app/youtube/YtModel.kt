@@ -152,7 +152,8 @@ object HomeRows {
 /** The screens on top of the tabs. */
 sealed interface YtScreen {
     data class Grid(val title: String, val eyebrow: String?, val load: suspend () -> YtRow?) : YtScreen
-    data class Channel(val channelId: String, val title: String) : YtScreen
+    /** A channel's page; [avatar] is the picture the card that opened it showed (Neon Tokyo OS header). */
+    data class Channel(val channelId: String, val title: String, val avatar: String? = null) : YtScreen
     data object Player : YtScreen
     data object NowPlaying : YtScreen
     data object SignIn : YtScreen
