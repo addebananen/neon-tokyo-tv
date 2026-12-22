@@ -503,7 +503,11 @@ private fun rowsOf(
                     note = "What plays when the box rests: Home’s own wallpaper, the neon skyline, the night drive or your video") { themes("Screensaver") },
                 OsSetRow("rest:preview", "Preview the screen saver", null, kind = RowKind.Act, glyph = Glyph.Play,
                     note = "It starts right away; any key ends it") {
-                    runCatching {
+                    // (the system's own start of the screen saver, as the box would at rest; else ours played as a page)
+                    val system = Intent(Intent.ACTION_MAIN).setComponent(android.content.ComponentName("com.android.systemui", "com.android.systemui.Somnambulator"))
+                    val asSystem = own && runCatching { context.packageManager.resolveActivity(system, 0) != null }.getOrDefault(false) &&
+                        runCatching { context.startActivity(system.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+                    if (!asSystem) runCatching {
                         context.startActivity(Intent(context, com.lumera.app.dream.NeonDreamPreviewActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
                 },
@@ -713,6 +717,22 @@ private fun rowsOf(
             OsSetRow("system:updates", "Updates", null, glyph = Glyph.Update, note = "New versions of Neon Tokyo, and what each brings") { panel("updates") },
             OsSetRow("system:backup", "Back up & restore", null, glyph = Glyph.Phone, note = "This box’s settings as one file on your phone, and back again") { backup() },
             OsSetRow("system:welcome", "Show the welcome again", null, kind = RowKind.Act, glyph = Glyph.Welcome, note = "The first-start steps: network, controllers, a look") { welcome() },
+            run {
+                // Restart asks twice: OK, then OK again within four seconds (a slip of the thumb never restarts the box)
+                var armed by remember { mutableStateOf(false) }
+                LaunchedEffect(armed) { if (armed) { kotlinx.coroutines.delay(4000); armed = false } }
+                val may = context.checkSelfPermission("android.permission.REBOOT") == android.content.pm.PackageManager.PERMISSION_GRANTED
+                OsSetRow("system:restart", "Restart", if (armed) "OK again to restart" else null, kind = RowKind.Act, glyph = Glyph.Power,
+                    note = if (may) "The box starts again in about half a minute; whatever plays stops" else "Needs Neon Tokyo OS installed as the box’s system") {
+                    if (may && !armed) {
+                        armed = true
+                    } else if (may) {
+                        Log.i("OsSettings", "restart")
+                        runCatching { context.getSystemService(android.os.PowerManager::class.java)?.reboot(null) }
+                            .onFailure { Log.w("OsSettings", "restart refused: ${it.message}") }
+                    }
+                }
+            },
             OsSetRow("system:android", "All Android settings", null, glyph = Glyph.Gear, note = "Android’s own pages, for anything not here") { openAndroid(Settings.ACTION_SETTINGS) }
         )
     }

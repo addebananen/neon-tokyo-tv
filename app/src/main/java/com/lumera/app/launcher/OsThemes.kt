@@ -815,6 +815,9 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         val tabFocus = remember { ThemeTab.entries.map { FocusRequester() } }
         val row = androidx.compose.foundation.lazy.rememberLazyListState()
         val groups = remember(picks) { picks.groupBy { it.group }.toList() }
+        // Each tab's row from its own start (round 52: the Looks row came up scrolled as far as the
+        // Films row had been, its first card cut at the keyline)
+        LaunchedEffect(tab) { if (row.firstVisibleItemIndex > 0 || row.firstVisibleItemScrollOffset > 0) row.scrollToItem(0) }
         // The card in use takes the focus as the picker opens, its group scrolled into view first.
         // Until it has, a tab the window happens to focus first (Looks, the first of them) opens
         // nothing: the picker opens on Wallpaper, on the card in use
@@ -1131,6 +1134,8 @@ internal enum class HintMark { Up, Down, UpHeld, Ok }
 
 @Composable
 internal fun SheetHint(mark: HintMark, what: String) {
+    // OK is said as the word on every sheet, never a dot (round 52: "●" on the share pages, "OK" elsewhere)
+    if (mark == HintMark.Ok) { SheetHint("OK", what); return }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier

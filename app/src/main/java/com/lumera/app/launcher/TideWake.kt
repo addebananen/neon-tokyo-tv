@@ -173,8 +173,9 @@ internal fun TideWake(
 
 // The greeting and the line under it, as shares of the screen's height: still small and quiet,
 // but read from the sofa (round 29: at 1.9 % the greeting was about 11 px caps on a 720p frame)
-private const val GREETING_PX = 0.026f
-private const val LINE_PX = 0.021f
+// (round 52: at 2.6 % the greeting's capitals stood about 12 px tall on a 720p frame)
+private const val GREETING_PX = 0.031f
+private const val LINE_PX = 0.024f
 
 private const val HOLD = 0.7f
 private const val END = 2.6f

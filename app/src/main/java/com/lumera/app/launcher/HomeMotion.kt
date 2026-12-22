@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -166,20 +167,25 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
             ) {
                 // (OS: it holds Reduce motion and Increase contrast too: round 41 read "Motion" over
                 // the accessibility rows as the wrong name)
-                PanelTitle(if (os) "Motion & accessibility" else "Motion", look)
                 // Neon Tokyo OS: with Reduce motion on, one line says why the rows below are paused
                 // (round 36: said on the first paused row only, in place of what it does, it read
-                // as that row's own note)
-                if (os) AnimatedVisibility(com.lumera.app.os.OsAccess.still) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                // as that row's own note), in the title's own row and only faded in, so turning it
+                // on never grows the panel (round 52: it grew and moved about 20 px)
+                if (os) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    PanelTitle("Motion & accessibility", look)
+                    Spacer(Modifier.weight(1f))
+                    val said by androidx.compose.animation.core.animateFloatAsState(
+                        if (com.lumera.app.os.OsAccess.still) 1f else 0f, androidx.compose.animation.core.tween(220), label = "StillLine"
+                    )
+                    Row(Modifier.graphicsLayer { alpha = said }, verticalAlignment = Alignment.CenterVertically) {
                         NeonGlyph(Glyph.Pause, { androidx.compose.ui.graphics.Color(0xFF9FE3FF) }, Modifier.size(14.dp), plain = true)
                         Spacer(Modifier.width(8.dp))
                         BasicText(
-                            "Reduce motion is on, so the background, the tiles and the icons hold still",
+                            "Reduce motion is on: Home holds still",
                             style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 12.sp, color = androidx.compose.ui.graphics.Color(0xFF9FE3FF))
                         )
                     }
-                }
+                } else PanelTitle("Motion", look)
                 if (!os) MotionRows(context, first, still = false, waiting = false)
                 else Row(Modifier.height(IntrinsicSize.Min)) {
                     Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
