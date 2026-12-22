@@ -6,7 +6,8 @@
     2. Backup: kopierar boxens alla partitioner till PC:n och kollar varje kopia (sk3-day1.ps1).
        Boxen ändras inte. Tar 10-20 minuter, kräver ca 12 GB.
     3. Installerar Neon Tokyo OS-modulen, startar om och kollar att allt kom upp (sk3-install.ps1)
-    4. Flaggskeppsprovet: musik + film + glas på en gång, räknar tappade bildrutor (sk3-flagship.ps1)
+    4. Flaggskeppsprovet: musik + film + glas på en gång, räknar tappade bildrutor (sk3-flagship.ps1),
+       och hastighetsprovet: starttider, glasets bildtider, minne, värme, journalen (sk3-speed.ps1)
     5. Testfilerna: spelar alla testfiler och mäter läge, avkodare, HDR och ljud (sk3-measure.ps1).
        Laddar ner ca 2 GB första gången.
     6. Packar allt i en zip som du laddar upp i tråden, så ställer jag in bilden och glaset efter din TV
@@ -126,6 +127,21 @@ try {
       $done["Flaggskeppsprovet"] = "$verdict, $dropped tappade av $frames bildrutor ($($fr.Count) rundor, sämsta 99:e percentil $p99 ms)"
     } else { $done["Flaggskeppsprovet"] = "inget resultat, se mappen flaggskepp" }
   } else { $done["Flaggskeppsprovet"] = "hoppade över" }
+
+  # ---- 4b. Speed test ----
+  Step "4b. Hastighetsprovet: starttider, glasets bildtider, minne, värme och OS:ets egen journal"
+  if (Ask "Kör hastighetsprovet? Tar ca 5 minuter, rör inte fjärrkontrollen") {
+    $speed = Join-Path $run "hastighet"
+    $speedArgs = @{ Box = $Box; Out = $speed }
+    if ($Quick) { $speedArgs["Quick"] = $true; $speedArgs["Seconds"] = 2 }
+    & (Join-Path $here "sk3-speed.ps1") @speedArgs
+    $sr = @(Import-Csv (Join-Path $speed "results.csv") -ErrorAction SilentlyContinue)
+    if ($sr.Count) {
+      $over = @($sr | Where-Object Result -eq "FAIL")
+      $inBudget = @($sr | Where-Object Result -eq "PASS").Count
+      $done["Hastighetsprovet"] = "$inBudget av $(@($sr | Where-Object Result -ne 'INFO').Count) i budget" + $(if ($over.Count) { ", över: " + (($over | ForEach-Object { "$($_.Measure) $($_.Value)" }) -join "; ") } else { "" })
+    } else { $done["Hastighetsprovet"] = "inget resultat, se mappen hastighet" }
+  } else { $done["Hastighetsprovet"] = "hoppade över" }
 
   # ---- 5. Test files ----
   Step "5. Testfilerna: bildlägen, avkodare, HDR och ljud"

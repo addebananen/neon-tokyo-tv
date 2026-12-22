@@ -49,7 +49,10 @@ case "$c" in
   magisk\ --install-module*) echo "- Installing Neon Tokyo OS"; echo "- Done" ;;
   "ls /data/adb/modules") echo "neon-tokyo-os" ;;
   "cat /data/adb/neon-os/boots 2>/dev/null") echo "0" ;;
+  "cat /proc/sys/kernel/random/boot_id") echo "6f1c2a9e-0b7d-4c1e-9f3a-2d5e8b7c4a10" ;;
+  "cat /data/user/0/com.neontokyo.os/files/home-ok 2>/dev/null") echo "6f1c2a9e-0b7d-4c1e-9f3a-2d5e8b7c4a10" ;;
   "pm path com.neontokyo.os") echo "package:/system/priv-app/NeonTokyoOS/NeonTokyoOS.apk" ;;
+  *"grep -m 1 'status='"*) echo "      arm64: [status=speed] [reason=cmdline] [primary-abi]" ;;
   "dumpsys package com.neontokyo.os") echo "    privateFlags=[ PRIVILEGED ]" ;;
   dumpsys\ package\ com.neontokyo.os*) echo "    privateFlags=[ PRIVILEGED ]" ;;
   cmd\ package\ resolve-activity*) echo "com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity" ;;
@@ -60,6 +63,19 @@ case "$c" in
   logcat\ -d\ \|*) ;;
   "dumpsys display") printf '  mActiveModeId=1\n  supportedModes [{id=1, width=3840, height=2160, fps=60.0}, {id=2, width=3840, height=2160, fps=23.976}]\n' ;;
   dumpsys\ display*) echo "  mActiveModeId=1 {id=1, width=3840, height=2160, fps=60.0}" ;;
+  am\ start\ -W*) printf 'Status: ok\nLaunchState: WARM\nTotalTime: 250\nWaitTime: 262\nComplete\n' ;;
+  "pidof com.neontokyo.os") echo "4242" ;;
+  "kill 4242") ;;
+  "cat /proc/4242/stat") echo "4242 (com.neontokyo.os) S 1 1 0 0 -1 1077952832 9000 0 0 0 1200 300 0 0 10 -10 80 0 500 0" ;;
+  "logcat -d -s NeonGlassPerf:I")
+    for i in 1 2 3 4 5; do echo "12-24 10:00:0$i.000  4242  4300 I NeonGlassPerf: 600 frames in 10002 ms at 3840x2160: p50 6 p95 11 max 15 ms, 0 over 16 ms (relit true at 1.0)"; done ;;
+  "dumpsys SurfaceFlinger --list") printf 'com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity#0\nSurfaceView[com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity]#1\nSurfaceView[com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity](BLAST)#2\nBackground for SurfaceView[com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity]#3\n' ;;
+  dumpsys\ SurfaceFlinger\ --latency*)
+    echo 16666666; t=1000000000; for i in $(seq 1 127); do echo "$t $((t + 4000000)) $((t + 5000000))"; t=$((t + 16666666)); done ;;
+  "dumpsys meminfo com.neontokyo.os") printf '** MEMINFO in pid 4242 [com.neontokyo.os] **\n           TOTAL PSS:   312345            TOTAL RSS:   402000      TOTAL SWAP PSS:        0\n' ;;
+  "cat /proc/meminfo") printf 'MemTotal:        3989000 kB\nMemFree:          500000 kB\nMemAvailable:    1843200 kB\n' ;;
+  "cat /sys/class/thermal/thermal_zone*/temp") printf '52000\n49500\n' ;;
+  "cat /sdcard/Android/data/com.neontokyo.os/files/health/journal.txt") echo "2026-12-24 10:00:00 v0.2.0-nt.500 start pid 4242 com.neontokyo.os" ;;
   "dumpsys gfxinfo com.neontokyo.os") printf 'Total frames rendered: 900\nJanky frames: 0 (0.00%%)\n99th percentile: 14ms\n' ;;
   *) ;;
 esac

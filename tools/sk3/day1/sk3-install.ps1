@@ -106,6 +106,15 @@ $module = Su "ls /data/adb/modules"
 Check "Module active" ($module -match "neon") ($module -replace "`n", " ")
 $boots = Su "cat /data/adb/neon-os/boots 2>/dev/null"
 Check "Boot guard reset (home screen reached)" ($boots.Trim() -eq "0" -or $boots.Trim() -eq "") "boots=$($boots.Trim())"
+# The app marks the boot it first showed Home in (the module's boot guard reads the same mark)
+$bootId = (Sh "cat /proc/sys/kernel/random/boot_id").Trim()
+$homeOk = ""
+for ($i = 0; $i -lt 12; $i++) {
+  $homeOk = (Su "cat /data/user/0/com.neontokyo.os/files/home-ok 2>/dev/null").Trim()
+  if ($bootId -and $homeOk -eq $bootId) { break }
+  Start-Sleep 5
+}
+Check "Neon Home was on the screen this boot" ($bootId -and $homeOk -eq $bootId) ""
 
 # The OS app writes its decoder report at start; open Home once and read it from the log
 Sh "logcat -c" | Out-Null
