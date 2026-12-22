@@ -52,19 +52,55 @@ object YtMusicApi {
 
     // ── Pages ─────────────────────────────────────────────────────────────────────────
 
-    /** The music home's shelves, and the next two parts of it. Empty when YouTube Music doesn't answer. */
+    /**
+     * The music home's shelves and the next parts of it (signed out the first part holds only two
+     * or three), then, while it is still short, the new albums and the charts. Empty when YouTube
+     * Music doesn't answer.
+     */
     suspend fun home(): List<YtRow> = withContext(Dispatchers.IO) {
         val first = post("browse", "\"browseId\":\"FEmusic_home\"") ?: return@withContext emptyList()
         val rows = rowsOf(YtMusicParse.shelves(first)).toMutableList()
         var next = YtMusicParse.continuation(first)
-        for (part in 1..2) {
+        var parts = 0
+        while (parts < 5 && rows.size < 12) {
             val key = next ?: break
-            val more = post("browse?ctoken=$key&continuation=$key&type=next", null) ?: break
-            rows += rowsOf(YtMusicParse.shelves(more))
-            next = YtMusicParse.continuation(more)
+            // (the page's key, asked for as the web player does it, else in the body as newer pages want it)
+            val more = post("browse?ctoken=$key&continuation=$key&type=next", null)
+                ?.takeIf { YtMusicParse.shelves(it).isNotEmpty() }
+                ?: post("browse", "\"continuation\":${quote(key)}")
+                ?: break
+            val got = rowsOf(YtMusicParse.shelves(more))
+            parts++
+            if (got.isEmpty()) break
+            rows += got
+            next = YtMusicParse.continuation(more)?.takeIf { it != key }
         }
-        Log.i(TAG, "home: ${rows.size} shelves (${rows.joinToString { it.title }})")
+        val own = rows.size
+        // A short home is filled out with YouTube Music's new albums and charts
+        if (rows.size < 8) for (extra in listOf("FEmusic_new_releases", "FEmusic_charts")) {
+            val page = post("browse", "\"browseId\":\"$extra\"") ?: continue
+            rows += rowsOf(YtMusicParse.shelves(page)).filter { r -> rows.none { it.title == r.title } }.take(4)
+        }
+        Log.i(TAG, "home: ${rows.size} shelves, $own of the home's own in ${parts + 1} parts (${rows.joinToString { it.title }})")
         rows
+    }
+
+    /**
+     * YouTube Music's own radio from a song ("Start radio", and a song's up next in the music app):
+     * about fifty songs, as YouTube Music would play them after it. Empty when it doesn't answer.
+     */
+    suspend fun radio(videoId: String): List<YtVideo> = withContext(Dispatchers.IO) {
+        val ask = "\"videoId\":${quote(videoId)},\"playlistId\":${quote("RDAMVM$videoId")},\"isAudioOnly\":true," +
+            "\"enablePersistentPlaylistPanel\":true,\"tunerSettingValue\":\"AUTOMIX_SETTING_NORMAL\""
+        val root = post("next", ask) ?: return@withContext emptyList()
+        var items = YtMusicParse.queue(root)
+        val key = YtMusicParse.radioContinuation(root)
+        if (items.size < 40 && key != null) post("next?ctoken=$key&continuation=$key&type=next", ask)?.let { more ->
+            items = (items + YtMusicParse.queue(more)).distinctBy { it.videoId }
+        }
+        val songs = items.mapNotNull { videoOf(it) }.filter { it.id != videoId }
+        Log.i(TAG, "radio from $videoId: ${songs.size} songs (${songs.take(3).joinToString { "${it.title} / ${it.channel}" }})")
+        songs
     }
 
     /** An album, a playlist or an artist, whole: its header and its shelves. */

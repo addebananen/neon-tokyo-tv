@@ -132,7 +132,11 @@ data class YtChapter(val title: String, val startMs: Long)
 enum class YtRepeat { Off, All, One }
 
 /** The video that plays next by itself, and when (uptime ms), as YouTube's end-of-video card counts down. */
-data class YtCountdown(val next: YtVideo, val at: Long, val lengthMs: Long)
+data class YtCountdown(
+    val next: YtVideo, val at: Long, val lengthMs: Long,
+    /** Shown over the video's last seconds while it still plays (it ends at the video's end). */
+    val early: Boolean = false
+)
 
 /**
  * YouTube's thumbnails along a video (its storyboard): sheets of [cols] x [rows] small pictures,
@@ -1217,11 +1221,15 @@ object YtPlayback {
             ?.takeUnless { os && _state.value.songMode && it.playlistId?.startsWith("RD") == true }
             // (and a song without a picture of its own gets its video's still)
             ?.let { v -> if (os && v.thumb.isNullOrBlank() && v.playable) v.copy(thumb = "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg") else v }
+        val playing = _state.value.video
+        // Neon Tokyo OS: songs follow YouTube Music's own radio while one runs (the song playing is
+        // in it); YouTube's video suggestions only stand in until it is read
+        val musicRadioNow = if (os && _state.value.songMode) playing?.let { musicRadioAfter(it.id) } else null
         _state.update { s ->
             // A queue of one's own stays as it is, with YouTube's "up next" after it as a radio
             // (Neon Tokyo OS: never back to what just played; each song's own suggestions often hold the last one)
             val played = if (com.lumera.app.os.NeonOs.active) s.history.map { it.id }.toHashSet() else emptySet()
-            val radio = (listOfNotNull(next) + suggestions).distinctBy { it.id }.filterNot { it.id in played }.take(40)
+            val radio = (musicRadioNow?.takeIf { it.size >= 3 } ?: (listOfNotNull(next) + suggestions)).distinctBy { it.id }.filterNot { it.id in played || it.id == s.video?.id }.take(if (musicRadioNow != null) 60 else 40)
                 .let { r -> if (s.shuffled && !s.ownQueue) r.shuffled() else r }
             val upNext = if (s.ownQueue) (s.upNext.take(s.queued) + radio.filterNot { r -> s.upNext.take(s.queued).any { it.id == r.id } }).take(200)
             else radio
@@ -1243,6 +1251,45 @@ object YtPlayback {
                 chapters = meta.chapters.orEmpty().map { YtChapter(it.title.orEmpty(), it.startTimeMs) },
                 upNext = upNext
             )
+        }
+        // (a long queue of one's own, an album, needs no radio yet: asked for once it runs short)
+        if (os && playing != null && _state.value.songMode && _state.value.queued < 5 && (musicRadioNow == null || musicRadioNow.size < 5)) fetchMusicRadio(playing)
+    }
+
+    /** Neon Tokyo OS: YouTube Music's radio running now: its seed song first, then its songs in order. */
+    private var musicRadio: List<YtVideo> = emptyList()
+    private var musicRadioFor: String? = null
+    private var musicRadioJob: Job? = null
+
+    /** The radio's songs after [id], when [id] is in it (null: not this radio's song). */
+    private fun musicRadioAfter(id: String): List<YtVideo>? {
+        val i = musicRadio.indexOfFirst { it.id == id }
+        return if (i >= 0) musicRadio.drop(i + 1) else null
+    }
+
+    /**
+     * Neon Tokyo OS: reads YouTube Music's radio from [video] (once per song) and makes it the
+     * music's up next, after any songs queued by hand.
+     */
+    private fun fetchMusicRadio(video: YtVideo) {
+        if (musicRadioFor == video.id) return
+        musicRadioFor = video.id
+        musicRadioJob?.cancel()
+        musicRadioJob = scope.launch {
+            val songs = YtMusicApi.radio(video.id)
+            if (songs.size < 3) { Log.i("NeonYouTube", "music radio: YouTube Music gave none for ${video.id}, YouTube's up next stays"); return@launch }
+            musicRadio = listOf(video) + songs
+            var used = false
+            _state.update { s ->
+                if (s.video?.id != video.id || !s.songMode) return@update s
+                used = true
+                val played = s.history.map { it.id }.toHashSet()
+                val own = s.upNext.take(s.queued)
+                val radio = songs.filterNot { it.id in played || it.id == video.id || own.any { o -> o.id == it.id } }
+                    .let { r -> if (s.shuffled && !s.ownQueue) r.shuffled() else r }
+                s.copy(upNext = (own + radio).take(200))
+            }
+            if (used) Log.i("NeonYouTube", "music radio from ${video.id}: ${songs.size} songs from YouTube Music")
         }
     }
 
@@ -1394,6 +1441,9 @@ object YtPlayback {
     fun startRadio(context: Context, video: YtVideo) {
         val s = _state.value
         Log.i("NeonYouTube", "radio from ${video.id}")
+        // (a radio asked for afresh: YouTube Music's from this song, not the one running)
+        musicRadio = emptyList()
+        musicRadioFor = null
         if (s.video?.id != video.id) {
             play(context, video, emptyList(), music = true)
             return
@@ -1515,10 +1565,45 @@ object YtPlayback {
         _state.update { it.copy(history = s.history.drop(1)) }
     }
 
+    /** Neon Tokyo OS: the video whose next one was turned down over its end (it then stays when it ends). */
+    private var countdownRefusedFor: String? = null
+
+    /**
+     * Neon Tokyo OS: what comes next shows over a video's last ten seconds, as YouTube's TV app's
+     * end card does, counting down to the video's end, rather than only once it has stopped on its
+     * last frame; seeking back takes it away again.
+     */
+    private fun maybeEarlyCountdown(player: ExoPlayer) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        val s = _state.value
+        val duration = player.duration
+        if (duration == C.TIME_UNSET || duration < 60_000 || s.video == null || s.video.isLive) return
+        val left = duration - player.currentPosition
+        val shown = s.countdown
+        if (shown != null) {
+            if (shown.early && left > 12_000) {
+                _state.update { it.copy(countdown = null) }
+                Log.i("NeonYouTube", "up next: put away (went back in the video)")
+            }
+            return
+        }
+        if (left > 10_000 || left < 1_500 || countdownRefusedFor == s.video.id) return
+        val nextVideo = s.upNext.firstOrNull() ?: return
+        if (s.songMode || s.queued > 0 || s.shorts || app?.let { YtSettings.get(it).autoplay } != true) return
+        _state.update { it.copy(countdown = YtCountdown(nextVideo, android.os.SystemClock.uptimeMillis() + left, left, early = true)) }
+        Log.i("NeonYouTube", "up next in ${left / 1000} s, over the video's end: ${nextVideo.id}")
+    }
+
     private fun onEnded() {
         saveNow()
         val ctx = app ?: return
         val s = _state.value
+        if (com.lumera.app.os.NeonOs.active && !s.songMode && s.queued == 0) {
+            // the next video counted down over this one's end: it plays now
+            if (s.countdown?.early == true) { playCountdown(); return }
+            // its next one was turned down: the ended video stays, to play again or leave
+            if (countdownRefusedFor == s.video?.id) return
+        }
         // Neon Tokyo OS: a video that ends shows what comes next and counts down first, as YouTube
         // does (Back stays, OK plays it now); songs and a queue of one's own go straight on
         val nextVideo = s.upNext.firstOrNull()
@@ -1556,6 +1641,7 @@ object YtPlayback {
     /** Neon Tokyo OS: the countdown stops; the ended video stays, to play again or leave. */
     fun cancelCountdown() {
         countdownJob?.cancel()
+        if (_state.value.countdown?.early == true) countdownRefusedFor = _state.value.video?.id
         if (_state.value.countdown != null) {
             _state.update { it.copy(countdown = null) }
             Log.i("NeonYouTube", "up next: cancelled")
@@ -1791,10 +1877,15 @@ object YtPlayback {
         tickJob = scope.launch {
             while (isActive) {
                 val player = exo ?: break
-                if (!player.isPlaying) break
+                if (!player.isPlaying) {
+                    // (paused over its last seconds: the next video waits until it plays on)
+                    if (_state.value.countdown?.early == true && player.playbackState != Player.STATE_ENDED) _state.update { it.copy(countdown = null) }
+                    break
+                }
                 skipSegments(player)
                 maybePrefetch(player)
                 maybeAppend(player)
+                maybeEarlyCountdown(player)
                 val now = System.currentTimeMillis()
                 if (now - lastSaveAt > SAVE_EVERY_MS) saveNow()
                 delay(250)

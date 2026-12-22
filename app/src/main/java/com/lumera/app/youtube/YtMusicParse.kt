@@ -234,8 +234,49 @@ object YtMusicParse {
         return parts.joinToString(" • ")
     }
 
+    /**
+     * The songs of a radio or a queue (the "next" answer's playlist panel), in order. A song's
+     * wrapper may carry its music video as a counterpart: that one is the same song, left out.
+     */
+    fun queue(root: JsonElement): List<Item> {
+        val out = mutableListOf<Item>()
+        walk(root) { key, value ->
+            when {
+                key == "counterpart" -> false
+                key == "playlistPanelVideoRenderer" && value.isJsonObject -> { panelItem(value.asJsonObject)?.let { out += it }; false }
+                else -> true
+            }
+        }
+        return out.distinctBy { it.videoId }
+    }
+
+    /** The key for a radio's next songs, where YouTube gives one. */
+    fun radioContinuation(root: JsonElement): String? =
+        findFirst(root) { key, _ -> key == "nextRadioContinuationData" }?.str("continuation")
+            ?: findFirst(root) { key, _ -> key == "playlistPanelRenderer" || key == "playlistPanelContinuation" }?.let { p ->
+                findFirst(p.arr("continuations") ?: JsonArray()) { key, _ -> key == "nextContinuationData" }?.str("continuation")
+            }
+
+    private fun panelItem(r: JsonObject): Item? {
+        val nav = r.obj("navigationEndpoint")
+        val videoId = r.str("videoId") ?: nav?.obj("watchEndpoint")?.str("videoId") ?: return null
+        val title = text(r["title"])
+        if (title.isBlank()) return null
+        // "Queen • A Night at the Opera • 1975" (a video: "Queen • 1.2B views")
+        val runs = runs(r["longBylineText"]).ifEmpty { runs(r["shortBylineText"]) }
+        val (artist, artistId) = artistOf(runs)
+        val time = text(r["lengthText"]).trim().takeIf { TIME.matches(it) }
+        return Item(title, cleanSubtitle(runs.joinToString("") { it.first }.trim(), time), biggestThumb(r["thumbnail"]), videoId, null,
+            typeOf(null, videoId, nav, null), artist.ifBlank { text(r["shortBylineText"]).trim() }, artistId, time?.let { msOf(it) } ?: 0L)
+    }
+
     /** The key for the page's next part, where YouTube gives one. */
     fun continuation(root: JsonElement): String? {
+        // (the page's own list first: a shelf or a chip may carry a key of its own that only reloads itself)
+        findFirst(root) { key, _ -> key == "sectionListRenderer" || key == "sectionListContinuation" }?.let { list ->
+            list.arr("continuations")?.let { c -> findFirst(c) { key, _ -> key == "nextContinuationData" }?.str("continuation") }?.let { return it }
+            list.arr("contents")?.lastOrNull()?.let { last -> findFirst(last) { key, _ -> key == "continuationCommand" }?.str("token") }?.let { return it }
+        }
         val found = findFirst(root) { key, _ -> key == "nextContinuationData" || key == "reloadContinuationData" }
         if (found != null) return found.str("continuation")
         // (newer pages: a continuation item at the end of a list)

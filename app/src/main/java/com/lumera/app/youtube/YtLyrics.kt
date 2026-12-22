@@ -98,7 +98,15 @@ object LyricsFinder {
 
     // --- YouTube Music ----------------------------------------------------------------------
 
-    private val CONTEXT = JSONObject().put("client", JSONObject().put("clientName", "WEB_REMIX").put("clientVersion", "1.20241127.01.00").put("hl", "sv").put("gl", "SE"))
+    /**
+     * The web player's client. Neon Tokyo OS: a recent version, as the web page sends (a fixed old
+     * one is refused in time), and English, the OS's language.
+     */
+    private val CONTEXT: JSONObject
+        get() = if (com.lumera.app.os.NeonOs.active) {
+            val version = "1." + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - 4 * 86_400_000L)) + ".01.00"
+            JSONObject().put("client", JSONObject().put("clientName", "WEB_REMIX").put("clientVersion", version).put("hl", "en").put("gl", java.util.Locale.getDefault().country.takeIf { it.length == 2 } ?: "SE"))
+        } else JSONObject().put("client", JSONObject().put("clientName", "WEB_REMIX").put("clientVersion", "1.20241127.01.00").put("hl", "sv").put("gl", "SE"))
 
     /** YouTube Music's lyrics tab: the song's "next" page names a lyrics page, whose shelf holds the words. */
     private fun youtubeMusic(videoId: String): YtLyrics? {

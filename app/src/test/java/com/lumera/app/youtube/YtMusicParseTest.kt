@@ -80,4 +80,32 @@ class YtMusicParseTest {
         assertEquals("https://i.ytimg.com/vi/a/hqdefault.jpg", YtMusicParse.sharper("https://i.ytimg.com/vi/a/hqdefault.jpg"))
         assertTrue(YtMusicParse.text(null).isEmpty())
     }
+
+    @Test
+    fun radioSongsInOrderWithoutTheirVideos() {
+        val root = load("radio.json")
+        val songs = YtMusicParse.queue(root)
+        // the seed, then a song in a wrapper (its music video, the counterpart, left out), then a video
+        assertEquals(listOf("fJ9rUzIMcZQ", "a01QQZyl-_I", "djV11Xbc914"), songs.map { it.videoId })
+        val under = songs[1]
+        assertEquals("Under Pressure", under.title)
+        assertEquals("Queen", under.artist)
+        assertEquals("UCiMhD4jzUqG-IgPzUmmytRQ", under.artistId)
+        assertEquals(YtMusicParse.Type.Song, under.type)
+        assertEquals(248_000L, under.durationMs)
+        assertEquals("Queen • Hot Space • 1981", under.subtitle)
+        assertEquals("https://lh3.googleusercontent.com/x=w544-h544-l90-rj", under.thumb)
+        val video = songs[2]
+        assertEquals(YtMusicParse.Type.Video, video.type)
+        assertEquals("a-ha", video.artist)
+        assertEquals("RADIO2", YtMusicParse.radioContinuation(root))
+    }
+
+    @Test
+    fun pageContinuationIsTheListsOwn() {
+        // a chip's reload key comes first in the answer; the list's own key is the one that goes on
+        val root = YtMusicParse.parse("""{"header":{"chipCloudRenderer":{"chips":[{"reloadContinuationData":{"continuation":"CHIP"}}]}},
+            "contents":{"sectionListRenderer":{"contents":[],"continuations":[{"nextContinuationData":{"continuation":"LIST2"}}]}}}""")!!
+        assertEquals("LIST2", YtMusicParse.continuation(root))
+    }
 }

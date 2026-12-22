@@ -645,10 +645,12 @@ key BACK; sleep 2.5
 yshot yt-browse-back
 adb logcat -d -s YtPlayer:I | grep "browse" > "$OUT/yt-browse.txt" 2>&1 || true
 if [ ${#YTS[@]} -gt 0 ]; then
-  # The video's last seconds: when it ends, what comes next counts down (OK plays it now)
-  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true > /dev/null 2>&1
-  sleep 6
+  # The video's last seconds: what comes next counts down over them as the video plays out, as
+  # YouTube's end card does (OK plays it now; else it starts as the video ends)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 9000 > /dev/null 2>&1
+  sleep 4
   yshot yt-countdown
+  adb logcat -d -s NeonYouTube:I | grep -q "over the video's end" || echo "::warning::The next video did not count down over the video's last seconds"
   key DPAD_CENTER; sleep 5
   yshot yt-countdown-next
   adb logcat -d -s NeonYouTube:I | grep -E "card menu|up next|comments|playlists|skip undone" | tail -n 10 > "$OUT/yt-actions.txt" 2>&1 || true
@@ -722,6 +724,49 @@ key DPAD_DOWN; sleep 1.5
 shot ytm-artist-down
 key BACK; sleep 1.5
 adb logcat -d -s NeonYtMusic:I | tail -n 20 > "$OUT/ytm-music.txt" 2>&1 || true
+# YouTube Music's own answers as they come today (home and its next part, a search, a radio), kept
+# gzipped for the parser's tests: the cloud machine that writes the parser can't reach the site
+mkdir -p "$OUT/ytm-raw"
+python3 - "$OUT/ytm-raw" <<'PYRAW' || echo "::warning::YouTube Music's answers were not kept"
+import gzip, json, sys, time, urllib.request
+out = sys.argv[1]
+ver = "1." + time.strftime("%Y%m%d", time.gmtime(time.time() - 4 * 86400)) + ".01.00"
+def ask(endpoint, fields, name):
+    body = {"context": {"client": {"clientName": "WEB_REMIX", "clientVersion": ver, "hl": "en", "gl": "SE"}, "user": {}}}
+    body.update(fields)
+    req = urllib.request.Request("https://music.youtube.com/youtubei/v1/" + endpoint + ("&" if "?" in endpoint else "?") + "prettyPrint=false",
+        data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "Origin": "https://music.youtube.com",
+        "Referer": "https://music.youtube.com/", "X-YouTube-Client-Name": "67", "X-YouTube-Client-Version": ver,
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"})
+    try:
+        raw = urllib.request.urlopen(req, timeout=20).read()
+    except Exception as e:
+        print(name, "failed:", e); return None
+    with gzip.open(f"{out}/{name}.json.gz", "wb") as f: f.write(raw)
+    print(name, len(raw), "bytes")
+    return json.loads(raw)
+def find(o, key):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if k == key: return v
+            r = find(v, key)
+            if r is not None: return r
+    elif isinstance(o, list):
+        for v in o:
+            r = find(v, key)
+            if r is not None: return r
+    return None
+home = ask("browse", {"browseId": "FEmusic_home"}, "home")
+tok = (find(home, "nextContinuationData") or {}).get("continuation") or (find(home, "continuationCommand") or {}).get("token")
+if tok:
+    ask(f"browse?ctoken={tok}&continuation={tok}&type=next", {}, "home-next")
+    ask("browse", {"continuation": tok}, "home-next-body")
+ask("browse", {"browseId": "FEmusic_new_releases"}, "new-releases")
+ask("browse", {"browseId": "FEmusic_charts"}, "charts")
+ask("search", {"query": "queen"}, "search")
+ask("next", {"videoId": "fJ9rUzIMcZQ", "playlistId": "RDAMVMfJ9rUzIMcZQ", "isAudioOnly": True, "enablePersistentPlaylistPanel": True,
+    "tunerSettingValue": "AUTOMIX_SETTING_NORMAL"}, "radio")
+PYRAW
 # (with the name a song card hands over, so the page shows it rather than the loading bars)
 # (and four songs of one's own after it, so Up next is pictured as a queue: the cloud emulator often
 # gets no radio from YouTube)
@@ -731,6 +776,9 @@ if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 8; else slee
 yshot ytm-now-playing
 key DPAD_DOWN; sleep 2
 yshot ytm-now-playing-down
+# The radio after the four songs is YouTube Music's own (its "Start radio"), not YouTube's video picks
+adb logcat -d -s NeonYouTube:I NeonYtMusic:I 2>/dev/null | grep -E "radio from|music radio" | tail -n 4 > "$OUT/ytm-radio.txt" || true
+grep -q "music radio from fJ9rUzIMcZQ" "$OUT/ytm-radio.txt" || echo "::warning::The music's up next is not YouTube Music's radio"
 # Step 4: the music's own modes and menus. Up to the bar and down again lands on Play; two to the
 # right is Repeat (once: the queue round), four to the left Shuffle (on), then More (the song's
 # menu: radio, party, dislike, playlist, artist); right of More is the queue, where OK held on a

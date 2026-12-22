@@ -512,7 +512,9 @@ class YouTubeActivity : ComponentActivity() {
         // Neon Tokyo OS test hook: the video's last seconds (the CI's shot of the countdown to the next)
         if (com.lumera.app.os.NeonOs.active && intent?.getBooleanExtra("seek_end", false) == true) {
             intent.removeExtra("seek_end")
-            YtPlayback.playerOrNull?.let { p -> if (p.duration > 5_000) p.seekTo(p.duration - 2_500) }
+            // (seek_left: how much is left, 2.5 s unless the test asks for more: the countdown over a video's end)
+            val left = intent.getIntExtra("seek_left", 2_500).toLong().also { intent.removeExtra("seek_left") }
+            YtPlayback.playerOrNull?.let { p -> if (p.duration > left + 2_500) p.seekTo(p.duration - left) }
         }
         // Neon Tokyo OS test hook: Now Playing's pane on the song's words (the CI's lyrics shot)
         if (com.lumera.app.os.NeonOs.active && intent?.getBooleanExtra("lyrics", false) == true) {
