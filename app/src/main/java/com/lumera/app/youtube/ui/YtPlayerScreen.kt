@@ -165,6 +165,8 @@ fun YtPlayerScreen(
     // Neon Tokyo OS: more videos to browse while this one plays on in a frame ([WatchMore])
     val os = com.lumera.app.os.NeonOs.active
     var browse by remember { mutableStateOf(false) }
+    // Neon Tokyo OS: a run of Shorts starts on the Short itself, never under rows left open
+    LaunchedEffect(now.shorts) { if (now.shorts && browse) { browse = false; android.util.Log.i("YtPlayer", "browse: closed for Shorts") } }
     var browseDeep by remember { mutableStateOf(false) }
     val browseIn = remember { androidx.compose.animation.core.Animatable(0f) }
     val deepIn = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -317,11 +319,18 @@ fun YtPlayerScreen(
                 // (Home is never ours: it always goes to the home screen.)
                 // Neon Tokyo OS: a video that ended counts down to the next: Back stays on it, the
                 // card's own buttons take the rest
-                if (now.countdown != null && (e.key == Key.Back || e.key == Key.Escape)) {
+                // (while more videos are browsed the countdown is out of sight: Back puts the rows
+                // away first and the countdown shows alone, as when a video ends with nothing over
+                // it; it used to cancel the unseen countdown and lay the deck over the rows)
+                if (now.countdown != null && browse && (e.key == Key.Back || e.key == Key.Escape)) {
+                    if (repeat == 0) { browse = false; controls = false; android.util.Log.i("YtPlayer", "browse: back to the video (it ended)") }
+                    return@onPreviewKeyEvent true
+                }
+                if (now.countdown != null && !browse && (e.key == Key.Back || e.key == Key.Escape)) {
                     if (repeat == 0) { YtPlayback.cancelCountdown(); controls = true }
                     return@onPreviewKeyEvent true
                 }
-                if (now.countdown != null) return@onPreviewKeyEvent false
+                if (now.countdown != null && !browse) return@onPreviewKeyEvent false
                 val sheet = upNext || menu != null || browse
                 val canShow = now.problem == null
                 fun show(onBar: Boolean = false) { if (!controls) { toBar[0] = onBar; controls = true } }
