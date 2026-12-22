@@ -695,11 +695,12 @@ internal fun NextUpCard(
             // Neon Tokyo OS: one line of what happens in it, where the card stood empty between the
             // title and the ring (critic film round 6)
             val story = info.overview?.trim()?.takeIf { os && it.isNotEmpty() }
+            // (two lines, round 8: one was cut after a few words, "Mika follows a paper lantern…")
             if (story != null) Text(
                 text = story,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 17.sp),
                 color = Color.White.copy(alpha = 0.6f),
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             if (os) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {

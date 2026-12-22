@@ -175,11 +175,14 @@ internal fun OsTitleMenuSheet(
                     color = Color.White, fontFamily = GlassFamily, fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
-                // (in the hero's order: kind, genre, year, critic film round 4)
+                // (in the hero's order: kind, genre, year, critic film round 4; and a film's length
+                // and its IMDb rating as the hero goes on, round 8)
                 val facts = listOfNotNull(
                     if (film) "Film" else "Series",
                     item.genres?.firstOrNull(),
-                    item.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } }
+                    item.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } },
+                    if (film) com.lumera.app.domain.SmartHome.runtimeMinutes(item.runtime)?.takeIf { it > 0 }?.let { com.lumera.app.ui.details.osLength(it) } else null,
+                    item.imdbRating?.trim()?.takeIf { r -> r.isNotEmpty() && r != "0" && r != "0.0" }?.let { "IMDb $it" }
                 ).joinToString("  ·  ")
                 Spacer(Modifier.height(4.dp))
                 Text(facts, color = Color.White.copy(alpha = 0.6f), fontFamily = GlassFamily, fontSize = 14.sp, maxLines = 1)

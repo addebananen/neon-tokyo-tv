@@ -1005,7 +1005,7 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .height(190.dp)
-            .neonFocus(focused, shape, lift = 1.03f, breathe = false)
+            .neonFocus(focused, shape, lift = 1.03f, breathe = false, pinLeft = true)
             .clip(shape)
             .background(Color(0xFF0A1530))
             .border(if (focused) 2.dp else 1.dp, if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.08f), shape)
@@ -1077,7 +1077,7 @@ private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, art: 
             // (as tall as a film's top result: at 150 dp the rows under it jumped while typing
             // turned a title into a name, critic film round 7)
             .height(190.dp)
-            .neonFocus(focused, shape, lift = 1.03f, breathe = false)
+            .neonFocus(focused, shape, lift = 1.03f, breathe = false, pinLeft = true)
             .clip(shape)
             .background(Brush.horizontalGradient(0f to Color(0xFF0E2140), 1f to Color(0xFF0A1530)))
             .border(if (focused) 2.dp else 1.dp, if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.08f), shape)
@@ -1236,10 +1236,8 @@ private fun OsDoneKey(enabled: Boolean, onClick: () -> Unit, modifier: Modifier)
                     else -> Color.White.copy(alpha = 0.05f)
                 }
             )
-            .then(
-                if (enabled && !focused) Modifier.border(1.5.dp, NeonPalette.Cyan.copy(alpha = 0.7f), RoundedCornerShape(21.dp))
-                else Modifier
-            )
+            // (round 8: the cyan outline still read as a second thing selected beside the key in
+            // focus; a plain key whose word alone is cyan)
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) {

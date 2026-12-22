@@ -371,13 +371,31 @@ fun EpisodesContent(
 
 private const val ALL_ADDONS = "All addons"
 
-@OptIn(ExperimentalComposeUiApi::class)
+/** The title a sheet of sources is for, so each source's line can leave it out (Neon Tokyo OS). */
+private val LocalOsSourceTitle = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
+
 @Composable
 fun SourcesContent(
     title: String,
     streams: List<Stream>?,
     selectedStreamId: String? = null,
     hiddenByFilters: Int = 0,
+    focusRequester: FocusRequester,
+    onSourceClick: (Stream) -> Unit,
+    onBack: () -> Unit
+) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalOsSourceTitle provides title) {
+        SourcesContentBody(title, streams, selectedStreamId, hiddenByFilters, focusRequester, onSourceClick, onBack)
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun SourcesContentBody(
+    title: String,
+    streams: List<Stream>?,
+    selectedStreamId: String?,
+    hiddenByFilters: Int,
     focusRequester: FocusRequester,
     onSourceClick: (Stream) -> Unit,
     onBack: () -> Unit
@@ -1039,7 +1057,10 @@ private fun OsSourceItem(
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(16.dp)
     val ink = if (focused) Color(0xFF0A1530) else Color.White
-    val release = remember(text) { osReleaseName(text) }
+    // (without the title and year the sheet's head already says, round 8: every line led with
+    // "Dune Part Two 2024" and ran onto two lines)
+    val sheetTitle = LocalOsSourceTitle.current
+    val release = remember(text, sheetTitle) { osReleaseShort(osReleaseName(text), sheetTitle) }
     val addon = remember(stream) {
         stream.name?.substringAfter("[", "")?.substringBefore("]")?.trim()?.takeIf { it.isNotEmpty() }
             ?: SourceRanker.addonLabel(stream)
@@ -1058,7 +1079,7 @@ private fun OsSourceItem(
             release,
             style = MaterialTheme.typography.bodyLarge.copy(fontFamily = com.lumera.app.ui.theme.GlassFamily, fontWeight = FontWeight.Medium),
             color = ink,
-            maxLines = 2,
+            maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(8.dp))
@@ -1118,6 +1139,37 @@ private fun OsAddonChips(names: List<String>, chosen: String, onChoose: (String)
             )
         }
     }
+}
+
+/**
+ * A release's name for a sheet of sources that already says the title: "Dune.Part.Two.2024.2160p.
+ * WEB-DL.DDP5.1" under "Dune: Part Two" is "2160p WEB-DL DDP5.1". Dots and underscores read as
+ * spaces; a name that does not start with the title is only spaced.
+ */
+internal fun osReleaseShort(release: String, title: String?): String {
+    // dots and underscores as spaces, but not in "7.1", "H.264" or "DDP5.1"
+    val spaced = release
+        .replace(Regex("""(?<=\b(?:19|20)\d\d)\."""), " ")
+        .replace(Regex("""\.(?!\d)|(?<![\dHhx])\.|\.(?=\d{3,4}[pP]\b)"""), " ")
+        .replace('_', ' ')
+        .replace(Regex(" +"), " ")
+        .trim()
+    val titleWords = title.orEmpty().lowercase().split(Regex("""[^\p{L}\p{N}]+""")).filter { it.isNotEmpty() }
+    if (titleWords.isEmpty()) return spaced
+    val words = spaced.split(' ')
+    fun plain(w: String) = w.lowercase().replace(Regex("""[^\p{L}\p{N}]"""), "")
+    var i = 0
+    var t = 0
+    while (i < words.size && t < titleWords.size) {
+        val w = plain(words[i])
+        if (w.isEmpty()) { i++; continue }
+        if (w != titleWords[t]) return spaced
+        i++; t++
+    }
+    if (t < titleWords.size) return spaced
+    // the year after the title, "2024" or "(2024)", and a dash before the rest
+    while (i < words.size && (plain(words[i]).matches(Regex("""(19|20)\d\d""")) || words[i] == "-")) i++
+    return words.drop(i).joinToString(" ").ifBlank { spaced }
 }
 
 /**

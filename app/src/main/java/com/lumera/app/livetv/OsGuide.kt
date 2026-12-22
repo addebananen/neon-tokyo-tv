@@ -249,10 +249,15 @@ internal fun OsGuideRow(
     onClick: () -> Unit,
     onHold: () -> Unit,
     /** How far past now the time line starts (Right moves it on) */
-    shift: Long = 0L
+    shift: Long = 0L,
+    /**
+     * Something over the guide takes OK (a reminder that is due): the row in focus keeps only a
+     * faint plate, so the white one is never a second thing OK would act on (critic film round 8)
+     */
+    held: Boolean = false
 ) {
     var focused by remember { mutableStateOf(false) }
-    val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 200 else 150), label = "guideLit")
+    val lit by animateFloatAsState(if (focused) (if (held) 0.22f else 1f) else 0f, tween(if (focused) 200 else 150), label = "guideLit")
     val start = guideStart(now) + shift
     // The time the row is about: now, or with the line moved later the start of the line, so the
     // plate in focus lands on what is on then (critic round 3: after Right only the channel lit)
@@ -317,7 +322,7 @@ internal fun OsGuideRow(
         ) {
             Text(
                 "${channel.number}",
-                color = lerp(Color.White.copy(alpha = 0.55f), if (solid) Ink.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.8f), lit),
+                color = lerp(Color.White.copy(alpha = 0.55f), if (solid) Ink.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.8f), lit),
                 fontSize = 13.sp,
                 maxLines = 1,
                 softWrap = false,
@@ -535,7 +540,7 @@ internal fun OsGuideRow(
                             if (onNow) ((p.stop - now) / 60_000L).coerceAtLeast(1).let { left ->
                                 if (left >= 60) "${left / 60} h ${left % 60} min left".replace(" 0 min", "") else "$left min left"
                             } else hhmm(p.start),
-                            color = lerp(Color.White.copy(alpha = 0.5f), Ink.copy(alpha = 0.6f), plate),
+                            color = lerp(Color.White.copy(alpha = 0.5f), Ink.copy(alpha = 0.78f), plate),
                             fontSize = 12.sp,
                             lineHeight = 15.sp,
                             maxLines = 1

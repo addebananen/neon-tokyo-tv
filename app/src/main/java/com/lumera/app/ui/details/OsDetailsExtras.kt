@@ -75,6 +75,7 @@ internal fun OsExtrasRow(videos: List<TmdbVideoInfo>, onPlay: (TmdbVideoInfo) ->
         // line too; see OsEpisodes)
         FocusPivotSpec(customOffset = with(density) { 48.dp.toPx() }, stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() })
     }
+    val rowFocus = rememberOsRowFocus()
     CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
         LazyRow(
             // (one leading fade for every row of the page, critic round 3)
@@ -84,7 +85,10 @@ internal fun OsExtrasRow(videos: List<TmdbVideoInfo>, onPlay: (TmdbVideoInfo) ->
             contentPadding = PaddingValues(start = 48.dp, end = 360.dp)
         ) {
             itemsIndexed(videos, key = { _, v -> v.key }) { i, v ->
-                ExtraCard(v, first = i == 0, last = i == videos.lastIndex) { onPlay(v) }
+                // (the ones after the card in focus part for it, round 8: 264 dp grown by .12)
+                Box(Modifier.osMakeRoom(rowFocus, i, 32.dp)) {
+                    ExtraCard(v, first = i == 0, last = i == videos.lastIndex) { onPlay(v) }
+                }
             }
         }
     }

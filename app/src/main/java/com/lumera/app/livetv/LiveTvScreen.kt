@@ -777,6 +777,7 @@ fun LiveTvScreen(
                                     favourite = channel.id in favouriteSet,
                                     last = channel.id == lastPlayed,
                                     shift = guideShift,
+                                    held = due != null,
                                     onFocus = { guideFocus = channel },
                                     onClick = { playing = list to list.indexOf(channel) },
                                     onHold = { channelMenu = channel; menuList = list }

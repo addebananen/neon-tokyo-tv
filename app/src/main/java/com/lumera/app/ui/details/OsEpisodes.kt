@@ -157,6 +157,7 @@ internal fun OsEpisodeShelf(
             }
         }
         Spacer(Modifier.height(14.dp))
+        val rowFocus = rememberOsRowFocus()
         CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
             LazyRow(
                 state = rowState,
@@ -171,6 +172,9 @@ internal fun OsEpisodeShelf(
                     val key = "S${ep.season}:E${ep.episode}"
                     val p = progress[key]
                     val isUpNext = upNext != null && ep.season == upNext.season && ep.episode == upNext.episode
+                    // (the ones after the card in focus part for it, its words with it, round 8:
+                    // 236 dp grown by .12)
+                    Box(Modifier.osMakeRoom(rowFocus, index, 28.dp)) {
                     OsEpisodeCard(
                         episode = ep,
                         enrichment = enrichment[key],
@@ -191,6 +195,7 @@ internal fun OsEpisodeShelf(
                         onPlay = { onPlay(ep) },
                         onChooseSource = { onHold(ep) }
                     )
+                    }
                 }
             }
         }

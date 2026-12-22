@@ -86,7 +86,8 @@ private fun RateButton(choice: RateChoice, chosen: Boolean, wide: Boolean, modif
             .height(if (wide) 44.dp else 42.dp)
             .clip(shape)
             .background(lerp(if (chosen) NeonPalette.Cyan.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.1f), Color(0xF2F4F9FF), lit))
-            .border(1.dp, if (chosen && !focused) NeonPalette.Cyan.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.16f * (1f - lit)), shape)
+            // (chosen keeps its cyan rim in focus too, round 8: the white plate alone read as only focused)
+            .border(if (chosen && focused) 2.dp else 1.dp, if (chosen) NeonPalette.Cyan.copy(alpha = if (focused) 1f else 0.7f) else Color.White.copy(alpha = 0.16f * (1f - lit)), shape)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .focusable(interactionSource = source)
             .padding(horizontal = if (wide) 14.dp else 11.dp),

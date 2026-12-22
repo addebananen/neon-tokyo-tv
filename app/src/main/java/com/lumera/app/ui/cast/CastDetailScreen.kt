@@ -2,6 +2,7 @@ package com.lumera.app.ui.cast
 
 import androidx.compose.ui.graphics.graphicsLayer
 
+import com.lumera.app.ui.details.osMakeRoom
 import com.lumera.app.ui.theme.themed
 
 import androidx.compose.animation.core.Spring
@@ -344,6 +345,7 @@ private fun FilmographySection(
 
     Spacer(modifier = Modifier.height(12.dp))
 
+    val rowFocus = com.lumera.app.ui.details.rememberOsRowFocus()
     CompositionLocalProvider(LocalBringIntoViewSpec provides pivotSpec) {
         LazyRow(
             state = rememberLazyListState(),
@@ -353,7 +355,8 @@ private fun FilmographySection(
             contentPadding = PaddingValues(start = startPad, end = endPadding)
         ) {
             itemsIndexed(credits, key = { i, it -> "${it.tmdbId}_$i" }) { index, item ->
-                Box(modifier = Modifier.onPreviewKeyEvent {
+                // (OS: the ones after the poster in focus part for it, round 8: 120 dp grown by .08)
+                Box(modifier = Modifier.then(if (com.lumera.app.os.NeonOs.active) Modifier.osMakeRoom(rowFocus, index, 10.dp) else Modifier).onPreviewKeyEvent {
                     if (repeatGate.shouldConsume(it)) return@onPreviewKeyEvent true
                     if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionLeft && index == 0) true else false
                 }) {

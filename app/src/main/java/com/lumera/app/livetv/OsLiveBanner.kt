@@ -70,7 +70,9 @@ internal fun OsLiveBanner(
     behindMs: Long = 0L,
     /** Right on the banner looks ahead: 0 what is on, 1 what comes next, 2 the one after... */
     ahead: Int = 0,
-    reminded: (Programme) -> Boolean = { false }
+    reminded: (Programme) -> Boolean = { false },
+    /** A channel number being typed: OK tunes it now, and the keys say so. */
+    typed: String = ""
 ) {
     val nowNext = remember(programmes, now) { programmes?.nowNext(now) }
     // (played off the archive: the programme playing, which may be over on live already)
@@ -243,7 +245,11 @@ internal fun OsLiveBanner(
                     Spacer(Modifier.width(12.dp))
                     Text("$position of $count", style = words(13.sp, Color.White.copy(alpha = 0.5f)), modifier = Modifier.padding(bottom = 2.dp))
                 }
-                if (later != null) {
+                if (typed.isNotEmpty()) {
+                    // (round 8: "OK Start over" stood here while a number waited for OK)
+                    KeyHint("OK", "Go to $typed")
+                    KeyHint("0–9", "Keep typing")
+                } else if (later != null) {
                     // (looking ahead, the keys say what they do there)
                     KeyHint("OK", if (reminded(later)) "Cancel reminder" else "Remind me")
                     KeyHint("◀ ▶", "Earlier, later")
@@ -541,7 +547,7 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
     ) {
         Text(
             "${channel.number}",
-            style = words(15.sp, ink.copy(alpha = if (chosen) 0.6f else 0.5f), FontWeight.Medium).copy(shadow = null),
+            style = words(15.sp, ink.copy(alpha = if (chosen) 0.78f else 0.5f), FontWeight.Medium).copy(shadow = null),
             modifier = Modifier.width(34.dp)
         )
         Box(
@@ -597,7 +603,7 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         on.title,
-                        style = words(13.sp, ink.copy(alpha = if (chosen) 0.7f else 0.6f)).copy(shadow = null),
+                        style = words(13.sp, ink.copy(alpha = if (chosen) 0.82f else 0.6f)).copy(shadow = null),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         // (the bars in one column at the line's end: after each name they zig-zagged, round 3)
@@ -607,7 +613,7 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
                     // what is left of it in words, then how far it has come, in the ink of the line
                     Text(
                         leftOf(on.stop - now),
-                        style = words(12.sp, ink.copy(alpha = if (chosen) 0.6f else 0.5f)).copy(shadow = null),
+                        style = words(12.sp, ink.copy(alpha = if (chosen) 0.78f else 0.5f)).copy(shadow = null),
                         maxLines = 1
                     )
                     Spacer(Modifier.width(10.dp))

@@ -18,4 +18,22 @@ class OsReleaseNameTest {
     @Test fun keepsTextThatIsAllIcons() {
         assertEquals("\uD83D\uDCBE 2 GB", osReleaseName("\uD83D\uDCBE 2 GB"))
     }
+
+    @Test fun leavesOutTheTitleTheSheetSays() {
+        assertEquals(
+            "2160p UHD Remux DV HDR10 HEVC TrueHD Atmos 7.1",
+            osReleaseShort("Dune Part Two 2024 2160p UHD Remux DV HDR10 HEVC TrueHD Atmos 7.1", "Dune: Part Two")
+        )
+        assertEquals(
+            "2160p WEB-DL DDP5.1 Atmos H.265-GRP",
+            osReleaseShort("Dune.Part.Two.2024.2160p.WEB-DL.DDP5.1.Atmos.H.265-GRP", "Dune: Part Two")
+        )
+        assertEquals("1080p", osReleaseShort("Dune: Part Two (2024) 1080p", "Dune: Part Two"))
+    }
+
+    @Test fun onlySpacesANameThatIsNotTheTitles() {
+        assertEquals("Shogun S01E03 1080p", osReleaseShort("Shogun.S01E03.1080p", "Anjin"))
+        assertEquals("Other Film 2024 720p", osReleaseShort("Other Film 2024 720p", "Dune: Part Two"))
+        assertEquals("Dune Part Two", osReleaseShort("Dune Part Two", "Dune: Part Two"))
+    }
 }

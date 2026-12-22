@@ -343,9 +343,10 @@ fun LiveTvPlayer(
         delay(BANNER_MS)
         if (problem == null) banner = false
     }
-    LaunchedEffect(typed) {
-        if (typed.isEmpty()) return@LaunchedEffect
-        delay(1_500)
+    // (the typed number tunes once the typing stops, or at once on OK, critic film round 8: OK
+    // said "Start over" on the banner while a number waited)
+    fun goTyped() {
+        if (typed.isEmpty()) return
         val n = typed.toIntOrNull()
         val at = if (n == null) -1 else channels.indexOfFirst { it.number == n }
         Log.i("NeonLive", "digits: $typed -> ${channels.getOrNull(at)?.name ?: "none"}")
@@ -353,6 +354,11 @@ fun LiveTvPlayer(
             if (at != index) index = at else { banner = true; poke = System.currentTimeMillis() }
         } else toast = "No channel $typed"
         typed = ""
+    }
+    LaunchedEffect(typed) {
+        if (typed.isEmpty()) return@LaunchedEffect
+        delay(1_500)
+        goTyped()
     }
     LaunchedEffect(toast) {
         if (toast == null) return@LaunchedEffect
@@ -429,6 +435,14 @@ fun LiveTvPlayer(
                     if (e.type == KeyEventType.KeyUp && com.lumera.app.os.NeonOs.active && (code == AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
                             code == AndroidKeyEvent.KEYCODE_MEDIA_PAUSE || code == AndroidKeyEvent.KEYCODE_MEDIA_PLAY)) return@onPreviewKeyEvent true
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    // A number being typed: OK tunes it now
+                    if (typed.isNotEmpty() && e.nativeKeyEvent.repeatCount == 0 && (code == AndroidKeyEvent.KEYCODE_DPAD_CENTER ||
+                            code == AndroidKeyEvent.KEYCODE_ENTER || code == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER)) {
+                        Log.i("NeonLive", "digits: OK on $typed")
+                        goTyped()
+                        eatUp = code
+                        return@onPreviewKeyEvent true
+                    }
                     // Looking ahead on the banner: Right on along the programmes, Left back
                     if (com.lumera.app.os.NeonOs.active && banner && problem == null && fromStart == 0L && pausedSince == 0L && behindMs == 0L) {
                         if (code == AndroidKeyEvent.KEYCODE_DPAD_RIGHT || (code == AndroidKeyEvent.KEYCODE_DPAD_LEFT && ahead > 0)) {
@@ -605,7 +619,7 @@ fun LiveTvPlayer(
             ) {
                 if (os) OsLiveBanner(
                     channel, guide[channel.epgId], now, isFavourite(channel), problem, index + 1, channels.size,
-                    startOver = startOverHere, fromStart = fromStart,
+                    startOver = startOverHere, fromStart = fromStart, typed = typed,
                     ahead = ahead, reminded = { p -> LiveReminders.has(channel.id, p.start) },
                     behindMs = if (fromStart != 0L) behindMs + (if (pausedSince != 0L) (System.currentTimeMillis() - pausedSince).coerceAtLeast(0L) else 0L) else 0L
                 )
