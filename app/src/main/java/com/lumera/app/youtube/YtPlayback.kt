@@ -91,7 +91,31 @@ data class YtNowPlaying(
     /** The playback speed picked in the player's settings (1 = normal). Songs always play at 1. */
     val speed: Float = 1f,
     /** Neon Tokyo OS: YouTube's thumbnails along the video, for the seek bar's preview (null: none). */
-    val storyboard: YtStoryboard? = null
+    val storyboard: YtStoryboard? = null,
+    /** Neon Tokyo OS: the video's sound tracks (YouTube's dubs) when it has more than one, original first, and the one playing (its tag). */
+    val audioTracks: List<YtAv.Track> = emptyList(),
+    val audioTrack: String? = null,
+    /** Neon Tokyo OS: the volume YouTube's loudness asks for (1: as it is; loud videos lower). */
+    val loudness: Float = 1f,
+    /** Neon Tokyo OS: thumbs down, and the counts (likes from YouTube, dislikes from Return YouTube Dislike). */
+    val disliked: Boolean = false,
+    val likeCount: String = "",
+    val dislikeCount: String = "",
+    /** Neon Tokyo OS: the key of the video's comments (null: none, or turned off). */
+    val commentsKey: String? = null,
+    /** Neon Tokyo OS: the video is in Watch later (null: not known yet). */
+    val inWatchLater: Boolean? = null,
+    /** Neon Tokyo OS: the video ended and this one starts when the countdown runs out (YouTube's autoplay card). */
+    val countdown: YtCountdown? = null,
+    /** Neon Tokyo OS: where the last skipped segment began, so the skip can be taken back. */
+    val skippedFrom: Long = -1L,
+    /** Neon Tokyo OS: the music's repeat (off, the queue round, this song) and shuffle, kept from song to song. */
+    val repeat: YtRepeat = YtRepeat.Off,
+    val shuffled: Boolean = false,
+    /** Neon Tokyo OS: a Short played among Shorts: upright, looping, Up and Down for the one before and after. */
+    val shorts: Boolean = false,
+    /** Neon Tokyo OS: a live video's chat key (null: not live, or no chat). */
+    val chatKey: String? = null
 ) {
     val ownQueue: Boolean get() = queued > 0
     /** Music, or a song's video on screen: plays on behind other apps, and what follows is a song too. */
@@ -99,6 +123,12 @@ data class YtNowPlaying(
 }
 
 data class YtChapter(val title: String, val startMs: Long)
+
+/** Neon Tokyo OS: what happens at the end of a song: the queue goes on, comes round again, or the song plays again. */
+enum class YtRepeat { Off, All, One }
+
+/** The video that plays next by itself, and when (uptime ms), as YouTube's end-of-video card counts down. */
+data class YtCountdown(val next: YtVideo, val at: Long, val lengthMs: Long)
 
 /**
  * YouTube's thumbnails along a video (its storyboard): sheets of [cols] x [rows] small pictures,
@@ -131,12 +161,12 @@ class YtStoryboard(val eachMs: Int, val cols: Int, val rows: Int, val w: Int, va
  * One picture quality, by YouTube's names: [height] is the class (2160 for 4K, 1080, 720 ...),
  * read from the longer side so wide films and upright videos are named as YouTube names them.
  */
-data class YtQuality(val height: Int, val fps: Int) {
+data class YtQuality(val height: Int, val fps: Int, val hdr: Boolean = false) {
     val label: String get() = when (height) {
         4320 -> "8K"
         2160 -> "4K"
         else -> "${height}p"
-    } + if (fps >= 49) "60" else ""
+    } + (if (fps >= 49) "60" else "") + (if (hdr) " HDR" else "")
     val note: String? get() = when {
         height >= 2160 -> "Ultra HD"
         height >= 1440 -> "Quad HD"
@@ -160,7 +190,7 @@ data class YtQuality(val height: Int, val fps: Int) {
                 long >= 420 -> 240
                 else -> 144
             }
-            return YtQuality(h, if (f.frameRate > 0) kotlin.math.round(f.frameRate).toInt() else 30)
+            return YtQuality(h, if (f.frameRate > 0) kotlin.math.round(f.frameRate).toInt() else 30, YtAv.isHdr(f.codecs))
         }
     }
 }
@@ -241,8 +271,9 @@ object YtPlayback {
             // Starts fast (1 s buffered), then keeps up to 50 s ahead, as YouTube's own TV app does
             .setBufferDurationsMs(15_000, 50_000, 1_000, 2_500)
             // At most 48 MB of video held ahead (a 4K stream otherwise fills ~130 MB of the
-            // TV's 2.4 GB), so the rest of the TV keeps room to breathe
-            .setTargetBufferBytes(48 * 1024 * 1024)
+            // TV's 2.4 GB), so the rest of the TV keeps room to breathe. Neon Tokyo OS on a box
+            // with 3.5 GB or more: 80 MB, half a minute of 4K against a line that stalls
+            .setTargetBufferBytes(bufferBytes(ctx))
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
         val player = ExoPlayer.Builder(ctx, renderers)
@@ -255,6 +286,15 @@ object YtPlayback {
             .setHandleAudioBecomingNoisy(true)
             .build()
         player.setWakeMode(C.WAKE_MODE_NETWORK)
+        if (com.lumera.app.os.NeonOs.active) {
+            // the video's own frame rate, read from the frames as they show (frame-rate matching)
+            player.setVideoFrameMetadataListener(frameMeter)
+            // the decoders in use, for the stats
+            player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+                override fun onVideoDecoderInitialized(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) { videoDecoder = decoderName }
+                override fun onAudioDecoderInitialized(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) { audioDecoder = decoderName }
+            })
+        }
         // The TV-wide equalizer shapes this player too
         com.lumera.app.control.NeonEq.ownPlayer(ctx, player.audioSessionId)
         player.addListener(object : Player.Listener {
@@ -275,6 +315,8 @@ object YtPlayback {
             override fun onTracksChanged(tracks: Tracks) {
                 applyCaptionChoice(tracks)
                 applyQualityChoice(tracks)
+                showAudioTracks(tracks)
+                measurePicture(tracks)
             }
 
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) = showPlayingQuality()
@@ -285,9 +327,14 @@ object YtPlayback {
                 if (recover(error)) return
                 Log.w("NeonYouTube", "problem ${_state.value.video?.id}: player ${error.errorCodeName}", error)
                 _state.update { it.copy(loading = false, problem = osEn("Videon gick inte att spela (${error.errorCodeName})", "The video couldn't play (${error.errorCodeName})")) }
+                _state.value.video?.let { moveOnFromProblem(it) }
             }
         })
         exo = player
+        if (_state.value.repeat == YtRepeat.One) player.repeatMode = Player.REPEAT_MODE_ONE
+        // (a player made again after a release keeps the box's choices of level and output)
+        if (outsideLevel != 1f) applyVolume()
+        audioOutput?.let { player.setPreferredAudioDevice(it) }
         return player
     }
 
@@ -295,10 +342,27 @@ object YtPlayback {
         val maxHeight = YtSettings.get(ctx).maxHeight
         val builder = DefaultTrackSelector.Parameters.Builder(ctx)
             .setPreferredVideoMimeTypes(*preferredVideoTypes())
-            .setPreferredAudioLanguages("sv", "en")
+            .setPreferredAudioLanguages(*audioLanguages())
             .setViewportSizeToPhysicalDisplaySize(ctx, true)
         if (maxHeight > 0) builder.setMaxVideoSize(Int.MAX_VALUE, maxHeight)
         return builder.build()
+    }
+
+    /**
+     * The sound track to prefer: Neon Tokyo OS takes the video's original (or the one picked), as
+     * YouTube does, never one of YouTube's automatic dubs; the Google TV app keeps Swedish first.
+     */
+    private fun audioLanguages(): Array<String> =
+        if (com.lumera.app.os.NeonOs.active) listOfNotNull(audioWanted).toTypedArray() else arrayOf("sv", "en")
+
+    /** Neon Tokyo OS: the sound track asked for (its tag, "en (original)"), or null for the player's own pick. */
+    private var audioWanted: String? = null
+
+    private fun bufferBytes(ctx: Context): Int {
+        if (!com.lumera.app.os.NeonOs.active) return 48 * 1024 * 1024
+        val mem = android.app.ActivityManager.MemoryInfo()
+        runCatching { (ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(mem) }
+        return if (mem.totalMem >= 3_500L * 1024 * 1024) 80 * 1024 * 1024 else 48 * 1024 * 1024
     }
 
     /** AV1 only when the TV has a hardware decoder for it; otherwise VP9, then H.264. */
@@ -320,7 +384,7 @@ object YtPlayback {
 
     /** Does the slow, one-time parts of starting a video ahead, off the main thread. */
     fun warm() {
-        scope.launch(Dispatchers.Default) { videoTypes }
+        scope.launch(Dispatchers.Default) { videoTypes; if (com.lumera.app.os.NeonOs.active) hdrDecoders }
     }
 
     /** Re-reads the quality setting. */
@@ -333,8 +397,20 @@ object YtPlayback {
      * Plays [video]. [queue] is what follows it (a playlist, the rest of a row); without one the
      * player follows YouTube's own "up next". [music] opens the music screen and plays sound only.
      */
-    fun play(context: Context, video: YtVideo, queue: List<YtVideo> = emptyList(), music: Boolean = video.kind == YtVideo.Kind.Music) {
+    fun play(context: Context, video: YtVideo, given: List<YtVideo> = emptyList(), music: Boolean = video.kind == YtVideo.Kind.Music, fresh: Boolean = true) {
         val player = player(context)
+        // Neon Tokyo OS: the repeat and shuffle chosen stay on for what plays next; a playlist
+        // started afresh while shuffle is on plays mixed, as YouTube Music does
+        // (songs only: a video never loops or mixes because of a choice made for the music)
+        val os = com.lumera.app.os.NeonOs.active
+        val repeatNow = if (os && music) musicRepeat else YtRepeat.Off
+        // (Shorts stay Shorts while what plays is one; any other video ends the run of them)
+        if (!video.isShorts) shortsMode = false
+        val shortsNow = os && shortsMode && video.isShorts && !music
+        val shuffleNow = os && music && musicShuffle
+        val queue = if (shuffleNow && fresh && given.size > 1) given.shuffled().also { unshuffled = given.map { v -> v.id } } else given
+        if (fresh && !shuffleNow) unshuffled = null
+        if (os) player.repeatMode = if (repeatNow == YtRepeat.One || shortsNow) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         YtEngine.init(context)
         stopJob?.cancel()
         saveNow()
@@ -358,7 +434,10 @@ object YtPlayback {
             addedBy = keep.filterKeys { id -> id == video.id || queue.any { it.id == id } },
             queued = queue.size,
             qualityPick = qualityPick,
-            speed = if (music) 1f else speed
+            speed = if (music) 1f else speed,
+            repeat = repeatNow,
+            shorts = shortsNow,
+            shuffled = shuffleNow
         )
         // the speed picked stays for the videos that follow in this sitting, as on YouTube; songs play at 1
         player.setPlaybackSpeed(if (music) 1f else speed)
@@ -373,10 +452,24 @@ object YtPlayback {
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()
         val settings = YtSettings.get(context)
+        countdownJob?.cancel()
+        fetchDislikes(video)
+        if (!music) fetchWatchLater(video)
+        standInNow = false
+        // (Neon Tokyo OS: the sound track and loudness are the new video's own, set once its streams are known)
+        audioWanted = null
         loadJob = scope.launch {
             val meta = async { YtEngine.metadata(video) }
             val segments = async {
                 if (settings.sponsorBlock && !video.isLive) YtEngine.sponsorSegments(video.id, settings.skipCategories) else emptyList()
+            }
+            // Neon Tokyo OS test hook: the CI's stand-in plays in place of YouTube's streams (which
+            // YouTube never sends to a cloud address), so the player is pictured while it plays
+            standIn?.takeIf { com.lumera.app.os.NeonOs.active }?.let { sub ->
+                playStandIn(context, player, video, sub, music, settings)
+                applyMetadata(meta.await())
+                _state.update { it.copy(segments = segments.await()) }
+                return@launch
             }
             val formats = takePrefetched(video.id)?.also { Log.i("NeonYouTube", "prefetched streams for ${video.id}") }
                 ?: fetchFormats(video)
@@ -399,6 +492,7 @@ object YtPlayback {
                     )
                 }
                 applyMetadata(meta.await())
+                moveOnFromProblem(video)
                 return@launch
             }
             val source = runCatching { withContext(Dispatchers.IO) { sourceFor(formats, video) } }
@@ -407,6 +501,7 @@ object YtPlayback {
             if (source == null) {
                 _state.update { it.copy(loading = false, problem = osEn("Den här videon går inte att spela här än", "This video can't play here yet")) }
                 applyMetadata(meta.await())
+                moveOnFromProblem(video)
                 return@launch
             }
             // Neon Tokyo OS: the thumbnails along it, for the seek bar's preview
@@ -414,6 +509,7 @@ object YtPlayback {
                 val board = runCatching { withContext(Dispatchers.IO) { YtStoryboard.of(formats.createStoryboard()) } }.getOrNull()
                 if (board != null) _state.update { if (it.video?.id == video.id) it.copy(storyboard = board) else it }
             }
+            if (com.lumera.app.os.NeonOs.active) soundOf(player, video, formats, settings)
             val lengthMs = (formats.lengthSeconds?.toLongOrNull() ?: 0L) * 1000
             val startMs = resumeAt(video, lengthMs)
             player.setMediaSource(source, startMs)
@@ -445,6 +541,56 @@ object YtPlayback {
             exo?.let { applyCaptionChoice(it.currentTracks) }
             applyMetadata(meta.await())
             _state.update { it.copy(segments = segments.await()) }
+        }
+    }
+
+    /**
+     * Neon Tokyo OS test hook, set only by the CI (YouTubeActivity's `standin` extras, a localhost
+     * address): a local film with a storyboard sheet and English subtitles of its own that plays in
+     * place of YouTube's streams, so the player, the corner video and Now Playing are pictured
+     * while something plays. Everything else (names, channel, up next, chapters) is YouTube's.
+     */
+    class StandIn(val url: String, val board: String?, val boardEachMs: Int, val vtt: String?, val short: String? = null)
+    @Volatile var standIn: StandIn? = null
+    /** The stand-in plays now: its made-up 4K ladder stays as it is (the file has one size). */
+    private var standInNow = false
+
+    private fun playStandIn(context: Context, player: ExoPlayer, video: YtVideo, sub: StandIn, music: Boolean, settings: YtSettings) {
+        standInNow = true
+        val item = MediaItem.Builder()
+            .setMediaId(video.id)
+            // (a Short gets an upright stand-in of its own, where the CI made one)
+            .setUri(if (video.isShorts && sub.short != null) sub.short else sub.url)
+            .setMediaMetadata(
+                MediaMetadata.Builder().setTitle(video.title).setArtist(video.channel)
+                    .setArtworkUri(Uri.parse("https://i.ytimg.com/vi/${video.id}/hqdefault.jpg")).build()
+            )
+            .apply {
+                if (sub.vtt != null && !music) setSubtitleConfigurations(listOf(
+                    MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.vtt)).setMimeType(MimeTypes.TEXT_VTT)
+                        .setLanguage("en").setLabel("English").build()
+                ))
+            }
+            .build()
+        val source = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context).createMediaSource(item)
+        val board = sub.board?.let { url -> YtStoryboard(sub.boardEachMs, 5, 5, 160, 90) { n -> if (n == 0) url else null } }
+        val captions = if (sub.vtt != null && !music) listOf(YtCaption("English", "en", false)) else emptyList()
+        captionsWanted = if (captions.isNotEmpty() && settings.captionLang.equals("en", true)) 0 else -1
+        val start = sentStart?.let { (id, ms) -> sentStart = null; ms.takeIf { id == video.id } } ?: 0L
+        loudnessVolume = 1f
+        applyVolume()
+        loudnessLevel = 0.5f
+        streamKind = "CI stand-in film (local MP4)"
+        player.setMediaSource(source, start)
+        player.prepare()
+        player.playWhenReady = !inBackground || music
+        Log.i("NeonYouTube", "stand-in for ${video.id}: ${sub.url}")
+        _state.update {
+            it.copy(
+                loading = false, storyboard = board, captions = captions, caption = -1,
+                qualities = listOf(2160, 1440, 1080, 720, 480, 360).map { h -> YtQuality(h, if (h >= 720) 60 else 30) },
+                playingQuality = YtQuality(if (qualityPick > 0) qualityPick else 2160, 60)
+            )
         }
     }
 
@@ -595,9 +741,13 @@ object YtPlayback {
      */
     private fun applyQualityChoice(tracks: Tracks) {
         val player = exo ?: return
+        if (standInNow) {
+            _state.update { it.copy(qualityPick = qualityPick, playingQuality = YtQuality(if (qualityPick > 0) qualityPick else 2160, 60)) }
+            return
+        }
         val groups = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
         val all = groups.flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.mapNotNull { YtQuality.of(g.getTrackFormat(it)) } }
-        val qualities = all.groupBy { it.height }.map { (h, q) -> YtQuality(h, q.maxOf { it.fps }) }.sortedByDescending { it.height }
+        val qualities = all.groupBy { it.height }.map { (h, q) -> YtQuality(h, q.maxOf { it.fps }, q.any { it.hdr }) }.sortedByDescending { it.height }
         if (qualities != _state.value.qualities || _state.value.qualityPick != qualityPick) {
             _state.update { it.copy(qualities = qualities, qualityPick = qualityPick) }
         }
@@ -615,8 +765,262 @@ object YtPlayback {
     }
 
     private fun showPlayingQuality() {
+        if (standInNow) return
         val q = exo?.videoFormat?.let { YtQuality.of(it) }
         if (q != _state.value.playingQuality) _state.update { it.copy(playingQuality = q) }
+    }
+
+    // ---- Neon Tokyo OS: sound ----
+
+    /** The engine's loudness level of what plays (0.5: none given), for the stats. */
+    private var loudnessLevel = 0.5f
+
+    /** The volume the video's own loudness asks for (1 unless "Even out loudness" turns it down). */
+    private var loudnessVolume = 1f
+
+    /**
+     * Neon Tokyo OS: a level set from elsewhere on the box (the bass panel: the music under a live
+     * bass), on top of the loudness. 1 leaves the music as it is.
+     */
+    private var outsideLevel = 1f
+
+    private fun applyVolume() { exo?.volume = (loudnessVolume * outsideLevel).coerceIn(0f, 1f) }
+
+    /** Neon Tokyo OS: the music's level from another part of the box (0-1; 1 when it lets go). Main thread. */
+    fun setMusicLevel(level: Float) {
+        outsideLevel = level.coerceIn(0f, 1f)
+        applyVolume()
+    }
+
+    /**
+     * Neon Tokyo OS: where the sound goes, picked by another part of the box (the bass panel's
+     * USB sound card); null hands it back to the system's choice. Main thread.
+     */
+    fun setAudioOutput(device: android.media.AudioDeviceInfo?) {
+        audioOutput = device
+        exo?.setPreferredAudioDevice(device)
+    }
+    private var audioOutput: android.media.AudioDeviceInfo? = null
+
+    /**
+     * Neon Tokyo OS, as a video's streams arrive: its original sound track rather than one of
+     * YouTube's automatic dubs, and its loudness evened out as YouTube does (loud ones lower).
+     */
+    private fun soundOf(player: ExoPlayer, video: YtVideo, formats: MediaItemFormatInfo, settings: YtSettings) {
+        val tags = formats.adaptiveFormats.orEmpty()
+            .filter { it.mimeType?.startsWith("audio") == true }
+            .mapNotNull { it.language?.takeIf { l -> l.isNotBlank() } }
+            .distinct()
+        audioWanted = YtAv.originalOf(tags)
+        val params = player.trackSelectionParameters.buildUpon().setPreferredAudioLanguages(*audioLanguages()).build()
+        if (params != player.trackSelectionParameters) player.trackSelectionParameters = params
+        loudnessLevel = runCatching { formats.volumeLevel }.getOrDefault(0.5f)
+        val volume = if (settings.evenLoudness) YtAv.volumeOf(loudnessLevel) else 1f
+        loudnessVolume = volume
+        applyVolume()
+        _state.update { if (it.video?.id == video.id) it.copy(loudness = volume) else it }
+        Log.i("NeonYouTube", "sound ${video.id}: ${tags.size} tracks, original ${audioWanted ?: "-"}, volume ${(volume * 100).toInt()} % (loudness ${"%+.1f".format(java.util.Locale.US, YtAv.loudnessDbOf(loudnessLevel))} dB)")
+    }
+
+    /** Neon Tokyo OS: the video's sound tracks for the player's settings, and the one playing. */
+    private fun showAudioTracks(tracks: Tracks) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        val tags = audio.flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.mapNotNull { g.getTrackFormat(it).language } }.distinct()
+        val list = if (tags.size > 1) tags.map { YtAv.track(it) }.sortedWith(compareBy({ !it.original }, { it.label })) else emptyList()
+        val playing = audio.firstOrNull { it.isSelected }?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).language } }
+        if (list != _state.value.audioTracks || playing != _state.value.audioTrack) _state.update { it.copy(audioTracks = list, audioTrack = playing) }
+    }
+
+    /** Neon Tokyo OS: plays the video's sound track [tag] (one of [YtNowPlaying.audioTracks]). */
+    fun pickAudio(tag: String) {
+        val player = exo ?: return
+        audioWanted = tag
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setPreferredAudioLanguages(tag).build()
+        Log.i("NeonYouTube", "sound track $tag")
+    }
+
+    // ---- Neon Tokyo OS: picture ----
+
+    /**
+     * What the video's picture is once its own frame rate is measured, for the TV's mode
+     * (YouTubeActivity hands it to HdmiModeOwner). Null: nothing to match (sound only, stopped).
+     */
+    data class Picture(val videoId: String, val fps: Float, val width: Int, val height: Int, val hdr: Boolean)
+    private val _picture = MutableStateFlow<Picture?>(null)
+    val picture: StateFlow<Picture?> = _picture.asStateFlow()
+
+    /** A video's frames being timed: YouTube names 23.976 "24", so its rate is read from the frames. */
+    private class RateRun(val videoId: String, val bestFps: Float, val width: Int, val height: Int, val hdr: Boolean) {
+        var streamFps = 0f
+        var first = -1L
+        var last = -1L
+    }
+    @Volatile private var rateRun: RateRun? = null
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** On the player's own thread, every frame about to show; only times frames while a run is open. */
+    private val frameMeter = androidx.media3.exoplayer.video.VideoFrameMetadataListener { presentationTimeUs, _, format, _ ->
+        val run = rateRun ?: return@VideoFrameMetadataListener
+        val fps = format.frameRate
+        if (fps <= 0f) return@VideoFrameMetadataListener
+        // a new stream, a seek or a long gap starts the timing over
+        if (run.first < 0 || fps != run.streamFps || presentationTimeUs <= run.last || presentationTimeUs - run.last > 400_000L) {
+            run.streamFps = fps
+            run.first = presentationTimeUs
+            run.last = presentationTimeUs
+            return@VideoFrameMetadataListener
+        }
+        run.last = presentationTimeUs
+        val measured = YtAv.measuredFps(presentationTimeUs - run.first, fps) ?: return@VideoFrameMetadataListener
+        if (rateRun !== run) return@VideoFrameMetadataListener
+        rateRun = null
+        // (a 60 fps video's smaller streams are 30: the video's own rate is twice what they show)
+        val own = if (run.bestFps / fps in 1.9f..2.1f) measured * 2f else measured
+        main.post { showPicture(run, own, "measured from ${fps.toInt()} fps frames") }
+    }
+
+    private fun showPicture(run: RateRun, fps: Float, how: String) {
+        if (_state.value.video?.id != run.videoId || !_state.value.showVideo) return
+        Log.i("NeonYouTube", "frame rate ${run.videoId}: ${"%.3f".format(java.util.Locale.US, fps)} fps ($how), ${run.width}x${run.height}${if (run.hdr) " HDR" else ""}")
+        _picture.value = Picture(run.videoId, fps, run.width, run.height, run.hdr)
+    }
+
+    /** Starts timing the frames of a video that is new on screen (not songs heard, not upright videos). */
+    private fun measurePicture(tracks: Tracks) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        val s = _state.value
+        val id = s.video?.id ?: return
+        if (!s.showVideo) { dropPicture(); return }
+        if (_picture.value?.videoId == id || rateRun?.videoId == id) return
+        val formats = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+            .flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { g.getTrackFormat(it) } }
+        val best = formats.maxByOrNull { it.width.toLong() * it.height } ?: return
+        // Shorts and other upright videos: the TV's mode stays (a swipe each would blank the screen)
+        if (best.height > best.width) {
+            Log.i("NeonYouTube", "frame rate $id: an upright video, the TV's mode stays")
+            dropPicture()
+            return
+        }
+        val bestFps = formats.maxOf { it.frameRate }
+        if (bestFps <= 0f) return
+        val run = RateRun(id, bestFps, best.width, best.height, YtAv.isHdr(best.codecs))
+        rateRun = run
+        // never more than 15 s without an answer: YouTube's own rate then
+        scope.launch {
+            delay(15_000)
+            if (rateRun === run) { rateRun = null; showPicture(run, bestFps, "as YouTube names it") }
+        }
+    }
+
+    private fun dropPicture() {
+        rateRun = null
+        if (_picture.value != null) _picture.value = null
+    }
+
+    /**
+     * Neon Tokyo OS: one dynamic range per video. YouTube puts its HDR and SDR streams in one set
+     * and the player would mix them (the TV flipping in and out of HDR); an HDR TV that decodes the
+     * codec gets the HDR ones, every other TV the SDR ones.
+     */
+    private fun fitDynamicRange(manifest: androidx.media3.exoplayer.dash.manifest.DashManifest, video: YtVideo): androidx.media3.exoplayer.dash.manifest.DashManifest {
+        if (manifest.periodCount != 1) return manifest
+        val sets = manifest.getPeriod(0).adaptationSets
+        val streams = sets.flatMapIndexed { si, set ->
+            if (set.type != C.TRACK_TYPE_VIDEO) emptyList()
+            else set.representations.mapIndexed { ri, r -> YtAv.Stream(si, ri, r.format.codecs, r.format.sampleMimeType) }
+        }
+        val screen = hdrScreen()
+        val keep = YtAv.keepStreams(streams) { mime -> screen && mime != null && mime.lowercase() in hdrDecoders } ?: return manifest
+        val keys = ArrayList<androidx.media3.common.StreamKey>()
+        sets.forEachIndexed { si, set ->
+            set.representations.indices
+                .filter { ri -> set.type != C.TRACK_TYPE_VIDEO || keep.any { it.set == si && it.index == ri } }
+                .forEach { ri -> keys += androidx.media3.common.StreamKey(0, si, ri) }
+        }
+        val hdr = keep.any { YtAv.isHdr(it.codecs) }
+        Log.i("NeonYouTube", "picture ${video.id}: ${if (hdr) "HDR" else "SDR"} streams only, ${keep.size} of ${streams.size} (the TV ${if (screen) "shows" else "doesn't show"} HDR)")
+        return manifest.copy(keys)
+    }
+
+    /** The TV shows HDR (HDR10, HLG or HDR10+) and HDR is on in YouTube's settings. */
+    private fun hdrScreen(): Boolean {
+        val ctx = app ?: return false
+        if (!YtSettings.get(ctx).hdr) return false
+        val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager ?: return false
+        val display = dm.getDisplay(android.view.Display.DEFAULT_DISPLAY) ?: return false
+        @Suppress("DEPRECATION")
+        val types = runCatching { display.hdrCapabilities?.supportedHdrTypes }.getOrNull() ?: return false
+        return types.any {
+            it == android.view.Display.HdrCapabilities.HDR_TYPE_HDR10 ||
+                it == android.view.Display.HdrCapabilities.HDR_TYPE_HLG ||
+                it == android.view.Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS
+        }
+    }
+
+    /**
+     * The video types this box decodes in 10 bits, which HDR needs (VP9 profile 2 or 3, AV1 Main 10,
+     * with or without the HDR marks: some boxes list only the plain 10-bit profile), asked once.
+     */
+    private val hdrDecoders: Set<String> by lazy {
+        runCatching {
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder }.flatMap { info ->
+                info.supportedTypes.filter { type ->
+                    val caps = runCatching { info.getCapabilitiesForType(type) }.getOrNull() ?: return@filter false
+                    caps.profileLevels.any { pl ->
+                        when (type.lowercase()) {
+                            MimeTypes.VIDEO_VP9 -> pl.profile in VP9_TEN_BIT
+                            MimeTypes.VIDEO_AV1 -> pl.profile in AV1_TEN_BIT
+                            else -> false
+                        }
+                    }
+                }.map { it.lowercase() }
+            }.toSet()
+        }.getOrDefault(emptySet())
+    }
+    // (MediaCodecInfo.CodecProfileLevel's values, some newer than this app's lowest Android):
+    // VP9 profile 2, 3, 2 HDR, 3 HDR, 2 HDR10+, 3 HDR10+; AV1 Main 10, Main 10 HDR10, HDR10+
+    private val VP9_TEN_BIT = setOf(0x4, 0x8, 0x1000, 0x2000, 0x4000, 0x8000)
+    private val AV1_TEN_BIT = setOf(0x2, 0x1000, 0x2000)
+
+    // ---- Neon Tokyo OS: stats for nerds ----
+
+    @Volatile private var videoDecoder: String? = null
+    @Volatile private var audioDecoder: String? = null
+    private var streamKind = ""
+
+    /** "Stats for nerds", as YouTube's own panel has them: what plays, how, and on what. Main thread. */
+    fun stats(context: Context): List<Pair<String, String>> {
+        val player = exo ?: return emptyList()
+        val s = _state.value
+        val us = java.util.Locale.US
+        val v = player.videoFormat
+        val a = player.audioFormat
+        val counters = player.videoDecoderCounters?.also { it.ensureUpdated() }
+        val mode = com.lumera.app.os.HdmiModeOwner.read(context).second
+        val best = s.qualities.firstOrNull()
+        return buildList {
+            add("Video" to ((s.video?.id ?: "-") + if (standInNow) " · CI stand-in film" else ""))
+            if (streamKind.isNotEmpty()) add("Stream" to streamKind)
+            v?.let { f ->
+                val fps = if (f.frameRate > 0) " @ ${"%.0f".format(us, f.frameRate)}" else ""
+                add("Picture" to "${f.width}x${f.height}$fps · ${f.codecs ?: f.sampleMimeType ?: "-"}${f.id?.let { " ($it)" } ?: ""}")
+                add("Colour" to if (YtAv.isHdr(f.codecs)) "HDR (BT.2020)" else "SDR (BT.709)")
+            }
+            best?.let { add("Best here" to it.label) }
+            counters?.let { c -> add("Frames" to "${c.renderedOutputBufferCount} shown · ${c.droppedBufferCount} dropped") }
+            a?.let { f ->
+                val rate = if (f.sampleRate > 0) " · ${f.sampleRate / 1000} kHz" else ""
+                val ch = if (f.channelCount > 0) " · ${f.channelCount} ch" else ""
+                add("Sound" to "${f.codecs ?: f.sampleMimeType ?: "-"}$rate$ch${f.language?.let { " · $it" } ?: ""}")
+            }
+            add("Volume" to "${(player.volume * 100).toInt()} % · loudness ${"%+.1f".format(us, YtAv.loudnessDbOf(loudnessLevel))} dB")
+            bandwidth?.bitrateEstimate?.takeIf { it > 0 }?.let { add("Connection" to "${it / 1000} kbit/s") }
+            add("Buffer" to "${"%.1f".format(us, (player.bufferedPosition - player.currentPosition).coerceAtLeast(0) / 1000f)} s")
+            add("Decoders" to "${videoDecoder ?: "-"} · ${audioDecoder ?: "-"}")
+            mode?.let { m -> add("TV" to "${m.width}x${m.height} @ ${"%.3f".format(us, m.hz)} Hz") }
+            _picture.value?.takeIf { it.videoId == s.video?.id }?.let { add("Frame rate" to "${"%.3f".format(us, it.fps)} fps, measured") }
+        }
     }
 
     /**
@@ -751,11 +1155,13 @@ object YtPlayback {
             else -> "sabr only"
         }
         Log.i("NeonYouTube", "stream ${video.id}: $kind")
+        streamKind = kind
         return when {
             formats.isLive && formats.containsHlsUrl() ->
                 HlsMediaSource.Factory(data).createMediaSource(item.setUri(formats.hlsManifestUrl).build())
             formats.containsDashFormats() -> {
-                val manifest = formats.createMpdStream().use { DashManifestParser().parse(Uri.parse("https://www.youtube.com/"), it) }
+                val parsed = formats.createMpdStream().use { DashManifestParser().parse(Uri.parse("https://www.youtube.com/"), it) }
+                val manifest = if (com.lumera.app.os.NeonOs.active) fitDynamicRange(parsed, video) else parsed
                 DashMediaSource.Factory(DefaultDashChunkSource.Factory(data), data)
                     .createMediaSource(manifest, item.setUri(Uri.parse("https://www.youtube.com/watch?v=${video.id}")).build())
             }
@@ -779,7 +1185,10 @@ object YtPlayback {
         val next = meta.nextVideo?.let { YtVideo.from(it) }
         _state.update { s ->
             // A queue of one's own stays as it is, with YouTube's "up next" after it as a radio
-            val radio = (listOfNotNull(next) + suggestions).distinctBy { it.id }.take(40)
+            // (Neon Tokyo OS: never back to what just played; each song's own suggestions often hold the last one)
+            val played = if (com.lumera.app.os.NeonOs.active) s.history.map { it.id }.toHashSet() else emptySet()
+            val radio = (listOfNotNull(next) + suggestions).distinctBy { it.id }.filterNot { it.id in played }.take(40)
+                .let { r -> if (s.shuffled && !s.ownQueue) r.shuffled() else r }
             val upNext = if (s.ownQueue) (s.upNext.take(s.queued) + radio.filterNot { r -> s.upNext.take(s.queued).any { it.id == r.id } }).take(200)
             else radio
             s.copy(
@@ -791,10 +1200,32 @@ object YtPlayback {
                 published = meta.publishedDate.orEmpty(),
                 description = meta.description.orEmpty(),
                 liked = meta.likeStatus == MediaItemMetadata.LIKE_STATUS_LIKE,
+                disliked = meta.likeStatus == MediaItemMetadata.LIKE_STATUS_DISLIKE,
+                likeCount = meta.likeCount.orEmpty(),
+                dislikeCount = meta.dislikeCount.orEmpty().ifBlank { s.dislikeCount },
+                commentsKey = meta.commentsKey?.takeIf { it.isNotBlank() },
+                chatKey = meta.liveChatKey?.takeIf { it.isNotBlank() && com.lumera.app.os.NeonOs.active },
                 subscribed = meta.isSubscribed,
                 chapters = meta.chapters.orEmpty().map { YtChapter(it.title.orEmpty(), it.startTimeMs) },
                 upNext = upNext
             )
+        }
+    }
+
+    /**
+     * Neon Tokyo OS: a song that can't play never stops the music (a party, a long queue): its
+     * problem shows a moment, then the next song starts. Videos keep their problem page.
+     */
+    private fun moveOnFromProblem(video: YtVideo) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        val s = _state.value
+        if (!s.songMode || s.upNext.isEmpty() || s.video?.id != video.id) return
+        scope.launch {
+            delay(2_500)
+            val now = _state.value
+            if (now.video?.id != video.id || now.problem == null) return@launch
+            Log.i("NeonYouTube", "moving on from ${video.id}: it can't play")
+            app?.let { next(it) }
         }
     }
 
@@ -806,7 +1237,13 @@ object YtPlayback {
         val nextVideo = s.upNext.firstOrNull() ?: return
         val by = s.addedBy
         val left = (s.queued - 1).coerceAtLeast(0)
-        playInMode(context, nextVideo, s.upNext.drop(1).take(left))
+        var queue = s.upNext.drop(1).take(left)
+        // Neon Tokyo OS: with repeat on for the queue, the song that ends goes round to its back
+        val current = s.video
+        if (com.lumera.app.os.NeonOs.active && s.repeat == YtRepeat.All && s.queued > 0 && current != null && current.id != nextVideo.id && queue.none { it.id == current.id }) {
+            queue = queue + current
+        }
+        playInMode(context, nextVideo, queue)
         _state.update { it.copy(addedBy = by.filterKeys { id -> id == nextVideo.id || it.upNext.any { v -> v.id == id } }) }
     }
 
@@ -836,9 +1273,149 @@ object YtPlayback {
         if (s.queued > 1) s.copy(upNext = s.upNext.take(s.queued).shuffled() + s.upNext.drop(s.queued)) else s.copy(upNext = s.upNext.shuffled())
     }
 
+    /** Neon Tokyo OS: the order of the songs before shuffle mixed them, to put back when it goes off. */
+    private var unshuffled: List<String>? = null
+
+    /** Neon Tokyo OS: the music's repeat and shuffle, kept for the songs that follow (videos keep neither). */
+    private var musicRepeat = YtRepeat.Off
+    private var musicShuffle = false
+
+    /**
+     * Neon Tokyo OS: shuffle as YouTube Music has it, a mode: on, what is queued is mixed (and a
+     * playlist started while it is on plays mixed); off, the songs still to come go back in their order.
+     */
+    fun toggleShuffle() {
+        val s = _state.value
+        musicShuffle = !s.shuffled
+        if (!s.shuffled) {
+            unshuffled = s.upNext.map { it.id }
+            shuffle()
+            _state.update { it.copy(shuffled = true) }
+        } else {
+            val order = unshuffled.orEmpty().withIndex().associate { (i, id) -> id to i }
+            _state.update { now ->
+                fun inOrder(list: List<YtVideo>) = list.sortedBy { order[it.id] ?: Int.MAX_VALUE }
+                val own = now.upNext.take(now.queued)
+                now.copy(upNext = inOrder(own) + inOrder(now.upNext.drop(now.queued)), shuffled = false)
+            }
+            unshuffled = null
+        }
+        Log.i("NeonYouTube", "shuffle ${if (_state.value.shuffled) "on" else "off"}")
+    }
+
+    /**
+     * Neon Tokyo OS: repeat goes round as on YouTube Music: off, the queue, this song. With the
+     * queue, what shows in Up next becomes the round (YouTube's own picks included), so it is the
+     * same songs each time round.
+     */
+    fun cycleRepeat() {
+        val s = _state.value
+        val mode = when (s.repeat) { YtRepeat.Off -> YtRepeat.All; YtRepeat.All -> YtRepeat.One; YtRepeat.One -> YtRepeat.Off }
+        musicRepeat = mode
+        _state.update { now ->
+            if (mode == YtRepeat.All && now.queued == 0 && now.upNext.isNotEmpty()) {
+                val round = now.upNext.take(25)
+                now.copy(repeat = mode, upNext = round, queued = round.size)
+            } else now.copy(repeat = mode)
+        }
+        exo?.repeatMode = if (mode == YtRepeat.One) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        Log.i("NeonYouTube", "repeat $mode")
+    }
+
+    /**
+     * Neon Tokyo OS: a radio from [video], as YouTube Music's "Start radio": the queue gives way
+     * to YouTube's picks from it. The song playing keeps playing when it is the one asked for.
+     */
+    fun startRadio(context: Context, video: YtVideo) {
+        val s = _state.value
+        Log.i("NeonYouTube", "radio from ${video.id}")
+        if (s.video?.id != video.id) {
+            play(context, video, emptyList(), music = true)
+            return
+        }
+        _state.update { it.copy(upNext = emptyList(), queued = 0, addedBy = it.addedBy.filterKeys { id -> id == video.id }) }
+        scope.launch { applyMetadata(YtEngine.metadata(video)) }
+    }
+
+    /**
+     * Neon Tokyo OS: a song picked in Up next plays now. From your own queue, what came after it
+     * stays queued; from YouTube's picks after it, your queue stays and comes next.
+     */
+    fun pickFromQueue(context: Context, video: YtVideo) {
+        val now = _state.value
+        val at = now.upNext.indexOfFirst { it.id == video.id }
+        val keep = if (at in 0 until now.queued) now.upNext.drop(at + 1).take((now.queued - at - 1).coerceAtLeast(0))
+            else now.upNext.take(now.queued)
+        play(context, video, keep, true, fresh = false)
+    }
+
+    /** Neon Tokyo OS: a song you queued, one place up ([by] -1) or down (+1) among your own. */
+    fun moveInQueue(videoId: String, by: Int) = _state.update { s ->
+        val idx = s.upNext.indexOfFirst { it.id == videoId }
+        val to = idx + by
+        if (idx !in 0 until s.queued || to !in 0 until s.queued) s
+        else s.copy(upNext = s.upNext.toMutableList().apply { add(to, removeAt(idx)) })
+    }
+
     fun removeFromQueue(videoId: String) = _state.update { s ->
         val idx = s.upNext.indexOfFirst { it.id == videoId }
         if (idx < 0) s else s.copy(upNext = s.upNext.filterIndexed { i, _ -> i != idx }, queued = if (idx < s.queued) s.queued - 1 else s.queued)
+    }
+
+    /** Neon Tokyo OS: a live video back to its live edge. */
+    fun goLive() {
+        exo?.seekToDefaultPosition()
+        Log.i("NeonYouTube", "live: back to the edge")
+    }
+
+    /** Neon Tokyo OS: Shorts are being played one after another (from a row of them). */
+    private var shortsMode = false
+    private var shortsMoreJob: Job? = null
+
+    /**
+     * Neon Tokyo OS: a Short from a row of them, as YouTube's TV app plays them: upright in the
+     * middle, looping, the rest of the row after it (Down), and more Shorts fetched as they run out.
+     */
+    fun playShorts(context: Context, video: YtVideo, rest: List<YtVideo>) {
+        shortsMode = true
+        play(context, video, rest.filter { it.isShorts && it.playable && it.id != video.id }, music = false)
+        Log.i("NeonYouTube", "shorts: ${video.id} with ${_state.value.queued} after it")
+        moreShortsIfLow()
+    }
+
+    /** Neon Tokyo OS: Down on a Short: the next one (more come from YouTube's Shorts as the row runs out). */
+    fun nextShort(context: Context) {
+        val s = _state.value
+        val nextOne = s.upNext.take(s.queued).firstOrNull()
+        if (nextOne == null) { moreShortsIfLow(); return }
+        playInMode(context, nextOne, s.upNext.drop(1).take(s.queued - 1))
+        Log.i("NeonYouTube", "shorts: next ${nextOne.id}")
+        moreShortsIfLow()
+    }
+
+    /** Neon Tokyo OS: Up on a Short: the one before, or this one from its start when it was the first. */
+    fun previousShort(context: Context) {
+        val s = _state.value
+        val back = s.history.firstOrNull()?.takeIf { it.isShorts }
+        if (back == null) { exo?.seekTo(0); return }
+        playInMode(context, back, listOfNotNull(s.video) + s.upNext.take(s.queued))
+        _state.update { it.copy(history = s.history.drop(1)) }
+        Log.i("NeonYouTube", "shorts: back to ${back.id}")
+    }
+
+    private fun moreShortsIfLow() {
+        val s = _state.value
+        if (!s.shorts || s.queued > 3 || shortsMoreJob?.isActive == true) return
+        shortsMoreJob = scope.launch {
+            val more = runCatching { YtEngine.shorts() }.getOrNull()?.items.orEmpty().filter { it.playable }
+            _state.update { now ->
+                if (!now.shorts) return@update now
+                val seen = (now.upNext.take(now.queued) + now.history + listOfNotNull(now.video)).map { it.id }.toHashSet()
+                val add = more.filter { it.id !in seen }.map { if (it.isShorts) it else it.copy(isShorts = true) }.take(20)
+                now.copy(upNext = now.upNext.take(now.queued) + add + now.upNext.drop(now.queued), queued = now.queued + add.size)
+            }
+            Log.i("NeonYouTube", "shorts: ${_state.value.queued} to come")
+        }
     }
 
     fun previous(context: Context) {
@@ -853,12 +1430,107 @@ object YtPlayback {
 
     private fun onEnded() {
         saveNow()
-        app?.let { next(it, auto = true) }
+        val ctx = app ?: return
+        val s = _state.value
+        // Neon Tokyo OS: a video that ends shows what comes next and counts down first, as YouTube
+        // does (Back stays, OK plays it now); songs and a queue of one's own go straight on
+        val nextVideo = s.upNext.firstOrNull()
+        // (repeat on with one song and nothing after it: that song again)
+        if (com.lumera.app.os.NeonOs.active && s.repeat == YtRepeat.All && nextVideo == null) {
+            exo?.let { it.seekTo(0); it.play() }
+            return
+        }
+        if (com.lumera.app.os.NeonOs.active && !s.songMode && s.queued == 0 && nextVideo != null && YtSettings.get(ctx).autoplay) {
+            val length = 8_000L
+            val countdown = YtCountdown(nextVideo, android.os.SystemClock.uptimeMillis() + length, length)
+            _state.update { it.copy(countdown = countdown) }
+            Log.i("NeonYouTube", "up next in ${length / 1000} s: ${nextVideo.id}")
+            countdownJob?.cancel()
+            countdownJob = scope.launch {
+                delay(length)
+                if (_state.value.countdown == countdown) playCountdown()
+            }
+            return
+        }
+        next(ctx, auto = true)
+    }
+
+    private var countdownJob: Job? = null
+
+    /** Neon Tokyo OS: the counted-down video, now. */
+    fun playCountdown() {
+        val ctx = app ?: return
+        countdownJob?.cancel()
+        if (_state.value.countdown == null) return
+        _state.update { it.copy(countdown = null) }
+        next(ctx, auto = true)
+    }
+
+    /** Neon Tokyo OS: the countdown stops; the ended video stays, to play again or leave. */
+    fun cancelCountdown() {
+        countdownJob?.cancel()
+        if (_state.value.countdown != null) {
+            _state.update { it.copy(countdown = null) }
+            Log.i("NeonYouTube", "up next: cancelled")
+        }
+    }
+
+    /** Neon Tokyo OS: thumbs down, or taken back (a like goes, as on YouTube). */
+    fun toggleDislike() {
+        val s = _state.value
+        val video = s.video ?: return
+        val on = !s.disliked
+        _state.update { it.copy(disliked = on, liked = if (on) false else it.liked) }
+        scope.launch { YtEngine.dislike(video, on) }
+    }
+
+    /** Neon Tokyo OS: the dislike count from Return YouTube Dislike, once per video. */
+    private fun fetchDislikes(video: YtVideo) {
+        if (!com.lumera.app.os.NeonOs.active || video.isLive) return
+        scope.launch {
+            val n = YtEngine.dislikes(video.id) ?: return@launch
+            _state.update { if (it.video?.id == video.id) it.copy(dislikeCount = n) else it }
+        }
+    }
+
+    /** Neon Tokyo OS: whether the video is in Watch later, asked once it plays. */
+    private fun fetchWatchLater(video: YtVideo) {
+        if (!com.lumera.app.os.NeonOs.active || YtEngine.account.value == null) return
+        scope.launch {
+            val wl = YtEngine.playlistsFor(video.id).firstOrNull { it.id == "WL" } ?: return@launch
+            _state.update { if (it.video?.id == video.id) it.copy(inWatchLater = wl.has) else it }
+        }
+    }
+
+    /** Neon Tokyo OS: the video into Watch later, or out of it. */
+    fun toggleWatchLater() {
+        val s = _state.value
+        val video = s.video ?: return
+        val on = s.inWatchLater != true
+        _state.update { it.copy(inWatchLater = on) }
+        scope.launch {
+            if (!YtEngine.keepIn("WL", video.id, on)) _state.update { if (it.video?.id == video.id) it.copy(inWatchLater = !on) else it }
+        }
+    }
+
+    /** Neon Tokyo OS: Watch later changed from the playlists list (YouTube already told). */
+    fun markWatchLater(on: Boolean) = _state.update { it.copy(inWatchLater = on) }
+
+    /** Neon Tokyo OS: back to where the skipped segment began; it is not skipped again this time. */
+    fun undoSkip() {
+        val player = exo ?: return
+        val from = _state.value.skippedFrom
+        if (from < 0) return
+        skippedOnce += from
+        player.seekTo(from)
+        _state.update { it.copy(skipped = null, skippedFrom = -1L) }
+        Log.i("NeonYouTube", "skip undone: back to ${from / 1000}s")
     }
 
     /** Shows or hides the picture; with it off only the sound streams (the music screen, and Neon Home). */
     fun setVideoShown(shown: Boolean) {
         _state.update { it.copy(showVideo = shown) }
+        if (!shown) dropPicture()
         val player = exo ?: return
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !shown)
@@ -897,7 +1569,7 @@ object YtPlayback {
      */
     fun playInMode(context: Context, video: YtVideo, queue: List<YtVideo> = emptyList()) {
         val s = _state.value
-        play(context, video, queue, s.songMode)
+        play(context, video, queue, s.songMode, fresh = false)
         if (s.songMode && !s.music) watch()
     }
 
@@ -916,7 +1588,7 @@ object YtPlayback {
     fun toggleLike() {
         val s = _state.value
         val video = s.video ?: return
-        _state.update { it.copy(liked = !s.liked) }
+        _state.update { it.copy(liked = !s.liked, disliked = if (!s.liked) false else it.disliked) }
         scope.launch { YtEngine.like(video, !s.liked) }
     }
 
@@ -963,6 +1635,7 @@ object YtPlayback {
         // and binding it again around every video stopped and started the service and its
         // notification on the main thread just as the screen changed, a hitch going in and out
         _state.value = YtNowPlaying(history = _state.value.history, qualityPick = qualityPick)
+        dropPicture()
     }
 
     private fun startTicking() {
@@ -989,7 +1662,9 @@ object YtPlayback {
         skippedOnce += hit.startMs
         val target = if (player.duration != C.TIME_UNSET) hit.endMs.coerceAtMost(player.duration - 500) else hit.endMs
         player.seekTo(target)
-        _state.update { it.copy(skipped = hit.category to System.currentTimeMillis()) }
+        _state.update { it.copy(skipped = hit.category to System.currentTimeMillis(), skippedFrom = hit.startMs) }
+        // (the skip can be taken back for a while, from the controls)
+        scope.launch { delay(15_000); _state.update { if (it.skippedFrom == hit.startMs) it.copy(skippedFrom = -1L) else it } }
     }
 
     private fun saveNow() {
@@ -1085,5 +1760,6 @@ object YtPlayback {
         player.release()
         exo = null
         _state.value = YtNowPlaying(history = _state.value.history, qualityPick = qualityPick)
+        dropPicture()
     }
 }

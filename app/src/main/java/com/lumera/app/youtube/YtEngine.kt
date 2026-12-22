@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.rx2.asFlow
 import kotlinx.coroutines.rx2.awaitFirst
 import kotlinx.coroutines.rx2.awaitFirstOrNull
@@ -112,7 +113,7 @@ object YtEngine {
     fun live(): Flow<List<YtRow>> = rows(content.liveObserve)
     fun playlistRows(): Flow<List<YtRow>> = rows(content.playlistRowsObserve)
     fun channel(channelId: String): Flow<List<YtRow>> = rows(content.getChannelObserve(channelId))
-    fun search(query: String): Flow<List<YtRow>> = rows(content.getSearchObserve(query))
+    fun search(query: String, options: Int = 0): Flow<List<YtRow>> = rows(if (options == 0) content.getSearchObserve(query) else content.getSearchObserve(query, options))
 
     suspend fun subscriptions(): YtRow? = group(content.subscriptionsObserve)
     suspend fun subscribedChannels(): YtRow? = group(content.subscribedChannelsByNewContentObserve)
@@ -169,6 +170,65 @@ object YtEngine {
         runCatching { (if (on) items.subscribeObserve(channelId) else items.unsubscribeObserve(channelId)).blockingSubscribe() }
     }
 
+    /** Neon Tokyo OS: a thumbs down (or taken back); a like and a dislike never stand together. */
+    suspend fun dislike(video: YtVideo, on: Boolean) = io {
+        runCatching { (if (on) items.setDislikeObserve(video.raw) else items.removeDislikeObserve(video.raw)).blockingSubscribe() }
+    }
+
+    /** Neon Tokyo OS: the dislikes YouTube no longer shows, counted by Return YouTube Dislike (null: unknown). */
+    suspend fun dislikes(videoId: String): String? = io {
+        runCatching { items.getDislikeDataObserve(videoId).awaitFirstOrNull()?.dislikeCount?.takeIf { it.isNotBlank() } }
+            .onFailure { Log.w(TAG, "No dislike count for $videoId", it) }.getOrNull()
+    }
+
+    /** The account's playlists, each marked if [videoId] is in it (Watch later first, as YouTube lists them). */
+    suspend fun playlistsFor(videoId: String): List<YtPlaylistSlot> = io {
+        runCatching { items.getPlaylistsInfoObserve(videoId).awaitFirstOrNull().orEmpty() }
+            .onFailure { Log.w(TAG, "No playlists for $videoId", it) }.getOrDefault(emptyList())
+            .mapNotNull { p -> p.playlistId?.let { YtPlaylistSlot(it, p.title.orEmpty(), p.isSelected) } }
+    }
+
+    /** Puts [videoId] in the playlist [playlistId] ("WL": Watch later), or takes it out. True when YouTube took it. */
+    suspend fun keepIn(playlistId: String, videoId: String, on: Boolean): Boolean = io {
+        runCatching {
+            (if (on) items.addToPlaylistObserve(playlistId, videoId) else items.removeFromPlaylistObserve(playlistId, videoId)).blockingSubscribe()
+        }.onFailure { Log.w(TAG, "Playlist $playlistId not changed", it) }.isSuccess
+    }
+
+    /** Saves a whole playlist to the account's library. */
+    suspend fun savePlaylist(item: YtVideo): Boolean = io {
+        runCatching { items.savePlaylistObserve(item.raw).blockingSubscribe() }.isSuccess
+    }
+
+    /** "Not interested": YouTube shows fewer like it. False when the card carries no way to say so. */
+    suspend fun notInterested(item: YtVideo): Boolean = io {
+        val token = item.raw?.feedbackToken ?: return@io false
+        runCatching { items.markAsNotInterestedObserve(token).blockingSubscribe() }.isSuccess
+    }
+
+    /** A page of a video's comments ([key] from its metadata, then each page's next key). */
+    suspend fun comments(key: String): YtCommentPage? = io {
+        runCatching { manager.commentsService.getCommentsObserve(key).awaitFirstOrNull() }
+            .onFailure { Log.w(TAG, "No comments", it) }.getOrNull()
+            ?.let { g ->
+                YtCommentPage(
+                    g.comments.orEmpty().filter { !it.isEmpty }.map { c ->
+                        YtComment(c.authorName.orEmpty(), c.authorPhoto, c.message.orEmpty(), c.publishedDate.orEmpty(), c.likeCount.orEmpty(), c.replyCount.orEmpty())
+                    },
+                    g.nextCommentsKey
+                )
+            }
+    }
+
+    /**
+     * Neon Tokyo OS: a live video's chat as it comes ([key] from its metadata). Ends with the
+     * stream; quiet on any failure (a stream without chat, a dropped connection).
+     */
+    fun liveChat(key: String): Flow<YtChatLine> = manager.liveChatService.openLiveChatObserve(key).asFlow()
+        .map { YtChatLine(it.id.orEmpty(), it.authorName.orEmpty(), it.authorPhoto, it.message.orEmpty()) }
+        .catch { Log.w(TAG, "Live chat ended: ${it.message}") }
+        .flowOn(Dispatchers.IO)
+
     // ── Helpers ───────────────────────────────────────────────────────────────────────
 
     private fun rows(source: Observable<List<MediaGroup>>): Flow<List<YtRow>> = source.asFlow()
@@ -194,6 +254,13 @@ data class YtAccount(val name: String, val email: String, val avatar: String?, v
 
 data class YtSegment(val startMs: Long, val endMs: Long, val category: String)
 
+/** One of the account's playlists, and whether the video asked about is in it. */
+data class YtPlaylistSlot(val id: String, val title: String, val has: Boolean)
+
+/** A page of comments and the key of the next one (null: the last). */
+data class YtCommentPage(val comments: List<YtComment>, val next: String?)
+data class YtComment(val author: String, val photo: String?, val text: String, val published: String, val likes: String, val replies: String)
+
 /** A row of cards, as YouTube groups them ("Recommended", "Mixes", a channel's uploads...). */
 data class YtRow(val title: String, val items: List<YtVideo>, val raw: MediaGroup?, val type: Int) {
     val canGrow: Boolean get() = raw?.nextPageKey != null
@@ -211,6 +278,9 @@ data class YtRow(val title: String, val items: List<YtVideo>, val raw: MediaGrou
         }
     }
 }
+
+/** Neon Tokyo OS: one message in a live video's chat. */
+data class YtChatLine(val id: String, val author: String, val photo: String?, val text: String)
 
 /** One card: a video, a song, a channel or a playlist. */
 data class YtVideo(
