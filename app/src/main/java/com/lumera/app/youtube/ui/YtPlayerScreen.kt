@@ -462,6 +462,14 @@ fun YtPlayerScreen(
             modifier = Modifier.align(Alignment.TopStart)
         ) { StatsForNerds() }
 
+        // Neon Tokyo OS: the bass mode's chord card (top left) steps aside while the title,
+        // the controls or a menu are up there
+        if (os) {
+            val covered = controls || browseShown || menu != null
+            LaunchedEffect(covered) { com.lumera.app.jam.JamSongHud.covered = covered }
+            androidx.compose.runtime.DisposableEffect(Unit) { onDispose { com.lumera.app.jam.JamSongHud.covered = false } }
+        }
+
         AnimatedVisibility(
             controls && now.problem == null,
             enter = fadeIn(tween(160)) + slideInVertically(tween(260)) { it / 10 },

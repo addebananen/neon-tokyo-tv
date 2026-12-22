@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
@@ -150,6 +151,9 @@ internal object JamSongHud {
     private val main = Handler(Looper.getMainLooper())
     private var window: OverlayWindow? = null
     private var hidePending = false
+
+    /** YouTube's title and controls (or a menu) are up in that corner: the card fades aside. */
+    var covered by mutableStateOf(false)
     private val hideLater = Runnable { hidePending = false; hide() }
 
     /** Shows or hides it as things are now (main thread; on every look). */
@@ -201,6 +205,7 @@ private fun HudCard(shown: Boolean) {
         if (shown) spring(dampingRatio = 0.85f, stiffness = 420f) else tween(180),
         label = "SongHud"
     )
+    val aside by animateFloatAsState(if (JamSongHud.covered) 1f else 0f, tween(if (JamSongHud.covered) 160 else 320), label = "SongHudAside")
     val guitar = Jam.guitar
     val accent = accentOf(guitar)
     val chord = JamSong.chord ?: JamSong.held
@@ -209,7 +214,7 @@ private fun HudCard(shown: Boolean) {
         Modifier
             .padding(start = 48.dp, top = 30.dp)
             .graphicsLayer {
-                alpha = enter.coerceIn(0f, 1f)
+                alpha = enter.coerceIn(0f, 1f) * (1f - aside)
                 val s = 0.92f + 0.08f * enter
                 scaleX = s
                 scaleY = s
