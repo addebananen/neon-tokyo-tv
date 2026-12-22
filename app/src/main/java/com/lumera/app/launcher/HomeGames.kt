@@ -137,8 +137,9 @@ internal fun GamesTab(
     LaunchedEffect(Unit) {
         // (the pictures and Instant replay's clips together, newest first)
         captures = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            (com.lumera.app.overlay.GameCapture.list(context) + com.lumera.app.overlay.GameClips.list(context))
-                .sortedByDescending { it.at }.take(12)
+            // (48, not 12: the viewer pages through every one the row holds; function critic 4)
+            (com.lumera.app.overlay.GameCapture.list(context, 48) + com.lumera.app.overlay.GameClips.list(context, 48))
+                .sortedByDescending { it.at }.take(48)
         }
     }
     // The classic games one by one (RetroArch's playlists), read behind as the tab opens; their
