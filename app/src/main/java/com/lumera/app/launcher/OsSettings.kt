@@ -579,13 +579,8 @@ private fun rowsOf(
             OsSetRow("video:modes", "Picture modes", null, glyph = Glyph.Picture, note = "The TV’s own picture settings for films, games and the rest") { control(CcPage.Modes) },
             OsSetRow("video:sound", "Sound output", soundOut(context), glyph = Glyph.Speaker, note = "The TV, a soundbar or headphones over Bluetooth") { control(CcPage.Audio) },
             OsSetRow("video:eq", "Equaliser", com.lumera.app.control.NeonEq.presetIn(context).title, glyph = Glyph.Equaliser, note = "A sound for every output: the TV, a soundbar, your headphones") { control(CcPage.Eq) },
-            OsSetRow("video:sounds", "Interface sounds", OsSounds.voice.title, glyph = Glyph.Note, note = "The faint sounds as you move and choose; OK tries the next voice") {
-                val all = OsSounds.Voice.entries
-                val next = all[(all.indexOf(OsSounds.voice) + 1) % all.size]
-                OsSounds.choose(context, next)
-                OsSounds.taste(next)
-                changed()
-            }
+            OsSetRow("video:sounds", "Interface sounds", OsSounds.voice.title, glyph = Glyph.Note, note = "The faint sounds as you move and choose, in another voice",
+                choices = soundChoices(), chosen = OsSounds.voice.key, choose = { chooseSound(context, it) })
         )
         OsSetPage.Network -> listOf(
             OsSetRow("network:link", "Connection", if (link.link != BoxLink.None && !link.online) "$linkName · no internet" else linkName, kind = RowKind.Info,
@@ -694,22 +689,11 @@ private fun rowsOf(
                     changed()
                 }
             },
-            run {
-                val quiet = com.lumera.app.os.OsSounds.voice == com.lumera.app.os.OsSounds.Voice.Off
-                // (the same row as Video & audio's: the voice by name, the same mark; here OK
-                // turns them off and back on, round 34 read "Soft" there and "On" here)
-                OsSetRow("access:sounds", "Interface sounds", com.lumera.app.os.OsSounds.voice.title, glyph = Glyph.Note,
-                    note = if (quiet) "Silent as you move; OK brings the voice back" else "The faint sounds as you move and choose; OK turns them off") {
-                    val prefs = context.getSharedPreferences("neon_os_sounds", Context.MODE_PRIVATE)
-                    if (quiet) {
-                        com.lumera.app.os.OsSounds.choose(context, com.lumera.app.os.OsSounds.Voice.of(prefs.getString("voice_before_off", null)))
-                    } else {
-                        prefs.edit().putString("voice_before_off", com.lumera.app.os.OsSounds.voice.key).apply()
-                        com.lumera.app.os.OsSounds.choose(context, com.lumera.app.os.OsSounds.Voice.Off)
-                    }
-                    changed()
-                }
-            },
+            // (the same row as Video & audio's, the same list of voices, Off among them: round 34
+            // read "Soft" there and "On" here)
+            OsSetRow("access:sounds", "Interface sounds", OsSounds.voice.title, glyph = Glyph.Note,
+                note = "The faint sounds as you move and choose, or none at all",
+                choices = soundChoices(), chosen = OsSounds.voice.key, choose = { chooseSound(context, it) }),
             OsSetRow("access:android", "Screen reader and more", null, glyph = Glyph.Access,
                 note = "Android’s own accessibility: TalkBack, magnification, colour correction") {
                 openAndroid(Settings.ACTION_ACCESSIBILITY_SETTINGS)
@@ -974,6 +958,25 @@ private fun ShowcaseLine(line: String) {
             )
         }
     }
+}
+
+/** The interface sounds' voices, as a value list (the theme picker's Sound tab in words). */
+private fun soundChoices(): List<SetChoice> = OsSounds.Voice.entries.map { v ->
+    SetChoice(v.key, v.title, when (v) {
+        OsSounds.Voice.Soft -> "Faint ticks as the focus moves, a small drop of water on OK"
+        OsSounds.Voice.Wood -> "A marimba played gently: a small knock, one warm wooden note on OK"
+        OsSounds.Voice.Warm -> "The same sounds a little lower and slower, rounder"
+        OsSounds.Voice.Light -> "The same sounds a little higher and quieter"
+        OsSounds.Voice.Whisper -> "Half as loud: there when the room is quiet"
+        OsSounds.Voice.Off -> "No interface sounds at all"
+    })
+}
+
+/** A voice chosen from that list, heard once as it is put on. */
+private fun chooseSound(context: Context, key: String) {
+    val v = OsSounds.Voice.of(key)
+    OsSounds.choose(context, v)
+    OsSounds.taste(v)
 }
 
 /** What plays when the box rests, by the theme picker's name for it. */

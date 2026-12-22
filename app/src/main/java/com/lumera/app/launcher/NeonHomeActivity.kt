@@ -186,7 +186,10 @@ class NeonHomeActivity : ComponentActivity() {
     private fun playOsIntro(style: String? = null, held: Float? = null, shown: () -> Unit = {}) {
         if (osIntro != null) { shown(); return }
         HomeMotion.load(this)
-        val tide = (style ?: HomeMotion.wakeStyle) == "tide"
+        val wakeStyle = style ?: HomeMotion.wakeStyle
+        val tide = wakeStyle == "tide"
+        // (the old set warming up: the theme picker's "Old TV")
+        val crt = wakeStyle == "crt"
         osIntroSkip = false
         HomeAmbient.woken()
         val view = androidx.compose.ui.platform.ComposeView(this)
@@ -228,7 +231,13 @@ class NeonHomeActivity : ComponentActivity() {
                 view.post { (view.parent as? ViewGroup)?.removeView(view) }
                 Unit
             }
-            if (tide) TideWake(
+            if (crt) CrtWake(
+                tag = greeting,
+                skip = osIntroSkip,
+                night = androidx.compose.ui.graphics.Color(0xFF030B1F),
+                onDone = done,
+                held = held
+            ) else if (tide) TideWake(
                 tag = greeting,
                 skip = osIntroSkip,
                 // (the deep sea's own night the tide rises out of: the neon sign's violet-black
@@ -250,7 +259,7 @@ class NeonHomeActivity : ComponentActivity() {
         }
         addContentView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         osIntro = view
-        android.util.Log.i("NeonHome", "os intro: ${if (tide) "tide" else "neon"} $greeting")
+        android.util.Log.i("NeonHome", "os intro: ${if (crt) "crt" else if (tide) "tide" else "neon"} $greeting")
     }
 
     // A held arrow moves at a steady pace instead of 20 cards a second (see KeyPace)
@@ -411,7 +420,7 @@ class NeonHomeActivity : ComponentActivity() {
             // "now", "neon", "tide", or "tide@0.5" (the CI: that moment of it, held)
             val ask = intent.getStringExtra("intro").orEmpty()
             playOsIntro(
-                style = ask.substringBefore('@').takeIf { it == "tide" || it == "neon" },
+                style = ask.substringBefore('@').takeIf { it == "tide" || it == "neon" || it == "crt" },
                 held = ask.substringAfter('@', "").toFloatOrNull()
             )
             return

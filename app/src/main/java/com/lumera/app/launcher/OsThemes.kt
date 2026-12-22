@@ -383,6 +383,7 @@ private fun soundPicks(): List<ThemePick> {
         ThemePick("sound:${v.key}", v.title, v.title, blurb, tags.toList(), group, sound = v)
     return listOf(
         pick(com.lumera.app.os.OsSounds.Voice.Soft, "Faint ticks as the focus moves, a small drop of water on OK and a lower one on Back.", "Faint", "Water"),
+        pick(com.lumera.app.os.OsSounds.Voice.Wood, "A marimba played gently: a small knock as the focus moves, one warm wooden note on OK, little runs as panels open and close.", "Wooden", "Warm notes"),
         pick(com.lumera.app.os.OsSounds.Voice.Warm, "The same sounds a little lower and slower, rounder through a TV's own speakers.", "Lower", "Rounder"),
         pick(com.lumera.app.os.OsSounds.Voice.Light, "The same sounds a little higher and quieter, quick under the fingers.", "Higher", "Quick"),
         pick(com.lumera.app.os.OsSounds.Voice.Whisper, "Half as loud: there when the room is quiet, gone under anything playing.", "Very faint"),
@@ -455,8 +456,8 @@ private fun lookPicks(): List<ThemePick> {
             listOf("Cool", "Frost", "Glass dial"), "icelake", HomeGlass.Frost, IconPack.Original, IconTint.Ice, null, "dial", home, "tide", com.lumera.app.os.OsSounds.Voice.Light
         ),
         look(
-            "arcade", "Arcade", "The neon city on dark tiles lit at their edges, green phosphor icons as on an arcade screen.",
-            listOf("Retro", "Lit edges"), "neon", HomeGlass.Off, IconPack.Original, IconTint.Arcade, null, "neon", com.lumera.app.dream.NeonDreamStyle.SKYLINE, "neon", com.lumera.app.os.OsSounds.Voice.Light
+            "arcade", "Arcade", "The neon city on dark tiles lit at their edges, green phosphor icons as on an arcade screen, and the box comes on as an old set warming up.",
+            listOf("Retro", "Lit edges", "Old TV"), "neon", HomeGlass.Off, IconPack.Original, IconTint.Arcade, null, "neon", com.lumera.app.dream.NeonDreamStyle.SKYLINE, "crt", com.lumera.app.os.OsSounds.Voice.Light
         ),
         look(
             "minimal", "Minimal", "Clean and still: frosted glass, black and white icons, no intro and the quietest sounds. All the colour is in what you watch.",
@@ -478,6 +479,11 @@ private fun wakePicks(): List<ThemePick> {
             "wake:tide", "Rising tide", "Rising tide",
             "The night holds a moment with the greeting in small letters, then opens from the middle as a ring of light spreading on water, Home coming up inside it.",
             listOf("Calm", "Two seconds"), group, wake = "tide"
+        ),
+        ThemePick(
+            "wake:crt", "Old TV", "Old TV",
+            "A point of light in the dark glass draws out into a line, the picture opens out of it bright and settles as an old set warms up, the greeting in the corner in the set's own green letters.",
+            listOf("Retro", "Its own sound"), group, wake = "crt"
         ),
         ThemePick(
             "wake:off", "Straight to Home", "Straight to Home",
@@ -1217,13 +1223,14 @@ private fun SoundSample(voice: com.lumera.app.os.OsSounds.Voice, playing: Boolea
  */
 @Composable
 private fun WakeSample(style: String, theme: OsTheme, playing: Boolean) {
-    val still = if (style == "tide") 0.5f else 1f
+    // (at rest, each holds its telling moment: the old set's picture half open and glaring)
+    val still = when (style) { "tide" -> 0.5f; "crt" -> 0.24f; else -> 1f }
     val clock = remember(style) { Animatable(still) }
     LaunchedEffect(playing) {
         if (!playing || style == "off") { clock.snapTo(still); return@LaunchedEffect }
         while (true) {
             clock.snapTo(0f)
-            clock.animateTo(1f, tween(if (style == "neon") 2600 else 2000, easing = androidx.compose.animation.core.LinearEasing))
+            clock.animateTo(1f, tween(when (style) { "neon" -> 2600; "crt" -> CRT_MS; else -> 2000 }, easing = androidx.compose.animation.core.LinearEasing))
             delay(700)
         }
     }
@@ -1233,6 +1240,13 @@ private fun WakeSample(style: String, theme: OsTheme, playing: Boolean) {
         "tide" -> {
             ThemePicture(theme)
             TideSample { clock.value }
+        }
+        "crt" -> {
+            ThemePicture(theme)
+            MiniHome()
+            val paint = remember { crtPaint() }
+            val tag = remember { com.lumera.app.os.OsGreeting.now().uppercase() }
+            Canvas(Modifier.fillMaxSize()) { crtFrame(clock.value, Color(0xFF030B1F), tag, paint, osd = 0.075f) }
         }
         else -> {
             ThemePicture(theme)

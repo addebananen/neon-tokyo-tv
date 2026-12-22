@@ -147,6 +147,20 @@ t_tide() {
 }
 t_tide 0.2 wake-tide-greeting
 t_tide 0.5 wake-tide
+# The old set warming up: the line of light, the picture opening out of it, then settled with the greeting
+t_crt() {
+  local n0 d0
+  n0=$(t_count NeonHome "os intro: crt"); d0=$(t_count NeonHome "os intro done")
+  t_home --es intro "crt@$1"
+  t_wait NeonHome "os intro: crt" "$n0" 20 || echo "::warning::the old TV wake never played"
+  sleep 4
+  shot "$2"
+  t_wait NeonHome "os intro done" "$d0" 30
+  sleep 2
+}
+t_crt 0.12 wake-crt-line
+t_crt 0.24 wake-crt-open
+t_crt 0.55 wake-crt-greeting
 adb logcat -d -s NeonHome:I | grep "os intro" > "$OUT/intro.txt" 2>&1
 grep -q "ADRIAN" "$OUT/intro.txt" || echo "::warning::the wake never greeted Adrian by name"
 
