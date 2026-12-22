@@ -31,6 +31,9 @@ android {
     // app's APK stays exactly as it was
     if ((project.findProperty("ntEdition") as String?) == "os") {
         sourceSets["main"].assets.srcDir("src/os/assets")
+        // and its own startup profile on top of the shared one: the OS's services, root shell
+        // and remote bridge start with Home too (the speed critic, round 6)
+        sourceSets["main"].baselineProfiles.srcDir("src/os/baselineProfiles")
     }
     // The few classes that touch the OS's own modules (the AirPlay receiver) in src/os/java; the
     // Google TV app gets src/tv/java's stand-ins that say there is none

@@ -127,6 +127,8 @@ internal class NeonGlassRenderer private constructor() {
     private val depthTex = IntArray(1)
     @Volatile private var depthBytes: java.nio.ByteBuffer? = null
     private var depthAsked = false
+    // (GL thread) how many of the depth's rows have reached the GPU
+    private var depthRows = 0
     @Volatile private var tideWanted = false
     private val tideU = FloatArray(DeepBlueTide.FLOATS)
     private var tideOn = false
@@ -341,9 +343,11 @@ internal class NeonGlassRenderer private constructor() {
     private val dropLow = Runnable {
         if (window != EGL14.EGL_NO_SURFACE || released) return@Runnable
         dropTargets()
-        if (depthTex[0] != 0) {
-            GLES20.glDeleteTextures(1, depthTex, 0)
+        if (depthTex[0] != 0 || depthBytes != null) {
+            if (depthTex[0] != 0) GLES20.glDeleteTextures(1, depthTex, 0)
             depthTex[0] = 0
+            depthRows = 0
+            depthBytes = null
             depthAsked = false
             Log.i(TAG, "tide depth freed while Home is away (memory low)")
         }
@@ -992,9 +996,13 @@ internal class NeonGlassRenderer private constructor() {
         return false
     }
 
-    /** The depth texture, made once its bytes have been read (on their own thread, asked for once). */
+    /**
+     * The depth texture, made once its bytes have been read (on their own thread, asked for once),
+     * and sent to the GPU a strip a frame (the speed critic, round 6: one 29.5 MB upload inside a
+     * draw held the GL thread, and on the emulator Home's first frame behind it, for seconds).
+     */
     private fun depthReady(): Boolean {
-        if (depthTex[0] != 0) return true
+        if (depthTex[0] != 0 && depthRows >= DeepBlueTide.DEPTH_H) return true
         val bytes = depthBytes
         if (bytes == null) {
             if (!depthAsked) {
@@ -1008,20 +1016,40 @@ internal class NeonGlassRenderer private constructor() {
             }
             return false
         }
-        GLES20.glGenTextures(1, depthTex, 0)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, depthTex[0])
+        // (on the depth's own unit, so no texture bound for this frame's draw is touched)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE6)
+        if (depthTex[0] == 0) {
+            GLES20.glGenTextures(1, depthTex, 0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, depthTex[0])
+            GLES20.glTexImage2D(
+                GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE_ALPHA, DeepBlueTide.DEPTH_W, DeepBlueTide.DEPTH_H, 0,
+                GLES20.GL_LUMINANCE_ALPHA, GLES20.GL_UNSIGNED_BYTE, null
+            )
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            depthRows = 0
+        } else {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, depthTex[0])
+        }
+        val step = (DeepBlueTide.DEPTH_H + DEPTH_STRIPS - 1) / DEPTH_STRIPS
+        val rows = minOf(step, DeepBlueTide.DEPTH_H - depthRows)
+        bytes.position(depthRows * DeepBlueTide.DEPTH_W * 2)
         GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
-        GLES20.glTexImage2D(
-            GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE_ALPHA, DeepBlueTide.DEPTH_W, DeepBlueTide.DEPTH_H, 0,
+        GLES20.glTexSubImage2D(
+            GLES20.GL_TEXTURE_2D, 0, 0, depthRows, DeepBlueTide.DEPTH_W, rows,
             GLES20.GL_LUMINANCE_ALPHA, GLES20.GL_UNSIGNED_BYTE, bytes
         )
         GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 4)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        depthRows += rows
+        if (depthRows < DeepBlueTide.DEPTH_H) {
+            // (the next strip with the next frame)
+            dirty = true
+            return false
+        }
         depthBytes = null
-        Log.i(TAG, "tide depth ready")
+        Log.i(TAG, "tide depth ready ($DEPTH_STRIPS strips)")
         return true
     }
 
@@ -1198,6 +1226,8 @@ internal class NeonGlassRenderer private constructor() {
         private const val DROP_AFTER_MS = 3 * 60_000L
         // (nothing new for this long and the vsync callbacks rest, OS)
         private const val IDLE_MS = 500L
+        // (the depth texture goes to the GPU in this many strips, one a frame)
+        private const val DEPTH_STRIPS = 16
         /** How long a renderer [warm] started waits for a Home to take it. */
         private const val EARLY_KEPT_MS = 20_000L
 

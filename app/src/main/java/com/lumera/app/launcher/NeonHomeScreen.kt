@@ -324,8 +324,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     var showPhone by remember { mutableStateOf(false) }
     remember { HomeMotion.load(appContext) }
     // A quiet look for a newer version once the home screen is up; the pill at the top says so
+    // (Neon Tokyo OS: well after the boot's first busy half minute, which it joined at 4 s: the
+    // speed critic, round 6, saw it in the first frame's pile-up with the picker's pictures)
     LaunchedEffect(Unit) {
-        delay(4000)
+        delay(if (com.lumera.app.os.NeonOs.active) 30_000 else 4000)
         if (updates.state.value is UpdateState.Idle) updates.checkForUpdate()
     }
     // Only a move the remote made ticks: not the focus the screen sets itself as it opens
@@ -696,10 +698,19 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     }
     DisposableEffect(Unit) { onDispose { com.lumera.app.launcher.glass.NeonGlass.keepAbove = Float.NaN } }
     // The theme picker's pictures, read ahead a while after Home first shows
+    // (20 s on, at background priority: at 6 s they were decoded inside the first frame's
+    // pile-up after a boot, the speed critic, round 6)
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) {
-        delay(6_000)
+        delay(20_000)
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching { warmThemeThumbs(appContext) }
+            val tid = android.os.Process.myTid()
+            val was = runCatching { android.os.Process.getThreadPriority(tid) }.getOrDefault(android.os.Process.THREAD_PRIORITY_DEFAULT)
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+            try {
+                runCatching { warmThemeThumbs(appContext) }
+            } finally {
+                runCatching { android.os.Process.setThreadPriority(was) }
+            }
         }
     }
     // How much of Home shows: its entrance, less the quiet (and the rows, less the picker), and
