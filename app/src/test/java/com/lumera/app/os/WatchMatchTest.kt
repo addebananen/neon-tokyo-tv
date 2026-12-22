@@ -165,4 +165,19 @@ class WatchMatchTest {
         assertTrue(WatchMatch.fits(t("b"), null))
         assertEquals(null, WatchMatch.MOODS.first())
     }
+
+    @Test
+    fun `just me makes the one phone's first yes the match until someone else comes`() {
+        val r = room("a", "b", "c")
+        r.join("p1", "Adrian", 0)
+        r.vote("p1", "a", false, 1)
+        r.vote("p1", "b", true, 2)
+        assertNull(r.match)
+        r.goSolo(3)
+        assertEquals("b", r.match?.id)
+        r.keepGoing(4)
+        r.join("p2", "Sara", 5)
+        assertNull(r.vote("p1", "c", true, 6))
+        assertEquals("c", r.vote("p2", "c", true, 7)?.id)
+    }
 }

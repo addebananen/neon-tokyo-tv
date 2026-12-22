@@ -41,6 +41,12 @@ class WatchMatch {
         private set
     var match: Title? = null
         private set
+    /**
+     * One phone alone asked for a pick of its own ("Just me"): while no other phone is in the
+     * room, its first yes is the match. A second phone in makes it a room again.
+     */
+    var solo = false
+        private set
 
     /** A new pile (films, series or both): the votes start again, the phones stay. */
     @Synchronized
@@ -140,6 +146,13 @@ class WatchMatch {
             .toList()
     }
 
+    /** "Just me": the phone alone in the room picks for itself (its first yes, even one made already). */
+    @Synchronized
+    fun goSolo(now: Long) {
+        solo = true
+        check(now)
+    }
+
     /** The room swipes on past the match; the next one every phone likes is the new match. */
     @Synchronized
     fun keepGoing(now: Long) {
@@ -154,7 +167,7 @@ class WatchMatch {
     private fun check(now: Long) {
         if (match != null) return
         val here = seats.values.filter { now - it.seen <= AWAY_MS }
-        if (here.size < 2) return
+        if (here.size < 2 && !(solo && here.size == 1)) return
         match = deck.firstOrNull { t -> t.id !in passed && here.all { it.votes[t.id] == true } }
     }
 

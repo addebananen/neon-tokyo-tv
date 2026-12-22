@@ -306,7 +306,10 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                             }
                             if (inRoom < 2) {
                                 Spacer(Modifier.height(10.dp))
-                                BasicText("One more phone and you can match", style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Faint))
+                                BasicText(
+                                    if (s?.room?.solo == true) "Just one phone: its first yes is the one" else "One more phone and you can match",
+                                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Faint)
+                                )
                             }
                         }
                         if (closest.isNotEmpty()) {

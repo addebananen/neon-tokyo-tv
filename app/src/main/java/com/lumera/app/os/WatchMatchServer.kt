@@ -128,6 +128,12 @@ class WatchMatchServer(
                 tell()
                 json(state(session.parameters["p"]?.firstOrNull().orEmpty(), now))
             }
+            path == "/solo" && session.method == Method.POST -> {
+                room.goSolo(now)
+                android.util.Log.i(TAG, "just me" + (room.match?.let { ": ${it.name}" } ?: ""))
+                tell()
+                json(state(session.parameters["p"]?.firstOrNull().orEmpty(), now))
+            }
             path == "/open" && session.method == Method.POST -> {
                 val match = room.match
                 if (match != null) main.post { listener.onOpen(match) }
@@ -156,6 +162,7 @@ class WatchMatchServer(
         .put("loading", loading)
         .put("problem", problem ?: JSONObject.NULL)
         .put("inRoom", room.inRoom(now))
+        .put("solo", room.solo)
         .put("players", JSONArray().apply {
             room.players(now).forEach { p ->
                 put(JSONObject().put("name", p.name).put("seat", p.seat).put("swiped", p.swiped).put("away", p.away).put("you", p.id == id))

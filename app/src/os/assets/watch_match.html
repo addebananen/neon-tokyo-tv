@@ -75,6 +75,7 @@ input.name::placeholder { color: var(--faint); }
   background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1px var(--rim); display: none; align-self: center;
 }
 .note.on { display: block; }
+.note .solo { margin-left: 6px; padding: 3px 12px; border-radius: 999px; font: inherit; font-size: 13px; color: var(--night); background: #fff; border: 0; }
 .stage { position: relative; flex: 1; margin: 14px auto 0; width: 100%; max-width: 420px; }
 .card {
   position: absolute; left: 50%; top: 50%; width: var(--cw, 300px); height: var(--ch, 450px);
@@ -262,7 +263,13 @@ input.name::placeholder { color: var(--faint); }
     $("topTitle").textContent = (s.mood ? s.mood + " \u00B7 " : "") + (others.length ? "With " + listOf(others) : "What should we watch?");
     var note = $("note");
     if (s.problem) { note.textContent = s.problem; note.classList.add("on"); }
-    else if (joined && (s.inRoom || 0) < 2) { note.textContent = "Waiting for someone else: they scan the code on the TV"; note.classList.add("on"); }
+    else if (joined && (s.inRoom || 0) < 2 && s.solo) { note.textContent = "Just you: your first yes is the one"; note.classList.add("on"); }
+    else if (joined && (s.inRoom || 0) < 2) {
+      // (alone: wait for someone, or pick for yourself)
+      note.innerHTML = 'Waiting for someone else: they scan the code on the TV. <button class="solo" id="soloBtn">Just me</button>';
+      note.classList.add("on");
+      $("soloBtn").addEventListener("click", function () { post("/solo", {}).then(take); });
+    }
     else note.classList.remove("on");
     if (s.v !== v && !s.loading) get("/deck").then(function (d) { takeDeck(d.v, d.deck); });
     if (s.loading && !queue.length) emptyAs("Getting the films", "");
