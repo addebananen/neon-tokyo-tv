@@ -47,6 +47,22 @@ object RootShell {
         }
     }
 
+    /**
+     * After a no: forget it, so the next [run] asks su once more (the owner may have allowed the
+     * OS in Magisk's Superuser list since). For a deliberate action (Play pressed on a game that
+     * needs root), never on a timer: where Magisk is set to ask, each call may put its prompt on
+     * the TV again. One caller at a time, as for the first ask.
+     */
+    fun askAgain() {
+        if (!NeonOs.active || !refused) return
+        synchronized(firstAsk) {
+            if (!refused) return
+            refused = false
+            granted = false
+            Log.i(TAG, "root asked for again")
+        }
+    }
+
     private fun runOnce(command: String, timeoutMs: Long): String? {
         // The first ask may be Magisk's prompt on the TV, waiting for Adrian's answer
         val wait = if (granted) timeoutMs else maxOf(timeoutMs, 20_000L)
