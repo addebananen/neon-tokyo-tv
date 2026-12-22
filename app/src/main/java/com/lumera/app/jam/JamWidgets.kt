@@ -179,10 +179,10 @@ private fun TodayCard(modifier: Modifier) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         ChordName(chord, 25.sp, accent, font = look.font)
                         Spacer(Modifier.width(8.dp))
-                        Box(Modifier.padding(bottom = 6.dp)) { CardWords(JamSong.key?.name ?: "", 10.sp, alpha = 0.6f) }
+                        Box(Modifier.padding(bottom = 6.dp)) { CardWords(JamSong.key?.let { "Key ${it.name}" } ?: "", 10.sp, alpha = 0.6f) }
                     }
                     val before = JamSong.recent
-                    CardWords(if (before.isEmpty()) "Song chords" else before.joinToString(" · ") + " ·", 10.sp, alpha = 0.5f)
+                    CardWords(if (before.isEmpty()) "Song chords" else before.joinToString(" · "), 10.sp, alpha = 0.5f)
                 }
                 return@Row
             }

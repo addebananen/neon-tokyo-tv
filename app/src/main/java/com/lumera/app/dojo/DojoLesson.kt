@@ -238,6 +238,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
             wrong = n
             wrongAt = SystemClock.uptimeMillis()
             judged(Judge.Wrong)
+            android.util.Log.i("BassDojo", "wrong ${Theory.pcName(n.midi)}, asked ${target?.name}")
         }
     }
 
@@ -303,6 +304,7 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
         private set
     private var queued = false
     private var counted = -1
+    private var barSaid = 0
 
     init {
         when (val g = level.game) {
@@ -379,7 +381,12 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
         if (demo && !queued) queueDemo()
         // the count-in's numbers tick with the click
         val c = b.toInt()
-        if (c != counted && c in 0..3) { counted = c }
+        if (c != counted && c in 0..3) { counted = c; android.util.Log.i("BassDojo", "groove count ${c + 1}") }
+        // (each bar as it starts, for the pictures)
+        if (b >= 4f) {
+            val bar = ((b - 4f) / 4f).toInt() + 1
+            if (bar != barSaid && bar <= bars) { barSaid = bar; android.util.Log.i("BassDojo", "groove bar $bar") }
+        }
         for (o in onsets) {
             // the click leaking back through a headset adapter is not a pluck
             val period0 = (DojoClick.periodFrames() ?: 0.0).toFloat().coerceAtLeast(1f)

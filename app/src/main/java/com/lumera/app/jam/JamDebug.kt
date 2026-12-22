@@ -56,7 +56,9 @@ internal object JamDebug {
         // the song's chords: `--es song demo` plays the demo song (C Am F G) into their ear, `off` stops it
         when (intent.getStringExtra("song")) {
             "demo" -> JamSong.demoSong(true)
-            "off" -> JamSong.demoSong(false)
+            "off" -> { JamSong.demoSong(false); JamSongHud.overPages = false }
+            // (the emulator plays no video: the corner card is shot over YouTube's pages)
+            "pages" -> JamSongHud.overPages = true
         }
         when (intent.getStringExtra("chords")) {
             "on" -> JamSong.setChords(true)

@@ -205,6 +205,13 @@ class YouTubeActivity : ComponentActivity() {
                     }
                     // Neon Tokyo OS: the video in the corner over the tabs, channels and lists
                     if (NeonOs.active) MiniCorner(top)
+                    // Neon Tokyo OS: the bass mode's chord card keeps off YouTube's own pages (its logo
+                    // and menu are in that corner); it shows over a video or Now Playing
+                    if (NeonOs.active) {
+                        val pages = top != YtScreen.Player && top != YtScreen.NowPlaying
+                        LaunchedEffect(pages) { hudPages = pages; if (resumed) com.lumera.app.jam.JamSongHud.browsing = pages }
+                        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { com.lumera.app.jam.JamSongHud.browsing = false } }
+                    }
                     val pending by model.pendingAdd.collectAsState()
                     val queued by remember { derivedQueued() }.collectAsState(0)
                     AddToQueueSheet(pending?.first, queued, onChoice = { c -> choose(c) }, onDismiss = { closeAddSheet() })
@@ -490,7 +497,20 @@ class YouTubeActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         if (com.lumera.app.os.NeonOs.active && !isFinishing) com.lumera.app.launcher.RecentApps.seen(this, com.lumera.app.launcher.RecentApps.NEON_YOUTUBE)
+        // (another app in front: the bass mode's chord card is no longer kept off YouTube's pages)
+        resumed = false
+        if (com.lumera.app.os.NeonOs.active) com.lumera.app.jam.JamSongHud.browsing = false
     }
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        if (com.lumera.app.os.NeonOs.active) com.lumera.app.jam.JamSongHud.browsing = hudPages
+    }
+
+    /** Whether YouTube's own pages (not a video, not Now Playing) were last in front; and whether this is. */
+    private var hudPages = false
+    private var resumed = false
 
     override fun onStop() = timed("onStop") {
         super.onStop()

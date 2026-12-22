@@ -54,7 +54,13 @@ grep -q "no engine" "$j_log" && fail "bass mode: the engine's library didn't loa
 # Plays (the demo bass): a banner says so (the mode, briefly), Home's Today row gets the bass card
 b_drawn() { adb logcat -d -s OsBanner:I | grep -c "drawn"; }
 # (a banner is shot once the OS says it is drawn all the way in)
-b_wait() { local b0=$1; for _ in $(seq 1 30); do [ "$(b_drawn)" -gt "$b0" ] && break; sleep 0.5; done; }
+b_wait() {
+  local b0=$1
+  for _ in $(seq 1 30); do [ "$(b_drawn)" -gt "$b0" ] && break; sleep 0.5; done
+  # (what the banner did, for the record: shown, drawn, waiting its turn, or a failure)
+  { echo "=== $(date +%T)"; adb logcat -d -s OsBanner:* JamWidgets:* OverlayWindow:* | tail -n 12; } >> "$OUT/jam-banner.txt"
+  [ "$(b_drawn)" -gt "$b0" ] || echo "::warning::a bass banner was never drawn"
+}
 b0=$(b_drawn)
 jam --es mode bass:2 --es jam sim
 b_wait "$b0"
@@ -69,6 +75,10 @@ jam --es song demo
 for _ in $(seq 1 40); do adb logcat -d -s JamSong:I | grep -q "chord" && break; sleep 0.5; done
 sleep 8
 j_shot jam-home-chord
+# (on the box the card keeps off YouTube's own pages and shows over a video or Now Playing; this
+# emulator plays no video, so the card is asked over YouTube's home page for the picture)
+jam --es song pages
+sleep 1
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1
 for _ in $(seq 1 40); do adb logcat -d -s JamSongHud:I | grep -q "shown" && break; sleep 0.5; done
 sleep 10
@@ -108,7 +118,11 @@ j_shot jam-panel-chords-off
 j_song "focused chords on" --es chords on
 j_show --es mode bass:7 --es page main --ei focus 2
 j_shot jam-panel-bass-fuzz
-j_show --es page main --ei focus 3
+# (the first pedal in focus: until it has turned into the plate)
+p0=$(adb logcat -d -s JamPanel:I | grep -c "drawn pedal")
+jam --es page main --ei focus 3
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn pedal")" -gt "$p0" ] && break; sleep 0.5; done
+sleep 3
 j_shot jam-panel-pedals
 j_page Amp --es page amp --ei focus 1
 j_shot jam-panel-amp
@@ -159,13 +173,18 @@ j_shot dojo-home-groove
 dojo --es open levels --es skill notes --ei level 2
 sleep 6
 j_shot dojo-levels
-# Find the note, level 3 (the whole neck): the question, a hit, a wrong note, the result
+# the Dojo's log lines so far that say $1 (the waits below count from them)
+d_count() { adb logcat -d -s BassDojo:I | grep -c "$1"; }
+# wait (up to $2 s) for one more log line saying $1 than there were ($3)
+d_wait() { for _ in $(seq 1 $(( $2 * 4 ))); do [ "$(d_count "$1")" -gt "$3" ] && return 0; sleep 0.25; done; echo "WARN: no '$1' from the Dojo" >> "$j_log"; return 1; }
+# Find the note, level 3 (all four strings): the question, a hit, a wrong note, the result
+w0=$(d_count "wrong ")
 dojo --es open lesson --es skill notes --ei level 2
 sleep 3
 j_shot dojo-note-ready
-sleep 5
 j_shot dojo-note-play
-sleep 5
+# (the demo slips on the third note: the wrong one, said on the neck and under it for 2.4 s)
+d_wait "wrong " 25 "$w0" && sleep 0.4
 j_shot dojo-note-wrong
 for _ in $(seq 1 40); do adb logcat -d -s BassDojo:I | grep -q "result" && break; sleep 1; done
 # (once its stars have all landed: the software GPU draws slowly)
@@ -173,12 +192,13 @@ for _ in $(seq 1 30); do adb logcat -d -s BassDojo:I | grep -q "stars landed" &&
 sleep 3
 j_shot dojo-note-result
 # Groove, the rock groove at 90: the count-in, the highway mid-bar, the result
+c0=$(d_count "groove count 2"); b2=$(d_count "groove bar 2"); b4=$(d_count "groove bar 4")
 dojo --es open lesson --es skill groove --ei level 2
-sleep 3
+d_wait "groove count 2" 25 "$c0"
 j_shot dojo-groove-count
-sleep 6
+d_wait "groove bar 2" 20 "$b2" && sleep 1
 j_shot dojo-groove-play
-sleep 5
+d_wait "groove bar 4" 20 "$b4" && sleep 0.5
 j_shot dojo-groove-play2
 for _ in $(seq 1 30); do adb logcat -d -s BassDojo:I | grep -c "result" | grep -q 2 && break; sleep 1; done
 for _ in $(seq 1 30); do [ "$(adb logcat -d -s BassDojo:I | grep -c "stars landed")" -ge 2 ] && break; sleep 0.5; done
@@ -193,8 +213,9 @@ dojo --es open lesson --es skill scales --ei level 0
 sleep 9
 j_shot dojo-scale-play
 # a number key picks another bass sound: the Dojo says it at the bottom (not the OS banner over its score)
+t0=$(adb logcat -d -s BassDojo:I | grep -c "tone said")
 adb shell input keyevent 10
-sleep 0.8
+for _ in $(seq 1 20); do [ "$(adb logcat -d -s BassDojo:I | grep -c "tone said")" -gt "$t0" ] && break; sleep 0.3; done
 j_shot dojo-tone
 # Echo the bass: listen, then play it back
 dojo --es open lesson --es skill echo --ei level 2

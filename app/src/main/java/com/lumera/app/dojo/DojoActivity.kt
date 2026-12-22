@@ -314,6 +314,9 @@ class DojoActivity : ComponentActivity() {
             }
             is DojoNav.Screen.Tune -> {
                 if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) { DojoNav.screen = DojoNav.Screen.Home; snd(OsSounds.Kind.Back); return true }
+                // all in tune: OK goes straight on to the lesson Continue offers
+                val go = DojoProgress.continueAt()
+                if (ok && repeat == 0 && s.tuner.allAt > 0L && go != null) { snd(OsSounds.Kind.Select); play(go.first, go.second); return true }
                 return code in taken
             }
             is DojoNav.Screen.Sync -> {

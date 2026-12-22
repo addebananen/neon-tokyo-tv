@@ -56,6 +56,8 @@ internal object JamSong {
     /** The chords before this one, oldest first (at most three). */
     var recent by mutableStateOf<List<String>>(emptyList())
         private set
+    /** Since when the chord held now (or last) has been heard. */
+    private var heldSince = 0L
     /** When the chord last changed (the views animate from it). */
     var changedAt by mutableLongStateOf(0L)
         private set
@@ -147,9 +149,20 @@ internal object JamSong {
         val c = if (r in 0..11 && alive) SongChord(r, out[1].toInt(), chordName(r, out[1].toInt(), k), noteName(r, k)) else null
         if (k != key) key = k
         if (c != chord) {
-            // (the chords just before, newest last: "F · C · Am" under the chord)
+            // (the chords just before, newest last: "F · C · Am" under the chord; one heard for a
+            // moment only, a passing note or the ear between two chords, is not kept there, nor the
+            // chord now)
             val was = held
-            if (c != null && was != null && was.name != c.name) recent = (recent + was.name).takeLast(3)
+            val now = android.os.SystemClock.uptimeMillis()
+            if (c != null && was != null && was.name != c.name) {
+                val long = now - heldSince >= 600L
+                when {
+                    long && recent.lastOrNull() != was.name -> recent = (recent + was.name).takeLast(3)
+                    // (back to the chord before a moment's flicker: it is the chord now again)
+                    !long && recent.lastOrNull() == c.name -> recent = recent.dropLast(1)
+                }
+                heldSince = now
+            } else if (c != null && was == null) heldSince = now
             chord = c
             if (c != null) held = c
             changedAt = android.os.SystemClock.uptimeMillis()

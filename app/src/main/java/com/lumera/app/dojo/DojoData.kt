@@ -64,7 +64,7 @@ internal object DojoData {
             "notes", "Find the note", "Know where every note lives", Color(0xFF39C4FF), listOf(
                 Level("E string", "E F G A, frets 0 to 5", Game.Fret(listOf(0), 0..5), "Between E and F, and between B and C, there is no fret between."),
                 Level("E and A", "The low strings, frets 0 to 7", Game.Fret(listOf(0, 1), 0..7)),
-                Level("The whole neck", "All four strings, frets 0 to 12", Game.Fret(listOf(0, 1, 2, 3), 0..12)),
+                Level("All four strings", "Any string, frets 0 to 12", Game.Fret(listOf(0, 1, 2, 3), 0..12)),
                 Level("Sharps and flats", "Every note, everywhere", Game.Fret(listOf(0, 1, 2, 3), 0..12, naturals = false), "F♯ is one fret above F. B♭ is one fret below B."),
             )
         ),

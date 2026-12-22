@@ -32,6 +32,8 @@ import kotlinx.coroutines.delay
 internal fun TonePill() {
     val t = DojoNav.tone ?: return
     val shown = remember(t) { Animatable(0f) }
+    // (says once when it is drawn all the way in: the CI waits for that)
+    val told = remember(t) { booleanArrayOf(false) }
     LaunchedEffect(t) {
         shown.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 500f))
         delay(2_200)
@@ -46,6 +48,7 @@ internal fun TonePill() {
                     translationY = (1f - shown.value) * 16.dp.toPx()
                 }
                 .drawBehind {
+                    if (!told[0] && shown.value > 0.98f) { told[0] = true; android.util.Log.i("BassDojo", "tone said") }
                     val r = CornerRadius(size.height / 2)
                     drawRoundRect(Ink.copy(alpha = 0.9f), cornerRadius = r)
                     drawRoundRect(Cyan.copy(alpha = 0.55f), cornerRadius = r, style = Stroke(1.5.dp.toPx()))

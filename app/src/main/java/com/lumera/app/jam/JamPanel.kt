@@ -682,9 +682,12 @@ private fun Meter(accent: Color) {
     val ceil = Jam.ceilingNow
     // (the bar spans 48 dB under the ceiling)
     fun place(db: Float) = ((db - (ceil - 48f)) / 48f).coerceIn(0f, 1f)
-    val level by animateFloatAsState(if (Jam.live) place(m.outPeakDb) else 0f, spring(stiffness = 1400f), label = "JamLevel")
+    // the bar: the sound's body (rms); the peak, held a moment, a bright mark over it
+    val level by animateFloatAsState(if (Jam.live) place(m.outRmsDb) else 0f, spring(stiffness = 1400f), label = "JamLevel")
+    val peak = if (Jam.live) place(m.outPeakDb) else 0f
     val hold = remember { floatArrayOf(0f, 0f) }
     val limiting = m.limitDb < -0.5f
+    val guarding = m.duckDb > 0.5f
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Words("Out", 11.sp, Soft)
@@ -693,31 +696,45 @@ private fun Meter(accent: Color) {
                 Modifier.weight(1f).height(10.dp).drawBehind {
                     val r = CornerRadius(size.height / 2f)
                     drawRoundRect(Color.White.copy(alpha = 0.1f), cornerRadius = r)
+                    // the last 3 dB under the ceiling, tinted amber: loud, the guard near
+                    val hot = place(ceil - 3f)
+                    drawRoundRect(WarnAmber.copy(alpha = 0.22f), Offset(size.width * hot, 0f), Size(size.width * (1f - hot), size.height), r)
                     val w = size.width * level
                     if (w > 0f) drawRoundRect(
                         Brush.horizontalGradient(0f to accent.copy(alpha = 0.75f), 0.82f to accent, 1f to Color.White, endX = size.width),
                         size = Size(w, size.height), cornerRadius = r
                     )
+                    // the scale under the track: 24, 12 and 6 dB under the ceiling
+                    for (d in listOf(24f, 12f, 6f)) {
+                        val x = size.width * place(ceil - d)
+                        drawRect(Color.White.copy(alpha = 0.35f), Offset(x - 0.5.dp.toPx(), size.height + 2.dp.toPx()), Size(1.dp.toPx(), 3.dp.toPx()))
+                    }
                     // the ceiling: the track's end, marked (nothing ever goes past it)
                     drawRect(Color.White.copy(alpha = 0.55f), Offset(size.width - 2.dp.toPx(), -3.dp.toPx()), Size(2.dp.toPx(), size.height + 6.dp.toPx()))
-                    // the peak, held for a second
+                    // the peak, held for a second: a bead, never mistaken for the ceiling's bar
                     val now = System.nanoTime() / 1e9f
-                    if (level >= hold[0] || now - hold[1] > 1.2f) { hold[0] = level; hold[1] = now }
-                    val x = size.width * hold[0]
-                    if (hold[0] > 0.02f) drawRect(Color.White.copy(alpha = 0.9f), Offset(x - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height))
+                    if (peak >= hold[0] || now - hold[1] > 1.2f) { hold[0] = peak; hold[1] = now }
+                    val x = (size.width * hold[0]).coerceAtMost(size.width - 6.dp.toPx())
+                    if (hold[0] > 0.02f) drawCircle(if (hold[0] >= hot) WarnAmber else Color.White, 3.dp.toPx(), Offset(x, size.height / 2f))
                 }
             )
             Spacer(Modifier.width(8.dp))
             // the limiter's lamp: amber while it holds the sound under the ceiling
-            val lamp by animateFloatAsState(if (limiting) 1f else 0f, tween(if (limiting) 40 else 400), label = "JamLamp")
-            // (it says "Limiting" while it holds the sound down: the speakers' guard at work)
+            val lamp by animateFloatAsState(if (limiting || guarding) 1f else 0f, tween(if (limiting || guarding) 40 else 400), label = "JamLamp")
+            // (it says what holds the sound down while it does: the feedback guard, by how much, or
+            // the limiter at the ceiling; at rest, the ceiling)
+            val say = when {
+                guarding -> "Guard −${m.duckDb.roundToInt()} dB"
+                limiting -> "Limiting"
+                else -> "Max ${dbText(ceil)}"
+            }
             Box(
-                Modifier.width(74.dp).drawBehind {
+                Modifier.width(84.dp).drawBehind {
                     drawRoundRect(lerpColor(Color.White.copy(alpha = 0.12f), WarnAmber, lamp), cornerRadius = CornerRadius(size.height / 2f))
                 }.padding(vertical = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Words(if (lamp > 0.5f) "Limiting" else "Max ${dbText(ceil)}", 10.sp, if (lamp > 0.5f) Ink else Soft, numbers = lamp <= 0.5f, shade = false)
+                Words(say, 10.sp, if (lamp > 0.5f) Ink else Soft, numbers = !limiting, shade = false)
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -765,17 +782,20 @@ private fun SongLine(accent: Color, focused: Boolean) {
     }
 }
 
-/** The chord now, its name large, the key after it, and where it lies on a short neck. */
+/**
+ * The chord now, its name large with the key under it, then its notes (root filled, each named,
+ * what it is in the chord under it; the one played lights). The corner card has the neck.
+ */
 @Composable
 private fun SongNow(chord: SongChord, accent: Color, plate: Boolean) {
     val ink = if (plate) Ink else Color.White
     Row(verticalAlignment = Alignment.CenterVertically) {
-        // the chord large, its key under it; then where it lies on the neck
-        Column(Modifier.width(66.dp)) {
+        Column(Modifier.width(84.dp)) {
             ChordName(chord, 17.sp, accent, ink = ink, glow = !plate)
-            Words(JamSong.key?.name ?: "", 8.5.sp, ink.copy(alpha = 0.6f), shade = !plate)
+            Words(JamSong.key?.let { "Key ${it.name}" } ?: "", 9.sp, ink.copy(alpha = 0.65f), shade = !plate)
         }
-        SongNeck(chord, Jam.guitar, accent, JamSong.changedAt, Modifier.weight(1f).height(34.dp), ink = ink, played = playedPc())
+        ChordTones(chord, accent, ink)
+        Spacer(Modifier.weight(1f))
     }
 }
 
@@ -790,11 +810,12 @@ private fun ChordSwitch(on: Boolean, plate: Boolean, accent: Color) {
         Box(
             Modifier.size(30.dp, 17.dp).drawBehind {
                 val r = CornerRadius(size.height / 2f)
-                drawRoundRect(lerpColor(ink.copy(alpha = if (plate) 0.16f else 0.2f), accent, k), cornerRadius = r)
+                // (on the white plate the off track is a darker grey, so the knob reads on it)
+                drawRoundRect(lerpColor(ink.copy(alpha = if (plate) 0.34f else 0.2f), accent, k), cornerRadius = r)
                 val d = size.height - 4.dp.toPx()
                 val x = 2.dp.toPx() + (size.width - 4.dp.toPx() - d) * k
                 val at = Offset(x + d / 2f, size.height / 2f)
-                drawCircle(Color.Black.copy(alpha = 0.18f), d / 2f + 0.8.dp.toPx(), at + Offset(0f, 0.6.dp.toPx()))
+                drawCircle(Color.Black.copy(alpha = if (plate) 0.28f else 0.18f), d / 2f + 0.8.dp.toPx(), at + Offset(0f, 0.6.dp.toPx()))
                 drawCircle(Color.White, d / 2f, at)
             }
         )
@@ -893,6 +914,8 @@ private fun Pedals() {
             val on = Jam.on(p.on)
             val lit by animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 1f, stiffness = 700f), label = "JamPedal")
             val glow by animateFloatAsState(if (on) 1f else 0f, tween(200), label = "JamPedalOn")
+            // (says once it has turned into the plate: the CI shoots it then)
+            val told = remember(focused) { booleanArrayOf(!focused) }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     Modifier
@@ -906,6 +929,7 @@ private fun Pedals() {
                             }
                             // what it does, drawn; its lamp over it at the rim, lit when on
                             pedalGlyph(p.name, if (lit > 0.5f) Ink else if (on) p.color else Color.White.copy(alpha = 0.42f))
+                            if (!told[0] && lit > 0.98f) { told[0] = true; Log.i("JamPanel", "drawn pedal ${p.name}") }
                             drawCircle(if (on) p.color else Color.White.copy(alpha = 0.2f), radius = 2.dp.toPx(), center = Offset(size.width / 2f, 6.5.dp.toPx()))
                         }
                 )

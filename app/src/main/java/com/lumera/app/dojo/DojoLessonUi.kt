@@ -81,7 +81,7 @@ internal fun LessonScreen(lesson: Lesson) {
         }
         // the judgement word has its own place: the header's free middle, never over the
         // question or the scale's name under it
-        JudgePop(lesson, Modifier.align(Alignment.TopCenter).padding(top = 30.dp).height(44.dp))
+        if (lesson !is GrooveLesson) JudgePop(lesson, Modifier.align(Alignment.TopCenter).padding(top = 30.dp).height(44.dp))
         lesson.result?.let { ResultsCard(lesson, it) }
     }
 }
@@ -197,7 +197,7 @@ private fun NoteLessonUi(l: NoteLesson) {
                 Spacer(Modifier.height(8.dp))
                 // a wrong note, said kindly
                 val w = l.wrong
-                val showWrong = w != null && now() - l.wrongAt < 1_800
+                val showWrong = w != null && now() - l.wrongAt < 2_400
                 Box(Modifier.height(24.dp)) {
                     if (showWrong && w != null) Say("That was ${Theory.pcName(w.midi)}. Try again.", 15.sp, color = Color(0xFFFF8FA8), font = Heavy)
                     else if (q.seconds > 0f && l.phase == NoteLesson.Phase.Play) Box(Modifier.width(220.dp).height(6.dp).offset(y = 9.dp).drawBehind { bar(l.clock, if (l.clock > 0.35f) accent else Pink) })
@@ -297,6 +297,8 @@ private fun NoteRow(l: NoteLesson, q: Theory.Question, accent: Color) {
 @Composable
 private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () -> Long, modifier: Modifier) {
     val frets = q.frets
+    val words = androidx.compose.ui.text.rememberTextMeasurer()
+    val laid = remember { HashMap<String, androidx.compose.ui.text.TextLayoutResult>() }
     Canvas(modifier) {
         val n = frets.last - frets.first + 1
         val left = 30.dp.toPx()
@@ -310,7 +312,8 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
         drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF141B2E), Color(0xFF0D1324))), Offset(left, top - 12.dp.toPx()), Size(right - left, bottom - top + 24.dp.toPx()), CornerRadius(10.dp.toPx()))
         // inlays
         for (f in frets) if (f in setOf(3, 5, 7, 9)) drawCircle(Color.White.copy(alpha = 0.08f), 6.dp.toPx(), Offset(x(f), (top + bottom) / 2))
-        if (12 in frets) { drawCircle(Color.White.copy(alpha = 0.08f), 6.dp.toPx(), Offset(x(12), top + (bottom - top) / 3f)); drawCircle(Color.White.copy(alpha = 0.08f), 6.dp.toPx(), Offset(x(12), bottom - (bottom - top) / 3f)) }
+        // (the 12th's two dots between the strings, as on a bass: between G and D, between A and E)
+        if (12 in frets) { drawCircle(Color.White.copy(alpha = 0.08f), 6.dp.toPx(), Offset(x(12), top + (bottom - top) / 6f)); drawCircle(Color.White.copy(alpha = 0.08f), 6.dp.toPx(), Offset(x(12), bottom - (bottom - top) / 6f)) }
         // frets (the nut thicker)
         for (f in frets.first..frets.last + 1) {
             val fx = left + (f - frets.first) * fw
@@ -325,13 +328,19 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
         // fret numbers
         // (drawn by the column under it)
         // the map while learning
+        // the map: each place with its note's name, the root's places filled
         val map = q.map
+        val rootPc = q.targets.firstOrNull()?.pc
         if (l.showMap && map != null) for ((i, sp) in map.withIndex()) {
             if (sp == null || sp.f !in frets) continue
             val c = Offset(x(sp.f), y(sp.s))
             val doneHere = q.targets.size > 1 && i < l.t
-            drawCircle(if (doneHere) accent.copy(alpha = 0.85f) else accent.copy(alpha = 0.22f), 11.dp.toPx(), c)
+            val root = q.targets.size > 1 && Theory.pc(sp.midi) == rootPc
+            drawCircle(if (doneHere || root) accent.copy(alpha = if (doneHere) 0.85f else 0.7f) else accent.copy(alpha = 0.22f), 11.dp.toPx(), c)
             drawCircle(accent, 11.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+            val name = q.targets.getOrNull(i)?.name ?: sp.name
+            val tl = laid.getOrPut(name) { words.measure(name, TextStyle(color = Color.White, fontSize = 10.sp, fontFamily = Heavy)) }
+            drawText(tl, topLeft = Offset(c.x - tl.size.width / 2f, c.y - tl.size.height / 2f), color = if (doneHere || root) Ink else Color.White)
         }
         // the next note, ringed and breathing, when its place is known and shown
         val tg = l.target
@@ -344,10 +353,13 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
         // what was played right: lit where that exact note sits in view, bursting as it lands
         val t = (now() - l.judgeAt) / 1000f
         for ((i, m) in l.played.withIndex()) {
+            // (where the map has that very note, only there: a second place for it read as a slip)
+            val mapped = map?.filterNotNull()?.filter { it.midi == m && it.f in frets }.orEmpty()
             for (s in 0 until 4) {
                 val f = m - Theory.STRING_MIDI[s]
                 if (f !in frets) continue
                 if (q.strings.size == 1 && s != q.strings[0]) continue
+                if (mapped.isNotEmpty() && mapped.none { it.s == s && it.f == f }) continue
                 val c = Offset(x(f), y(s))
                 drawCircle(accent, 9.dp.toPx(), c)
                 drawCircle(Color.White, 4.dp.toPx(), c)
@@ -357,10 +369,20 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
         // a wrong note: a red ring where it was, fading
         val w = l.wrong
         val wt = (now() - l.wrongAt) / 1000f
-        if (w != null && wt < 1.6f) for (s in 0 until 4) {
-            val f = w.midi - Theory.STRING_MIDI[s]
-            if (f !in frets) continue
-            drawCircle(Color(0xFFFF6B8B).copy(alpha = 1f - wt / 1.6f), 11.dp.toPx(), Offset(x(f), y(s)), style = Stroke(3.dp.toPx()))
+        if (w != null && wt < 2.4f) {
+            for (s in 0 until 4) {
+                val f = w.midi - Theory.STRING_MIDI[s]
+                if (f !in frets) continue
+                if (q.strings.size == 1 && s != q.strings[0]) continue
+                drawCircle(Color(0xFFFF6B8B).copy(alpha = 1f - wt / 2.4f), 11.dp.toPx(), Offset(x(f), y(s)), style = Stroke(3.dp.toPx()))
+            }
+            // (played from memory: where the asked note was, shown for that moment)
+            val at = l.target?.spot
+            if (!l.showMap && at != null && at.f in frets) {
+                val c = Offset(x(at.f), y(at.s))
+                drawCircle(Mint.copy(alpha = 0.3f * (1f - wt / 2.4f)), 11.dp.toPx(), c)
+                drawCircle(Mint.copy(alpha = 0.8f * (1f - wt / 2.4f)), 11.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+            }
         }
     }
     Row(Modifier.fillMaxWidth().padding(start = 30.dp, end = 8.dp)) {
@@ -446,7 +468,12 @@ private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
     // (root grooves: each note says what to play on it, the root's name)
     val words = androidx.compose.ui.text.rememberTextMeasurer()
     val laid = remember { HashMap<String, androidx.compose.ui.text.TextLayoutResult>() }
-    Canvas(modifier) {
+    Box(modifier) {
+    // the judgement, right over the line the hits land on (where the eyes are)
+    Box(Modifier.fillMaxWidth(0.44f).align(Alignment.TopStart)) {
+        JudgePop(l, Modifier.align(Alignment.TopCenter).padding(top = 2.dp).height(36.dp))
+    }
+    Canvas(Modifier.matchParentSize()) {
         now()
         val b = l.beatNow
         val lineX = size.width * 0.22f
@@ -504,6 +531,7 @@ private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
             }
         }
         }
+    }
     }
     // the notes of the bar under the timeline, for root grooves
     if (l.chart != null) {
@@ -592,7 +620,17 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                     }
                 }
             })
-            Spacer(Modifier.height(14.dp))
+            // what the next star takes (not once all three are there)
+            val nextAt = if (r.stars < 3) (0..100).firstOrNull { lesson.starsFor(it / 100f) > r.stars } else null
+            if (nextAt != null) {
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Stars(r.stars + 1, Modifier.size(width = (16 * (r.stars + 1) + 4 * r.stars).dp, height = 14.dp), of = r.stars + 1)
+                    Spacer(Modifier.width(8.dp))
+                    Say("at $nextAt % accuracy", 13.sp, color = Soft, font = Heavy)
+                }
+                Spacer(Modifier.height(8.dp))
+            } else Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                 Stat("SCORE", "${lesson.points}")
                 Stat("ACCURACY", "${(lesson.accuracy * 100).roundToInt()} %")
@@ -604,34 +642,41 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
             // the belt, its bar filling
             val belt = DojoProgress.belt()
             val next = DojoProgress.nextBelt()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BeltKnot(belt.color, Modifier.size(width = 46.dp, height = 22.dp))
-                Spacer(Modifier.width(10.dp))
-                Say(belt.name, 14.sp, font = Heavy)
-                Spacer(Modifier.width(12.dp))
-                val v = if (next == null) 1f else (DojoProgress.xp - belt.from).toFloat() / (next.from - belt.from)
-                val p by animateFloatAsState(v, tween(1_200, delayMillis = 900), label = "DojoBelt")
-                Box(Modifier.width(200.dp).height(8.dp).drawBehind { bar(p, belt.color.takeIf { it.luminanceOk() } ?: Cyan) })
-                next?.let { Spacer(Modifier.width(10.dp)); Say("${it.from - DojoProgress.xp} XP to ${it.name.substringBefore(" ")}", 11.sp, color = Faint) }
-            }
-            if (r.beltUp) {
-                Spacer(Modifier.height(10.dp))
-                val t = now() / 1000f
-                // the belt's own moment, once the XP has counted up: it lands big with its knot
-                val b = beltIn.value
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.graphicsLayer {
-                        alpha = b.coerceIn(0f, 1f)
-                        val s = (0.6f + 0.4f * b) * (1f + 0.03f * sin(t * 4f) * b.coerceIn(0f, 1f))
-                        scaleX = s; scaleY = s
-                    }
-                ) {
-                    BeltKnot(belt.color, Modifier.size(width = 54.dp, height = 26.dp))
+            // the belt with its bar; a new belt takes this place for its own moment once the XP has
+            // counted up: the bar gives way to the belt itself, large, its knot and its name
+            val b = if (r.beltUp) beltIn.value else 0f
+            Box(contentAlignment = Alignment.Center) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.graphicsLayer { alpha = (1f - b * 1.6f).coerceIn(0f, 1f) }) {
+                    BeltKnot(belt.color, Modifier.size(width = 46.dp, height = 22.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Say(belt.name, 14.sp, font = Heavy)
                     Spacer(Modifier.width(12.dp))
-                    Say("NEW BELT: ${belt.name.uppercase()}", 22.sp, font = Display, color = belt.color.takeIf { it.luminanceOk() } ?: Color.White, glow = belt.color)
+                    val v = if (next == null) 1f else (DojoProgress.xp - belt.from).toFloat() / (next.from - belt.from)
+                    val p by animateFloatAsState(v, tween(1_200, delayMillis = 900), label = "DojoBelt")
+                    Box(Modifier.width(200.dp).height(8.dp).drawBehind { bar(p, belt.color.takeIf { it.luminanceOk() } ?: Cyan) })
+                    next?.let { Spacer(Modifier.width(10.dp)); Say("${it.from - DojoProgress.xp} XP to ${it.name.substringBefore(" ")}", 11.sp, color = Faint) }
                 }
-            } else if (r.newBest && r.stars > 0) {
+                if (b > 0f) {
+                    val t = now() / 1000f
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.wrapContentHeight(unbounded = true).graphicsLayer {
+                            alpha = b.coerceIn(0f, 1f)
+                            val s = (0.6f + 0.4f * b) * (1f + 0.025f * sin(t * 4f) * b.coerceIn(0f, 1f))
+                            scaleX = s; scaleY = s
+                        }
+                    ) {
+                        BeltKnot(belt.color, Modifier.size(width = 84.dp, height = 40.dp))
+                        Spacer(Modifier.width(14.dp))
+                        Column {
+                            Say("NEW BELT", 11.sp, color = Gold, font = Heavy, spacing = 2.sp)
+                            Say(belt.name, 28.sp, font = Display, color = belt.color.takeIf { it.luminanceOk() } ?: Color.White, glow = belt.color)
+                        }
+                    }
+                }
+            }
+            if (r.beltUp) Spacer(Modifier.height(6.dp))
+            else if (r.newBest && r.stars > 0) {
                 Spacer(Modifier.height(10.dp))
                 Say("New best", 13.sp, color = Gold, font = Heavy)
             }
@@ -756,7 +801,8 @@ internal fun TunerScreen(t: Tuner) {
                 }
             }, contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.offset(y = 40.dp)) {
-                    Say(if (s >= 0) Theory.STRING_NAMES[s] else (n?.name ?: "–"), 64.sp, font = Display, color = if (inTune) Mint else Color.White, glow = if (inTune) Mint else null)
+                    // (a note that is no open string: said quietly, it is nothing to tune to)
+                    Say(if (s >= 0) Theory.STRING_NAMES[s] else (n?.name ?: "–"), 64.sp, font = Display, color = if (inTune) Mint else if (s < 0) Faint else Color.White, glow = if (inTune) Mint else null)
                     Say(
                         when {
                             s < 0 -> if (n == null) "Pluck a string" else "Not an open string"
@@ -797,8 +843,18 @@ internal fun TunerScreen(t: Tuner) {
             Spacer(Modifier.weight(1f))
             if (t.allAt > 0) {
                 val p = ((now() - t.allAt) / 900f).coerceIn(0f, 1f)
-                Box(Modifier.graphicsLayer { val k = 0.7f + 0.3f * p; scaleX = k; scaleY = k; alpha = p }) {
+                Column(Modifier.graphicsLayer { val k = 0.7f + 0.3f * p; scaleX = k; scaleY = k; alpha = p }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Say("ALL IN TUNE · LET’S PLAY", 26.sp, font = Display, color = Mint, glow = Mint)
+                    // what OK does now: the lesson Continue would play
+                    val go = remember { DojoProgress.continueAt() }
+                    if (go != null) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.drawBehind { drawRoundRect(Color.White, cornerRadius = CornerRadius(6.dp.toPx())) }.padding(horizontal = 8.dp, vertical = 3.dp)) { Say("OK", 12.sp, color = Ink, font = Heavy) }
+                            Spacer(Modifier.width(10.dp))
+                            Say("${go.first.name} · ${go.first.levels[go.second].name}", 15.sp, font = Heavy)
+                        }
+                    }
                 }
             } else Say("Back when you’re done", 12.sp, color = Faint)
         }
