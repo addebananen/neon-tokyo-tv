@@ -125,6 +125,12 @@ class AppUpdateManager @Inject constructor(
         _state.value = UpdateState.Downloading(0f)
         try {
             val apkFile = withContext(Dispatchers.IO) { downloadApk(apkUrl) }
+            // Neon Tokyo OS: an update that would stop a box with the module from booting is refused
+            withContext(Dispatchers.IO) { com.lumera.app.os.PrivappGuard.problem(context, apkFile) }?.let { why ->
+                apkFile.delete()
+                _state.value = UpdateState.Error(why)
+                return
+            }
             _state.value = UpdateState.ReadyToInstall(apkFile)
             installApk(apkFile)
         } catch (e: Exception) {

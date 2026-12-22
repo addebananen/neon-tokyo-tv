@@ -600,13 +600,16 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         tab == HomeTab.Home && !switcher && lifted == null && linking == null && woke == null && pinning == null && changing == null &&
         !showProfiles && !showThemes && !showInputs && !showUpdates && !showBluetooth && !showMotion && !com.lumera.app.control.CcShown.on
     val homeView = LocalView.current
-    LaunchedEffect(quietAllowed) {
+    val quietLife = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(quietAllowed, quietLife) {
         if (!quietAllowed) {
             HomeAmbient.on = false
             return@LaunchedEffect
         }
         // The wait starts now (a panel just closed after a long look counts as a key), unless the 4K pass asked
         HomeAmbient.lastKey = maxOf(HomeAmbient.lastKey, android.os.SystemClock.uptimeMillis() - (if (HomeAmbient.force) HomeAmbient.AFTER_MS else 0L))
+        // (only while Home is in sight: it ticked every second behind every app, all day)
+        quietLife.repeatOnLifecycle(Lifecycle.State.STARTED) {
         while (true) {
             delay(1_000)
             // A window over Home (a Today panel, a menu) has the keys: Home isn't left alone
@@ -618,6 +621,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 HomeAmbient.on = true
                 android.util.Log.i("HomeAmbient", "quiet")
             }
+        }
         }
     }
     val hush by animateFloatAsState(
@@ -4052,11 +4056,15 @@ private fun TideStill(alpha: () -> Float) {
     val context = LocalContext.current
     // A light chosen or tried in the theme picker shows at once, not at the next poll
     val chosen = com.lumera.app.launcher.glass.DeepBlueTide.changes.intValue
-    val turn by produceState(com.lumera.app.launcher.glass.DeepBlueTide.turn(), chosen) {
+    val stillLife = LocalLifecycleOwner.current.lifecycle
+    val turn by produceState(com.lumera.app.launcher.glass.DeepBlueTide.turn(), chosen, stillLife) {
         value = com.lumera.app.launcher.glass.DeepBlueTide.turn()
-        while (true) {
-            delay(2_000)
-            value = com.lumera.app.launcher.glass.DeepBlueTide.turn()
+        // (only while Home is in sight: the light moves over minutes, not behind an app)
+        stillLife.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = com.lumera.app.launcher.glass.DeepBlueTide.turn()
+                delay(2_000)
+            }
         }
     }
     val t = turn
@@ -4209,6 +4217,9 @@ private object TideStills {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 2
     }
 
+    // Neon Tokyo OS: let go when the box runs low (read again from the APK when next shown)
+    init { com.lumera.app.os.OsMemory.onLow { synchronized(this) { pictures.clear() } } }
+
     @Synchronized
     fun cached(look: String): ImageBitmap? = pictures[look]
 
@@ -4232,6 +4243,9 @@ internal object PaintingCache {
     // Neon Tokyo OS: the default style's painting is kept apart, never pushed out by the theme
     // picker's pictures, so Home always has it under the first frames back from an app
     private var home: ImageBitmap? = null
+
+    // (when the box runs low the others go; Home's own painting stays, it is under every return)
+    init { com.lumera.app.os.OsMemory.onLow { synchronized(this) { pictures.clear() } } }
 
     private fun isHome(drawable: Int) = com.lumera.app.os.NeonOs.active && drawable == HomeStyle.BASE.backdrop
 
@@ -4405,6 +4419,9 @@ private object SkylineCache {
     private val pictures = object : LinkedHashMap<NeonWallpaper, ImageBitmap>(4, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<NeonWallpaper, ImageBitmap>?): Boolean = size > 3
     }
+
+    // Neon Tokyo OS: let go when the box runs low (decoded again when next shown)
+    init { com.lumera.app.os.OsMemory.onLow { synchronized(this) { pictures.clear() } } }
 
     @Synchronized
     fun cached(wallpaper: NeonWallpaper): ImageBitmap? = pictures[wallpaper]

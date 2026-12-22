@@ -98,7 +98,7 @@ internal object AppArt {
     // and a TV with 2.4 GB has none to spare for pictures far off the screen
     private val cache = object : LruCache<String, ImageBitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.asAndroidBitmap().byteCount
-    }
+    }.also { com.lumera.app.os.OsMemory.keep(it) }
 
     fun cached(packageName: String, banner: Boolean): ImageBitmap? = cache.get(key(packageName, banner))
 

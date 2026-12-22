@@ -32,8 +32,15 @@ object SpeedCompile {
         thread(name = "speed-compile", isDaemon = true) {
             try {
                 Thread.sleep(WAIT_MS)
-                if (!ShizukuBridge.granted()) return@thread
-                val out = ShizukuBridge.run("cmd package compile -m speed-profile -f ${app.packageName}") ?: return@thread
+                // Neon Tokyo OS on the box: root instead of Shizuku, and everything compiled
+                // ('speed', as for the launcher and SystemUI); only once root has already said yes
+                // in this process, so this never puts Magisk's prompt on the screen by itself. The
+                // module's service.sh compiles a new version at the next boot in any case.
+                val os = com.lumera.app.os.NeonOs.active
+                if (os && !com.lumera.app.os.RootShell.granted) return@thread
+                if (!os && !ShizukuBridge.granted()) return@thread
+                val out = (if (os) com.lumera.app.os.RootShell.run("cmd package compile -m speed -f ${app.packageName}", 15 * 60_000L)
+                    else ShizukuBridge.run("cmd package compile -m speed-profile -f ${app.packageName}")) ?: return@thread
                 Log.i(TAG, "compile for version $version: ${out.trim().take(200)}")
                 if (out.contains("Success", ignoreCase = true)) prefs.edit().putLong(DONE_VERSION, version).apply()
             } catch (e: Exception) {

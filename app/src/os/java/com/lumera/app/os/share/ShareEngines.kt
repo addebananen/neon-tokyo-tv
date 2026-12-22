@@ -9,15 +9,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
@@ -40,10 +37,9 @@ private object AirPlayEngine : ScreenShare.Engine {
     private var mirrorSurface: Surface? = null
     private var videoSurface: Surface? = null
 
-    // The service as it comes and goes (it lives as long as the box is on offer)
-    private val service: Flow<AirPlayService?> = flow {
-        while (true) { emit(AirPlayService.current); delay(400) }
-    }.distinctUntilChanged()
+    // The service as it comes and goes (it lives as long as the box is on offer); told by the
+    // service itself (a look every 400 ms on the main thread before, all day)
+    private val service: Flow<AirPlayService?> = AirPlayService.running
 
     // (after every field above: watching starts at once on the main thread)
     init {

@@ -27,6 +27,7 @@ import java.io.File
 @OptIn(UnstableApi::class)
 object DecoderManager {
     private const val TAG = "NeonDecoders"
+    private const val REPORT_AFTER_MS = 12_000L
 
     private val VIDEO = listOf(
         MediaFormat.MIMETYPE_VIDEO_AVC,
@@ -55,6 +56,9 @@ object DecoderManager {
         val app = context.applicationContext
         Thread({
             runCatching {
+                // (a report for box day, not for Home: well after Home's first frames, which the
+                // codec questions competed with at every start)
+                Thread.sleep(REPORT_AFTER_MS)
                 val text = buildReport(app)
                 text.lines().forEach { Log.i(TAG, it) }
                 val dir = app.getExternalFilesDir(null) ?: app.filesDir
