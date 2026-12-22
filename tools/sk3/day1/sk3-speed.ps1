@@ -170,9 +170,20 @@ if ($windows -gt 0) {
 } else {
   Row "Glass frame times" "no NeonGlassPerf lines (glass off, or not Deep Blue?)" "" $null
 }
-$smaller = [regex]::Matches($perf, "relit film now drawn at ([0-9.]+)")
-if ($smaller.Count -gt 0) { Row "Relit film size" "drawn at $($smaller[$smaller.Count - 1].Groups[1].Value) of the screen to keep up" "1.0" $false }
+$sizes = [regex]::Matches($perf, "relit film (now drawn|back) at ([0-9.]+)")
+if ($sizes.Count -gt 0) {
+  $lastSize = $sizes[$sizes.Count - 1]
+  $at = [double]$lastSize.Groups[2].Value
+  $steps = ([regex]::Matches($perf, "relit film now drawn at")).Count
+  Row "Relit film size" "$($lastSize.Groups[2].Value) of the screen now ($steps step(s) down to keep up)" "1.0" ($at -ge 1.0)
+}
 elseif ($windows -gt 0) { Row "Relit film size" "full screen" "1.0" $true }
+# The glass's GL setup holds Home's first frame (shaders built on the main thread's wait)
+$setup = Sh "logcat -d -s NeonGlass:I"
+$setupMs = -1
+foreach ($m in [regex]::Matches($setup, "NeonGlass running \(set up in (\d+) ms\)")) { $setupMs = [int]$m.Groups[1].Value }
+if ($setupMs -ge 0) { Row "Glass set up (main thread waits for it)" "$setupMs ms" "150 ms" ($setupMs -le 150) }
+else { Row "Glass set up" "no 'NeonGlass running' line in the log (it may have rolled over)" "" $null }
 Set-Content (Join-Path $Out "surfaceflinger-latency.txt") (($sf -join "`n----`n"))
 if ($layer -and $sf.Count -gt 0) {
   $late = 0; $intervals = 0

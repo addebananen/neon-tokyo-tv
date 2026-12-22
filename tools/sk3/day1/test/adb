@@ -69,6 +69,7 @@ case "$c" in
   "logcat -d -v uptime -s ControlCenter:I") echo "   1000.050  4242  4242 I ControlCenter: open Main, still true"; echo "   1000.180  4242  4242 I ControlCenter: drawn Main" ;;
   "kill 4242") ;;
   "cat /proc/4242/stat") echo "4242 (com.neontokyo.os) S 1 1 0 0 -1 1077952832 9000 0 0 0 1200 300 0 0 10 -10 80 0 500 0" ;;
+  "logcat -d -s NeonGlass:I") echo "12-24 10:00:00.500  4242  4300 I NeonGlass: NeonGlass running (set up in 42 ms)" ;;
   "logcat -d -s NeonGlassPerf:I")
     for i in 1 2 3 4 5; do echo "12-24 10:00:0$i.000  4242  4300 I NeonGlassPerf: 600 frames in 10002 ms at 3840x2160: p50 6 p95 11 max 15 ms, 0 over 16 ms (relit true at 1.0)"; done ;;
   "dumpsys SurfaceFlinger --list") printf 'com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity#0\nSurfaceView[com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity]#1\nSurfaceView[com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity](BLAST)#2\nBackground for SurfaceView[com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity]#3\n' ;;
