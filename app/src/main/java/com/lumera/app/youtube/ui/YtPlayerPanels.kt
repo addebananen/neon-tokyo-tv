@@ -282,7 +282,11 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
         Text("UP NEXT IN $seconds", style = YtType.eyebrow(12.sp))
         Spacer(Modifier.height(10.dp))
         Box(Modifier.fillMaxWidth().height(216.dp).clip(RoundedCornerShape(16.dp))) {
-            AsyncImage(v.wideThumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(216.dp))
+            // (hq720 is missing for many videos, run 326's among them: the plain still then)
+            AsyncImage(
+                v.wideThumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(216.dp),
+                error = coil.compose.rememberAsyncImagePainter(v.thumb?.takeIf { it.isNotBlank() } ?: "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg")
+            )
             // the time left, as a red line running out along the picture's foot
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.Black.copy(alpha = 0.4f)))
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(left).height(4.dp).background(Yt.Red))

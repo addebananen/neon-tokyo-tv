@@ -304,6 +304,10 @@ class YouTubeActivity : ComponentActivity() {
 
     private fun closeCardMenu() {
         com.lumera.app.youtube.ui.YtCardMenu.close()
+        // Neon Tokyo OS: Now Playing puts the focus back on what opened its menu (More, a queue
+        // row) itself; the feed's last card under it would pull the focus into the hidden feed
+        // first (run 326: More's menu closed onto Play, so Right went to Next)
+        if (NeonOs.active && model.stack.value.lastOrNull() == YtScreen.NowPlaying) return
         lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() } }
     }
 
@@ -482,7 +486,11 @@ class YouTubeActivity : ComponentActivity() {
         }
         // Neon Tokyo OS test hook: a live video's chat on or off (`--ez chat true`)
         // Neon Tokyo OS, for CI: an intro (or another kind) offered for skipping in the video playing
-        if (com.lumera.app.os.NeonOs.active) intent?.getStringExtra("sb_ask")?.takeIf { it.matches(Regex("[a-z_]{3,20}")) }?.let { YtPlayback.offerForTest(it) }
+        if (com.lumera.app.os.NeonOs.active) intent?.getStringExtra("sb_ask")?.takeIf { it.matches(Regex("[a-z_]{3,20}")) }?.let {
+            // (the offer shows in the player: a video in the corner grows back first)
+            if (model.stack.value.lastOrNull() != YtScreen.Player && YtPlayback.state.value.video != null) growMini()
+            YtPlayback.offerForTest(it)
+        }
         // Neon Tokyo OS, for CI: a channel's page ("id|name")
         if (com.lumera.app.os.NeonOs.active) intent?.getStringExtra("yt_channel")?.split('|')?.takeIf { it.size == 2 && it[0].startsWith("UC") }?.let { (id, name) ->
             model.push(YtScreen.Channel(id, name))

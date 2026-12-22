@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,12 +27,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -82,14 +80,29 @@ internal fun ChannelHeader(screen: YtScreen.Channel, rows: List<YtRow>, onPlayAl
     LaunchedEffect(Unit) { runCatching { delay(120); play.requestFocus() } }
     val shown by animateFloatAsState(if (avatar != null) 1f else 0f, tween(400), label = "avatar")
     Box(Modifier.fillMaxWidth().height(196.dp)) {
-        // The picture's colours alone, blurred wide behind the head (never its shapes)
-        avatar?.let { a ->
-            AsyncImage(
-                model = ImageRequest.Builder(context).data(a).size(96, 96).transformations(ColoursOnly).build(),
-                contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.offset(x = (-40).dp, y = (-60).dp).size(560.dp, 300.dp).blur(70.dp).graphicsLayer { alpha = 0.42f * shown }
-            )
+        // The picture's colour as a soft round pool of light behind it, fading into the night
+        // (run 326: a blurred copy of the picture read as a hard gold band where blur is missing
+        // and kept square edges where it isn't); the OS's one colour floor keeps it a glow
+        val tone by androidx.compose.runtime.produceState<Color?>(null, avatar) {
+            value = avatar?.let { a -> runCatching { com.lumera.app.ui.details.PosterColor.of(context.applicationContext, a) }.getOrNull()?.let { Color(it) } }
         }
+        val glow = tone?.let { com.lumera.app.os.glowOf(it, Yt.GlowDeep) }
+        if (glow != null) Box(
+            Modifier.matchParentSize().drawBehind {
+                val centre = androidx.compose.ui.geometry.Offset(108.dp.toPx(), 92.dp.toPx())
+                // (past the head's own box, so the pool fades out behind the first row instead of
+                // stopping at the head's foot in a straight line)
+                val r = 400.dp.toPx()
+                drawRect(
+                    androidx.compose.ui.graphics.Brush.radialGradient(
+                        listOf(glow.copy(alpha = 0.30f * shown), glow.copy(alpha = 0.10f * shown), Color.Transparent),
+                        center = centre, radius = r
+                    ),
+                    topLeft = androidx.compose.ui.geometry.Offset(centre.x - r, centre.y - r),
+                    size = androidx.compose.ui.geometry.Size(r * 2, r * 2)
+                )
+            }
+        )
         Row(Modifier.padding(start = 56.dp, top = 40.dp, end = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(104.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f))

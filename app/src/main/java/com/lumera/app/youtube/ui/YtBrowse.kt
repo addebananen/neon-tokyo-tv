@@ -756,8 +756,15 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
     if (com.lumera.app.os.NeonOs.active) {
         Box(Modifier.fillMaxSize()) {
             YtBackground()
-            YtRowsPivot { LazyColumn(contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                item(key = "header") { ChannelHeader(screen, state.rows, onPlayAll) }
+            // (the head stays whole while its buttons have the focus: the rows' pivot would lift
+            // Play all to the top line and cut the picture and the name off; run 326)
+            val channelList = rememberLazyListState()
+            YtRowsPivot { LazyColumn(state = channelList, contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item(key = "header") {
+                    Box(Modifier.onFocusChanged { f ->
+                        if (f.hasFocus) scope.launch { delay(16); channelList.animateScrollToItem(0) }
+                    }) { ChannelHeader(screen, state.rows, onPlayAll) }
+                }
                 when {
                     state.rows.isEmpty() && state.loading -> item(key = "loading") { YtSkeletonRows() }
                     state.rows.isEmpty() -> item(key = "empty") { EmptyNote(state.error ?: "This channel is empty") }

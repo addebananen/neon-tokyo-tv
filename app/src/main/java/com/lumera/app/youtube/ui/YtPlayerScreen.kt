@@ -166,7 +166,12 @@ fun YtPlayerScreen(
     val os = com.lumera.app.os.NeonOs.active
     var browse by remember { mutableStateOf(false) }
     // Neon Tokyo OS: a run of Shorts starts on the Short itself, never under rows left open
-    LaunchedEffect(now.shorts) { if (now.shorts && browse) { browse = false; android.util.Log.i("YtPlayer", "browse: closed for Shorts") } }
+    LaunchedEffect(now.shorts) {
+        if (now.shorts && browse) { browse = false; android.util.Log.i("YtPlayer", "browse: closed for Shorts") }
+        // (and with the deck away: the Short's own words stand beside it; run 326 opened a run of
+        // Shorts from a video with its deck up, over the Short)
+        if (com.lumera.app.os.NeonOs.active && now.shorts) controls = false
+    }
     var browseDeep by remember { mutableStateOf(false) }
     val browseIn = remember { androidx.compose.animation.core.Animatable(0f) }
     val deepIn = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -246,6 +251,9 @@ fun YtPlayerScreen(
         }
     }
     LaunchedEffect(seekAt) { if (seekAt > 0) { delay(1100); seekBubble = null } }
+    // Neon Tokyo OS: the end's countdown takes the deck's place (run 326: its card lay over the
+    // deck's buttons, both lit); Back from it brings the deck back
+    LaunchedEffect(now.countdown != null) { if (os && now.countdown != null && !browse) { controls = false; upNext = false } }
     LaunchedEffect(Unit) { runCatching { root.requestFocus() } }
     LaunchedEffect(browse) {
         if (!browse) browseDeep = false
@@ -480,7 +488,7 @@ fun YtPlayerScreen(
         // Neon Tokyo OS: a live video's chat at the right, above where the deck comes
         val chat = now.chatKey
         if (os && chat != null && liveChatOn.value && !browseShown && menu == null) {
-            LiveChat(chat, Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = if (controls) 210.dp else 48.dp))
+            LiveChat(chat, Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = if (controls) 210.dp else 48.dp), compact = controls)
         }
 
         // Neon Tokyo OS: a Short's own words beside it while the controls are away
