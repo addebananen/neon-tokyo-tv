@@ -92,7 +92,7 @@ internal fun ClassicOptions(game: com.lumera.app.os.RetroLibrary.Game, onPlay: (
     }
     val line = "${game.console.name}  \u00B7  ${com.lumera.app.os.RetroLibrary.engineName(game)}"
     OptionsSheet(game.name, Glyph.Gamepad, "open classic ${game.name}", onDone, cover, face, restLine = line) { _, changed ->
-        classicRows(context, game, onPlay, changed)
+        classicRows(context, game, onPlay, changed, onDone)
     }
 }
 
@@ -119,10 +119,31 @@ internal fun PcGameOptions(game: com.lumera.app.os.PcLibrary.Game, onPlay: () ->
 }
 
 /** A classic game's rows. */
-private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.Game, onPlay: () -> Unit, changed: () -> Unit): List<OsSetRow> {
+private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.Game, onPlay: () -> Unit, changed: () -> Unit, done: () -> Unit): List<OsSetRow> {
     val engine = com.lumera.app.os.RetroLibrary.engineName(game)
     val dolphin = engine == "Dolphin"
-    return listOf(
+    // (a game sent to the box can be taken off it, asked once as the game menu asks; games critic
+    // round 2: the PC's games had Remove, the classic ones nothing)
+    val sent = game.path.startsWith("${com.lumera.app.os.GameDrop.ROOT_PATH}/")
+    val asking = removeAsked?.let { (p, at) -> p == game.path && System.currentTimeMillis() - at < REMOVE_ASK_MS } == true
+    val remove = if (!sent) null else OsSetRow(
+        "classic:remove", if (asking) "Remove it? Press again" else "Remove from Games", null, kind = RowKind.Act, glyph = Glyph.Bin,
+        note = "Takes the game off the box; its saves stay, and it can be sent again"
+    ) {
+        if (!asking) {
+            removeAsked = game.path to System.currentTimeMillis()
+            changed()
+        } else {
+            removeAsked = null
+            val app = context.applicationContext
+            Thread {
+                com.lumera.app.os.GameDrop.remove(app, game.path)
+                com.lumera.app.os.RetroLibrary.dropped(app)
+            }.start()
+            done()
+        }
+    }
+    return listOfNotNull(
         OsSetRow("classic:play", "Play", null, kind = RowKind.Act, glyph = Glyph.Play,
             note = "Starts it in ${if (dolphin) "Dolphin" else "RetroArch"}, set for your controller") { onPlay() },
         OsSetRow("classic:engine", "Plays in", engine, kind = RowKind.Info, glyph = Glyph.Arcade,
@@ -135,9 +156,14 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
             note = "Looks it up again in libretro's lists, by its name and its own bytes") {
             Thread { com.lumera.app.os.RetroLibrary.findArtAgain(context.applicationContext, game) }.start()
             changed()
-        }
+        },
+        remove
     )
 }
+
+/** The classic game asked about removing and when (a second OK within [REMOVE_ASK_MS] removes it). */
+@Volatile private var removeAsked: Pair<String, Long>? = null
+private const val REMOVE_ASK_MS = 6_000L
 
 /** The options sheet: the thing's mark large on the left, its rows on the right, Home blurred behind. */
 @Composable

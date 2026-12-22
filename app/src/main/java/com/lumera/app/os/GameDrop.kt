@@ -344,6 +344,42 @@ object GameDrop {
     }
 
     /**
+     * A game sent to the box taken off it: its file (a disc's sheet with every file whose name
+     * starts as the sheet's, as [RetroStage] brings them along) and RetroArch's copies of it; its
+     * saves stay. The box's own files go through Android's list of them, the rest as root.
+     * True when the game's file is gone (games critic round 2: a classic game had no Remove).
+     */
+    fun remove(context: Context, path: String): Boolean {
+        if (!path.startsWith("$ROOT_PATH/")) return false
+        val folder = path.removePrefix("$ROOT_PATH/").substringBeforeLast('/', "")
+        val name = path.substringAfterLast('/')
+        val sheet = RetroStage.isSheet(path)
+        val base = name.substringBeforeLast('.')
+        fun goes(n: String) = if (sheet) n.startsWith(base) else n == name
+        runCatching {
+            val where = if (folder.isEmpty()) "${Environment.DIRECTORY_DOWNLOADS}/$ROOT/" else "${Environment.DIRECTORY_DOWNLOADS}/$ROOT/$folder/"
+            val ids = ArrayList<Long>()
+            context.contentResolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME),
+                "${MediaStore.Downloads.RELATIVE_PATH} = ?", arrayOf(where), null
+            )?.use { c -> while (c.moveToNext()) if (goes(c.getString(1) ?: "")) ids += c.getLong(0) }
+            for (id in ids) context.contentResolver.delete(android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id), null, null)
+        }.onFailure { Log.w(TAG, "remove: ${it.message}") }
+        if (RootShell.possible && !OsGames.demo) {
+            val dir = RetroStage.lower(path.substringBeforeLast('/'))
+            val pattern = RootShell.quote(if (sheet) base else name) + if (sheet) "*" else ""
+            val staged = OsGames.services.firstOrNull { it.name == "RetroArch" }?.packages.orEmpty().joinToString(" ") { pkg ->
+                RootShell.quote("${RetroStage.dir(pkg)}/games") + "/*/" + pattern
+            }
+            RootShell.run("rm -f ${RootShell.quote(dir)}/$pattern $staged 2>/dev/null; echo done", 8_000)
+        }
+        val gone = !java.io.File(path).exists()
+        Log.i(TAG, "removed $name: $gone")
+        return gone
+    }
+
+    /**
      * The box's own address for a game kept here at [path] (a content URI another app can be let
      * read, as an emulator of its own needs under Android's scoped storage); null for any other file.
      */
