@@ -49,6 +49,14 @@ j_shot jam-banner-live
 sleep 10
 # (plain screencaps all through: a uiautomator dump would drop the overlay service)
 j_shot jam-home-today
+# The song's chords (the music app's chord view): a demo song (C Am F G, 2 s each) in the ear YouTube's
+# sound reaches; its chord in a corner card over the screen, on Home's card and the Control Center's tile
+jam --es song demo
+for _ in $(seq 1 40); do adb logcat -d -s JamSongHud:I | grep -q "shown" && break; sleep 0.5; done
+sleep 6
+j_shot jam-song-hud
+sleep 3
+j_shot jam-song-hud2
 # the banner when a sound card is plugged in
 jam --es banner card
 sleep 1
@@ -71,16 +79,22 @@ sleep 3
 # The panel: the modes with their number keys, the meter, the tuner, the pedals, the levels
 j_open
 j_shot jam-panel-bass
-j_show --es mode bass:7 --es page main --ei focus 1
+# the song line in focus (its chord, the key, the root on the neck), then its switch off: the tuner again
+j_show --es page main --ei focus 1
+j_shot jam-panel-song
+j_show --es chords off
+j_shot jam-panel-chords-off
+j_show --es chords on
+j_show --es mode bass:7 --es page main --ei focus 2
 j_shot jam-panel-bass-fuzz
-j_show --es page main --ei focus 2
+j_show --es page main --ei focus 3
 j_shot jam-panel-pedals
 j_page Amp --es page amp --ei focus 1
 j_shot jam-panel-amp
 j_page Output --es page output --ei focus 1
 j_shot jam-panel-output
 # A warning: the guard caught a loop (the panel says what it did, in the tuner's place)
-j_page Main --es page main --ei focus 1 --es problem feedback
+j_page Main --es page main --ei focus 2 --es problem feedback
 j_shot jam-panel-feedback
 j_show --es problem off
 j_close
@@ -92,7 +106,10 @@ j_open
 j_shot jam-panel-guitar
 j_close
 
-# Stopped: the card and the tile say it is ready, not live
+# Stopped: the card and the tile say it is ready, not live (and the song's ear stops listening)
+jam --es song off
+# (the song's lines kept now, before the Dojo's long run pushes them out of the log)
+adb logcat -d -s JamSong:* JamSongHud:* > "$OUT/jam-song.txt"
 jam --es jam stop
 sleep 4
 jam --es mode bass:2
@@ -179,6 +196,13 @@ grep -q "BassDojo.*result" "$j_log" || fail "Bass Dojo: no lesson reached its re
 grep -q "BassDojo.*sync" "$j_log" || fail "Bass Dojo: Play in sync never opened"
 
 adb logcat -d -s NeonJam:* JamPanel:* JamWidgets:* JamDebug:* | tail -n 60 >> "$j_log"
+tail -n 24 "$OUT/jam-song.txt" >> "$j_log"
 grep -q "JamPanel.*open" "$j_log" || fail "bass mode: the panel never opened"
 grep -q "JamPanel.*drawn" "$j_log" || fail "bass mode: the panel was never drawn"
+# the demo song is C Am F G: its chords heard, and the switch turned them off and on
+for want in "chord C" "chord Am" "chord F" "chord G"; do
+  grep -q "JamSong.*$want\b" "$OUT/jam-song.txt" || fail "song chords: never heard $want in the demo song"
+done
+grep -q "JamSong.*chords off" "$OUT/jam-song.txt" || fail "song chords: the switch never turned them off"
+grep -q "JamSongHud.*shown" "$OUT/jam-song.txt" || fail "song chords: the corner card never showed"
 cat "$j_log" | tail -n 30

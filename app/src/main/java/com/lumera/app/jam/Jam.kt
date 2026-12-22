@@ -173,8 +173,12 @@ internal object Jam {
         }
         main.postDelayed({ first = false }, 1_500L)
         JamDebug.register(c)
+        JamSong.init(c, handle)
         JamWidgets.publish()
     }
+
+    /** Runs [block] on the engine's own thread (heavy reads off the main thread). */
+    internal fun onEngine(block: () -> Unit) = work.execute(block)
 
     private fun prefs() = app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 

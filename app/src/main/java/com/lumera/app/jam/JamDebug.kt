@@ -51,7 +51,16 @@ internal object JamDebug {
         }
         intent.getStringExtra("page")?.let { p ->
             val page = when (p) { "amp" -> JamPage.Amp; "output" -> JamPage.Output; else -> JamPage.Main }
-            JamPanel.show(page, intent.getIntExtra("focus", if (page == JamPage.Main) 1 else 0))
+            JamPanel.show(page, intent.getIntExtra("focus", if (page == JamPage.Main) JamRow.Modes.ordinal else 0))
+        }
+        // the song's chords: `--es song demo` plays the demo song (C Am F G) into their ear, `off` stops it
+        when (intent.getStringExtra("song")) {
+            "demo" -> JamSong.demoSong(true)
+            "off" -> JamSong.demoSong(false)
+        }
+        when (intent.getStringExtra("chords")) {
+            "on" -> JamSong.setChords(true)
+            "off" -> JamSong.setChords(false)
         }
         intent.getStringExtra("problem")?.let { p ->
             Jam.problem = when (p) {

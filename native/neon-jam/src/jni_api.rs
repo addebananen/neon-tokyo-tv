@@ -3,7 +3,7 @@
 
 use std::sync::Mutex;
 
-use jni::objects::{JClass, JDoubleArray, JFloatArray, JIntArray, JLongArray};
+use jni::objects::{JClass, JDoubleArray, JFloatArray, JIntArray, JLongArray, JShortArray};
 use jni::sys::{jboolean, jfloat, jint, jlong, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 
@@ -197,6 +197,61 @@ pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativePluckPitch(env: J
     let Some(j) = jam(h) else { return };
     let r = j.host.pluck_pitch(onset.max(0) as u64, min_hz, max_hz);
     let _ = env.set_float_array_region(&out, 0, &[r.status as f32, r.hz, r.midi, r.clarity]);
+}
+
+/// The music playing (YouTube's samples, 16-bit), for the chord view: `n` samples of `ch`
+/// interleaved channels at `sr`.
+#[no_mangle]
+pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeSongFeedShort(env: JNIEnv, _c: JClass, h: jlong, data: JShortArray, n: jint, ch: jint, sr: jint) {
+    let Some(j) = jam(h) else { return };
+    let n = n.max(0) as usize;
+    if n == 0 || ch <= 0 || sr <= 0 {
+        return;
+    }
+    let mut buf = vec![0i16; n];
+    if env.get_short_array_region(&data, 0, &mut buf).is_ok() {
+        j.host.song_feed_i16(sr as f32, ch as usize, &buf);
+    }
+}
+
+/// The same, as floats.
+#[no_mangle]
+pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeSongFeedFloat(env: JNIEnv, _c: JClass, h: jlong, data: JFloatArray, n: jint, ch: jint, sr: jint) {
+    let Some(j) = jam(h) else { return };
+    let n = n.max(0) as usize;
+    if n == 0 || ch <= 0 || sr <= 0 {
+        return;
+    }
+    let mut buf = vec![0f32; n];
+    if env.get_float_array_region(&data, 0, &mut buf).is_ok() {
+        j.host.song_feed_f32(sr as f32, ch as usize, &buf);
+    }
+}
+
+/// One look of the chord view: [chord root (-1 none), quality (0 major, 1 minor, 2 augmented,
+/// 3 flat five), key root (-1 none), key minor (0/1), margin, energy, alive (0/1)].
+#[no_mangle]
+pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeSongLook(env: JNIEnv, _c: JClass, h: jlong, out: JFloatArray) {
+    let Some(j) = jam(h) else { return };
+    let l = j.host.song_look();
+    let (root, q, margin) = l.chord.map_or((-1.0, 0.0, 0.0), |c| (c.root as f32, c.q as i32 as f32, c.margin));
+    let (kr, km) = l.key.map_or((-1.0, 0.0), |k| (k.root as f32, if k.minor { 1.0 } else { 0.0 }));
+    let _ = env.set_float_array_region(&out, 0, &[root, q, kr, km, margin, l.energy, if l.alive { 1.0 } else { 0.0 }]);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeSongReset(_env: JNIEnv, _c: JClass, h: jlong) {
+    if let Some(j) = jam(h) {
+        j.host.song_reset();
+    }
+}
+
+/// The demo song into the chord view (CI: no YouTube there), or stopped.
+#[no_mangle]
+pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeSongDemo(_env: JNIEnv, _c: JClass, h: jlong, on: jboolean) {
+    if let Some(j) = jam(h) {
+        j.host.song_demo(on != JNI_FALSE);
+    }
 }
 
 /// Note starts since cursor[0]: their frames and loudness (dB); cursor[0] moves on. Returns how many.

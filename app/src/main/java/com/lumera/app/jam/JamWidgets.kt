@@ -78,10 +78,12 @@ internal object JamWidgets {
         TodayExtra.card = todayCard
         TodayExtra.width = 236.dp
         TodayExtra.shown = show
+        JamSong.update()
+        JamSongHud.update()
     }
 
     private fun statusLine(): String = when {
-        Jam.live -> "Live · ${Jam.current?.name ?: ""}"
+        Jam.live -> "Live · ${Jam.current?.name ?: ""}" + (JamSong.chord?.let { " · ${it.name}" } ?: "")
         Jam.problem != null -> Jam.problem!!.title
         Jam.cardIn -> "Ready · OK to play"
         else -> "Plug in a sound card"
@@ -156,8 +158,10 @@ private fun TodayCard(modifier: Modifier) {
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 CardWords(if (Jam.guitar) "Guitar" else "Bass", 13.sp, bold = true)
+                val chord = if (live) JamSong.chord else null
                 CardWords(
                     when {
+                        live && chord != null -> "${Jam.current?.name ?: ""} · ${chord.name}"
                         live -> Jam.current?.name ?: ""
                         Jam.problem != null -> Jam.problem!!.title
                         else -> "Sound card ready"

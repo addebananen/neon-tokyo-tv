@@ -3,6 +3,7 @@
 //! little delay as the box allows (AAudio, full duplex).
 
 pub mod amps;
+pub mod chords;
 pub mod dsp;
 pub mod engine;
 pub mod fx;

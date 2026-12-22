@@ -79,7 +79,7 @@ import kotlin.math.roundToInt
 internal enum class JamPage { Main, Amp, Output }
 
 /** The main page's lines, top to bottom, in the order the remote walks them. */
-internal enum class JamRow { Instrument, Modes, Pedals, Level, Music, Bottom }
+internal enum class JamRow { Instrument, Song, Modes, Pedals, Level, Music, Bottom }
 
 /** A pedal on the main page: its switch and its colour (the music app's pedal colours). */
 internal data class JamPedal(val name: String, val on: Int, val color: Color)
@@ -170,6 +170,11 @@ internal object JamPanel {
     var line by mutableStateOf(0)
         private set
 
+    /** A warning took the song line's place: the focus on it moves down to the modes. */
+    fun songLineGone() {
+        if (page == JamPage.Main && row == JamRow.Song) { row = JamRow.Modes; col = Jam.mode.coerceIn(0, Jam.modes.size - 1) }
+    }
+
     val isOpen: Boolean get() = window?.isShowing == true
 
     fun open(context: Context) {
@@ -194,6 +199,7 @@ internal object JamPanel {
         Jam.watching++
         NeonOverlayService.keyFirst = keys
         JamWidgets.panelOpen(true)
+        JamSongHud.update()
         snd(OsSounds.Kind.Open)
         Log.i(TAG, "open")
     }
@@ -206,6 +212,7 @@ internal object JamPanel {
         JamWidgets.panelOpen(false)
         snd(OsSounds.Kind.Close)
         w.hide()
+        JamSongHud.update()
         Log.i(TAG, "closed")
     }
 
@@ -292,6 +299,7 @@ internal object JamPanel {
 
     private fun cols(r: JamRow): Int = when (r) {
         JamRow.Instrument -> 2
+        JamRow.Song -> 1
         JamRow.Modes -> Jam.modes.size
         JamRow.Pedals -> pedalsOf(Jam.guitar).size
         JamRow.Level, JamRow.Music -> 1
@@ -310,7 +318,9 @@ internal object JamPanel {
                 val to = col + dy * g
                 if (to in 0 until n) { col = to; tick(); return }
             }
-            val next = row.ordinal + dy
+            var next = row.ordinal + dy
+            // (the song line isn't there while a warning takes its place)
+            if (next in rows.indices && rows[next] == JamRow.Song && Jam.problem != null) next += dy
             if (next !in rows.indices) { edge(); return }
             val from = row
             row = rows[next]
@@ -324,6 +334,8 @@ internal object JamPanel {
             return
         }
         when (row) {
+            // the chords' switch: right on, left off
+            JamRow.Song -> if ((dx > 0) != JamSong.enabled) { JamSong.setChords(dx > 0); snd(if (dx > 0) OsSounds.Kind.On else OsSounds.Kind.Off) } else edge()
             JamRow.Level -> Jam.setLevel(Jam.levelDb + dx * (if (repeat > 6) 2f else 1f))
             JamRow.Music -> Jam.changeMusic(Jam.music + dx * 0.05f)
             else -> {
@@ -341,6 +353,7 @@ internal object JamPanel {
         val ctx = NeonOverlayService.current ?: return
         when (row) {
             JamRow.Instrument -> Jam.pickInstrument(col == 1).also { snd(OsSounds.Kind.Select) }
+            JamRow.Song -> { JamSong.setChords(!JamSong.enabled); snd(if (JamSong.enabled) OsSounds.Kind.On else OsSounds.Kind.Off) }
             JamRow.Modes -> { Jam.pickMode(col); snd(OsSounds.Kind.Select) }
             JamRow.Pedals -> pedalsOf(Jam.guitar).getOrNull(col)?.let { p ->
                 Jam.tweak(p.on, if (Jam.on(p.on)) 0f else 1f)
@@ -687,26 +700,92 @@ private fun Meter(accent: Color) {
                 Words("Max ${dbText(ceil)}", 10.sp, if (lamp > 0.5f) Ink else Soft, numbers = true, shade = false)
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(7.dp))
         val p = Jam.problem
-        if (p != null) ProblemBox(p) else TunerLine(accent)
+        if (p != null) {
+            LaunchedEffect(p) { JamPanel.songLineGone() }
+            ProblemBox(p)
+        } else SongLine(accent, JamPanel.page == JamPage.Main && JamPanel.row == JamRow.Song)
     }
 }
 
 private fun lerpColor(a: Color, b: Color, t: Float) = androidx.compose.ui.graphics.lerp(a, b, t.coerceIn(0f, 1f))
 
+/**
+ * The line under the meter: the song's chord while music plays and the chords are on (the
+ * music app's chord view), the tuner otherwise; at its end the chords' switch. A white plate in
+ * focus, as every line here; OK (or right and left) turns the chords on and off.
+ */
+@Composable
+private fun SongLine(accent: Color, focused: Boolean) {
+    val lit by animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 1f, stiffness = 700f), label = "JamSongLine")
+    val plate = lit > 0.5f
+    val chord = if (JamSong.enabled) JamSong.chord else null
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(32.dp)
+            .ccPane(RoundedCornerShape(14.dp), { lit })
+            .padding(start = 12.dp, end = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.weight(1f)) {
+            if (chord != null) SongNow(chord, accent, plate) else TunerLine(accent, plate)
+        }
+        Spacer(Modifier.width(8.dp))
+        ChordSwitch(JamSong.enabled, plate, accent)
+    }
+}
+
+/** The chord now, its name large, the key after it, and where it lies on a short neck. */
+@Composable
+private fun SongNow(chord: SongChord, accent: Color, plate: Boolean) {
+    val ink = if (plate) Ink else Color.White
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Words("Song", 11.sp, ink.copy(alpha = 0.7f), shade = !plate)
+        Spacer(Modifier.width(8.dp))
+        ChordName(chord, 16.sp, accent, Modifier.width(50.dp), ink = ink, glow = !plate)
+        SongNeck(chord, Jam.guitar, accent, JamSong.changedAt, Modifier.weight(1f).height(26.dp), frets = 7, ink = ink)
+        Spacer(Modifier.width(6.dp))
+        Words(JamSong.key?.name ?: "", 10.sp, ink.copy(alpha = 0.55f), shade = !plate)
+    }
+}
+
+/** The chords' switch: a small pill that slides on, in the instrument's colour. */
+@Composable
+private fun ChordSwitch(on: Boolean, plate: Boolean, accent: Color) {
+    val k by animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 600f), label = "JamChordSwitch")
+    val ink = if (plate) Ink else Color.White
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Words("Chords", 10.sp, ink.copy(alpha = if (plate) 0.8f else 0.5f), shade = !plate)
+        Spacer(Modifier.width(6.dp))
+        Box(
+            Modifier.size(30.dp, 17.dp).drawBehind {
+                val r = CornerRadius(size.height / 2f)
+                drawRoundRect(lerpColor(ink.copy(alpha = if (plate) 0.16f else 0.2f), accent, k), cornerRadius = r)
+                val d = size.height - 4.dp.toPx()
+                val x = 2.dp.toPx() + (size.width - 4.dp.toPx() - d) * k
+                val at = Offset(x + d / 2f, size.height / 2f)
+                drawCircle(Color.Black.copy(alpha = 0.18f), d / 2f + 0.8.dp.toPx(), at + Offset(0f, 0.6.dp.toPx()))
+                drawCircle(Color.White, d / 2f, at)
+            }
+        )
+    }
+}
+
 /** The note ringing now, with a needle for how far it is from the note (green within 5 cents). */
 @Composable
-private fun TunerLine(accent: Color) {
+private fun TunerLine(accent: Color, plate: Boolean = false) {
     val n = Jam.note
+    val ink = if (plate) Ink else Color.White
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Words("Tuner", 11.sp, Soft)
+        Words("Tuner", 11.sp, ink.copy(alpha = 0.7f), shade = !plate)
         Spacer(Modifier.width(8.dp))
         if (n == null) {
-            Words(if (Jam.live) "Play an open string" else "—", 11.sp, Faint)
+            Words(if (Jam.live) "Play an open string" else "—", 11.sp, ink.copy(alpha = 0.45f), shade = !plate)
             return@Row
         }
-        Words("${n.name}${n.octave}", 15.sp, Color.White, numbers = true)
+        Words("${n.name}${n.octave}", 15.sp, ink, numbers = true, shade = !plate)
         Spacer(Modifier.width(10.dp))
         val inTune = abs(n.cents) <= 5f
         val c = if (inTune) LiveGreen else WarnAmber
@@ -717,14 +796,14 @@ private fun TunerLine(accent: Color) {
                 for (i in -5..5) {
                     val x = mid + i * size.width / 10.5f
                     val tall = if (i == 0) size.height else size.height * 0.45f
-                    drawRect(Color.White.copy(alpha = if (i == 0) 0.7f else 0.25f), Offset(x - 0.5.dp.toPx(), (size.height - tall) / 2f), Size(1.dp.toPx(), tall))
+                    drawRect(ink.copy(alpha = if (i == 0) 0.7f else 0.25f), Offset(x - 0.5.dp.toPx(), (size.height - tall) / 2f), Size(1.dp.toPx(), tall))
                 }
                 val x = mid + needle * size.width / 2.1f
                 drawRoundRect(c, Offset(x - 1.5.dp.toPx(), 0f), Size(3.dp.toPx(), size.height), CornerRadius(1.5.dp.toPx()))
             }
         )
         Spacer(Modifier.width(8.dp))
-        Words(if (inTune) "In tune" else "${if (n.cents > 0) "+" else "−"}${abs(n.cents).roundToInt()}¢", 11.sp, c, numbers = !inTune)
+        Words(if (inTune) "In tune" else "${if (n.cents > 0) "+" else "−"}${abs(n.cents).roundToInt()}¢", 11.sp, c, numbers = !inTune, shade = !plate)
     }
 }
 

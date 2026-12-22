@@ -3,6 +3,9 @@
 
 use std::sync::{Arc, Mutex};
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use crate::chords::{SongDemo, SongEar, SongLook};
 use crate::engine::{Shared, SCOPE_DECIMATE};
 use crate::pitch::{midi_of, Pitch};
 use crate::rig::tone_curve;
@@ -18,6 +21,9 @@ pub struct Host {
     /// read from any).
     sim: Mutex<Option<Sim>>,
     tuner: Mutex<(Pitch, Vec<f32>)>,
+    /// The chord view's ear on the music (YouTube's samples come in on its player's thread).
+    song: Arc<Mutex<SongEar>>,
+    song_demo: Mutex<Option<(Arc<AtomicBool>, std::thread::JoinHandle<()>)>>,
 }
 
 /// A pluck's note is clear from this clarity on.
@@ -45,7 +51,13 @@ pub struct TunerReading {
 
 impl Host {
     pub fn new() -> Self {
-        Host { shared: Shared::new(), sim: Mutex::new(None), tuner: Mutex::new((Pitch::new(TUNER_WINDOW), vec![0.0; TUNER_WINDOW])) }
+        Host {
+            shared: Shared::new(),
+            sim: Mutex::new(None),
+            tuner: Mutex::new((Pitch::new(TUNER_WINDOW), vec![0.0; TUNER_WINDOW])),
+            song: Arc::new(Mutex::new(SongEar::new())),
+            song_demo: Mutex::new(None),
+        }
     }
 
     pub fn start_sim(&self, sr: f32) {
@@ -135,6 +147,59 @@ impl Host {
         }
     }
 
+    /// The music playing, in (interleaved, at its own rate).
+    pub fn song_feed_i16(&self, sr: f32, ch: usize, data: &[i16]) {
+        self.song.lock().unwrap_or_else(|e| e.into_inner()).feed_i16(sr, ch, data);
+    }
+
+    pub fn song_feed_f32(&self, sr: f32, ch: usize, data: &[f32]) {
+        self.song.lock().unwrap_or_else(|e| e.into_inner()).feed_f32(sr, ch, data);
+    }
+
+    /// One look of the chord view (every 220 ms while it shows).
+    pub fn song_look(&self) -> SongLook {
+        self.song.lock().unwrap_or_else(|e| e.into_inner()).look()
+    }
+
+    pub fn song_reset(&self) {
+        self.song.lock().unwrap_or_else(|e| e.into_inner()).reset();
+    }
+
+    /// The demo song into the chord view's ear, in real time (on: true), or stopped.
+    pub fn song_demo(&self, on: bool) {
+        let mut g = self.song_demo.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((stop, t)) = g.take() {
+            stop.store(true, Ordering::Release);
+            let _ = t.join();
+        }
+        if !on {
+            return;
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        let st = stop.clone();
+        let song = self.song.clone();
+        let t = std::thread::Builder::new().name("neon-jam-song".into()).spawn(move || {
+            let sr = 48_000.0;
+            let mut demo = SongDemo::new(sr);
+            let mut buf = vec![0f32; 480];
+            let t0 = std::time::Instant::now();
+            let mut n: u64 = 0;
+            while !st.load(Ordering::Acquire) {
+                demo.fill(&mut buf);
+                song.lock().unwrap_or_else(|e| e.into_inner()).feed_f32(sr, 1, &buf);
+                n += 1;
+                let due = t0 + std::time::Duration::from_millis(n * 10);
+                let now = std::time::Instant::now();
+                if due > now {
+                    std::thread::sleep(due - now);
+                }
+            }
+        });
+        if let Ok(t) = t {
+            *g = Some((stop, t));
+        }
+    }
+
     pub fn curve(&self, freqs: &[f32], out: &mut [f32]) {
         tone_curve(&self.shared.params, self.shared.sample_rate(), freqs, out);
     }
@@ -148,6 +213,7 @@ impl Default for Host {
 
 impl Drop for Host {
     fn drop(&mut self) {
+        self.song_demo(false);
         self.stop_sim();
     }
 }

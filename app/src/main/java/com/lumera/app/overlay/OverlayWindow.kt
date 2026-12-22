@@ -39,6 +39,8 @@ internal class OverlayWindow(
     private val exitMs: Long,
     /** The whole screen, for a panel that dims what is behind it. */
     private val fullScreen: Boolean = false,
+    /** Where the content sits in its window (the top right by default, as the banners). */
+    private val align: Alignment = Alignment.TopEnd,
     private val content: @Composable (shown: Boolean) -> Unit
 ) : LifecycleOwner, SavedStateRegistryOwner {
     private val registry = LifecycleRegistry(this)
@@ -67,7 +69,7 @@ internal class OverlayWindow(
             // Right-aligned in a window as wide as the screen: a window that wraps its content is
             // measured at the narrow dialog width first, which squeezed the HUD's chips
             setContent {
-                Box(if (fullScreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) { content(shown.value) }
+                Box(if (fullScreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), contentAlignment = align) { content(shown.value) }
             }
         }
         val params = WindowManager.LayoutParams(
@@ -130,6 +132,7 @@ internal class OverlayWindow(
     companion object {
         const val RIGHT = Gravity.END or Gravity.CENTER_VERTICAL
         const val TOP_RIGHT = Gravity.END or Gravity.TOP
+        const val TOP_LEFT = Gravity.START or Gravity.TOP
         const val FULL = Gravity.FILL
     }
 }

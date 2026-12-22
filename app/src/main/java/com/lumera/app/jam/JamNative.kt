@@ -20,6 +20,11 @@ internal object JamNative {
     @JvmStatic external fun nativeStart(h: Long, inDevice: Int, outDevice: Int, sampleRate: Int, exclusive: Boolean): Int
     @JvmStatic external fun nativeStartSim(h: Long, sampleRate: Int)
     @JvmStatic external fun nativeStop(h: Long)
+    @JvmStatic external fun nativeSongFeedShort(h: Long, data: ShortArray, n: Int, channels: Int, sampleRate: Int)
+    @JvmStatic external fun nativeSongFeedFloat(h: Long, data: FloatArray, n: Int, channels: Int, sampleRate: Int)
+    @JvmStatic external fun nativeSongLook(h: Long, out: FloatArray)
+    @JvmStatic external fun nativeSongReset(h: Long)
+    @JvmStatic external fun nativeSongDemo(h: Long, on: Boolean)
     @JvmStatic external fun nativePluckPitch(h: Long, onset: Long, minHz: Float, maxHz: Float, out: FloatArray)
     @JvmStatic external fun nativeLastError(h: Long): String?
     @JvmStatic external fun nativeSetParam(h: Long, i: Int, v: Float)

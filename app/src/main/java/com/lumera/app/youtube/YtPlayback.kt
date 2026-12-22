@@ -241,7 +241,8 @@ object YtPlayback {
         val ctx = context.applicationContext
         app = ctx
         // MediaCodec decoders only: YouTube's AV1 through the software extension would choke the TV
-        val renderers = DefaultRenderersFactory(ctx)
+        // (in the OS the sound passes the bass mode's chord ear on its way out: JamSong)
+        val renderers = (if (com.lumera.app.os.NeonOs.active) ChordTapRenderers(ctx) else DefaultRenderersFactory(ctx))
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
             .setEnableDecoderFallback(true)
             .apply { if (com.lumera.app.os.NeonOs.active) setMediaCodecSelector(com.lumera.app.os.DecoderManager.selector) }
@@ -1582,4 +1583,19 @@ object YtPlayback {
         _state.value = YtNowPlaying(history = _state.value.history, qualityPick = qualityPick)
         dropPicture()
     }
+}
+
+/**
+ * Neon Tokyo OS: YouTube's renderers with one more step in the sound's way, a tee that hands
+ * the samples to the bass mode's chord ear (it takes them only while the chords are wanted;
+ * the sound itself goes on unchanged).
+ */
+@OptIn(UnstableApi::class)
+private class ChordTapRenderers(context: Context) : DefaultRenderersFactory(context) {
+    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink =
+        androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+            .setEnableFloatOutput(enableFloatOutput)
+            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .setAudioProcessors(arrayOf(androidx.media3.exoplayer.audio.TeeAudioProcessor(com.lumera.app.jam.JamSong.sink)))
+            .build()
 }
