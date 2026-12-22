@@ -647,6 +647,56 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Neon Tokyo OS: every episode out so far marked watched in one go, or, when all of them
+     * already are, taken back (Apple TV's "Mark as Watched" on a whole show).
+     */
+    fun toggleSeriesWatched() {
+        val meta = _state.value.meta ?: return
+        if (meta.type != "series") return
+        val streamId = _state.value.resolvedId ?: meta.id
+        val aired = airedEpisodes(meta.videos)
+        if (aired.isEmpty()) return
+        val map = _state.value.episodeProgressMap
+        val allSeen = aired.all { map["S${it.season}:E${it.episode}"]?.watched == true }
+
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+            if (allSeen) {
+                aired.forEach { ep ->
+                    val playbackId = "$streamId:${ep.season}:${ep.episode}"
+                    dao.deleteHistoryItem(playbackId)
+                    dao.getSeriesEpisodeHistory("$playbackId:%").forEach { dao.deleteHistoryItem(it.id) }
+                }
+                traktSyncManager.pushEpisodesWatched(streamId, aired.map { it.season to it.episode }, watched = false)
+            } else {
+                val now = System.currentTimeMillis()
+                val entries = aired
+                    .filter { map["S${it.season}:E${it.episode}"]?.watched != true }
+                    .map { ep ->
+                        WatchHistoryEntity(
+                            id = "$streamId:${ep.season}:${ep.episode}",
+                            title = ep.title.takeIf { it.isNotBlank() && it != "Episode" }
+                                ?: "S${ep.season}:E${ep.episode} - ${meta.name}",
+                            poster = meta.poster,
+                            position = 0L,
+                            duration = 0L,
+                            lastWatched = now,
+                            type = "series",
+                            watched = true
+                        )
+                    }
+                entries.forEach { dao.upsertHistory(it) }
+                if (traktSyncManager.pushEpisodesWatched(streamId, aired.map { it.season to it.episode }, watched = true)) {
+                    entries.forEach { dao.upsertHistory(it.copy(scrobbled = true)) }
+                }
+            }
+            val updatedMap = buildEpisodeProgressMap(streamId)
+            _state.value = _state.value.copy(episodeProgressMap = updatedMap)
+            computeAndStoreNextUp(streamId, meta.name, meta.poster, meta.videos)
+            Log.i("NeonFilm", "series ${if (allSeen) "unwatched" else "watched"}: ${aired.size} episodes")
+        }
+    }
+
     // 1. Open Episodes (Series)
     fun openEpisodes() {
         val videos = _state.value.meta?.videos ?: emptyList()

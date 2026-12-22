@@ -692,6 +692,16 @@ internal fun NextUpCard(
                 maxLines = if (os) 1 else 2,
                 overflow = TextOverflow.Ellipsis
             )
+            // Neon Tokyo OS: one line of what happens in it, where the card stood empty between the
+            // title and the ring (critic film round 6)
+            val story = info.overview?.trim()?.takeIf { os && it.isNotEmpty() }
+            if (story != null) Text(
+                text = story,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                color = Color.White.copy(alpha = 0.6f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             if (os) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                 // Neon Tokyo OS: the countdown, then Back as a key the remote has, as in the OS's own hints
                 Text(

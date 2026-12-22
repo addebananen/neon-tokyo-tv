@@ -96,9 +96,11 @@ internal fun OsLiveBanner(
             .padding(start = Edge, end = Edge, top = 140.dp, bottom = 44.dp)
     ) {
         Row(verticalAlignment = Alignment.Bottom) {
-            // (level with the channel line and the title: at the foot it hung below the words,
-            // critic round 3)
-            LogoPlate(channel, Modifier.align(Alignment.Top).padding(top = 2.dp))
+            // The plate and the words as one block on the foot: the plate level with the channel
+            // line (critic round 3: at the foot it hung below the words; film round 6: tied to the
+            // top of the key column, it floated 110 px over a short banner)
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.Top) {
+            LogoPlate(channel, Modifier.padding(top = 2.dp))
             Spacer(Modifier.width(28.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -122,7 +124,18 @@ internal fun OsLiveBanner(
                 )
                 Spacer(Modifier.height(8.dp))
                 when {
-                    problem != null -> Text(problem, style = words(15.sp, Color(0xFFFFB4C8)), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    // What is wrong in words, then why and the way on, quieter (critic film round 6:
+                    // "Your provider refused this channel (404)" read as a code, with no way on)
+                    problem != null -> {
+                        Text("This channel isn\u2019t available right now", style = words(15.sp, Color(0xFFFFB4C8), FontWeight.Medium), maxLines = 1)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            liveProblemWhy(problem) + if (count > 1) "  \u00B7  \u25B2 \u25BC for another channel" else "",
+                            style = words(14.sp, Color.White.copy(alpha = 0.6f)),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     // Looking ahead: when it is on, how long until, and what it is
                     later != null -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -199,6 +212,7 @@ internal fun OsLiveBanner(
                     )
                 }
             }
+            }
             Spacer(Modifier.width(32.dp))
             // The time now and where in the list, then the keys, their chips on one left line
             // (critic round 1: no clock, and the right-aligned hints made a ragged column)
@@ -226,6 +240,16 @@ internal fun OsLiveBanner(
                 }
             }
         }
+    }
+}
+
+/** Why a channel isn't playing, as the banner's quieter second line says it. */
+internal fun liveProblemWhy(problem: String): String {
+    val code = Regex("\\((\\d{3})\\)").find(problem)?.groupValues?.get(1)
+    return when {
+        problem.startsWith("Your provider refused") ->
+            "Your provider turned it away" + (code?.let { " (error $it)" } ?: "")
+        else -> "Nothing is coming from it"
     }
 }
 

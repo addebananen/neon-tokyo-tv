@@ -698,7 +698,7 @@ private fun OsGameHits(games: List<com.lumera.app.launcher.AnyGame>, onPlay: (co
 @Composable
 private fun <T> OsHitLine(label: String, hits: List<T>, pill: @Composable (T, Boolean) -> Unit, onOpen: (T) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
-        Text(label, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp)
+        Text(label, fontFamily = GlassFamily, color = Color.White.copy(alpha = 0.86f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(14.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 56.dp), modifier = Modifier.bleedEnd(56.dp)) {
             itemsIndexed(hits) { i, hit ->
@@ -722,7 +722,7 @@ private fun <T> OsHitLine(label: String, hits: List<T>, pill: @Composable (T, Bo
 /** The people a search found: their face in a circle, their name, and what they are known for. */
 @Composable
 private fun OsPeopleHits(people: List<com.lumera.app.data.tmdb.TmdbPersonHit>, onOpen: (com.lumera.app.data.tmdb.TmdbPersonHit) -> Unit) {
-    OsHitLine("PEOPLE", people, pill = { p, focused ->
+    OsHitLine("People", people, pill = { p, focused ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             AsyncImage(
                 model = p.photo, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
@@ -746,7 +746,7 @@ private fun OsChannelHits(
     onAir: (com.lumera.app.livetv.IptvChannel) -> String?,
     onTune: (com.lumera.app.livetv.IptvChannel) -> Unit
 ) {
-    OsHitLine("LIVE", channels, pill = { c, focused ->
+    OsHitLine("Live TV", channels, pill = { c, focused ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 contentAlignment = Alignment.Center,
@@ -773,7 +773,7 @@ private fun OsTubeRow(videos: List<com.lumera.app.youtube.YtVideo>, onOpen: (com
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp)) {
             com.lumera.app.launcher.NeonGlyph(com.lumera.app.launcher.Glyph.YouTube, Color(0xFFFF4D6D), Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("ON YOUTUBE", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp)
+            Text("On YouTube", fontFamily = GlassFamily, color = Color.White.copy(alpha = 0.9f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         }
         // (on to the screen's edge, as a row of pictures runs on a TV: the next card's words were cut
         // at the page's margin, round 52)
@@ -885,7 +885,7 @@ private fun OsResults(
                 )
             }
             if (rest.isNotEmpty()) item(key = "person-films-title", span = { GridItemSpan(maxLineSpan) }) {
-                OsSectionLabel("FILMS AND SERIES")
+                OsSectionLabel("Films and series")
             }
         } else if (hit != null) {
             item(key = "top-hit", span = { GridItemSpan(maxLineSpan) }) {
@@ -908,7 +908,7 @@ private fun OsResults(
         val firstRow = rest.take(OS_COLUMNS)
         val more = rest.drop(OS_COLUMNS)
         if (tube.isNotEmpty() && hit != null && rest.isNotEmpty()) item(key = "films-title", span = { GridItemSpan(maxLineSpan) }) {
-            OsSectionLabel("FILMS AND SERIES")
+            OsSectionLabel("Films and series")
         }
         itemsIndexed(firstRow, key = { i, m -> "${m.id}#$i" }) { i, m ->
             val index = if (hit != null) i + 1 else i
@@ -919,7 +919,7 @@ private fun OsResults(
                 OsTubeRow(tube, onTube, if (items.isEmpty()) Modifier.focusRequester(entryRequester) else Modifier)
             }
             if (more.isNotEmpty()) item(key = "more-title", span = { GridItemSpan(maxLineSpan) }) {
-                OsSectionLabel("MORE FILMS AND SERIES")
+                OsSectionLabel("More films and series")
             }
         }
         itemsIndexed(more, key = { i, m -> "${m.id}#${i + OS_COLUMNS}" }) { i, m ->
@@ -931,7 +931,9 @@ private fun OsResults(
 
 @Composable
 private fun OsSectionLabel(text: String) {
-    Text(text, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+    // (as the page's other headings, "Popular films": grey capitals here read as a second style,
+    // critic film round 6)
+    Text(text, fontFamily = GlassFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.9f), maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
 }
 
 /**

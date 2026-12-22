@@ -1200,6 +1200,7 @@ fun BasePlayerScaffold(
         if (!uiState.errorMessage.isNullOrBlank()) {
             PlayerErrorOverlay(
                 errorMessage = uiState.errorMessage.orEmpty(),
+                aside = com.lumera.app.os.NeonOs.active && panelOpen,
                 // OS: the page says which film or episode it is about (critic round 17)
                 what = (seriesTitle?.takeIf { it.isNotBlank() } ?: title).takeIf { com.lumera.app.os.NeonOs.active && it.isNotBlank() },
                 onBack = onBack,
@@ -1766,7 +1767,10 @@ fun BasePlayerScaffold(
                     .offset { androidx.compose.ui.unit.IntOffset(0, -buttonBottomPadding.value.roundToPx()) }
             ) {
                 NextUpCard(
-                    info = NextEpisodeInfo(title = "The Harbour at Night", thumbnail = null, seasonNumber = 2, episodeNumber = 5),
+                    info = NextEpisodeInfo(
+                        title = "The Harbour at Night", thumbnail = null, seasonNumber = 2, episodeNumber = 5,
+                        overview = "Mika follows a paper lantern down to the harbour, where the night market is packing up."
+                    ),
                     countdownSeconds = 7,
                     totalSeconds = 10,
                     running = uiState.isPlaying,
@@ -2760,6 +2764,9 @@ private fun SeekOverlay(
 ) {
     // Neon Tokyo OS: the same bar and times as the full controls, only without the buttons
     if (com.lumera.app.os.NeonOs.active) {
+        // (the playhead glows in the film's own light, as on the full controls: in the look's blue
+        // here it changed colour between the two, critic film round 6)
+        val light by com.lumera.app.ui.player.os.rememberFilmLight(active = true, fallback = accent)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2786,7 +2793,7 @@ private fun SeekOverlay(
             }
             // Same box, glow and place as the line in the full controls, so nothing jumps between them
             Box(Modifier.fillMaxWidth().height(20.dp)) {
-                ProgressBar(currentPosition = currentPositionMs, duration = durationMs, isFocused = true, glow = accent)
+                ProgressBar(currentPosition = currentPositionMs, duration = durationMs, isFocused = true, glow = light)
             }
             Spacer(modifier = Modifier.height(6.dp))
             OsTimeRow(currentPositionMs, durationMs)
@@ -2918,6 +2925,8 @@ private fun PauseBrandOverlay(
 private fun PlayerErrorOverlay(
     errorMessage: String,
     onBack: () -> Unit,
+    /** A panel is open on the right: the words step to the left, clear of it. */
+    aside: Boolean = false,
     what: String? = null,
     onRetry: (() -> Unit)? = null,
     onSwitchSource: (() -> Unit)? = null
@@ -2939,13 +2948,18 @@ private fun PlayerErrorOverlay(
                     listOf(Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.8f))
                 )
             )
-            .focusable(),
-        contentAlignment = Alignment.Center
+            .focusable()
     ) {
+        // (Neon Tokyo OS: with a panel open, Sources or Picture & sound, the words stand on the
+        // left at the player's line, not under the panel; critic film round 6)
+        val side by animateFloatAsState(if (aside) 1f else 0f, tween(280), label = "errorAside")
+        val textSide = if (aside) TextAlign.Start else TextAlign.Center
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = if (aside) Alignment.Start else Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
+                .align(androidx.compose.ui.BiasAlignment(-side, 0f))
+                .padding(start = (PlayerEdge - 32.dp) * side)
                 .widthIn(max = 560.dp)
                 .padding(horizontal = 32.dp)
         ) {
@@ -2953,7 +2967,7 @@ private fun PlayerErrorOverlay(
                 text = what,
                 style = MaterialTheme.typography.titleMedium,
                 color = Color.White.copy(alpha = 0.6f),
-                textAlign = TextAlign.Center,
+                textAlign = textSide,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -2961,13 +2975,13 @@ private fun PlayerErrorOverlay(
                 text = if (com.lumera.app.os.NeonOs.active) "This source didn\u2019t play" else "This source didn't play",
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = Color.White,
-                textAlign = TextAlign.Center
+                textAlign = textSide
             )
             Text(
                 text = if (com.lumera.app.os.NeonOs.active) errorMessage.replace('\'', '\u2019') else errorMessage,
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.66f),
-                textAlign = TextAlign.Center,
+                textAlign = textSide,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )

@@ -399,6 +399,29 @@ class TraktSyncManager @Inject constructor(
     }
 
     /**
+     * Mark many episodes of a show watched (or take them back) on Trakt in one request, season by
+     * season. True when Trakt took it.
+     */
+    suspend fun pushEpisodesWatched(showImdbId: String, episodes: List<Pair<Int, Int>>, watched: Boolean): Boolean {
+        if (episodes.isEmpty() || traktAuthManager.getAccessToken() == null) return false
+        val ids = TraktContentIds.traktIds(showImdbId) ?: return false
+        return withContext(Dispatchers.IO) {
+            try {
+                val seasons = episodes.groupBy({ it.first }, { it.second }).toSortedMap().map { (season, numbers) ->
+                    TraktSyncSeason(season, numbers.distinct().sorted().map { TraktSyncEpisode(it) })
+                }
+                val body = TraktSyncRequest(shows = listOf(TraktSyncItem(ids = ids, seasons = seasons)))
+                val response = if (watched) traktSyncApi.addToHistory(body) else traktSyncApi.removeFromHistory(body)
+                Log.d(TAG, "pushEpisodesWatched ${episodes.size} ${if (watched) "watched" else "unwatched"}: ${response.code()}")
+                response.isSuccessful
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to push episodes to Trakt", e)
+                false
+            }
+        }
+    }
+
+    /**
      * Remove an episode from watched history on Trakt.
      */
     suspend fun pushEpisodeUnwatched(showImdbId: String, season: Int, episode: Int) {

@@ -2024,7 +2024,8 @@ class MainActivity : ComponentActivity() {
                                         title = episodeDisplayTitle(ep),
                                         thumbnail = ep.thumbnail,
                                         seasonNumber = ep.season,
-                                        episodeNumber = ep.episode
+                                        episodeNumber = ep.episode,
+                                        overview = ep.overview
                                     )
                                 }
                             }

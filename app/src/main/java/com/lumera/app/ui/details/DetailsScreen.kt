@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.RectangleShape
 import com.lumera.app.ui.theme.LocalRoundCorners
@@ -85,6 +86,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -399,10 +401,25 @@ private fun DetailsScreenBody(
             if (com.lumera.app.ui.motion.NeonMotion.enabled) com.lumera.app.ui.components.DetailsHint.get("$type:$id") else null
         }
         // The shade over the artwork: dark behind the words on the left, a floor under the rows
+        // (Neon Tokyo OS: measured on the screen's own width, darker out to where the story ends:
+        // over 1700 px it stopped short of the words on a 4K screen, and the story sat on the
+        // gold armour, critic film round 6)
         val heroShade = Modifier
                     .fillMaxSize()
                     .background(
-                        Brush.horizontalGradient(
+                        if (com.lumera.app.os.NeonOs.active) Brush.horizontalGradient(
+                            colorStops = arrayOf(
+                                0.0f to bg,
+                                0.12f to bg.copy(alpha = 0.96f),
+                                0.26f to bg.copy(alpha = 0.9f),
+                                0.4f to bg.copy(alpha = 0.8f),
+                                0.52f to bg.copy(alpha = 0.64f),
+                                0.64f to bg.copy(alpha = 0.42f),
+                                0.76f to bg.copy(alpha = 0.2f),
+                                0.9f to bg.copy(alpha = 0.05f),
+                                1.0f to Color.Transparent
+                            )
+                        ) else Brush.horizontalGradient(
                             colorStops = arrayOf(
                                 0.0f to bg,
                                 0.12f to bg.copy(alpha = 0.96f),
@@ -529,12 +546,20 @@ private fun DetailsScreenBody(
             ) {
             // ── Hero item (fixed height, scroll-suppressed) ──
             item(key = "hero") {
+            // Neon Tokyo OS: the best-source line's room goes once nothing is found, and the hero
+            // shrinks by as much, so the buttons stay put and what follows rises into the gap
+            // (critic film round 6: a 120 px dead band over "Season 1" on a series)
+            val osSourceRoom by animateDpAsState(
+                if (!com.lumera.app.os.NeonOs.active || state.bestSource != null || state.findingBestSource) 40.dp else 0.dp,
+                tween(420),
+                label = "sourceRoom"
+            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     // (Neon Tokyo OS: a little shorter, so what comes next, the episodes or the
                     // cast, peeks in whole at the foot rather than a heading cut in half, round 1)
-                    .height(if (com.lumera.app.os.NeonOs.active) 468.dp else 500.dp)
+                    .height(if (com.lumera.app.os.NeonOs.active) 428.dp + osSourceRoom else 500.dp)
                     .padding(start = 48.dp, end = 48.dp, top = 60.dp, bottom = 24.dp)
                     .onFocusChanged { heroHasFocus = it.hasFocus },
                 verticalArrangement = Arrangement.Bottom
@@ -700,7 +725,7 @@ private fun DetailsScreenBody(
                     // About seventy letters a line, which reads easily from the sofa
                     modifier = Modifier
                         .widthIn(max = if (com.lumera.app.os.NeonOs.active) 500.dp else 560.dp)
-                        .then(if (com.lumera.app.os.NeonOs.active) Modifier.wordPool(0.5f, padStart = 40.dp, padEnd = 72.dp, padY = 22.dp) else Modifier)
+                        .then(if (com.lumera.app.os.NeonOs.active) Modifier.wordPool(0.6f, padStart = 40.dp, padEnd = 96.dp, padY = 22.dp) else Modifier)
                         .entranceStep(2, heroPlayed)
                 )
                 Spacer(modifier = Modifier.height(32.dp))
@@ -810,6 +835,21 @@ private fun DetailsScreenBody(
                             )
                         }
 
+                        // Neon Tokyo OS: every episode out so far seen in one press, as a film's
+                        // tick does (critic film round 6: a series had no way to it but episode by
+                        // episode)
+                        if (com.lumera.app.os.NeonOs.active) {
+                            val seriesSeen = remember(currentMovie.videos, state.episodeProgressMap) {
+                                seriesAllWatched(currentMovie.videos) { s, e -> state.episodeProgressMap["S$s:E$e"]?.watched == true }
+                            }
+                            ExpandableIconButton(
+                                label = if (seriesSeen) "Series watched" else "Mark series watched",
+                                icon = if (seriesSeen) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
+                                isActive = seriesSeen,
+                                onClick = { viewModel.toggleSeriesWatched() }
+                            )
+                        }
+
                         ExpandableIconButton(
                             label = if (isInWatchlist) "Watchlisted" else "Add to watchlist",
                             icon = if (isInWatchlist) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
@@ -913,13 +953,22 @@ private fun DetailsScreenBody(
                 }
 
                 // The source Play starts, so the list rarely needs opening
-                Spacer(modifier = Modifier.height(14.dp))
-                BestSourceLine(
-                    best = state.bestSource,
-                    finding = state.findingBestSource,
-                    textColor = textColor,
-                    accent = accentColor
-                )
+                Box(
+                    Modifier
+                        .height(osSourceRoom)
+                        .clipToBounds(),
+                    contentAlignment = Alignment.TopStart
+                ) {
+                    Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true)) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        BestSourceLine(
+                            best = state.bestSource,
+                            finding = state.findingBestSource,
+                            textColor = textColor,
+                            accent = accentColor
+                        )
+                    }
+                }
             }
             } // hero item
 

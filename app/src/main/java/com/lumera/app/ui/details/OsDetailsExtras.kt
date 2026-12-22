@@ -71,14 +71,16 @@ import com.lumera.app.ui.theme.themed
 internal fun OsExtrasRow(videos: List<TmdbVideoInfo>, onPlay: (TmdbVideoInfo) -> Unit) {
     val density = LocalDensity.current
     val pivot = remember(density) {
-        // (the grown card's edge lands on the line, so the card itself stands on the keyline; see OsEpisodes)
-        FocusPivotSpec(customOffset = with(density) { (48.dp - liftOverhang(264.dp)).toPx() }, stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() })
+        // (the card in focus grows to the right from the keyline, so its grown edge stands on the
+        // line too; see OsEpisodes)
+        FocusPivotSpec(customOffset = with(density) { 48.dp.toPx() }, stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() })
     }
     CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
         LazyRow(
             // (one leading fade for every row of the page, critic round 3)
             modifier = Modifier.osLeadingFade(clearUntil = 34.dp, opaqueAt = 41.dp, tail = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(22.dp),
+            // (room for the card in focus to grow to the right without reaching the next one)
+            horizontalArrangement = Arrangement.spacedBy(32.dp),
             contentPadding = PaddingValues(start = 48.dp, end = 360.dp)
         ) {
             itemsIndexed(videos, key = { _, v -> v.key }) { i, v ->
@@ -103,7 +105,9 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, onCli
                     if (last) right = FocusRequester.Cancel
                 }
                 .onFocusChanged { focused = it.isFocused }
-                .glassLift(focused, shape)
+                // (grown to the right: from its middle the first one stood 16 dp past the page's
+                // 48 dp line, critic film round 6)
+                .glassLift(focused, shape, pinLeft = true)
                 .clip(shape)
                 .background(Color.White.copy(alpha = 0.07f))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
@@ -178,7 +182,9 @@ internal fun OsInformation(enrichment: TmdbEnrichment, series: Boolean, modifier
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(200), label = "information")
     Column(
         modifier
-            .padding(horizontal = 36.dp)
+            // (the words on the page's 48 dp line in 18 dp of glass: 12 dp read cramped beside
+            // the other cards, critic film round 6)
+            .padding(horizontal = 30.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             // (lit as glass, as every other focus on the page fills, not a ring alone, round 5)
@@ -187,7 +193,7 @@ internal fun OsInformation(enrichment: TmdbEnrichment, series: Boolean, modifier
             .border(2.dp, Color.White.copy(alpha = 0.9f * lit), RoundedCornerShape(18.dp))
             .onFocusChanged { focused = it.isFocused }
             .focusable()
-            .padding(horizontal = 12.dp, vertical = 14.dp)
+            .padding(horizontal = 18.dp, vertical = 16.dp)
     ) {
         Text(
             "Information",

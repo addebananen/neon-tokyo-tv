@@ -309,12 +309,11 @@ private fun FilmographySection(
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val endPadding = (screenWidth - startPad - 120.dp).coerceAtLeast(120.dp)
 
-    // (OS: the poster in focus grows from its middle; its grown edge lands on the line so the
-    // poster itself stands on the keyline)
-    val overhangPx = remember(density) { with(density) { if (com.lumera.app.os.NeonOs.active) (120.dp * 0.04f).toPx() else 0f } }
+    // (OS: the poster in focus grows to the right from the keyline, so its grown edge stands on
+    // the line; from its middle it stood 5 dp past it, critic film round 6)
     val pivotSpec = remember(paddingPx) {
         FocusPivotSpec(
-            customOffset = paddingPx - overhangPx,
+            customOffset = paddingPx,
             stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }
         )
     }
@@ -345,7 +344,8 @@ private fun FilmographySection(
     CompositionLocalProvider(LocalBringIntoViewSpec provides pivotSpec) {
         LazyRow(
             state = rememberLazyListState(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            // (OS: room for the poster in focus to grow to the right)
+            horizontalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 14.dp else 10.dp),
             contentPadding = PaddingValues(start = startPad, end = endPadding)
         ) {
             itemsIndexed(credits, key = { i, it -> "${it.tmdbId}_$i" }) { index, item ->
@@ -389,7 +389,11 @@ private fun FilmographyCard(
         modifier = modifier
             .width(120.dp)
             .height(180.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                if (os) translationX = (scale - 1f) * size.width / 2f
+            }
             .clip(cardShape)
             .background(Color.White.copy(0.06f))
             .border(
