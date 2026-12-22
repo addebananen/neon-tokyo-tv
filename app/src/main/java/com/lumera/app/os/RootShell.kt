@@ -15,18 +15,24 @@ object RootShell {
 
     @Volatile private var refused = false
 
+    /** Root has answered yes at least once in this process (so asking again shows no prompt). */
+    @Volatile var granted = false
+        private set
+
     val possible: Boolean get() = NeonOs.active && !refused
 
     /** Runs [command] through `su -c`, its output, or null without root or after [timeoutMs]. */
     fun run(command: String, timeoutMs: Long = 4_000): String? {
         if (!possible) return null
         return try {
-            val p = ProcessBuilder("su", "-c", command).redirectErrorStream(false).start()
+            // (errors to nowhere: a command that wrote much there filled the unread pipe and hung)
+            val p = ProcessBuilder("su", "-c", command).redirectError(ProcessBuilder.Redirect.to(java.io.File("/dev/null"))).start()
             val out = StringBuilder()
             val reader = Thread {
                 runCatching { p.inputStream.bufferedReader().use { r -> r.forEachLine { out.appendLine(it) } } }
             }.apply { isDaemon = true; start() }
-            if (!p.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
+            // The first ask may be Magisk's prompt on the TV, waiting for Adrian's answer
+            if (!p.waitFor(if (granted) timeoutMs else maxOf(timeoutMs, 20_000L), TimeUnit.MILLISECONDS)) {
                 p.destroy()
                 Log.w(TAG, "timeout: ${command.take(60)}")
                 return null
@@ -40,6 +46,7 @@ object RootShell {
                 }
                 return null
             }
+            granted = true
             synchronized(out) { out.toString() }
         } catch (e: Exception) {
             refused = true
