@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -50,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -130,7 +132,7 @@ private fun shade(lit: Float) = Shadow(Color.Black.copy(alpha = 0.5f * (1f - lit
  * A button: clear liquid glass lit at its rim at rest, a white plate in focus, the way Apple TV's
  * buttons turn.
  */
-private fun Modifier.ccPane(shape: Shape, lit: () -> Float): Modifier =
+internal fun Modifier.ccPane(shape: Shape, lit: () -> Float): Modifier =
     drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), Clear) }
         .glassPane(HomeGlass.Liquid, shape, lit).drawBehind {
         val l = lit()
@@ -206,7 +208,12 @@ internal fun ControlPanel(model: CcModel, shown: Boolean) {
                 },
                 label = "CcPage"
             ) { page ->
-                if (page == CcPage.Main) MainPage(model) else ListPage(model, page)
+                when (page) {
+                    CcPage.Main -> MainPage(model)
+                    // Neon Tokyo OS: Now Playing's own page, the cover large and its buttons
+                    CcPage.Playing -> NowPage(model, LIST_W) { lit -> ccPane(RoundedCornerShape(50), lit) }
+                    else -> ListPage(model, page)
+                }
             }
         }
         if (model.poweringOff) PowerOff()
@@ -338,6 +345,7 @@ private fun Button(model: CcModel, item: CcItem) {
             scaleY = s
         }
     when {
+        item == CcItem.NowPlaying -> NowTile(model, focused) { l -> ccPane(RoundedCornerShape(22.dp), l) }
         item == CcItem.Power -> Box(
             mod.fillMaxSize().ccPane(shape) { lit },
             contentAlignment = Alignment.Center
@@ -376,7 +384,10 @@ private fun Button(model: CcModel, item: CcItem) {
                 ),
                 contentAlignment = Alignment.Center
             ) {
-                NeonGlyph(if (item == CcItem.Audio) soundGlyph(model) else glyphOf(item), { if (on) (if (Os) OnSystemBlue else Ink) else lerp(Color.White, Ink, lit) }, Modifier.size(17.dp), plain = true)
+                val markInk = { if (on) (if (Os) OnSystemBlue else Ink) else lerp(Color.White, Ink, lit) }
+                val extraIcon = if (item == CcItem.Extra) CcExtra.icon else null
+                if (extraIcon != null) Box(Modifier.size(17.dp), contentAlignment = Alignment.Center) { extraIcon(markInk()) }
+                else NeonGlyph(if (item == CcItem.Audio) soundGlyph(model) else glyphOf(item), markInk, Modifier.size(17.dp), plain = true)
             }
             Spacer(Modifier.width(6.dp))
             // As on Apple TV, a button that is off says only its name, over two lines if it needs them
@@ -421,10 +432,12 @@ private fun glyphOf(item: CcItem): Glyph = when (item) {
     CcItem.Bluetooth -> Glyph.Bluetooth
     CcItem.Motion -> Glyph.Sparkle
     CcItem.Notices -> Glyph.Bell
+    CcItem.NowPlaying -> Glyph.Play
+    CcItem.Extra -> Glyph.Note
 }
 
 /** The Sound button's mark: what plays the sound now (the device, the soundbar or the TV). */
-private fun soundGlyph(model: CcModel): Glyph = model.connected?.kind?.glyph
+internal fun soundGlyph(model: CcModel): Glyph = model.connected?.kind?.glyph
     ?: if (model.wired?.inUse == WiredOutput.Hdmi) Glyph.Soundbar else Glyph.TvScreen
 
 private fun labelOf(item: CcItem): String = when (item) {
@@ -443,6 +456,8 @@ private fun labelOf(item: CcItem): String = when (item) {
     CcItem.Bluetooth -> "Bluetooth"
     CcItem.Motion -> "Motion"
     CcItem.Notices -> "Notifications"
+    CcItem.NowPlaying -> "Now playing"
+    CcItem.Extra -> CcExtra.title
 }
 
 private fun accentOf(item: CcItem): Color = when (item) {
@@ -457,6 +472,7 @@ private fun activeOf(model: CcModel, item: CcItem): Boolean = when (item) {
     CcItem.Audio -> model.connected != null
     CcItem.Sleep -> model.sleepLeft > 0
     CcItem.Notices -> com.lumera.app.os.OsNotices.unread > 0
+    CcItem.Extra -> CcExtra.live
     else -> false
 }
 
@@ -469,7 +485,7 @@ private fun detailOf(model: CcModel, item: CcItem): String? = when (item) {
     }
     CcItem.Quiet -> if (model.quiet) "On" else "Off"
     CcItem.Audio -> model.connected?.name
-        ?: if (model.wired?.inUse == WiredOutput.Hdmi) model.wired?.hdmiName ?: "Sound system" else "TV Speakers"
+        ?: if (model.wired?.inUse == WiredOutput.Hdmi) model.wired?.hdmiName ?: "Sound system" else if (Os) "TV speakers" else "TV Speakers"
     CcItem.Sleep -> if (model.sleepLeft > 0) SleepRules.left(model.sleepLeft) else "Off"
     // The newest, and how many came since the list was last opened; the time only when
     // nothing is new, so the line fits the button (it was cut at "2 min a...")
@@ -477,6 +493,7 @@ private fun detailOf(model: CcModel, item: CcItem): String? = when (item) {
         val new = com.lumera.app.os.OsNotices.unread
         if (new > 0) "$new new \u00b7 " + n.title else n.title + " \u00b7 " + com.lumera.app.os.OsNotices.ago(n.at)
     } ?: "Nothing new"
+    CcItem.Extra -> CcExtra.status
     else -> null
 }
 
@@ -519,7 +536,7 @@ private fun ListPage(model: CcModel, page: CcPage) {
                     CcPage.Picture -> "Picture"
                     CcPage.Modes -> "Resolution"
                     CcPage.Notices -> "Notifications"
-                    CcPage.Main -> ""
+                    CcPage.Main, CcPage.Playing -> ""
                 },
                 style = TextStyle(fontFamily = Body, fontSize = 14.sp, color = Color.White, shadow = shade(0f))
             )
@@ -577,9 +594,15 @@ private fun HeaderRow(row: CcRow) {
 
 @Composable
 private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
-    val lit by animateFloatAsState(if (focused) 1f else 0f, tween(120), label = "CcRowLit")
+    // (Neon Tokyo OS: with the focus on one of a notice's buttons, the button is lit, not the row)
+    val chips = Os && focused && row.chips.isNotEmpty()
+    val onChip = chips && model.chip >= 0
+    val lit by animateFloatAsState(if (focused && !onChip) 1f else 0f, tween(120), label = "CcRowLit")
+    // Neon Tokyo OS: an app's notice: its name and time on a small line over the title, its words
+    // under it, all of them while it has the focus (the row grows to hold them: critic h3)
+    val appRow = Os && row.eyebrow != null
     val scale by animateFloatAsState(if (focused) (if (Os) 1.03f else 1.05f) else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "CcRowScale")
-    val shape = RoundedCornerShape(50)
+    val shape = if (appRow) RoundedCornerShape(24.dp) else RoundedCornerShape(50)
     val ink = lerp(Color.White, Ink, lit)
     // A picked row gives a short press, so a preset that changes only the sound still answers
     val pulse = remember { Animatable(0f) }
@@ -594,10 +617,13 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp)
-            .height(if ((row.detail != null && !(Os && row.key in OsValueRows)) || row.battery != null) 48.dp else 42.dp)
+            .then(
+                if (appRow) Modifier.animateContentSize(tween(200)).heightIn(min = 56.dp)
+                else Modifier.height(if ((row.detail != null && !(Os && row.key in OsValueRows)) || row.battery != null) 48.dp else 42.dp)
+            )
             .graphicsLayer { val s = scale * (1f - 0.05f * pulse.value); scaleX = s; scaleY = s }
             .then(if (Os) Modifier.osRow(shape) { lit } else Modifier.ccPane(shape) { lit })
-            .padding(start = 8.dp, end = 10.dp),
+            .padding(start = 8.dp, end = 10.dp, top = if (appRow) 8.dp else 0.dp, bottom = if (appRow) 8.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // OS: a way into settings at the foot of a list of devices or networks carries a mark like
@@ -611,6 +637,9 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             Spacer(Modifier.width(6.dp))
         } else if (row.profile != null) {
             ProfileFace(row.profile, Modifier.size(28.dp), letterSize = 13.sp)
+        } else if (Os && row.pkg != null) {
+            // Another app's notice: that app's own icon, as a phone's notification centre shows it
+            AppIconDisc(row.pkg)
         } else {
             val glyph = row.glyph ?: when (row.kind) {
                 CcRow.Kind.Tv -> Glyph.TvScreen
@@ -660,8 +689,16 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
         }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            BasicText(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = 13.sp, color = ink, shadow = shade(lit)))
             val small = lerp(Soft, Ink.copy(alpha = 0.65f), lit)
+            if (appRow) Row(verticalAlignment = Alignment.CenterVertically) {
+                val quiet = small.copy(alpha = small.alpha * 0.85f)
+                BasicText(row.eyebrow.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false), style = TextStyle(fontFamily = Body, fontSize = 10.sp, color = quiet))
+                row.value?.let {
+                    Spacer(Modifier.weight(1f))
+                    BasicText(it, maxLines = 1, modifier = Modifier.padding(start = 8.dp), style = TextStyle(fontFamily = Body, fontSize = 10.sp, color = quiet))
+                }
+            }
+            BasicText(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = 13.sp, color = ink, shadow = shade(lit)))
             if (row.battery != null && Os) {
                 // As the connect banner says it: what it is doing, then the battery ("Connected · 98%")
                 BasicText(
@@ -677,7 +714,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                     row.detail?.let { BasicText((if (Os) " · " else "  ·  ") + it, style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = small)) }
                 }
             } else if (!(Os && row.key in OsValueRows)) {
-                row.detail?.let { BasicText(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, color = small)) }
+                row.detail?.let { BasicText(it, maxLines = if (appRow && focused) 6 else 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = if (Os) 10.5.sp else 9.sp, lineHeight = if (Os) 13.sp else androidx.compose.ui.unit.TextUnit.Unspecified, color = small)) }
             }
         }
         if (Os && row.key in OsValueRows && row.detail != null) {
@@ -696,11 +733,17 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             NeonGlyph(Glyph.Lock, { ink.copy(alpha = 0.7f) }, Modifier.size(12.dp), plain = true)
             Spacer(Modifier.width(8.dp))
         }
-        if (row.value != null && Os) {
-            // (a choice that steps on with each press: its value as the switches' word is)
-            BasicText(row.value, maxLines = 1, style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
+        if (chips) {
+            // A notice in focus shows its buttons where its time and arrow were: Right into them
+            // (no arrow beside them: it promised a way Right does not go, critic h2)
+            NoticeChips(row.chips, model.chip, lit)
+            Spacer(Modifier.width(4.dp))
+        } else if (row.value != null && Os && !appRow) {
+            // (a choice that steps on with each press: its value as the switches' word is; a
+            // notice's time, fixed at the right so a long body never pushes it out: critic h1)
+            BasicText(row.value, maxLines = 1, modifier = Modifier.padding(start = 8.dp), style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
             // (the arrow's room kept, so every value ends on one right edge, as Settings': round 45)
-            Spacer(Modifier.width(24.dp))
+            if (row.opens) { Spacer(Modifier.width(6.dp)); Chevron(ink) } else Spacer(Modifier.width(24.dp))
         } else if (row.toggle != null && Os) {
             // tvOS writes a setting's state as a word on the right
             BasicText(if (row.toggle) "On" else "Off", style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
@@ -708,6 +751,52 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
         } else if (row.toggle != null) Switch(row.toggle, lit)
         else if (row.key == "eq-open" || row.opens || (Os && row.kind == CcRow.Kind.Settings)) Chevron(ink)
         else if (row.kind != CcRow.Kind.Settings && row.kind != CcRow.Kind.Note) Tick(row.checked, ink, lit)
+    }
+}
+
+/**
+ * A notice's buttons at the end of its row: small capsules, faint glass while the row has the focus
+ * (on its white plate: a dark outline), white with dark words for the one the focus is on.
+ */
+@Composable
+private fun NoticeChips(chips: List<String>, at: Int, rowLit: Float) {
+    Row(Modifier.padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+        chips.forEachIndexed { i, label ->
+            val on by animateFloatAsState(if (i == at) 1f else 0f, tween(120), label = "CcChip")
+            val grow by animateFloatAsState(if (i == at) 1.08f else 1f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium), label = "CcChipGrow")
+            val shape = RoundedCornerShape(50)
+            Box(
+                Modifier
+                    .graphicsLayer { scaleX = grow; scaleY = grow }
+                    .clip(shape)
+                    .drawBehind {
+                        val idle = lerp(Color.White.copy(alpha = 0.14f), Ink.copy(alpha = 0.10f), rowLit)
+                        drawRect(lerp(idle, Color.White.copy(alpha = 0.96f), on))
+                    }
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                BasicText(
+                    label, maxLines = 1,
+                    style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = lerp(lerp(Color.White, Ink, rowLit), Ink, on))
+                )
+            }
+        }
+    }
+}
+
+/** [pkg]'s own icon in the row's 30 dp disc, read off the main thread; a bell until it comes. */
+@Composable
+private fun AppIconDisc(pkg: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val icon by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, pkg) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.overlay.OsBanners.appIcon(context, pkg) }
+    }
+    // (a circle, as the banner draws the same icon: critic h1)
+    Box(Modifier.size(30.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+        val i = icon
+        if (i != null) androidx.compose.foundation.Image(i, null, Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        else NeonGlyph(Glyph.Bell, Color.White.copy(alpha = 0.7f), Modifier.size(17.dp), plain = true)
     }
 }
 

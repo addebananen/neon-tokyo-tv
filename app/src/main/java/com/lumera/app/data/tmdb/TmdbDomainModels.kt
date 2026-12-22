@@ -86,6 +86,15 @@ data class TmdbPersonDetail(
     val tvCredits: List<TmdbMetaPreview>
 )
 
+/** A person a search found: their face, what they do and what they are best known for. */
+data class TmdbPersonHit(
+    val tmdbId: Int,
+    val name: String,
+    val photo: String?,
+    val department: String?,
+    val knownFor: String?
+)
+
 /**
  * Company/Network detail with discover rails.
  */

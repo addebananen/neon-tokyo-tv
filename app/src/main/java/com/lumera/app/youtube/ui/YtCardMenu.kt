@@ -1,0 +1,268 @@
+package com.lumera.app.youtube.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.lumera.app.youtube.YtPlayback
+import com.lumera.app.youtube.YtVideo
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * Neon Tokyo OS: OK held on a YouTube card opens what you can do with it, as YouTube's TV app
+ * does (play or listen, play next, queue, Watch later, a playlist, the channel, not interested).
+ */
+object YtCardMenu {
+    val shown = MutableStateFlow<YtVideo?>(null)
+
+    /** Where the menu was asked from: a card, the song playing (Now Playing's More), or a song in Up next. */
+    enum class Place { Card, Playing, Queue }
+    var place = Place.Card
+        private set
+
+    fun ask(video: YtVideo, from: Place = Place.Card) {
+        place = from
+        shown.value = video
+        android.util.Log.i("NeonYouTube", "card menu: ${video.kind} ${video.id} ($from)")
+    }
+
+    fun close() { shown.value = null }
+}
+
+/** What the card menu does; the screen that shows it carries each one out. */
+enum class CardAction {
+    Play, Listen, PlayNext, AddToQueue, WatchLater, SaveToPlaylist, Channel, NotInterested, Open, SaveToLibrary,
+    StartRadio, MoveUp, MoveDown, Remove, Dislike, Party
+}
+
+private class Hold { var job: Job? = null; var fired = false }
+
+/**
+ * Neon Tokyo OS: OK held on a card (half a second, or the remote's own long press) calls [onHold]
+ * instead of a click; a short press is still the card's own click.
+ */
+@Composable
+internal fun Modifier.holdForMenu(onHold: () -> Unit): Modifier {
+    val scope = rememberCoroutineScope()
+    val hold = remember { Hold() }
+    return onPreviewKeyEvent { e ->
+        if (e.key != Key.DirectionCenter && e.key != Key.Enter && e.key != Key.NumPadEnter) return@onPreviewKeyEvent false
+        when (e.type) {
+            KeyEventType.KeyDown -> {
+                if (e.nativeKeyEvent.repeatCount == 0) {
+                    hold.fired = false
+                    hold.job?.cancel()
+                    hold.job = scope.launch { delay(550); hold.fired = true; onHold() }
+                    false
+                } else {
+                    // the remote's own long press (and its repeats): once only
+                    hold.job?.cancel()
+                    if (!hold.fired) { hold.fired = true; onHold() }
+                    true
+                }
+            }
+            KeyEventType.KeyUp -> {
+                hold.job?.cancel()
+                if (hold.fired) { hold.fired = false; true } else false
+            }
+            else -> false
+        }
+    }
+}
+
+/**
+ * The actions a card offers, by its kind and by what plays now; and by where the menu was
+ * asked: the song playing, from Now
+ * Playing's More (radio, party, dislike, playlist, artist); a song in Up next (play it now, its
+ * place in your queue, out of it, a radio from it).
+ */
+private fun actionsFor(
+    video: YtVideo, playing: Boolean, signedIn: Boolean, place: YtCardMenu.Place,
+    now: com.lumera.app.youtube.YtNowPlaying, party: Boolean
+): List<Pair<CardAction, String>> = buildList {
+    val artist = video.channelId != null && video.channel.isNotBlank()
+    if (place == YtCardMenu.Place.Playing) {
+        add(CardAction.StartRadio to "Start radio from this song")
+        add(CardAction.Party to if (party) "Party options" else "Start a party")
+        add(CardAction.Dislike to if (now.disliked) "Remove dislike" else "Dislike")
+        if (signedIn) add(CardAction.SaveToPlaylist to "Save to playlist")
+        if (artist) add(CardAction.Channel to "Go to ${video.channel}")
+        return@buildList
+    }
+    if (place == YtCardMenu.Place.Queue) {
+        val at = now.upNext.indexOfFirst { it.id == video.id }
+        val own = at in 0 until now.queued
+        add(CardAction.Play to "Play now")
+        if (at != 0) add(CardAction.PlayNext to "Play next")
+        if (own && at > 0) add(CardAction.MoveUp to "Move up")
+        if (own && at < now.queued - 1) add(CardAction.MoveDown to "Move down")
+        if (at >= 0) add(CardAction.Remove to "Remove from queue")
+        add(CardAction.StartRadio to "Start radio from this song")
+        if (signedIn) add(CardAction.SaveToPlaylist to "Save to playlist")
+        if (artist) add(CardAction.Channel to "Go to ${video.channel}")
+        return@buildList
+    }
+    when (video.kind) {
+        YtVideo.Kind.Channel -> add(CardAction.Open to "Open the channel")
+        YtVideo.Kind.Playlist -> {
+            add(CardAction.Open to "Open the playlist")
+            if (signedIn) add(CardAction.SaveToLibrary to "Save to your library")
+        }
+        else -> {
+            add(CardAction.Play to "Play")
+            add(CardAction.Listen to "Listen (sound only)")
+            if (playing && !video.isLive) {
+                add(CardAction.PlayNext to "Play next")
+                add(CardAction.AddToQueue to "Add to queue")
+            }
+            if (signedIn) {
+                add(CardAction.WatchLater to "Save to Watch later")
+                add(CardAction.SaveToPlaylist to "Save to playlist")
+            }
+            if (video.kind == YtVideo.Kind.Music) add(CardAction.StartRadio to "Start radio")
+            if (artist) add(CardAction.Channel to "Go to ${video.channel}")
+            if (video.raw?.feedbackToken != null) add(CardAction.NotInterested to "Not interested")
+        }
+    }
+}
+
+/**
+ * The card menu: the card's picture and name at the top of a glass panel at the right, its
+ * actions under it. Back closes it. (No dim over what is behind: the page, or the video, stays.)
+ */
+@Composable
+fun CardMenuSheet(video: YtVideo?, onAction: (YtVideo, CardAction) -> Unit) {
+    val now by YtPlayback.state.collectAsState()
+    val account by com.lumera.app.youtube.YtEngine.account.collectAsState()
+    // (kept on screen while the panel slides away)
+    var last by remember { mutableStateOf(video) }
+    if (video != null) last = video
+    var playlists by remember(video?.key) { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            video != null && !playlists,
+            enter = fadeIn(tween(160)) + slideInHorizontally(tween(300)) { it / 6 },
+            exit = fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { it / 8 },
+            modifier = Modifier.align(Alignment.BottomEnd)
+        ) {
+            val v = last ?: return@AnimatedVisibility
+            val party by com.lumera.app.youtube.YtParty.info.collectAsState()
+            val place = YtCardMenu.place
+            val actions = remember(v.key, place, now.video != null, account != null, now.upNext, now.queued, now.disliked, party != null) {
+                actionsFor(v, now.video != null, account != null, place, now, party != null)
+            }
+            val first = remember { FocusRequester() }
+            var inside by remember { mutableStateOf(false) }
+            // (OK was still held when the panel came: its repeats and its lift must not press a row)
+            var armed by remember(v.key) { mutableStateOf(false) }
+            LaunchedEffect(v.key) { while (true) { delay(if (inside) 400 else 60); if (!inside) runCatching { first.requestFocus() } } }
+            Column(
+                Modifier
+                    .onFocusChanged { inside = it.hasFocus }
+                    .onPreviewKeyEvent { e ->
+                        val center = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                        if (armed || !center) {
+                            if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) armed = true
+                            false
+                        } else {
+                            if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) { armed = true; false } else true
+                        }
+                    }
+                    .padding(end = 36.dp, bottom = 36.dp)
+                    .width(440.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Yt.Panel.copy(alpha = 0.95f))
+                    .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
+                    .padding(vertical = 14.dp)
+            ) {
+                Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val round = v.kind == YtVideo.Kind.Channel
+                    // Neon Tokyo OS: a song whose square cover is known (Now Playing shows it) wears
+                    // that cover here too, not its video's still (round 306: Queen II's still over
+                    // A Night at the Opera)
+                    val cover = if (com.lumera.app.os.NeonOs.active && v.playable) com.lumera.app.youtube.CoverArt.known(v) else null
+                    val shape = if (round) CircleShape else RoundedCornerShape(if (cover != null) 10.dp else 12.dp)
+                    AsyncImage(
+                        cover ?: if (v.playable) "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" else v.thumb, null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.width(if (round) 64.dp else if (cover != null) 64.dp else 112.dp)
+                            .aspectRatio(if (round || cover != null) 1f else 16f / 9f).clip(shape).background(Color08)
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(playerTitle(v.title), style = Yt.body(16.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (v.channel.isNotBlank() && !round) Text(v.channel, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                actions.forEachIndexed { i, (action, label) ->
+                    PickRow(
+                        PickItem(i, label, null), on = false, more = action == CardAction.SaveToPlaylist,
+                        modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).padding(horizontal = 10.dp)
+                    ) {
+                        if (action == CardAction.SaveToPlaylist) playlists = true else onAction(v, action)
+                    }
+                }
+            }
+        }
+        // Save to playlist: the account's playlists in the panel's place; Back closes all
+        AnimatedVisibility(
+            video != null && playlists,
+            enter = fadeIn(tween(160)) + slideInHorizontally(tween(300)) { it / 6 },
+            exit = fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { it / 8 },
+            modifier = Modifier.align(Alignment.BottomEnd)
+        ) {
+            val v = last ?: return@AnimatedVisibility
+            PlaylistsSheet(v.id, active = playlists, back = false) { id, on ->
+                if (id == "WL" && YtPlayback.state.value.video?.id == v.id) YtPlayback.markWatchLater(on)
+            }
+        }
+    }
+    LaunchedEffect(video == null) { if (video == null) playlists = false }
+}
+
+private val Color08 = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f)

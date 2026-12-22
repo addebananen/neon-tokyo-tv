@@ -1,0 +1,310 @@
+package com.lumera.app.youtube
+
+import com.google.gson.JsonArray
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+
+/**
+ * Neon Tokyo OS: YouTube Music's own pages (music.youtube.com's web client) read into plain
+ * shelves and items. Pure Kotlin over Gson, so it is tested on the JVM.
+ *
+ * YouTube moves its renderers around between versions, so nothing here walks a fixed path from
+ * the top: the reader looks through the whole answer for the shelves it knows
+ * (musicCarouselShelfRenderer, musicShelfRenderer, musicPlaylistShelfRenderer, gridRenderer,
+ * musicCardShelfRenderer) and, inside each, for the items it knows (musicTwoRowItemRenderer,
+ * musicResponsiveListItemRenderer), in the order they come.
+ */
+object YtMusicParse {
+
+    enum class Type { Song, Video, Album, Playlist, Artist, Other }
+
+    data class Item(
+        val title: String,
+        /** The line under the title as YouTube words it ("Queen • A Night at the Opera"). */
+        val subtitle: String,
+        val thumb: String?,
+        val videoId: String?,
+        val browseId: String?,
+        val type: Type,
+        /** Who sings it, and their page, when the item names them. */
+        val artist: String,
+        val artistId: String?,
+        val durationMs: Long,
+        /** The song's place on its album (1, 2, …), 0 when not given. */
+        val index: Int = 0
+    )
+
+    data class Shelf(val title: String, val items: List<Item>)
+
+    data class Page(
+        val title: String,
+        val subtitle: String,
+        /** The second line of an album's header: who made it. */
+        val artist: String,
+        val thumb: String?,
+        val description: String,
+        val shelves: List<Shelf>,
+        /** The key for the next part of a long page (home, a long playlist), or null. */
+        val continuation: String?
+    )
+
+    private val SHELVES = setOf(
+        "musicCarouselShelfRenderer", "musicShelfRenderer", "musicPlaylistShelfRenderer",
+        "gridRenderer", "musicCardShelfRenderer", "musicImmersiveCarouselShelfRenderer",
+        // (a continuation of a shelf comes in a renderer of its own name)
+        "musicShelfContinuation", "musicPlaylistShelfContinuation", "gridContinuation"
+    )
+    private val HEADERS = listOf(
+        "musicResponsiveHeaderRenderer", "musicImmersiveHeaderRenderer", "musicVisualHeaderRenderer",
+        "musicDetailHeaderRenderer", "musicHeaderRenderer"
+    )
+    private val TIME = Regex("""^(\d{1,2}:)?\d{1,2}:\d{2}$""")
+    private val TYPE_WORDS = mapOf(
+        "song" to Type.Song, "video" to Type.Video, "album" to Type.Album, "single" to Type.Album, "ep" to Type.Album,
+        "playlist" to Type.Playlist, "artist" to Type.Artist
+    )
+
+    fun parse(text: String): JsonElement? = runCatching {
+        @Suppress("DEPRECATION")
+        JsonParser().parse(text)
+    }.getOrNull()
+
+    /** A whole page: its header (album, playlist, artist) and its shelves in order. */
+    fun page(root: JsonElement): Page {
+        val header = findFirst(root) { key, _ -> key in HEADERS }
+        val shelves = shelves(root)
+        var title = ""
+        var subtitle = ""
+        var artist = ""
+        var thumb: String? = null
+        var description = ""
+        if (header != null) {
+            title = text(header["title"])
+            subtitle = text(header["subtitle"]).ifBlank { text(header["secondSubtitle"]) }
+            artist = text(header["straplineTextOne"])
+            thumb = biggestThumb(header["thumbnail"] ?: header["foregroundThumbnail"] ?: header)
+            description = text(header["description"]).ifBlank {
+                findFirst(header) { key, _ -> key == "musicDescriptionShelfRenderer" }?.let { text(it["description"]) }.orEmpty()
+            }
+        }
+        // A page whose header sits apart (the 2024 playlist layout keeps it in a tab of its own)
+        if (title.isBlank()) {
+            findFirst(root) { key, _ -> key == "musicDescriptionShelfRenderer" }?.let { description = description.ifBlank { text(it["description"]) } }
+        }
+        return Page(title, subtitle, artist, thumb, description, shelves, continuation(root))
+    }
+
+    /** Every shelf on the page, in order; empty ones left out. */
+    fun shelves(root: JsonElement): List<Shelf> {
+        val out = mutableListOf<Shelf>()
+        walk(root) { key, value ->
+            if (key !in SHELVES || !value.isJsonObject) return@walk true
+            val shelf = value.asJsonObject
+            val title = shelfTitle(key, shelf)
+            val items = when (key) {
+                "musicCardShelfRenderer" -> listOfNotNull(cardItem(shelf)) + (shelf.arr("contents")?.mapNotNull { item(it) }.orEmpty())
+                "gridRenderer", "gridContinuation" -> shelf.arr("items")?.mapNotNull { item(it) }.orEmpty()
+                else -> shelf.arr("contents")?.mapNotNull { item(it) }.orEmpty()
+            }
+            if (items.isNotEmpty()) out += Shelf(title, items)
+            false
+        }
+        return out
+    }
+
+    private fun shelfTitle(key: String, shelf: JsonObject): String {
+        if (key == "musicCardShelfRenderer") return text(shelf.obj("header")?.obj("musicCardShelfHeaderBasicRenderer")?.get("title")).ifBlank { "Top result" }
+        val header = shelf["header"]
+        if (header != null) {
+            val found = findFirst(header) { _, o -> o.has("title") }
+            if (found != null) text(found["title"]).takeIf { it.isNotBlank() }?.let { return it }
+        }
+        return text(shelf["title"])
+    }
+
+    /** One item, of either kind of row YouTube Music draws; null for anything else. */
+    fun item(el: JsonElement): Item? {
+        if (!el.isJsonObject) return null
+        val o = el.asJsonObject
+        o.obj("musicTwoRowItemRenderer")?.let { return twoRow(it) }
+        o.obj("musicResponsiveListItemRenderer")?.let { return listItem(it) }
+        return null
+    }
+
+    private fun twoRow(r: JsonObject): Item? {
+        val title = text(r["title"])
+        val runs = runs(r["subtitle"])
+        val nav = r.obj("navigationEndpoint")
+        val (videoId, browseId, pageType) = target(nav)
+        val type = typeOf(pageType, videoId, nav, runs.firstOrNull()?.first)
+        if (title.isBlank() || (videoId == null && browseId == null)) return null
+        val (artist, artistId) = artistOf(runs)
+        return Item(title, runs.joinToString("") { it.first }.trim(), biggestThumb(r["thumbnailRenderer"]), videoId, browseId, type, artist, artistId, 0)
+    }
+
+    private fun listItem(r: JsonObject): Item? {
+        val columns = r.arr("flexColumns")?.mapNotNull { c ->
+            c.obj()?.obj("musicResponsiveListItemFlexColumnRenderer")?.get("text")
+        }.orEmpty()
+        val title = columns.firstOrNull()?.let { text(it) }.orEmpty()
+        val rest = columns.drop(1).flatMap { runs(it) }
+        // a song's own id: in its playlist data, else behind its play button or its title
+        var videoId = r.obj("playlistItemData")?.str("videoId")
+        if (videoId == null) {
+            val play = findFirst(r["overlay"] ?: JsonObject()) { key, _ -> key == "watchEndpoint" }
+            videoId = play?.str("videoId")
+        }
+        if (videoId == null) videoId = columns.firstOrNull()?.let { col -> findFirst(col) { key, _ -> key == "watchEndpoint" }?.str("videoId") }
+        val nav = r.obj("navigationEndpoint")
+        val (navVideo, browseId, pageType) = target(nav)
+        if (videoId == null) videoId = navVideo
+        val fixed = r.arr("fixedColumns")?.firstOrNull()?.obj()?.obj("musicResponsiveListItemFixedColumnRenderer")?.get("text")?.let { text(it) }.orEmpty()
+        // (search rows put the time last on the second line: "Song • Queen • A Night at the Opera • 5:55")
+        val time = fixed.takeIf { TIME.matches(it.trim()) } ?: rest.map { it.first.trim() }.lastOrNull { TIME.matches(it) }
+        val words = rest.map { it.first }.joinToString("").trim()
+        val type = typeOf(pageType, videoId, nav ?: findFirst(r) { key, _ -> key == "watchEndpoint" }?.let { JsonObject().apply { add("watchEndpoint", it) } }, rest.firstOrNull()?.first)
+        if (title.isBlank() || (videoId == null && browseId == null)) return null
+        val (artist, artistId) = artistOf(rest)
+        val index = text(r.obj("index")).trim().toIntOrNull() ?: 0
+        return Item(title, cleanSubtitle(words, time), biggestThumb(r["thumbnail"]), videoId, browseId, type, artist, artistId, time?.let { msOf(it) } ?: 0L, index)
+    }
+
+    /** The top result of a search: a card of its own shape. */
+    private fun cardItem(r: JsonObject): Item? {
+        val title = text(r["title"])
+        val runs = runs(r["subtitle"])
+        val nav = runs(r["title"]).firstNotNullOfOrNull { it.second } ?: r.obj("onTap") ?: findFirst(r["buttons"] ?: JsonObject()) { key, _ -> key == "watchEndpoint" }?.let { JsonObject().apply { add("watchEndpoint", it) } }
+        val (videoId, browseId, pageType) = target(nav)
+        if (title.isBlank() || (videoId == null && browseId == null)) return null
+        val (artist, artistId) = artistOf(runs)
+        val time = runs.map { it.first.trim() }.lastOrNull { TIME.matches(it) }
+        return Item(title, cleanSubtitle(runs.joinToString("") { it.first }.trim(), time), biggestThumb(r["thumbnail"]), videoId, browseId,
+            typeOf(pageType, videoId, nav, runs.firstOrNull()?.first), artist, artistId, time?.let { msOf(it) } ?: 0L)
+    }
+
+    /** What an item leads to: a song or video to play, or a page (album, artist, playlist) and its kind. */
+    private fun target(nav: JsonObject?): Triple<String?, String?, String?> {
+        nav ?: return Triple(null, null, null)
+        nav.obj("watchEndpoint")?.let { w -> return Triple(w.str("videoId"), null, null) }
+        nav.obj("browseEndpoint")?.let { b ->
+            val type = b.obj("browseEndpointContextSupportedConfigs")?.obj("browseEndpointContextMusicConfig")?.str("pageType")
+            return Triple(null, b.str("browseId"), type)
+        }
+        // a playlist opened by playing it (moods, charts): its page is the same list as "VL…" (a mix,
+        // RD…, is made as it plays and has no page; YouTube Music's own lists, RDCLAK…, do)
+        nav.obj("watchPlaylistEndpoint")?.str("playlistId")?.takeUnless { it.startsWith("RD") && !it.startsWith("RDCLAK") }?.let { return Triple(null, "VL$it", "MUSIC_PAGE_TYPE_PLAYLIST") }
+        return Triple(null, null, null)
+    }
+
+    private fun typeOf(pageType: String?, videoId: String?, nav: JsonObject?, firstWord: String?): Type {
+        when (pageType) {
+            "MUSIC_PAGE_TYPE_ALBUM", "MUSIC_PAGE_TYPE_AUDIOBOOK" -> return Type.Album
+            "MUSIC_PAGE_TYPE_PLAYLIST" -> return Type.Playlist
+            "MUSIC_PAGE_TYPE_ARTIST", "MUSIC_PAGE_TYPE_USER_CHANNEL", "MUSIC_PAGE_TYPE_LIBRARY_ARTIST" -> return Type.Artist
+        }
+        if (videoId != null) {
+            val kind = nav?.obj("watchEndpoint")?.obj("watchEndpointMusicSupportedConfigs")?.obj("watchEndpointMusicConfig")?.str("musicVideoType")
+            return when (kind) {
+                "MUSIC_VIDEO_TYPE_ATV" -> Type.Song
+                "MUSIC_VIDEO_TYPE_OMV", "MUSIC_VIDEO_TYPE_UGC", "MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC" -> Type.Video
+                else -> TYPE_WORDS[firstWord?.trim()?.lowercase()] ?: Type.Song
+            }
+        }
+        return TYPE_WORDS[firstWord?.trim()?.lowercase()] ?: Type.Other
+    }
+
+    /** The first run that leads to an artist's page, else the first plain name after a type word. */
+    private fun artistOf(runs: List<Pair<String, JsonObject?>>): Pair<String, String?> {
+        for ((t, nav) in runs) {
+            val b = nav?.obj("browseEndpoint") ?: continue
+            val type = b.obj("browseEndpointContextSupportedConfigs")?.obj("browseEndpointContextMusicConfig")?.str("pageType")
+            if (type == "MUSIC_PAGE_TYPE_ARTIST" || type == "MUSIC_PAGE_TYPE_USER_CHANNEL") return t.trim() to b.str("browseId")
+        }
+        val words = runs.map { it.first.trim() }.filter { it.isNotEmpty() && it != "•" && it != "&" && it != "," }
+        val name = words.firstOrNull { it.lowercase() !in TYPE_WORDS && !TIME.matches(it) && !it.matches(Regex("""^\d{4}$""")) && !it.endsWith(" views") && !it.endsWith(" plays") }
+        return (name ?: "") to null
+    }
+
+    /** "Song • Queen • A Night at the Opera • 5:55" → "Queen • A Night at the Opera": the time shows on its own. */
+    private fun cleanSubtitle(words: String, time: String?): String {
+        var parts = words.split(" • ").map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.size > 1 && parts.first().lowercase() == "song") parts = parts.drop(1)
+        if (time != null && parts.lastOrNull() == time.trim()) parts = parts.dropLast(1)
+        return parts.joinToString(" • ")
+    }
+
+    /** The key for the page's next part, where YouTube gives one. */
+    fun continuation(root: JsonElement): String? {
+        val found = findFirst(root) { key, _ -> key == "nextContinuationData" || key == "reloadContinuationData" }
+        if (found != null) return found.str("continuation")
+        // (newer pages: a continuation item at the end of a list)
+        return findFirst(root) { key, _ -> key == "continuationCommand" }?.str("token")
+    }
+
+    // ── JSON helpers ─────────────────────────────────────────────────────────────────
+
+    /** The words of a text object: its runs joined, or its simple text. */
+    fun text(el: JsonElement?): String {
+        val o = el?.obj() ?: return ""
+        o.str("simpleText")?.let { return it }
+        return o.arr("runs")?.joinToString("") { it.obj()?.str("text").orEmpty() }.orEmpty()
+    }
+
+    private fun runs(el: JsonElement?): List<Pair<String, JsonObject?>> =
+        el?.obj()?.arr("runs")?.mapNotNull { r -> r.obj()?.let { it.str("text").orEmpty() to it.obj("navigationEndpoint") } }.orEmpty()
+
+    /** The largest picture under [el] (YouTube lists them small to large), made big enough for a TV. */
+    fun biggestThumb(el: JsonElement?): String? {
+        el ?: return null
+        var best: String? = null
+        var bestW = -1
+        walk(el) { key, value ->
+            if (key == "thumbnails" && value.isJsonArray) {
+                for (t in value.asJsonArray) {
+                    val o = t.obj() ?: continue
+                    val url = o.str("url") ?: continue
+                    val w = o.get("width")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0
+                    if (best == null || w >= bestW) { best = url; bestW = w }
+                }
+                false
+            } else true
+        }
+        return best?.let { sharper(it) }
+    }
+
+    /** Google's picture links carry their size ("=w120-h120-…"): asked again at 544, a TV card's size. */
+    fun sharper(url: String): String {
+        val u = if (url.startsWith("//")) "https:$url" else url
+        return if (u.contains("googleusercontent.com") || u.contains("ggpht.com")) u.replace(Regex("""=w\d+-h\d+"""), "=w544-h544") else u
+    }
+
+    fun msOf(time: String): Long {
+        val parts = time.trim().split(':').mapNotNull { it.toLongOrNull() }
+        if (parts.isEmpty()) return 0
+        return parts.fold(0L) { acc, p -> acc * 60 + p } * 1000
+    }
+
+    /** Depth-first over every object field; [visit] returns false to keep out of that value. */
+    private fun walk(el: JsonElement, visit: (String, JsonElement) -> Boolean) {
+        when {
+            el.isJsonObject -> for ((k, v) in el.asJsonObject.entrySet()) { if (visit(k, v)) walk(v, visit) }
+            el.isJsonArray -> for (v in el.asJsonArray) walk(v, visit)
+        }
+    }
+
+    /** The first object found (depth first) whose key and value pass [test]. */
+    private fun findFirst(el: JsonElement, test: (String, JsonObject) -> Boolean): JsonObject? {
+        var found: JsonObject? = null
+        walk(el) { key, value ->
+            if (found != null) return@walk false
+            if (value.isJsonObject && test(key, value.asJsonObject)) { found = value.asJsonObject; false } else true
+        }
+        return found
+    }
+
+    private fun JsonElement.obj(): JsonObject? = if (isJsonObject) asJsonObject else null
+    private fun JsonObject.obj(key: String): JsonObject? = get(key)?.obj()
+    private fun JsonObject.arr(key: String): JsonArray? = get(key)?.let { if (it.isJsonArray) it.asJsonArray else null }
+    private fun JsonObject.str(key: String): String? = get(key)?.let { if (it.isJsonPrimitive) it.asString else null }
+}

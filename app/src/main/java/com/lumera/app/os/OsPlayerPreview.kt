@@ -18,4 +18,16 @@ object OsPlayerPreview {
      * other local sources (a torrent engine's one connection) don't.
      */
     @Volatile var testFile: String? = null
+
+    /**
+     * `--el nt_resume_at <ms>` with nt_play: the test file starts there as a title picked up again
+     * would, so the CI sees the player's Start over (a loose file keeps no progress of its own).
+     */
+    @Volatile var resumeAtMs: Long = 0L
+
+    /**
+     * `--ez nt_still true` with nt_play: the test file stands in for the third episode in a row
+     * that followed on by itself, and asks "Still watching?" a moment after it starts.
+     */
+    @Volatile var stillWatching: Boolean = false
 }

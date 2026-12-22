@@ -90,19 +90,34 @@ import java.io.File
 /**
  * The home profiles: OK on one switches to it, holding OK opens it to change its name, photo,
  * style and background. A style chosen there shows behind the panel at once.
+ *
+ * Neon Tokyo OS's Settings › Profiles opens it straight on one profile ([startOn]), or on a new
+ * one ([adding]): Done and Back there close it, back to Settings, instead of going to the list.
  */
 @Composable
-fun HomeProfilesDialog(profiles: HomeProfiles, onDismiss: () -> Unit, onThemes: (() -> Unit)? = null) {
+fun HomeProfilesDialog(
+    profiles: HomeProfiles,
+    onDismiss: () -> Unit,
+    onThemes: (() -> Unit)? = null,
+    startOn: String? = null,
+    adding: Boolean = false
+) {
     val list by profiles.profiles.collectAsState()
     val activeId by profiles.activeId.collectAsState()
-    var editing by remember { mutableStateOf<String?>(null) }
+    // (a profile added from Settings is made as the editor opens on it, as the list's Add card does)
+    val direct = startOn != null || adding
+    var editing by remember { mutableStateOf(if (adding) profiles.add("Profile ${profiles.profiles.value.size + 1}", HomeStyle.BASE).id else startOn) }
+    fun doneEditing() { if (direct) onDismiss() else editing = null }
     val look = LocalHomeLook.current
     // Neon Tokyo OS: Home blurs into light behind the picker, as behind Settings (round 27: Home
     // dimmed to near black here read as the grey-black wash every other sheet has left behind)
     if (OsPicker) VeilsHome()
     // (for the CI, which waits for the sheet to go before it shoots Home again)
-    if (OsPicker) DisposableEffect(Unit) { onDispose { android.util.Log.i("HomeProfiles", "closed") } }
-    Dialog(onDismissRequest = { if (editing != null) editing = null else onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    if (OsPicker) DisposableEffect(Unit) {
+        android.util.Log.i("HomeProfiles", "open${if (direct) " editing" else ""}")
+        onDispose { android.util.Log.i("HomeProfiles", "closed") }
+    }
+    Dialog(onDismissRequest = { if (editing != null) doneEditing() else onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         if (OsPicker) PickerBlur()
         // Neon Tokyo OS: the picker takes the whole screen over that light, a night deepest under
         // the faces in the middle and open at the edges
@@ -138,8 +153,9 @@ fun HomeProfilesDialog(profiles: HomeProfiles, onDismiss: () -> Unit, onThemes: 
                             profiles.select(it.id)
                             onDismiss()
                         },
-                        onEdit = { editing = it.id },
-                        onAdd = { editing = profiles.add("Profile ${list.size + 1}", HomeStyle.BASE).id }
+                        // Neon Tokyo OS: a profile is changed on its own page in Settings (round t1)
+                        onEdit = { if (OsPicker) { onDismiss(); openProfileSettings(it.id) } else editing = it.id },
+                        onAdd = { if (OsPicker) { onDismiss(); openProfileSettings(null) } else editing = profiles.add("Profile ${list.size + 1}", HomeStyle.BASE).id }
                     )
                 } else {
                     ProfileEditor(
@@ -147,10 +163,10 @@ fun HomeProfilesDialog(profiles: HomeProfiles, onDismiss: () -> Unit, onThemes: 
                         canDelete = list.size > 1,
                         profiles = profiles,
                         look = look,
-                        onDone = { editing = null },
+                        onDone = { doneEditing() },
                         onDelete = {
                             profiles.remove(profile.id)
-                            editing = null
+                            doneEditing()
                         },
                         onThemes = onThemes?.let { open -> {
                             // The picker dresses the profile on show, so this one is made the one on show first
@@ -178,6 +194,15 @@ private fun ProfileList(
     // sooner, a slow box opened the sheet with nothing in focus: round 37's face never lifted)
     var landed by remember { mutableStateOf(false) }
     FocusOnceShown(first) { landed }
+    // (as the box wakes the sheet can come while the wake still has the screen: round t1 found no
+    // face in focus, so the OS keeps asking for a few seconds more until one has it)
+    if (OsPicker) LaunchedEffect(Unit) {
+        repeat(40) {
+            kotlinx.coroutines.delay(150)
+            if (landed) return@LaunchedEffect
+            runCatching { first.requestFocus() }
+        }
+    }
     Column(
         modifier = Modifier
             .panelIn().then(if (OsPicker) Modifier else Modifier.homePanel(look, RoundedCornerShape(18.dp)))
@@ -187,7 +212,10 @@ private fun ProfileList(
     ) {
         if (OsPicker) BasicText("Who\u2019s watching?", style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, color = Color.White))
         else PanelTitle("Who's home?", look)
-        Row(horizontalArrangement = Arrangement.spacedBy(if (OsPicker) 40.dp else 18.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(if (OsPicker) 40.dp else 18.dp),
+            modifier = Modifier.onFocusChanged { if (it.hasFocus) landed = true }
+        ) {
             list.forEach { profile ->
                 ProfileCard(
                     profile = profile,
@@ -287,7 +315,9 @@ private fun ProfileCard(
             onClick = onClick,
             onLongClick = onLongClick,
             // Neon Tokyo OS: the faces not in focus step back (tvOS)
-            modifier = modifier.size(if (OsPicker) 108.dp else 84.dp).onFocusChanged { focused = it.isFocused }
+            // (hasFocus: the Surface's own focus sits a node below this one, so isFocused never
+            // said so here; round t2 found the face in focus drawn as the others, unlifted)
+            modifier = modifier.size(if (OsPicker) 108.dp else 84.dp).onFocusChanged { focused = it.hasFocus }
                 .then(
                     // The face itself comes forward (scaled here, so the round clip never cuts it) on a
                     // soft round shadow drawn under it; the Surface's own glow drew an octagon
@@ -308,7 +338,7 @@ private fun ProfileCard(
                                 style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())
                             )
                         }
-                        .graphicsLayer { alpha = 0.6f + 0.4f * osLift; scaleX = osFace; scaleY = osFace; shape = CircleShape; clip = true }
+                        .graphicsLayer { alpha = 0.7f + 0.3f * osLift; scaleX = osFace; scaleY = osFace; shape = CircleShape; clip = true }
                     else Modifier
                 ),
             shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
@@ -327,7 +357,7 @@ private fun ProfileCard(
         Spacer(Modifier.height(10.dp))
         BasicText(
             profile.name,
-            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (OsPicker) Color.White.copy(alpha = 0.6f + 0.4f * osLift) else if (focused || active) look.text else look.dim),
+            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (OsPicker) Color.White.copy(alpha = 0.66f + 0.34f * osLift) else if (focused || active) look.text else look.dim),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -357,7 +387,7 @@ private fun AddCard(look: HomeLook, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(if (OsPicker) 132.dp else 104.dp)) {
         Surface(
             onClick = onClick,
-            modifier = Modifier.size(if (OsPicker) 108.dp else 84.dp).onFocusChanged { focused = it.isFocused },
+            modifier = Modifier.size(if (OsPicker) 108.dp else 84.dp).onFocusChanged { focused = it.hasFocus },
             shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
             scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsPicker) 1.14f else 1.1f),
             colors = if (OsPicker) ClickableSurfaceDefaults.colors(containerColor = Color.White.copy(alpha = 0.07f), contentColor = Color.White.copy(alpha = 0.7f), focusedContainerColor = Color.White.copy(alpha = 0.92f), focusedContentColor = Color(0xFF14161C))
@@ -372,25 +402,45 @@ private fun AddCard(look: HomeLook, onClick: () -> Unit) {
             }
         }
         Spacer(Modifier.height(10.dp))
-        BasicText("New", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (OsPicker) Color.White.copy(alpha = if (focused) 1f else 0.6f) else look.dim))
+        BasicText(if (OsPicker) "Add a profile" else "New", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (OsPicker) Color.White.copy(alpha = if (focused) 1f else 0.6f) else look.dim))
     }
 }
 
-/** A profile's photo, or the first letter of its name on its style's colours. */
+/**
+ * A profile's photo, or the first letter of its name on its style's colours. Neon Tokyo OS gives
+ * each profile a colour of its own instead, by its place on the box (round t1: Adrian and Sara,
+ * both in Deep Blue, were the same teal).
+ */
 @Composable
 fun ProfileFace(profile: HomeProfile, modifier: Modifier = Modifier, letterSize: TextUnit = 30.sp) {
     val photo = rememberPicture(profile.photo, 192)
     val look = profile.style.look
-    Box(modifier.clip(CircleShape).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(look.tileTop.copy(alpha = 1f), look.accent.copy(alpha = 0.55f)))), contentAlignment = Alignment.Center) {
+    val os = com.lumera.app.os.NeonOs.active
+    val context = LocalContext.current
+    val list by HomeProfiles.get(context).profiles.collectAsState()
+    val fill = if (os) faceColours(list.indexOfFirst { it.id == profile.id }.coerceAtLeast(0)).let { listOf(it.first, it.second) }
+    else listOf(look.tileTop.copy(alpha = 1f), look.accent.copy(alpha = 0.55f))
+    Box(modifier.clip(CircleShape).background(androidx.compose.ui.graphics.Brush.linearGradient(fill)), contentAlignment = Alignment.Center) {
         if (photo != null) {
             Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
             BasicText(
-                profile.name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "•",
-                style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontStyle = look.fontStyle, fontSize = letterSize, color = look.text)
+                profile.name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "\u2022",
+                style = if (os) TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = letterSize, color = Color.White)
+                else TextStyle(fontFamily = look.font, fontWeight = look.weight, fontStyle = look.fontStyle, fontSize = letterSize, color = look.text)
             )
         }
     }
+}
+
+/** Neon Tokyo OS: the colours of the [i]th profile's face (light top left, deep bottom right). */
+internal fun faceColours(i: Int): Pair<Color, Color> = when (i % 6) {
+    0 -> Color(0xFF3C8FD6) to Color(0xFF16346A)
+    1 -> Color(0xFFE57B6E) to Color(0xFF7E2643)
+    2 -> Color(0xFF9479E6) to Color(0xFF35237A)
+    3 -> Color(0xFFE4A957) to Color(0xFF7D4418)
+    4 -> Color(0xFF52BC90) to Color(0xFF175446)
+    else -> Color(0xFFDB72AE) to Color(0xFF6E2259)
 }
 
 /** A picture file decoded small enough for [size] pixels, off the main thread. */
@@ -600,6 +650,62 @@ private fun ProfileEditor(
                 profiles.edit(profile.id) { it.copy(background = path) }
             }
         )
+    }
+}
+
+/**
+ * Neon Tokyo OS: a sheet over a profile's own page in Settings ([which]: "name", "photo",
+ * "background", "video", "dream", "widgets", "today"), each doing what the old editor's chips did.
+ */
+@Composable
+internal fun ProfileSheet(which: String, profile: HomeProfile, profiles: HomeProfiles, onClose: () -> Unit) {
+    val context = LocalContext.current
+    when (which) {
+        "name" -> OsNameSheet(
+            title = "Name",
+            initial = profile.name,
+            face = profile,
+            onDone = { n -> profiles.edit(profile.id) { it.copy(name = n.take(20)) }; onClose() },
+            onClose = onClose
+        )
+        "photo" -> ProfilePhotoDialog(
+            profileName = profile.name,
+            onDismissRequest = onClose,
+            onPhotoChosen = { ref ->
+                val saved = keepFile(context, profiles, ref)
+                if (saved != null) profiles.edit(profile.id) { it.copy(photo = saved) }
+                onClose()
+            }
+        )
+        "background" -> HomeBackgroundDialog(
+            profileName = profile.name,
+            profiles = profiles,
+            onDismiss = onClose,
+            onChosen = { path ->
+                profiles.edit(profile.id) { it.copy(background = path) }
+                onClose()
+            }
+        )
+        "video" -> {
+            val target = remember { profiles.newFile("background", "mp4") }
+            DreamVideoDialog(
+                onDismissRequest = onClose,
+                onVideoSet = { profiles.edit(profile.id) { it.copy(background = target.absolutePath) } },
+                target = target,
+                background = true
+            )
+        }
+        "dream" -> {
+            val target = remember { profiles.newFile("dream", "mp4") }
+            DreamVideoDialog(
+                onDismissRequest = onClose,
+                onVideoSet = { profiles.edit(profile.id) { it.copy(dreamVideo = target.absolutePath) } },
+                target = target
+            )
+        }
+        "widgets" -> HomeWidgetsDialog(profile, onDismiss = onClose)
+        "today" -> HomeTodayDialog(profile, onDismiss = onClose)
+        else -> LaunchedEffect(Unit) { onClose() }
     }
 }
 

@@ -153,8 +153,11 @@ object DefaultThemes {
 
     /** Graphite and white, as quiet as a cinema before the lights go down. */
     val MIDNIGHT = os("glass_midnight", "Midnight", 0xFFE8EEF8, 0xFF08090C, 0xFF17191E, 0xFFF4F6FA, 0xFF9AA0AA, "dark")
-    /** Frost over dark water: the light a cold, clear white-blue. */
-    val ICE = os("glass_ice", "Ice", 0xFFCFF4FF, 0xFF0A1A26, 0xFF1A3446, 0xFFF4FAFF, 0xFFA9BFCC, "dark")
+    /**
+     * Frost over dark water: the light a cold, clear white-blue. Brighter and bluer than Midnight's
+     * graphite (the film thread's critic: the two read as one at 64,88,100 vs 67,70,75).
+     */
+    val ICE = os("glass_ice", "Ice", 0xFFBDEBFF, 0xFF0B2233, 0xFF173E5C, 0xFFF4FAFF, 0xFFA9C4D4, "dark")
     /** Northern lights: green and teal over a dark sea. */
     val AURORA = os("glass_aurora", "Aurora", 0xFF7DF5C8, 0xFF03161A, 0xFF0C2E33, 0xFFEFFFF9, 0xFF94BDB8, "colorful")
     /** Embers and lamplight: warm amber on brown-black, for late films. */
@@ -168,7 +171,9 @@ object DefaultThemes {
      * in a corner ([NEON_NIGHT_CYAN]). Round 48: on Ultraviolet's violet-black the two looks read
      * as one; round 49: on a magenta-black night it read as Sakura.
      */
-    val NEON_NIGHT = os("glass_neon_night", "Neon Night", 0xFFFF4FA3, 0xFF0D0410, 0xFF2A0B2B, 0xFFFFEAF6, 0xFFCFA2C2, "colorful")
+    // (round 52: still plum (52,22,48) behind the hero: the night is a blue-black now, the panels
+    // a dark ink, and both colours come only as the two tubes' light low in the corners)
+    val NEON_NIGHT = os("glass_neon_night", "Neon Night", 0xFFFF4FA3, 0xFF07091A, 0xFF16142A, 0xFFFFEAF6, 0xFFCFA2C2, "colorful")
 
     /** Neon Night's second light, the cyan of the house neon, drawn over its backdrop's corner. */
     const val NEON_NIGHT_CYAN = 0xFF3EF0FF

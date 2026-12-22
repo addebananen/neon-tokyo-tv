@@ -17,8 +17,13 @@ import kotlinx.coroutines.flow.first
  * Only over the home film drawn by NeonGlass (never over a painting, which would just go dark).
  */
 internal object HomeAmbient {
-    /** How long Home waits with no key before it goes quiet. */
-    const val AFTER_MS = 90_000L
+    /**
+     * How long Home waits with no key before it goes quiet: Settings › Screen saver & sleep
+     * (90 s unless changed; Long.MAX_VALUE when set to never). The 4K pass's hook keeps 90 s.
+     */
+    val AFTER_MS: Long get() = if (force) FORCE_MS else com.lumera.app.os.OsRest.quietMs
+
+    private const val FORCE_MS = 90_000L
 
     /** When a key last reached Home. */
     @Volatile
@@ -81,7 +86,7 @@ internal object HomeAmbient {
     /** Quiet within a second (the 4K pass's hook). */
     fun soon() {
         force = true
-        lastKey = SystemClock.uptimeMillis() - AFTER_MS
+        lastKey = SystemClock.uptimeMillis() - FORCE_MS
     }
 }
 

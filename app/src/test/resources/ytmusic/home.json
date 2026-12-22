@@ -1,0 +1,23 @@
+{"contents":{"singleColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[
+ {"musicCarouselShelfRenderer":{"header":{"musicCarouselShelfBasicHeaderRenderer":{"strapline":{"runs":[{"text":"Start radio based on a song"}]},"title":{"runs":[{"text":"Quick picks"}]}}},
+  "contents":[
+   {"musicResponsiveListItemRenderer":{"thumbnail":{"musicThumbnailRenderer":{"thumbnail":{"thumbnails":[{"url":"https://lh3.googleusercontent.com/abc=w60-h60-l90-rj","width":60,"height":60},{"url":"https://lh3.googleusercontent.com/abc=w120-h120-l90-rj","width":120,"height":120}]}}},
+     "overlay":{"musicItemThumbnailOverlayRenderer":{"content":{"musicPlayButtonRenderer":{"playNavigationEndpoint":{"watchEndpoint":{"videoId":"fJ9rUzIMcZQ","watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"MUSIC_VIDEO_TYPE_ATV"}}}}}}}},
+     "flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Bohemian Rhapsody","navigationEndpoint":{"watchEndpoint":{"videoId":"fJ9rUzIMcZQ","watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"MUSIC_VIDEO_TYPE_ATV"}}}}}]}}},
+      {"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Queen","navigationEndpoint":{"browseEndpoint":{"browseId":"UCiMhD4jzUqG-IgPzUmmytRQ","browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_ARTIST"}}}}},{"text":" • "},{"text":"A Night at the Opera","navigationEndpoint":{"browseEndpoint":{"browseId":"MPREb_abc","browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_ALBUM"}}}}}]}}}],
+     "playlistItemData":{"videoId":"fJ9rUzIMcZQ"}}}
+  ]}},
+ {"musicCarouselShelfRenderer":{"header":{"musicCarouselShelfBasicHeaderRenderer":{"title":{"runs":[{"text":"Albums for you"}]}}},
+  "contents":[
+   {"musicTwoRowItemRenderer":{"thumbnailRenderer":{"musicThumbnailRenderer":{"thumbnail":{"thumbnails":[{"url":"https://lh3.googleusercontent.com/alb=w226-h226-l90-rj","width":226,"height":226},{"url":"https://lh3.googleusercontent.com/alb=w544-h544-l90-rj","width":544,"height":544}]}}},
+     "title":{"runs":[{"text":"Plastic Love"}]},
+     "subtitle":{"runs":[{"text":"Single"},{"text":" • "},{"text":"Mariya Takeuchi","navigationEndpoint":{"browseEndpoint":{"browseId":"UCmariya","browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_ARTIST"}}}}}]},
+     "navigationEndpoint":{"browseEndpoint":{"browseId":"MPREb_plastic","browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_ALBUM"}}}}}},
+   {"musicTwoRowItemRenderer":{"thumbnailRenderer":{"musicThumbnailRenderer":{"thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com/vi/x/hqdefault.jpg","width":480,"height":360}]}}},
+     "title":{"runs":[{"text":"City Pop Mix"}]},"subtitle":{"runs":[{"text":"Playlist"}]},
+     "navigationEndpoint":{"watchPlaylistEndpoint":{"playlistId":"RDCLAK5uy_mix"}}}},
+   {"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"Endless mix"}]},"subtitle":{"runs":[{"text":"Mix"}]},
+     "navigationEndpoint":{"watchPlaylistEndpoint":{"playlistId":"RDAMPLxyz"}}}}
+  ]}}
+ ],
+ "continuations":[{"nextContinuationData":{"continuation":"CTOKEN1","clickTrackingParams":"x"}}]}}}}]}}}

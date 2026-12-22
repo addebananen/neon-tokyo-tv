@@ -90,7 +90,8 @@ internal class SwitcherShots(private val service: AccessibilityService) {
         return when (className) {
             YOUTUBE -> RecentApps.NEON_YOUTUBE
             FILMS -> pkg
-            else -> null
+            // (an app inside Neon Tokyo, such as the Dojo: a card of its own)
+            else -> com.lumera.app.launcher.HomeExtraApps.byActivity(className, pkg)?.key
         }
     }
 

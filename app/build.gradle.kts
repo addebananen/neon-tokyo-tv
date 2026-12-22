@@ -201,6 +201,10 @@ abstract class OsManifestPermissions : DefaultTask() {
         // Instant replay: the recording service and the activity that asks Android for the screen
         val projection = "<uses-permission android:name=\"android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION\" />"
         if ("FOREGROUND_SERVICE_MEDIA_PROJECTION" !in out) out = out.replaceFirst("<application", "$projection\n\n    <application")
+        // Settings › System › Restart (a privileged permission: tools/sk3/magisk/build.sh whitelists
+        // every android.permission the APK asks for)
+        val reboot = "<uses-permission android:name=\"android.permission.REBOOT\" />"
+        if ("android.permission.REBOOT" !in out) out = out.replaceFirst("<application", "$reboot\n\n    <application")
         val replay = """
         <activity
             android:name="com.lumera.app.overlay.ReplayConsentActivity"
@@ -242,6 +246,20 @@ abstract class OsManifestPermissions : DefaultTask() {
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
 """
         if ("ScreenShareActivity" !in out) out = out.replaceFirst("</application>", "$share    </application>")
+        // A page sent from the phone opens in the TV app that takes its links (Netflix, SVT Play):
+        // Android 11+ shows the app which apps take web links only when it says it looks for them
+        val webLinks = """
+        <!-- neontokyo-os-web-links -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+"""
+        if ("neontokyo-os-web-links" !in out) {
+            check("</queries>" in out) { "the OS manifest has no <queries> to add web links to" }
+            out = out.replaceFirst("</queries>", "$webLinks    </queries>")
+        }
         updatedManifest.get().asFile.writeText(out)
     }
 }

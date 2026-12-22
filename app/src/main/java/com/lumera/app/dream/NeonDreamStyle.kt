@@ -28,8 +28,7 @@ object NeonDreamStyle {
      * The screensaver's view in the style chosen in Settings; the city drive while no video was sent.
      * Deep Blue and Ice Lake are films already, so while one is on Home it plays on alone instead.
      */
-    fun view(context: Context): View {
-        val style = get(context)
+    fun view(context: Context, style: String = get(context)): View {
         if (style == HOME) return HomeDream.view(context)
         // Neon Tokyo OS: the skyline or the drive picked in the theme picker plays whatever Home wears
         if (com.lumera.app.os.NeonOs.active && style == SKYLINE) return NeonNightView(context)

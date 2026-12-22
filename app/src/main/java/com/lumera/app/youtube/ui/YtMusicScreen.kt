@@ -62,6 +62,9 @@ import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.ThumbUp
@@ -126,6 +129,14 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.gestures.animateScrollBy
 import kotlinx.coroutines.launch
 
+/** Neon Tokyo OS test hook (YouTubeActivity's `lyrics` extra): Now Playing turns to the song's words. */
+internal val lyricsAsked = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+/** Neon Tokyo OS test hook: Now Playing goes to rest at once (the CI's shot of it). */
+internal val restAsked = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+/** Neon Tokyo OS: how long Now Playing waits for a key before the song takes the screen. */
+private const val REST_AFTER_MS = 45_000L
+
 /**
  * The music player. An 80s city-pop night: a striped neon sun sets behind the cover while a
  * synthwave floor rolls towards you, and the record slides out of its sleeve and spins while the
@@ -135,7 +146,7 @@ import kotlinx.coroutines.launch
  * so the rest of the screen is never redrawn by them.
  */
 @Composable
-fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> Unit) {
+fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> Unit, onPartyOptions: () -> Unit = {}) {
     val context = LocalContext.current
     val player = remember { YtPlayback.player(context) }
     val now by YtPlayback.state.collectAsState()
@@ -145,11 +156,28 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
     val pos = remember { mutableLongStateOf(0L) }
     val dur = remember { mutableLongStateOf(0L) }
     val playRequester = remember { FocusRequester() }
+    // Neon Tokyo OS: More, and where the focus goes back to when its menu closes
+    val moreRequester = remember { FocusRequester() }
+    var returnTo by remember { mutableStateOf<FocusRequester?>(null) }
     val firstRowRequester = remember { FocusRequester() }
     val tabRequester = remember { FocusRequester() }
     // The right pane shows the queue or the song's words; the choice stays for the next songs
     var lyricsOn by remember { mutableStateOf(com.lumera.app.youtube.YtSettings.get(context).showLyrics) }
     fun showLyrics(on: Boolean) { lyricsOn = on; com.lumera.app.youtube.YtSettings.get(context).showLyrics = on }
+    // Neon Tokyo OS test hook: the CI's lyrics shot asks for the words on a screen already open
+    LaunchedEffect(Unit) { if (NeonOs.active) lyricsAsked.collect { showLyrics(true) } }
+    // Neon Tokyo OS: at rest after a while with no key while a song plays (MusicAmbient); the
+    // first key only wakes the screen
+    var keyAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var resting by remember { mutableStateOf(false) }
+    var wakingKey by remember { mutableStateOf(false) }
+    LaunchedEffect(keyAt, playing, active) {
+        if (!NeonOs.active || !playing || !active || resting) return@LaunchedEffect
+        delay(REST_AFTER_MS)
+        resting = true
+        android.util.Log.i("NeonYouTube", "now playing at rest")
+    }
+    LaunchedEffect(Unit) { if (NeonOs.active) restAsked.collect { resting = true; android.util.Log.i("NeonYouTube", "now playing at rest") } }
 
     DisposableEffect(player) {
         val l = object : Player.Listener {
@@ -172,12 +200,15 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
     var inPane by remember { mutableStateOf(false) }
     val queueList = rememberLazyListState()
     LaunchedEffect(inside, active) {
+        // (back in, the way back from a menu is spent)
+        if (inside) returnTo = null
         if (inside || !active) return@LaunchedEffect
         delay(80)
         // a few tries: the screen may still be coming in, or the queue still settling
         repeat(12) { attempt ->
             if (inside) return@LaunchedEffect
             val target = when {
+                returnTo != null && attempt < 4 -> returnTo!!
                 attempt >= 4 -> playRequester
                 inPane && !lyricsOn && YtPlayback.state.value.upNext.isNotEmpty() -> {
                     // the first song may be scrolled away: bring it back so it can take focus
@@ -219,9 +250,16 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
             .fillMaxSize()
             .background(Yt.Deep)
             .onPreviewKeyEvent { e ->
+                if (NeonOs.active) {
+                    keyAt = System.currentTimeMillis()
+                    // (the key that wakes the screen from rest does nothing else, its lift included)
+                    if (resting && e.type == KeyEventType.KeyDown) { resting = false; wakingKey = true; return@onPreviewKeyEvent true }
+                    if (wakingKey) { if (e.type == KeyEventType.KeyUp) wakingKey = false; return@onPreviewKeyEvent true }
+                }
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (e.key) {
-                    Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { player.playWhenReady = !player.playWhenReady; true }
+                    // (through the player's own toggle: after a song ended or stopped, flipping playWhenReady did nothing)
+                    Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { if (NeonOs.active) YtPlayback.togglePause() else player.playWhenReady = !player.playWhenReady; true }
                     Key.MediaNext -> { YtPlayback.next(context); true }
                     Key.MediaPrevious -> { YtPlayback.previous(context); true }
                     Key.MediaFastForward -> { val t = player.currentPosition + 10_000; player.seekTo(t); pos.longValue = t; true }
@@ -262,13 +300,19 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                 // to a sliver past the video button. Each button keeps a slot of its own size,
                 // its focus label hanging free under it, so a long label no longer widens the
                 // gaps round its button while a short one lets Play's halo touch its neighbours.
-                val discs = 46.dp * 7 + 58.dp
+                // (step 4: nine buttons, the music's five with repeat, the song's four with More,
+                // where the party, radio, dislike, playlists and the artist went; the discs 44 dp
+                // so the gaps keep 10 dp or more on a 496 dp column)
+                val disc = 44.dp
+                val discs = disc * 8 + 56.dp
                 val spare = (maxWidth - discs).coerceAtLeast(0.dp)
-                val inner = if (spare >= 160.dp) 20.dp else spare / 8f
-                val between = inner * 2
-                val rowWidth = discs + inner * 6 + between
+                val inner = if (spare >= 170.dp) 20.dp else spare / 8.5f
+                val between = inner * 1.5f
+                val rowWidth = discs + inner * 7 + between
                 val title = now.title.ifBlank { video?.title.orEmpty() }.ifBlank { if (now.loading) "Loading …" else "Now playing" }
-                val artist = now.channel.ifBlank { video?.channel.orEmpty() }.ifBlank { now.problem ?: "YouTube Music" }
+                // (a song that can't play says so where the artist stands, and the next one comes by itself)
+                val artist = now.problem?.let { p -> if (now.upNext.isNotEmpty()) "Can't play this song · the next one is coming" else p }
+                    ?: now.channel.ifBlank { video?.channel.orEmpty() }.ifBlank { "YouTube Music" }
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
                     // (a song with no square sleeve shows its video's picture whole, 16:9, not cut
                     // to a square: round 43 found a music video's faces cropped in half)
@@ -319,27 +363,38 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        DeckSlot(46.dp) { DeckButton(Icons.Rounded.Shuffle, osEn("Blanda", "Shuffle"), compact = true) { YtPlayback.shuffle() } }
+                        DeckSlot(disc) { DeckButton(Icons.Rounded.Shuffle, if (now.shuffled) "Shuffle on" else "Shuffle", lit = now.shuffled, compact = true, disc = disc) { YtPlayback.toggleShuffle() } }
                         Spacer(Modifier.width(inner))
-                        DeckSlot(46.dp) { DeckButton(Icons.Rounded.SkipPrevious, osEn("Föregående", "Previous"), compact = true) { YtPlayback.previous(context) } }
+                        DeckSlot(disc) { DeckButton(Icons.Rounded.SkipPrevious, "Previous", compact = true, disc = disc) { YtPlayback.previous(context) } }
                         Spacer(Modifier.width(inner))
-                        DeckSlot(58.dp) {
-                            DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) osEn("Pausa", "Pause") else osEn("Spela", "Play"), big = true, requester = playRequester, compact = true) {
-                                if (player.isPlaying) player.pause() else player.play()
+                        DeckSlot(56.dp) {
+                            DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play", big = true, requester = playRequester, compact = true, disc = 56.dp) {
+                                YtPlayback.togglePause()
                             }
                         }
                         Spacer(Modifier.width(inner))
-                        DeckSlot(46.dp) { DeckButton(Icons.Rounded.SkipNext, osEn("Nästa", "Next"), compact = true) { YtPlayback.next(context) } }
+                        DeckSlot(disc) { DeckButton(Icons.Rounded.SkipNext, "Next", compact = true, disc = disc) { YtPlayback.next(context) } }
+                        Spacer(Modifier.width(inner))
+                        DeckSlot(disc) {
+                            val (icon, label) = when (now.repeat) {
+                                com.lumera.app.youtube.YtRepeat.Off -> Icons.Rounded.Repeat to "Repeat off"
+                                com.lumera.app.youtube.YtRepeat.All -> Icons.Rounded.Repeat to "Repeat all"
+                                com.lumera.app.youtube.YtRepeat.One -> Icons.Rounded.RepeatOne to "Repeat one"
+                            }
+                            DeckButton(icon, label, lit = now.repeat != com.lumera.app.youtube.YtRepeat.Off, compact = true, disc = disc) { YtPlayback.cycleRepeat() }
+                        }
                         Spacer(Modifier.width(between))
-                        DeckSlot(46.dp) { DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) osEn("Gillad", "Liked") else osEn("Gilla", "Like"), lit = now.liked, compact = true) { YtPlayback.toggleLike() } }
+                        DeckSlot(disc) { DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) "Liked" else "Like", lit = now.liked, compact = true, disc = disc) { YtPlayback.toggleLike() } }
                         Spacer(Modifier.width(inner))
-                        DeckSlot(46.dp) { DeckButton(if (com.lumera.app.os.NeonOs.active) Icons.AutoMirrored.Rounded.PlaylistAdd else Icons.Rounded.Search, osEn("Sök & köa", "Search & queue"), compact = true, onClick = onSearch) }
+                        DeckSlot(disc) { DeckButton(Icons.AutoMirrored.Rounded.PlaylistAdd, "Search & queue", compact = true, disc = disc, onClick = onSearch) }
                         Spacer(Modifier.width(inner))
-                        DeckSlot(46.dp) { DeckButton(if (com.lumera.app.os.NeonOs.active) Icons.Rounded.SmartDisplay else Icons.Rounded.Tv, osEn("Visa video", "Show video"), compact = true) { onShowVideo() } }
+                        DeckSlot(disc) { DeckButton(Icons.Rounded.SmartDisplay, "Show video", compact = true, disc = disc) { onShowVideo() } }
                         Spacer(Modifier.width(inner))
-                        DeckSlot(46.dp) {
-                            DeckButton(if (com.lumera.app.os.NeonOs.active) Icons.Rounded.Groups else Icons.Rounded.Celebration, if (party != null) osEn("Party på", "Party on") else "Party", lit = party != null, compact = true) {
-                                if (party == null) YtParty.start(context) else YtParty.stop()
+                        DeckSlot(disc) {
+                            // (the party lives here now: lit while one is on, its options a row of the menu)
+                            DeckButton(Icons.Rounded.MoreHoriz, if (party != null) "More · party on" else "More", lit = party != null, requester = moreRequester, compact = true, disc = disc) {
+                                returnTo = moreRequester
+                                now.video?.let { YtCardMenu.ask(it, YtCardMenu.Place.Playing) }
                             }
                         }
                     }
@@ -423,12 +478,21 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                         AnimatedVisibility(party != null, enter = fadeIn(tween(240)) + scaleIn(spring(dampingRatio = 0.7f), initialScale = 0.9f), exit = fadeOut(tween(200))) {
                             party?.let { PartyCard(it) }
                         }
-                        QueueList(now, firstRowRequester, queueList, onSearch) { v -> YtPlayback.play(context, v, now.upNext.drop(now.upNext.indexOf(v) + 1).take((now.queued - now.upNext.indexOf(v) - 1).coerceAtLeast(0)), true) }
+                        QueueList(now, firstRowRequester, queueList, onSearch) { v ->
+                            if (NeonOs.active) { YtPlayback.pickFromQueue(context, v); return@QueueList }
+                            val at = now.upNext.indexOf(v)
+                            // Picked from your own queue: it plays from there on. Picked from the
+                            // radio after it: your queue stays and comes next (it used to be wiped)
+                            val keep = if (at < now.queued) now.upNext.drop(at + 1).take((now.queued - at - 1).coerceAtLeast(0))
+                                else if (NeonOs.active) now.upNext.take(now.queued) else emptyList()
+                            YtPlayback.play(context, v, keep, true)
+                        }
                     }
                 }
             }
         }
         SkipToast(now, Modifier.align(Alignment.TopEnd).padding(28.dp))
+        if (NeonOs.active) MusicAmbient(resting && active, now, cover, { tone?.value ?: Yt.GlowDeep }, { pos.longValue }, { dur.longValue })
     }
 }
 
@@ -678,6 +742,8 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequest
  */
 @Composable
 fun PartySheet(visible: Boolean, onClose: () -> Unit) {
+    // Neon Tokyo OS: the host's own sheet, with the night's rules and the guests
+    if (NeonOs.active) { OsPartySheet(visible, onClose); return }
     val party by YtParty.info.collectAsState()
     AnimatedVisibility(visible, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
         val done = remember { FocusRequester() }
@@ -991,6 +1057,8 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusReques
             .clip(RoundedCornerShape(12.dp))
             .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
             .onFocusChanged { focused = it.isFocused }
+            // Neon Tokyo OS: OK held on a song: play it now, move it, take it out, a radio from it
+            .then(if (NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(v, YtCardMenu.Place.Queue) } else Modifier)
             .clickable(remember { MutableInteractionSource() }, indication = null) { onPick(v) }
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically

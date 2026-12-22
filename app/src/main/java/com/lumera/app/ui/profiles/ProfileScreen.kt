@@ -184,7 +184,8 @@ fun WelcomeView(onStart: () -> Unit) {
         ) {
             NeonText("WELCOME TO", style = NeonType.eyebrow(15.sp).themed())
             Spacer(Modifier.height(6.dp))
-            NeonText("NEON TOKYO", style = NeonType.display(64.sp).themed())
+            if (com.lumera.app.os.NeonOs.active) OsNeonWordmark()
+            else NeonText("NEON TOKYO", style = NeonType.display(64.sp).themed())
             Spacer(Modifier.height(14.dp))
             Text(
                 "Films, series and anime, after dark.",
@@ -217,18 +218,20 @@ private fun OsPill(text: String, onClick: () -> Unit, modifier: Modifier = Modif
         contentAlignment = Alignment.Center,
         modifier = modifier
             .graphicsLayer { scaleX = lift; scaleY = lift }
-            .height(56.dp)
-            .widthIn(min = 220.dp)
-            .clip(RoundedCornerShape(28.dp))
+            // (the size of the OS's other lead pills, a title page's Play and the player's
+            // Continue watching: at 56 dp and 220 wide it stood a size above them, critic film round 3)
+            .height(50.dp)
+            .widthIn(min = 180.dp)
+            .clip(RoundedCornerShape(25.dp))
             .background(if (focused) Color(0xFFF4FBFF) else Color(0x330B1A33))
-            .border(1.dp, Color.White.copy(alpha = if (focused) 0f else 0.18f), RoundedCornerShape(28.dp))
+            .border(1.dp, Color.White.copy(alpha = if (focused) 0f else 0.18f), RoundedCornerShape(25.dp))
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-            .padding(horizontal = 34.dp)
+            .padding(horizontal = 30.dp)
     ) {
         Text(
             text,
-            fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+            fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
             color = if (focused) Color(0xFF0B1220) else Color.White
         )
     }
@@ -1183,4 +1186,35 @@ fun AvatarGridItem(
         )
     }
 }
+}
+
+/**
+ * Neon Tokyo OS: the name as the film start lights it, spaced capitals of glass tube (Tilt Neon)
+ * with a cyan halo, not the plain bold of the app's pages (critic round 2).
+ */
+@Composable
+private fun OsNeonWordmark() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val tube = remember {
+        runCatching {
+            androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Typeface(android.graphics.Typeface.createFromAsset(context.assets, "fonts/tiltneon.ttf")))
+        }.getOrNull()
+    }
+    val base = androidx.compose.ui.text.TextStyle(
+        fontFamily = tube ?: com.lumera.app.ui.theme.KanitFamily,
+        fontSize = 66.sp,
+        letterSpacing = 9.sp,
+        color = Color(0xFFF4FBFF)
+    )
+    Box(Modifier.padding(vertical = 6.dp)) {
+        // a wide soft halo, then the tube's own tight glow over it
+        Text("NEON TOKYO", style = base.copy(color = Color(0xFF39C6FF).copy(alpha = 0.5f), shadow = androidx.compose.ui.graphics.Shadow(Color(0xFF39C6FF), blurRadius = 70f)), maxLines = 1, softWrap = false)
+        Text("NEON TOKYO", style = base.copy(shadow = androidx.compose.ui.graphics.Shadow(Color(0xFF39C6FF).copy(alpha = 0.95f), blurRadius = 22f)), maxLines = 1, softWrap = false)
+    }
+    Spacer(Modifier.height(2.dp))
+    Text(
+        "ネオン東京",
+        style = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, letterSpacing = 6.sp, color = Color(0xFF39C6FF).copy(alpha = 0.8f)),
+        maxLines = 1
+    )
 }

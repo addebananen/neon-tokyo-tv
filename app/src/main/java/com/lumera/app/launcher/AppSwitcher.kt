@@ -52,6 +52,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -83,6 +84,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
+
+/** Neon Tokyo OS, for the CI: a stand-in for what plays (`--es nowplaying video|music` with the switcher's preview). */
+internal object SwitcherNow {
+    @Volatile var demo: Track? = null
+
+    fun ask(intent: android.content.Intent) {
+        demo = if (NeonOs.active) com.lumera.app.control.NowDemo.track(intent.getStringExtra("nowplaying")) else null
+    }
+}
 
 /** An app on a card of the switcher: its package and its name. */
 private data class SwitcherEntry(val packageName: String, val label: String)
@@ -122,6 +132,14 @@ internal fun AppSwitcher(
     val peekDone by rememberUpdatedState(onPeekDone)
 
     val recent by remember { RecentApps.list(appContext) }.collectAsState()
+    // Neon Tokyo OS: what plays now, said by its card ("Playing · <title>")
+    val nowHub = remember { NowPlaying(appContext) }
+    androidx.compose.runtime.DisposableEffect(nowHub) {
+        if (NeonOs.active) nowHub.start()
+        onDispose { nowHub.stop() }
+    }
+    val liveNow by nowHub.track.collectAsState()
+    val nowTrack = if (NeonOs.active) SwitcherNow.demo ?: liveNow else null
     // Read off the main thread: which of them are still on the TV, and their names
     val entries by produceState<List<SwitcherEntry>?>(null, recent, preview) {
         val remembered = preview ?: SwitcherRules.onScreen(recent.orEmpty()).map { it.packageName }
@@ -135,6 +153,7 @@ internal fun AppSwitcher(
             val pm = appContext.packageManager
             pkgs.mapNotNull { pkg ->
                 if (pkg == RecentApps.NEON_YOUTUBE) return@mapNotNull SwitcherEntry(pkg, YOUTUBE_NAME)
+                HomeExtraApps.of(pkg)?.let { return@mapNotNull SwitcherEntry(pkg, it.label) }
                 val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
                 when {
                     info != null -> SwitcherEntry(pkg, runCatching { pm.getApplicationLabel(info).toString() }.getOrDefault(pkg))
@@ -155,6 +174,15 @@ internal fun AppSwitcher(
     val apps = (entries ?: leftEntry?.let { listOf(it) })?.filter { it.packageName !in gone }?.let { list ->
         if (leftEntry == null || leftEntry.packageName in gone || list.lastOrNull()?.packageName == left) list
         else list.filter { it.packageName != left } + (list.firstOrNull { it.packageName == left } ?: leftEntry)
+    }
+    // (said once its cards are on screen: the CI waits for it, as a cold start on the slow
+    // emulator took over 18 s and its shots caught Home)
+    val listed = entries != null
+    LaunchedEffect(listed) {
+        if (!listed) return@LaunchedEffect
+        androidx.compose.runtime.withFrameNanos { }
+        androidx.compose.runtime.withFrameNanos { }
+        android.util.Log.i("AppSwitcher", "shown ${apps?.size ?: 0} cards")
     }
     var focusKey by remember { mutableStateOf<String?>(null) }
     var closing by remember { mutableStateOf<String?>(null) }
@@ -429,6 +457,7 @@ internal fun AppSwitcher(
                 ) {
                     CardHeader(
                         app,
+                        now = nowTrack?.takeIf { SwitcherRules.plays(app.packageName, it.packageName, it.tag, appContext.packageName) },
                         // (the app being left gets its name once the switcher is open)
                         front = { (1f - abs(dState.value) * 1.6f).coerceIn(0f, 1f) * (1f - grown()) * (if (newest && grows) shown.value * (1f - grown()) else 1f) },
                         stacked = { dState.value < -0.5f },
@@ -441,6 +470,9 @@ internal fun AppSwitcher(
                     CardFace(
                         app = app,
                         fresh = from?.takeIf { it.key == app.packageName }?.picture,
+                        // (what plays there, when the card has no picture of its own yet: critic h3
+                        // saw a playing video's card as its icon on a plain slab)
+                        playing = nowTrack?.takeIf { SwitcherRules.plays(app.packageName, it.packageName, it.tag, appContext.packageName) }?.art,
                         height = cardH,
                         // (the app fading into Home is no card in focus: no lit edge till the switcher opens)
                         front = { (1f - abs(dState.value).coerceAtMost(1f)) * (if (NeonOs.active && newest && grows) shown.value else 1f) },
@@ -508,7 +540,7 @@ internal fun AppSwitcher(
  * is to the front, leaving out its growing to the whole screen as it opens.
  */
 @Composable
-private fun CardHeader(app: SwitcherEntry, front: () -> Float, stacked: () -> Boolean, near: () -> Float = front, back: () -> Float = { 0f }, side: () -> Float = { 0f }) {
+private fun CardHeader(app: SwitcherEntry, now: Track? = null, front: () -> Float, stacked: () -> Boolean, near: () -> Float = front, back: () -> Float = { 0f }, side: () -> Float = { 0f }) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
     val art = remember(app.packageName) { artOf(context, app.packageName) }
@@ -529,9 +561,16 @@ private fun CardHeader(app: SwitcherEntry, front: () -> Float, stacked: () -> Bo
                         clip = true
                     }
             ) {
-                val shownIcon by animateFloatAsState(if (icon != null) 1f else 0f, tween(200), label = "switcherIcon")
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = shownIcon }.background(Color.White.copy(alpha = 0.12f)))
+                // The OS's own YouTube on a box without the YouTube app has no icon to borrow: it
+                // shows its own red mark there rather than an empty slot (critic h2)
+                val ownMark = app.packageName == RecentApps.NEON_YOUTUBE && art == null
+                // (an app inside Neon Tokyo, the Dojo: its own icon)
+                val extra = HomeExtraApps.of(app.packageName)
+                val shownIcon by animateFloatAsState(if (icon != null || ownMark || extra != null) 1f else 0f, tween(200), label = "switcherIcon")
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = shownIcon }.background(if (ownMark) Color(0xFF1C0D12) else Color.White.copy(alpha = 0.12f)))
                 icon?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = shownIcon }) }
+                if (ownMark) NeonGlyph(Glyph.YouTube, YOUTUBE_RED, Modifier.fillMaxSize().padding(9.dp), plain = true)
+                if (extra != null) ExtraIcon(extra, 40.dp, Modifier.graphicsLayer { alpha = shownIcon })
             }
             Spacer(Modifier.width(14.dp))
             BasicText(
@@ -541,6 +580,21 @@ private fun CardHeader(app: SwitcherEntry, front: () -> Float, stacked: () -> Bo
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.graphicsLayer { alpha = front() }
             )
+            // What plays in it, beside its name: a living meter while it plays, then its title
+            if (now != null) {
+                Spacer(Modifier.width(16.dp))
+                Box(Modifier.size(15.dp).graphicsLayer { alpha = front() }) {
+                    if (now.playing) PlayingBars(Color.White.copy(alpha = 0.8f)) else NeonGlyph(Glyph.Pause, Color.White.copy(alpha = 0.7f), Modifier.fillMaxSize(), plain = true)
+                }
+                Spacer(Modifier.width(9.dp))
+                BasicText(
+                    SwitcherRules.nowLine(now.playing, now.title),
+                    style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 16.sp, color = Color.White.copy(alpha = 0.68f)),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).graphicsLayer { alpha = front() }
+                )
+            }
         }
         return
     }
@@ -574,13 +628,34 @@ private fun CardHeader(app: SwitcherEntry, front: () -> Float, stacked: () -> Bo
     }
 }
 
+/** Three bars rising and falling while something plays (drawn from a clock, never composed again). */
+@Composable
+private fun PlayingBars(color: Color) {
+    val t = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        val start = android.os.SystemClock.uptimeMillis()
+        while (true) {
+            withFrameNanos { }
+            t.floatValue = (android.os.SystemClock.uptimeMillis() - start) / 1000f
+            delay(60)
+        }
+    }
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val w = size.width / 5f
+        for (i in 0 until 3) {
+            val h = size.height * (0.35f + 0.65f * (0.5f + 0.5f * kotlin.math.sin(t.floatValue * (3.1f + i * 1.3f) + i * 1.7f)))
+            drawRoundRect(color, topLeft = Offset(i * 2f * w, size.height - h), size = Size(w, h), cornerRadius = CornerRadius(w / 2f))
+        }
+    }
+}
+
 /**
  * The card itself: the picture of the app as it was left, or its banner on the style's own
  * colours. [front] is how near it is to having the focus, [flat] how far it has grown to the
  * whole screen as its app opens, when its corners and edge go.
  */
 @Composable
-private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: () -> Float, flat: () -> Float, fresh: ImageBitmap? = null, side: () -> Float = { 0f }) {
+private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: () -> Float, flat: () -> Float, fresh: ImageBitmap? = null, side: () -> Float = { 0f }, playing: android.graphics.Bitmap? = null) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
     val shotsVersion by RecentApps.shots.collectAsState()
@@ -589,7 +664,9 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
         value = RecentApps.shot(context, app.packageName) ?: value
     }
     // The app as it was left a moment ago, whole (Neon Tokyo OS), over any older picture of it
-    val picture = fresh ?: shot
+    // (a video's own frame, wide as the card; a song's square cover stays with the app's icon)
+    val playingPicture = remember(playing) { playing?.takeIf { NeonOs.active && it.width >= it.height * 13 / 10 }?.asImageBitmap() }
+    val picture = fresh ?: shot ?: playingPicture
     val art = remember(app.packageName) { artOf(context, app.packageName) }
     val banner by produceState<ImageBitmap?>(art?.let { AppArt.cached(it, true) }, art, picture == null) {
         if (picture == null && value == null && art != null) value = AppArt.load(context, art, banner = true)
@@ -736,7 +813,7 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
                 // No banner either: the app's own icon, large, on a night lit in the icon's colour
                 // (its name is over the card already, so it isn't written in it a second time)
                 2 -> icon?.let { IconStandIn(it, null, shrink = { abs(side()).coerceAtMost(1f) }) }
-                else -> IconStandIn(null, app.label.takeIf { osIcon.second }, ownYouTube = app.packageName == RecentApps.NEON_YOUTUBE)
+                else -> IconStandIn(null, app.label.takeIf { osIcon.second }, ownYouTube = app.packageName == RecentApps.NEON_YOUTUBE, extra = HomeExtraApps.of(app.packageName))
             }
         } else when {
             picture != null -> Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -808,9 +885,9 @@ private fun Modifier.toneNight(tone: Color): Modifier {
  * tile in its place, once the TV has answered.
  */
 @Composable
-private fun IconStandIn(icon: ImageBitmap?, mark: String?, ownYouTube: Boolean = false, shrink: () -> Float = { 0f }) {
+private fun IconStandIn(icon: ImageBitmap?, mark: String?, ownYouTube: Boolean = false, shrink: () -> Float = { 0f }, extra: ExtraApp? = null) {
     val look = LocalHomeLook.current
-    val tone = remember(icon) { icon?.let { iconTone(it) } } ?: if (ownYouTube) YOUTUBE_RED else look.accent
+    val tone = remember(icon) { icon?.let { iconTone(it) } } ?: extra?.color ?: if (ownYouTube) YOUTUBE_RED else look.accent
     Box(
         Modifier
             .fillMaxSize()
@@ -838,6 +915,9 @@ private fun IconStandIn(icon: ImageBitmap?, mark: String?, ownYouTube: Boolean =
         } else if (ownYouTube) {
             // The OS's own YouTube with Google's app not on the box: YouTube's sign, as on its Home tile
             NeonGlyph(Glyph.YouTube, YOUTUBE_RED, Modifier.size(ICON_FACE))
+        } else if (extra != null) {
+            // An app inside Neon Tokyo: its own icon, as on its Home tile
+            ExtraIcon(extra, ICON_FACE, Modifier.graphicsLayer { val k = 1f - 0.28f * shrink(); scaleX = k; scaleY = k })
         } else if (mark != null) {
             Box(
                 Modifier
@@ -924,6 +1004,7 @@ private val YOUTUBE_RED = Color(0xFFFF4D6D)
 
 /** The package whose icon and banner a card shows: the OS's own YouTube has Google's YouTube's, when it is on the box. */
 private fun artOf(context: android.content.Context, key: String): String? {
+    if (HomeExtraApps.of(key) != null) return null
     if (key != RecentApps.NEON_YOUTUBE) return key
     return HomeCatalog.YouTube.packages.firstOrNull { pkg ->
         runCatching { context.packageManager.getApplicationInfo(pkg, 0) }.isSuccess
@@ -933,6 +1014,7 @@ private fun artOf(context: android.content.Context, key: String): String? {
 /** A card's name on its very first frame, before the list is read (the TV's own name for the app). */
 private fun labelOf(context: android.content.Context, key: String): String {
     if (key == RecentApps.NEON_YOUTUBE) return YOUTUBE_NAME
+    HomeExtraApps.of(key)?.let { return it.label }
     val pm = context.packageManager
     return runCatching { pm.getApplicationLabel(pm.getApplicationInfo(key, 0)).toString() }.getOrDefault(key)
 }

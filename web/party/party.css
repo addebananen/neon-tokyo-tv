@@ -143,6 +143,9 @@ h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex;
 .toast.show { transform: translate(-50%, 0); }
 .offline { position: fixed; left: 50%; bottom: calc(92px + var(--safe-b)); transform: translateX(-50%); padding: 7px 14px; border-radius: 99px; background: rgba(255,196,107,.16); color: var(--sun); font-size: 13px; border: 1px solid rgba(255,196,107,.35); }
 
+.lock { margin: 10px 16px 0; padding: 10px 14px; border-radius: 16px; background: rgba(255,196,107,.12); border: 1px solid rgba(255,196,107,.3); color: var(--sun); font-size: 14px; text-align: center; }
+.add:disabled { opacity: .35; }
+
 @keyframes pop { from { opacity: 0; transform: scale(.7); } }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 @keyframes up { from { transform: translateY(100%); } }

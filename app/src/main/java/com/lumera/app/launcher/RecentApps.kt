@@ -84,17 +84,24 @@ internal object SwitcherRules {
      * [recents] is `dumpsys activity recents` (each task's `realActivity=pkg/...`, newest task
      * first), [ps] the names of the running processes (`pkg` or `pkg:part`). A task whose app no
      * longer runs (ended by the system or by a close) is left out, so the switcher shows exactly
-     * what is running.
+     * what is running. [extras] are the apps inside Neon Tokyo ([youTubeOf]) by their activity's
+     * class name: each such task is a card of its own under the app's key.
      */
-    fun systemRunning(recents: String, ps: String, youTubeOf: String? = null): List<String> {
+    fun systemRunning(recents: String, ps: String, youTubeOf: String? = null, extras: Map<String, String> = emptyMap()): List<String> {
         val running = ps.lineSequence().map { it.trim().substringBefore(':') }.filter { it.isNotEmpty() }.toHashSet()
         return Regex("""realActivity=\{?([A-Za-z0-9_.]+)/([A-Za-z0-9_.$]*)""").findAll(recents)
             .map { m ->
                 // Neon Tokyo OS: the OS's own YouTube, a task of its own in [youTubeOf], is a card of its own
                 val pkg = m.groupValues[1]
-                if (pkg == youTubeOf && m.groupValues[2].endsWith(YOUTUBE_ACTIVITY)) NEON_YOUTUBE else pkg
+                val cls = m.groupValues[2]
+                when {
+                    pkg != youTubeOf -> pkg
+                    cls.endsWith(YOUTUBE_ACTIVITY) -> NEON_YOUTUBE
+                    // (the system may write a class inside the package short, as ".x.Y")
+                    else -> extras[if (cls.startsWith(".")) pkg + cls else cls] ?: pkg
+                }
             }
-            .filter { it == NEON_YOUTUBE || it in running }
+            .filter { it == NEON_YOUTUBE || it in extras.values || it in running }
             .distinct()
             .take(MAX)
             .toList()
@@ -105,6 +112,23 @@ internal object SwitcherRules {
      * and YT Music tiles) as the switcher knows it: a card of its own named YouTube.
      */
     const val NEON_YOUTUBE = "neon.youtube"
+
+    /**
+     * Neon Tokyo OS: whether what plays ([playing], a media session of [tag], or null) belongs to the
+     * card [card]: the OS's own YouTube card for its own YouTube session, Neon Tokyo's card for its
+     * other players (films), any other card for its own app's session.
+     */
+    fun plays(card: String, playing: String, tag: String?, own: String): Boolean {
+        val ownYouTube = playing == own && tag?.contains("youtube", ignoreCase = true) == true
+        return when (card) {
+            NEON_YOUTUBE -> ownYouTube
+            own -> playing == own && !ownYouTube
+            else -> playing == card
+        }
+    }
+
+    /** What the card in front says of it: "Playing · <title>" or "Paused · <title>". */
+    fun nowLine(playing: Boolean, title: String): String = (if (playing) "Playing" else "Paused") + " \u00b7 " + title
 
     /** The OS's own YouTube's window, as the system names its task. */
     const val YOUTUBE_ACTIVITY = "youtube.YouTubeActivity"
@@ -212,8 +236,8 @@ object RecentApps {
         val recents = out.substringBefore(SPLIT)
         val ps = out.substringAfter(SPLIT, "")
         val app = context.applicationContext
-        val system = SwitcherRules.systemRunning(recents, ps, if (NeonOs.active) app.packageName else null)
-            .filter { it == NEON_YOUTUBE || switchable(app, it) }
+        val system = SwitcherRules.systemRunning(recents, ps, if (NeonOs.active) app.packageName else null, HomeExtraApps.activities())
+            .filter { it == NEON_YOUTUBE || HomeExtraApps.of(it) != null || switchable(app, it) }
         return SwitcherRules.withOwn(system, list(app).value.orEmpty(), app.packageName)
     }
 
@@ -255,13 +279,23 @@ object RecentApps {
         shotFile(app, pkg).delete()
         cache.remove(pkg)
         val am = app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
+        // Neon Tokyo OS: an app inside Neon Tokyo (the Dojo) closes as its own window(s) finishing
+        HomeExtraApps.of(pkg)?.let { extra ->
+            val activity = extra.activity ?: return
+            runCatching {
+                am.appTasks.filter { it.taskInfo.baseActivity?.className == activity }.forEach { it.finishAndRemoveTask() }
+            }.onFailure { Log.w(TAG, "Could not close ${extra.label}", it) }
+            return
+        }
         if (pkg == app.packageName || pkg == NEON_YOUTUBE) {
             val home = (context as? Activity)?.taskId
             // Neon Tokyo OS: its YouTube is a card of its own, closed on its own
             fun youTube(task: ActivityManager.AppTask) = NeonOs.active &&
                 task.taskInfo.baseActivity?.className?.endsWith(YOUTUBE_ACTIVITY) == true
+            // (an app inside Neon Tokyo is a card of its own too, and stays when Neon Tokyo closes)
+            val inside = HomeExtraApps.activities().keys
             runCatching {
-                am.appTasks.filter { it.taskInfo.taskId != home && youTube(it) == (pkg == NEON_YOUTUBE) }
+                am.appTasks.filter { it.taskInfo.taskId != home && youTube(it) == (pkg == NEON_YOUTUBE) && it.taskInfo.baseActivity?.className !in inside }
                     .forEach { it.finishAndRemoveTask() }
             }.onFailure { Log.w(TAG, "Could not close Neon Tokyo's window", it) }
             if (pkg == NEON_YOUTUBE) runCatching { com.lumera.app.youtube.YtPlayback.stop() }

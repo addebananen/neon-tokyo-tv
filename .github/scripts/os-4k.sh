@@ -117,6 +117,10 @@ adb shell dumpsys display > "$OUT/dumpsys-display.txt" 2>&1
 cat "$OUT/display.txt"
 grep -q "Override size: 3840x2160" "$OUT/display.txt" || { ! grep -q "Override size" "$OUT/display.txt" && grep -q "Physical size: 3840x2160" "$OUT/display.txt"; } || fail "the emulator is not 3840x2160: $(tr '\n' ' ' < "$OUT/display.txt")"
 
+# The AirPlay receiver's own log at debug (a debug.* property: the product logs errors only), set
+# before Home first comes up and starts the receiver, so screen-share.txt shows a request through
+adb shell setprop debug.neon.airplay 2 > /dev/null 2>&1 || true
+
 # Home as Neon Tokyo OS opens it: Deep Blue, NeonGlass on
 adb logcat -c
 # A big log, so the early lines (glass, tide) are still there at the checks after many sounds and dumps
@@ -811,7 +815,12 @@ settings_close() {
 }
 settings_open settings
 shot settings-main
-key DPAD_DOWN DPAD_DOWN; sleep 4
+# Down a press at a time to Video & audio (rows above it come and go: Profiles came in round 53)
+for _ in $(seq 1 6); do
+  adb logcat -d -s OsSettings:I | grep "in focus" | tail -n 1 | grep -q "page:Video$" && break
+  key DPAD_DOWN; sleep 2
+done
+sleep 2
 # (OK again if the page never came: run 50492835614's press was lost on the slow emulator, and the
 # Back after it closed Settings)
 p0=$(adb logcat -d -s OsSettings:I | grep -c "page video")
@@ -1119,6 +1128,12 @@ else
   # (a link it can't open is searched for instead, never an error)
   r=$(curl -s -m 15 -X POST -H "X-Neon-Key: $k" -H 'Content-Type: application/json' -d '{"url":"not a link at all"}' "$R/api/send")
   echo "send text: $r" >> "$ps"
+  # The Search tab's results as the phone types (apps, films and series, YouTube): Cinemeta answers
+  # the CI, YouTube's servers don't, so films and series are what is checked
+  r=$(curl -s -m 25 -H "X-Neon-Key: $k" "$R/api/find?q=interstellar")
+  echo "find: $(echo "$r" | head -c 600)" >> "$ps"
+  echo "$r" | grep -q '"titles":\[{' || echo "::warning::phone search: no films or series found for interstellar ($(adb logcat -d -s PhoneFind:I | tail -n 2 | tr '\n' ' '))"
+  echo "$r" | grep -q '"link":"https://www.imdb.com/title/tt' || echo "::warning::phone search: a title found has no link to open it with"
 fi
 adb forward --remove tcp:18765 > /dev/null 2>&1
 adb logcat -d -s PhoneRemote:I | tail -n 12 >> "$ps"
@@ -1144,7 +1159,7 @@ share_open "" ""
 for _ in $(seq 1 30); do adb logcat -d -s AirPlayService:I | grep -qE "Server started on port|no native receiver|Native init failed" && break; sleep 0.5; done
 sleep 2
 shot share-waiting
-adb logcat -d -s ScreenShare:I AirPlayService:I NsdServiceManager:I NsdServiceManager:E | tail -n 25 >> "$ss"
+adb logcat -d -s ScreenShare:I AirPlayService:I NsdServiceManager:I | tail -n 25 >> "$ss"
 port=$(adb logcat -d -s AirPlayService:I | sed -n 's/.*Server started on port \([0-9]*\).*/\1/p' | tail -1)
 if [ -n "$port" ]; then
   adb logcat -d -s NsdServiceManager:I | grep -q "_airplay._tcp registered" || fail "screen sharing: the box is not on offer on the network (no _airplay._tcp)"
@@ -1168,13 +1183,13 @@ sys.stdout.buffer.write(data)
 PY
   head -c 200 "$OUT/airplay-info.bin" | tr -d '\r' | head -n 4 >> "$ss"
   # (the native receiver's own word on the request: run 285 had no answer at all)
-  { echo "--- receiver log"; adb logcat -d -s AirPlayNative:V AirPlayService:V | tail -n 30; } >> "$ss"
+  { echo "--- receiver log"; adb logcat -d -s AirPlayNative:V AirPlayService:V | tail -n 80; } >> "$ss"
   grep -a -q "200 OK" "$OUT/airplay-info.bin" || fail "screen sharing: the AirPlay receiver did not answer /info"
   grep -a -q "bplist00" "$OUT/airplay-info.bin" || fail "screen sharing: /info is not the property list an iPhone reads"
   strings "$OUT/airplay-info.bin" | grep -E "^(name|model|features|deviceID|Neon|AppleTV)" | head -12 >> "$ss"
   adb forward --remove tcp:17000 > /dev/null 2>&1
 else
-  fail "screen sharing: the AirPlay receiver did not start ($(adb logcat -d -s AirPlayService:W AirPlayService:I | tail -n 3 | tr '\n' ' '))"
+  fail "screen sharing: the AirPlay receiver did not start ($(adb logcat -d -s AirPlayService:I | tail -n 3 | tr '\n' ' '))"
 fi
 sleep 2
 share_open music music
@@ -1228,7 +1243,9 @@ key BACK; sleep 1
 # (the film app first, past its first start and the profile choice: run 50660744445's search was
 # asked for under "Create First Profile" and never came)
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1
-sleep 10
+# (waits for the app's first screen, not a fixed 10 s: run 51020487908's intro outlasted them, the
+# profile steps were skipped, and the search and the room's Watch it met the welcome instead)
+wait_for "Create First Profile\\|Create profile\\|watching\\|Continue\\|Popular\\|Trending\\|Top" 40 || echo "::warning::the film app showed neither its welcome nor its rows in 40 s"
 if screen_has "Create First Profile\\|Create profile"; then
   # (the welcome's button takes the focus with the first key, so OK may need saying twice: run
   # 285's one press only lit it, and the rest of the steps typed into the welcome)
@@ -1243,6 +1260,7 @@ if screen_has "Create First Profile\\|Create profile"; then
   screen_has "Enter Name" && { key ENTER; sleep 2; }
   key DPAD_CENTER; sleep 2
   key DPAD_CENTER; sleep 4
+  screen_has "Create First Profile\\|Create profile\\|call you" && echo "::warning::the film app's first profile was not made: $(adb shell cat /sdcard/ui.xml 2>/dev/null | grep -o 'text="[^"]\+"' | head -n 6 | tr '\n' ' ')"
 fi
 screen_has "Continue\\|Popular\\|Trending\\|Top" || { key DPAD_CENTER; sleep 4; }
 wait_for "Continue\\|Popular\\|Trending\\|Top\\|Search" 40 || echo "::warning::the film app showed no rows before the search"
@@ -1279,12 +1297,43 @@ if [ -n "$rkey" ]; then
   shot phone-connect-joined
   adb logcat -d -s PhoneConnect:I | grep -q "a phone joined" || echo "::warning::connect your phone: a phone opening the remote did not show as connected"
 fi
-# Up from Done: the rows that act (start the room, turn sharing on, the TV code) take the focus
-key DPAD_UP; sleep 2
+# The focus starts on the first row that acts (start the room); Down goes to the next (turn
+# sharing on), the rows that act (the room, sharing, the TV code) being all the sheet offers
+key DPAD_DOWN; sleep 2
 shot phone-connect-row
 adb logcat -d -s PhoneConnect:I PhoneRemote:I | tail -n 6 >> "$pc"
 cat "$pc"
 key BACK; sleep 3
+# The phone's arrows in another app: on the box the Siri Remote's bridge (the shell user, from the
+# Magisk module at boot) presses them into whatever is in front; here it runs in its simulation
+# (no Bluetooth), started as the box's module starts it, and Android's Settings is in front
+if [ -n "$rkey" ]; then
+  apk=$(adb shell pm path "$PKG" | head -1 | cut -d: -f2 | tr -d '\r')
+  # its engine as the box's module leaves it, from the test APK's emulator libraries (the box's
+  # APK carries only arm64)
+  if unzip -p "$APK" lib/x86_64/libneon_siri.so > "$OUT/.siri.so" 2>/dev/null && [ -s "$OUT/.siri.so" ]; then
+    adb shell mkdir -p /data/local/tmp/neon-siri > /dev/null 2>&1
+    adb push "$OUT/.siri.so" /data/local/tmp/neon-siri/libneon_siri.so > /dev/null 2>&1
+  else
+    echo "::warning::phone remote: no x86_64 Siri engine in the test APK for the bridge"
+  fi
+  rm -f "$OUT/.siri.so"
+  adb shell "cd /data/local/tmp; CLASSPATH=$apk setsid app_process /system/bin com.lumera.app.siri.SiriBridge $PKG sim > /data/local/tmp/neon-siri.log 2>&1 < /dev/null &" > /dev/null 2>&1
+  sleep 4
+  adb shell am start -a android.settings.SETTINGS > /dev/null 2>&1
+  sleep 4
+  for k in down down up; do
+    curl -s -m 8 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d "{\"key\":\"$k\"}" "http://127.0.0.1:18765/api/key" >> "$pc"; echo >> "$pc"
+    sleep 1
+  done
+  adb shell cat /data/local/tmp/neon-siri.log 2>/dev/null | tail -n 6 >> "$pc"
+  adb shell cat /data/local/tmp/neon-siri.log 2>/dev/null | grep -q "key 20 from the phone: ok" \
+    || fail "phone remote: the arrows did not reach another app through the bridge ($(adb shell cat /data/local/tmp/neon-siri.log 2>/dev/null | grep -E 'from the phone|crashed|running' | tail -n 1 | tr -d '\r'))"
+  adb shell "pkill -f com.lumera.app.siri.SiriBridge" > /dev/null 2>&1
+  # Neon Home back in front as the box has it (the emulator's Home key goes to its own launcher:
+  # run 51073638718's room then never opened from the phone)
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 4
+fi
 
 # What should we watch?: the phone remote's button opens the room on the TV and takes the phone
 # there; the box serves the phones' page; three phones (curl here) join, swipe the same pile of
@@ -1294,9 +1343,14 @@ wm="$OUT/watch-match.txt"
 wlog() { adb logcat -d -s WatchMatch:I; }
 o0=$(wlog | grep -c "sheet: open")
 if [ -n "$rkey" ]; then
-  r=$(curl -s -m 20 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{}' "http://127.0.0.1:18765/api/watch")
+  r=$(curl -s -m 30 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{}' "http://127.0.0.1:18765/api/watch")
   echo "from the phone remote: $r" >> "$wm"
-  echo "$r" | grep -q '"url":"http' || fail "what should we watch: the phone remote's button did not open the room ($r)"
+  if ! echo "$r" | grep -q '"url":"http'; then
+    fail "what should we watch: the phone remote's button did not open the room ($r)"
+    # what was in front, and whether Android held back the start
+    { adb shell dumpsys activity activities 2>/dev/null | grep -E "topResumedActivity|mResumedActivity" | head -n 3
+      adb logcat -d -t 600 2>/dev/null | grep -E "Background activity start|Abort background|START u0.*panel|WatchMatch|PhoneRemote" | tail -n 12; } >> "$wm"
+  fi
 else
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel watch > /dev/null 2>&1
 fi
@@ -1307,6 +1361,14 @@ wport=$(wlog | sed -n 's/.*sheet: open http:\/\/[0-9.]*:\([0-9]*\)\/\([a-z0-9]*\
 wtoken=$(wlog | sed -n 's/.*sheet: open http:\/\/[0-9.]*:\([0-9]*\)\/\([a-z0-9]*\).*/\2/p' | tail -1)
 sleep 3
 shot watch-match
+# A mood for the pile: from Films (the focus) Down to the moods' row, Right to Comedy, OK; a new
+# pile of the most watched comedies comes, and the phones below swipe that one
+p0=$(wlog | grep -c "pile: ")
+key DPAD_DOWN; sleep 1; key DPAD_RIGHT; sleep 1; key DPAD_CENTER
+for _ in $(seq 1 40); do [ "$(wlog | grep -c "pile: ")" -gt "$p0" ] && break; sleep 0.5; done
+sleep 3
+shot watch-match-mood
+wlog | grep -q "pile: .*Comedy" || echo "::warning::what should we watch: Comedy gave no pile of comedies ($(wlog | grep -E "mood|pile" | tail -n 2 | tr '\n' ' '))"
 wlog | tail -n 4 >> "$wm"
 if [ -z "$wport" ]; then
   fail "what should we watch: the sheet's page did not start ($(wlog | tail -n 2 | tr '\n' ' '))"
@@ -1343,9 +1405,15 @@ else
     sleep 4
     shot watch-match-match
     p0=$(adb logcat -d -s HandoffOpen:I | grep -c "page of")
+    s0=$(adb logcat -d -s HandoffOpen:I | grep -c "page of .* shown")
     curl -s -m 8 -X POST -H 'Content-Type: application/json' -d '{}' "$W/open?p=ciphoneb2" >> "$wm"; echo >> "$wm"
     for _ in $(seq 1 30); do [ "$(adb logcat -d -s HandoffOpen:I | grep -c "page of")" -gt "$p0" ] && break; sleep 0.5; done
-    adb logcat -d -s HandoffOpen:I | tail -n 2 >> "$wm"
+    # (the film app logs whether it waits for a profile or shows the page: run 51006848888's shot
+    # was of the app's search, not the film's page)
+    # (counted from before the press: an earlier page shown, sent from the phone, is no answer)
+    for _ in $(seq 1 30); do [ "$(adb logcat -d -s HandoffOpen:I | grep -c "page of .* shown")" -gt "$s0" ] && break; sleep 0.5; done
+    adb logcat -d -s HandoffOpen:I | tail -n 4 >> "$wm"
+    [ "$(adb logcat -d -s HandoffOpen:I | grep -c "page of .* shown")" -gt "$s0" ] || fail "what should we watch: Watch it did not show the film's page ($(adb logcat -d -s HandoffOpen:I | tail -n 2 | tr '\n' ' '))"
     sleep 6
     shot watch-match-opened
   fi
@@ -1356,6 +1424,12 @@ cat "$wm"
 key BACK; sleep 2
 fi
 
+
+# A thread's own part of the pass, in a file of its own (2026-12-22: the OS threads work side by
+# side): os-4k-<letter>.sh, run for that letter (e.g. "[os-ci 4k:h]" for os-4k-h.sh), after the
+# setup above; it numbers its own shots and starts Home itself
+own_part="$(dirname "$0")/os-4k-$PART.sh"
+if [ "$PART" != all ] && [ -f "$own_part" ]; then . "$own_part"; fi
 
 # Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then).
 # The crash buffer as well as the main log: a long pass rolls an early crash out of the main one

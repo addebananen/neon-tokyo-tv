@@ -33,10 +33,13 @@ object OsSounds {
     /**
      * The sets the theme picker's Sound tab offers: the same sounds played a little lower and slower
      * (Warm), a little higher (Light), at half the level (Whisper), or not at all. The set itself
-     * stays the approved one; only how it is played changes.
+     * stays the approved one; only how it is played changes. Wood alone has sounds of its own (a
+     * marimba played gently, made by tools/sounds/make_wood_sounds.py at the same loudness), in
+     * the assets folder [set].
      */
-    enum class Voice(val key: String, val title: String, val rate: Float, val gain: Float) {
+    enum class Voice(val key: String, val title: String, val rate: Float, val gain: Float, val set: String? = null) {
         Soft("soft", "Soft", 1f, 1f),
+        Wood("wood", "Wood", 1f, 1f, set = "wood"),
         Warm("warm", "Warm", 0.84f, 1f),
         Light("light", "Light", 1.12f, 0.85f),
         Whisper("whisper", "Whisper", 1f, 0.5f),
@@ -66,10 +69,10 @@ object OsSounds {
         trying = was
     }
 
-    // (made on OsWarm's thread as the process starts, or by the first Home if that comes first:
-    // [pool] is set last, so a play() that sees it sees every id)
-    @Volatile private var pool: SoundPool? = null
-    private val ids = java.util.concurrent.ConcurrentHashMap<Kind, Int>()
+    private var pool: SoundPool? = null
+    private val ids = HashMap<Kind, Int>()
+    /** A voice's own sounds, by its assets folder (Wood). */
+    private val setIds = HashMap<String, HashMap<Kind, Int>>()
     private val ready = HashSet<Int>()
     private var app: Context? = null
     private var lastMove = 0L
@@ -78,7 +81,6 @@ object OsSounds {
     @Volatile private var claimedAt = 0L
 
     /** Loads the sounds once per process; cheap to call from every activity and service. */
-    @Synchronized
     @Synchronized
     fun init(context: Context) {
         if (!NeonOs.active || pool != null) return
@@ -98,6 +100,11 @@ object OsSounds {
         for (k in Kind.values()) {
             runCatching { c.assets.openFd("sounds/${k.file}.wav").use { fd -> ids[k] = p.load(fd, 1) } }
         }
+        for (set in Voice.values().mapNotNull { it.set }.distinct()) {
+            val own = HashMap<Kind, Int>()
+            for (k in Kind.values()) runCatching { c.assets.openFd("sounds/$set/${k.file}.wav").use { fd -> own[k] = p.load(fd, 1) } }
+            setIds[set] = own
+        }
         pool = p
     }
 
@@ -116,7 +123,7 @@ object OsSounds {
         }
         val v = trying ?: voice
         if (v.gain <= 0f) return
-        val id = ids[kind] ?: return
+        val id = v.set?.let { setIds[it]?.get(kind) } ?: ids[kind] ?: return
         if (synchronized(ready) { id !in ready }) return
         p.play(id, kind.volume * v.gain, kind.volume * v.gain, 1, 0, v.rate)
     }

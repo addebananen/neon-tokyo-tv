@@ -3,6 +3,7 @@ package com.lumera.app.overlay
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.content.Context
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -50,12 +52,25 @@ internal data class BannerNote(
     val detail: String,
     val battery: Int? = null,
     /** What was kept, small (a capture or a clip): shown in place of the sign's disc. */
-    val thumb: androidx.compose.ui.graphics.ImageBitmap? = null
+    val thumb: androidx.compose.ui.graphics.ImageBitmap? = null,
+    /** Another app's notification: that app's icon, in the disc in place of the sign. */
+    val icon: androidx.compose.ui.graphics.ImageBitmap? = null,
+    /** ...and that app's name, small over the title (critic h1: the icon alone did not say whose). */
+    val app: String? = null
 )
 
 internal object OsBanners {
     /** How long a banner stays before it goes by itself. */
     const val SHOW_MS = 3_400L
+
+    /** Another app's notification has words to read: it stays a little longer. */
+    const val APP_MS = 5_000L
+
+    /** The CI's slow emulator takes seconds to draw a 4K window: it asks for app banners to stay (0: as on the box). */
+    @Volatile var testHoldMs = 0L
+
+    /** The banner last drawn all the way in: its hold starts then. */
+    val drawn = kotlinx.coroutines.flow.MutableStateFlow<BannerNote?>(null)
 
     /** A banner is in the top right corner: Home's buttons there step back for it (as for the Control Center). */
     var over by mutableStateOf(false)
@@ -66,6 +81,17 @@ internal object OsBanners {
         BtKind.Speaker -> Glyph.Speaker
         BtKind.Other -> Glyph.Bluetooth
     }
+
+    /** [pkg]'s own icon, small, for its notifications' banners and rows; null when it has none. */
+    fun appIcon(context: Context, pkg: String): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
+        val d = context.packageManager.getApplicationIcon(pkg)
+        val px = (40 * context.resources.displayMetrics.density).toInt().coerceIn(48, 192)
+        val b = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(b)
+        d.setBounds(0, 0, px, px)
+        d.draw(c)
+        b.asImageBitmap()
+    }.getOrNull()
 
     /** The note for a sound device that just came or went; its battery where it says. */
     @SuppressLint("MissingPermission")
@@ -102,6 +128,7 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                 .drawBehind {
                     if (shown && !told[0] && enter > 0.98f) {
                         told[0] = true
+                        OsBanners.drawn.value = note
                         android.util.Log.i("OsBanner", "drawn ${note.title}")
                     }
                 }
@@ -151,11 +178,26 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                         .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.2f), Color.White.copy(alpha = 0.08f)))),
                     contentAlignment = Alignment.Center
                 ) {
-                    NeonGlyph(note.glyph, Color.White, Modifier.size(19.dp), plain = true)
+                    // (another app's notification: its own icon fills the disc)
+                    if (note.icon != null) androidx.compose.foundation.Image(
+                        note.icon, null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.matchParentSize()
+                    ) else NeonGlyph(note.glyph, Color.White, Modifier.size(19.dp), plain = true)
                 }
             }
             Spacer(Modifier.width(13.dp))
-            Column {
+            // (an app's words may run long: the banner stops growing at a width and its body takes
+            // a second line, as tvOS's do)
+            Column(Modifier.widthIn(max = 330.dp)) {
+                note.app?.takeIf { it.isNotBlank() && it != note.title }?.let {
+                    BasicText(
+                        it,
+                        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.58f)),
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
                 BasicText(
                     note.title,
                     style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.5.sp, color = Color.White),
@@ -164,7 +206,10 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                 // (the cell before its number, as on the Games cards and in the game bar: round 23)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val detail = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.66f))
-                    BasicText(note.detail + (if (note.battery != null) "  ·  " else ""), style = detail, maxLines = 1)
+                    BasicText(
+                        note.detail + (if (note.battery != null) "  ·  " else ""), style = detail,
+                        maxLines = if (note.app != null) 2 else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
                     note.battery?.let { level ->
                         com.lumera.app.launcher.BatteryMark(level, charging = false)
                         Spacer(Modifier.width(6.dp))

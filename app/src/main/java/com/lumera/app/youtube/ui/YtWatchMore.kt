@@ -379,7 +379,8 @@ private fun WatchRows(
     }
     val density = LocalDensity.current
     // The row in focus comes to the top of the rows, as Home's rows do
-    val pivot = remember(density) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { 4.dp.toPx() }) }
+    // (the card's row name above it stays in view: at 4 dp the "Up next" heading scrolled off, m-74/77)
+    val pivot = remember(density) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { (if (com.lumera.app.os.NeonOs.active) 34.dp else 4.dp).toPx() }) }
     val across = remember(density) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { GUTTER.toPx() }) }
     if (rows.isEmpty()) {
         Box(modifier, contentAlignment = Alignment.TopStart) {

@@ -1,0 +1,218 @@
+package com.lumera.app.youtube.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.Player
+import coil.compose.AsyncImage
+import com.lumera.app.youtube.YtNowPlaying
+import kotlinx.coroutines.delay
+
+/**
+ * Neon Tokyo OS: a Short as YouTube's TV app shows one. The upright video stands in the middle
+ * (the player fits it there); on the dark either side of it, never over it, who made it, its
+ * words and its likes at the right, and at the left the Shorts mark and the way to the one
+ * before (Up) and after (Down). A thin line under the video runs with it as it loops.
+ */
+@Composable
+internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = Modifier) {
+    // The video's own shape and how far it is, read five times a second while this shows
+    var aspect by remember { mutableFloatStateOf(9f / 16f) }
+    var done by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(player) {
+        while (true) {
+            val size = player.videoSize
+            if (size.width > 0 && size.height > 0) aspect = size.width * size.pixelWidthHeightRatio / size.height
+            val dur = player.duration
+            done = if (dur > 0) (player.currentPosition.toFloat() / dur).coerceIn(0f, 1f) else 0f
+            delay(200)
+        }
+    }
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val frame = min(maxWidth, maxHeight * aspect)
+        val side = (maxWidth - frame) / 2
+        // (a Short that is not upright leaves no dark at its sides: then nothing is drawn over it)
+        if (side < 170.dp) return@BoxWithConstraints
+        val gap = 28.dp
+        val column = min(side - gap - 36.dp, 300.dp)
+
+        // The line under the video, as long as the video is wide
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .width(frame)
+                .height(3.dp)
+                .drawBehind {
+                    drawRect(Color.White.copy(alpha = 0.22f))
+                    drawRect(Yt.Red, size = size.copy(width = size.width * done))
+                }
+        )
+
+        // Right: who made it, its words, its likes
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .offset(x = side + frame + gap)
+                .width(column)
+                .padding(bottom = 48.dp)
+        ) {
+            val title = now.title.ifBlank { now.video?.title.orEmpty() }
+            val channel = now.channel.ifBlank { now.video?.channel.orEmpty() }
+            // (still on its way from YouTube: soft bars where its words will stand, not an empty
+            // ring and nothing; run 326 showed a lone grey circle for seconds)
+            if (title.isBlank() && channel.isBlank()) {
+                Box(Modifier.width(column * 0.5f).height(14.dp).clip(RoundedCornerShape(7.dp)).background(Color.White.copy(alpha = 0.1f)))
+                Box(Modifier.padding(top = 16.dp).width(column * 0.9f).height(16.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.1f)))
+                Box(Modifier.padding(top = 8.dp).width(column * 0.65f).height(16.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.1f)))
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!now.channelAvatar.isNullOrBlank()) {
+                        AsyncImage(
+                            now.channelAvatar, null, contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f))
+                        )
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Text(channel, style = Yt.body(15.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(
+                    playerTitle(title),
+                    style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), maxLines = 4, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 12.dp)
+                )
+            }
+            val facts = listOfNotNull(now.views.ifBlank { null }, now.published.ifBlank { null }).joinToString("  ·  ")
+            if (facts.isNotEmpty()) Text(facts, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+            if (now.likeCount.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
+                Icon(Icons.Rounded.ThumbUp, null, tint = if (now.liked) Yt.Glow else Yt.Text, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(now.likeCount, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium))
+            }
+        }
+
+        // Left: the Shorts mark, and Up / Down
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .offset(x = side - gap - column)
+                .width(column)
+                .padding(bottom = 48.dp),
+            horizontalAlignment = Alignment.End
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(Yt.Red))
+                Spacer(Modifier.width(8.dp))
+                Text("SHORTS", style = YtType.eyebrow(12.sp, Yt.Text))
+            }
+            Spacer(Modifier.height(16.dp))
+            ShortsHint(Icons.Rounded.KeyboardArrowUp, "Previous", enabled = now.history.firstOrNull()?.isShorts == true)
+            Spacer(Modifier.height(8.dp))
+            ShortsHint(Icons.Rounded.KeyboardArrowDown, "Next", enabled = now.queued > 0)
+        }
+    }
+}
+
+@Composable
+private fun ShortsHint(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean) {
+    val ink = if (enabled) Yt.Text else Yt.Muted.copy(alpha = 0.5f)
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.White.copy(alpha = if (enabled) 0.1f else 0.04f))
+            .padding(start = 8.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(icon, null, tint = ink, modifier = Modifier.size(20.dp))
+        Text(label, style = Yt.body(13.sp, ink, FontWeight.Medium), textAlign = TextAlign.End)
+    }
+}
+
+/** Neon Tokyo OS: a live video's chat over its right side, on or off from the player's More (session-wide). */
+internal val liveChatOn = androidx.compose.runtime.mutableStateOf(false)
+
+/**
+ * Neon Tokyo OS: a live video's chat, as YouTube's TV app floats it: the last messages at the
+ * right, newest at the foot, each on a small pool of its own (the video is never dimmed as a
+ * whole). Fetched only while it shows.
+ */
+@Composable
+internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: Boolean = false) {
+    val lines = remember(chatKey) { androidx.compose.runtime.mutableStateListOf<com.lumera.app.youtube.YtChatLine>() }
+    LaunchedEffect(chatKey) {
+        com.lumera.app.youtube.YtEngine.liveChat(chatKey).collect { line ->
+            if (line.text.isBlank() || lines.any { it.id == line.id && line.id.isNotEmpty() }) return@collect
+            lines.add(line)
+            while (lines.size > 9) lines.removeAt(0)
+        }
+    }
+    Column(modifier.width(320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(Yt.Red))
+            Spacer(Modifier.width(8.dp))
+            Text("LIVE CHAT", style = YtType.eyebrow(11.sp, Yt.Text).copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, blurRadius = 10f)))
+        }
+        if (lines.isEmpty()) Text(
+            "Waiting for messages …", style = Yt.body(13.sp, Yt.Muted),
+            modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)).padding(horizontal = 12.dp, vertical = 7.dp)
+        )
+        // (with the deck up the chat sits above it, under the title: the newest four only; run 326's
+        // nine lines climbed over the title and the clock)
+        lines.takeLast(if (compact) 4 else 7).forEach { line ->
+            Row(
+                Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)).padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                AsyncImage(line.photo, null, contentScale = ContentScale.Crop, modifier = Modifier.size(22.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f)))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        pushStyle(androidx.compose.ui.text.SpanStyle(color = Yt.Muted, fontWeight = FontWeight.Medium))
+                        append(line.author); append("  "); pop()
+                        append(line.text)
+                    },
+                    style = Yt.body(13.sp, Yt.Text), maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}

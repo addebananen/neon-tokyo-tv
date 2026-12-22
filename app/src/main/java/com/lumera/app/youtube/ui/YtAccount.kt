@@ -150,7 +150,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             }
         }
 
-        item { Group("UPPSPELNING") }
+        item { Group(osEn("UPPSPELNING", "PLAYBACK")) }
         item {
             val current = YtSettings.QUALITIES.firstOrNull { it.first == settings.maxHeight.also { rev } } ?: YtSettings.QUALITIES.first()
             SettingRow(osEn("Högsta kvalitet", "Highest quality"), current.second) {
@@ -161,6 +161,11 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             }
         }
         item { ToggleRow(osEn("Spela nästa automatiskt", "Autoplay next"), null, settings.autoplay.also { rev }) { settings.autoplay = !settings.autoplay; rev++ } }
+        // Neon Tokyo OS: the box's own picture and sound
+        if (com.lumera.app.os.NeonOs.active) {
+            item { ToggleRow("HDR", "HDR videos in HDR when the TV shows it", settings.hdr.also { rev }) { settings.hdr = !settings.hdr; rev++ } }
+            item { ToggleRow("Even out loudness", "Loud videos and songs turned down to YouTube's level", settings.evenLoudness.also { rev }) { settings.evenLoudness = !settings.evenLoudness; rev++ } }
+        }
         item { ToggleRow(osEn("Musik fortsätter i bakgrunden", "Music keeps playing in the background"), osEn("Även på Neon Home och i andra appar", "Also on Home and in other apps"), settings.musicInBackground.also { rev }) { settings.musicInBackground = !settings.musicInBackground; rev++ } }
         item { ToggleRow(osEn("YouTube-rutorna på Neon Home öppnar Neon-läget", "YouTube tiles on Home open Neon mode"), osEn("Av: Googles egna YouTube- och YT Music-appar", "Off: Google's own YouTube and YT Music apps"), settings.homeTilesOpenNeon.also { rev }) { settings.homeTilesOpenNeon = !settings.homeTilesOpenNeon; rev++ } }
         item {
@@ -303,7 +308,7 @@ fun YtLinkPhoneScreen() {
         problem = null
         val got = com.lumera.app.youtube.YtCast.pairingCode(context)
         if (got == null) {
-            problem = "YouTube didn't answer. Trying again…"
+            problem = "YouTube didn\u2019t answer. Trying again…"
             delay(4000)
         } else {
             code = got
@@ -314,26 +319,63 @@ fun YtLinkPhoneScreen() {
         attempt++
     }
 
+    // (round 52: on the OS keyline, the steps at the left and the code large in a card of its own at
+    // the right, where the eye goes; a key hint at the foot as on every OS page)
     Box(Modifier.fillMaxSize()) {
         YtBackground()
-        Column(Modifier.fillMaxSize().padding(horizontal = 96.dp), verticalArrangement = Arrangement.Center) {
-            Text("YOUR PHONE", style = YtType.eyebrow(13.sp))
-            Text("Link with TV code", style = YtType.display(40.sp))
-            Spacer(Modifier.height(24.dp))
-            Step(1, "Open the YouTube app on your phone")
-            Step(2, "Tap your picture, then Settings › Watch on TV")
-            Step(3, "Tap Link with TV code and enter this code")
-            Spacer(Modifier.height(28.dp))
-            AnimatedContent(code, transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) }, label = "tvcode") { c ->
-                if (c == null) NeonSpinner() else CodeTiles(c)
+        Row(
+            Modifier.fillMaxSize().padding(start = com.lumera.app.launcher.Side, end = com.lumera.app.launcher.Side, top = 52.dp, bottom = 30.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("YOUR PHONE", style = YtType.eyebrow(13.sp))
+                Spacer(Modifier.height(4.dp))
+                Text("Link with TV code", style = YtType.display(38.sp))
+                Spacer(Modifier.height(22.dp))
+                Step(1, "Open the YouTube app on your phone")
+                Step(2, "Tap your picture, then Settings › Watch on TV")
+                Step(3, "Tap Link with TV code and enter this code")
+                Spacer(Modifier.height(20.dp))
+                Text(
+                    phone?.let { "$it is connected. Tap Cast in the YouTube app to play here." }
+                        ?: "Once linked, the phone lists $name under Cast, at home or away. On the same Wi-Fi it\u2019s there without a code.",
+                    style = Yt.body(15.sp, if (phone != null) Yt.Text else Yt.Muted).copy(lineHeight = 21.sp)
+                )
+                problem?.let { Text(it, style = Yt.body(14.sp, Yt.Sun), modifier = Modifier.padding(top = 12.dp)) }
             }
-            Spacer(Modifier.height(18.dp))
-            Text(
-                phone?.let { "$it is connected. Tap Cast in the YouTube app to play here." }
-                    ?: "Once linked, the phone lists $name under Cast, at home or away. On the same Wi-Fi it's there without a code.",
-                style = Yt.body(15.sp, if (phone != null) Yt.Text else Yt.Muted)
-            )
-            problem?.let { Text(it, style = Yt.body(14.sp, Yt.Sun), modifier = Modifier.padding(top = 12.dp)) }
+            Spacer(Modifier.width(40.dp))
+            Column(
+                Modifier
+                    .width(400.dp)
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(Color.White.copy(alpha = 0.07f))
+                    .border(1.dp, Yt.Line, RoundedCornerShape(26.dp))
+                    .padding(horizontal = 28.dp, vertical = 30.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("TV CODE", style = YtType.eyebrow(12.sp))
+                Spacer(Modifier.height(18.dp))
+                Box(Modifier.height(132.dp), contentAlignment = Alignment.Center) {
+                    AnimatedContent(code, transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) }, label = "tvcode") { c ->
+                        if (c == null) NeonSpinner() else LinkCodeTiles(c)
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    if (code == null) "Getting a code from YouTube\u2026" else "A new code comes by itself every few minutes",
+                    style = Yt.body(13.sp, Yt.Muted)
+                )
+            }
+        }
+        Row(
+            Modifier.align(Alignment.BottomStart).padding(start = com.lumera.app.launcher.Side, bottom = 30.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                Text("Back", style = Yt.body(11.sp, Color.White.copy(alpha = 0.9f), FontWeight.Medium))
+            }
+            Spacer(Modifier.width(8.dp))
+            Text("Close", style = Yt.body(13.sp, Color.White.copy(alpha = 0.8f)))
         }
     }
 }
@@ -370,6 +412,42 @@ private fun CodeTiles(code: String) {
                     contentAlignment = Alignment.Center
                 ) {
                     Text(ch.toString(), style = YtType.display(28.sp))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The code, one tile per letter, dropping in one after the other: in groups of three (YouTube's
+ * own "123 456 789 012"), two groups a line, so twelve figures stand large in the card.
+ */
+@Composable
+private fun LinkCodeTiles(code: String) {
+    val groups = code.split(' ', '-').filter { it.isNotEmpty() }
+    var at = 0
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        groups.chunked(2).forEach { line ->
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                line.forEach { group ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        group.forEach { ch ->
+                            val i = at++
+                            val drop = remember(code) { Animatable(0f) }
+                            LaunchedEffect(code) { delay(i * 70L); drop.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 300f)) }
+                            Box(
+                                Modifier
+                                    .size(width = 44.dp, height = 60.dp)
+                                    .graphicsLayer { alpha = drop.value.coerceIn(0f, 1f); translationY = -30.dp.toPx() * (1 - drop.value) }
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(Yt.Panel)
+                                    .border(1.dp, Yt.Line, RoundedCornerShape(11.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(ch.toString(), style = YtType.display(34.sp))
+                            }
+                        }
+                    }
                 }
             }
         }

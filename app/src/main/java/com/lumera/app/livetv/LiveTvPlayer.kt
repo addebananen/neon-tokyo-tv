@@ -79,7 +79,7 @@ import java.util.concurrent.TimeUnit
 private const val BANNER_MS = 5_000L
 private const val RETRIES = 3
 
-private val streamHttp by lazy {
+internal val streamHttp by lazy {
     OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
@@ -115,7 +115,22 @@ fun LiveTvPlayer(
     var buffering by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf<String?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }
+    // Neon Tokyo OS: the channel list over the picture (Left), the row its plate is on, and the key
+    // whose release the list already answered (so it never reaches the player or the dialog)
+    var listOpen by remember { mutableStateOf(false) }
+    var listAt by remember { mutableIntStateOf(0) }
+    var eatUp by remember { mutableIntStateOf(-1) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // Neon Tokyo OS: a programme the viewer asked to be reminded of, about to start
+    var clock by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(5_000)
+            clock = System.currentTimeMillis()
+        }
+    }
+    val due = if (com.lumera.app.os.NeonOs.active) LiveReminders.due(clock) else null
+    LaunchedEffect(due) { if (due != null) Log.i("NeonLive", "reminder due: ${due.title}") }
     val focus = remember { FocusRequester() }
     val channel = channels[index.coerceIn(0, channels.size - 1)]
 
@@ -150,7 +165,20 @@ fun LiveTvPlayer(
             }
     }
 
+    // Neon Tokyo OS: Play/Pause holds the channel where it is (as much as the player keeps in hand,
+    // about half a minute ahead, and on as long as the provider keeps the line open); playing on,
+    // it runs behind live until Right (or another channel) brings it back to now
+    var pausedSince by remember { mutableLongStateOf(0L) }
+    var behindMs by remember { mutableLongStateOf(0L) }
+    // Neon Tokyo OS: a channel's number typed on the remote's digits tunes it once the typing
+    // stops ("2_" in the corner meanwhile); Last channel (or 0 alone) goes back to the one before
+    var typed by remember { mutableStateOf("") }
+    var shownIndex by remember { mutableIntStateOf(-1) }
+    var lastIndex by remember { mutableIntStateOf(-1) }
+
     fun tune(target: IptvChannel, asHls: Boolean = false) {
+        pausedSince = 0L
+        behindMs = 0L
         problem = null
         buffering = true
         val item = MediaItem.Builder().setUri(target.url).apply { if (asHls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
@@ -226,6 +254,8 @@ fun LiveTvPlayer(
     }
 
     LaunchedEffect(index) {
+        if (shownIndex != -1 && shownIndex != index) lastIndex = shownIndex
+        shownIndex = index
         attempt[0] = 0
         triedHls[0] = false
         tune(channel)
@@ -247,6 +277,17 @@ fun LiveTvPlayer(
         if (!banner) return@LaunchedEffect
         delay(BANNER_MS)
         if (problem == null) banner = false
+    }
+    LaunchedEffect(typed) {
+        if (typed.isEmpty()) return@LaunchedEffect
+        delay(1_500)
+        val n = typed.toIntOrNull()
+        val at = if (n == null) -1 else channels.indexOfFirst { it.number == n }
+        Log.i("NeonLive", "digits: $typed -> ${channels.getOrNull(at)?.name ?: "none"}")
+        if (at >= 0) {
+            if (at != index) index = at else { banner = true; poke = System.currentTimeMillis() }
+        } else toast = "No channel $typed"
+        typed = ""
     }
     LaunchedEffect(toast) {
         if (toast == null) return@LaunchedEffect
@@ -275,8 +316,109 @@ fun LiveTvPlayer(
                 .background(Color.Black)
                 .focusRequester(focus)
                 .onPreviewKeyEvent { e ->
+                    val code = e.nativeKeyEvent.keyCode
+                    if (e.type == KeyEventType.KeyUp && code == eatUp) {
+                        eatUp = -1
+                        return@onPreviewKeyEvent true
+                    }
+                    if (listOpen) {
+                        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent true
+                        val n = channels.size
+                        when (code) {
+                            AndroidKeyEvent.KEYCODE_DPAD_UP, AndroidKeyEvent.KEYCODE_CHANNEL_UP -> listAt = (listAt - 1 + n) % n
+                            AndroidKeyEvent.KEYCODE_DPAD_DOWN, AndroidKeyEvent.KEYCODE_CHANNEL_DOWN -> listAt = (listAt + 1) % n
+                            AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER, AndroidKeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                                if (e.nativeKeyEvent.repeatCount == 0) {
+                                    Log.i("NeonLive", "list: tune ${channels[listAt].name}")
+                                    index = listAt
+                                    listOpen = false
+                                    banner = true
+                                    poke = System.currentTimeMillis()
+                                    eatUp = code
+                                }
+                            }
+                            AndroidKeyEvent.KEYCODE_BACK, AndroidKeyEvent.KEYCODE_ESCAPE,
+                            AndroidKeyEvent.KEYCODE_DPAD_RIGHT, AndroidKeyEvent.KEYCODE_DPAD_LEFT -> {
+                                listOpen = false
+                                eatUp = code
+                            }
+                        }
+                        return@onPreviewKeyEvent true
+                    }
+                    // A reminder up: OK tunes to its channel, Back puts it away
+                    if (due != null && e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0 &&
+                        (code == AndroidKeyEvent.KEYCODE_DPAD_CENTER || code == AndroidKeyEvent.KEYCODE_ENTER ||
+                            code == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER || code == AndroidKeyEvent.KEYCODE_BACK)) {
+                        val at = channels.indexOfFirst { it.id == due.channelId }
+                        if (code != AndroidKeyEvent.KEYCODE_BACK && at >= 0) {
+                            Log.i("NeonLive", "reminder: tune ${channels[at].name}")
+                            index = at
+                            banner = true
+                            poke = System.currentTimeMillis()
+                        }
+                        LiveReminders.dismiss(due)
+                        eatUp = code
+                        return@onPreviewKeyEvent true
+                    }
+                    // (the release of a play/pause the channel answered goes nowhere else either)
+                    if (e.type == KeyEventType.KeyUp && com.lumera.app.os.NeonOs.active && (code == AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
+                            code == AndroidKeyEvent.KEYCODE_MEDIA_PAUSE || code == AndroidKeyEvent.KEYCODE_MEDIA_PLAY)) return@onPreviewKeyEvent true
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when (e.nativeKeyEvent.keyCode) {
+                    if (code == AndroidKeyEvent.KEYCODE_DPAD_LEFT && com.lumera.app.os.NeonOs.active && channels.size > 1) {
+                        Log.i("NeonLive", "list: open at ${channel.name}")
+                        listAt = index
+                        listOpen = true
+                        banner = false
+                        return@onPreviewKeyEvent true
+                    }
+                    val osLive = com.lumera.app.os.NeonOs.active
+                    if (osLive && (code == AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == AndroidKeyEvent.KEYCODE_MEDIA_PAUSE ||
+                            code == AndroidKeyEvent.KEYCODE_MEDIA_PLAY)) {
+                        if (e.nativeKeyEvent.repeatCount == 0) {
+                            val t = System.currentTimeMillis()
+                            if (pausedSince == 0L && code != AndroidKeyEvent.KEYCODE_MEDIA_PLAY) {
+                                player.pause()
+                                pausedSince = t
+                                Log.i("NeonLive", "pause ${channel.name}")
+                            } else if (pausedSince != 0L && code != AndroidKeyEvent.KEYCODE_MEDIA_PAUSE) {
+                                behindMs += t - pausedSince
+                                pausedSince = 0L
+                                player.play()
+                                Log.i("NeonLive", "play on, ${behindMs / 1000} s behind live")
+                            }
+                            banner = true
+                            poke = t
+                        }
+                        return@onPreviewKeyEvent true
+                    }
+                    // Behind live (or paused), Right goes back to now
+                    if (osLive && code == AndroidKeyEvent.KEYCODE_DPAD_RIGHT && (behindMs > 0L || pausedSince != 0L)) {
+                        Log.i("NeonLive", "back to live ${channel.name}")
+                        tune(channel, triedHls[0])
+                        banner = true
+                        poke = System.currentTimeMillis()
+                        return@onPreviewKeyEvent true
+                    }
+                    if (osLive && e.nativeKeyEvent.repeatCount == 0) {
+                        val digit = when (code) {
+                            in AndroidKeyEvent.KEYCODE_0..AndroidKeyEvent.KEYCODE_9 -> code - AndroidKeyEvent.KEYCODE_0
+                            in AndroidKeyEvent.KEYCODE_NUMPAD_0..AndroidKeyEvent.KEYCODE_NUMPAD_9 -> code - AndroidKeyEvent.KEYCODE_NUMPAD_0
+                            else -> -1
+                        }
+                        val back = code == AndroidKeyEvent.KEYCODE_LAST_CHANNEL || (digit == 0 && typed.isEmpty())
+                        if (back) {
+                            if (lastIndex in channels.indices && lastIndex != index) {
+                                Log.i("NeonLive", "last channel: ${channels[lastIndex].name}")
+                                index = lastIndex
+                            } else toast = "No channel before this one yet"
+                            return@onPreviewKeyEvent true
+                        }
+                        if (digit >= 0) {
+                            typed = (typed + digit).takeLast(4)
+                            return@onPreviewKeyEvent true
+                        }
+                    }
+                    when (code) {
                         AndroidKeyEvent.KEYCODE_DPAD_UP, AndroidKeyEvent.KEYCODE_CHANNEL_DOWN -> { zap(-1); true }
                         AndroidKeyEvent.KEYCODE_DPAD_DOWN, AndroidKeyEvent.KEYCODE_CHANNEL_UP -> { zap(1); true }
                         AndroidKeyEvent.KEYCODE_DPAD_LEFT, AndroidKeyEvent.KEYCODE_DPAD_RIGHT, AndroidKeyEvent.KEYCODE_INFO -> {
@@ -314,14 +456,35 @@ fun LiveTvPlayer(
                 modifier = Modifier.fillMaxSize()
             )
 
+            val os = com.lumera.app.os.NeonOs.active
             if (buffering && problem == null) {
+                // Neon Tokyo OS: the thin white ring of the film player, not the app's magenta one
                 CircularProgressIndicator(
-                    color = NeonPalette.Magenta,
-                    modifier = Modifier.align(Alignment.Center).size(48.dp)
+                    color = if (os) Color.White.copy(alpha = 0.85f) else NeonPalette.Magenta,
+                    strokeWidth = if (os) 2.5.dp else 4.dp,
+                    modifier = Modifier.align(Alignment.Center).size(if (os) 40.dp else 48.dp)
                 )
             }
 
-            toast?.let {
+            // Paused, or playing on behind live: how far, and how back to now
+            if (os && (pausedSince != 0L || behindMs > 0L)) {
+                var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
+                LaunchedEffect(pausedSince) {
+                    while (pausedSince != 0L) { tick = System.currentTimeMillis(); delay(1_000) }
+                }
+                val behind = behindMs + if (pausedSince != 0L) (tick - pausedSince).coerceAtLeast(0L) else 0L
+                OsLiveBehind(paused = pausedSince != 0L, behindMs = behind, modifier = Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp))
+            }
+            if (os && typed.isNotEmpty()) {
+                val n = typed.toIntOrNull()
+                OsLiveDigits(typed, channels.firstOrNull { it.number == n }?.name, Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp))
+            }
+            if (due != null && typed.isEmpty()) OsLiveReminder(
+                due, clock, canWatch = channels.any { it.id == due.channelId },
+                Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp)
+            )
+            if (os) toast?.let { OsLiveToast(it, Modifier.align(Alignment.TopCenter).padding(top = 40.dp)) }
+            else toast?.let {
                 Text(
                     it,
                     color = NeonPalette.Text,
@@ -343,7 +506,16 @@ fun LiveTvPlayer(
                 exit = fadeOut() + slideOutVertically { it / 3 },
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) {
-                Banner(channel, guide[channel.epgId], now, isFavourite(channel), problem, index + 1, channels.size)
+                if (os) OsLiveBanner(channel, guide[channel.epgId], now, isFavourite(channel), problem, index + 1, channels.size)
+                else Banner(channel, guide[channel.epgId], now, isFavourite(channel), problem, index + 1, channels.size)
+            }
+
+            AnimatedVisibility(
+                visible = os && listOpen,
+                enter = fadeIn(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(220)) { -it / 12 },
+                exit = fadeOut(androidx.compose.animation.core.tween(160)) + androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(180)) { -it / 12 }
+            ) {
+                OsChannelList(channels, listAt, index, guide, now, isFavourite)
             }
         }
     }

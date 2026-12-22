@@ -6,8 +6,10 @@ import java.text.Normalizer
  * Neon Tokyo OS: how the one search matches a name (an app, a game) to what was typed, the same
  * way everywhere. Case, accents and marks don't count ("pokemon" finds "Pokémon", "zelda link"
  * finds "The Legend of Zelda: A Link to the Past"). The best fits come first: the name starts
- * with it, then every word typed starts a word of the name. The middle of a word finds nothing
- * ("flix" is not Netflix), as the app line has always had it.
+ * with it, then every word typed starts a word of the name, then the same with one slip in a
+ * word of five letters or more ("netflx", "mraio kart": a letter missed, added, wrong or two
+ * swapped, as thumbs on a phone and a remote's keyboard make them). The middle of a word finds
+ * nothing ("flix" is not Netflix), as the app line has always had it.
  */
 object OneSearch {
     private val marks = Regex("\\p{Mn}+")
@@ -17,7 +19,7 @@ object OneSearch {
     internal fun words(text: String): List<String> =
         Normalizer.normalize(text, Normalizer.Form.NFD).replace(marks, "").lowercase().split(gaps).filter { it.isNotEmpty() }
 
-    /** How well [name] fits [query]: 0 best, 1 next, null not at all. Under two letters nothing fits. */
+    /** How well [name] fits [query]: 0 best, 1 next, 2 with a slip, null not at all. Under two letters nothing fits. */
     fun fit(name: String, query: String): Int? {
         val q = words(query)
         if (q.joinToString("").length < 2) return null
@@ -33,7 +35,34 @@ object OneSearch {
             from = at + 1
             true
         }
-        return if (inOrder) 1 else null
+        if (inOrder) return 1
+        // The same, with one slip allowed in each word typed of five letters or more
+        from = 0
+        val nearly = q.all { w ->
+            val at = (from until n.size).firstOrNull { n[it].startsWith(w) || (w.length >= 5 && startsNearly(n[it], w)) } ?: return@all false
+            from = at + 1
+            true
+        }
+        return if (nearly) 2 else null
+    }
+
+    /** Whether [word] starts with [typed] but for one slip: a letter missed, added, wrong, or two swapped. */
+    internal fun startsNearly(word: String, typed: String): Boolean =
+        (typed.length - 1..typed.length + 1).any { len -> len in 1..word.length && slips(word.substring(0, len), typed) <= 1 }
+
+    /** Optimal string alignment distance (Damerau-Levenshtein without repeats), stopping early past 1. */
+    private fun slips(a: String, b: String): Int {
+        if (kotlin.math.abs(a.length - b.length) > 1) return 2
+        val d = Array(a.length + 1) { IntArray(b.length + 1) }
+        for (i in 0..a.length) d[i][0] = i
+        for (j in 0..b.length) d[0][j] = j
+        for (i in 1..a.length) for (j in 1..b.length) {
+            val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+            var v = minOf(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+            if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) v = minOf(v, d[i - 2][j - 2] + 1)
+            d[i][j] = v
+        }
+        return d[a.length][b.length]
     }
 
     /** The items that fit [query], best first (a shorter name first among equals), at most [most]. */

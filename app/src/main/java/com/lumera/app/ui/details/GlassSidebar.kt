@@ -81,6 +81,12 @@ fun GlassSidebarScaffold(
     overlayAlpha: Float = 0.4f,
     enter: EnterTransition = slideInHorizontally { it },
     exit: ExitTransition = slideOutHorizontally { it },
+    /**
+     * A floating card of the player's glass (rounded, in from the screen's edges, the film through
+     * it) instead of a black slab down the whole side: Neon Tokyo OS's Picture & sound, so it is
+     * the same stuff as the player's popovers (critic film round 3)
+     */
+    card: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     // The veil over the film fades with the panel instead of switching on and off
@@ -105,7 +111,19 @@ fun GlassSidebarScaffold(
         modifier = modifier.fillMaxSize()
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
-            Column(
+            if (card) Column(
+                Modifier
+                    .padding(top = 24.dp, end = 24.dp, bottom = 24.dp)
+                    .fillMaxHeight()
+                    .width(panelWidth)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .border(1.dp, Color.White.copy(alpha = 0.18f), androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
+                    .pointerInput(Unit) { detectTapGestures { } }
+                    .padding(panelPadding)
+            ) {
+                content()
+            } else Column(
                 Modifier
                     .fillMaxHeight()
                     .width(panelWidth)
