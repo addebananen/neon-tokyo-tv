@@ -163,6 +163,23 @@ extern "C" fn on_audio(_s: *mut Stream, user: *mut c_void, data: *mut c_void, fr
         d.silence(data, n);
         return CALLBACK_CONTINUE;
     }
+    // A panic in the sound (a bug) never leaves this thread: silence from here on and the error
+    // flag up, and the app stops and starts again from its own thread (unwinding out of an
+    // extern "C" callback would abort the whole OS app).
+    let dp: *mut Duplex = d;
+    let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| render(unsafe { &mut *dp }, data, n)));
+    if ok.is_err() {
+        let d = unsafe { &mut *dp };
+        d.stopping.store(true, Ordering::Release);
+        d.silence(data, n);
+        d.shared.set_state(S_ERROR, true);
+        d.shared.set_state(S_RUNNING, false);
+    }
+    CALLBACK_CONTINUE
+}
+
+/// One callback's sound: the input read, the engine run, the output written.
+fn render(d: &mut Duplex, data: *mut c_void, n: usize) {
     // a stop: the sound fades over a few ms here, on the audio thread, before the stream ends
     if !d.fading && d.fade.load(Ordering::Acquire) == 1 {
         d.fading = true;
@@ -190,7 +207,6 @@ extern "C" fn on_audio(_s: *mut Stream, user: *mut c_void, data: *mut c_void, fr
     if d.fading && d.engine.faded() {
         d.fade.store(2, Ordering::Release);
     }
-    CALLBACK_CONTINUE
 }
 
 extern "C" fn on_error(_s: *mut Stream, user: *mut c_void, err: i32) {

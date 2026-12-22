@@ -17,7 +17,9 @@ jni = { version = "0.21", default-features = false }
 opt-level = 3
 lto = true
 codegen-units = 1
-panic = "abort"
+# (unwind, not abort: a panic in the sound is caught on the audio thread and the engine says it
+# failed; aborting would take the whole OS app, Home with it)
+panic = "unwind"
 strip = true
 
 # (the offline tests render every mode for seconds of sound: optimised, or they take minutes)

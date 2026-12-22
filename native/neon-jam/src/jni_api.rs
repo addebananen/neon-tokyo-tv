@@ -19,11 +19,13 @@ struct Jam {
     last_error: Mutex<String>,
 }
 
-fn jam<'a>(h: jlong) -> Option<&'a mut Jam> {
+/// The handle's engine, shared: every call may come from another Java thread, so nothing is
+/// borrowed mutably (the driver, the demo and the error each sit behind their own lock).
+fn jam<'a>(h: jlong) -> Option<&'a Jam> {
     if h == 0 {
         None
     } else {
-        Some(unsafe { &mut *(h as *mut Jam) })
+        Some(unsafe { &*(h as *const Jam) })
     }
 }
 
@@ -36,7 +38,7 @@ pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeCreate(_env: JNIE
 #[no_mangle]
 pub extern "system" fn Java_com_lumera_app_jam_JamNative_nativeDestroy(_env: JNIEnv, _c: JClass, h: jlong) {
     if h != 0 {
-        let mut j = unsafe { Box::from_raw(h as *mut Jam) };
+        let j = unsafe { Box::from_raw(h as *mut Jam) };
         if let Some(mut d) = j.driver.lock().unwrap_or_else(|e| e.into_inner()).take() {
             d.stop();
         }

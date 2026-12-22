@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crate::engine::{Engine, Shared, S_RUNNING, S_SIMULATED};
+use crate::engine::{Engine, Shared, S_ERROR, S_RUNNING, S_SIMULATED};
 
 pub struct Sim {
     stop: Arc<AtomicBool>,
@@ -30,7 +30,12 @@ impl Sim {
                 let t0 = Instant::now();
                 let mut n: u64 = 0;
                 while !st.load(Ordering::Acquire) {
-                    engine.process(&[], 0, &mut out, 2, block);
+                    // (a panic in the sound ends the demo with the error flag, as on a card)
+                    let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| engine.process(&[], 0, &mut out, 2, block)));
+                    if ok.is_err() {
+                        shared.set_state(S_ERROR, true);
+                        break;
+                    }
                     n += 1;
                     let due = t0 + Duration::from_micros(n * 10_000);
                     let now = Instant::now();

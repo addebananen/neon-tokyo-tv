@@ -14,7 +14,9 @@ pub const TUNER_WINDOW: usize = 2048;
 
 pub struct Host {
     pub shared: Arc<Shared>,
-    sim: Option<Sim>,
+    /// The demo's own clock, when it runs (started and stopped from the app's one engine thread,
+    /// read from any).
+    sim: Mutex<Option<Sim>>,
     tuner: Mutex<(Pitch, Vec<f32>)>,
 }
 
@@ -29,22 +31,26 @@ pub struct TunerReading {
 
 impl Host {
     pub fn new() -> Self {
-        Host { shared: Shared::new(), sim: None, tuner: Mutex::new((Pitch::new(TUNER_WINDOW), vec![0.0; TUNER_WINDOW])) }
+        Host { shared: Shared::new(), sim: Mutex::new(None), tuner: Mutex::new((Pitch::new(TUNER_WINDOW), vec![0.0; TUNER_WINDOW])) }
     }
 
-    pub fn start_sim(&mut self, sr: f32) {
-        self.stop_sim();
-        self.sim = Some(Sim::start(self.shared.clone(), sr));
+    pub fn start_sim(&self, sr: f32) {
+        let mut g = self.sim.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(mut s) = g.take() {
+            s.stop();
+        }
+        *g = Some(Sim::start(self.shared.clone(), sr));
     }
 
-    pub fn stop_sim(&mut self) {
-        if let Some(mut s) = self.sim.take() {
+    pub fn stop_sim(&self) {
+        let old = self.sim.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Some(mut s) = old {
             s.stop();
         }
     }
 
     pub fn simulating(&self) -> bool {
-        self.sim.is_some()
+        self.sim.lock().map(|g| g.is_some()).unwrap_or(false)
     }
 
     /// The note sounding now, if any (hz 0 when none). Bass and guitar: 28 Hz to 1.4 kHz.
