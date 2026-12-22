@@ -671,6 +671,9 @@ if [ -f ytstandin/standin.mp4 ]; then
 else
   echo "::warning::no YouTube stand-in: the player shots show the cloud's problem page"
 fi
+# A larger log ring for this part: run 352's player logs pushed the earlier lines out within
+# minutes, so counts of "stand-in for" fell back and the Shorts and live steps waited on nothing
+adb logcat -G 16M > /dev/null 2>&1 || true
 # Plain screencaps while something plays (a uiautomator dump waits for an idle screen that a playing
 # video never gives, up to 20 s, and the controls are gone by then)
 yshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
