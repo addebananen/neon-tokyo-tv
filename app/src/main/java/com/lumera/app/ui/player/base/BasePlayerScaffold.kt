@@ -290,14 +290,10 @@ fun BasePlayerScaffold(
     var barSeekPreviewMs by remember { mutableStateOf<Long?>(null) }
     var barSeekSignal by remember { mutableIntStateOf(0) }
     var pendingPreviewSeekPosition by remember { mutableStateOf<Long?>(null) }
-    // (OS: the presses of Left/Right since the last pause in them, for the side's "−20 s")
+    // (OS: the presses of Left/Right since the last pause in them, for the side's "−20 s"; it
+    // stays as long as the bar does, and goes with it)
     var seekStackMs by remember { mutableLongStateOf(0L) }
-    var seekStackSignal by remember { mutableIntStateOf(0) }
-    LaunchedEffect(seekStackSignal) {
-        if (seekStackSignal == 0) return@LaunchedEffect
-        delay(1_400)
-        seekStackMs = 0L
-    }
+    var seekStackAt by remember { mutableLongStateOf(0L) }
     var hideControlsSignal by remember { mutableIntStateOf(0) }
     var hideSeekOverlaySignal by remember { mutableIntStateOf(0) }
     var interactionSignal by remember { mutableIntStateOf(0) }
@@ -693,9 +689,10 @@ fun BasePlayerScaffold(
         // Neon Tokyo OS: how far the presses have gone, stacked at that side ("−10 s", "−20 s"…);
         // a press the other way starts it over
         if (com.lumera.app.os.NeonOs.active) {
-            if (seekStackMs != 0L && (seekStackMs > 0L) != (deltaMs > 0L)) seekStackMs = 0L
+            val t = android.os.SystemClock.uptimeMillis()
+            if (seekStackMs != 0L && ((seekStackMs > 0L) != (deltaMs > 0L) || t - seekStackAt > 1_500L)) seekStackMs = 0L
             seekStackMs += target - basePosition
-            seekStackSignal++
+            seekStackAt = t
         }
         showSeekOverlayTemporarily()
     }
@@ -726,6 +723,8 @@ fun BasePlayerScaffold(
             showControls = false
         }
     }
+
+    LaunchedEffect(showSeekOverlay) { if (!showSeekOverlay) seekStackMs = 0L }
 
     LaunchedEffect(showSeekOverlay, showControls, hideSeekOverlaySignal) {
         if (!showSeekOverlay || showControls) return@LaunchedEffect
