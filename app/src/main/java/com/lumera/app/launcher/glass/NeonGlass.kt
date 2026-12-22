@@ -127,6 +127,11 @@ object NeonGlass {
             r.setPanes(collect(v))
             lean?.invoke()?.let { (o, sc) -> r.setLean(o.x, o.y, sc) } ?: r.setLean(0f, 0f, 1f)
             r.drawNow()
+            // Home is drawing again (back from behind an app): the per-frame watch resumes
+            if (!polling) {
+                polling = true
+                Choreographer.getInstance().postFrameCallback(poll)
+            }
         }
         true
     }
@@ -136,6 +141,13 @@ object NeonGlass {
             val r = renderer
             val v = surfaceView
             if (r == null || v == null) {
+                polling = false
+                return
+            }
+            // Neon Tokyo OS: Home behind an app (its window hidden) has no glass to place: the
+            // watch stops rather than run every vsync for hours under a film or a game, and the
+            // window's next draw ([preDraw]) starts it again
+            if (!v.isAttachedToWindow || v.windowVisibility != View.VISIBLE) {
                 polling = false
                 return
             }
@@ -149,10 +161,15 @@ object NeonGlass {
     private var last = FloatArray(0)
     private var loggedAt = 0L
     private var dirty = false
+    // Filled every frame and copied only when the panes moved: an idle Home made a new array
+    // every vsync before
+    private var scratch = FloatArray(0)
 
     private fun collect(surface: View): FloatArray {
         surface.getLocationOnScreen(at)
-        val out = FloatArray(nodes.size * NeonGlassRenderer.PANE_FLOATS)
+        val need = nodes.size * NeonGlassRenderer.PANE_FLOATS
+        if (scratch.size < need) scratch = FloatArray(need)
+        val out = scratch
         var n = 0
         for (node in nodes) {
             val c = node.coords ?: continue
@@ -204,9 +221,14 @@ object NeonGlass {
                 out[n++] = 0f; out[n++] = 0f
             }
         }
-        val result = if (n == out.size) out else out.copyOf(n)
-        if (!result.contentEquals(last)) {
-            last = result
+        var same = n == last.size
+        var k = 0
+        while (same && k < n) {
+            if (out[k] != last[k]) same = false
+            k++
+        }
+        if (!same) {
+            last = out.copyOf(n)
             dirty = true
         }
         // For the 4K pass: where the panes are, once they have moved, at most once a second

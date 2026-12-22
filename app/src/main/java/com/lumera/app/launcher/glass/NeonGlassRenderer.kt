@@ -136,10 +136,44 @@ internal class NeonGlassRenderer private constructor() {
 
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
-            if (released) return
+            if (released) {
+                ticking = false
+                return
+            }
             tick()
+            // No screen to draw on (Home behind an app, the screen off) and no film frame waiting:
+            // the vsync callbacks stop, rather than wake this thread 60 times a second for hours;
+            // a new surface ([attach]) or a film frame starts them again ([wake])
+            if (window == EGL14.EGL_NO_SURFACE && !newFrame) {
+                ticking = false
+                return
+            }
             Choreographer.getInstance().postFrameCallback(this)
         }
+    }
+
+    // (GL thread only) whether the vsync callbacks are running
+    private var ticking = false
+
+    /** On the GL thread: the vsync callbacks run again, if they had stopped. */
+    private fun wake() {
+        if (ticking || released) return
+        ticking = true
+        Choreographer.getInstance().postFrameCallback(frameCallback)
+    }
+
+    // Uniform and attribute places, asked of the driver once per program rather than ~60 times a
+    // frame, and the program in use, so a quad needn't ask the driver which one that is
+    private val uniforms = HashMap<Int, HashMap<String, Int>>()
+    private val aPosOf = android.util.SparseIntArray()
+    private var current = 0
+
+    private fun loc(prog: Int, name: String): Int =
+        uniforms.getOrPut(prog) { HashMap() }.getOrPut(name) { GLES20.glGetUniformLocation(prog, name) }
+
+    private fun use(prog: Int) {
+        GLES20.glUseProgram(prog)
+        current = prog
     }
 
     private fun setup(): Boolean {
@@ -176,7 +210,7 @@ internal class NeonGlassRenderer private constructor() {
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
         texture = SurfaceTexture(oesTex)
-        texture.setOnFrameAvailableListener({ newFrame = true }, handler)
+        texture.setOnFrameAvailableListener({ newFrame = true; wake() }, handler)
         input = Surface(texture)
 
         progOes = program(VS_FILM, FS_OES) ?: return false
@@ -186,7 +220,7 @@ internal class NeonGlassRenderer private constructor() {
         progEase = program(VS, FS_EASE) ?: return false
         progLight = program(VS, FS_LIGHT) ?: return false
         quad = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
-        Choreographer.getInstance().postFrameCallback(frameCallback)
+        wake()
         return true
     }
 
@@ -224,9 +258,12 @@ internal class NeonGlassRenderer private constructor() {
                 if (window == EGL14.EGL_NO_SURFACE) Log.w(TAG, "can't draw on the screen surface")
                 outW = width
                 outH = height
+                perfN = 0
+                perfAt = 0L
                 makeTargets()
                 dirty = true
                 drawnOnSurface = false
+                wake()
             }
             Log.i(TAG, if (surface != null) "surface ${width}x$height" else "surface gone")
             done.countDown()
@@ -409,6 +446,7 @@ internal class NeonGlassRenderer private constructor() {
         draw(p)
         filmFresh = false
         EGL14.eglSwapBuffers(egl, window)
+        perf(SystemClock.elapsedRealtime() - now)
         // (for the CI, on its software chip: how many panes the glass last drew and how long a
         // frame took, at most every 2 s; run 50471662946's Games tab showed panes from a frame
         // half way through the tab's change, long after it)
@@ -418,6 +456,26 @@ internal class NeonGlassRenderer private constructor() {
         }
     }
     private var drewToldAt = 0L
+
+    // How long the glass takes a frame on the box (draw + swap, which waits when the GPU is behind),
+    // told every 10 s while it draws, for the day-1 measurements (log NeonGlassPerf): above ~14 ms
+    // the film behind Home can't keep 60 frames a second at 4K
+    private val perfMs = IntArray(600)
+    private var perfN = 0
+    private var perfAt = 0L
+
+    private fun perf(ms: Long) {
+        if (softChip) return
+        if (perfN < perfMs.size) perfMs[perfN++] = ms.toInt()
+        val now = SystemClock.elapsedRealtime()
+        if (perfAt == 0L) perfAt = now
+        if (now - perfAt < 10_000L || perfN == 0) return
+        val sorted = perfMs.copyOf(perfN).also { it.sort() }
+        val over = sorted.count { it > 16 }
+        Log.i("NeonGlassPerf", "${perfN} frames in ${now - perfAt} ms at ${outW}x$outH: p50 ${sorted[perfN / 2]} p95 ${sorted[perfN * 95 / 100]} max ${sorted[perfN - 1]} ms, $over over 16 ms (relit $tideOn)")
+        perfN = 0
+        perfAt = now
+    }
 
     private fun makeTargets() {
         GLES20.glDeleteFramebuffers(3, fbo, 0)
@@ -529,55 +587,62 @@ internal class NeonGlassRenderer private constructor() {
             }
         }
         // 1. The film into the quarter-size target, then the blur chain: 1/4 -> 1/8 -> 1/16 -> 1/8 -> 1/4
-        film(fbo[0], fboW[0], fboH[0], r)
-        pass(progDown, fboTex[0], fboW[0], fboH[0], fbo[1], fboW[1], fboH[1])
-        pass(progDown, fboTex[1], fboW[1], fboH[1], fbo[2], fboW[2], fboH[2])
-        pass(progUp, fboTex[2], fboW[2], fboH[2], blurFbo[0], fboW[1], fboH[1])
-        pass(progUp, blurTex[0], fboW[1], fboH[1], blurFbo[1], fboW[0], fboH[0])
-        ease()
-        if (p.isNotEmpty()) lights(p)
+        // (only for glass that shows: with no panes, or all faded away in the quiet Home, the
+        // film alone is drawn; the light eases on from where it was when the glass comes back)
+        val glassShows = p.isNotEmpty() && paneFade > 0.001f
+        if (glassShows) {
+            film(fbo[0], fboW[0], fboH[0], r)
+            pass(progDown, fboTex[0], fboW[0], fboH[0], fbo[1], fboW[1], fboH[1])
+            pass(progDown, fboTex[1], fboW[1], fboH[1], fbo[2], fboW[2], fboH[2])
+            pass(progUp, fboTex[2], fboW[2], fboH[2], blurFbo[0], fboW[1], fboH[1])
+            pass(progUp, blurTex[0], fboW[1], fboH[1], blurFbo[1], fboW[0], fboH[0])
+            ease()
+            lights(p)
+        } else {
+            easeAt = 0L
+        }
         // 2. The film sharp on the screen
         film(0, outW, outH, r)
         // 3. Each pane of glass
-        if (p.isEmpty()) return
-        GLES20.glUseProgram(progPane)
+        if (!glassShows) return
+        use(progPane)
         GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, blurTex[1])
-        GLES20.glUniform1i(GLES20.glGetUniformLocation(progPane, "uBlur"), 0)
+        GLES20.glUniform1i(loc(progPane, "uBlur"), 0)
         // Liquid glass shows more of the film's shapes: the 1/8 step of the chain, less blurred
         GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fboTex[1])
-        GLES20.glUniform1i(GLES20.glGetUniformLocation(progPane, "uClear"), 2)
+        GLES20.glUniform1i(loc(progPane, "uClear"), 2)
         // The quarter-size film before the blur: the rim bends real detail, not only colour
         GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fboTex[0])
-        GLES20.glUniform1i(GLES20.glGetUniformLocation(progPane, "uSharp"), 1)
+        GLES20.glUniform1i(loc(progPane, "uSharp"), 1)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glUniform2f(GLES20.glGetUniformLocation(progPane, "uOut"), outW.toFloat(), outH.toFloat())
+        GLES20.glUniform2f(loc(progPane, "uOut"), outW.toFloat(), outH.toFloat())
         // The very soft 1/16 film: where the light around each pane comes from
         GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, easeTex[easeIdx])
-        GLES20.glUniform1i(GLES20.glGetUniformLocation(progPane, "uWide"), 3)
+        GLES20.glUniform1i(loc(progPane, "uWide"), 3)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE4)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lightTex[0])
-        GLES20.glUniform1i(GLES20.glGetUniformLocation(progPane, "uLight"), 4)
+        GLES20.glUniform1i(loc(progPane, "uLight"), 4)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        val uRect = GLES20.glGetUniformLocation(progPane, "uRect")
-        val uShape = GLES20.glGetUniformLocation(progPane, "uShape")
-        val uPass = GLES20.glGetUniformLocation(progPane, "uPass")
-        val uLift = GLES20.glGetUniformLocation(progPane, "uLift")
-        val uTrail = GLES20.glGetUniformLocation(progPane, "uTrail")
-        val uSlot = GLES20.glGetUniformLocation(progPane, "uSlot")
-        val uInv = GLES20.glGetUniformLocation(progPane, "uInv")
-        val uLocal = GLES20.glGetUniformLocation(progPane, "uLocal")
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(progPane, "uFade"), paneFade)
+        val uRect = loc(progPane, "uRect")
+        val uShape = loc(progPane, "uShape")
+        val uPass = loc(progPane, "uPass")
+        val uLift = loc(progPane, "uLift")
+        val uTrail = loc(progPane, "uTrail")
+        val uSlot = loc(progPane, "uSlot")
+        val uInv = loc(progPane, "uInv")
+        val uLocal = loc(progPane, "uLocal")
+        GLES20.glUniform1f(loc(progPane, "uFade"), paneFade)
         // Neon Tokyo OS: glass that runs on past Home's margins (a row's next card, a theme card
         // scrolled past) melts into the screen's edge, as the card's own words do, never a crisp
         // rim cut by the frame (round 26); all that stands inside the margins is untouched
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(progPane, "uEdge"), if (com.lumera.app.os.NeonOs.active) outW * 0.05f else 0f)
+        GLES20.glUniform1f(loc(progPane, "uEdge"), if (com.lumera.app.os.NeonOs.active) outW * 0.05f else 0f)
         // Every shadow first, then every pane, so no shadow falls across a neighbour's glass
         for (pass in 0..1) {
             GLES20.glUniform1f(uPass, pass.toFloat())
@@ -632,14 +697,14 @@ internal class NeonGlassRenderer private constructor() {
         val next = 1 - easeIdx
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, easeFbo[next])
         GLES20.glViewport(0, 0, fboW[2], fboH[2])
-        GLES20.glUseProgram(progEase)
+        use(progEase)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, easeTex[easeIdx])
-        GLES20.glUniform1i(GLES20.glGetUniformLocation(progEase, "uPrev"), 0)
+        GLES20.glUniform1i(loc(progEase, "uPrev"), 0)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fboTex[2])
-        GLES20.glUniform1i(GLES20.glGetUniformLocation(progEase, "uNow"), 1)
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(progEase, "uRate"), rate)
+        GLES20.glUniform1i(loc(progEase, "uNow"), 1)
+        GLES20.glUniform1f(loc(progEase, "uRate"), rate)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         ndc(0f, 0f, 1f, 1f)
         easeIdx = next
@@ -648,13 +713,13 @@ internal class NeonGlassRenderer private constructor() {
     /** The light round each of the first [MAX_LIT] panes, from the eased film, into [lightTex]. */
     private fun lights(p: FloatArray) {
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, lightFbo[0])
-        GLES20.glUseProgram(progLight)
+        use(progLight)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, easeTex[easeIdx])
-        GLES20.glUniform1i(GLES20.glGetUniformLocation(progLight, "uWide"), 0)
-        GLES20.glUniform2f(GLES20.glGetUniformLocation(progLight, "uOut"), outW.toFloat(), outH.toFloat())
-        val uRect = GLES20.glGetUniformLocation(progLight, "uRect")
-        val uWhich = GLES20.glGetUniformLocation(progLight, "uWhich")
+        GLES20.glUniform1i(loc(progLight, "uWide"), 0)
+        GLES20.glUniform2f(loc(progLight, "uOut"), outW.toFloat(), outH.toFloat())
+        val uRect = loc(progLight, "uRect")
+        val uWhich = loc(progLight, "uWhich")
         var i = 0
         var slot = 0
         while (i + PANE_FLOATS <= p.size && slot < MAX_LIT) {
@@ -770,13 +835,13 @@ internal class NeonGlassRenderer private constructor() {
         GLES20.glViewport(0, 0, w, h)
         GLES20.glClearColor(0f, 0f, 0f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
-        GLES20.glUseProgram(prog)
+        use(prog)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTex)
-        GLES20.glUniform1i(GLES20.glGetUniformLocation(prog, "uTex"), 0)
-        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(prog, "uTexMatrix"), 1, false, texMatrix, 0)
+        GLES20.glUniform1i(loc(prog, "uTex"), 0)
+        GLES20.glUniformMatrix4fv(loc(prog, "uTexMatrix"), 1, false, texMatrix, 0)
         // r is in 0..1 of the target, top-down; in clip space the bottom-left corner comes first
-        GLES20.glUniform4f(GLES20.glGetUniformLocation(prog, "uQuad"), r[0] * 2 - 1, 1 - r[3] * 2, r[2] * 2 - 1, 1 - r[1] * 2)
+        GLES20.glUniform4f(loc(prog, "uQuad"), r[0] * 2 - 1, 1 - r[3] * 2, r[2] * 2 - 1, 1 - r[1] * 2)
         if (prog == progTide || prog == progMotes) tideUniforms(prog, w, h, r)
         ndc(r[0], r[1], r[2], r[3])
     }
@@ -785,21 +850,21 @@ internal class NeonGlassRenderer private constructor() {
         // The raw film's light, read at the same place on the screen as the pixel being drawn
         GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, rawTex[0])
-        GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uQ"), 1)
+        GLES20.glUniform1i(loc(p, "uQ"), 1)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, rawTex[2])
-        GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uL16"), 2)
+        GLES20.glUniform1i(loc(p, "uL16"), 2)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, rawTex[3])
-        GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uL32"), 3)
+        GLES20.glUniform1i(loc(p, "uL32"), 3)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE5)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, rawTex[1])
-        GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uL8"), 5)
+        GLES20.glUniform1i(loc(p, "uL8"), 5)
         // The motes, never while they are being drawn into
         if (p == progTide) {
             GLES20.glActiveTexture(GLES20.GL_TEXTURE4)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, motesTex[0])
-            GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uMotes"), 4)
+            GLES20.glUniform1i(loc(p, "uMotes"), 4)
         }
         if (p == progTide) {
             // The film's depth at this moment (this 1/8 s and the next, blended); none yet, and
@@ -808,8 +873,8 @@ internal class NeonGlassRenderer private constructor() {
             val ready = t >= 0f && depthReady()
             GLES20.glActiveTexture(GLES20.GL_TEXTURE6)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (ready) depthTex[0] else 0)
-            GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uDepth"), 6)
-            val at = GLES20.glGetUniformLocation(p, "uDepthAt")
+            GLES20.glUniform1i(loc(p, "uDepth"), 6)
+            val at = loc(p, "uDepthAt")
             if (ready) {
                 val f = t * DeepBlueTide.DEPTH_FPS
                 val a = kotlin.math.floor(f).toInt() % DeepBlueTide.DEPTH_FRAMES
@@ -819,43 +884,43 @@ internal class NeonGlassRenderer private constructor() {
             val age = (SystemClock.elapsedRealtime() - rippleAt) / 1000f
             val live = rippleAt != 0L && age < RIPPLE_SECONDS && outW > 0 && outH > 0
             GLES20.glUniform4f(
-                GLES20.glGetUniformLocation(p, "uRipple"),
+                loc(p, "uRipple"),
                 if (live) rippleX / outW else 0f, if (live) rippleY / outH else 0f, age, if (live) 1f else 0f
             )
             fireworks()
-            GLES20.glUniform4fv(GLES20.glGetUniformLocation(p, "uBurst[0]"), 3, burstU, 0)
+            GLES20.glUniform4fv(loc(p, "uBurst[0]"), 3, burstU, 0)
             // Where the quiet clock's words stand (0..1 of the screen, from the top), and how much
             // they show: the look's motes are kept off them
             val calm = NeonGlass.calm
             val calmK = if (calm != null && outW > 0 && outH > 0) (runCatching { NeonGlass.calmBy?.invoke() }.getOrNull() ?: 0f) else 0f
             GLES20.glUniform4f(
-                GLES20.glGetUniformLocation(p, "uCalm"),
+                loc(p, "uCalm"),
                 if (calmK > 0f) calm!!.left / outW else 0f, if (calmK > 0f) calm!!.top / outH else 0f,
                 if (calmK > 0f) calm!!.right / outW else 0f, if (calmK > 0f) calm!!.bottom / outH else 0f
             )
-            GLES20.glUniform1f(GLES20.glGetUniformLocation(p, "uCalmK"), calmK.coerceIn(0f, 1f))
+            GLES20.glUniform1f(loc(p, "uCalmK"), calmK.coerceIn(0f, 1f))
         }
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glUniform2f(GLES20.glGetUniformLocation(p, "uView"), w.toFloat(), h.toFloat())
+        GLES20.glUniform2f(loc(p, "uView"), w.toFloat(), h.toFloat())
         // One texel of the quarter-size film: the neon rim reaches one and two of them
-        GLES20.glUniform2f(GLES20.glGetUniformLocation(p, "uStep"), 1f / rawW[0], 1f / rawH[0])
+        GLES20.glUniform2f(loc(p, "uStep"), 1f / rawW[0], 1f / rawH[0])
         val fw = (r[2] - r[0]) * outW
         val fh = (r[3] - r[1]) * outH
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(p, "uAspect"), if (fh > 0f) fw / fh else 16f / 9f)
+        GLES20.glUniform1f(loc(p, "uAspect"), if (fh > 0f) fw / fh else 16f / 9f)
         // Wrapped hourly so the particles' maths keeps its precision
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(p, "uTime"), ((SystemClock.elapsedRealtime() - tideStart) % 3_600_000L) / 1000f)
-        GLES20.glUniform3fv(GLES20.glGetUniformLocation(p, "uC[0]"), DeepBlueTide.COLOURS, tideU, 0)
-        GLES20.glUniform1fv(GLES20.glGetUniformLocation(p, "uN[0]"), DeepBlueTide.NUMBERS, tideU, DeepBlueTide.COLOURS * 3)
+        GLES20.glUniform1f(loc(p, "uTime"), ((SystemClock.elapsedRealtime() - tideStart) % 3_600_000L) / 1000f)
+        GLES20.glUniform3fv(loc(p, "uC[0]"), DeepBlueTide.COLOURS, tideU, 0)
+        GLES20.glUniform1fv(loc(p, "uN[0]"), DeepBlueTide.NUMBERS, tideU, DeepBlueTide.COLOURS * 3)
     }
 
     private fun pass(prog: Int, src: Int, sw: Int, sh: Int, dst: Int, dw: Int, dh: Int) {
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, dst)
         GLES20.glViewport(0, 0, dw, dh)
-        GLES20.glUseProgram(prog)
+        use(prog)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, src)
-        GLES20.glUniform1i(GLES20.glGetUniformLocation(prog, "uTex"), 0)
-        GLES20.glUniform2f(GLES20.glGetUniformLocation(prog, "uHalf"), 0.5f / sw, 0.5f / sh)
+        GLES20.glUniform1i(loc(prog, "uTex"), 0)
+        GLES20.glUniform2f(loc(prog, "uHalf"), 0.5f / sw, 0.5f / sh)
         ndc(0f, 0f, 1f, 1f)
     }
 
@@ -873,10 +938,15 @@ internal class NeonGlassRenderer private constructor() {
 
     private fun quadDraw(x0: Float, y0: Float, x1: Float, y1: Float) {
         // Triangle strip: top-left, bottom-left, top-right, bottom-right
+        // (no new arrays: this runs for every pass and pane of every frame)
+        quad.put(0, x0).put(1, y0).put(2, x0).put(3, y1).put(4, x1).put(5, y0).put(6, x1).put(7, y1)
         quad.position(0)
-        quad.put(floatArrayOf(x0, y0, x0, y1, x1, y0, x1, y1)).position(0)
-        val prog = IntArray(1).also { GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, it, 0) }[0]
-        val aPos = GLES20.glGetAttribLocation(prog, "aPos")
+        val prog = current
+        var aPos = aPosOf.get(prog, -2)
+        if (aPos == -2) {
+            aPos = GLES20.glGetAttribLocation(prog, "aPos")
+            aPosOf.put(prog, aPos)
+        }
         GLES20.glEnableVertexAttribArray(aPos)
         GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 0, quad)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
@@ -926,6 +996,7 @@ internal class NeonGlassRenderer private constructor() {
 
         /** A renderer with its GL thread running, or null where the chip can't do it (the old path stays). */
         fun create(): NeonGlassRenderer? {
+            val startedAt = SystemClock.elapsedRealtime()
             val r = NeonGlassRenderer()
             val ok = BooleanArray(1)
             val done = CountDownLatch(1)
@@ -940,7 +1011,7 @@ internal class NeonGlassRenderer private constructor() {
                 r.release()
                 return null
             }
-            Log.i(TAG, "NeonGlass running")
+            Log.i(TAG, "NeonGlass running (set up in ${SystemClock.elapsedRealtime() - startedAt} ms)")
             if (com.lumera.app.os.NeonOs.active) r.handler.post { runCatching { r.prepareTide() }.onFailure { Log.w(TAG, "tide shaders failed", it) } }
             return r
         }
