@@ -161,6 +161,8 @@ fun YtSearch(model: YtModel, open: OpenCard) {
         landOnResults = true
         model.search(t)
     }
+    // Neon Tokyo OS: the phone's keyboard types into the search while it shows (its Go searches)
+    com.lumera.app.remote_input.phone.PhoneTypes(query, hint = "Search YouTube", app = "YouTube", onSubmit = { go(query) }) { setQuery(it) }
     val haveResults = results.rows.isNotEmpty() && !results.loading
     LaunchedEffect(haveResults, landOnResults) {
         if (haveResults && landOnResults) {

@@ -382,6 +382,8 @@ fun YtLinkPhoneScreen() {
 
 @Composable
 private fun Step(n: Int, text: String) {
+    // Neon Tokyo OS: the OS's own numbered step (its badge and step type), as every sheet has it
+    if (com.lumera.app.os.NeonOs.active) { com.lumera.app.launcher.OsStep(n, text, Modifier.padding(vertical = 6.dp)); return }
     Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(30.dp).background(Color.White.copy(alpha = 0.14f), CircleShape), contentAlignment = Alignment.Center) {
             Text("$n", style = Yt.body(14.sp, Color.White, FontWeight.Bold))
