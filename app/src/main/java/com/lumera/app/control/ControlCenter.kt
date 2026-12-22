@@ -160,6 +160,9 @@ class CcModel {
     /** Neon Tokyo OS: how many of the notices were new as their page opened. */
     var noticesNew by mutableStateOf(0)
 
+    /** Neon Tokyo OS: the apps whose banners are off (package to name), read as the Notices page opens. */
+    var mutedApps by mutableStateOf(emptyMap<String, String>())
+
     /** Neon Tokyo OS: what happened, newest first, the new ones under their own heading; then a way to clear them. */
     private fun noticeRows(): List<CcRow> = buildList {
         val all = com.lumera.app.os.OsNotices.list
@@ -183,6 +186,24 @@ class CcModel {
             )
         }
         add(CcRow("notices-clear", "Clear all", null, CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Cross))
+        bannerRows(all)
+    }
+
+    /**
+     * Neon Tokyo OS: under the notices, each app that spoke (and each one already quietened, so it
+     * can be turned back on after Clear all): its banners on or off. Its notifications are kept here
+     * either way; off, they come in quietly, as Google TV's per-app switch and tvOS's do.
+     */
+    private fun MutableList<CcRow>.bannerRows(all: List<com.lumera.app.os.OsNotices.Notice>) {
+        val apps = LinkedHashMap<String, String>()
+        all.forEach { n -> n.pkg?.let { apps.getOrPut(it) { n.app ?: it } } }
+        mutedApps.forEach { (pkg, name) -> apps.getOrPut(pkg) { name } }
+        if (apps.isEmpty()) return
+        add(CcRow("h:banners", "BANNERS", header = true))
+        apps.forEach { (pkg, name) ->
+            val on = pkg !in mutedApps
+            add(CcRow("mute:$pkg", name, if (on) "Shows over what you watch" else "Kept here quietly", CcRow.Kind.Note, toggle = on, pkg = pkg))
+        }
     }
 
     /** Neon Tokyo OS: the way to the theme picker, under the faces it dresses. */
@@ -810,6 +831,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         if (page == CcPage.Notices) {
             model.noticesNew = com.lumera.app.os.OsNotices.unread
             com.lumera.app.os.OsNotices.seen(service)
+            model.mutedApps = com.lumera.app.os.OsAppNotices.mutedApps(service)
         }
         if (page == CcPage.Playing) {
             if (model.track == null) return
@@ -921,6 +943,15 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             }
             row.key == "notices-none" -> back()
             row.key.startsWith("notice:") -> openNotice(row.key)
+            row.key.startsWith("mute:") -> {
+                // The switch turns in place, the list stays
+                val pkg = row.key.removePrefix("mute:")
+                val quieten = pkg !in model.mutedApps
+                com.lumera.app.os.OsAppNotices.setMuted(service, pkg, quieten)
+                model.mutedApps = com.lumera.app.os.OsAppNotices.mutedApps(service)
+                model.rowPressed = row.key to SystemClock.uptimeMillis()
+                Log.i(TAG, "banners ${if (quieten) "off" else "on"} for $pkg")
+            }
             row.key == "pic-best" -> {
                 model.rowPressed = row.key to SystemClock.uptimeMillis()
                 // It may ask for root (Magisk asks Adrian once) and reads the system: off the main thread

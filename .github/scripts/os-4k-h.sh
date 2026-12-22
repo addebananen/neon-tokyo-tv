@@ -95,6 +95,24 @@ grep -q "notice AirPods Pro -> Sound" "$h_log" || fail "notifications: OK on the
 adb logcat -d -s OsAppNotices:I | tail -n 8 >> "$h_log"
 adb shell cmd notification list >> "$h_log" 2>&1
 
+# Under the notices, each app's banners on or off: the shell's turned off, its next one comes in
+# quietly (kept in the list, no banner)
+h_open control:notices
+hkey DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN
+sleep 3
+h_shot cc-notices-banners
+hkey DPAD_CENTER; sleep 3
+h_shot cc-notices-banners-off
+hoff
+adb logcat -d -s ControlCenter:I | grep "banners " | tail -n 2 >> "$h_log"
+grep -q "banners off for com.android.shell" "$h_log" || fail "notifications: the app's banner switch did not turn its banners off"
+adb shell "cmd notification post -t 'Quiet one' nt-q 'This one comes in without a banner'" >> "$h_log" 2>&1
+sleep 6
+adb logcat -d -s OsAppNotices:I | grep "Quiet one" | tail -n 1 >> "$h_log"
+if adb logcat -d -s OsAppNotices:I | grep "kept from com.android.shell: Quiet one" | grep -q "(banner)"; then
+  fail "notifications: an app with its banners off still showed one"
+fi
+
 adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
 key BACK; sleep 4
 

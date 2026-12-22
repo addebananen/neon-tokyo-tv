@@ -104,6 +104,10 @@ object OsAppNotices {
         prefs(context).edit().putStringSet(MUTED, now).apply()
     }
 
+    /** The apps whose banners are off, with their names, for the Control Center's switches. */
+    fun mutedApps(context: Context): Map<String, String> =
+        prefs(context).getStringSet(MUTED, emptySet())!!.sorted().associateWith { appName(context, it) }
+
     private const val MUTED = "muted"
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("neon_os_app_notices", Context.MODE_PRIVATE)
 
