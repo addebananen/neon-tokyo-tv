@@ -466,6 +466,14 @@ object YtPlayback {
         // the last video's subtitle choice must not carry over to this one's tracks (a quality
         // picked by hand does: it holds until Auto is picked again)
         captionsWanted = -2
+        // Neon Tokyo OS: a video that fell back to the safe decoder doesn't hold the next one to it
+        if (safeDecoderFor != null && safeDecoderFor != video.id) {
+            safeDecoderFor = null
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setPreferredVideoMimeTypes(*preferredVideoTypes())
+                .setMaxVideoSize(Int.MAX_VALUE, YtSettings.get(context).maxHeight.takeIf { it > 0 } ?: Int.MAX_VALUE)
+                .build()
+        }
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
@@ -961,7 +969,8 @@ object YtPlayback {
             if (set.type != C.TRACK_TYPE_VIDEO) emptyList()
             else set.representations.mapIndexed { ri, r -> YtAv.Stream(si, ri, r.format.codecs, r.format.sampleMimeType) }
         }
-        val screen = hdrScreen()
+        // (a video whose decoder failed is asked for again as SDR: see [recoverDecoder])
+        val screen = hdrScreen() && safeDecoderFor != video.id
         val keep = YtAv.keepStreams(streams) { mime -> screen && mime != null && mime.lowercase() in hdrDecoders } ?: return manifest
         val keys = ArrayList<androidx.media3.common.StreamKey>()
         sets.forEachIndexed { si, set ->
@@ -1099,6 +1108,7 @@ object YtPlayback {
     private fun recover(error: PlaybackException): Boolean {
         val player = exo ?: return false
         val video = _state.value.video ?: return false
+        if (com.lumera.app.os.NeonOs.active && error.errorCode in DECODER_ERRORS) return recoverDecoder(player, video, error)
         if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
             player.seekToDefaultPosition()
             player.prepare()
@@ -1135,6 +1145,51 @@ object YtPlayback {
         }
         return true
     }
+
+    /** Neon Tokyo OS: the video whose picture fell back to H.264 up to 1080p, SDR (null: none). */
+    private var safeDecoderFor: String? = null
+
+    /**
+     * Neon Tokyo OS: a picture the box's decoder couldn't open or keep going (an AV1 or VP9 HDR
+     * stream it says it plays but can't, a size past what it manages) is asked for once more as
+     * H.264 up to 1080p, SDR, from the same second, rather than ending on an error page.
+     */
+    private fun recoverDecoder(player: ExoPlayer, video: YtVideo, error: PlaybackException): Boolean {
+        if (safeDecoderFor == video.id) return false
+        safeDecoderFor = video.id
+        val pos = player.currentPosition
+        val wanted = player.playWhenReady
+        Log.i("NeonYouTube", "decoder failed on ${video.id} (${error.errorCodeName}): again as H.264 up to 1080p from ${pos / 1000}s")
+        _state.update { it.copy(loading = true, problem = null) }
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setPreferredVideoMimeType(androidx.media3.common.MimeTypes.VIDEO_H264)
+            .setMaxVideoSize(1920, 1080)
+            .build()
+        recoverJob?.cancel()
+        recoverJob = scope.launch {
+            val formats = fetchFormats(video)
+            if (_state.value.video?.id != video.id) return@launch
+            val source = formats?.takeIf { !it.isUnplayable && it.containsMedia() }
+                ?.let { f -> runCatching { withContext(Dispatchers.IO) { sourceFor(f, video) } }.getOrNull() }
+            if (source == null) {
+                _state.update { it.copy(loading = false, problem = osEn("Videon gick inte att spela (${error.errorCodeName})", "The video couldn't play (${error.errorCodeName})")) }
+                moveOnFromProblem(video)
+                return@launch
+            }
+            player.setMediaSource(source, if (video.isLive) C.TIME_UNSET else pos)
+            player.prepare()
+            player.playWhenReady = wanted && !(inBackground && !_state.value.songMode)
+        }
+        return true
+    }
+
+    private val DECODER_ERRORS = setOf(
+        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+        PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+    )
 
     private val NETWORK_ERRORS = setOf(
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,

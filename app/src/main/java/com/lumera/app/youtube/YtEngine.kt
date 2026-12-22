@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.rx2.asFlow
 import kotlinx.coroutines.rx2.awaitFirst
@@ -120,6 +121,18 @@ object YtEngine {
     suspend fun history(): YtRow? = group(content.historyObserve)
     suspend fun playlists(): YtRow? = group(content.playlistsObserve)
     suspend fun shorts(): YtRow? = group(content.shortsObserve)
+
+    /**
+     * Neon Tokyo OS: what streams live now, from YouTube's Live page: its first rows' live videos
+     * as one row (null when the page gives none).
+     */
+    suspend fun liveNow(): YtRow? = io {
+        val rows = runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { rows(content.liveObserve).firstOrNull() } }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Log.w(TAG, "Live page failed", it) }.getOrNull().orEmpty()
+        val live = rows.flatMap { it.items }.filter { it.isLive && it.playable }.distinctBy { it.id }.take(20)
+        Log.i("NeonYouTube", "live now: ${live.size} streams from ${rows.size} rows")
+        if (live.size < 3) null else YtRow("Live now", live, null, 0)
+    }
     suspend fun open(item: YtVideo): YtRow? = group(content.getGroupObserve(item.raw))
     suspend fun more(row: YtRow): YtRow? = row.raw?.let { group(content.continueGroupObserve(it)) }
 

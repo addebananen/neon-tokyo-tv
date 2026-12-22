@@ -536,7 +536,7 @@ fun YtPlayerScreen(
                     MORE_DISLIKE -> YtPlayback.toggleDislike()
                     MORE_WATCH_LATER -> YtPlayback.toggleWatchLater()
                     // (a switch: on or off, and back to the video, as the stats are)
-                    MORE_CHAT -> { liveChatOn.value = !liveChatOn.value; closeMenu() }
+                    MORE_CHAT -> { liveChatOn.value = !liveChatOn.value; YtSettings.get(context).liveChat = liveChatOn.value; closeMenu() }
                     else -> openMenu(Menu.values()[key], fromSettings = true)
                 }
             }

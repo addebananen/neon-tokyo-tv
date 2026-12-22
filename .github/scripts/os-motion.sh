@@ -546,6 +546,9 @@ sleep 1.5
 # OK held on a card: what you can do with it (play, listen, queue, save, the channel)
 adb shell input keyevent --longpress DPAD_CENTER; sleep 1.5
 yshot yt-card-menu
+# Home's row of what streams live now (YouTube's Live page in brief), after the Shorts
+adb logcat -d -s NeonYouTube:I | grep "live now:" | tail -n 1 > "$OUT/yt-live-now.txt" || true
+grep -qE "live now: [1-9]" "$OUT/yt-live-now.txt" || echo "::warning::Home found nothing streaming live"
 key BACK; sleep 1
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video dQw4w9WgXcQ --es title "'Rick Astley - Never Gonna Give You Up (Official Video)'" --es channel "'Rick Astley'" > /dev/null 2>&1
 if [ ${#YTS[@]} -gt 0 ]; then

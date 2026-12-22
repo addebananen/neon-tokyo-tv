@@ -33,7 +33,11 @@ data class Feed(
 }
 
 /** What Home adds to YouTube's own feed: where you left off (on any device), and the Shorts. */
-data class HomeExtras(val resume: YtRow? = null, val shorts: YtRow? = null, val ready: Boolean = false, val subs: YtRow? = null)
+data class HomeExtras(
+    val resume: YtRow? = null, val shorts: YtRow? = null, val ready: Boolean = false, val subs: YtRow? = null,
+    /** Neon Tokyo OS: what streams live now (YouTube's Live page), a row after the Shorts. */
+    val live: YtRow? = null
+)
 
 /** How Home is laid out, apart from Compose so the tests can read it. */
 object HomeRows {
@@ -63,6 +67,7 @@ object HomeRows {
             extras.subs?.takeIf { it.items.isNotEmpty() }?.let { add(it) }
             addAll(rest.take(SHORTS_AT))
             if (shorts != null && rest.isNotEmpty()) add(shorts)
+            extras.live?.takeIf { it.items.isNotEmpty() && rest.isNotEmpty() }?.let { add(it) }
             addAll(rest.drop(SHORTS_AT))
         }
     }
@@ -429,6 +434,10 @@ class YtModel(private val scope: CoroutineScope) {
             val signedIn = YtEngine.account.value != null
             val shorts = launch {
                 runCatching { YtEngine.shorts() }.getOrNull()?.let { s -> homeExtras.update { it.copy(shorts = s) } }
+            }
+            // Neon Tokyo OS: a row of what streams live now, YouTube's Live page in brief
+            if (com.lumera.app.os.NeonOs.active) launch {
+                runCatching { YtEngine.liveNow() }.getOrNull()?.let { l -> homeExtras.update { it.copy(live = l) } }
             }
             if (signedIn) {
                 val subs = if (com.lumera.app.os.NeonOs.active) async {

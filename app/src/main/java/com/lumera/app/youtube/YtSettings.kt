@@ -65,6 +65,11 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean(KEY_HDR, true)
         set(value) = prefs.edit().putBoolean(KEY_HDR, value).apply()
 
+    /** Neon Tokyo OS: a live video's chat shows beside it (on unless turned off, as on YouTube's TV app). */
+    var liveChat: Boolean
+        get() = prefs.getBoolean("live_chat", true)
+        set(value) = prefs.edit().putBoolean("live_chat", value).apply()
+
     /** The music player shows the song's words instead of the queue. */
     var showLyrics: Boolean
         get() = prefs.getBoolean(KEY_LYRICS, false)

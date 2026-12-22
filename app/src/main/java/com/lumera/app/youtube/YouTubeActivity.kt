@@ -60,6 +60,8 @@ class YouTubeActivity : ComponentActivity() {
     private lateinit var model: YtModel
     private var shownEmail: String? = UNSET
     private var pendingAsMusic = true
+    /** Neon Tokyo OS: the live chat's saved choice has been read (once a visit). */
+    private var chatRead = false
 
     /** Neon Tokyo OS: the video plays on in the corner while you browse ([YtMiniPlayer]). */
     private val mini = androidx.compose.runtime.mutableStateOf(false)
@@ -445,8 +447,11 @@ class YouTubeActivity : ComponentActivity() {
         val first = list.firstOrNull() ?: return
         mini.value = false
         miniGrowing.value = false
-        YtPlayback.play(this, first, list.drop(1), false)
-        android.util.Log.i("NeonYouTube", "channel play all: ${list.size} videos${if (shuffle) ", shuffled" else ""}")
+        // (in order, the first plays as part of the channel's uploads list, UU…: once the row's
+        // videos have played, the channel's older uploads follow rather than YouTube's picks)
+        val uploads = first.channelId?.takeIf { !shuffle && NeonOs.active && it.startsWith("UC") && it.length > 2 }?.let { "UU" + it.substring(2) }
+        YtPlayback.play(this, if (uploads != null) first.copy(playlistId = uploads, playlistIndex = 0) else first, list.drop(1), false)
+        android.util.Log.i("NeonYouTube", "channel play all: ${list.size} videos${if (shuffle) ", shuffled" else ""}${uploads?.let { ", then the uploads $it" } ?: ""}")
         model.push(YtScreen.Player)
     }
 
@@ -505,6 +510,8 @@ class YouTubeActivity : ComponentActivity() {
             if (YtParty.info.value == null) YtParty.start(this)
             said.split('\n').filter { it.isNotBlank() }.forEach { YtParty.asIfFromPhone(it) }
         }
+        // Neon Tokyo OS: the live chat as last chosen (on unless turned off)
+        if (com.lumera.app.os.NeonOs.active && !chatRead) { chatRead = true; com.lumera.app.youtube.ui.liveChatOn.value = YtSettings.get(this).liveChat }
         if (com.lumera.app.os.NeonOs.active && intent?.hasExtra("chat") == true) {
             com.lumera.app.youtube.ui.liveChatOn.value = intent.getBooleanExtra("chat", false)
             intent.removeExtra("chat")
