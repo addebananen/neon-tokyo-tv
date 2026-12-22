@@ -774,15 +774,18 @@ private fun ControlDeck(
                 // Neon Tokyo OS: the channel's chips fade in when the channel is known instead of popping
                 val chipsIn by animateFloatAsState(if (!osDeck || now.channelId != null) 1f else 0f, tween(200), label = "chipsIn")
                 Row(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = chipsIn }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (now.channelId != null) TextChip(osEn("Kanal", "Channel")) { onChannel() }
-                    if (now.channelId != null) TextChip(if (now.subscribed) osEn("Prenumererar", "Subscribed") else osEn("Prenumerera", "Subscribe"), lit = !now.subscribed && !osDeck) { YtPlayback.toggleSubscribe() }
+                    // Neon Tokyo OS: while a chip of the moment shows (Skip intro, Undo skip, Go live) the
+                    // Subscribe chip steps aside: three chips ran into Previous (run 352's m-84)
+                    val behindLive by remember { derivedStateOf { clock().behindLive > 20_000 } }
+                    val extras = if (!osDeck) 0 else listOf(now.skippedFrom >= 0, now.asking != null, now.video?.isLive == true && behindLive).count { it }
+                    if (now.channelId != null && extras < 2) TextChip(osEn("Kanal", "Channel")) { onChannel() }
+                    if (now.channelId != null && extras == 0) TextChip(if (now.subscribed) osEn("Prenumererar", "Subscribed") else osEn("Prenumerera", "Subscribe"), lit = !now.subscribed && !osDeck) { YtPlayback.toggleSubscribe() }
                     // Neon Tokyo OS: a SponsorBlock skip taken back, for a while after it
                     if (osDeck && now.skippedFrom >= 0) TextChip("Undo skip") { YtPlayback.undoSkip() }
                     // Neon Tokyo OS: an offered segment playing now
                     now.asking?.let { a -> if (osDeck) TextChip("Skip " + askName(a.category), lit = true, modifier = if (skipChip != null) Modifier.focusRequester(skipChip) else Modifier) { YtPlayback.skipAsked() } }
                     // Neon Tokyo OS: a live video watched from behind its edge goes back to it
-                    val behind by remember { derivedStateOf { clock().behindLive > 20_000 } }
-                    if (osDeck && now.video?.isLive == true && behind) TextChip("Go live", lit = true) { YtPlayback.goLive() }
+                    if (osDeck && now.video?.isLive == true && behindLive) TextChip("Go live", lit = true) { YtPlayback.goLive() }
                 }
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(if (osDeck) 24.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     DeckButton(Icons.Rounded.SkipPrevious, osEn("Föregående", "Previous")) { YtPlayback.previous(context) }

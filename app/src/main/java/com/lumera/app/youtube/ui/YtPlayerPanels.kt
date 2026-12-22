@@ -269,10 +269,14 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
         }
     }
     val v = countdown.next
+    // Neon Tokyo OS: over a video still playing its last seconds the card is smaller, as YouTube's
+    // own end card keeps out of the picture
+    val small = com.lumera.app.os.NeonOs.active && countdown.early
+    val pictureH = if (small) 170.dp else 216.dp
     Column(
         modifier
             .padding(end = 56.dp, bottom = 48.dp)
-            .width(420.dp)
+            .width(if (small) 330.dp else 420.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(Yt.Panel.copy(alpha = 0.94f))
             .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(24.dp))
@@ -281,11 +285,16 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
         val seconds = kotlin.math.ceil(left * countdown.lengthMs / 1000f).toInt()
         Text("UP NEXT IN $seconds", style = YtType.eyebrow(12.sp))
         Spacer(Modifier.height(10.dp))
-        Box(Modifier.fillMaxWidth().height(216.dp).clip(RoundedCornerShape(16.dp))) {
-            // (hq720 is missing for many videos, run 326's among them: the plain still then)
+        Box(Modifier.fillMaxWidth().height(pictureH).clip(RoundedCornerShape(16.dp)).background(Color.Black)) {
+            // (hq720 is missing for many videos, run 326's among them: then the card's own still, then
+            // the plain hqdefault every video has; run 352's card stayed empty on a painter that never loaded)
+            val stills = remember(v.id) {
+                listOfNotNull(v.wideThumb, v.thumb, "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg").filter { it.isNotBlank() }.distinct()
+            }
+            var tried by remember(v.id) { mutableStateOf(0) }
             AsyncImage(
-                v.wideThumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(216.dp),
-                error = coil.compose.rememberAsyncImagePainter(v.thumb?.takeIf { it.isNotBlank() } ?: "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg")
+                stills.getOrNull(tried), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(pictureH),
+                onError = { if (tried < stills.size - 1) tried++ }
             )
             // the time left, as a red line running out along the picture's foot
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.Black.copy(alpha = 0.4f)))

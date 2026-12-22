@@ -989,7 +989,9 @@ adb logcat -d -s NeonYouTube:I | grep -q "party: Moa's play-next waits its turn"
 adb logcat -d -s NeonYouTube:I | grep -q "party unqueue by Sara" || echo "::warning::A guest could not take back their own song"
 adb logcat -d -s NeonYouTube:I | grep -q "party unqueue by Erik" && echo "::warning::A guest took back someone else's song"
 adb logcat -d -s NeonYouTube:I | grep -qE "party search \"plastic love\": [1-9]" || echo "::warning::A guest's search found no songs on YouTube Music"
-# The song's words (the pane's choice is kept; the hook picks it for the shot)
+# The song's words (the pane's choice is kept; the hook picks it for the shot); Back first puts
+# the party's sheet away (run 352's words and rest shots were of the sheet)
+key BACK; sleep 1.5
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez lyrics true > /dev/null 2>&1
 sleep 8
 yshot ytm-lyrics

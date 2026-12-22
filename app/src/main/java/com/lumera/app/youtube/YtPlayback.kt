@@ -259,7 +259,21 @@ object YtPlayback {
         val ctx = context.applicationContext
         app = ctx
         // MediaCodec decoders only: YouTube's AV1 through the software extension would choke the TV
-        val renderers = DefaultRenderersFactory(ctx)
+        // (Neon Tokyo OS: subtitles that reach the text renderer still unparsed are parsed there
+        // instead of stopping the video: media3 refuses them with an IllegalStateException, which
+        // the player reports as ERROR_CODE_FAILED_RUNTIME_CHECK, as run 352 hit right after its
+        // subtitles were turned on)
+        val renderers = object : DefaultRenderersFactory(ctx) {
+            override fun buildTextRenderers(
+                context: Context, output: androidx.media3.exoplayer.text.TextOutput, outputLooper: android.os.Looper,
+                extensionRendererMode: Int, out: java.util.ArrayList<androidx.media3.exoplayer.Renderer>
+            ) {
+                super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, out)
+                if (com.lumera.app.os.NeonOs.active) out.filterIsInstance<androidx.media3.exoplayer.text.TextRenderer>().forEach {
+                    @Suppress("DEPRECATION") it.experimentalSetLegacyDecodingEnabled(true)
+                }
+            }
+        }
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
             .setEnableDecoderFallback(true)
             .apply { if (com.lumera.app.os.NeonOs.active) setMediaCodecSelector(com.lumera.app.os.DecoderManager.selector) }
@@ -1108,7 +1122,11 @@ object YtPlayback {
     private fun recover(error: PlaybackException): Boolean {
         val player = exo ?: return false
         val video = _state.value.video ?: return false
-        if (com.lumera.app.os.NeonOs.active && error.errorCode in DECODER_ERRORS) return recoverDecoder(player, video, error)
+        if (com.lumera.app.os.NeonOs.active && (error.errorCode in DECODER_ERRORS || error.errorCode == PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK)) {
+            // (what really broke, for the log: a runtime check names only its own code)
+            Log.w("NeonYouTube", "player error ${error.errorCodeName} on ${video.id}: ${error.cause?.javaClass?.simpleName}: ${error.cause?.message?.take(160)}")
+            return recoverDecoder(player, video, error)
+        }
         if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
             player.seekToDefaultPosition()
             player.prepare()
@@ -1159,7 +1177,7 @@ object YtPlayback {
         safeDecoderFor = video.id
         val pos = player.currentPosition
         val wanted = player.playWhenReady
-        Log.i("NeonYouTube", "decoder failed on ${video.id} (${error.errorCodeName}): again as H.264 up to 1080p from ${pos / 1000}s")
+        Log.i("NeonYouTube", "player failed on ${video.id} (${error.errorCodeName}): again as H.264 up to 1080p from ${pos / 1000}s")
         _state.update { it.copy(loading = true, problem = null) }
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setPreferredVideoMimeType(androidx.media3.common.MimeTypes.VIDEO_H264)
@@ -1284,7 +1302,12 @@ object YtPlayback {
             // A queue of one's own stays as it is, with YouTube's "up next" after it as a radio
             // (Neon Tokyo OS: never back to what just played; each song's own suggestions often hold the last one)
             val played = if (com.lumera.app.os.NeonOs.active) s.history.map { it.id }.toHashSet() else emptySet()
-            val radio = (musicRadioNow?.takeIf { it.size >= 3 } ?: (listOfNotNull(next) + suggestions)).distinctBy { it.id }.filterNot { it.id in played || it.id == s.video?.id }.take(if (musicRadioNow != null) 60 else 40)
+            // (while the radio is read, YouTube's video picks stand in: for a song only song-length
+            // ones, not the hour-long compilations and talks run 352's queue showed)
+            val picks = (listOfNotNull(next) + suggestions).let { l ->
+                if (os && s.songMode) l.filter { it.durationMs == 0L || it.durationMs in 60_000L..12 * 60_000L } else l
+            }
+            val radio = (musicRadioNow?.takeIf { it.size >= 3 } ?: picks).distinctBy { it.id }.filterNot { it.id in played || it.id == s.video?.id }.take(if (musicRadioNow != null) 60 else 40)
                 .let { r -> if (s.shuffled && !s.ownQueue) r.shuffled() else r }
             val upNext = if (s.ownQueue) (s.upNext.take(s.queued) + radio.filterNot { r -> s.upNext.take(s.queued).any { it.id == r.id } }).take(200)
             else radio
