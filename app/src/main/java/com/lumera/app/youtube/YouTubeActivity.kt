@@ -28,6 +28,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.lumera.app.os.NeonOs
@@ -90,8 +91,8 @@ class YouTubeActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (model.pendingAdd.value != null) { closeAddSheet(); return }
-                if (com.lumera.app.youtube.ui.YtCardMenu.shown.value != null) { closeCardMenu(); return }
-                if (model.partySheet.value) { model.partySheet.value = false; return }
+                if (com.lumera.app.youtube.ui.YtCardMenu.shown.value != null) { closeCardMenu(); android.util.Log.i("NeonYouTube", "card menu: closed by Back"); return }
+                if (model.partySheet.value) { model.partySheet.value = false; android.util.Log.i("NeonYouTube", "party sheet: closed by Back"); return }
                 val top = model.stack.value.lastOrNull()
                 if (top == YtScreen.Player) {
                     val s = YtPlayback.state.value
@@ -222,16 +223,27 @@ class YouTubeActivity : ComponentActivity() {
                     val queued by remember { derivedQueued() }.collectAsState(0)
                     AddToQueueSheet(pending?.first, queued, onChoice = { c -> choose(c) }, onDismiss = { closeAddSheet() })
                     // Neon Tokyo OS: OK held on a card
-                    if (NeonOs.active) {
+                    // Neon Tokyo OS: Back with the focus in a menu or the party's sheet closes it from
+                    // inside; Compose used the key to step the focus out first and the sheet took the
+                    // focus straight back, so Back never got past it (run 369: More's menu over Now
+                    // Playing stayed up, and the party's sheet stayed over the music after two Backs)
+                    val sheetBack = if (!NeonOs.active) Modifier else Modifier.onPreviewKeyEvent { e ->
+                        if (e.key != androidx.compose.ui.input.key.Key.Back && e.key != androidx.compose.ui.input.key.Key.Escape) return@onPreviewKeyEvent false
+                        if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) onBackPressedDispatcher.onBackPressed()
+                        true
+                    }
+                    if (NeonOs.active) Box(sheetBack) {
                         val asked by com.lumera.app.youtube.ui.YtCardMenu.shown.collectAsState()
                         com.lumera.app.youtube.ui.CardMenuSheet(asked) { v, a -> cardAction(v, a) }
                     }
                     val partyOpen by model.partySheet.collectAsState()
                     LaunchedEffect(partyOpen) { if (partyOpen && YtParty.info.value == null) YtParty.start(this@YouTubeActivity) }
-                    com.lumera.app.youtube.ui.PartySheet(partyOpen, onClose = {
-                        model.partySheet.value = false
-                        lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() } }
-                    })
+                    Box(sheetBack) {
+                        com.lumera.app.youtube.ui.PartySheet(partyOpen, onClose = {
+                            model.partySheet.value = false
+                            lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() } }
+                        })
+                    }
                     val toast by model.toast.collectAsState()
                     // Neon Tokyo OS: the player's own few words (a like that needs an account) in the same toast
                     if (NeonOs.active) LaunchedEffect(Unit) {

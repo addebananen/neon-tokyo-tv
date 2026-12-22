@@ -129,6 +129,9 @@ internal fun ChannelHeader(screen: YtScreen.Channel, rows: List<YtRow>, onPlayAl
                     }
                     if (videos.size > 1) TextChip("Shuffle") { onPlayAll(videos, true) }
                     val on = subscribed
+                    // Neon Tokyo OS: Subscribe stands here signed out too, and says what it needs
+                    // (critic round 4 found no Subscribe on the channel's own page)
+                    if (account == null && com.lumera.app.os.NeonOs.active) TextChip("Subscribe") { YtPlayback.say("Sign in to subscribe") }
                     if (account != null && on != null) TextChip(if (on) "Subscribed" else "Subscribe", lit = false) {
                         subscribed = !on
                         Log.i("NeonYouTube", "channel ${if (on) "unsubscribe" else "subscribe"} ${screen.channelId}")

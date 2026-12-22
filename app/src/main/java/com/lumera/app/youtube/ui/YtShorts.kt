@@ -99,7 +99,12 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
             val channel = now.channel.ifBlank { now.video?.channel.orEmpty() }
             // (still on its way from YouTube: soft bars where its words will stand, not an empty
             // ring and nothing; run 326 showed a lone grey circle for seconds)
-            if (title.isBlank() && channel.isBlank()) {
+            // (after a while with nothing, it says so rather than keep the bars: critic round 4)
+            var gaveUp by remember(now.video?.id) { mutableStateOf(false) }
+            LaunchedEffect(now.video?.id) { delay(6_000); gaveUp = true }
+            if (title.isBlank() && channel.isBlank() && gaveUp) {
+                Text("Couldn\u2019t load this Short\u2019s details", style = Yt.body(15.sp, Yt.Muted), maxLines = 2)
+            } else if (title.isBlank() && channel.isBlank()) {
                 Box(Modifier.width(column * 0.5f).height(14.dp).clip(RoundedCornerShape(7.dp)).background(Color.White.copy(alpha = 0.1f)))
                 Box(Modifier.padding(top = 16.dp).width(column * 0.9f).height(16.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.1f)))
                 Box(Modifier.padding(top = 8.dp).width(column * 0.65f).height(16.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.1f)))

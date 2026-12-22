@@ -796,11 +796,13 @@ adb logcat -d -s YtPlayer:I | grep "browse" > "$OUT/yt-browse.txt" 2>&1 || true
 if [ ${#YTS[@]} -gt 0 ]; then
   # The video's last seconds: what comes next counts down over them as the video plays out, as
   # YouTube's end card does (OK plays it now; else it starts as the video ends)
-  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 9000 > /dev/null 2>&1
-  sleep 4
+  # (the card takes no keys and steps aside while the deck shows: no key here, the deck fades after
+  # 5 s and the card shows; the video then runs out and the next one plays by itself)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 14000 > /dev/null 2>&1
+  sleep 7
   yshot yt-countdown
   adb logcat -d -s NeonYouTube:I | grep -q "over the video's end" || echo "::warning::The next video did not count down over the video's last seconds"
-  key DPAD_CENTER; sleep 5
+  sleep 10
   yshot yt-countdown-next
   adb logcat -d -s NeonYouTube:I | grep -E "card menu|up next|comments|playlists|skip undone" | tail -n 10 > "$OUT/yt-actions.txt" 2>&1 || true
 fi
@@ -977,6 +979,7 @@ yshot ytm-shuffle
 key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 2
 yshot ytm-more
 key BACK; sleep 1.5
+adb logcat -d -s NeonYouTube:I | grep -q "card menu: closed by Back" || echo "::warning::Back did not close the song's menu over Now Playing (run 369 picked its radio instead)"
 key DPAD_RIGHT; sleep 1
 adb shell input keyevent --longpress DPAD_CENTER; sleep 1.5
 yshot ytm-queue-menu
@@ -1018,6 +1021,7 @@ adb logcat -d -s NeonYouTube:I | grep -qE "party search \"plastic love\": [1-9]"
 # The song's words (the pane's choice is kept; the hook picks it for the shot); Back first puts
 # the party's sheet away (run 352's words and rest shots were of the sheet)
 key BACK; sleep 1.5
+adb logcat -d -s NeonYouTube:I | grep -q "party sheet: closed by Back" || echo "::warning::Back did not close the party's sheet (run 369: it stayed over the music)"
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez lyrics true > /dev/null 2>&1
 sleep 8
 yshot ytm-lyrics

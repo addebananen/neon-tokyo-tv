@@ -102,6 +102,8 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit) {
                         )
                     }
                 }
+                // (an upright video leaves bars at its sides: black, not the cards showing through; critic round 4)
+                .background(Color.Black)
         ) {
             AndroidView(
                 factory = { ctx ->

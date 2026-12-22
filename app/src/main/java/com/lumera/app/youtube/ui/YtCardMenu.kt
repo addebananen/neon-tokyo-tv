@@ -229,7 +229,8 @@ fun CardMenuSheet(video: YtVideo?, onAction: (YtVideo, CardAction) -> Unit) {
                     .padding(end = 36.dp, bottom = 36.dp)
                     .width(440.dp)
                     .clip(RoundedCornerShape(24.dp))
-                    .background(Yt.Panel.copy(alpha = 0.95f))
+                    // (Neon Tokyo OS: solid, the cards' titles no longer read through it: critic round 4)
+                    .background(Yt.Panel.copy(alpha = if (com.lumera.app.os.NeonOs.active) 1f else 0.95f))
                     .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
                     .padding(vertical = 14.dp)
             ) {

@@ -243,8 +243,12 @@ private fun CommentRow(c: YtComment, modifier: Modifier, onFocused: () -> Unit) 
             }
             Text(c.text, style = Yt.body(15.sp, Yt.Text).copy(lineHeight = 22.sp), maxLines = if (focused) 12 else 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             val counts = listOfNotNull(
-                c.likes.takeIf { it.isNotBlank() && it != "0" }?.let { "$it likes" },
-                c.replies.takeIf { it.isNotBlank() && it != "0" }?.let { if (it == "1") "1 reply" else "$it replies" }
+                c.likes.takeIf { it.isNotBlank() && it != "0" }?.let { "${it.trim().replace(Regex("(?i)\\s*(likes|like)$"), "")} likes" },
+                c.replies.takeIf { it.isNotBlank() && it != "0" }?.let {
+                    // (YouTube may send the count with its word already: "791 replies"; critic round 4 read "791 replies replies")
+                    val n = it.trim().replace(Regex("(?i)\\s*(replies|reply)$"), "")
+                    if (n == "1") "1 reply" else "$n replies"
+                }
             ).joinToString("  ·  ")
             if (counts.isNotEmpty()) Text(counts, style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))
         }

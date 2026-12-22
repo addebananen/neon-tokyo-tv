@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -74,7 +75,8 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                     .width(824.dp)
                     .graphicsLayer { scaleX = pop.value; scaleY = pop.value }
                     .clip(RoundedCornerShape(28.dp))
-                    .background(Color(0xF2141416))
+                    // (solid: critic round 4 read the queue's QR and words through the 95 % sheet)
+                    .background(Color(0xFF141416))
                     .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
                     .padding(28.dp)
             ) {
@@ -134,7 +136,29 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                     if (people.isEmpty()) {
                         Text("Nobody has joined yet. Scan the code with a phone camera.", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(start = 16.dp, top = 6.dp))
                     } else {
-                        LazyColumn(Modifier.heightIn(max = 120.dp)) {
+                        // (more guests than fit: the last row fades out under the sheet's edge, so the
+                        // list reads as one to scroll, not as cut off; run 369's third guest stood
+                        // half under the edge)
+                        val list = androidx.compose.foundation.lazy.rememberLazyListState()
+                        LazyColumn(
+                            Modifier
+                                .heightIn(max = 120.dp)
+                                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                                .drawWithContent {
+                                    drawContent()
+                                    if (list.canScrollForward) {
+                                        val fade = 40.dp.toPx()
+                                        drawRect(
+                                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                0f to Color.Black, 1f to Color.Transparent,
+                                                startY = size.height - fade, endY = size.height
+                                            ),
+                                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                                        )
+                                    }
+                                },
+                            state = list
+                        ) {
                             items(people, key = { it.id }) { person -> GuestRow(person) }
                         }
                     }

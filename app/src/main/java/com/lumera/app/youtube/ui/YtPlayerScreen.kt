@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -448,6 +449,10 @@ fun YtPlayerScreen(
                 }
             },
             onRelease = { it.player = null },
+            // Neon Tokyo OS: with the deck up the subtitles stand over its buttons, white and clear
+            // of the bar, as YouTube's TV app lifts them (critic round 4: they sank under the Up next
+            // hint at the frame's very edge, greyed by the bar's shade)
+            update = { v -> if (os) v.subtitleView?.setBottomPaddingFraction(if (controls && !browseShown) 0.42f else 0.08f) },
             modifier = Modifier.fillMaxSize().then(
                 if (os) Modifier.graphicsLayer { intoWatchFrame(browseIn.value, deepIn.value) } else Modifier
             )
@@ -484,7 +489,7 @@ fun YtPlayerScreen(
         }
 
         // (Neon Tokyo OS: under the clock while the deck shows; m-85 had it over the time)
-        SkipToast(now, Modifier.align(Alignment.TopEnd).padding(start = 36.dp, end = 36.dp, bottom = 36.dp, top = if (os && controls) 112.dp else 36.dp))
+        SkipToast(now, Modifier.align(Alignment.TopEnd).padding(start = 36.dp, end = if (os) 56.dp else 36.dp, bottom = 36.dp, top = if (os && controls) 112.dp else 36.dp))
         // Neon Tokyo OS: an intro, recap or credits offered for skipping (a key shows the deck, its
         // "Skip intro" first in focus; OK there skips it)
         if (os) AskPill(now.asking.takeIf { !controls && menu == null && !browseShown }, Modifier.align(Alignment.BottomEnd).padding(end = 56.dp, bottom = 48.dp))
@@ -797,7 +802,7 @@ private fun ControlDeck(
                     DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) osEn("Pausa", "Pause") else osEn("Spela", "Play"), big = true, requester = playButton, busy = buffering && osDeck, onClick = onPlayPause)
                     DeckButton(Icons.Rounded.SkipNext, osEn("Nästa", "Next")) { YtPlayback.next(context) }
                 }
-                Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(if (osDeck) 10.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(if (osDeck) 12.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) osEn("Gillad", "Liked") else osEn("Gilla", "Like"), lit = now.liked) { YtPlayback.toggleLike() }
                     DeckButton(Icons.Rounded.Headphones, osEn("Lyssna", "Listen"), onClick = onListen)
                     // Neon Tokyo OS: the subtitles button's place is held from the first frame, so the
@@ -805,7 +810,7 @@ private fun ControlDeck(
                     val ccIn by animateFloatAsState(if (now.captions.isNotEmpty()) 1f else 0f, tween(200), label = "ccIn")
                     // With no subtitles yet the button shows, quiet and out of reach, so the row has no hole
                     // (laid out as the buttons are, its unseen name under it, so it sits on their line)
-                    if (osDeck && now.captions.isEmpty()) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (osDeck && now.captions.isEmpty()) Column(Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         // (the buttons' own dark disc and fine edge, only fainter: round 38 read a
                         // grey wash disc as a button of another kind)
                         Box(
@@ -819,8 +824,8 @@ private fun ControlDeck(
                         }
                         Text(
                             osEn("Undertexter", "Captions"),
-                            style = Yt.body(if (com.lumera.app.ui.motion.NeonMotion.enabled) 13.sp else 11.sp, Yt.Text),
-                            modifier = Modifier.padding(top = if (com.lumera.app.ui.motion.NeonMotion.enabled) 12.dp else 6.dp).graphicsLayer { alpha = 0f }
+                            style = Yt.body(if (com.lumera.app.ui.motion.NeonMotion.enabled) 13.sp else 11.sp, Yt.Text), maxLines = 1, softWrap = false,
+                            modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally, unbounded = true).padding(top = if (com.lumera.app.ui.motion.NeonMotion.enabled) 12.dp else 6.dp).graphicsLayer { alpha = 0f }
                         )
                     }
                     if (now.captions.isNotEmpty()) Box(Modifier.graphicsLayer { alpha = if (osDeck) ccIn else 1f }) {
@@ -1074,7 +1079,11 @@ fun DeckButton(
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "btn")
     val size = disc ?: if (compact) (if (big) 58.dp else 46.dp) else if (big) 64.dp else 52.dp
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    // Neon Tokyo OS: the button is as wide as its disc; its name (seen only while focused) hangs
+    // under it without widening it, so the deck keeps one even pitch (critic round 4: names as wide
+    // as "Captions on" spread the right group unevenly until Like ran into Next)
+    val os = com.lumera.app.os.NeonOs.active
+    Column(if (os) Modifier.width(size) else Modifier, horizontalAlignment = Alignment.CenterHorizontally) {
       Box {
         Box(
             Modifier
@@ -1103,6 +1112,12 @@ fun DeckButton(
         ) {
             Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(if (lit) Yt.Glow else Color.White, Color.Black, f), modifier = Modifier.size(if (big) (if (compact) 30.dp else 34.dp) else if (compact) 23.dp else 26.dp))
         }
+        // Neon Tokyo OS: a button that is on (Shuffle, Repeat, Captions, Liked) keeps a small lit
+        // dot under it while the focus is elsewhere (critic round 4: on and off looked the same)
+        if (os && lit) Box(
+            Modifier.align(Alignment.BottomCenter).offset(y = 9.dp).size(5.dp)
+                .graphicsLayer { alpha = 1f - f }.clip(CircleShape).background(Yt.Glow)
+        )
         // Still loading: a ring round the button rather than one over the picture
         if (busy) NeonSpinner(Modifier.align(Alignment.Center).graphicsLayer { scaleX = 1.32f; scaleY = 1.32f }, size = size)
         if (badge != null) {
@@ -1120,7 +1135,11 @@ fun DeckButton(
             )
         }
       }
-        Text(label, style = Yt.body(if (com.lumera.app.ui.motion.NeonMotion.enabled) 13.sp else 11.sp, Yt.Text), modifier = Modifier.padding(top = if (com.lumera.app.ui.motion.NeonMotion.enabled) 12.dp else 6.dp).graphicsLayer { alpha = f })
+        Text(
+            label, style = Yt.body(if (com.lumera.app.ui.motion.NeonMotion.enabled) 13.sp else 11.sp, Yt.Text), maxLines = 1, softWrap = !os,
+            modifier = (if (os) Modifier.wrapContentWidth(Alignment.CenterHorizontally, unbounded = true) else Modifier)
+                .padding(top = if (com.lumera.app.ui.motion.NeonMotion.enabled) 12.dp else 6.dp).graphicsLayer { alpha = f }
+        )
     }
 }
 

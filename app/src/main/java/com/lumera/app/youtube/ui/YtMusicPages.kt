@@ -127,10 +127,15 @@ private fun AlbumPage(
     onPlay: (List<YtVideo>, Boolean) -> Unit
 ) {
     val songsRow = remember(page) { YtRow(page.title, page.songs, null, 0) }
+    // Neon Tokyo OS: with the focus on the page's own buttons the page stands at its top, its cover
+    // and name in sight (critic round 4: the pivot scrolled them off when Play or Shuffle took the focus)
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    val pinScope = androidx.compose.runtime.rememberCoroutineScope()
+    val pinTop = Modifier.onFocusChanged { if (it.hasFocus && com.lumera.app.os.NeonOs.active) pinScope.launch { kotlinx.coroutines.delay(20); list.animateScrollToItem(0) } }
     YtRowsPivot {
-        LazyColumn(contentPadding = PaddingValues(top = 44.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LazyColumn(state = list, contentPadding = PaddingValues(top = 44.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             item(key = "head") {
-                Row(Modifier.fillMaxWidth().padding(start = Yt.Gutter, end = Yt.Gutter, bottom = 22.dp), verticalAlignment = Alignment.Bottom) {
+                Row(Modifier.fillMaxWidth().then(pinTop).padding(start = Yt.Gutter, end = Yt.Gutter, bottom = 22.dp), verticalAlignment = Alignment.Bottom) {
                     AsyncImage(
                         page.thumb, null, contentScale = ContentScale.Crop,
                         modifier = Modifier.size(208.dp)
@@ -187,10 +192,15 @@ private fun ArtistPage(
     onPlay: (List<YtVideo>, Boolean) -> Unit,
     onRadio: (YtVideo) -> Unit
 ) {
+    // Neon Tokyo OS: with the focus on the page's own buttons the page stands at its top, its cover
+    // and name in sight (critic round 4: the pivot scrolled them off when Play or Shuffle took the focus)
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    val pinScope = androidx.compose.runtime.rememberCoroutineScope()
+    val pinTop = Modifier.onFocusChanged { if (it.hasFocus && com.lumera.app.os.NeonOs.active) pinScope.launch { kotlinx.coroutines.delay(20); list.animateScrollToItem(0) } }
     YtRowsPivot {
-        LazyColumn(contentPadding = PaddingValues(top = 44.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        LazyColumn(state = list, contentPadding = PaddingValues(top = 44.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item(key = "head") {
-                Row(Modifier.fillMaxWidth().padding(start = Yt.Gutter, end = Yt.Gutter, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().then(pinTop).padding(start = Yt.Gutter, end = Yt.Gutter, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     AsyncImage(
                         page.thumb, null, contentScale = ContentScale.Crop,
                         modifier = Modifier.size(156.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.06f))

@@ -438,7 +438,8 @@ private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, a
     // Moving along the rail switches tabs as the YouTube TV app does, once focus rests on one:
     // passing over three tabs no longer builds three whole pages on the way
     LaunchedEffect(focused, selected) {
-        if (focused && !selected && item.tab != YtTab.Account) {
+        // (Shorts opens a player, not a page: only OK opens it; run 369's walk opened it by passing by)
+        if (focused && !selected && item.tab != YtTab.Account && item.tab != YtTab.Shorts) {
             delay(220)
             onPick(item.tab)
         }
@@ -809,7 +810,9 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
                             row,
                             onOpen = { v, r -> open(v, r, false) },
                             onFocused = { model.focused.value = it },
-                            onNeedMore = { r -> scope.launch { model.more(feed, r) } }
+                            onNeedMore = { r -> scope.launch { model.more(feed, r) } },
+                            // (the channel's Shorts upright, as on Home: critic round 4 found them cropped wide)
+                            vertical = com.lumera.app.youtube.HomeRows.isShorts(row)
                         )
                     }
                 }
