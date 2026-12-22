@@ -719,14 +719,18 @@ class MainActivity : ComponentActivity() {
     private val ntPlay = mutableStateOf<String?>(null)
     /** The name a sent video goes by in the player (EXTRA_PLAY_TITLE), taken with [ntPlay]. */
     private var ntPlayTitle: String? = null
+    /** With [ntPlay]: play the file as this episode ("S2:E4 - Name") of a series named as the file. */
+    private var ntEpisode: String? = null
     private fun takeNtPlay(intent: Intent?) {
         if (!com.lumera.app.os.NeonOs.active) return
         intent?.getStringExtra("nt_play")?.takeIf { it.isNotBlank() }?.let {
+            ntEpisode = intent.getStringExtra("nt_episode")?.takeIf { e -> e.isNotBlank() }
             ntPlay.value = it
             com.lumera.app.os.OsPlayerPreview.testFile = it
         }
         // A video file or stream sent from the phone (a link to a .mp4 or .m3u8): the same player, not a test file
         intent?.getStringExtra(EXTRA_PLAY_URL)?.takeIf { it.isNotBlank() }?.let {
+            ntEpisode = null
             ntPlay.value = it
             ntPlayTitle = intent?.getStringExtra(EXTRA_PLAY_TITLE)
             com.lumera.app.os.WakeTv.forPhone(this, "a video from a phone")
@@ -1117,12 +1121,18 @@ class MainActivity : ComponentActivity() {
                 ntPlay.value = null
                 android.util.Log.i("NeonSignal", "play $url")
                 selectedPlaybackId = ""
-                selectedPlaybackType = "movie"
-                selectedPlaybackTitle = ntPlayTitle?.takeIf { it.isNotBlank() }
+                // (a video sent from the phone goes by its own name; a test file by the file's)
+                val fileName = ntPlayTitle?.takeIf { it.isNotBlank() }
                     ?: android.net.Uri.decode(url.substringAfterLast('/')).substringBeforeLast('.')
                 ntPlayTitle = null
+                // (`--es nt_episode "S2:E4 - Name"`: played as an episode of a series named as the
+                // file, so the player's episode line can be seen in CI)
+                val episode = ntEpisode
+                ntEpisode = null
+                selectedPlaybackType = if (episode != null) "series" else "movie"
+                selectedPlaybackTitle = episode ?: fileName
                 // A loose file: nothing of the last film opened (its logo, name, poster) goes with it
-                selectedMovieTitle = ""
+                selectedMovieTitle = if (episode != null) fileName else ""
                 selectedMovieLogo = ""
                 selectedPlaybackPoster = ""
                 selectedTrailerAudioUrl = ""

@@ -178,6 +178,9 @@ private data class AudioLanguageGroup(
     val tracks: List<PlayerTrackOption>
 )
 
+/** The OS's episode line, "S2 E5 · Name" (see normalizeEpisodeLine). */
+private val osEpisodeLine = Regex("""^(S\d+ E\d+) · (.+)$""")
+
 private val seriesEpisodePattern = Regex(
     pattern = """^\s*[Ss]\s*(\d+)\s*[:x]?\s*[Ee]\s*(\d+)\s*-\s*(.+)$"""
 )
@@ -2022,9 +2025,14 @@ private fun OsPlayerControls(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f).padding(end = 24.dp).osRise(enter, 0f, blur = true)) {
-                    if (!subtitle.isNullOrBlank()) {
+                    // An episode, as the TV apps write it: "TOKYO NIGHTS · S2 E4" small over the
+                    // episode's own name, large (round 52: the episode's name was never shown big)
+                    val episodeLine = remember(subtitle) { subtitle?.let { osEpisodeLine.find(it) } }
+                    val kicker = if (episodeLine != null && title.isNotBlank()) "$title · ${episodeLine.groupValues[1]}" else subtitle
+                    val bigTitle = episodeLine?.groupValues?.get(2) ?: title
+                    if (!kicker.isNullOrBlank()) {
                         Text(
-                            text = subtitle.uppercase(),
+                            text = kicker.uppercase(),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp),
                             color = Color.White.copy(alpha = 0.62f),
                             maxLines = 1,
@@ -2032,9 +2040,9 @@ private fun OsPlayerControls(
                         )
                         Spacer(Modifier.height(4.dp))
                     }
-                    if (title.isNotBlank()) {
+                    if (bigTitle.isNotBlank()) {
                         Text(
-                            text = title,
+                            text = bigTitle,
                             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 28.sp, letterSpacing = 0.sp),
                             color = Color.White,
                             maxLines = 1,
@@ -4658,7 +4666,8 @@ private fun normalizeEpisodeLine(rawTitle: String): String? {
     val season = match.groupValues[1].toIntOrNull() ?: return null
     val episode = match.groupValues[2].toIntOrNull() ?: return null
     val episodeTitle = match.groupValues[3].trim()
-    return "S$season E$episode - $episodeTitle"
+    // (Neon Tokyo OS: one way of naming an episode, "S2 E5 · Name", as Up next and the page write it)
+    return if (com.lumera.app.os.NeonOs.active) "S$season E$episode · $episodeTitle" else "S$season E$episode - $episodeTitle"
 }
 
 private fun adaptiveSeekDeltaMs(repeatCount: Int): Long {

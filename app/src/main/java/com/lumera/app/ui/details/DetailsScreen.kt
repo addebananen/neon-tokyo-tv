@@ -1,5 +1,6 @@
 package com.lumera.app.ui.details
 
+import com.lumera.app.os.wordPool
 import com.lumera.app.ui.motion.animatedWidth
 import com.lumera.app.ui.theme.themed
 
@@ -555,7 +556,9 @@ private fun DetailsScreenBody(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                val typeLabel = currentMovie.type.replaceFirstChar { it.uppercase() }
+                // (Neon Tokyo OS: "Film", as Home and the rail say it)
+                val typeLabel = if (com.lumera.app.os.NeonOs.active && currentMovie.type == "movie") "Film"
+                    else currentMovie.type.replaceFirstChar { it.uppercase() }
                 val genreLabel = currentMovie.genres
                     ?.firstOrNull()
                     ?.replaceFirstChar { it.uppercase() }
@@ -656,9 +659,15 @@ private fun DetailsScreenBody(
                         shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 10f)
                     ),
                     color = textColor,
-                    maxLines = 4,
+                    // Neon Tokyo OS: three lines, kept within the shaded side over a pool of night
+                    // (critic round 2: four lines ran out to x 790 onto sand and cloud); the whole
+                    // story is in Information at the foot of the page
+                    maxLines = if (com.lumera.app.os.NeonOs.active) 3 else 4,
                     // About seventy letters a line, which reads easily from the sofa
-                    modifier = Modifier.widthIn(max = 560.dp).entranceStep(2, heroPlayed)
+                    modifier = Modifier
+                        .widthIn(max = if (com.lumera.app.os.NeonOs.active) 500.dp else 560.dp)
+                        .then(if (com.lumera.app.os.NeonOs.active) Modifier.wordPool(0.5f, padStart = 40.dp, padEnd = 72.dp, padY = 22.dp) else Modifier)
+                        .entranceStep(2, heroPlayed)
                 )
                 Spacer(modifier = Modifier.height(32.dp))
 
@@ -924,8 +933,10 @@ private fun DetailsScreenBody(
 
                 if (castMembers.isNotEmpty() || leadingCrew.isNotEmpty()) {
                     item(key = "tmdb_cast") {
-                        val title = if (leadingCrew.isNotEmpty() && castMembers.isNotEmpty()) "Director & cast"
-                            else if (leadingCrew.isNotEmpty()) "Director"
+                        // (a series' are its creators: "Director & cast" read wrong on one, round 2)
+                        val maker = if (type == "series") "Creators" else "Director"
+                        val title = if (leadingCrew.isNotEmpty() && castMembers.isNotEmpty()) "$maker & cast"
+                            else if (leadingCrew.isNotEmpty()) maker
                             else "Cast"
                         Column(modifier = firstSectionModifier().padding(top = 28.dp)) {
                             SectionHeader(title, textColor, Modifier.padding(start = 48.dp))
@@ -1051,7 +1062,7 @@ private fun DetailsScreenBody(
                 // Neon Tokyo OS: the title's facts at the foot of its page
                 if (com.lumera.app.os.NeonOs.active && enrichment != null) {
                     item(key = "os_information") {
-                        OsInformation(enrichment, series = type == "series", modifier = Modifier.padding(top = 28.dp))
+                        OsInformation(enrichment, series = type == "series", modifier = Modifier.padding(top = 28.dp), story = currentMovie.description)
                     }
                 }
 
@@ -1535,8 +1546,10 @@ private fun CastCard(member: TmdbCastInfo, accentColor: Color, textColor: Color,
     // between rows with different card widths (cast 80dp vs trailer 190dp).
     Box(
         modifier = modifier
-            .width(96.dp)
-            .height(110.dp)
+            // (Neon Tokyo OS: room for a name on two lines: "Timothée Chal…" cut at twelve
+            // letters, critic round 2)
+            .width(if (com.lumera.app.os.NeonOs.active) 108.dp else 96.dp)
+            .height(if (com.lumera.app.os.NeonOs.active) 134.dp else 110.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clickable(interactionSource = interactionSource, indication = null) { onClick() }
             .focusable(interactionSource = interactionSource),
@@ -1544,7 +1557,7 @@ private fun CastCard(member: TmdbCastInfo, accentColor: Color, textColor: Color,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.width(80.dp)
+            modifier = Modifier.width(if (com.lumera.app.os.NeonOs.active) 100.dp else 80.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -1553,7 +1566,8 @@ private fun CastCard(member: TmdbCastInfo, accentColor: Color, textColor: Color,
                     .background(Color.White.copy(0.08f))
                     .border(
                         width = if (isFocused) 2.dp else 0.dp,
-                        color = if (isFocused) accentColor else Color.Transparent,
+                        // (Neon Tokyo OS: the white ring every other thing in focus wears)
+                        color = if (isFocused) (if (com.lumera.app.os.NeonOs.active) Color.White else accentColor) else Color.Transparent,
                         shape = CircleShape
                     )
             ) {
@@ -1569,15 +1583,19 @@ private fun CastCard(member: TmdbCastInfo, accentColor: Color, textColor: Color,
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = member.name,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = if (com.lumera.app.os.NeonOs.active) 12.sp else 11.sp,
+                    lineHeight = 15.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                ),
                 color = if (isFocused) Color.White else textColor.copy(alpha = 0.85f),
-                maxLines = 1,
+                maxLines = if (com.lumera.app.os.NeonOs.active) 2 else 1,
                 overflow = TextOverflow.Ellipsis
             )
             member.character?.let {
                 Text(
                     text = it,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = if (com.lumera.app.os.NeonOs.active) 11.sp else 10.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
                     color = textColor.copy(alpha = 0.5f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1640,6 +1658,7 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val scale by animateFloatAsState(if (isFocused) 1.05f else 1f, label = "studioScale")
+    val osGlass = com.lumera.app.os.NeonOs.active
 
     Box(
         modifier = modifier
@@ -1647,10 +1666,12 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
             .height(56.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.White)
+            // Neon Tokyo OS: glass with the logo in white, not a white card brighter than Play
+            // (critic round 2)
+            .background(if (osGlass) Color.White.copy(alpha = if (isFocused) 0.16f else 0.07f) else Color.White)
             .border(
                 width = if (isFocused) 2.dp else 0.dp,
-                color = if (isFocused) accentColor else Color.Transparent,
+                color = if (isFocused) (if (osGlass) Color.White else accentColor) else Color.Transparent,
                 shape = RoundedCornerShape(12.dp)
             )
             .clickable(interactionSource = interactionSource, indication = null) { onClick() }
@@ -1664,13 +1685,14 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 10.dp),
-                contentScale = ContentScale.Fit
+                contentScale = ContentScale.Fit,
+                colorFilter = if (osGlass) androidx.compose.ui.graphics.ColorFilter.tint(Color.White.copy(alpha = if (isFocused) 1f else 0.85f), androidx.compose.ui.graphics.BlendMode.SrcIn) else null
             )
         } else {
             Text(
                 text = studio.name,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (isFocused) accentColor else Color.Black,
+                color = if (osGlass) Color.White.copy(alpha = if (isFocused) 1f else 0.85f) else if (isFocused) accentColor else Color.Black,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 16.dp)

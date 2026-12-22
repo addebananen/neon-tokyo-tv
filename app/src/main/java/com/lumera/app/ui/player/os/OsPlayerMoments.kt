@@ -105,8 +105,9 @@ fun StillWatchingOverlay(
         ) {
             Text(
                 text = "STILL WATCHING?",
-                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp).themed(),
-                color = Color(0xFF8FE3FF)
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp).themed(),
+                // (the OS's one cyan, as Up next's and the guide's eyebrows: round 2 found it paler)
+                color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.92f)
             )
             Spacer(Modifier.height(12.dp))
             Text(

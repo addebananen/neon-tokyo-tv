@@ -69,11 +69,13 @@ internal fun OsLiveBanner(
         Modifier
             .fillMaxWidth()
             .background(
+                // (deeper over the words: the cyan channel line over a bright orange band read at
+                // 2.5:1, critic round 2)
                 Brush.verticalGradient(
                     0f to Color.Transparent,
-                    0.3f to Night.copy(alpha = 0.16f),
-                    0.6f to Night.copy(alpha = 0.46f),
-                    1f to Night.copy(alpha = 0.8f)
+                    0.25f to Night.copy(alpha = 0.2f),
+                    0.55f to Night.copy(alpha = 0.6f),
+                    1f to Night.copy(alpha = 0.9f)
                 )
             )
             .padding(start = Edge, end = Edge, top = 140.dp, bottom = 44.dp)
@@ -199,6 +201,34 @@ private fun KeyHint(key: String, word: String) {
     }
 }
 
+/**
+ * Neon Tokyo OS: a channel number being typed on the remote, large in the corner with a cursor
+ * for the next digit, and the channel it will tune when the typing stops.
+ */
+@Composable
+internal fun OsLiveDigits(typed: String, name: String?, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .background(Night.copy(alpha = 0.82f))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+            .padding(horizontal = 22.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.End
+    ) {
+        Text(
+            typed + if (typed.length < 4) "_" else "",
+            style = words(40.sp, Color.White, FontWeight.SemiBold),
+            maxLines = 1
+        )
+        Text(
+            name ?: "No channel with that number yet",
+            style = words(14.sp, Color.White.copy(alpha = if (name != null) 0.78f else 0.5f)),
+            maxLines = 1
+        )
+    }
+}
+
 /** A short notice along the top of the picture, on the glass the OS's other notices use. */
 @Composable
 internal fun OsLiveToast(text: String, modifier: Modifier = Modifier) {
@@ -286,11 +316,13 @@ internal fun OsChannelList(
         modifier
             .fillMaxSize()
             .background(
+                // Night under the whole list, rows' ends and bars included, softening only past
+                // them (critic round 2: the bars at the rows' ends sat on the bare picture)
                 Brush.horizontalGradient(
-                    0f to Night.copy(alpha = 0.9f),
-                    0.34f to Night.copy(alpha = 0.78f),
-                    0.5f to Night.copy(alpha = 0.3f),
-                    0.62f to Color.Transparent
+                    0f to Night.copy(alpha = 0.92f),
+                    0.5f to Night.copy(alpha = 0.86f),
+                    0.6f to Night.copy(alpha = 0.6f),
+                    0.74f to Color.Transparent
                 )
             )
     ) {

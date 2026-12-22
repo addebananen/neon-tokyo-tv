@@ -483,7 +483,14 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   key DPAD_DOWN; sleep 0.8
   key DPAD_CENTER; sleep 3.5
   lshot live-channel-from-list
+  # The remote's digits: "4" stands in the corner with the channel it will tune, which it does
+  # when the typing stops; 0 alone goes back to the channel before
+  adb shell input keyevent KEYCODE_4
+  lshot live-channel-digits
+  sleep 3
+  key KEYCODE_0; sleep 2
   adb logcat -d -s NeonLive:* | tail -n 10 > "$OUT/live-list-log.txt"
+  grep -q "digits: 4 -> " "$OUT/live-list-log.txt" || echo "::warning::Live TV never tuned a typed channel number"
   grep -q "list: tune" "$OUT/live-list-log.txt" || echo "::warning::The Live TV channel list never tuned a channel"
   key BACK; sleep 2
 fi
@@ -609,7 +616,9 @@ PY
   # bottom right for a few seconds; then "Still watching?" as at the end of a third episode in a row
   moment() { local i; for i in $(seq 1 "$2"); do adb logcat -d -s NeonMoments:I | grep -q "$1" && return 0; sleep 1; done; return 1; }
   adb logcat -c
-  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" --el nt_resume_at 120000 > /dev/null 2>&1
+  # (played as an episode, S2 E4, so the player's episode line shows: the series' name small over
+  # the episode's own, large)
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" --es nt_episode "'S2:E4 - The Neon Bridge'" --el nt_resume_at 120000 > /dev/null 2>&1
   for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
   moment "start over offered" 20 || echo "::warning::the player never offered Start over"
   sleep 1.5
