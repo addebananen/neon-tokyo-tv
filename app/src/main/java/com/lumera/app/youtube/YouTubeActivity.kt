@@ -518,6 +518,17 @@ class YouTubeActivity : ComponentActivity() {
             "music" -> model.tab.value = YtTab.Music
             "search" -> model.tab.value = YtTab.Search
         }
+        // Neon Tokyo OS test hook: a search with a filter (`--es yt_search "city pop|Live"`)
+        if (com.lumera.app.os.NeonOs.active) intent?.getStringExtra("yt_search")?.split('|')?.let { parts ->
+            val q = parts[0].trim()
+            if (q.isNotEmpty()) {
+                model.tab.value = YtTab.Search
+                model.searchQuery.value = q
+                model.searchFilter.value = parts.getOrNull(1)?.let { com.lumera.app.youtube.ui.searchFilterNamed(it) } ?: 0
+                model.search(q)
+                android.util.Log.i("NeonYouTube", "search \"$q\" filter ${parts.getOrNull(1) ?: "All"}")
+            }
+        }
         if (intent?.getBooleanExtra(EXTRA_SIGN_IN, false) == true) model.push(YtScreen.SignIn)
         // Neon Tokyo OS: Settings › Phone & sharing › Link with TV code (and the CI's shot of it)
         if (com.lumera.app.os.NeonOs.active && intent?.getBooleanExtra("linkphone", false) == true) model.push(YtScreen.LinkPhone)

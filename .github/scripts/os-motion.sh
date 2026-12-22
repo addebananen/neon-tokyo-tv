@@ -685,6 +685,15 @@ key DPAD_DOWN; sleep 2
 yshot yt-channel-down
 adb logcat -d -s NeonYouTube:I | grep -E "channel" | tail -n 5 > "$OUT/yt-channel.txt" 2>&1 || true
 key BACK; sleep 1.5
+# Search with its filters (step 5): the chips over the results, All and then Live (started afresh,
+# so no player or page stands over the search)
+adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_search "'city pop'" > /dev/null 2>&1
+sleep 10
+yshot yt-search
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_search "'lofi|Live'" > /dev/null 2>&1
+sleep 7
+yshot yt-search-live
+adb logcat -d -s NeonYouTube:I | grep -E "search \"" | tail -n 4 > "$OUT/yt-search.txt" 2>&1 || true
 
 # YouTube Music: the music tab, then a song in Now Playing (playing the stand-in's sound, its clock
 # running, YouTube's own up next beside it), then its words

@@ -119,6 +119,8 @@ fun YtSearch(model: YtModel, open: OpenCard) {
         model.searchQuery.value = q
         if (q.isBlank()) model.clearSearch()
     }
+    // Neon Tokyo OS: words searched from outside the keys (a link, the CI's hook) show in the field
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) { model.searchQuery.collect { if (it != query) query = it } }
 
     // The keyboard remembers the key you left, so coming back from the results lands on it
     val keyRequesters = remember { List(KEY_COUNT) { FocusRequester() } }
@@ -284,6 +286,9 @@ private val FILTERS = listOf(
     "Over 20 min" to com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.DURATION_OVER_20,
     "4K" to com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.FEATURE_4K
 )
+
+/** Neon Tokyo OS, for CI: a filter's bits by its chip's name ("Live", "4K"...). */
+internal fun searchFilterNamed(name: String): Int? = FILTERS.firstOrNull { it.first.equals(name.trim(), true) }?.second
 
 /** A row of small chips over the results; the chosen one lit. */
 @Composable
