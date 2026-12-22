@@ -189,9 +189,10 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                 // Neon Tokyo OS: Shorts opens straight into the Shorts player, as on YouTube's TV app
                 shortsScope.launch {
                     val row = model.homeExtras.value.shorts ?: runCatching { com.lumera.app.youtube.YtEngine.shorts() }.getOrNull()
-                    val first = row?.items?.firstOrNull { it.playable } ?: return@launch
-                    android.util.Log.i("NeonYouTube", "shorts tab: ${row.items.size} shorts")
-                    open(if (first.isShorts) first else first.copy(isShorts = true), row, false)
+                    val shorts = row?.items.orEmpty().filter { it.playable }.map { if (it.isShorts) it else it.copy(isShorts = true) }
+                    if (row == null || shorts.isEmpty()) { android.util.Log.w("NeonYouTube", "shorts tab: YouTube sent no Shorts"); return@launch }
+                    android.util.Log.i("NeonYouTube", "shorts tab: ${shorts.size} shorts")
+                    open(shorts.first(), row.copy(items = shorts), false)
                 }
             }, onSearchClick = { model.openSearch() })
         }
