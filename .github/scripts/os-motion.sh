@@ -661,6 +661,14 @@ if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 14; else sle
 yshot yt-live-chat
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez chat false > /dev/null 2>&1
 key BACK; sleep 1.5
+# A channel's page: its head (picture, name, subscribers, Play all, Shuffle, Subscribe), then its rows
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_channel "'UCuAXFkgsw1L7xaCfnd5JJOw|Rick Astley'" > /dev/null 2>&1
+sleep 9
+yshot yt-channel
+key DPAD_DOWN; sleep 2
+yshot yt-channel-down
+adb logcat -d -s NeonYouTube:I | grep -E "channel" | tail -n 5 > "$OUT/yt-channel.txt" 2>&1 || true
+key BACK; sleep 1.5
 
 # YouTube Music: the music tab, then a song in Now Playing (playing the stand-in's sound, its clock
 # running, YouTube's own up next beside it), then its words

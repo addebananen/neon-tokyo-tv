@@ -735,7 +735,7 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
 
 /** A channel: its avatar and name, then its shelves (videos, playlists, live) as rows. */
 @Composable
-fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard) {
+fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, onPlayAll: (List<YtVideo>, Boolean) -> Unit = { _, _ -> }) {
     val feed = remember(screen) { MutableStateFlow(Feed(loading = true)) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(screen) {
@@ -751,6 +751,29 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard) {
     }
     val state by feed.collectAsState()
     val first = remember { FocusRequester() }
+    // Neon Tokyo OS: the channel's own header (picture, name, subscribers, Play all, Shuffle,
+    // Subscribe) heads the page and scrolls away with it; focus starts on Play all
+    if (com.lumera.app.os.NeonOs.active) {
+        Box(Modifier.fillMaxSize()) {
+            YtBackground()
+            YtRowsPivot { LazyColumn(contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item(key = "header") { ChannelHeader(screen, state.rows, onPlayAll) }
+                when {
+                    state.rows.isEmpty() && state.loading -> item(key = "loading") { YtSkeletonRows() }
+                    state.rows.isEmpty() -> item(key = "empty") { EmptyNote(state.error ?: "This channel is empty") }
+                    else -> itemsIndexed(state.rows, key = { i, r -> "${r.title}#$i" }) { _, row ->
+                        YtRowView(
+                            row,
+                            onOpen = { v, r -> open(v, r, false) },
+                            onFocused = { model.focused.value = it },
+                            onNeedMore = { r -> scope.launch { model.more(feed, r) } }
+                        )
+                    }
+                }
+            } }
+        }
+        return
+    }
     LaunchedEffect(state.rows.isNotEmpty()) { if (state.rows.isNotEmpty()) runCatching { delay(80); first.requestFocus() } }
     Box(Modifier.fillMaxSize()) {
         YtBackground()

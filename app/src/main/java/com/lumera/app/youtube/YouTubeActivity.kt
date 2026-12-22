@@ -185,7 +185,7 @@ class YouTubeActivity : ComponentActivity() {
                         when (screen) {
                             null -> Box(Modifier)
                             is YtScreen.Grid -> YtGridScreen(model, screen, open)
-                            is YtScreen.Channel -> YtChannelScreen(model, screen, open)
+                            is YtScreen.Channel -> YtChannelScreen(model, screen, open, onPlayAll = { videos, shuffle -> playVideos(videos, shuffle) })
                             YtScreen.Player -> YtPlayerScreen(
                                 onBack = { onBackPressedDispatcher.onBackPressed() },
                                 onListen = { listen() },
@@ -390,7 +390,7 @@ class YouTubeActivity : ComponentActivity() {
             return
         }
         when (video.kind) {
-            YtVideo.Kind.Channel -> model.push(YtScreen.Channel(video.channelId ?: video.id, video.title))
+            YtVideo.Kind.Channel -> model.push(YtScreen.Channel(video.channelId ?: video.id, video.title, video.thumb))
             YtVideo.Kind.Playlist -> model.push(YtScreen.Grid(video.title, osEn("SPELLISTA", "PLAYLIST")) { YtEngine.open(video) })
             else -> {
                 if (!video.playable) {
@@ -432,6 +432,17 @@ class YouTubeActivity : ComponentActivity() {
         model.push(YtScreen.NowPlaying)
     }
 
+    /** Neon Tokyo OS: a channel's videos one after another (its Play all and Shuffle). */
+    private fun playVideos(videos: List<YtVideo>, shuffle: Boolean) {
+        val list = if (shuffle) videos.shuffled() else videos
+        val first = list.firstOrNull() ?: return
+        mini.value = false
+        miniGrowing.value = false
+        YtPlayback.play(this, first, list.drop(1), false)
+        android.util.Log.i("NeonYouTube", "channel play all: ${list.size} videos${if (shuffle) ", shuffled" else ""}")
+        model.push(YtScreen.Player)
+    }
+
     private fun playNow(video: YtVideo, row: YtRow?, asMusic: Boolean) {
         // Music plays on through the rest of its row (an album, a playlist, your liked songs)
         // ...and so does a video playlist opened on its own page
@@ -471,6 +482,10 @@ class YouTubeActivity : ComponentActivity() {
             intent.removeExtra("stats")
         }
         // Neon Tokyo OS test hook: a live video's chat on or off (`--ez chat true`)
+        // Neon Tokyo OS, for CI: a channel's page ("id|name")
+        if (com.lumera.app.os.NeonOs.active) intent?.getStringExtra("yt_channel")?.split('|')?.takeIf { it.size == 2 && it[0].startsWith("UC") }?.let { (id, name) ->
+            model.push(YtScreen.Channel(id, name))
+        }
         // Neon Tokyo OS, for CI: the party's sheet, and phones' messages as if they came over the brokers
         if (com.lumera.app.os.NeonOs.active && intent?.getBooleanExtra("party", false) == true) model.partySheet.value = true
         if (com.lumera.app.os.NeonOs.active) intent?.getStringExtra("party_guest")?.let { said ->
