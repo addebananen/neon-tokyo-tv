@@ -75,8 +75,19 @@ adb install -r -g "$APK" > "$OUT/install.txt" 2>&1 || { fail "install: $(cat "$O
 # watcher answers the dialog with Wait, as someone at the TV would, and notes it in anr.txt
 # It also notes each time the OS app's process is a new one (nothing here stops it: a new pid is
 # a death, whose reason is read from the system at the end, exit-info.txt)
+anr_wait_spot() { # where the dialog's Wait is: from the spot found before, else a uiautomator dump
+  # (each dump unbinds the OS's own accessibility service, the overlay, while it runs: the spot is
+  # looked for once a run and kept while the dialog keeps its place)
+  if [ -n "${ANR_WAIT_AT:-}" ]; then echo "$ANR_WAIT_AT"; return; fi
+  timeout 20 adb shell uiautomator dump /sdcard/anr.xml > /dev/null 2>&1
+  local b
+  b=$(adb shell cat /sdcard/anr.xml 2>/dev/null | grep -o 'text="Wait"[^>]*bounds="[^"]*"' | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | head -n 1)
+  [ -n "$b" ] || return 0
+  set -- $(echo "$b" | sed 's/\]\[/ /; s/[][]//g; s/,/ /g')
+  echo "$((($1 + $3) / 2)) $((($2 + $4) / 2))"
+}
 anr_watch() {
-  local lastpid="" p
+  local lastpid="" p at
   while sleep 3; do
     p=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}')
     if [ -n "$p" ] && [ "$p" != "$lastpid" ]; then
@@ -84,11 +95,16 @@ anr_watch() {
       lastpid=$p
     fi
     adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding" || continue
-    timeout 20 adb shell uiautomator dump /sdcard/anr.xml > /dev/null 2>&1
-    b=$(adb shell cat /sdcard/anr.xml 2>/dev/null | grep -o 'text="Wait"[^>]*bounds="[^"]*"' | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | head -n 1)
-    [ -n "$b" ] || continue
-    set -- $(echo "$b" | sed 's/\]\[/ /; s/[][]//g; s/,/ /g')
-    adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+    at=$(anr_wait_spot)
+    [ -n "$at" ] || continue
+    # shellcheck disable=SC2086
+    adb shell input tap $at
+    sleep 2
+    # (a kept spot that no longer hits Wait: looked for again at the next turn)
+    if [ -n "${ANR_WAIT_AT:-}" ] && adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding"; then
+      ANR_WAIT_AT=""; continue
+    fi
+    ANR_WAIT_AT=$at
     echo "$(date +%T) answered Wait" >> "$OUT/anr.txt"
     # Where the app's main thread stood when it stopped answering, for the first few (the image
     # is a debug build, so su reads the system's own record of it)
@@ -1355,10 +1371,18 @@ else
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel watch > /dev/null 2>&1
 fi
 adb forward --remove tcp:18765 > /dev/null 2>&1
-for _ in $(seq 1 40); do [ "$(wlog | grep -c "sheet: open")" -gt "$o0" ] && break; sleep 0.5; done
+# (up to 40 s: the sheet's first 4K draw on the emulator took over 20 s in run 51131062671)
+for _ in $(seq 1 80); do [ "$(wlog | grep -c "sheet: open")" -gt "$o0" ] && break; sleep 0.5; done
 for _ in $(seq 1 60); do wlog | grep -q "pile: " && break; sleep 0.5; done
 wport=$(wlog | sed -n 's/.*sheet: open http:\/\/[0-9.]*:\([0-9]*\)\/\([a-z0-9]*\).*/\1/p' | tail -1)
 wtoken=$(wlog | sed -n 's/.*sheet: open http:\/\/[0-9.]*:\([0-9]*\)\/\([a-z0-9]*\).*/\2/p' | tail -1)
+# (the room the phone was sent to, when the TV's sheet is still drawing: the box starts it for the
+# phone at once and the sheet takes it as it comes up)
+if [ -z "$wport" ] && [ -n "$rkey" ] && [ -n "${r:-}" ]; then
+  wport=$(echo "$r" | sed -n 's/.*"url":"http:\/\/[0-9.]*:\([0-9]*\)\/\([a-z0-9]*\)".*/\1/p')
+  wtoken=$(echo "$r" | sed -n 's/.*"url":"http:\/\/[0-9.]*:\([0-9]*\)\/\([a-z0-9]*\)".*/\2/p')
+  [ -n "$wport" ] && echo "::warning::what should we watch: the TV's sheet had not opened yet; the phones use the room the phone was sent to"
+fi
 sleep 3
 shot watch-match
 # A mood for the pile: from Films (the focus) Down to the moods' row, Right to Comedy, OK; a new

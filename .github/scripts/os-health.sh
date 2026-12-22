@@ -104,14 +104,31 @@ top_threads() {
 
 # The system's "isn't responding" dialog answered with Wait, as someone at the TV would; each one
 # noted with where the app's main thread stood (the image is a debug build: su reads /data/anr)
+anr_wait_spot() { # where the dialog's Wait is: from the spot found before, else a uiautomator dump
+  # (each dump unbinds the OS's own accessibility service, the overlay, while it runs: the spot is
+  # looked for once a run and kept while the dialog keeps its place)
+  if [ -n "${ANR_WAIT_AT:-}" ]; then echo "$ANR_WAIT_AT"; return; fi
+  timeout 20 adb shell uiautomator dump /sdcard/anr.xml > /dev/null 2>&1
+  local b
+  b=$(adb shell cat /sdcard/anr.xml 2>/dev/null | grep -o 'text="Wait"[^>]*bounds="[^"]*"' | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | head -n 1)
+  [ -n "$b" ] || return 0
+  set -- $(echo "$b" | sed 's/\]\[/ /; s/[][]//g; s/,/ /g')
+  echo "$((($1 + $3) / 2)) $((($2 + $4) / 2))"
+}
 anr_watch() {
+  local at
   while sleep 3; do
     adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding" || continue
-    timeout 20 adb shell uiautomator dump /sdcard/anr.xml > /dev/null 2>&1
-    b=$(adb shell cat /sdcard/anr.xml 2>/dev/null | grep -o 'text="Wait"[^>]*bounds="[^"]*"' | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | head -n 1)
-    [ -n "$b" ] || continue
-    set -- $(echo "$b" | sed 's/\]\[/ /; s/[][]//g; s/,/ /g')
-    adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+    at=$(anr_wait_spot)
+    [ -n "$at" ] || continue
+    # shellcheck disable=SC2086
+    adb shell input tap $at
+    sleep 2
+    # (a kept spot that no longer hits Wait: looked for again at the next turn)
+    if [ -n "${ANR_WAIT_AT:-}" ] && adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding"; then
+      ANR_WAIT_AT=""; continue
+    fi
+    ANR_WAIT_AT=$at
     echo "$(date +%T) answered Wait" >> "$OUT/health-anr.txt"
     if [ "$(grep -c answered "$OUT/health-anr.txt")" -le 6 ]; then
       f=$(adb shell su 0 sh -c "'ls -t /data/anr/ | head -n 1'" 2>/dev/null | tr -d '\r')
