@@ -217,7 +217,7 @@ internal fun OsLiveBanner(
                     if (startOver) KeyHint("OK", "Start over")
                     if (hints) {
                         KeyHint("▲ ▼", "Change channel")
-                        if (count > 1) KeyHint("◀", "All channels")
+                        if (count > 1) KeyHint("◀", "Channels")
                         KeyHint("Hold OK", if (favourite) "Remove from Favourites" else "Add to Favourites")
                         KeyHint("▶", "What's on later")
                     }
@@ -254,12 +254,16 @@ private fun LogoPlate(channel: IptvChannel, modifier: Modifier = Modifier) {
 
 /** A key in its chip, then the word, as the OS writes every hint. */
 @Composable
-private fun KeyHint(key: String, word: String) {
+private fun KeyHint(key: String, word: String, column: Boolean = true) {
     Row(verticalAlignment = Alignment.CenterVertically) {
+        // (in the banner's column every key chip is one width, so the words start on one line,
+        // critic film round 5: x 1031 / 1048 / 1071)
         Box(
             Modifier
+                .then(if (column) Modifier.widthIn(min = 62.dp) else Modifier)
                 .background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
-                .padding(horizontal = 6.dp, vertical = 2.dp)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+            contentAlignment = Alignment.Center
         ) { Text(key, style = words(11.sp, Color.White.copy(alpha = 0.9f), FontWeight.Medium)) }
         Spacer(Modifier.width(8.dp))
         Text(word, style = words(13.sp, Color.White.copy(alpha = 0.72f)), maxLines = 1)
@@ -313,7 +317,7 @@ internal fun OsLiveReminder(reminder: LiveReminders.Reminder, now: Long, canWatc
         verticalArrangement = Arrangement.Center
     ) {
         Text(
-            (if (reminder.start > now) (if (wait >= 1) "Starts in $wait min" else "Starting now") else "On now").uppercase(),
+            (if (reminder.start > now) (if (wait >= 1) startsIn(reminder.start - now) else "Starting now") else "On now").uppercase(),
             style = words(if (inSlot) 11.sp else 12.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.SemiBold).copy(letterSpacing = 1.3.sp),
             maxLines = 1
         )
@@ -323,8 +327,8 @@ internal fun OsLiveReminder(reminder: LiveReminders.Reminder, now: Long, canWatc
         Text("${hhmm(reminder.start)}  ·  ${reminder.channelName}", style = words(if (inSlot) 13.sp else 14.sp, Color.White.copy(alpha = 0.72f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(if (inSlot) 8.dp else 12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            if (canWatch) KeyHint("OK", "Watch")
-            KeyHint("Back", "Dismiss")
+            if (canWatch) KeyHint("OK", "Watch", column = false)
+            KeyHint("Back", "Dismiss", column = false)
         }
     }
 }
@@ -374,7 +378,7 @@ internal fun OsLiveBehind(paused: Boolean, behindMs: Long, modifier: Modifier = 
             style = words(15.sp, Color.White, FontWeight.Medium)
         )
         Spacer(Modifier.width(14.dp))
-        KeyHint("▶", "Live")
+        KeyHint("▶", "Live", column = false)
     }
 }
 
@@ -444,7 +448,7 @@ internal fun OsChannelList(
             Spacer(Modifier.height(14.dp))
             androidx.compose.foundation.lazy.LazyColumn(
                 state = list,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp),
                 userScrollEnabled = false,
                 modifier = Modifier
@@ -467,8 +471,8 @@ internal fun OsChannelList(
             Modifier.align(Alignment.BottomStart).padding(start = Edge, bottom = 40.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            KeyHint("OK", "Watch")
-            KeyHint("Back", "Close")
+            KeyHint("OK", "Watch", column = false)
+            KeyHint("Back", "Close", column = false)
         }
     }
 }
@@ -481,7 +485,8 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
     Row(
         Modifier
             .fillMaxWidth()
-            .height(68.dp)
+            // (58 dp: seven channels show, not five, critic film round 5)
+            .height(58.dp)
             .clip(shape)
             .background(if (chosen) Color(0xF2F4F9FF) else Color.Transparent)
             .padding(horizontal = 12.dp),
@@ -494,7 +499,7 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
         )
         Box(
             Modifier
-                .size(width = 64.dp, height = 36.dp)
+                .size(width = 56.dp, height = 32.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(if (chosen) Color(0x140A1726) else Color.White.copy(alpha = 0.1f)),
             contentAlignment = Alignment.Center
@@ -521,15 +526,20 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
                 // the one on screen says so in a word (critic round 3: a bare cyan dot said nothing)
                 if (playing) {
                     Spacer(Modifier.width(10.dp))
+                    // a small chip, navy on the white focus and cyan on the glass, so the word
+                    // reads at a glance on either (critic film round 5: teal on white was faint)
                     Text(
                         "WATCHING",
-                        style = words(10.sp, if (chosen) Color(0xFF0B6F92) else NeonPalette.Cyan, FontWeight.SemiBold).copy(letterSpacing = 1.2.sp, shadow = null),
-                        maxLines = 1
+                        style = words(10.sp, if (chosen) Color.White else Color(0xFF06223A), FontWeight.SemiBold).copy(letterSpacing = 1.2.sp, shadow = null),
+                        maxLines = 1,
+                        modifier = Modifier
+                            .background(if (chosen) Color(0xFF0A1F3A) else NeonPalette.Cyan, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
                     )
                 }
             }
             if (on != null) {
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(1.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         on.title,
@@ -540,7 +550,13 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(Modifier.width(10.dp))
-                    // How far the programme has come, in the ink of the line
+                    // what is left of it in words, then how far it has come, in the ink of the line
+                    Text(
+                        leftOf(on.stop - now),
+                        style = words(12.sp, ink.copy(alpha = if (chosen) 0.6f else 0.5f)).copy(shadow = null),
+                        maxLines = 1
+                    )
+                    Spacer(Modifier.width(10.dp))
                     Box(Modifier.width(48.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(ink.copy(alpha = 0.16f))) {
                         Box(Modifier.fillMaxHeight().fillMaxWidth(on.progress(now)).background(if (chosen) Color(0xFF0B8FB8) else NeonPalette.Cyan))
                     }

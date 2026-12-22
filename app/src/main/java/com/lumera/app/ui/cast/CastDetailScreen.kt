@@ -219,10 +219,13 @@ private fun HeroSection(person: TmdbPersonDetail, accentColor: Color, textColor:
         // Profile photo
         val roundCorners = LocalRoundCorners.current
         val photoShape = if (roundCorners) RoundedCornerShape(16.dp) else RectangleShape
+        // (Neon Tokyo OS: a little smaller and the story to four lines, so the row of posters under
+        // it ends inside the title-safe edge, critic film round 5: its foot sat at y 698 of 720)
+        val osHero = com.lumera.app.os.NeonOs.active
         Box(
             modifier = Modifier
-                .width(160.dp)
-                .height(240.dp)
+                .width(if (osHero) 140.dp else 160.dp)
+                .height(if (osHero) 210.dp else 240.dp)
                 .clip(photoShape)
                 .background(Color.White.copy(0.08f))
                 .border(1.dp, Color.White.copy(0.1f), photoShape)
@@ -280,7 +283,7 @@ private fun HeroSection(person: TmdbPersonDetail, accentColor: Color, textColor:
                     text = it,
                     style = MaterialTheme.typography.bodyMedium,
                     color = textColor.copy(alpha = 0.8f),
-                    maxLines = 5,
+                    maxLines = if (osHero) 4 else 5,
                     overflow = TextOverflow.Ellipsis
                 )
             }

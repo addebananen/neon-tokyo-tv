@@ -965,6 +965,27 @@ fun BasePlayerScaffold(
         )
         // The film's own light spills into the dark around the paused frame: its tiny copy drawn
         // past the screen's edges, smoothed by the scaling itself
+        // (the film in the corner at its end rounded as every card round it: black round the
+        // frame, as the paused frame's; critic film round 5)
+        if (filmEnd > 0.001f) {
+            Spacer(
+                Modifier.fillMaxSize().drawBehind {
+                    val k = 1f - (1f - com.lumera.app.ui.player.os.FILM_END_SCALE) * filmEnd
+                    val left = PlayerEdge.toPx() * filmEnd
+                    val top = com.lumera.app.ui.player.os.FilmEndTop.toPx() * filmEnd
+                    val frame = androidx.compose.ui.geometry.RoundRect(
+                        left, top, left + size.width * k, top + size.height * k,
+                        androidx.compose.ui.geometry.CornerRadius(16.dp.toPx() * filmEnd)
+                    )
+                    val outside = androidx.compose.ui.graphics.Path().apply {
+                        fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+                        addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
+                        addRoundRect(frame)
+                    }
+                    drawPath(outside, Color.Black)
+                }
+            )
+        }
         val filmSample by com.lumera.app.ui.player.os.rememberFilmSample(active = recedeOn)
         val bleed by animateFloatAsState(if (recedeOn && filmSample != null) 1f else 0f, tween(600), label = "os_bleed")
         if (recede > 0.002f) {
@@ -2740,14 +2761,17 @@ private fun SeekOverlay(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                // (the controls' deep night, as dark at the foot: white times on a bright frame
+                // read at 2.5:1 over the lighter black, critic film round 5)
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
-                        0.5f to Color.Black.copy(alpha = 0.28f),
-                        1f to Color.Black.copy(alpha = 0.56f)
+                        0.35f to OsShade.copy(alpha = 0.3f),
+                        0.7f to OsShade.copy(alpha = 0.6f),
+                        1f to OsShade.copy(alpha = 0.76f)
                     )
                 )
-                .padding(start = PlayerEdge, end = PlayerEdge, top = 48.dp, bottom = 40.dp)
+                .padding(start = PlayerEdge, end = PlayerEdge, top = 64.dp, bottom = 40.dp)
         ) {
             if (previewing) {
                 SeekPreviewBubble(
@@ -4367,7 +4391,7 @@ private fun BoxScope.SelectionSidePanel(
             }
 
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 6.dp else 10.dp),
                 modifier = Modifier.fillMaxHeight()
             ) {
                 itemsIndexed(items) { index, item ->
@@ -4432,9 +4456,34 @@ private fun PanelListItem(
                 onClick = onClick
             )
             .focusable(interactionSource = interactionSource)
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .padding(horizontal = 14.dp, vertical = if (com.lumera.app.os.NeonOs.active) 11.dp else 12.dp)
     ) {
-        Row(
+        // Neon Tokyo OS: one line, the setting at the left and its value at the right, so every
+        // row fits the card (two lines cut "Sleep" at its foot, critic film round 5)
+        if (com.lumera.app.os.NeonOs.active) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = item.title,
+                    color = ink,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                    maxLines = 1
+                )
+                Spacer(Modifier.width(16.dp))
+                Text(
+                    text = item.subtitle.orEmpty(),
+                    color = ink.copy(alpha = 0.62f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    modifier = Modifier.weight(1f)
+                )
+                if (selected) {
+                    Spacer(Modifier.width(8.dp))
+                    Icon(imageVector = Icons.Default.Check, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+                }
+            }
+        } else Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {

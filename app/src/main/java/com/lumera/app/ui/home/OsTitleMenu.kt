@@ -126,7 +126,9 @@ internal fun OsTitleMenuSheet(
         Modifier
             .fillMaxSize()
             .graphicsLayer { alpha = appear.value.coerceIn(0f, 1f) }
-            .background(Color(0xB8050B1E))
+            // (the page under it dimmed further, the card opaque: the rows read through it,
+            // critic film round 5)
+            .background(Color(0xD6050B1E))
             .onPreviewKeyEvent { e ->
                 // Back closes the menu, nothing under it
                 if (e.key == Key.Back || e.key == Key.Escape) {
@@ -147,7 +149,7 @@ internal fun OsTitleMenuSheet(
                 }
                 .width(640.dp)
                 .clip(shape)
-                .background(Brush.verticalGradient(listOf(Color(0xF0142640), Color(0xF00A1426))))
+                .background(Brush.verticalGradient(listOf(Color(0xFF142640), Color(0xFF0A1426))))
                 .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))), shape)
                 .padding(22.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp)

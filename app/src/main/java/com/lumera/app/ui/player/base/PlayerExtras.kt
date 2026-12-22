@@ -1025,12 +1025,14 @@ internal fun PlayerPillButton(
     // With a part running (OS), the pill in focus is glass that fills white from the left as the
     // part plays, its words dark over the white and white over the glass (critic round 2: a fill
     // of 12 % dark on the white pill could not be seen)
-    val filling = progress != null
+    // (round 5: the words split dark/white at the fill's edge lost half a glyph, and the pill was
+    // dark beside Start over's white: in focus it is the white pill of every other button, the
+    // part's run a firm line along its foot)
     val fill by androidx.compose.animation.animateColorAsState(
-        if (focused && !filling) Color(0xFFF5F5F7) else if (focused) Color(0xE62E3442) else PlayerGlass.Fill, label = "pillFill"
+        if (focused) Color(0xFFF5F5F7) else PlayerGlass.Fill, label = "pillFill"
     )
     val ink by androidx.compose.animation.animateColorAsState(
-        if (focused && !filling) Color(0xFF111114) else Color.White, label = "pillInk"
+        if (focused) Color(0xFF111114) else Color.White, label = "pillInk"
     )
     val rise = remember { Animatable(0f) }
     LaunchedEffect(Unit) { rise.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 300f)) }
@@ -1056,10 +1058,19 @@ internal fun PlayerPillButton(
                 if (progress == null) Modifier
                 else Modifier.drawBehind {
                     val p = progress().coerceIn(0f, 1f)
-                    if (p > 0f) drawRect(
-                        if (focused) Color(0xFFF5F5F7) else Color.White.copy(alpha = 0.13f),
-                        size = androidx.compose.ui.geometry.Size(size.width * p, size.height)
-                    )
+                    if (p > 0f) {
+                        if (focused) {
+                            val h = 4.dp.toPx()
+                            drawRect(
+                                Color(0xFF1F8FCB),
+                                topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - h),
+                                size = androidx.compose.ui.geometry.Size(size.width * p, h)
+                            )
+                        } else drawRect(
+                            Color.White.copy(alpha = 0.13f),
+                            size = androidx.compose.ui.geometry.Size(size.width * p, size.height)
+                        )
+                    }
                 }
             )
             .border(1.dp, if (focused) Color.Transparent else PlayerGlass.Hairline, shape)
@@ -1067,24 +1078,6 @@ internal fun PlayerPillButton(
             .focusRequester(focusRequester)
             .focusable(interactionSource = interaction)
             .padding(start = 16.dp, end = 20.dp)
-            .then(
-                if (progress == null || !focused) Modifier
-                else Modifier.drawWithContent {
-                    // Where the white has reached, in the words' own room (the pill's padding off)
-                    val edge = (size.width + 36.dp.toPx()) * progress().coerceIn(0f, 1f) - 16.dp.toPx()
-                    clipRect(left = edge.coerceIn(0f, size.width)) { this@drawWithContent.drawContent() }
-                    if (edge > 0f) clipRect(right = edge.coerceAtMost(size.width)) {
-                        drawContext.canvas.saveLayer(
-                            androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height),
-                            androidx.compose.ui.graphics.Paint().apply {
-                                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color(0xFF111114), androidx.compose.ui.graphics.BlendMode.SrcIn)
-                            }
-                        )
-                        this@drawWithContent.drawContent()
-                        drawContext.canvas.restore()
-                    }
-                }
-            )
     ) {
         Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
         Text(label, color = ink, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)

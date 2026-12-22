@@ -53,6 +53,12 @@ class HomeViewModel @Inject constructor(
     /** Says what the profile thought of [item] (0 takes it back), for its own rows and Trakt. */
     fun rate(item: MetaItem, key: Int) {
         ratings.set(item.id, if (item.type == "series") "series" else "movie", com.lumera.app.data.ratings.TitleRatings.Rating.of(key), viewModelScope)
+        // "Not for me" takes it out of the page's recommendations at once (ranked lists keep it)
+        if (key == com.lumera.app.data.ratings.TitleRatings.Rating.NOT_FOR_ME.key) _state.update { current ->
+            current.copy(mixedRows = current.mixedRows.map { row ->
+                if (row is CategoryRow && !isRanked(row) && row.items.size > 1 && row.items.any { it.id == item.id }) row.copy(items = row.items.filterNot { it.id == item.id }) else row
+            })
+        }
     }
 
     /** Whether [item] is in My list. */
@@ -136,18 +142,23 @@ class HomeViewModel @Inject constructor(
         val ordered = if (hubs.isEmpty() || rest.isEmpty()) rows else rest.take(at) + hubs + rest.drop(at)
         val seen = HashSet<String>()
         val watched = _state.value.watchedIds
+        // (what the profile said is not for it leaves its recommendations; a ranked list keeps its ranks)
+        val notForMe = runCatching { ratings.notForMe() }.getOrDefault(emptySet())
         return ordered.map { row ->
             if (row !is CategoryRow || row.items.isEmpty()) return@map row
-            val ranked = row.id == SmartHome.TOP_SWEDEN_ID || row.id == SmartHome.TOP_SWEDEN_FILMS_ID ||
-                smartHome.isTopSwedenCatalog(row.id)
+            val ranked = isRanked(row)
             val items = if (ranked) row.items else {
-                val (fresh, again) = row.items.partition { it.id !in seen && it.id !in watched }
-                if (again.isEmpty() || fresh.isEmpty()) row.items else fresh + again
+                val kept = if (notForMe.isEmpty()) row.items else row.items.filter { it.id !in notForMe }.ifEmpty { row.items }
+                val (fresh, again) = kept.partition { it.id !in seen && it.id !in watched }
+                if (again.isEmpty() || fresh.isEmpty()) kept else fresh + again
             }
             row.items.forEach { seen += it.id }
             if (items === row.items) row else row.copy(items = items)
         }
     }
+
+    private fun isRanked(row: CategoryRow) = row.id == SmartHome.TOP_SWEDEN_ID || row.id == SmartHome.TOP_SWEDEN_FILMS_ID ||
+        smartHome.isTopSwedenCatalog(row.id)
 
     /** Swaps in fresh smart rows, keeping every row's loaded items and patches. */
     private fun applySmartRows(profileId: Int?, rows: SmartRows) {

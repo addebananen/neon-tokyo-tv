@@ -27,6 +27,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +73,8 @@ internal fun OsFilmEnd(
 ) {
     val first = remember { FocusRequester() }
     val like = remember { FocusRequester() }
+    // The pick in focus in the row (the last one while the rating has focus)
+    var picked by remember(items) { mutableStateOf(items.firstOrNull()) }
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(450)
         runCatching { first.requestFocus() }
@@ -83,10 +87,12 @@ internal fun OsFilmEnd(
                 .fillMaxSize()
                 .background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color(0x99050812), 1f to Color(0xF2050812)))
         )
-        // Beside the film: what is ending, and the keys
+        // Beside the film: what is ending and what the viewer thought of it, then the pick in
+        // focus below (its name, facts and story, critic film round 5: the column stood half
+        // empty and "OK Open its page" under the film's own title read as that film's page)
         Column(
             Modifier
-                .padding(start = PlayerEdge + 442.dp + 32.dp, top = FilmEndTop + 12.dp, end = PlayerEdge)
+                .padding(start = PlayerEdge + 442.dp + 32.dp, top = FilmEndTop + 4.dp, end = PlayerEdge)
         ) {
             Text(
                 "CREDITS",
@@ -95,31 +101,19 @@ internal fun OsFilmEnd(
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.4.sp
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 title,
                 color = Color.White,
-                fontSize = 28.sp,
-                lineHeight = 34.sp,
+                fontSize = 22.sp,
+                lineHeight = 27.sp,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                EndKey("OK", "Open its page")
-                EndKey("Back", "Keep watching the credits")
-            }
             // How was it: Up from the row (Netflix's thumbs, with a third for a favourite); it
             // steers the profile's own rows and goes to Trakt when linked
             if (onRate != null) {
-                Spacer(Modifier.height(30.dp))
-                Text(
-                    "How was it?",
-                    color = Color.White.copy(alpha = 0.72f),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium
-                )
                 Spacer(Modifier.height(10.dp))
                 OsRateButtons(
                     rating = rating,
@@ -127,6 +121,40 @@ internal fun OsFilmEnd(
                     wide = true,
                     modifierOf = { key -> if (key == 1) Modifier.focusRequester(like) else Modifier }
                 )
+            }
+            picked?.let { p ->
+                Spacer(Modifier.height(20.dp))
+                Text(
+                    p.name,
+                    color = Color.White.copy(alpha = 0.96f),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val facts = listOfNotNull(
+                    if (p.type == "series") "Series" else "Film",
+                    p.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } },
+                    p.rating?.takeIf { it > 0.0 }?.let { "★ " + String.format(java.util.Locale.US, "%.1f", it) }
+                ).joinToString("  ·  ")
+                Spacer(Modifier.height(2.dp))
+                Text(facts, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1)
+                p.description?.takeIf { it.isNotBlank() }?.let {
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        it,
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    EndKey("OK", "Open its page")
+                    EndKey("Back", "Keep watching the credits")
+                }
             }
         }
         // Under it: what to watch next
@@ -151,7 +179,7 @@ internal fun OsFilmEnd(
                 itemsIndexed(items.take(10), key = { _, it -> it.tmdbId }) { i, item ->
                     // (Up from any poster: the rating, "Like it" first)
                     val up = if (onRate != null) Modifier.focusProperties { this.up = like } else Modifier
-                    EndPoster(item, up.then(if (i == 0) Modifier.focusRequester(first) else Modifier)) { onOpen(item) }
+                    EndPoster(item, up.then(if (i == 0) Modifier.focusRequester(first) else Modifier), onFocused = { picked = item }) { onOpen(item) }
                 }
             }
         }
@@ -159,9 +187,10 @@ internal fun OsFilmEnd(
 }
 
 @Composable
-private fun EndPoster(item: TmdbMetaPreview, modifier: Modifier, onClick: () -> Unit) {
+private fun EndPoster(item: TmdbMetaPreview, modifier: Modifier, onFocused: () -> Unit, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
+    LaunchedEffect(focused) { if (focused) onFocused() }
     val lift by animateFloatAsState(if (focused) 1.07f else 1f, spring(dampingRatio = 0.8f, stiffness = 500f), label = "endPoster")
     val shape = RoundedCornerShape(12.dp)
     Column(Modifier.width(100.dp)) {
@@ -187,15 +216,8 @@ private fun EndPoster(item: TmdbMetaPreview, modifier: Modifier, onClick: () -> 
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            item.name,
-            color = Color.White.copy(alpha = if (focused) 0.96f else 0.7f),
-            fontSize = 12.sp,
-            lineHeight = 15.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        // (no name under each poster: the one in focus is named whole in the column on the right,
+        // where a name cut to "Episo…" under it said less, critic film round 5)
     }
 }
 

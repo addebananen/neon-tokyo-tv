@@ -655,6 +655,7 @@ fun LiveTvScreen(
                     val density = androidx.compose.ui.platform.LocalDensity.current
                     val bringSpec = if (osGuide) remember(density) { with(density) { GuidePivot(76.dp.toPx()) } }
                         else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
+                    val guideFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
                     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides bringSpec) {
                         LazyColumn(
                             state = listState,
@@ -662,7 +663,9 @@ fun LiveTvScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 // A row half gone under the time line fades out rather than stand cut off there
-                                .then(if (osGuide) Modifier.osTopFade(8.dp, clear = 0f) { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } else Modifier)
+                                // (the list's top 8 dp, its padding, kept clear once scrolled: a sliver of the row
+                                // above stood under the time line, critic film round 5)
+                                .then(if (osGuide) Modifier.osTopFade(16.dp, clear = 0.5f) { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } else Modifier)
                                 // ...and the rows going on below the screen's foot melt into it
                                 .then(if (osGuide) Modifier.osBottomFade(56.dp) { listState.canScrollForward } else Modifier)
                                 .then(
@@ -672,17 +675,45 @@ fun LiveTvScreen(
                                             if (it.hasFocus) folded = true
                                         }
                                         .onPreviewKeyEvent { e ->
+                                            // Back with the time line moved on brings it to now first, as a TV
+                                            // guide's does (down and up both kept, so Back leaves nothing else)
+                                            if (e.key == Key.Back && guideShift > 0L) {
+                                                if (e.type == KeyEventType.KeyUp) {
+                                                    guideShift = 0L
+                                                    android.util.Log.i("NeonGuide", "now again")
+                                                }
+                                                return@onPreviewKeyEvent true
+                                            }
                                             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                             when (e.key) {
-                                                // Neon Tokyo OS: Right (and fast forward) moves the time line an hour
-                                                // later, up to twelve; Left (and rewind) back towards now first
-                                                // (critic round 1: no way to see what is on later, and the "›"
-                                                // cells at the rows' ends had no job)
-                                                Key.DirectionRight, Key.MediaFastForward -> {
+                                                // Neon Tokyo OS: Right moves the time line an hour later, up to twelve;
+                                                // Left back towards now first (critic round 1: no way to see what is on
+                                                // later, and the "›" cells at the rows' ends had no job). Fast forward
+                                                // and rewind go two hours at a time (critic film round 5)
+                                                Key.DirectionRight -> {
                                                     if (guideShift < GUIDE_SHIFT_MAX) { guideShift += GUIDE_SHIFT_STEP; android.util.Log.i("NeonGuide", "later: +${guideShift / 3_600_000L} h") }
                                                     true
                                                 }
-                                                Key.MediaRewind -> { if (guideShift > 0L) guideShift -= GUIDE_SHIFT_STEP; true }
+                                                Key.MediaFastForward -> {
+                                                    if (guideShift < GUIDE_SHIFT_MAX) {
+                                                        guideShift = (guideShift + 2 * GUIDE_SHIFT_STEP).coerceAtMost(GUIDE_SHIFT_MAX)
+                                                        android.util.Log.i("NeonGuide", "later: +${guideShift / 3_600_000L} h")
+                                                    }
+                                                    true
+                                                }
+                                                Key.MediaRewind -> { if (guideShift > 0L) guideShift = (guideShift - 2 * GUIDE_SHIFT_STEP).coerceAtLeast(0L); true }
+                                                // Channel up and down (and page keys) turn the guide a page, six
+                                                // channels, at a time
+                                                Key.ChannelDown, Key.PageDown, Key.ChannelUp, Key.PageUp -> {
+                                                    val down = e.key == Key.ChannelDown || e.key == Key.PageDown
+                                                    val at = list.indexOfFirst { it.id == guideFocus?.id }
+                                                    val steps = if (down) minOf(GUIDE_PAGE, list.lastIndex - at) else minOf(GUIDE_PAGE, at)
+                                                    repeat(steps.coerceAtLeast(0)) {
+                                                        guideFocusManager.moveFocus(if (down) androidx.compose.ui.focus.FocusDirection.Down else androidx.compose.ui.focus.FocusDirection.Up)
+                                                    }
+                                                    android.util.Log.i("NeonGuide", "page ${if (down) "down" else "up"}: $steps")
+                                                    true
+                                                }
                                                 // The groups are folded away beside the rows: Left goes back to them
                                                 Key.DirectionLeft -> {
                                                     if (guideShift > 0L) { guideShift -= GUIDE_SHIFT_STEP; android.util.Log.i("NeonGuide", "earlier: +${guideShift / 3_600_000L} h") }
@@ -1319,7 +1350,8 @@ private fun ChoiceDialog(
                 guard
                     .width(440.dp)
                     .clip(shape)
-                    .background(Brush.verticalGradient(listOf(Color(0xF5142640), Color(0xF50A1426))))
+                    // (opaque: the guide's words read through at .96, critic film round 5)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF142640), Color(0xFF0A1426))))
                     .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))), shape)
                     .padding(20.dp)
             ) {

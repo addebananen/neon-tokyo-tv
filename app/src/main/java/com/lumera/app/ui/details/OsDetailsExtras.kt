@@ -181,7 +181,8 @@ internal fun OsInformation(enrichment: TmdbEnrichment, series: Boolean, modifier
             .padding(horizontal = 36.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(Color.White.copy(alpha = 0.06f * lit))
+            // (lit as glass, as every other focus on the page fills, not a ring alone, round 5)
+            .background(Color.White.copy(alpha = 0.12f * lit))
             // (in focus it wears the white ring everything else on the page does, round 3)
             .border(2.dp, Color.White.copy(alpha = 0.9f * lit), RoundedCornerShape(18.dp))
             .onFocusChanged { focused = it.isFocused }

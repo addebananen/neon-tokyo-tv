@@ -131,7 +131,7 @@ fun StillWatchingOverlay(
             }
             Spacer(Modifier.height(30.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                MomentButton("Continue watching", Modifier.focusRequester(continueRequester), onContinue)
+                MomentButton("Keep watching", Modifier.focusRequester(continueRequester), onContinue)
                 MomentButton("I\u2019m done", Modifier, onStop)
             }
         }

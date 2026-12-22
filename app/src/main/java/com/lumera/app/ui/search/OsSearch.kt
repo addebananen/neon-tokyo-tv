@@ -407,8 +407,13 @@ internal fun OsSearch(
                     }
                     Spacer(Modifier.height(10.dp))
                 }
-                if (searching && people.isNotEmpty()) {
-                    OsPeopleHits(people) { p ->
+                // A name typed whole ("zendaya", "tom hanks") puts that person first, as the wide
+                // best match, and the line holds the others (critic film round 5: a pill for
+                // Zendaya sat over a film about her)
+                val topPerson = if (searching) osPersonFirst(state.query, people, state.results.firstOrNull()?.name) else null
+                val otherPeople = if (topPerson != null) people.drop(1) else people
+                if (searching && otherPeople.isNotEmpty()) {
+                    OsPeopleHits(otherPeople) { p ->
                         android.util.Log.i("OsSearch", "open person ${p.name}")
                         RecentSearches.add(context, state.query)
                         onPersonClick(p.tmdbId, p.name)
@@ -457,6 +462,12 @@ internal fun OsSearch(
                     else -> OsResults(
                         items = items,
                         topHit = searching,
+                        person = topPerson,
+                        onPerson = { p ->
+                            android.util.Log.i("OsSearch", "open person ${p.name}")
+                            RecentSearches.add(context, state.query)
+                            onPersonClick(p.tmdbId, p.name)
+                        },
                         // "Popular films", not a bare "Popular" that only repeats the chip lit above it
                         title = if (searching) null else listOfNotNull(
                             state.selectedCatalog?.catalogName?.let { name ->
@@ -836,13 +847,17 @@ private fun OsResults(
     onFocusedIdChange: (String?) -> Unit,
     onClick: (MetaItem) -> Unit,
     onNearEnd: () -> Unit,
-    watchedIds: Set<String>
+    watchedIds: Set<String>,
+    person: com.lumera.app.data.tmdb.TmdbPersonHit? = null,
+    onPerson: (com.lumera.app.data.tmdb.TmdbPersonHit) -> Unit = {}
 ) {
     val grid = rememberLazyGridState()
-    val hit = if (topHit) items.first() else null
-    val rest = if (topHit) items.drop(1) else items
+    // (a person who is the best match stands first, and every title is a poster under them)
+    val hit = if (topHit && person == null) items.first() else null
+    val rest = if (hit != null) items.drop(1) else items
     // Back from a title's page, the focus lands on the card you left (or the first one)
     val remembered = items.indexOfFirst { it.id == lastFocusedId }.takeIf { it >= 0 } ?: 0
+    val personFirst = topHit && person != null && items.none { it.id == lastFocusedId }
     LaunchedEffect(grid, rest.size) {
         snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .distinctUntilChanged()
@@ -858,7 +873,18 @@ private fun OsResults(
         // the top result was cut hard there, round 52)
         modifier = Modifier.fillMaxSize().topFade { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 0 }
     ) {
-        if (hit != null) {
+        if (topHit && person != null) {
+            item(key = "top-person", span = { GridItemSpan(maxLineSpan) }) {
+                OsPersonTopHit(
+                    person = person,
+                    onClick = { onPerson(person) },
+                    modifier = if (personFirst) Modifier.focusRequester(entryRequester) else Modifier
+                )
+            }
+            if (rest.isNotEmpty()) item(key = "person-films-title", span = { GridItemSpan(maxLineSpan) }) {
+                OsSectionLabel("FILMS AND SERIES")
+            }
+        } else if (hit != null) {
             item(key = "top-hit", span = { GridItemSpan(maxLineSpan) }) {
                 OsTopHit(
                     item = hit,
@@ -883,7 +909,7 @@ private fun OsResults(
         }
         itemsIndexed(firstRow, key = { i, m -> "${m.id}#$i" }) { i, m ->
             val index = if (hit != null) i + 1 else i
-            OsPosterCell(m, index, remembered, hit != null, entryRequester, watchedIds, onFocusedIdChange, onClick)
+            OsPosterCell(m, index, remembered, hit != null || personFirst, entryRequester, watchedIds, onFocusedIdChange, onClick)
         }
         if (tube.isNotEmpty()) {
             item(key = "youtube", span = { GridItemSpan(maxLineSpan) }) {
@@ -895,7 +921,7 @@ private fun OsResults(
         }
         itemsIndexed(more, key = { i, m -> "${m.id}#${i + OS_COLUMNS}" }) { i, m ->
             val index = (if (hit != null) i + 1 else i) + OS_COLUMNS
-            OsPosterCell(m, index, remembered, hit != null, entryRequester, watchedIds, onFocusedIdChange, onClick)
+            OsPosterCell(m, index, remembered, hit != null || personFirst, entryRequester, watchedIds, onFocusedIdChange, onClick)
         }
     }
 }
@@ -1018,6 +1044,76 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
     }
 }
 
+
+/**
+ * The person a search is for, when the name was typed whole ("zendaya", "tom hanks") or all but
+ * its last letters in two words or more ("tom hank"), and no title is called just that.
+ */
+internal fun osPersonFirst(query: String, people: List<com.lumera.app.data.tmdb.TmdbPersonHit>, firstTitle: String?): com.lumera.app.data.tmdb.TmdbPersonHit? {
+    fun plain(t: String) = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "").lowercase().replace(Regex("[^a-z0-9 ]"), " ").replace(Regex(" +"), " ").trim()
+    val q = plain(query)
+    if (q.length < 4) return null
+    val p = people.firstOrNull() ?: return null
+    if (firstTitle != null && plain(firstTitle) == q) return null
+    val name = plain(p.name)
+    return p.takeIf { name == q || (q.contains(' ') && q.length >= 6 && name.startsWith(q)) }
+}
+
+/** A person as the best match: their face, their name and what they are known for, wide. */
+@Composable
+private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(150.dp)
+            .neonFocus(focused, shape, lift = 1.03f, breathe = false)
+            .clip(shape)
+            .background(Brush.horizontalGradient(0f to Color(0xFF0E2140), 1f to Color(0xFF0A1530)))
+            .border(if (focused) 2.dp else 1.dp, if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.08f), shape)
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+    ) {
+        // their picture large and soft on the right, as the title's art is on a film's
+        AsyncImage(
+            model = person.photo,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter,
+            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.5f)
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.horizontalGradient(0.42f to Color(0xFF0B1834), 0.75f to Color(0x990B1834), 1f to Color(0x330B1834))
+            )
+        )
+        Row(Modifier.align(Alignment.CenterStart).padding(start = 24.dp, end = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+            AsyncImage(
+                model = person.photo,
+                contentDescription = person.name,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter,
+                modifier = Modifier
+                    .size(104.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.1f))
+                    .border(2.dp, Color.White.copy(alpha = if (focused) 0.9f else 0.25f), RoundedCornerShape(50))
+            )
+            Spacer(Modifier.width(22.dp))
+            Column(Modifier.width(360.dp)) {
+                Text("TOP RESULT", fontFamily = GlassFamily, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, color = NeonPalette.Cyan)
+                Spacer(Modifier.height(6.dp))
+                Text(person.name, fontFamily = GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(4.dp))
+                val what = when (person.department) { "Acting", null -> "Acting"; "Directing" -> "Director"; "Writing" -> "Writer"; else -> person.department }
+                val facts = listOfNotNull(what, person.knownFor?.let { "Known for $it" })
+                Text(facts.joinToString("  ·  "), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
 
 private val NAME_KEYS = ("abcdefghijklmnopqrstuvwxyzåäö-").map { it.toString() }
 private const val KEY_DONE = "done"

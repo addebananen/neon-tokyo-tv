@@ -39,6 +39,9 @@ class TitleRatings @Inject constructor(
     /** What the profile in use thought of the title [id], or null when it hasn't said. */
     fun of(id: String): Rating? = Rating.of(prefs(context).getInt(key(profile(), id), 0))
 
+    /** The titles the profile in use said are not for it (left out of its recommendations). */
+    fun notForMe(): Set<String> = all(context, profile()).filterValues { it == Rating.NOT_FOR_ME.key }.keys
+
     /** Sets (or with null, takes back) the profile's rating of [id], a "movie" or a "series". */
     fun set(id: String, type: String, rating: Rating?, scope: CoroutineScope) {
         val k = key(profile(), id)

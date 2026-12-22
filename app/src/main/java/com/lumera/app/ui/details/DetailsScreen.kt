@@ -665,7 +665,8 @@ private fun DetailsScreenBody(
                             Text(
                                 text = (if (leftMs != null) com.lumera.app.ui.player.base.durationWords(leftMs) + " left  ·  " else "") +
                                     "Ends at " + remember(minuteTick, it, leftMs) { com.lumera.app.ui.player.base.clockIn(detailsContext, leftMs ?: (it * 60_000L)) },
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                // (Neon Tokyo OS: the line's own size, quieter, not a size smaller, round 5)
+                                style = (if (com.lumera.app.os.NeonOs.active) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium).copy(fontWeight = FontWeight.Medium),
                                 color = Color.White.copy(alpha = 0.72f),
                                 modifier = Modifier.padding(start = 2.dp)
                             )
@@ -1002,7 +1003,32 @@ private fun DetailsScreenBody(
                 val firstStudioKind = if (isTvShow) "network" else "company"
                 val secondStudioKind = if (isTvShow) "company" else "network"
 
-                if (firstStudios.isNotEmpty()) {
+                // Neon Tokyo OS: one "From" row, networks and studios together, the channel or
+                // studio first (critic film round 5: two thin rows read as a list of logos twice)
+                val osFrom = com.lumera.app.os.NeonOs.active
+                if (osFrom && (firstStudios.isNotEmpty() || secondStudios.isNotEmpty())) {
+                    val from = (firstStudios + secondStudios).distinctBy { it.name.lowercase() }.take(8)
+                    // (a network's id and a studio's are counted apart at TMDB, so each keeps its own kind)
+                    val fromKinds = from.map { c -> if (c in firstStudios) firstStudioKind else secondStudioKind }
+                    item(key = "tmdb_studios_first") {
+                        Column(modifier = firstSectionModifier().padding(top = 28.dp)) {
+                            SectionHeader("From", textColor, Modifier.padding(start = 48.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
+                            StudioRow(
+                                from, textColor, accentColor,
+                                onStudioClick = { studioId, studioName ->
+                                    restoreRowKey = "tmdb_studios_first"
+                                    restoreIndex = from.indexOfFirst { it.tmdbId == studioId && it.name == studioName }
+                                    onNavigateToStudioDetail(studioId, fromKinds.getOrElse(restoreIndex) { firstStudioKind }, studioName, type)
+                                },
+                                restoreIndex = if (restoreRowKey == "tmdb_studios_first") restoreIndex else -1,
+                                restoreFocusRequester = if (restoreRowKey == "tmdb_studios_first") restoreFocusRequester else null
+                            )
+                        }
+                    }
+                }
+
+                if (!osFrom && firstStudios.isNotEmpty()) {
                     item(key = "tmdb_studios_first") {
                         Column(modifier = firstSectionModifier().padding(top = 28.dp)) {
                             SectionHeader(firstLabel, textColor, Modifier.padding(start = 48.dp))
@@ -1021,7 +1047,7 @@ private fun DetailsScreenBody(
                     }
                 }
 
-                if (secondStudios.isNotEmpty()) {
+                if (!osFrom && secondStudios.isNotEmpty()) {
                     item(key = "tmdb_studios_second") {
                         Column(modifier = Modifier.padding(top = 28.dp)) {
                             SectionHeader(secondLabel, textColor, Modifier.padding(start = 48.dp))
@@ -1746,7 +1772,7 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 contentScale = ContentScale.Fit,
-                colorFilter = if (osGlass) androidx.compose.ui.graphics.ColorFilter.tint(Color.White.copy(alpha = if (isFocused) 1f else 0.85f), androidx.compose.ui.graphics.BlendMode.SrcIn) else null
+                colorFilter = if (osGlass) androidx.compose.ui.graphics.ColorFilter.tint(Color.White.copy(alpha = if (isFocused) 1f else 0.9f), androidx.compose.ui.graphics.BlendMode.SrcIn) else null
             )
         } else {
             Text(
