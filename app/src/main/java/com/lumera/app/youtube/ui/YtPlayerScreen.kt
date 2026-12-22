@@ -197,6 +197,20 @@ fun YtPlayerScreen(
     var seekBubble by remember { mutableStateOf<Long?>(null) }
     var seekAt by remember { mutableLongStateOf(0L) }
     val root = remember { FocusRequester() }
+    // Neon Tokyo OS: a Short's own few buttons beside it (Like, Dislike, Comments, Channel), shown
+    // by a key in place of the long video's deck; they go on the next Short and after a quiet while
+    var shortsActs by remember { mutableStateOf(false) }
+    val shortsFirst = remember { FocusRequester() }
+    LaunchedEffect(now.video?.id, now.shorts) { if (shortsActs) { shortsActs = false; runCatching { root.requestFocus() } } }
+    LaunchedEffect(shortsActs) {
+        if (shortsActs) {
+            delay(60); runCatching { shortsFirst.requestFocus() }
+            androidx.compose.runtime.snapshotFlow { poke.longValue }.collectLatest {
+                delay(CONTROLS_HIDE_MS * 2)
+                if (menu == null) { shortsActs = false; runCatching { root.requestFocus() } }
+            }
+        }
+    }
     val playButton = remember { FocusRequester() }
     // Neon Tokyo OS: "Skip intro" while an offered SponsorBlock segment plays; the deck opens on it
     val skipChip = remember { FocusRequester() }
@@ -346,6 +360,27 @@ fun YtPlayerScreen(
                 val sheet = upNext || menu != null || browse
                 val canShow = now.problem == null
                 fun show(onBar: Boolean = false) { if (!controls) { toBar[0] = onBar; controls = true } }
+                // Neon Tokyo OS: a Short never gets the long video's deck: a key shows its own few
+                // buttons beside it, Up and Down still go to the Short before or after (critic
+                // round 4: OK laid the 20-second clip under Previous/Next, 4K and Up next)
+                if (os && now.shorts && canShow && !sheet && !controls) {
+                    val k = e.key
+                    val media = k == Key.MediaPlayPause || k == Key.MediaPlay || k == Key.MediaPause || k == Key.MediaNext ||
+                        k == Key.MediaPrevious || k == Key.MediaFastForward || k == Key.MediaRewind
+                    val back = k == Key.Back || k == Key.Escape
+                    when {
+                        media -> Unit
+                        k == Key.DirectionUp || k == Key.DirectionDown -> if (shortsActs) { shortsActs = false; runCatching { root.requestFocus() } }
+                        back && shortsActs -> { if (repeat == 0) { shortsActs = false; runCatching { root.requestFocus() } }; return@onPreviewKeyEvent true }
+                        back -> Unit
+                        // (the buttons take OK, Left and Right themselves)
+                        shortsActs -> return@onPreviewKeyEvent false
+                        else -> {
+                            if (repeat == 0) { shortsActs = true; android.util.Log.i("YtPlayer", "shorts: own buttons shown") }
+                            return@onPreviewKeyEvent true
+                        }
+                    }
+                }
                 when (e.key) {
                     Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { player.playWhenReady = !player.playWhenReady; if (!sheet) show(); true }
                     Key.MediaNext -> { YtPlayback.next(context); true }
@@ -501,7 +536,14 @@ fun YtPlayerScreen(
         }
 
         // Neon Tokyo OS: a Short's own words beside it while the controls are away
-        if (os && now.shorts && !controls && !browseShown && menu == null && now.problem == null && now.countdown == null) ShortsInfo(now, player)
+        if (os && now.shorts && !controls && !browseShown && menu == null && now.problem == null && now.countdown == null) ShortsInfo(
+            now, player,
+            acts = if (!shortsActs) null else ShortsActs(
+                shortsFirst,
+                onComments = if (now.commentsKey != null) ({ shortsActs = false; openMenu(Menu.Comments) }) else null,
+                onChannel = now.channelId?.let { id -> { onChannel(id, now.channel) } }
+            )
+        )
 
         // Neon Tokyo OS: the stats sit at the top left while the controls are away (the title is there with them)
         AnimatedVisibility(

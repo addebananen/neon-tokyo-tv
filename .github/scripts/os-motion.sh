@@ -863,6 +863,12 @@ if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 6; else slee
 yshot yt-shorts-tab
 adb logcat -d -s NeonYouTube:I | grep -E "shorts tab" | tail -n 2 > "$OUT/yt-shorts-tab.txt" 2>&1 || true
 grep -qE "shorts tab: [1-9]" "$OUT/yt-shorts-tab.txt" || echo "::warning::Shorts in the menu did not open the Shorts player"
+# A key on a Short shows the Short's own buttons beside it (Like, Dislike, Comments, Channel), not
+# the long video's deck (run 369's m-102 had the deck over a 20-second Short); Back puts them away
+key DPAD_CENTER; sleep 1.5
+yshot yt-shorts-buttons
+adb logcat -d -s YtPlayer:I | grep -q "shorts: own buttons shown" || echo "::warning::A key on a Short did not show its own buttons"
+key BACK; sleep 1
 key BACK; sleep 1.5
 
 # YouTube Music: the music tab, then a song in Now Playing (playing the stand-in's sound, its clock

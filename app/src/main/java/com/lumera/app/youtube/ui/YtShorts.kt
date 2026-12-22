@@ -20,6 +20,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material.icons.rounded.ThumbDown
+import androidx.compose.material.icons.automirrored.rounded.Comment
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
 import com.lumera.app.youtube.YtNowPlaying
+import com.lumera.app.youtube.YtPlayback
 import kotlinx.coroutines.delay
 
 /**
@@ -54,7 +59,18 @@ import kotlinx.coroutines.delay
  * before (Up) and after (Down). A thin line under the video runs with it as it loops.
  */
 @Composable
-internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = Modifier) {
+/**
+ * Neon Tokyo OS: what a key shows beside a Short, in place of the long video's deck: Like,
+ * Dislike, Comments and the channel, the focus on Like first.
+ */
+internal class ShortsActs(
+    val first: androidx.compose.ui.focus.FocusRequester,
+    val onComments: (() -> Unit)?,
+    val onChannel: (() -> Unit)?
+)
+
+@Composable
+internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = Modifier, acts: ShortsActs? = null) {
     // The video's own shape and how far it is, read five times a second while this shows
     var aspect by remember { mutableFloatStateOf(9f / 16f) }
     var done by remember { mutableFloatStateOf(0f) }
@@ -127,7 +143,15 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
             }
             val facts = listOfNotNull(now.views.ifBlank { null }, now.published.ifBlank { null }).joinToString("  ·  ")
             if (facts.isNotEmpty()) Text(facts, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-            if (now.likeCount.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
+            if (acts != null) Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 18.dp)) {
+                DeckButton(
+                    if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp,
+                    now.likeCount.ifBlank { if (now.liked) "Liked" else "Like" }, lit = now.liked, compact = true, requester = acts.first
+                ) { YtPlayback.toggleLike() }
+                DeckButton(Icons.Rounded.ThumbDown, if (now.disliked) "Disliked" else "Dislike", lit = now.disliked, compact = true) { YtPlayback.toggleDislike() }
+                acts.onComments?.let { DeckButton(Icons.AutoMirrored.Rounded.Comment, "Comments", compact = true, onClick = it) }
+                acts.onChannel?.let { DeckButton(Icons.Rounded.AccountCircle, "Channel", compact = true, onClick = it) }
+            } else if (now.likeCount.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
                 Icon(Icons.Rounded.ThumbUp, null, tint = if (now.liked) Yt.Glow else Yt.Text, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(now.likeCount, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium))

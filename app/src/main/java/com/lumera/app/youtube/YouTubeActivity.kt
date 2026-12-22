@@ -599,9 +599,13 @@ class YouTubeActivity : ComponentActivity() {
                 val rows = kotlinx.coroutines.withTimeoutOrNull(15_000) {
                     YtEngine.search(words, com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.FEATURE_LIVE).firstOrNull { list -> list.any { r -> r.items.isNotEmpty() } }
                 }.orEmpty()
-                val live = rows.flatMap { it.items }.filter { it.playable }
+                var live = rows.flatMap { it.items }.filter { it.playable }
+                // (the search sent nothing in run 369, while Home's Live now row had 8 streams:
+                // then a stream from that row, so the chat is still seen)
+                val from = if (live.isEmpty()) "Live now row" else "search"
+                if (live.isEmpty()) live = model.homeExtras.value.live?.items.orEmpty().filter { it.playable }
                 val pick = live.firstOrNull { it.isLive } ?: live.firstOrNull()
-                android.util.Log.i("NeonYouTube", "live search \"$words\": ${pick?.id ?: "nothing"} (live=${pick?.isLive}, ${live.size} found)")
+                android.util.Log.i("NeonYouTube", "live search \"$words\": ${pick?.id ?: "nothing"} (live=${pick?.isLive}, ${live.size} found, from $from)")
                 if (pick != null) {
                     com.lumera.app.youtube.ui.liveChatOn.value = true
                     YtPlayback.play(this@YouTubeActivity, pick, emptyList(), music = false)
