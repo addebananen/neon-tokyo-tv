@@ -197,6 +197,18 @@ object OsGames {
 
     enum class PadKind { PlayStation, EightBitDo, Xbox, Switch, Other }
 
+    /**
+     * Whether a pad of [kind] called [name] is printed with Nintendo's letters (B at the bottom, A
+     * on the right) while Android reads its buttons by place as an Xbox pad's: a Switch pad, and
+     * 8BitDo's Nintendo-style ones (Pro 2, SN30, SF30, N30, Lite, Zero). The Ultimate 2C is
+     * printed as an Xbox pad is.
+     */
+    fun nintendoLetters(kind: PadKind?, name: String?): Boolean = when (kind) {
+        PadKind.Switch -> true
+        PadKind.EightBitDo -> name != null && Regex("""Pro ?2|SN30|SF30|N30|NES30|Lite|Zero""", RegexOption.IGNORE_CASE).containsMatchIn(name)
+        else -> false
+    }
+
     /** A controller that is connected: its name, kind and battery (0..100, null where it doesn't say). */
     data class Pad(val id: Int, val name: String, val kind: PadKind, val battery: Int?, val charging: Boolean = false)
 

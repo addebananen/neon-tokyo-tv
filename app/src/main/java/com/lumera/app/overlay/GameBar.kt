@@ -94,7 +94,7 @@ internal class GameBar(private val context: Context, private val actions: Action
     }
 
     /** What the menu shows: the game, its picture and name, and the face buttons' own marks. */
-    class Shown(val pkg: String, val name: String, val icon: ImageBitmap?, val playstation: Boolean, val since: Long, val colour: Int = OsGames.LIGHT_BAR_GAME)
+    class Shown(val pkg: String, val name: String, val icon: ImageBitmap?, val playstation: Boolean, val since: Long, val colour: Int = OsGames.LIGHT_BAR_GAME, val nintendo: Boolean = false)
 
     /** What a card of the menu does. */
     enum class Act(val words: String, val glyph: Glyph) {
@@ -190,7 +190,11 @@ internal class GameBar(private val context: Context, private val actions: Action
         // (the game's own colour, as the controller's light bar wears it; a classic game wears its console's)
         val colour = game?.console?.color?.toArgb()
             ?: if (info != null || OsGames.serviceOf(pkg) != null) OsGames.gameLight(context, pkg) else OsGames.LIGHT_BAR_GAME
-        shown.value = Shown(pkg, name, icon, ps, OsGames.since, colour)
+        // (a pad printed with Nintendo's letters, B at the bottom: the hints say the letter that is
+        // printed there; function critic 4 found "A Select" pointing at an 8BitDo's right button)
+        val kind = padKind ?: OsGames.pads(context).firstOrNull()?.kind
+        val nintendo = !ps && OsGames.nintendoLetters(kind, OsGames.pads(context).firstOrNull { it.kind == kind }?.name)
+        shown.value = Shown(pkg, name, icon, ps, OsGames.since, colour, nintendo)
         classic.value = game
         pads.value = OsGames.pads(context)
         mode.value = OsGames.modeFor(context, pkg)
@@ -211,13 +215,13 @@ internal class GameBar(private val context: Context, private val actions: Action
                 val s = shown.value
                 if (!isOpen || s?.pkg != pkg || classic.value != null) return@post
                 classic.value = g
-                shown.value = Shown(s.pkg, g.name, RetroLibrary.cachedArt(g) ?: s.icon, s.playstation, s.since, g.console.color.toArgb())
+                shown.value = Shown(s.pkg, g.name, RetroLibrary.cachedArt(g) ?: s.icon, s.playstation, s.since, g.console.color.toArgb(), s.nintendo)
             }
         }
         if (game != null && RetroLibrary.cachedArt(game) == null) kotlin.concurrent.thread(name = "menu-art") {
             // (kept from the Games screens, else fetched now: libretro's box by the game's name)
             if (RetroLibrary.art(context, game) == null) RetroLibrary.fetchArt(context, listOf(game))
-            RetroLibrary.art(context, game)?.let { art -> main.post { shown.value?.takeIf { it.pkg == pkg }?.let { s -> shown.value = Shown(s.pkg, s.name, art, s.playstation, s.since, s.colour) } } }
+            RetroLibrary.art(context, game)?.let { art -> main.post { shown.value?.takeIf { it.pkg == pkg }?.let { s -> shown.value = Shown(s.pkg, s.name, art, s.playstation, s.since, s.colour, s.nintendo) } } }
         }
         touched.longValue = SystemClock.uptimeMillis()
         idle.longValue = idleMs
@@ -1023,8 +1027,9 @@ private fun VolumeChip(volume: String, playstation: Boolean) {
 private fun Hints(m: MenuState) {
     val ps = m.shown.playstation
     Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
-        Hint(if (ps) FaceMark.Cross else FaceMark.A, "Select", ::textOf)
-        Hint(if (ps) FaceMark.Circle else FaceMark.B, if (m.slotsFor != null) "Back" else "Back to the game", ::textOf)
+        val n = m.shown.nintendo
+        Hint(if (ps) FaceMark.Cross else if (n) FaceMark.B else FaceMark.A, "Select", ::textOf)
+        Hint(if (ps) FaceMark.Circle else if (n) FaceMark.A else FaceMark.B, if (m.slotsFor != null) "Back" else "Back to the game", ::textOf)
         if (m.retro != null) PillHint(if (ps) "R2  L2" else "RT  LT", "Quick save and load", ::textOf)
         PillHint(if (ps) "L1  R1" else "LB  RB", "Volume", ::textOf)
         PillHint(if (ps) "Create" else "Select", if (GameClips.recording) "Screenshot · hold for a clip" else "Screenshot", ::textOf)
