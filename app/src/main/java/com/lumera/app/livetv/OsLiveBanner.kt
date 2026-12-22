@@ -302,19 +302,9 @@ private fun LogoPlate(channel: IptvChannel, modifier: Modifier = Modifier) {
 /** A key in its chip, then the word, as the OS writes every hint. */
 @Composable
 private fun KeyHint(key: String, word: String, column: Boolean = true) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        // (in the banner's column every key chip is one width, so the words start on one line,
-        // critic film round 5: x 1031 / 1048 / 1071)
-        Box(
-            Modifier
-                .then(if (column) Modifier.widthIn(min = 62.dp) else Modifier)
-                .background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-            contentAlignment = Alignment.Center
-        ) { Text(key, style = words(11.sp, Color.White.copy(alpha = 0.9f), FontWeight.Medium)) }
-        Spacer(Modifier.width(8.dp))
-        Text(word, style = words(13.sp, Color.White.copy(alpha = 0.72f)), maxLines = 1)
-    }
+    // (in the banner's column every key chip is one width, so the words start on one line,
+    // critic film round 5: x 1031 / 1048 / 1071; round 7: the OS's one keycap)
+    com.lumera.app.os.OsKeyHint(key, word, keyWidth = if (column) 76.dp else 28.dp, shadow = true)
 }
 
 /**

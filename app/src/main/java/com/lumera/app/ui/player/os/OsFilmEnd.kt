@@ -163,7 +163,7 @@ internal fun OsFilmEnd(
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     EndKey("OK", "Open its page")
-                    EndKey("Back", "Keep watching the credits")
+                    EndKey("Back", "Watch the credits")
                 }
             }
         }
@@ -234,13 +234,6 @@ private fun EndPoster(item: TmdbMetaPreview, modifier: Modifier, onFocused: () -
 /** A key in its chip, then the word, as every hint over the film says it. */
 @Composable
 private fun EndKey(key: String, word: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier
-                .background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
-                .padding(horizontal = 6.dp, vertical = 2.dp)
-        ) { Text(key, color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp, fontWeight = FontWeight.Medium) }
-        Spacer(Modifier.width(8.dp))
-        Text(word, color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp, maxLines = 1)
-    }
+    // (round 7: the OS's one keycap)
+    com.lumera.app.os.OsKeyHint(key, word)
 }

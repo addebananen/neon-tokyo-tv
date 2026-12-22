@@ -557,23 +557,20 @@ fun LiveTvScreen(
                     // categories, favourites and search could not be seen from the rows)
                     if (osGuide && folded && list.isNotEmpty()) {
                         Spacer(Modifier.width(18.dp))
-                        Box(
-                            Modifier.background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) { Text("◀", color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp, fontWeight = FontWeight.Medium) }
+                        // (round 7: the OS's one keycap, as the banner and the film end draw keys)
+                        com.lumera.app.os.OsKeycap("◀")
                         Spacer(Modifier.width(8.dp))
                         // (the wider of its two wordings' room, so "▶ Later" never moves when it
                         // changes, critic film round 4)
                         Box {
-                            Text("Groups, favourites, search", color = Color.Transparent, fontSize = 13.sp, maxLines = 1)
+                            Text("Groups, favourites, search", color = Color.Transparent, fontSize = 14.sp, maxLines = 1)
                             // ("Earlier" as the live banner's "◀ ▶ Earlier, later" says it, critic film round 7)
-                            Text(if (guideShift > 0L) "Earlier" else "Groups, favourites, search", color = Color.White.copy(alpha = 0.62f), fontSize = 13.sp, maxLines = 1)
+                            Text(if (guideShift > 0L) "Earlier" else "Groups, favourites, search", color = Color.White.copy(alpha = 0.66f), fontSize = 14.sp, maxLines = 1)
                         }
                         Spacer(Modifier.width(18.dp))
-                        Box(
-                            Modifier.background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) { Text("▶", color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp, fontWeight = FontWeight.Medium) }
+                        com.lumera.app.os.OsKeycap("▶")
                         Spacer(Modifier.width(8.dp))
-                        Text("Later", color = Color.White.copy(alpha = 0.62f), fontSize = 13.sp, maxLines = 1)
+                        Text("Later", color = Color.White.copy(alpha = 0.66f), fontSize = 14.sp, maxLines = 1)
                     }
                     }
                     // OS: the empty Favourites and Search pages say how to fill them in the line

@@ -718,38 +718,12 @@ internal fun NextUpCard(
                 }
                 // (OK plays it now: said too, as the reminder and the film end say both keys,
                 // critic film round 4)
+                // (round 7: the OS's one keycap)
                 if (running) {
-                    Text(
-                        text = "OK",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color.White.copy(alpha = 0.85f),
-                        maxLines = 1,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(Color.White.copy(alpha = 0.14f))
-                            .padding(horizontal = 6.dp, vertical = 1.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("Play now", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
-                    Spacer(Modifier.width(10.dp))
+                    com.lumera.app.os.OsKeyHint("OK", "Play now", wordColor = Color.White.copy(alpha = 0.66f))
+                    Spacer(Modifier.width(14.dp))
                 }
-                Text(
-                    text = if (running) "Back" else "OK",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White.copy(alpha = 0.85f),
-                    maxLines = 1,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(Color.White.copy(alpha = 0.14f))
-                        .padding(horizontal = 6.dp, vertical = 1.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = if (running) "Keep watching" else "Play",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.6f),
-                    maxLines = 1
-                )
+                com.lumera.app.os.OsKeyHint(if (running) "Back" else "OK", if (running) "Keep watching" else "Play", wordColor = Color.White.copy(alpha = 0.66f))
             } else Text(
                 text = if (running) "Plays in $countdownSeconds s  ·  Back to stay" else "Paused  ·  OK to play",
                 style = MaterialTheme.typography.labelSmall,

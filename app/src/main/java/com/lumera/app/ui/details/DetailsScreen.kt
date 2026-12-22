@@ -2097,23 +2097,9 @@ private fun BestSourceLine(
             if (best.count > 1) {
                 if (com.lumera.app.os.NeonOs.active) {
                     // the key in its chip, as every hint in the OS says it
+                    // (round 7: the OS's one keycap)
                     Spacer(Modifier.width(18.dp))
-                    Text(
-                        "Hold OK",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                        color = Color.White.copy(alpha = 0.9f),
-                        maxLines = 1,
-                        modifier = Modifier
-                            .background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "All ${best.count} sources",
-                        style = MaterialTheme.typography.bodySmall.copy(shadow = shade),
-                        color = textColor.copy(alpha = 0.7f),
-                        maxLines = 1
-                    )
+                    com.lumera.app.os.OsKeyHint("Hold OK", "All ${best.count} sources", wordColor = textColor.copy(alpha = 0.7f), shadow = true)
                 } else Text(
                     text = "     Hold OK for all ${best.count}",
                     style = MaterialTheme.typography.bodySmall.copy(shadow = shade),
