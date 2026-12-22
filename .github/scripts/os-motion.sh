@@ -668,9 +668,13 @@ adb logcat -d -s NeonYouTube:I | grep -E "shorts" | tail -n 8 > "$OUT/yt-shorts.
 # A live video's chat (step 5): a 24/7 live stream's page and chat are YouTube's own (the stand-in
 # plays in place of its picture); the chat floats at the right, each line on a pool of its own
 ytn=$(adb logcat -d -s NeonYouTube:I | grep -c 'stand-in for' || true)
-adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video jfKfPfyJRdk --ez chat true > /dev/null 2>&1
-if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 14; else sleep 18; fi
+# (the stream is found by a search for what is live now: a fixed id stops being live when its
+# stream is restarted, as jfKfPfyJRdk had by run 306, and then has no chat)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es live_search "'lofi hip hop radio'" > /dev/null 2>&1
+if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 20; else sleep 22; fi
+sleep 4
 yshot yt-live-chat
+adb logcat -d -s NeonYouTube:I | grep -E "live search|live chat" | tail -n 6 > "$OUT/yt-live-chat.txt" 2>&1 || true
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez chat false > /dev/null 2>&1
 key BACK; sleep 1.5
 # A channel's page: its head (picture, name, subscribers, Play all, Shuffle, Subscribe), then its rows

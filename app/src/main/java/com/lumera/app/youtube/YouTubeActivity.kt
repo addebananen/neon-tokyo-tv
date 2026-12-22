@@ -49,6 +49,7 @@ import com.lumera.app.youtube.ui.QueueToast
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 
 /**
@@ -534,6 +535,23 @@ class YouTubeActivity : ComponentActivity() {
             val video = if (list != null) known(id).copy(playlistId = list, playlistIndex = intent?.getIntExtra("index", -1) ?: -1) else known(id)
             YtPlayback.play(this, video, emptyList(), music = false)
             model.push(YtScreen.Player)
+        }
+        // Neon Tokyo OS test hook: the first stream LIVE NOW for some words (`--es live_search "lofi"`),
+        // played with its chat: a fixed id stops being live when its stream is restarted
+        if (com.lumera.app.os.NeonOs.active) intent?.getStringExtra("live_search")?.takeIf { it.isNotBlank() }?.let { words ->
+            lifecycleScope.launch {
+                val rows = kotlinx.coroutines.withTimeoutOrNull(15_000) {
+                    YtEngine.search(words, com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.FEATURE_LIVE).firstOrNull { list -> list.any { r -> r.items.isNotEmpty() } }
+                }.orEmpty()
+                val live = rows.flatMap { it.items }.filter { it.playable }
+                val pick = live.firstOrNull { it.isLive } ?: live.firstOrNull()
+                android.util.Log.i("NeonYouTube", "live search \"$words\": ${pick?.id ?: "nothing"} (live=${pick?.isLive}, ${live.size} found)")
+                if (pick != null) {
+                    com.lumera.app.youtube.ui.liveChatOn.value = true
+                    YtPlayback.play(this@YouTubeActivity, pick, emptyList(), music = false)
+                    model.push(YtScreen.Player)
+                }
+            }
         }
         // Neon Tokyo OS test hook: YouTube Music's first album or artist for some words, on its
         // own page (`--es ytm_album "a night at the opera queen"`, `--es ytm_artist queen`)

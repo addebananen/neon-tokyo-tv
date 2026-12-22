@@ -1207,7 +1207,14 @@ object YtPlayback {
         val suggestions = meta.suggestions.orEmpty()
             .flatMap { g -> g.mediaItems.orEmpty().mapNotNull { YtVideo.from(it) } }
             .filter { it.playable && it.id != _state.value.video?.id }
+        val os = com.lumera.app.os.NeonOs.active
         val next = meta.nextVideo?.let { YtVideo.from(it) }
+            // Neon Tokyo OS: YouTube's "next" for a song is often a whole mix (an RD… list named
+            // "Synthpop, New Wave… mix", no picture): as a song in the radio it read as a blank
+            // row; the songs of the radio come from the suggestions anyway
+            ?.takeUnless { os && _state.value.songMode && it.playlistId?.startsWith("RD") == true }
+            // (and a song without a picture of its own gets its video's still)
+            ?.let { v -> if (os && v.thumb.isNullOrBlank() && v.playable) v.copy(thumb = "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg") else v }
         _state.update { s ->
             // A queue of one's own stays as it is, with YouTube's "up next" after it as a radio
             // (Neon Tokyo OS: never back to what just played; each song's own suggestions often hold the last one)
