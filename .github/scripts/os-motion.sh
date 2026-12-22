@@ -513,37 +513,83 @@ key HOME; sleep 2
 fi
 
 if want c; then
+# YouTube's stand-in (yt-standin.sh, made by the workflow for this part): Adrian's Ice Lake and
+# Deep Blue films as one "video" with a storyboard and English subtitles, served on 8091 and handed
+# to the app with its first opening, so every video and song below really plays (YouTube sends a
+# cloud address no streams: every player shot used to be the problem page)
+YTS=()
+YSRV=""
+if [ -f ytstandin/standin.mp4 ]; then
+  python3 "$(dirname "$0")/yt-serve.py" ytstandin 8091 > /dev/null 2>&1 & YSRV=$!
+  adb reverse tcp:8091 tcp:8091 > /dev/null
+  YTS=(--es standin http://localhost:8091/standin.mp4 --es standin_board http://localhost:8091/board.jpg
+       --ei standin_each "$(cat ytstandin/each.txt)" --es standin_vtt http://localhost:8091/standin.vtt)
+else
+  echo "::warning::no YouTube stand-in: the player shots show the cloud's problem page"
+fi
+# Plain screencaps while something plays (a uiautomator dump waits for an idle screen that a playing
+# video never gives, up to 20 s, and the controls are gone by then)
+yshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
+# Waits until the stand-in plays the [n]th time (its log line), then a moment for the first frames
+standin_wait() { local i; for i in $(seq 1 40); do [ "$(adb logcat -d -s NeonYouTube:I | grep -c 'stand-in for')" -ge "$1" ] && { sleep "${2:-3}"; return 0; }; sleep 1; done; echo "::warning::the YouTube stand-in never played ($1)"; return 1; }
+ytn=$(adb logcat -d -s NeonYouTube:I | grep -c 'stand-in for' || true)
+
 # YouTube: cards in focus, a tab change out of depth, and a video shrinking into the corner
 # while you browse (Back), then growing back (Up from the top of the page)
-adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
 sleep 12
-record yt-motion 150
+record yt-motion 175
 key DPAD_DOWN
 quick DPAD_RIGHT DPAD_RIGHT
 sleep 1.5
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video dQw4w9WgXcQ --es title "'Rick Astley - Never Gonna Give You Up (Official Video)'" --es channel "'Rick Astley'" > /dev/null 2>&1
-sleep 16
-for i in 1 2 3; do
-  screen_has "Hoppsan" || break
-  echo "YouTube did not answer, try $i"
-  key DPAD_CENTER; sleep 16
-done
-shot yt-playing
-# Scrubbing: the first press shows the bar on its line, the next two scrub on, and YouTube's own
-# picture of that moment stands over the bar (only once the video has played: its storyboard)
+if [ ${#YTS[@]} -gt 0 ]; then
+  ytn=$((ytn + 1)); standin_wait "$ytn" 3
+  # the controls come up with the video, over it while it plays
+  yshot yt-playing
+  # left alone they go after five seconds: the video and nothing over it
+  sleep 7
+  yshot yt-clear
+else
+  sleep 16
+  for i in 1 2 3; do
+    screen_has "Hoppsan" || break
+    echo "YouTube did not answer, try $i"
+    key DPAD_CENTER; sleep 16
+  done
+  shot yt-playing
+fi
+# Scrubbing: the first press shows the bar on its line, the next two scrub on, and the picture of
+# that moment (the storyboard) stands over the bar
 key DPAD_RIGHT; sleep 1.5
 quick DPAD_RIGHT DPAD_RIGHT
-shot yt-scrub
-sleep 6
+yshot yt-scrub
+sleep 2.5
+if [ ${#YTS[@]} -gt 0 ]; then
+  # The remote's subtitles button opens the subtitles; English on, then the controls go and the
+  # words run over the video
+  adb shell input keyevent 175; sleep 2
+  yshot yt-captions
+  key DPAD_DOWN; key DPAD_CENTER; sleep 1.5
+  # (back on the CC button: one to the right is the gear, its settings, the quality list)
+  key DPAD_RIGHT DPAD_CENTER; sleep 1.5
+  yshot yt-settings
+  key DPAD_CENTER; sleep 1.5
+  yshot yt-quality
+  key BACK BACK; sleep 7
+  yshot yt-subtitles
+  adb logcat -d -s NeonYouTube:I | grep -E "stand-in|speed|quality" | tail -n 8 > "$OUT/yt-standin.txt" 2>&1 || true
+fi
+sleep 2
 key BACK
 sleep 2.5
-shot yt-mini
+yshot yt-mini
 quick DPAD_RIGHT DPAD_DOWN DPAD_RIGHT
 sleep 2
-shot yt-mini-browse
+yshot yt-mini-browse
 key DPAD_UP DPAD_UP DPAD_UP DPAD_UP
 sleep 3
-shot yt-grown
+yshot yt-grown
 # More videos while it plays (Adrian 2026-12-19): Down past the controls, the video glides into a
 # frame at the top right and the rows to browse come under it; further down the frame grows smaller
 for i in 1 2 3 4 5; do
@@ -552,29 +598,37 @@ for i in 1 2 3 4 5; do
 done
 sleep 2.5
 adb logcat -d -s YtPlayer:I | grep -q "browse: more videos" || echo "::warning::Down from the player's controls never opened the rows to browse"
-shot yt-browse
+yshot yt-browse
 key DPAD_DOWN; sleep 2.5
-shot yt-browse-deep
+yshot yt-browse-deep
 key BACK; sleep 2.5
-shot yt-browse-back
+yshot yt-browse-back
 adb logcat -d -s YtPlayer:I | grep "browse" > "$OUT/yt-browse.txt" 2>&1 || true
 record_end yt-motion
 
-# YouTube Music: the music tab, then a song in Now Playing (CI has no video servers, so the
-# song may not play; its page, cover and queue are what is looked at)
-# (started afresh: the video player above stays open over a plain new intent)
-adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music > /dev/null 2>&1
+# YouTube Music: the music tab, then a song in Now Playing (playing the stand-in's sound, its clock
+# running, YouTube's own up next beside it), then its words
+# (started afresh: the video player above stays open over a plain new intent; a fresh start forgets
+# the stand-in, so it is handed over again)
+adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
+ytn=$(adb logcat -d -s NeonYouTube:I | grep -c 'stand-in for' || true)
 sleep 12
 shot ytm-home
 key DPAD_DOWN; sleep 2
 shot ytm-focus
 # (with the name a song card hands over, so the page shows it rather than the loading bars)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es music fJ9rUzIMcZQ --es title "'Bohemian Rhapsody'" --es channel "'Queen'" > /dev/null 2>&1
-sleep 14
-shot ytm-now-playing
+if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 8; else sleep 14; fi
+yshot ytm-now-playing
 key DPAD_DOWN; sleep 2
-shot ytm-now-playing-down
+yshot ytm-now-playing-down
+# The song's words (the pane's choice is kept; the hook picks it for the shot)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez lyrics true > /dev/null 2>&1
+sleep 8
+yshot ytm-lyrics
+adb logcat -d -s NeonLyrics:I | tail -n 3 > "$OUT/ytm-lyrics.txt" 2>&1 || true
 key BACK; sleep 1; key BACK; sleep 1
+[ -n "$YSRV" ] && { adb reverse --remove tcp:8091 > /dev/null 2>&1; kill "$YSRV" 2> /dev/null; }
 adb shell settings put global animator_duration_scale 0
 fi
 

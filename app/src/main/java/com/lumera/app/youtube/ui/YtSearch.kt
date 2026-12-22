@@ -562,6 +562,6 @@ private fun ChannelHit(video: YtVideo, modifier: Modifier, onClick: () -> Unit) 
             Text(video.title, style = Yt.body(19.sp, Yt.Text, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (video.subtitle.isNotBlank()) Text(video.subtitle, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text("KANAL", style = YtType.eyebrow(10.sp))
+        Text(com.lumera.app.os.osEn("KANAL", "CHANNEL"), style = YtType.eyebrow(10.sp))
     }
 }

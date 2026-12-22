@@ -304,6 +304,14 @@ class YtModel(private val scope: CoroutineScope) {
         growing += key
         scope.launch {
             val more = runCatching { YtEngine.more(row) }.getOrNull()
+            // Neon Tokyo OS: a page that didn't come keeps the row's place in the list, to be asked
+            // for again a few seconds on (one failure used to stop that row growing for good)
+            if (more == null && com.lumera.app.os.NeonOs.active) {
+                Log.i(tag, "next page of ${row.title} didn't come: asked again later")
+                delay(5_000)
+                growing -= key
+                return@launch
+            }
             feed.update { f -> f.copy(rows = f.rows.map { if (it.raw === row.raw) it.grownBy(more) else it }) }
             // The Shorts fetched beside the home feed grow in their own place
             if (feed === home) homeExtras.update { x -> if (x.shorts?.raw === row.raw) x.copy(shorts = x.shorts!!.grownBy(more)) else x }

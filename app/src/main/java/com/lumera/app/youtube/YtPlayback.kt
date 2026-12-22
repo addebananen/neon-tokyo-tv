@@ -285,6 +285,7 @@ object YtPlayback {
                 if (recover(error)) return
                 Log.w("NeonYouTube", "problem ${_state.value.video?.id}: player ${error.errorCodeName}", error)
                 _state.update { it.copy(loading = false, problem = osEn("Videon gick inte att spela (${error.errorCodeName})", "The video couldn't play (${error.errorCodeName})")) }
+                _state.value.video?.let { moveOnFromProblem(it) }
             }
         })
         exo = player
@@ -373,10 +374,19 @@ object YtPlayback {
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()
         val settings = YtSettings.get(context)
+        standInNow = false
         loadJob = scope.launch {
             val meta = async { YtEngine.metadata(video) }
             val segments = async {
                 if (settings.sponsorBlock && !video.isLive) YtEngine.sponsorSegments(video.id, settings.skipCategories) else emptyList()
+            }
+            // Neon Tokyo OS test hook: the CI's stand-in plays in place of YouTube's streams (which
+            // YouTube never sends to a cloud address), so the player is pictured while it plays
+            standIn?.takeIf { com.lumera.app.os.NeonOs.active }?.let { sub ->
+                playStandIn(context, player, video, sub, music, settings)
+                applyMetadata(meta.await())
+                _state.update { it.copy(segments = segments.await()) }
+                return@launch
             }
             val formats = takePrefetched(video.id)?.also { Log.i("NeonYouTube", "prefetched streams for ${video.id}") }
                 ?: fetchFormats(video)
@@ -399,6 +409,7 @@ object YtPlayback {
                     )
                 }
                 applyMetadata(meta.await())
+                moveOnFromProblem(video)
                 return@launch
             }
             val source = runCatching { withContext(Dispatchers.IO) { sourceFor(formats, video) } }
@@ -407,6 +418,7 @@ object YtPlayback {
             if (source == null) {
                 _state.update { it.copy(loading = false, problem = osEn("Den här videon går inte att spela här än", "This video can't play here yet")) }
                 applyMetadata(meta.await())
+                moveOnFromProblem(video)
                 return@launch
             }
             // Neon Tokyo OS: the thumbnails along it, for the seek bar's preview
@@ -445,6 +457,51 @@ object YtPlayback {
             exo?.let { applyCaptionChoice(it.currentTracks) }
             applyMetadata(meta.await())
             _state.update { it.copy(segments = segments.await()) }
+        }
+    }
+
+    /**
+     * Neon Tokyo OS test hook, set only by the CI (YouTubeActivity's `standin` extras, a localhost
+     * address): a local film with a storyboard sheet and English subtitles of its own that plays in
+     * place of YouTube's streams, so the player, the corner video and Now Playing are pictured
+     * while something plays. Everything else (names, channel, up next, chapters) is YouTube's.
+     */
+    class StandIn(val url: String, val board: String?, val boardEachMs: Int, val vtt: String?)
+    @Volatile var standIn: StandIn? = null
+    /** The stand-in plays now: its made-up 4K ladder stays as it is (the file has one size). */
+    private var standInNow = false
+
+    private fun playStandIn(context: Context, player: ExoPlayer, video: YtVideo, sub: StandIn, music: Boolean, settings: YtSettings) {
+        standInNow = true
+        val item = MediaItem.Builder()
+            .setMediaId(video.id)
+            .setUri(sub.url)
+            .setMediaMetadata(
+                MediaMetadata.Builder().setTitle(video.title).setArtist(video.channel)
+                    .setArtworkUri(Uri.parse("https://i.ytimg.com/vi/${video.id}/hqdefault.jpg")).build()
+            )
+            .apply {
+                if (sub.vtt != null && !music) setSubtitleConfigurations(listOf(
+                    MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.vtt)).setMimeType(MimeTypes.TEXT_VTT)
+                        .setLanguage("en").setLabel("English").build()
+                ))
+            }
+            .build()
+        val source = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context).createMediaSource(item)
+        val board = sub.board?.let { url -> YtStoryboard(sub.boardEachMs, 5, 5, 160, 90) { n -> if (n == 0) url else null } }
+        val captions = if (sub.vtt != null && !music) listOf(YtCaption("English", "en", false)) else emptyList()
+        captionsWanted = if (captions.isNotEmpty() && settings.captionLang.equals("en", true)) 0 else -1
+        val start = sentStart?.let { (id, ms) -> sentStart = null; ms.takeIf { id == video.id } } ?: 0L
+        player.setMediaSource(source, start)
+        player.prepare()
+        player.playWhenReady = !inBackground || music
+        Log.i("NeonYouTube", "stand-in for ${video.id}: ${sub.url}")
+        _state.update {
+            it.copy(
+                loading = false, storyboard = board, captions = captions, caption = -1,
+                qualities = listOf(2160, 1440, 1080, 720, 480, 360).map { h -> YtQuality(h, if (h >= 720) 60 else 30) },
+                playingQuality = YtQuality(if (qualityPick > 0) qualityPick else 2160, 60)
+            )
         }
     }
 
@@ -595,6 +652,10 @@ object YtPlayback {
      */
     private fun applyQualityChoice(tracks: Tracks) {
         val player = exo ?: return
+        if (standInNow) {
+            _state.update { it.copy(qualityPick = qualityPick, playingQuality = YtQuality(if (qualityPick > 0) qualityPick else 2160, 60)) }
+            return
+        }
         val groups = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
         val all = groups.flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.mapNotNull { YtQuality.of(g.getTrackFormat(it)) } }
         val qualities = all.groupBy { it.height }.map { (h, q) -> YtQuality(h, q.maxOf { it.fps }) }.sortedByDescending { it.height }
@@ -615,6 +676,7 @@ object YtPlayback {
     }
 
     private fun showPlayingQuality() {
+        if (standInNow) return
         val q = exo?.videoFormat?.let { YtQuality.of(it) }
         if (q != _state.value.playingQuality) _state.update { it.copy(playingQuality = q) }
     }
@@ -779,7 +841,9 @@ object YtPlayback {
         val next = meta.nextVideo?.let { YtVideo.from(it) }
         _state.update { s ->
             // A queue of one's own stays as it is, with YouTube's "up next" after it as a radio
-            val radio = (listOfNotNull(next) + suggestions).distinctBy { it.id }.take(40)
+            // (Neon Tokyo OS: never back to what just played; each song's own suggestions often hold the last one)
+            val played = if (com.lumera.app.os.NeonOs.active) s.history.map { it.id }.toHashSet() else emptySet()
+            val radio = (listOfNotNull(next) + suggestions).distinctBy { it.id }.filterNot { it.id in played }.take(40)
             val upNext = if (s.ownQueue) (s.upNext.take(s.queued) + radio.filterNot { r -> s.upNext.take(s.queued).any { it.id == r.id } }).take(200)
             else radio
             s.copy(
@@ -795,6 +859,23 @@ object YtPlayback {
                 chapters = meta.chapters.orEmpty().map { YtChapter(it.title.orEmpty(), it.startTimeMs) },
                 upNext = upNext
             )
+        }
+    }
+
+    /**
+     * Neon Tokyo OS: a song that can't play never stops the music (a party, a long queue): its
+     * problem shows a moment, then the next song starts. Videos keep their problem page.
+     */
+    private fun moveOnFromProblem(video: YtVideo) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        val s = _state.value
+        if (!s.songMode || s.upNext.isEmpty() || s.video?.id != video.id) return
+        scope.launch {
+            delay(2_500)
+            val now = _state.value
+            if (now.video?.id != video.id || now.problem == null) return@launch
+            Log.i("NeonYouTube", "moving on from ${video.id}: it can't play")
+            app?.let { next(it) }
         }
     }
 

@@ -150,7 +150,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             }
         }
 
-        item { Group("UPPSPELNING") }
+        item { Group(osEn("UPPSPELNING", "PLAYBACK")) }
         item {
             val current = YtSettings.QUALITIES.firstOrNull { it.first == settings.maxHeight.also { rev } } ?: YtSettings.QUALITIES.first()
             SettingRow(osEn("Högsta kvalitet", "Highest quality"), current.second) {

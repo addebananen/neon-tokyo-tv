@@ -187,7 +187,8 @@ class YouTubeActivity : ComponentActivity() {
                                 active = arriving,
                                 onBack = { onBackPressedDispatcher.onBackPressed() },
                                 onSearch = { model.popTo { it == YtScreen.NowPlaying }; model.openSearch() },
-                                onShowVideo = { watch() }
+                                onShowVideo = { watch() },
+                                onPartyOptions = { model.partySheet.value = true }
                             )
                             YtScreen.SignIn -> YtSignInScreen(onDone = { model.pop(); model.tab.value = YtTab.Home; model.resetAll() })
                             YtScreen.LinkPhone -> com.lumera.app.youtube.ui.YtLinkPhoneScreen()
@@ -307,7 +308,7 @@ class YouTubeActivity : ComponentActivity() {
     private fun openCard(video: YtVideo, row: YtRow?, music: Boolean) {
         when (video.kind) {
             YtVideo.Kind.Channel -> model.push(YtScreen.Channel(video.channelId ?: video.id, video.title))
-            YtVideo.Kind.Playlist -> model.push(YtScreen.Grid(video.title, "SPELLISTA") { YtEngine.open(video) })
+            YtVideo.Kind.Playlist -> model.push(YtScreen.Grid(video.title, osEn("SPELLISTA", "PLAYLIST")) { YtEngine.open(video) })
             else -> {
                 if (!video.playable) {
                     model.push(YtScreen.Grid(video.title, null) { YtEngine.open(video) })
@@ -352,6 +353,22 @@ class YouTubeActivity : ComponentActivity() {
         // Neon Tokyo OS: a look for YouTube, box-wide (the CI's OS pass photographs each)
         intent?.getStringExtra("ytlook")?.let { com.lumera.app.os.OsAppLooks.chooseYouTube(this, it) }
         intent?.removeExtra("ytlook")
+        // Neon Tokyo OS test hook (the CI): a local film plays in place of YouTube's streams, which
+        // YouTube never sends to a cloud address; taken only from this box's own localhost
+        if (com.lumera.app.os.NeonOs.active) intent?.getStringExtra("standin")?.let { url ->
+            fun local(u: String?) = u != null && (u.startsWith("http://localhost:") || u.startsWith("http://127.0.0.1:"))
+            if (local(url)) {
+                val board = intent?.getStringExtra("standin_board")?.takeIf { local(it) }
+                val vtt = intent?.getStringExtra("standin_vtt")?.takeIf { local(it) }
+                YtPlayback.standIn = YtPlayback.StandIn(url, board, intent?.getIntExtra("standin_each", 8_000) ?: 8_000, vtt)
+                android.util.Log.i("NeonYouTube", "stand-in on: $url board=${board != null} subtitles=${vtt != null}")
+            }
+        }
+        // Neon Tokyo OS test hook: Now Playing's pane on the song's words (the CI's lyrics shot)
+        if (com.lumera.app.os.NeonOs.active && intent?.getBooleanExtra("lyrics", false) == true) {
+            YtSettings.get(this).showLyrics = true
+            com.lumera.app.youtube.ui.lyricsAsked.tryEmit(Unit)
+        }
         when (intent?.getStringExtra(EXTRA_TAB)) {
             "music" -> model.tab.value = YtTab.Music
             "search" -> model.tab.value = YtTab.Search

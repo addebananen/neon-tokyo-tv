@@ -126,6 +126,9 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.gestures.animateScrollBy
 import kotlinx.coroutines.launch
 
+/** Neon Tokyo OS test hook (YouTubeActivity's `lyrics` extra): Now Playing turns to the song's words. */
+internal val lyricsAsked = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
 /**
  * The music player. An 80s city-pop night: a striped neon sun sets behind the cover while a
  * synthwave floor rolls towards you, and the record slides out of its sleeve and spins while the
@@ -135,7 +138,7 @@ import kotlinx.coroutines.launch
  * so the rest of the screen is never redrawn by them.
  */
 @Composable
-fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> Unit) {
+fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> Unit, onPartyOptions: () -> Unit = {}) {
     val context = LocalContext.current
     val player = remember { YtPlayback.player(context) }
     val now by YtPlayback.state.collectAsState()
@@ -150,6 +153,8 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
     // The right pane shows the queue or the song's words; the choice stays for the next songs
     var lyricsOn by remember { mutableStateOf(com.lumera.app.youtube.YtSettings.get(context).showLyrics) }
     fun showLyrics(on: Boolean) { lyricsOn = on; com.lumera.app.youtube.YtSettings.get(context).showLyrics = on }
+    // Neon Tokyo OS test hook: the CI's lyrics shot asks for the words on a screen already open
+    LaunchedEffect(Unit) { if (NeonOs.active) lyricsAsked.collect { showLyrics(true) } }
 
     DisposableEffect(player) {
         val l = object : Player.Listener {
@@ -221,7 +226,8 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
             .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (e.key) {
-                    Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { player.playWhenReady = !player.playWhenReady; true }
+                    // (through the player's own toggle: after a song ended or stopped, flipping playWhenReady did nothing)
+                    Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { if (NeonOs.active) YtPlayback.togglePause() else player.playWhenReady = !player.playWhenReady; true }
                     Key.MediaNext -> { YtPlayback.next(context); true }
                     Key.MediaPrevious -> { YtPlayback.previous(context); true }
                     Key.MediaFastForward -> { val t = player.currentPosition + 10_000; player.seekTo(t); pos.longValue = t; true }
@@ -268,7 +274,9 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                 val between = inner * 2
                 val rowWidth = discs + inner * 6 + between
                 val title = now.title.ifBlank { video?.title.orEmpty() }.ifBlank { if (now.loading) "Loading …" else "Now playing" }
-                val artist = now.channel.ifBlank { video?.channel.orEmpty() }.ifBlank { now.problem ?: "YouTube Music" }
+                // (a song that can't play says so where the artist stands, and the next one comes by itself)
+                val artist = now.problem?.let { p -> if (now.upNext.isNotEmpty()) "Can't play this song · the next one is coming" else p }
+                    ?: now.channel.ifBlank { video?.channel.orEmpty() }.ifBlank { "YouTube Music" }
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
                     // (a song with no square sleeve shows its video's picture whole, 16:9, not cut
                     // to a square: round 43 found a music video's faces cropped in half)
@@ -325,7 +333,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                         Spacer(Modifier.width(inner))
                         DeckSlot(58.dp) {
                             DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) osEn("Pausa", "Pause") else osEn("Spela", "Play"), big = true, requester = playRequester, compact = true) {
-                                if (player.isPlaying) player.pause() else player.play()
+                                YtPlayback.togglePause()
                             }
                         }
                         Spacer(Modifier.width(inner))
@@ -339,7 +347,9 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                         Spacer(Modifier.width(inner))
                         DeckSlot(46.dp) {
                             DeckButton(if (com.lumera.app.os.NeonOs.active) Icons.Rounded.Groups else Icons.Rounded.Celebration, if (party != null) osEn("Party på", "Party on") else "Party", lit = party != null, compact = true) {
-                                if (party == null) YtParty.start(context) else YtParty.stop()
+                                // (a party running opens its sheet, where ending it is a choice of its own:
+                                // one press used to end it and throw its code away)
+                                if (party == null) YtParty.start(context) else if (NeonOs.active) onPartyOptions() else YtParty.stop()
                             }
                         }
                     }
@@ -423,7 +433,14 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                         AnimatedVisibility(party != null, enter = fadeIn(tween(240)) + scaleIn(spring(dampingRatio = 0.7f), initialScale = 0.9f), exit = fadeOut(tween(200))) {
                             party?.let { PartyCard(it) }
                         }
-                        QueueList(now, firstRowRequester, queueList, onSearch) { v -> YtPlayback.play(context, v, now.upNext.drop(now.upNext.indexOf(v) + 1).take((now.queued - now.upNext.indexOf(v) - 1).coerceAtLeast(0)), true) }
+                        QueueList(now, firstRowRequester, queueList, onSearch) { v ->
+                            val at = now.upNext.indexOf(v)
+                            // Picked from your own queue: it plays from there on. Picked from the
+                            // radio after it: your queue stays and comes next (it used to be wiped)
+                            val keep = if (at < now.queued) now.upNext.drop(at + 1).take((now.queued - at - 1).coerceAtLeast(0))
+                                else if (NeonOs.active) now.upNext.take(now.queued) else emptyList()
+                            YtPlayback.play(context, v, keep, true)
+                        }
                     }
                 }
             }
