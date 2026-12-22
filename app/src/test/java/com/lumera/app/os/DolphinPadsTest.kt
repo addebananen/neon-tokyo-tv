@@ -39,4 +39,19 @@ class DolphinPadsTest {
         assertTrue(s.endsWith("fi; echo done"))
         assertEquals(32, DolphinPads.md5("x").length)
     }
+
+    @Test
+    fun everyPadInHandIsAPlayer() {
+        val files = DolphinPads.files("GameCube", listOf("Android/1/Wireless Controller", "Android/2/8BitDo Pro 2"))
+        val pads = files.getValue("GCPadNew.ini").lines()
+        assertTrue("[GCPad1]" in pads)
+        assertTrue("[GCPad2]" in pads)
+        assertTrue("Device = Android/2/8BitDo Pro 2" in pads)
+        val wii = DolphinPads.files("Wii", listOf("a", "b", "c", "d", "e")).getValue("WiimoteNew.ini").lines()
+        assertEquals(4, wii.count { it.startsWith("[Wiimote") })
+        // one player plugs in no other port; two plug in port 2 (SIDevice1)
+        assertEquals("", DolphinPads.portsScript("org.dolphinemu.dolphinemu", 1))
+        assertTrue("SIDevice1 = 6" in DolphinPads.portsScript("org.dolphinemu.dolphinemu", 2))
+        assertTrue("SIDevice2" !in DolphinPads.portsScript("org.dolphinemu.dolphinemu", 2))
+    }
 }

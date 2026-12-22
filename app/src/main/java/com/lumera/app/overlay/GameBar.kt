@@ -380,7 +380,9 @@ internal class GameBar(private val context: Context, private val actions: Action
             Act.Quit -> {
                 // (asks once, as a console does: a second OK ends the game, saved as it is left)
                 if (asked.value != "quit") { asked.value = "quit"; return }
-                if (retro.value == null) { quitApp(); return }
+                // (RetroArch itself is never ended from outside, even when it didn't answer: it
+                // is asked to quit, so it writes its saves; function critic 4)
+                if (retro.value == null && OsGames.serviceOf(shown.value?.pkg ?: "")?.name != "RetroArch") { quitApp(); return }
                 // (no resume first: the game goes, saved as it is left, and Home comes)
                 pausedByBar = false
                 heldIn = null
@@ -528,7 +530,9 @@ internal class GameBar(private val context: Context, private val actions: Action
             return
         }
         kotlin.concurrent.thread(name = "retro-status") {
-            val status = com.lumera.app.os.RetroCommand.status() ?: return@thread
+            // (a RetroArch just opened or busy writing can take longer than the first ask: once
+            // more, longer, before the menu goes on without its save cards; function critic 4)
+            val status = com.lumera.app.os.RetroCommand.status() ?: com.lumera.app.os.RetroCommand.status(1_000) ?: return@thread
             android.util.Log.i("GameBar", "classic game answers: ${status.game ?: "?"}")
             main.post {
                 // (only while this menu is still up over that game: a menu closed meanwhile never
@@ -598,7 +602,7 @@ internal class GameBar(private val context: Context, private val actions: Action
         /** How long a paused classic game stays paused for its screenshot (the menu leaves in 260 ms, the picture follows). */
         private const val SHOT_HOLD_MS = 1_800L
         /** How long a game app has, once Home is in front, to write what it keeps before it is ended. */
-        private const val QUIT_APP_WAIT_MS = 2_500L
+        private const val QUIT_APP_WAIT_MS = 5_000L
 
         /**
          * The RetroArch whose game the menu left paused as it went to Home or the app switcher
@@ -867,7 +871,7 @@ private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Bool
         GameBar.Act.Resume -> act.words to "Back to it"
         GameBar.Act.Switcher -> act.words to "Other apps"
         GameBar.Act.Quit -> if (asking) "Quit?" to "Press again" else act.words to when {
-            m.retro != null -> "Saves first"
+            m.retro != null || OsGames.serviceOf(m.shown.pkg)?.name == "RetroArch" -> "Saves first"
             // (Dolphin keeps the game's own saves only: what wasn't saved in the game is left)
             m.shown.pkg == com.lumera.app.os.RetroLibrary.DOLPHIN -> "Save in it first"
             else -> "Closes it"

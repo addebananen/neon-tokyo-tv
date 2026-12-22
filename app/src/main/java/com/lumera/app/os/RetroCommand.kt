@@ -126,7 +126,9 @@ object RetroCommand {
     private val AHEAD = setOf("NES", "SNES", "Game Boy", "GB Color", "Mega Drive", "Master System", "Game Gear", "PC Engine", "Atari 2600")
 
     /** Handhelds: their small screens scaled by whole steps, every pixel the same size on the TV. */
-    private val HANDHELDS = setOf("Game Boy", "GB Color", "GBA", "Game Gear", "DS")
+    // (not the DS: its two screens side by side are 512 wide, so whole steps left it a band
+    // across the middle of a 1080 picture; function critic 4)
+    private val HANDHELDS = setOf("Game Boy", "GB Color", "GBA", "Game Gear")
 
     /**
      * The 2D TV consoles: by whole steps too (a Super Nintendo's 224 lines at 4.82 times on a
@@ -197,6 +199,11 @@ object RetroCommand {
         appendLine("run_ahead_secondary_instance = \"$ahead\"")
         // (and a frame less queued on the light consoles where RetroArch draws with Vulkan)
         appendLine("video_max_swapchain_images = \"${if (ahead) 2 else 3}\"")
+        // (and with GL, RetroArch's own on Android, the GPU waited for each frame on the light
+        // consoles, so none is queued ahead of the screen; function critic 4: the line above is
+        // Vulkan's alone)
+        appendLine("video_hard_sync = \"$ahead\"")
+        appendLine("video_hard_sync_frames = \"0\"")
         // Sound a box can keep up with at half RetroArch's Android default (128 ms, set for
         // phones), so it stays with the picture
         appendLine("audio_latency = \"64\"")

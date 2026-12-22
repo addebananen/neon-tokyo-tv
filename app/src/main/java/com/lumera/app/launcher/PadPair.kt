@@ -704,7 +704,10 @@ internal class PadFinder(private val context: Context) {
             addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
         }
-        runCatching { ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED) }
+        // (exported: the Bluetooth stack runs as its own uid, not the system's, so a receiver kept to the app
+        // hears none of its finds; these are protected broadcasts only the stack can send. Function
+        // critic 4: the Nearby list would stay empty on the box)
+        runCatching { ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED) }
         context.getSystemService(InputManager::class.java)?.registerInputDeviceListener(inputs, main)
         scan()
     }

@@ -13,12 +13,14 @@ object DolphinTune {
     private const val TAG = "DolphinTune"
     private const val PREFS = "neon_os_dolphin"
 
-    /** The first controller connected, as Dolphin will name it, or null. */
-    private fun pad(): InputDevice? =
+    /** The controllers connected, in player order (Android's controller numbers), at most four. */
+    private fun pads(): List<InputDevice> =
         InputDevice.getDeviceIds().asSequence().mapNotNull { InputDevice.getDevice(it) }
             .filter { OsGames.isPad(it) && (it.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD }
             .sortedBy { if (it.controllerNumber > 0) it.controllerNumber else Int.MAX_VALUE }
-            .firstOrNull()
+            .distinctBy { it.descriptor }
+            .take(4)
+            .toList()
 
     /**
      * Sets up the pad in hand for a game of [console] in Dolphin [pkg], where Dolphin's own mappings
@@ -26,12 +28,16 @@ object DolphinTune {
      */
     fun ensure(context: Context, pkg: String, console: String): Boolean {
         if (!RootShell.possible) return true
-        val pad = pad() ?: run { Log.i(TAG, "$console in $pkg: no controller connected"); return true }
-        val device = DolphinPads.device(pad.controllerNumber, pad.name)
-        val files = DolphinPads.files(console, device)
+        val pads = pads()
+        if (pads.isEmpty()) { Log.i(TAG, "$console in $pkg: no controller connected"); return true }
+        // (every pad in hand, player 1 to 4: a game for four plays with four; function critic 4)
+        val devices = pads.map { DolphinPads.device(it.controllerNumber, it.name) }
+        val device = devices.joinToString(", ")
+        val files = DolphinPads.files(console, devices)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val written = files.keys.mapNotNull { n -> prefs.getString(n, null)?.let { n to it } }.toMap()
-        val out = RootShell.run(DolphinPads.script(pkg, files, written), 8_000) ?: return true
+        val ports = if (console == "Wii") "" else DolphinPads.portsScript(pkg, devices.size)
+        val out = RootShell.run(DolphinPads.script(pkg, files, written, ports), 8_000) ?: return true
         val edit = prefs.edit()
         for ((name, text) in files) if (out.contains("wrote $name")) edit.putString(name, DolphinPads.md5(text))
         edit.apply()

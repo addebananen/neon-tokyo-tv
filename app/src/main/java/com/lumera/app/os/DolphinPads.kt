@@ -45,9 +45,9 @@ object DolphinPads {
         "Right" to "${k("Axis 15+")} | ${k("Right")}"
     )
 
-    /** GCPadNew.ini: port 1 the pad [device] as a GameCube controller. */
-    fun gameCube(device: String): String = buildString {
-        appendLine("[GCPad1]")
+    /** GCPadNew.ini's section for [port] (1-4): the pad [device] as a GameCube controller. */
+    fun gameCube(device: String, port: Int = 1): String = buildString {
+        appendLine("[GCPad$port]")
         appendLine("Device = $device")
         appendLine("Buttons/A = ${k("Button A")}")
         appendLine("Buttons/B = ${k("Button X")}")
@@ -71,9 +71,9 @@ object DolphinPads {
         appendLine("Rumble/Motor = ${k("Motor 0")}")
     }
 
-    /** WiimoteNew.ini: Wii Remote 1 emulated, with a Nunchuk, on the pad [device]. */
-    fun wii(device: String): String = buildString {
-        appendLine("[Wiimote1]")
+    /** WiimoteNew.ini's section for Wii Remote [port] (1-4): emulated, with a Nunchuk, on the pad [device]. */
+    fun wii(device: String, port: Int = 1): String = buildString {
+        appendLine("[Wiimote$port]")
         appendLine("Device = $device")
         appendLine("Source = 1")
         appendLine("Buttons/A = ${k("Button A")}")
@@ -106,9 +106,36 @@ object DolphinPads {
     }
 
     /** The files the box writes for a game of [console] ("GameCube" or "Wii"), by name. */
-    fun files(console: String, device: String): Map<String, String> =
-        if (console == "Wii") mapOf("WiimoteNew.ini" to wii(device), "GCPadNew.ini" to gameCube(device))
-        else mapOf("GCPadNew.ini" to gameCube(device))
+    fun files(console: String, device: String): Map<String, String> = files(console, listOf(device))
+
+    /**
+     * The files for every pad connected, [devices] in player order (at most four): player 2 on
+     * port 2 and so on, so a game for four plays with four (function critic 4: only player 1 was
+     * set up).
+     */
+    fun files(console: String, devices: List<String>): Map<String, String> {
+        val players = devices.take(4)
+        val pads = players.mapIndexed { i, d -> gameCube(d, i + 1) }.joinToString("\n")
+        return if (console == "Wii") mapOf("WiimoteNew.ini" to players.mapIndexed { i, d -> wii(d, i + 1) }.joinToString("\n"), "GCPadNew.ini" to pads)
+        else mapOf("GCPadNew.ini" to pads)
+    }
+
+    /**
+     * Root's lines that plug a standard GameCube controller into ports 2 to [players] in Dolphin's
+     * own settings (Dolphin.ini, [Core] SIDevice1-3 = 6), where a port is empty (0) or not set;
+     * a port given another device in Dolphin is left as it is.
+     */
+    fun portsScript(pkg: String, players: Int): String = buildString {
+        if (players < 2) return@buildString
+        val ini = quote(configDir(pkg) + "/Dolphin.ini")
+        append("i=$ini; [ -f \"\$i\" ] || printf '[Core]\\n' > \"\$i\"; grep -q '^\\[Core\\]' \"\$i\" || printf '\\n[Core]\\n' >> \"\$i\"; ")
+        for (port in 1 until players.coerceAtMost(4)) {
+            append("if grep -q '^SIDevice$port = 0' \"\$i\"; then sed -i 's/^SIDevice$port = 0\$/SIDevice$port = 6/' \"\$i\"; ")
+            append("elif ! grep -q '^SIDevice$port ' \"\$i\"; then sed -i '/^\\[Core\\]/a SIDevice$port = 6' \"\$i\"; fi; ")
+        }
+        append("chown \$(stat -c %u:%g \"\$(dirname \"\$i\")\") \"\$i\"; chmod 660 \"\$i\"; ")
+        append("chcon \$(ls -Zd \"\$(dirname \"\$i\")\" | awk '{print \$1}') \"\$i\" 2>/dev/null; echo ports; ")
+    }
 
     /** The md5 of [text] as md5sum prints it, to know the box's own file again. */
     fun md5(text: String): String =
@@ -121,7 +148,7 @@ object DolphinPads {
      * "wrote <name>" or "kept <name>" for each, then "done"; "no dolphin folder" before Dolphin's
      * first start (its folder is made as it first runs).
      */
-    fun script(pkg: String, files: Map<String, String>, written: Map<String, String>): String = buildString {
+    fun script(pkg: String, files: Map<String, String>, written: Map<String, String>, ports: String = ""): String = buildString {
         val dir = quote(configDir(pkg))
         val files0 = quote(configDir(pkg).substringBeforeLast('/'))
         append("d=$dir; if [ ! -d $files0 ]; then echo 'no dolphin folder'; else ")
@@ -137,6 +164,8 @@ object DolphinPads {
             append("chcon \"\$c\" \"\$f\" 2>/dev/null || restorecon \"\$f\" 2>/dev/null; echo ${quote("wrote $name")}; ")
             append("else echo ${quote("kept $name")}; fi; ")
         }
+        // (and the GameCube ports for every player, [portsScript], once the folder is there)
+        if (ports.isNotEmpty()) append("[ -d \"\$d\" ] && { $ports}; ")
         append("fi; echo done")
     }
 

@@ -487,8 +487,12 @@ object RetroLibrary {
         }
         kotlin.concurrent.thread(name = "retro-continue") {
             val status = RetroCommand.status()
-            Log.i(TAG, "continue ${game.name}: RetroArch ${if (status != null) "has ${status.game ?: "a game"}, to the front" else "has none, start it"}")
-            if (status != null) android.os.Handler(android.os.Looper.getMainLooper()).post(bringBack)
+            // (RetroArch left in the background stops its loop and answers no command: still
+            // running, it is brought back as it is, never started over; function critic 4)
+            val running = status != null || (RootShell.possible && game.pkg.isNotEmpty() &&
+                RootShell.run("pidof ${RootShell.quote(game.pkg)} >/dev/null && echo up || echo down", 3_000)?.contains("up") == true)
+            Log.i(TAG, "continue ${game.name}: RetroArch ${if (status != null) "has ${status.game ?: "a game"}, to the front" else if (running) "runs behind, to the front" else "has none, start it"}")
+            if (running) android.os.Handler(android.os.Looper.getMainLooper()).post(bringBack)
             else play(app, game)
         }
     }
@@ -629,6 +633,12 @@ object RetroLibrary {
                 // (the box fetches the console's player itself; it couldn't now: said, and nothing
                 // else opens, never RetroArch's own menu)
                 gettingReady(context, game, "Couldn't get the ${game.console.short} player", "Check the box's network, then play again", holdMs = 6_000L, glyph = com.lumera.app.launcher.Glyph.Offline)
+                return false
+            }
+            // (the OS's root refused in Magisk: where to allow it, as for a game it couldn't
+            // copy; the box fetches the player itself once it may; function critic 4)
+            if (NeonOs.active) {
+                gettingReady(context, game, "Allow Neon Tokyo OS in Magisk", "Magisk › Superuser · then play again", holdMs = 9_000L, glyph = com.lumera.app.launcher.Glyph.Lock)
                 return false
             }
             // (a box without root can't put a player in RetroArch: RetroArch's own downloader,

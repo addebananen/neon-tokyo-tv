@@ -61,6 +61,11 @@ class RetroCommandTest {
         assertTrue("video_scale_integer = \"true\"" in RetroCommand.settingsText(null, "SNES").lines())
         assertTrue("video_scale_integer_scaling = \"2\"" in RetroCommand.settingsText(null, "SNES").lines())
         assertTrue("video_scale_integer = \"false\"" in RetroCommand.settingsText(null, "N64").lines())
+        // the DS's two screens side by side fill the width (whole steps left a band); the light
+        // consoles wait for each frame on GL too
+        assertTrue("video_scale_integer = \"false\"" in RetroCommand.settingsText(null, "DS").lines())
+        assertTrue("video_hard_sync = \"true\"" in RetroCommand.settingsText(null, "SNES").lines())
+        assertTrue("video_hard_sync = \"false\"" in RetroCommand.settingsText(null, "N64").lines())
         // (the GBA isn't run twice over: too heavy for the box's cores)
         assertTrue("run_ahead_enabled = \"false\"" in RetroCommand.settingsText(null, "GBA").lines())
         // (an older RetroArch's quit asks no second press either, and the game's own saves are written every 10 s)
