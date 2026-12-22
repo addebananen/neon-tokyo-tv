@@ -33,6 +33,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -768,6 +769,7 @@ class NeonOverlayService : AccessibilityService() {
         // Every banner leaves a notice in the Control Center, in case it was missed
         if (notice) com.lumera.app.os.OsNotices.add(this, note.glyph, note.title, note.detail.takeIf { it.isNotEmpty() })
         if (diagnostics?.isShowing == true) return
+        OsBanners.drawn.value = null
         bannerNote.value = note
         if (banner?.isShowing != true) {
             val window = OverlayWindow(this, OverlayWindow.TOP_RIGHT, exitMs = 240L) { shown ->
@@ -782,6 +784,9 @@ class NeonOverlayService : AccessibilityService() {
         OsBanners.over = true
         bannerJob?.cancel()
         bannerJob = scope.launch {
+            // The hold counts from the first frame drawn all the way in, not from the ask: a busy
+            // box (the 4K emulator: 3 s) took most of a short banner's time just drawing it
+            kotlinx.coroutines.withTimeoutOrNull(4_000L) { OsBanners.drawn.first { it == note } }
             delay(holdMs)
             hideBanner()
         }
@@ -1028,12 +1033,12 @@ class NeonOverlayService : AccessibilityService() {
          * Neon Tokyo OS: another app's notification, as the box's own banner with that app's icon
          * ([com.lumera.app.os.OsAppNotices] has kept it for the Control Center already).
          */
-        fun appNotice(pkg: String, title: String, detail: String) {
+        fun appNotice(pkg: String, title: String, detail: String, app: String? = null) {
             if (!com.lumera.app.os.NeonOs.active) return
             val service = instance ?: return
             Thread {
                 val icon = com.lumera.app.overlay.OsBanners.appIcon(service, pkg)
-                service.handler.post { service.showBanner(BannerNote(com.lumera.app.launcher.Glyph.Bell, title, detail, icon = icon), maxOf(OsBanners.APP_MS, OsBanners.testHoldMs), notice = false) }
+                service.handler.post { service.showBanner(BannerNote(com.lumera.app.launcher.Glyph.Bell, title, detail, icon = icon, app = app), maxOf(OsBanners.APP_MS, OsBanners.testHoldMs), notice = false) }
             }.apply { isDaemon = true }.start()
         }
 

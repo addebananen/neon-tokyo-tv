@@ -2895,7 +2895,8 @@ private fun RoundButton(
 /** A button's sign, white, or dark on a white button in focus. */
 @Composable
 private fun ButtonGlyph(glyph: Glyph, ink: () -> Color) {
-    NeonGlyph(glyph, ink, Modifier.size(13.dp), plain = true)
+    // (Neon Tokyo OS: a size larger, critic h1 found the marks thin and faint over the sea's light)
+    NeonGlyph(glyph, ink, Modifier.size(if (com.lumera.app.os.NeonOs.active) 15.dp else 13.dp), plain = true)
 }
 
 /** Home or All apps. Pointing at a tab opens it, as on other TV home screens. */

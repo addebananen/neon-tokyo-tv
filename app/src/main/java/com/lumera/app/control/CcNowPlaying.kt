@@ -69,6 +69,12 @@ import com.lumera.app.launcher.Glyph
 import com.lumera.app.launcher.NeonGlyph
 import com.lumera.app.launcher.Track
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.scale
 
 /**
  * Neon Tokyo OS: Now Playing in the Control Center, as tvOS 26 has it. Whatever plays on the box
@@ -163,7 +169,9 @@ internal fun nowAppName(context: Context, track: Track): String {
         val pm = context.packageManager
         pm.getApplicationLabel(pm.getApplicationInfo(track.packageName, 0)).toString()
     }.getOrNull() ?: when {
-        track.packageName.contains("youtube.music") || track.packageName.contains("ytmusic") -> "YouTube Music"
+        // (the TV's YouTube Music is com.google.android.youtube.tvmusic: never "Tvmusic")
+        track.packageName.contains("youtube.music") || track.packageName.contains("ytmusic") || track.packageName.contains("tvmusic") -> "YouTube Music"
+        track.packageName.startsWith("com.google.android.youtube") -> "YouTube"
         track.packageName.contains("spotify") -> "Spotify"
         else -> track.packageName.substringAfterLast('.').replaceFirstChar { it.uppercase() }
     }
@@ -219,6 +227,7 @@ private fun Modifier.timeLine(done: () -> Float, lit: () -> Float): Modifier = d
  * The Now Playing tile at the head of the front page: cover, title, the artist (or channel) and
  * the app, the time line, and whether it plays. Clear glass at rest, the white plate in focus.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun NowTile(model: CcModel, focused: Boolean, pane: Modifier.(lit: () -> Float) -> Modifier) {
     val track = model.track ?: return
@@ -238,15 +247,22 @@ internal fun NowTile(model: CcModel, focused: Boolean, pane: Modifier.(lit: () -
             .padding(start = 8.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Cover(track, Modifier.height(54.dp).width(if (wide) 96.dp else 54.dp).clip(RoundedCornerShape(12.dp)))
+        // The cover with the app's own mark on its corner (critic h1: "· YouTube" cost the line its
+        // words; the mark says whose it is in less room)
+        Box(Modifier.height(54.dp).width(if (wide) 96.dp else 54.dp)) {
+            Cover(track, Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)))
+            AppMark(track, Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(20.dp))
+        }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
+            // In focus a title too long for the tile runs through it, after a beat, as tvOS's do
             BasicText(
-                track.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                track.title, maxLines = 1, overflow = if (focused) TextOverflow.Clip else TextOverflow.Ellipsis,
+                modifier = if (focused) Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1000) else Modifier,
                 style = TextStyle(fontFamily = Body, fontSize = 12.5.sp, color = ink, shadow = shadeOf(lit))
             )
             BasicText(
-                listOfNotNull(track.artist, app).distinct().joinToString(" \u00b7 "), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                track.artist?.takeIf { it.isNotBlank() } ?: app, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = TextStyle(fontFamily = Body, fontSize = 10.5.sp, color = small, shadow = shadeOf(lit))
             )
             if (track.duration > 0 && track.position >= 0) {
@@ -299,19 +315,30 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
     val wide = remember(track.art, track.duration, track.tag) { track.wideArt() }
     Column(Modifier.width(width.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         PageHead("Now playing")
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(4.dp))
         val coverShape = RoundedCornerShape(if (wide) 16.dp else 18.dp)
-        val coverMod = if (wide) Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(((width - 8) * 9f / 16f).dp)
-        else Modifier.size(168.dp)
-        // The cover's own colour as a soft light round it, as the music shelf's widget glows
+        // (critic h1: the page ran to 25 px off the screen's foot; the cover gives the room, so the
+        // page ends where every other page of the panel does)
+        val coverW = (width - 8).coerceAtMost(240)
+        val coverMod = if (wide) Modifier.width(coverW.dp).height((coverW * 9f / 16f).dp) else Modifier.size(144.dp)
+        // The cover's own colour as a soft light round it, as the music shelf's widget glows: a
+        // round pool that fades out before the page's title and the panel's sides (no edge to it)
         val glow = remember(track.art) { track.art?.let { vividOf(it) } ?: Color(0xFF39C4FF) }
         Box(
             coverMod.drawBehind {
-                drawRoundRect(
-                    Brush.radialGradient(listOf(glow.copy(alpha = 0.38f), Color.Transparent), center = Offset(size.width / 2f, size.height * 0.62f), radius = size.maxDimension * 0.75f),
-                    topLeft = Offset(-size.width * 0.25f, -size.height * 0.2f), size = Size(size.width * 1.5f, size.height * 1.45f),
-                    cornerRadius = CornerRadius(size.minDimension * 0.4f)
-                )
+                val c = Offset(size.width / 2f, size.height * 0.6f)
+                val r = size.width * (if (wide) 0.62f else 0.78f)
+                // squashed so it is gone a little above the cover's top
+                val ky = ((c.y + 12.dp.toPx()) / r).coerceAtMost(1f)
+                scale(1f, ky, pivot = c) {
+                    drawCircle(
+                        Brush.radialGradient(
+                            0f to glow.copy(alpha = 0.36f), 0.5f to glow.copy(alpha = 0.16f), 1f to Color.Transparent,
+                            center = c, radius = r
+                        ),
+                        radius = r, center = c
+                    )
+                }
             }
         ) {
             Cover(track, Modifier.fillMaxSize().clip(coverShape))
@@ -332,7 +359,8 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
             Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(4.dp).timeLine({ pos.longValue.toFloat() / track.duration }, { 0f }))
             Spacer(Modifier.height(5.dp))
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
-                val time = TextStyle(fontFamily = Body, fontSize = 10.5.sp, color = Color.White.copy(alpha = 0.7f), shadow = shadeOf(0f))
+                // (digits of one width, so the time never jitters as it counts)
+                val time = TextStyle(fontFamily = Body, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.75f), fontFeatureSettings = "tnum", shadow = shadeOf(0f))
                 TimeText({ NowRules.clock(pos.longValue) }, time)
                 Spacer(Modifier.weight(1f))
                 TimeText({ "-" + NowRules.clock((track.duration - pos.longValue).coerceAtLeast(0L)) }, time)
@@ -346,10 +374,12 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
             }
         }
         Spacer(Modifier.height(14.dp))
-        NowRow(Glyph.Play, "Open $app", null, focus == NowRules.Key.Open, pane)
+        // The app's own icon on its row, and the sound's own device (AirPods, a soundbar) on its,
+        // as the front page's tile draws it; both lead somewhere, so both end in the arrow
+        NowRow(Glyph.Play, "Open $app", null, focus == NowRules.Key.Open, pane, chevron = true, mark = { AppMark(track, Modifier.size(30.dp), plate = false) })
         Spacer(Modifier.height(6.dp))
         val out = model.connected?.name ?: model.wired?.let { if (it.inUse == com.lumera.app.launcher.WiredOutput.Hdmi) "Soundbar" else null } ?: "TV Speakers"
-        NowRow(Glyph.Speaker, "Sound output", out, focus == NowRules.Key.Sound, pane, chevron = true)
+        NowRow(soundGlyph(model), "Sound output", out, focus == NowRules.Key.Sound, pane, chevron = true)
         Spacer(Modifier.height(6.dp))
     }
 }
@@ -436,7 +466,10 @@ private fun Skip(back: Boolean, ink: () -> Color, modifier: Modifier) {
 
 /** A row under the buttons, as the Control Center's lists draw theirs. */
 @Composable
-private fun NowRow(glyph: Glyph, title: String, value: String?, focused: Boolean, pane: Modifier.(lit: () -> Float) -> Modifier, chevron: Boolean = false) {
+private fun NowRow(
+    glyph: Glyph, title: String, value: String?, focused: Boolean, pane: Modifier.(lit: () -> Float) -> Modifier,
+    chevron: Boolean = false, mark: (@Composable () -> Unit)? = null
+) {
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(120), label = "NowRowLit")
     val scale by animateFloatAsState(if (focused) 1.03f else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "NowRowScale")
     val ink = lerp(Color.White, Ink, lit)
@@ -448,7 +481,7 @@ private fun NowRow(glyph: Glyph, title: String, value: String?, focused: Boolean
             .padding(start = 8.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
+        if (mark != null) mark() else Box(
             Modifier.size(30.dp).drawBehind { drawCircle(lerp(Color.White.copy(alpha = 0.14f), Ink.copy(alpha = 0.08f), lit)) },
             contentAlignment = Alignment.Center
         ) { NeonGlyph(glyph, { ink }, Modifier.size(15.dp), plain = true) }
@@ -464,6 +497,45 @@ private fun NowRow(glyph: Glyph, title: String, value: String?, focused: Boolean
                 val k = size.minDimension / 100f
                 val p = Path().apply { moveTo(36f * k, 14f * k); lineTo(72f * k, 50f * k); lineTo(36f * k, 86f * k) }
                 drawPath(p, ink.copy(alpha = 0.7f), style = Stroke(width = 12f * k, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
+    }
+}
+
+/**
+ * Whose it is, as a mark: the app's own icon in a circle (as banners and notices draw apps), or
+ * for the OS's own players their own mark (YouTube's red, the film app's icon). [plate] puts it
+ * on a dark ring, for sitting on a cover's corner.
+ */
+@Composable
+private fun AppMark(track: Track, modifier: Modifier, plate: Boolean = true) {
+    val context = LocalContext.current
+    val own = track.packageName == context.packageName
+    val youtube = own && track.tag.orEmpty().contains("youtube", ignoreCase = true)
+    val icon by produceState<ImageBitmap?>(null, track.packageName, youtube) {
+        if (youtube) return@produceState
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.overlay.OsBanners.appIcon(context, track.packageName) }
+    }
+    Box(
+        modifier
+            .then(if (plate) Modifier.drawBehind { drawCircle(Color(0xFF0B1226).copy(alpha = 0.85f), radius = size.minDimension / 2f + 1.5.dp.toPx()) } else Modifier)
+            .clip(CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        val shown = icon
+        when {
+            shown != null -> Image(shown, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else -> {
+                // (no icon to read: the app's mark from the box's own set, in its colour)
+                val (glyph, tint) = when {
+                    youtube -> Glyph.YouTube to Color(0xFFFF1F3D)
+                    track.packageName.contains("music") -> Glyph.YtMusic to Color(0xFFFF6FB5)
+                    track.packageName.contains("spotify") -> Glyph.Spotify to Color(0xFF1ED760)
+                    else -> Glyph.Note to Color.White
+                }
+                Box(Modifier.fillMaxSize().drawBehind { drawCircle(Color(0xFF151B33)) }, contentAlignment = Alignment.Center) {
+                    NeonGlyph(glyph, { tint }, Modifier.fillMaxSize(0.62f), plain = true)
+                }
             }
         }
     }

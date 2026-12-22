@@ -436,7 +436,7 @@ private fun glyphOf(item: CcItem): Glyph = when (item) {
 }
 
 /** The Sound button's mark: what plays the sound now (the device, the soundbar or the TV). */
-private fun soundGlyph(model: CcModel): Glyph = model.connected?.kind?.glyph
+internal fun soundGlyph(model: CcModel): Glyph = model.connected?.kind?.glyph
     ?: if (model.wired?.inUse == WiredOutput.Hdmi) Glyph.Soundbar else Glyph.TvScreen
 
 private fun labelOf(item: CcItem): String = when (item) {
@@ -716,10 +716,11 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             Spacer(Modifier.width(8.dp))
         }
         if (row.value != null && Os) {
-            // (a choice that steps on with each press: its value as the switches' word is)
-            BasicText(row.value, maxLines = 1, style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
+            // (a choice that steps on with each press: its value as the switches' word is; a
+            // notice's time, fixed at the right so a long body never pushes it out: critic h1)
+            BasicText(row.value, maxLines = 1, modifier = Modifier.padding(start = 8.dp), style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
             // (the arrow's room kept, so every value ends on one right edge, as Settings': round 45)
-            Spacer(Modifier.width(24.dp))
+            if (row.opens) { Spacer(Modifier.width(6.dp)); Chevron(ink) } else Spacer(Modifier.width(24.dp))
         } else if (row.toggle != null && Os) {
             // tvOS writes a setting's state as a word on the right
             BasicText(if (row.toggle) "On" else "Off", style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
@@ -737,7 +738,8 @@ private fun AppIconDisc(pkg: String) {
     val icon by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, pkg) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.overlay.OsBanners.appIcon(context, pkg) }
     }
-    Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+    // (a circle, as the banner draws the same icon: critic h1)
+    Box(Modifier.size(30.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
         val i = icon
         if (i != null) androidx.compose.foundation.Image(i, null, Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
         else NeonGlyph(Glyph.Bell, Color.White.copy(alpha = 0.7f), Modifier.size(17.dp), plain = true)

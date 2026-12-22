@@ -72,7 +72,7 @@ object OsAppNotices {
         if (!fresh) return
         val quiet = runCatching { com.lumera.app.control.Quiet.on(context) }.getOrDefault(false) || muted(context, n.pkg)
         Log.i(TAG, "kept from ${n.pkg}: $title${if (banners(n, quiet, again)) " (banner)" else ""}")
-        if (banners(n, quiet, again)) com.lumera.app.overlay.NeonOverlayService.appNotice(n.pkg, title, detail ?: app)
+        if (banners(n, quiet, again)) com.lumera.app.overlay.NeonOverlayService.appNotice(n.pkg, title, detail.orEmpty(), app)
     }
 
     /** The app took its notification back: its way in goes too (the notice stays in the list). */

@@ -177,9 +177,11 @@ class CcModel {
             add(
                 CcRow(
                     "notice:${n.at}:$i", n.title,
-                    // (an app's own words, else its name: its icon says whose it is)
-                    listOfNotNull(n.detail ?: n.app, com.lumera.app.os.OsNotices.ago(n.at, now)).joinToString(" \u00b7 "),
+                    // An app's: its name, then its own words (critic h1: the icon alone did not say
+                    // whose); the box's own: what it tells. The time stands at the right
+                    listOfNotNull(n.app?.takeIf { n.pkg != null }, n.detail).distinct().joinToString(" \u00b7 ").ifEmpty { null },
                     CcRow.Kind.Note, glyph = n.glyph, pkg = n.pkg,
+                    value = com.lumera.app.os.OsNotices.ago(n.at, now),
                     // OK takes it somewhere: the app, or the page about what it tells
                     opens = NoticeRules.goesTo(n.pkg, n.glyph) != NoticeRules.To.Nowhere
                 )
