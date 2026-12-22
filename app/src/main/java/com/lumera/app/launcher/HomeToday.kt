@@ -605,7 +605,8 @@ private fun Words(
     alpha: Float = 1f,
     color: Color? = null,
     bold: Boolean = false,
-    glow: Color? = null
+    glow: Color? = null,
+    end: Boolean = false
 ) {
     val look = LocalHomeLook.current
     // Neon Tokyo OS, Increase contrast: the quieter lines come most of the way up to full
@@ -619,6 +620,7 @@ private fun Words(
             fontFamily = look.font,
             fontWeight = if (bold) FontWeight.SemiBold else look.weight,
             fontSize = size,
+            textAlign = if (end) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Unspecified,
             color = (color ?: look.text).copy(alpha = shown),
             shadow = when {
                 glow != null && look.glowingText -> Shadow(glow.copy(alpha = 0.7f), blurRadius = 14f)
@@ -986,7 +988,10 @@ private fun BoxScope.HockeyCard(now: HockeyNow, color: Color, focused: Boolean, 
             ) { text ->
                 Words(text, if (text == "vs") 12.sp else if (small) 17.sp else 20.sp, Modifier.padding(horizontal = 6.dp), alpha = if (text == "vs") 0.6f else 1f, glow = color.takeIf { text != "vs" }, bold = text != "vs")
             }
-            Words(game.away.short, nameSize, Modifier.weight(1f).padding(start = if (small) 2.dp else 6.dp), bold = game.away.code == now.team)
+            // (Neon Tokyo OS: the away name against its crest, as the home name is against its own:
+            // critic h2 saw Luleå 60 px from its crest)
+            Words(game.away.short, nameSize, Modifier.weight(1f).padding(start = if (small) 2.dp else 6.dp), bold = game.away.code == now.team, end = small)
+            if (small) Spacer(Modifier.width(6.dp))
             TeamBadge(game.away, Modifier.size(if (small) 22.dp else 28.dp))
         }
         val foot = when (now.mode) {

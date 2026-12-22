@@ -547,9 +547,13 @@ private fun CardHeader(app: SwitcherEntry, now: Track? = null, front: () -> Floa
                         clip = true
                     }
             ) {
-                val shownIcon by animateFloatAsState(if (icon != null) 1f else 0f, tween(200), label = "switcherIcon")
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = shownIcon }.background(Color.White.copy(alpha = 0.12f)))
+                // The OS's own YouTube on a box without the YouTube app has no icon to borrow: it
+                // shows its own red mark there rather than an empty slot (critic h2)
+                val ownMark = app.packageName == RecentApps.NEON_YOUTUBE && art == null
+                val shownIcon by animateFloatAsState(if (icon != null || ownMark) 1f else 0f, tween(200), label = "switcherIcon")
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = shownIcon }.background(if (ownMark) Color(0xFF1C0D12) else Color.White.copy(alpha = 0.12f)))
                 icon?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = shownIcon }) }
+                if (ownMark) NeonGlyph(Glyph.YouTube, YOUTUBE_RED, Modifier.fillMaxSize().padding(9.dp), plain = true)
             }
             Spacer(Modifier.width(14.dp))
             BasicText(
