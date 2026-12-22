@@ -55,6 +55,9 @@ object RemoteActions {
         "previous" -> media(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
         "rewind" -> media(context, KeyEvent.KEYCODE_MEDIA_REWIND)
         "forward" -> media(context, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
+        // The phone's Now Playing strip (OS): ten seconds back or on in what plays
+        "back10" -> if (PhoneRemote.seekBy(-10_000)) "ok" else media(context, KeyEvent.KEYCODE_MEDIA_REWIND)
+        "fwd10" -> if (PhoneRemote.seekBy(10_000)) "ok" else media(context, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
         "volup" -> volume(context, AudioManager.ADJUST_RAISE)
         "voldown" -> volume(context, AudioManager.ADJUST_LOWER)
         "mute" -> volume(context, AudioManager.ADJUST_TOGGLE_MUTE)

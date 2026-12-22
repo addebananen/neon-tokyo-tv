@@ -167,6 +167,33 @@ h1, h2 { margin: 0; font-family: 'Kanit', sans-serif; font-style: italic; font-w
 .vol .bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, var(--magenta), var(--cyan)); box-shadow: 0 0 10px var(--magenta); transition: width .3s var(--settle); }
 .vol.muted .bar i { background: var(--muted); box-shadow: none; }
 
+/* ---------- What plays (Neon Tokyo OS) ---------- */
+.np {
+  margin: 0; padding: 10px 12px 6px; border-radius: 22px;
+  background: linear-gradient(160deg, rgba(246, 234, 255, .08), rgba(42, 15, 79, .5));
+  border: 1px solid var(--line); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.np[hidden] { display: none; }
+/* (with what plays above it the pad gives up height, so the keys and volume stay on the screen) */
+.page.with-np .pad { min-height: 110px; }
+.page.with-np .keys.labelled { row-gap: 26px; }
+.page.with-np #banner:empty { display: none; }
+.np-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.np-words b { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-words small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.np-line { height: 3px; border-radius: 2px; background: rgba(246, 234, 255, .12); margin: 8px 0 4px; overflow: hidden; }
+.np-line i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--magenta), var(--cyan)); transition: width 1s linear; }
+.np.noseek .np-line { opacity: .5; }
+.np-keys { display: flex; justify-content: space-between; align-items: center; padding: 0 2px; }
+.nk { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: var(--ink, #fff); background: transparent; border: 0; transition: transform .4s var(--pop), background .2s; }
+.nk svg { width: 22px; height: 22px; }
+.nk.big { width: 48px; height: 48px; background: rgba(246, 234, 255, .1); border: 1px solid var(--line); }
+.nk.big svg { width: 24px; height: 24px; }
+.nk:active, .nk.pressed { transform: scale(.86); transition-duration: .07s; background: rgba(246, 234, 255, .14); }
+.np.noseek .nk[data-key="back10"], .np.noseek .nk[data-key="fwd10"] { opacity: .35; }
+html.os .np { background: linear-gradient(160deg, rgba(57, 196, 255, .07), rgba(11, 22, 48, .72)); }
+html.os .np-line i { background: linear-gradient(90deg, var(--cyan), var(--pink, #FF6AD5)); }
+
 /* ---------- Tab bar ---------- */
 .tabs {
   display: flex; justify-content: space-around; padding: 6px 0 calc(var(--safe-b) + 6px); margin: 0 -16px;

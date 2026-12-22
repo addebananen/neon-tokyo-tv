@@ -45,6 +45,10 @@
     control: '<rect x="3.5" y="3.5" width="7" height="7" rx="3.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="3.5"/>',
     power: '<path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1011.2 0"/>',
     rewind: '<path d="M11 6l-7 6 7 6zM20 6l-7 6 7 6z" fill="currentColor" stroke="none"/>',
+    prev: '<path d="M18 6l-9 6 9 6z" fill="currentColor" stroke="none"/><path d="M6.5 6v12" stroke-width="2.4"/>',
+    next: '<path d="M6 6l9 6-9 6z" fill="currentColor" stroke="none"/><path d="M17.5 6v12" stroke-width="2.4"/>',
+    back10: '<path d="M4.5 12a7.5 7.5 0 107.5-7.5H9"/><path d="M11 2l-2.5 2.5L11 7"/><text x="12" y="15.4" font-size="7.4" text-anchor="middle" fill="currentColor" stroke="none" font-family="inherit">10</text>',
+    fwd10: '<path d="M19.5 12A7.5 7.5 0 1112 4.5h3"/><path d="M13 2l2.5 2.5L13 7"/><text x="12" y="15.4" font-size="7.4" text-anchor="middle" fill="currentColor" stroke="none" font-family="inherit">10</text>',
     forward: '<path d="M13 6l7 6-7 6zM4 6l7 6-7 6z" fill="currentColor" stroke="none"/>',
     remote: '<rect x="7" y="2.5" width="10" height="19" rx="5"/><circle cx="12" cy="8" r="2.2"/><path d="M12 14v.01M12 17v.01"/>',
     search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
@@ -263,6 +267,17 @@
         <div class="pages">
           <section class="page" data-page="remote">
             <div id="banner"></div>
+            <div class="np" id="np" hidden>
+              <div class="np-words"><b id="np-title"></b><small id="np-sub"></small></div>
+              <div class="np-line"><i id="np-at"></i></div>
+              <div class="np-keys">
+                <button class="nk" data-key="previous" aria-label="Previous">${svg('prev')}</button>
+                <button class="nk" data-key="back10" aria-label="Back 10 seconds">${svg('back10')}</button>
+                <button class="nk big" data-key="playpause" aria-label="Play or pause" id="np-pp">${svg('playpause')}</button>
+                <button class="nk" data-key="fwd10" aria-label="On 10 seconds">${svg('fwd10')}</button>
+                <button class="nk" data-key="next" aria-label="Next">${svg('next')}</button>
+              </div>
+            </div>
             <div class="pad" id="pad" aria-label="Touchpad: swipe to move, tap to select">
               <div class="light"></div>
               <i class="edge up"></i><i class="edge down"></i><i class="edge left"></i><i class="edge right"></i>
@@ -357,6 +372,29 @@
       document.addEventListener('visibilitychange', () => { if (!document.hidden && (!es || es.readyState === 2 || lostAt)) connect(); });
 
       let lastTyped = 0;
+      // ---------- What plays (Neon Tokyo OS): its name, where it is, ±10 s ----------
+      let np = null, npAt = 0, npTimer = 0;
+      const fmt = (ms) => { const t = Math.max(0, Math.round(ms / 1000)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = t % 60; return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(sec).padStart(2, '0')}`; };
+      const npDraw = () => {
+        if (!np) return;
+        const pos = Math.min(np.duration || Infinity, np.position + (Date.now() - npAt) * (np.speed || 0));
+        $('#np-at').style.width = np.duration > 0 ? `${Math.max(0, Math.min(100, (pos / np.duration) * 100))}%` : '0%';
+        $('#np-sub').textContent = [np.artist || np.app, np.duration > 0 ? `${fmt(pos)} / ${fmt(np.duration)}` : ''].filter(Boolean).join(' · ');
+      };
+      function nowPlaying(p) {
+        const box = $('#np');
+        clearInterval(npTimer);
+        if (!p || !p.title) { np = null; box.hidden = true; box.parentElement.classList.remove('with-np'); return; }
+        np = p; npAt = Date.now();
+        box.hidden = false;
+        box.parentElement.classList.add('with-np');
+        $('#np-title').textContent = p.title;
+        box.classList.toggle('paused', !p.on);
+        box.classList.toggle('noseek', !p.seek);
+        npDraw();
+        if (p.on && p.duration > 0) npTimer = setInterval(npDraw, 1000);
+      }
+
       function show(s) {
         state = s;
         $('#tv-name').textContent = s.name || 'TV';
@@ -372,6 +410,7 @@
           serviceHint();
         }
         $$apps.mark(s.app);
+        nowPlaying(s.playing);
         // A text field came up on the TV: the keyboard comes up here, like an Apple TV's
         const f = s.field;
         if (f && !kb.open && Date.now() - kb.closedAt > 1500) kb.show(f, true);

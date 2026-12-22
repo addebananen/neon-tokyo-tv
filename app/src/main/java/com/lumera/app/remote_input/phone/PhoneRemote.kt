@@ -13,6 +13,7 @@ import com.google.gson.JsonObject
 import com.lumera.app.overlay.NeonOverlayService
 import com.lumera.app.remote_input.NetworkUtils
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.net.BindException
@@ -226,6 +227,38 @@ object PhoneRemote {
         _phones.value = count
         // Only while a phone watches does the TV tell it when a text field comes up
         NeonOverlayService.watchFields(count > 0)
+        // ...and, on the OS, what plays (the phone's Now Playing strip)
+        if (com.lumera.app.os.NeonOs.active) worker.post { watchPlaying(count > 0) }
+    }
+
+    // ── What plays, for the phone's Now Playing strip (Neon Tokyo OS) ──
+
+    private var playing: com.lumera.app.launcher.NowPlaying? = null
+    private var playingWatch: kotlinx.coroutines.Job? = null
+
+    /** The track a phone is shown, as the Control Center's Now Playing knows it. */
+    val nowPlaying: com.lumera.app.launcher.Track? get() = playing?.track?.value
+
+    private fun watchPlaying(on: Boolean) {
+        if (on && playing == null) {
+            val np = com.lumera.app.launcher.NowPlaying(app).also { it.start() }
+            playing = np
+            playingWatch = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+                // (a new song, play or pause, a jump: the position running on as it should says nothing)
+                np.track.collect { fieldChanged() }
+            }
+        } else if (!on && playing != null) {
+            playingWatch?.cancel(); playingWatch = null
+            playing?.stop(); playing = null
+        }
+    }
+
+    /** The phone's −10 s / +10 s: moves what plays, as its own app's buttons would. */
+    fun seekBy(ms: Long): Boolean {
+        val np = playing ?: return false
+        if (np.track.value == null) return false
+        np.seekBy(ms)
+        return true
     }
 
     // ── What the phone is told ──
@@ -286,6 +319,19 @@ object PhoneRemote {
             })
         }
         RemoteActions.volume(app)?.let { add("volume", it) }
+        // What plays (OS): its name, where it is, and whether it can be moved
+        if (com.lumera.app.os.NeonOs.active) nowPlaying?.let { t ->
+            add("playing", JsonObject().apply {
+                addProperty("title", t.title)
+                t.artist?.takeIf { it.isNotBlank() }?.let { addProperty("artist", it) }
+                appLabel(t.packageName)?.let { addProperty("app", it) }
+                addProperty("on", t.playing)
+                addProperty("duration", t.duration)
+                addProperty("position", t.positionNow())
+                addProperty("speed", if (t.playing) t.speed else 0f)
+                addProperty("seek", t.duration > 0 && (t.actions == 0L || t.actions and android.media.session.PlaybackState.ACTION_SEEK_TO != 0L))
+            })
+        }
     }
 
     private val labels = HashMap<String, String>()
