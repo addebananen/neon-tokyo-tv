@@ -255,7 +255,7 @@ class HomeBluetooth(private val context: Context) {
                 }
             }, BluetoothProfile.A2DP)
         }
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { it.launch { probeLoop() } }
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + com.lumera.app.os.OsHealth.guard("bluetooth")).also { it.launch { probeLoop() } }
         refresh()
     }
 

@@ -56,7 +56,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class NeonOverlayService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private val chords = ChordDetector(ChordDetector.DEFAULT)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + com.lumera.app.os.OsHealth.guard("overlay"))
     private lateinit var probe: SignalProbe
     @Volatile
     private var control: ControlCenter? = null

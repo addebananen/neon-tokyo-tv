@@ -338,7 +338,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     private val hold = HomeHold()
     private val net = NetReader(service)
     private val power = service.getSystemService(PowerManager::class.java)
-    private var scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + com.lumera.app.os.OsHealth.guard("control center"))
     private var sounds: HomeSounds? = null
     private var window: OverlayWindow? = null
         set(value) {
@@ -618,7 +618,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         model.row = 0
         model.poweringOff = false
         model.quiet = Quiet.on(service)
-        if (scope.coroutineContext[Job]?.isActive != true) scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        if (scope.coroutineContext[Job]?.isActive != true) scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + com.lumera.app.os.OsHealth.guard("control center"))
         refresh()
         NeonEq.refresh()
         startLive()

@@ -103,15 +103,18 @@ md "## Starts (ms to the first frame, am start -W)"
 md ""
 cold=""
 for i in 1 2 3; do
+  # (another app in front first: Home force-stopped while it is in front is started again by the
+  # system at once, and the start measured would be a warm one)
+  adb shell am start -W -a android.settings.SETTINGS > /dev/null 2>&1; sleep 3
   adb shell am force-stop "$PKG"; sleep 4
   r=$(start_home); echo "$r" > "$OUT/health-start-home-$i.txt"
-  cold="$cold $(total "$r")"
+  cold="$cold $(total "$r")$(echo "$r" | sed -n 's/^LaunchState: \(.*\)/ (\1)/p' | tr 'A-Z' 'a-z' | head -n 1)"
   # (the first start also brings the wake intro and the glass up: settle before the next)
   sleep 16
 done
-key HOME; sleep 2
+adb shell am start -W -a android.settings.SETTINGS > /dev/null 2>&1; sleep 3
 r=$(start_home); warm=$(total "$r")
-md "- Home cold:$cold · Home warm (already running): ${warm:-?}"
+md "- Home cold:$cold · Home from another app (running): ${warm:-?}"
 echo "Home cold:$cold warm ${warm:-?}"
 
 # The film app: its first start, past the profile it asks for (as the 4K pass does it)
@@ -202,6 +205,8 @@ crashes=$(grep -c "Process: $PKG," "$OUT/health-crashes.txt" || true)
 anrs=$(grep -c answered "$OUT/health-anr.txt" 2>/dev/null || true)
 stalls=$(grep -c "STALL" "$OUT/health-stalls.txt" || true)
 kinds=$(grep -c "^.*NeonHealth: strict [0-9]*x " "$OUT/health-log.txt" || true)
+# (exceptions the OS's long-lived scopes caught instead of crashing: OsHealth.guard)
+caught=$(grep -c "NeonHealth: CAUGHT in " "$OUT/health-log.txt" || true)
 
 # --- 4b. The relit film drawn smaller ----------------------------------------------------------------
 # On a chip that can't relight every 4K pixel 60 times a second the glass draws the relit film
@@ -303,7 +308,8 @@ md "- Half size, stretched: $tide_note"
 md ""
 md "## Problems"
 md ""
-md "- Crashes of the OS app: $crashes · ANRs answered: ${anrs:-0} · main-thread freezes (> 5 s on the emulator): $stalls · StrictMode kinds: $kinds"
+md "- Crashes of the OS app: $crashes · exceptions caught instead of a crash: ${caught:-0} · ANRs answered: ${anrs:-0} · main-thread freezes (> 5 s on the emulator): $stalls · StrictMode kinds: $kinds"
+[ "${caught:-0}" -gt 0 ] && fail "the OS caught $caught exception(s) that would have crashed it: $(grep -m 3 "NeonHealth: CAUGHT in " "$OUT/health-log.txt" | sed 's/.*NeonHealth: //' | tr '\n' ' ')"
 [ "${crashes:-0}" -gt 0 ] && fail "the OS app crashed $crashes time(s): $(grep -A3 "Process: $PKG," "$OUT/health-crashes.txt" | head -4 | tr '\n' ' ')"
 md ""
 md "### StrictMode, most frequent (count, where: main = main thread, vm = leaks)"

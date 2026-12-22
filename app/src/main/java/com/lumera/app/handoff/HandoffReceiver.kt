@@ -30,7 +30,7 @@ class HandoffReceiver @Inject constructor(
     private val auth: StremioAuthManager,
     private val datastore: StremioDatastore
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.lumera.app.os.OsHealth.guard("handoff"))
     private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     private val handled = ArrayDeque<String>()
     @Volatile private var started = false

@@ -31,6 +31,9 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.CoroutineExceptionHandler
 
 /**
  * Neon Tokyo OS's health journal: what went wrong on the box, kept on the box, so a crash, a
@@ -149,6 +152,20 @@ object OsHealth {
     }
 
     // --- crashes and how the process last ended ------------------------------------------------
+
+    /**
+     * For the OS's long-lived scopes (the overlay service, the Control Center, Home's Bluetooth,
+     * the handoff mailbox): an exception escaping one of their coroutines goes to the journal
+     * and the log instead of taking the whole OS process down, and with it Home and the film
+     * playing. The Google TV app keeps Android's way (empty context: it crashes as before). The
+     * CI's health pass counts each one as a failure, so none is hidden.
+     */
+    fun guard(where: String): CoroutineContext =
+        if (!NeonOs.active) EmptyCoroutineContext
+        else CoroutineExceptionHandler { _, e ->
+            Log.e(TAG, "CAUGHT in $where", e)
+            note("CAUGHT in $where (the OS kept running)\n" + Log.getStackTraceString(e).take(6_000))
+        }
 
     private fun crashes() {
         val before = Thread.getDefaultUncaughtExceptionHandler()
