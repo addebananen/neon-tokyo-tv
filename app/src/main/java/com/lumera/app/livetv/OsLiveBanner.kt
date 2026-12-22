@@ -301,18 +301,20 @@ private fun LogoPlate(channel: IptvChannel, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(14.dp)
     Box(
         modifier
-            .size(width = 120.dp, height = 68.dp)
+            // (smaller than the title beside it: at 120 dp the plate outweighed the programme's
+            // name, critic film round 11)
+            .size(width = 104.dp, height = 58.dp)
             .clip(shape)
             .background(Color.White.copy(alpha = 0.1f))
             .border(1.dp, Color.White.copy(alpha = 0.18f), shape),
         contentAlignment = Alignment.Center
     ) {
         if (channel.logo.isNotBlank()) {
-            AsyncImage(channel.logo, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(12.dp))
+            AsyncImage(channel.logo, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(10.dp))
         } else {
             Text(
                 channel.name.filter { it.isLetterOrDigit() }.take(3).uppercase().ifBlank { "${channel.number}" },
-                style = words(22.sp, Color.White.copy(alpha = 0.86f), FontWeight.Bold).copy(letterSpacing = 1.sp)
+                style = words(19.sp, Color.White.copy(alpha = 0.86f), FontWeight.Bold).copy(letterSpacing = 1.sp)
             )
         }
     }

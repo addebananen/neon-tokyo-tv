@@ -358,10 +358,13 @@ internal fun OsSearch(
                     // (not the names the best match and the first row of posters already show:
                     // the lines only said them again, critic film round 4)
                     val shown = state.results.take(OS_COLUMNS + 1).mapTo(HashSet()) { it.name.trim().lowercase() }
+                    // (only titles with a poster, those that begin with the words first, and two at
+                    // most: three obscure ones read as noise, critic film round 11)
                     if (q.isEmpty()) emptyList()
-                    else state.results.asSequence().map { it.name.trim() }
+                    else state.results.asSequence().filter { !it.poster.isNullOrBlank() }.map { it.name.trim() }
                         .filter { it.contains(q, ignoreCase = true) && !it.equals(q, ignoreCase = true) && it.lowercase() !in shown }
-                        .distinctBy { it.lowercase() }.take(3).toList()
+                        .distinctBy { it.lowercase() }.take(6).toList()
+                        .sortedBy { if (it.startsWith(q, ignoreCase = true)) 0 else 1 }.take(2)
                 }
                 // (typing, with nothing new to offer: the last searches that led somewhere instead)
                 val recentNow = state.query.isEmpty() || finishes.isEmpty()

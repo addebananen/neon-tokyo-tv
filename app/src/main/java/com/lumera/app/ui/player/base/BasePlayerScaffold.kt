@@ -4434,16 +4434,26 @@ private fun BoxScope.SelectionSidePanel(
             // (Neon Tokyo OS: the card as tall as its rows, not to the screen's foot, round 6)
             val osCard = com.lumera.app.os.NeonOs.active
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(if (osCard) 6.dp else 10.dp),
+                verticalArrangement = Arrangement.spacedBy(if (osCard) 2.dp else 10.dp),
                 modifier = if (osCard) Modifier else Modifier.fillMaxHeight()
             ) {
                 itemsIndexed(items) { index, item ->
-                    PanelListItem(
-                        item = item,
-                        selected = item.id == selectedId,
-                        focusRequester = if (index == 0) firstItemFocusRequester else null,
-                        onClick = { onSelect(item) }
-                    )
+                    Column {
+                        // (OS: a hairline sets the technical info apart from the settings, round 11)
+                        if (osCard && item.id == "stats" && index > 0) Box(
+                            Modifier
+                                .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 6.dp)
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(Color.White.copy(alpha = 0.12f))
+                        )
+                        PanelListItem(
+                            item = item,
+                            selected = item.id == selectedId,
+                            focusRequester = if (index == 0) firstItemFocusRequester else null,
+                            onClick = { onSelect(item) }
+                        )
+                    }
                 }
                 if (!osCard) item {
                     Spacer(modifier = Modifier.height(20.dp))
@@ -4467,6 +4477,9 @@ private fun PanelListItem(
     val targetBackground = when {
         isFocused -> Color(0xFFF5F5F7)
         selected -> Color.White.copy(alpha = 0.14f)
+        // (OS: bare rows on the card, as the subtitle popover's and the menus' are: a plate on each
+        // read as a second style of list, critic film round 11)
+        com.lumera.app.os.NeonOs.active -> Color.White.copy(alpha = 0f)
         else -> Color.White.copy(alpha = 0.06f)
     }
     val ink by animateColorAsState(
