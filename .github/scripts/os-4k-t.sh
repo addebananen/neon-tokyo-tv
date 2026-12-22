@@ -415,6 +415,13 @@ t_ok_until "values access:text"
 sleep 5
 shot settings-access-text
 key BACK; sleep 3
+# Colour filters: the list, Down onto Red-green (seen, not chosen: the colours it draws apart)
+t_to_row access:colour 3
+t_ok_until "values access:colour"
+sleep 3
+key DPAD_DOWN; sleep 4
+shot settings-access-colour
+key BACK; sleep 3
 t_close
 t_settings settings:system
 shot settings-system
@@ -437,6 +444,19 @@ t_ok_until "values look:night"
 sleep 5
 shot settings-look-daynight-night
 key BACK; sleep 3
+# Keep the day look tonight: the evening given back to the day look, then to the sun again
+t_to_row look:tonight 3
+n0=$(t_count OsDayNight "put on the day look")
+key DPAD_CENTER
+t_wait OsDayNight "put on the day look" "$n0" 15 || echo "::warning::keeping the day look tonight put nothing on"
+sleep 6
+shot settings-look-tonight
+t_close
+sleep 6
+shot home-daynight-kept
+t_settings settings:look
+t_to_row look:tonight 6
+key DPAD_CENTER; sleep 4
 t_close
 t_home --es tide clock; sleep 2
 t_home --es os_daynight follow; sleep 6
