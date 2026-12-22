@@ -1711,10 +1711,12 @@ fun BasePlayerScaffold(
                     color = Color.White.copy(alpha = 0.72f),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
-                    style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 8f)),
+                    // (on a chip of night: bare words went under a bright scene, critic film round 9)
                     modifier = Modifier
-                        .padding(end = PlayerEdge + 4.dp)
-                        .offset(y = 24.dp)
+                        .padding(end = PlayerEdge - 4.dp)
+                        .offset(y = 22.dp)
+                        .background(Color(0xC7081120), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
                 )
                 PlayerPillButton(
                     label = "Start over",

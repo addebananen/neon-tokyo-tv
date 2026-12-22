@@ -430,8 +430,9 @@ shot search-discover
 for k in z e n d a y a; do adb shell input text "$k"; sleep 0.4; done
 sleep 6
 shot search-person
-adb logcat -d -s OsSearch:I | grep "people:" | tail -n 2 > "$OUT/search-people.txt"
+adb logcat -d -s OsSearch:I | grep -E "people:|known for " | tail -n 3 > "$OUT/search-people.txt"
 [ -s "$OUT/search-people.txt" ] || echo "::warning::the search found no people for zendaya"
+grep -q "known for " "$OUT/search-people.txt" || echo "::warning::the person first in the search got no Known for row"
 for i in 1 2 3 4 5 6 7; do adb shell input keyevent DEL; sleep 0.3; done
 # The apps on the box are found too, on one line over the titles
 for k in y o u; do adb shell input text "$k"; sleep 0.4; done

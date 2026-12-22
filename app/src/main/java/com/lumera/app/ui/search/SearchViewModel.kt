@@ -22,6 +22,25 @@ class SearchViewModel @Inject constructor(
     /** The people whose name fits [query] (the OS search's People line). */
     suspend fun people(query: String): List<com.lumera.app.data.tmdb.TmdbPersonHit> = tmdbMetadata.searchPeople(query)
 
+    /**
+     * What a person a search put first is best known for, as titles to open, each with the part
+     * they played (or their job on it): the OS search's "Known for" row.
+     */
+    suspend fun knownFor(personId: Int): List<Pair<com.lumera.app.data.model.stremio.MetaItem, String?>> {
+        val person = tmdbMetadata.fetchPersonDetail(personId) ?: return emptyList()
+        return osKnownForWork(person.movieCredits + person.tvCredits, java.time.LocalDate.now().year).map { m ->
+            com.lumera.app.data.model.stremio.MetaItem(
+                id = "tmdb:${m.tmdbId}",
+                type = if (m.type == "tv") "series" else m.type,
+                name = m.name,
+                poster = m.poster,
+                background = m.backdrop,
+                description = m.description,
+                releaseInfo = m.releaseInfo
+            ) to m.role
+        }
+    }
+
     companion object {
         private const val DISCOVER_INITIAL_LIMIT = 100
         private const val DISCOVER_BATCH_SIZE = 50

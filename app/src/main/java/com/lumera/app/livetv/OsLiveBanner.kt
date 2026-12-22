@@ -316,7 +316,7 @@ private fun LogoPlate(channel: IptvChannel, modifier: Modifier = Modifier) {
 private fun KeyHint(key: String, word: String, column: Boolean = true) {
     // (in the banner's column every key chip is one width, so the words start on one line,
     // critic film round 5: x 1031 / 1048 / 1071; round 7: the OS's one keycap)
-    com.lumera.app.os.OsKeyHint(key, word, keyWidth = if (column) 76.dp else 28.dp, shadow = true)
+    com.lumera.app.os.OsKeyHint(key, word, shadow = true, slot = if (column) 76.dp else 0.dp)
 }
 
 /**
@@ -362,7 +362,7 @@ internal fun OsLiveReminder(reminder: LiveReminders.Reminder, now: Long, canWatc
             .clip(shape)
             .background(Night.copy(alpha = if (inSlot) 1f else 0.86f))
             .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
-            .padding(horizontal = if (inSlot) 16.dp else 22.dp, vertical = if (inSlot) 12.dp else 16.dp),
+            .padding(horizontal = if (inSlot) 14.dp else 22.dp, vertical = if (inSlot) 12.dp else 16.dp),
         verticalArrangement = Arrangement.Center
     ) {
         val when_ = if (reminder.start > now) (if (wait >= 1) startsIn(reminder.start - now) else "Starting now") else "On now"
@@ -381,9 +381,11 @@ internal fun OsLiveReminder(reminder: LiveReminders.Reminder, now: Long, canWatc
             Text("${hhmm(reminder.start)}  ·  ${reminder.channelName}", style = words(14.sp, Color.White.copy(alpha = 0.72f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(if (inSlot) 8.dp else 12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        // (in the guide's window the keys fit its width whole: "Dismiss" was cut to "Dismi",
+        // critic film round 9)
+        Row(horizontalArrangement = Arrangement.spacedBy(if (inSlot) 14.dp else 18.dp)) {
             if (canWatch) KeyHint("OK", "Watch", column = false)
-            KeyHint("Back", "Dismiss", column = false)
+            KeyHint("Back", "Close", column = false)
         }
     }
 }
@@ -462,8 +464,10 @@ internal fun leftOf(ms: Long): String {
 
 /** The words of the screen in the face the theme gives every text, with a soft shade under them. */
 @Composable
+// (lines a third over their size: the theme's own spacing set a story's two lines 2.4 apart,
+// critic film round 9)
 private fun words(size: androidx.compose.ui.unit.TextUnit, color: Color, weight: FontWeight = FontWeight.Normal) =
-    LocalTextStyle.current.merge(TextStyle(fontSize = size, color = color, fontWeight = weight, shadow = Lift))
+    LocalTextStyle.current.merge(TextStyle(fontSize = size, lineHeight = size * 1.35f, color = color, fontWeight = weight, shadow = Lift))
 
 /**
  * Neon Tokyo OS: the channels without leaving the picture. Left while a channel plays lays the

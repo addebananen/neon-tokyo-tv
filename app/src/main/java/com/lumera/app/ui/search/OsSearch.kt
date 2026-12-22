@@ -94,7 +94,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 private val OS_KEYS = ("abcdefghijklmnopqrstuvwxyzåäö-").map { it.toString() }
 private val OS_MARKS = ("1234567890&'.:!?,()+#/").map { it.toString() }
 private const val KEY_ROWS = 5
-private const val OS_COLUMNS = 5
+internal const val OS_COLUMNS = 5
 
 private const val KEY_COLUMNS = 6
 private val KEY_GAP = 6.dp
@@ -412,6 +412,16 @@ internal fun OsSearch(
                 // Zendaya sat over a film about her)
                 val topPerson = if (searching) osPersonFirst(state.query, people, state.results.firstOrNull()?.name) else null
                 val otherPeople = if (topPerson != null) people.drop(1) else people
+                // What they are known for, a row of its own before the titles that only have the
+                // name in them (critic film round 9: "zendaya" found "Becoming Zendaya" and not
+                // Euphoria, which her own card named)
+                var known by remember { mutableStateOf(emptyList<Pair<MetaItem, String?>>()) }
+                LaunchedEffect(topPerson?.tmdbId) {
+                    known = emptyList()
+                    val who = topPerson ?: return@LaunchedEffect
+                    known = runCatching { viewModel.knownFor(who.tmdbId) }.getOrDefault(emptyList())
+                    android.util.Log.i("OsSearch", "known for ${who.name}: ${known.joinToString { it.first.name }}")
+                }
                 if (searching && otherPeople.isNotEmpty()) {
                     OsPeopleHits(otherPeople) { p ->
                         android.util.Log.i("OsSearch", "open person ${p.name}")
@@ -463,6 +473,7 @@ internal fun OsSearch(
                         items = items,
                         topHit = searching,
                         person = topPerson,
+                        known = if (topPerson != null) known else emptyList(),
                         onPerson = { p ->
                             android.util.Log.i("OsSearch", "open person ${p.name}")
                             RecentSearches.add(context, state.query)
@@ -849,15 +860,21 @@ private fun OsResults(
     onNearEnd: () -> Unit,
     watchedIds: Set<String>,
     person: com.lumera.app.data.tmdb.TmdbPersonHit? = null,
+    known: List<Pair<MetaItem, String?>> = emptyList(),
     onPerson: (com.lumera.app.data.tmdb.TmdbPersonHit) -> Unit = {}
 ) {
     val grid = rememberLazyGridState()
-    // (a person who is the best match stands first, and every title is a poster under them)
+    // (a person who is the best match stands first, and every title is a poster under them:
+    // first a row of what they are known for, then the titles with their name in them)
     val hit = if (topHit && person == null) items.first() else null
-    val rest = if (hit != null) items.drop(1) else items
+    val knownRow = if (topHit && person != null) known.take(OS_COLUMNS) else emptyList()
+    val knownNames = knownRow.mapTo(HashSet()) { it.first.name.lowercase() }
+    val rest = (if (hit != null) items.drop(1) else items).filter { it.name.lowercase() !in knownNames }
+    val lead = knownRow.size
     // Back from a title's page, the focus lands on the card you left (or the first one)
-    val remembered = items.indexOfFirst { it.id == lastFocusedId }.takeIf { it >= 0 } ?: 0
-    val personFirst = topHit && person != null && items.none { it.id == lastFocusedId }
+    val order = knownRow.map { it.first } + (if (hit != null) listOf(hit) else emptyList()) + rest
+    val remembered = order.indexOfFirst { it.id == lastFocusedId }.takeIf { it >= 0 } ?: 0
+    val personFirst = topHit && person != null && order.none { it.id == lastFocusedId }
     LaunchedEffect(grid, rest.size) {
         snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .distinctUntilChanged()
@@ -879,13 +896,23 @@ private fun OsResults(
                     person = person,
                     // (behind them a still of their work, the one they're known for when it's among
                     // the titles; their own face blown up there cut it at the eyes, round 6)
-                    art = (items.firstOrNull { it.name.equals(person.knownFor, ignoreCase = true) } ?: items.firstOrNull { !it.background.isNullOrBlank() })?.background,
+                    art = (knownRow.map { it.first }.firstOrNull { !it.background.isNullOrBlank() }
+                        ?: items.firstOrNull { it.name.equals(person.knownFor, ignoreCase = true) }
+                        ?: items.firstOrNull { !it.background.isNullOrBlank() })?.background,
                     onClick = { onPerson(person) },
                     modifier = if (personFirst) Modifier.focusRequester(entryRequester) else Modifier
                 )
             }
+            if (knownRow.isNotEmpty()) {
+                item(key = "person-known-title", span = { GridItemSpan(maxLineSpan) }) {
+                    OsSectionLabel("Known for")
+                }
+                itemsIndexed(knownRow, key = { i, k -> "known:${k.first.id}#$i" }) { i, k ->
+                    OsPosterCell(k.first, i, remembered, personFirst, entryRequester, watchedIds, onFocusedIdChange, onClick, part = k.second)
+                }
+            }
             if (rest.isNotEmpty()) item(key = "person-films-title", span = { GridItemSpan(maxLineSpan) }) {
-                OsSectionLabel("Films and series")
+                OsSectionLabel(if (knownRow.isNotEmpty()) "More films and series" else "Films and series")
             }
         } else if (hit != null) {
             item(key = "top-hit", span = { GridItemSpan(maxLineSpan) }) {
@@ -911,7 +938,7 @@ private fun OsResults(
             OsSectionLabel("Films and series")
         }
         itemsIndexed(firstRow, key = { i, m -> "${m.id}#$i" }) { i, m ->
-            val index = if (hit != null) i + 1 else i
+            val index = lead + if (hit != null) i + 1 else i
             OsPosterCell(m, index, remembered, hit != null || personFirst, entryRequester, watchedIds, onFocusedIdChange, onClick)
         }
         if (tube.isNotEmpty()) {
@@ -923,7 +950,7 @@ private fun OsResults(
             }
         }
         itemsIndexed(more, key = { i, m -> "${m.id}#${i + OS_COLUMNS}" }) { i, m ->
-            val index = (if (hit != null) i + 1 else i) + OS_COLUMNS
+            val index = lead + (if (hit != null) i + 1 else i) + OS_COLUMNS
             OsPosterCell(m, index, remembered, hit != null || personFirst, entryRequester, watchedIds, onFocusedIdChange, onClick)
         }
     }
@@ -949,7 +976,9 @@ private fun OsPosterCell(
     entryRequester: FocusRequester,
     watchedIds: Set<String>,
     onFocusedIdChange: (String?) -> Unit,
-    onClick: (MetaItem) -> Unit
+    onClick: (MetaItem) -> Unit,
+    /** In a person's "Known for" row: who they played in it, or their job on it. */
+    part: String? = null
 ) {
     var focused by remember { mutableStateOf(false) }
     Column(Modifier.zIndex(if (focused) 1f else 0f)) {
@@ -987,7 +1016,9 @@ private fun OsPosterCell(
         )
         Text(
             // (kind first, then year, as the top result and every facts line say it, round 6)
-            listOfNotNull(if (m.type == "series") "Series" else "Film", year).joinToString(" · "),
+            // (in a person's row, their part in it, "Rue · 2019", as their page captions it)
+            listOfNotNull(part ?: if (m.type == "series") "Series" else "Film", year).joinToString(" · "),
+            overflow = TextOverflow.Ellipsis,
             fontFamily = GlassFamily, fontSize = 11.sp, lineHeight = 14.sp,
             color = Color.White.copy(alpha = if (focused) 0.7f else 0.48f),
             maxLines = 1,
@@ -1125,6 +1156,24 @@ private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, art: 
         }
     }
 }
+
+/**
+ * A person's best known work for the search's "Known for" row: what is out, with a poster, the
+ * most rated first, never a talk show they were on as themselves (as their page orders it).
+ */
+internal fun osKnownForWork(
+    credits: List<com.lumera.app.data.tmdb.TmdbMetaPreview>,
+    year: Int,
+    count: Int = OS_COLUMNS
+): List<com.lumera.app.data.tmdb.TmdbMetaPreview> =
+    credits.asSequence()
+        .distinctBy { it.tmdbId }
+        .filter { !it.poster.isNullOrBlank() && it.votes > 0 }
+        .filter { m -> m.releaseInfo?.take(4)?.toIntOrNull()?.let { it <= year } ?: false }
+        .filterNot { it.type == "tv" && it.role == null }
+        .sortedByDescending { it.votes }
+        .take(count)
+        .toList()
 
 /** What a person does, as a word for them: "Actor", "Director" (TMDB says "Acting", "Directing"). */
 internal fun osRoleOf(department: String?): String? {

@@ -15,6 +15,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.TextStyle
@@ -26,7 +29,9 @@ import androidx.compose.ui.unit.sp
 /**
  * Neon Tokyo OS: a key of the remote as the film app's hints draw it, one keycap everywhere
  * (critic film round 7: six styles of key, from inline chips to 82 px tiles): 28 dp tall, 8 dp
- * round, the key in 14 sp.
+ * round, the key in 14 sp. Opaque, with a darker lip under it as a key of the remote has (critic
+ * film round 9: see-through keys took the picture's colour and read as the 4K / HDR chips beside
+ * them).
  */
 @Composable
 internal fun OsKeycap(
@@ -40,8 +45,12 @@ internal fun OsKeycap(
         modifier
             .height(28.dp)
             .widthIn(min = minWidth)
-            .background(Color.White.copy(alpha = 0.16f), shape)
-            .border(1.dp, Color.White.copy(alpha = 0.1f), shape)
+            .drawBehind {
+                val r = 8.dp.toPx()
+                drawRoundRect(KEY_LIP, topLeft = Offset(0f, 2.dp.toPx()), size = size, cornerRadius = CornerRadius(r, r))
+            }
+            .background(KEY_FILL, shape)
+            .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -62,7 +71,11 @@ internal fun OsKeycap(
     }
 }
 
-/** A keycap and what it does, "[OK] Play now", the words in 14 sp beside it. */
+/**
+ * A keycap and what it does, "[OK] Play now", the words in 14 sp beside it. In a column of hints
+ * [slot] gives every key the same room, the key hugging its own label at the room's end, so the
+ * words start on one line (critic film round 9: keys stretched to one width read as buttons).
+ */
 @Composable
 internal fun OsKeyHint(
     key: String,
@@ -70,10 +83,13 @@ internal fun OsKeyHint(
     modifier: Modifier = Modifier,
     keyWidth: Dp = 28.dp,
     wordColor: Color = Color.White.copy(alpha = 0.72f),
-    shadow: Boolean = false
+    shadow: Boolean = false,
+    slot: Dp = 0.dp
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        OsKeycap(key, minWidth = keyWidth, shadow = shadow)
+        if (slot > 0.dp) Box(Modifier.width(slot), contentAlignment = Alignment.CenterEnd) {
+            OsKeycap(key, shadow = shadow)
+        } else OsKeycap(key, minWidth = keyWidth, shadow = shadow)
         Spacer(Modifier.width(8.dp))
         Text(
             word,
@@ -85,4 +101,6 @@ internal fun OsKeyHint(
     }
 }
 
+private val KEY_FILL = Color(0xFF2B3446)
+private val KEY_LIP = Color(0xE6050912)
 private val KEY_SHADOW = Shadow(Color.Black.copy(alpha = 0.55f), blurRadius = 8f)

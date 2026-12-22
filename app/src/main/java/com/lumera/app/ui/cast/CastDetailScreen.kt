@@ -468,7 +468,8 @@ private fun buildBirthInfo(person: TmdbPersonDetail): String {
         }
     }
     person.placeOfBirth?.let { parts.add(it) }
-    return parts.joinToString(" · ")
+    // (OS: the dot spaced as every facts line has it, "(age 30)·Manhattan" ran together)
+    return parts.joinToString(if (com.lumera.app.os.NeonOs.active) "  ·  " else " · ")
 }
 
 private fun calculateAge(birthday: String, deathday: String?): Int? {

@@ -326,7 +326,9 @@ private fun DetailsScreenBody(
     // (how much of the backdrop shows: all of it while the buttons have the focus, less below)
     var pageHasFocus by remember { mutableStateOf(false) }
     val osBackdropLight = androidx.compose.animation.core.animateFloatAsState(
-        if (pageHasFocus && !heroHasFocus) 0.42f else 1f,
+        // (below the hero the picture steps further back, so the grey parts under the cast and
+        // the trailers' names never sit on a bright scene, critic film round 9)
+        if (pageHasFocus && !heroHasFocus) 0.26f else 1f,
         androidx.compose.animation.core.tween(450), label = "osBackdropLight"
     )
 
@@ -1837,7 +1839,8 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
             .clip(RoundedCornerShape(12.dp))
             // Neon Tokyo OS: glass with the logo in white, not a white card brighter than Play
             // (critic round 2)
-            .background(if (osGlass) Color.White.copy(alpha = if (isFocused) 0.16f else 0.07f) else Color.White)
+            // (opaque, so the page's picture never shows round a thin logo, critic film round 9)
+            .background(if (osGlass) (if (isFocused) Color(0xFF2B3446) else Color(0xFF151D2C)) else Color.White)
             .border(
                 width = if (isFocused) 2.dp else 0.dp,
                 color = if (isFocused) (if (osGlass) Color.White else accentColor) else Color.Transparent,
@@ -2093,9 +2096,10 @@ private fun BestSourceLine(
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp),
                             color = textColor.copy(alpha = 0.95f),
                             maxLines = 1,
+                            // (outlined only: a filled plate is a key of the remote, as "Hold OK"
+                            // beside them, critic film round 9)
                             modifier = Modifier
-                                .background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
-                                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+                                .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
@@ -2120,7 +2124,10 @@ private fun BestSourceLine(
                 if (com.lumera.app.os.NeonOs.active) {
                     // the key in its chip, as every hint in the OS says it
                     // (round 7: the OS's one keycap)
-                    Spacer(Modifier.width(18.dp))
+                    // (a hairline between what the best source is and the key to the others)
+                    Spacer(Modifier.width(16.dp))
+                    Box(Modifier.size(width = 1.dp, height = 16.dp).background(textColor.copy(alpha = 0.28f)))
+                    Spacer(Modifier.width(16.dp))
                     com.lumera.app.os.OsKeyHint("Hold OK", "All ${best.count} sources", wordColor = textColor.copy(alpha = 0.7f), shadow = true)
                 } else Text(
                     text = "     Hold OK for all ${best.count}",

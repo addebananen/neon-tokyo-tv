@@ -132,8 +132,9 @@ fun GlassSidebarScaffold(
                     .width(panelWidth)
                     // (Neon Tokyo OS: the night of the OS's menus, not a black slab, round 6)
                     .background(if (com.lumera.app.os.NeonOs.active) Brush.horizontalGradient(
-                        // (all but opaque: the page's story and chips read through at .9, round 7)
-                        0f to Color(0xF70A1426), 0.3f to Color(0xFB0A1426), 1f to Color(0xFE081120)
+                        // (all but opaque: the page's story and chips read through at .9, round 7;
+                        // then opaque, the story still ghosted along its edge, round 9)
+                        0f to Color(0xFF0A1426), 1f to Color(0xFF081120)
                     ) else Brush.horizontalGradient(
                         colorStops = arrayOf(
                             0.0f to Color(0xCC000000),

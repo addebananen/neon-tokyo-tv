@@ -561,20 +561,18 @@ fun LiveTvScreen(
                     // categories, favourites and search could not be seen from the rows)
                     if (osGuide && folded && list.isNotEmpty()) {
                         Spacer(Modifier.width(18.dp))
-                        // (round 7: the OS's one keycap, as the banner and the film end draw keys)
-                        com.lumera.app.os.OsKeycap("◀")
-                        Spacer(Modifier.width(8.dp))
-                        // (the wider of its two wordings' room, so "▶ Later" never moves when it
-                        // changes, critic film round 4)
-                        Box {
-                            Text("Groups, favourites, search", color = Color.Transparent, fontSize = 14.sp, maxLines = 1)
-                            // ("Earlier" as the live banner's "◀ ▶ Earlier, later" says it, critic film round 7)
-                            Text(if (guideShift > 0L) "Earlier" else "Groups, favourites, search", color = Color.White.copy(alpha = 0.66f), fontSize = 14.sp, maxLines = 1)
+                        // (round 7: the OS's one keycap, as the banner and the film end draw keys;
+                        // moved on, one key for both ways as the live banner says it, "◀ ▶
+                        // Earlier, later": the room kept for the longer wording left a hole before
+                        // "▶ Later", critic film round 9)
+                        val words = Color.White.copy(alpha = 0.66f)
+                        if (guideShift > 0L) {
+                            com.lumera.app.os.OsKeyHint("◀ ▶", "Earlier, later", wordColor = words)
+                        } else {
+                            com.lumera.app.os.OsKeyHint("◀", "Groups, favourites, search", wordColor = words)
+                            Spacer(Modifier.width(24.dp))
+                            com.lumera.app.os.OsKeyHint("▶", "Later", wordColor = words)
                         }
-                        Spacer(Modifier.width(18.dp))
-                        com.lumera.app.os.OsKeycap("▶")
-                        Spacer(Modifier.width(8.dp))
-                        Text("Later", color = Color.White.copy(alpha = 0.66f), fontSize = 14.sp, maxLines = 1)
                     }
                     }
                     // OS: the empty Favourites and Search pages say how to fill them in the line
@@ -888,7 +886,10 @@ fun LiveTvScreen(
                 }
                 remindable?.let { p ->
                     val set = LiveReminders.has(channel.id, p.start)
-                    add((if (set) "Cancel reminder  ·  ${hhmm(p.start)} ${p.title}" else "Remind me  ·  ${hhmm(p.start)} ${p.title}") to {
+                    // (with the guide moved later the menu's head names the programme, so the
+                    // item says only what it does, critic film round 9)
+                    val named = if (osGuide && guideShift > 0L) "" else "  ·  ${hhmm(p.start)} ${p.title}"
+                    add((if (set) "Cancel reminder$named" else "Remind me$named") to {
                         LiveReminders.toggle(LiveReminders.Reminder(channel.id, channel.name, p.title, p.start))
                     })
                 }

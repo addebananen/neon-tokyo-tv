@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -126,13 +127,17 @@ internal fun OsFilmEnd(
                     modifierOf = { key -> if (key == 1) Modifier.focusRequester(like) else Modifier }
                 )
             }
+            // (with the rating in focus: its keys and the way back to the credits, and the pick
+            // below stays, faded, where Down goes: the column stood empty beside the film and
+            // "Back" was not said, critic film round 9)
             if (rating_) {
                 Spacer(Modifier.height(20.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     EndKey("OK", if (rating != 0) "Change rating" else "Rate it")
-                    EndKey("▼", "More like this")
+                    EndKey("Back", "Watch the credits")
                 }
-            } else picked?.let { p ->
+            }
+            picked?.let { p -> Column(Modifier.alpha(if (rating_) 0.42f else 1f)) {
                 Spacer(Modifier.height(20.dp))
                 Text(
                     p.name,
@@ -160,12 +165,14 @@ internal fun OsFilmEnd(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    EndKey("OK", "Open its page")
-                    EndKey("Back", "Watch the credits")
+                if (!rating_) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        EndKey("OK", "Open its page")
+                        EndKey("Back", "Watch the credits")
+                    }
                 }
-            }
+            } }
         }
         // Under it: what to watch next
         Column(
