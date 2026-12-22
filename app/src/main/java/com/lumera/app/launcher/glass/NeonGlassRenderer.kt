@@ -262,6 +262,9 @@ internal class NeonGlassRenderer private constructor() {
                 window = EGL14.EGL_NO_SURFACE
             }
             drawnOnSurface = false
+            // Home behind an app: the screen-sized targets go at once (made again at the next
+            // surface in any case), some 15 to 35 MB of the box's memory at 4K on a Mali chip
+            if (surface == null && !released) dropTargets()
             if (surface != null && surface.isValid && !released) {
                 window = EGL14.eglCreateWindowSurface(egl, config, surface, intArrayOf(EGL14.EGL_NONE), 0)
                 if (window == EGL14.EGL_NO_SURFACE) Log.w(TAG, "can't draw on the screen surface")
@@ -489,15 +492,54 @@ internal class NeonGlassRenderer private constructor() {
         val p95 = sorted[perfN * 95 / 100]
         Log.i("NeonGlassPerf", "${perfN} frames in ${now - perfAt} ms at ${outW}x$outH: p50 ${sorted[perfN / 2]} p95 $p95 max ${sorted[perfN - 1]} ms, $over over 16 ms (relit $tideOn at ${TIDE_SCALES[tideLevel]})")
         // The film playing relit (10+ frames a second, nearly all of them relit) and a frame in 20
-        // late: the relight is what the chip can't keep up with at this size; one step smaller,
-        // for as long as this process lives (a box doesn't get faster)
-        if (progCopy != 0 && perfN >= 100 && perfRelit * 10 >= perfN * 8 && p95 >= TIDE_LATE_MS && tideLevel < TIDE_SCALES.lastIndex) {
+        // late: the relight is what the chip can't keep up with at this size; one step smaller.
+        // Not in the first minutes after boot (the module compiles the app then, the box is warm
+        // with start-up work), and a step back up after a long calm (a heat blip or a busy minute
+        // locked the film small for days before), waiting twice as long each time that failed
+        val relitPlaying = progCopy != 0 && perfN >= 100 && perfRelit * 10 >= perfN * 8
+        if (relitPlaying && p95 >= TIDE_LATE_MS && tideLevel < TIDE_SCALES.lastIndex && now >= TIDE_SETTLE_MS) {
+            if (tideUpFrom == tideLevel + 1) tideUpWait = (tideUpWait * 2).coerceAtMost(TIDE_UP_WAIT_MAX)
+            tideUpFrom = -1
             tideLevel++
+            tideCalm = 0
             Log.i("NeonGlassPerf", "relit film now drawn at ${TIDE_SCALES[tideLevel]} of the screen to keep up")
+        } else if (relitPlaying && tideLevel > 0 && p95 <= TIDE_CALM_MS) {
+            if (++tideCalm >= tideUpWait) {
+                tideCalm = 0
+                tideUpFrom = tideLevel
+                tideLevel--
+                Log.i("NeonGlassPerf", "relit film back at ${TIDE_SCALES[tideLevel]} of the screen (frames have had room for ${tideUpWait * 10 / 60} min)")
+            }
+        } else if (relitPlaying) {
+            tideCalm = 0
         }
         perfN = 0
         perfRelit = 0
         perfAt = now
+    }
+
+    /** Frees every screen-sized target; [makeTargets] makes them again (ids zeroed: GL may reuse a freed name). */
+    private fun dropTargets() {
+        if (outW == 0) return
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        fun drop(fbs: IntArray, texs: IntArray) {
+            GLES20.glDeleteFramebuffers(fbs.size, fbs, 0)
+            GLES20.glDeleteTextures(texs.size, texs, 0)
+            fbs.fill(0)
+            texs.fill(0)
+        }
+        if (sharpW != 0) drop(sharpFbo, sharpTex)
+        sharpW = 0
+        sharpH = 0
+        drop(fbo, fboTex)
+        drop(blurFbo, blurTex)
+        drop(easeFbo, easeTex)
+        drop(lightFbo, lightTex)
+        drop(rawFbo, rawTex)
+        drop(motesFbo, motesTex)
+        outW = 0
+        outH = 0
+        Log.i(TAG, "screen targets freed while Home is away")
     }
 
     private fun makeTargets() {
@@ -1060,16 +1102,29 @@ internal class NeonGlassRenderer private constructor() {
         /** Panes whose light comes from the film; any further ones keep the light from the top left. */
         private const val MAX_LIT = 32
 
-        /** A renderer with its GL thread running, or null where the chip can't do it (the old path stays). */
         /** The sizes the relit film can be drawn at, of the screen's; [tideLevel] picks one. */
         private val TIDE_SCALES = floatArrayOf(1f, 0.75f, 0.5f)
 
         /** A frame this late at the 95th percentile means the film behind Home stutters. */
         private const val TIDE_LATE_MS = 18
 
-        /** Learned once per process and kept by every glass after it (Home, the screensaver). */
-        @Volatile private var tideLevel = 0
+        /** ...and this quick means a step bigger would likely fit. */
+        private const val TIDE_CALM_MS = 12
 
+        /** No step down this soon after boot (elapsedRealtime): the box is busy starting then. */
+        private const val TIDE_SETTLE_MS = 5 * 60_000L
+
+        /** Calm 10 s windows in a row before a step back up (10 min), doubled at each failed try, up to a day. */
+        private const val TIDE_UP_WAIT = 60
+        private const val TIDE_UP_WAIT_MAX = 8_640
+
+        /** Learned per process and kept by every glass after it (Home, the screensaver). */
+        @Volatile private var tideLevel = 0
+        private var tideCalm = 0
+        private var tideUpWait = TIDE_UP_WAIT
+        private var tideUpFrom = -1
+
+        /** A renderer with its GL thread running, or null where the chip can't do it (the old path stays). */
         fun create(): NeonGlassRenderer? {
             val startedAt = SystemClock.elapsedRealtime()
             val r = NeonGlassRenderer()
