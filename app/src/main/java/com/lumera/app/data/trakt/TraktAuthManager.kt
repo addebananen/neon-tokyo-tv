@@ -62,8 +62,20 @@ class TraktAuthManager @Inject constructor(
     private fun profileKey(key: String, profileId: Int = activeProfileId()) = "${key}_$profileId"
 
     init {
-        migrateGlobalTokensToProfile()
-        _isConnected.value = getAccessToken() != null
+        // Neon Tokyo OS: the encrypted store (a Keystore call and Tink's setup, a write on the
+        // first run) is opened on a thread of its own, not on the main thread as the film app
+        // starts; isConnected turns true when it is read, and the sync starts on that change
+        if (com.lumera.app.os.NeonOs.active) {
+            kotlin.concurrent.thread(name = "trakt-auth-open", isDaemon = true) {
+                runCatching {
+                    migrateGlobalTokensToProfile()
+                    _isConnected.value = getAccessToken() != null
+                }.onFailure { Log.w(TAG, "auth store not read", it) }
+            }
+        } else {
+            migrateGlobalTokensToProfile()
+            _isConnected.value = getAccessToken() != null
+        }
     }
 
     /** One-time migration: move tokens saved without a profile suffix to the active profile. */
