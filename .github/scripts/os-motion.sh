@@ -650,8 +650,26 @@ sleep 12
 shot ytm-home
 key DPAD_DOWN; sleep 2
 shot ytm-focus
+# Step 4b: YouTube Music's own pages: an album (its songs in order beside its cover, Play and
+# Shuffle) and an artist (top songs, albums, singles, videos), found by search
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es ytm_album "'a night at the opera queen'" > /dev/null 2>&1
+sleep 9
+shot ytm-album
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 1.5
+shot ytm-album-songs
+key BACK; sleep 1.5
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es ytm_artist "'queen'" > /dev/null 2>&1
+sleep 9
+shot ytm-artist
+key DPAD_DOWN; sleep 1.5
+shot ytm-artist-down
+key BACK; sleep 1.5
+adb logcat -d -s NeonYtMusic:I | tail -n 20 > "$OUT/ytm-music.txt" 2>&1 || true
 # (with the name a song card hands over, so the page shows it rather than the loading bars)
-adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es music fJ9rUzIMcZQ --es title "'Bohemian Rhapsody'" --es channel "'Queen'" > /dev/null 2>&1
+# (and four songs of one's own after it, so Up next is pictured as a queue: the cloud emulator often
+# gets no radio from YouTube)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es music fJ9rUzIMcZQ --es title "'Bohemian Rhapsody'" --es channel "'Queen'" \
+  --es queue "'djV11Xbc914~Take On Me~a-ha|FTQbiNvZqaY~Africa~TOTO|aQUlA8Hcv4s~Mr. Blue Sky~Electric Light Orchestra|a01QQZyl-_I~Under Pressure~Queen'" > /dev/null 2>&1
 if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 8; else sleep 14; fi
 yshot ytm-now-playing
 key DPAD_DOWN; sleep 2

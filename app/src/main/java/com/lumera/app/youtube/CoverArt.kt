@@ -104,6 +104,14 @@ object CoverArt {
 
     fun wanted(v: YtVideo): Boolean = v.playable && !v.isLive && v.id.isNotEmpty()
 
+    /**
+     * Neon Tokyo OS: a cover YouTube Music gave with the song (its album's square picture): kept
+     * in memory for this visit so no lookup guesses it, never over one found before.
+     */
+    fun given(id: String, url: String) {
+        synchronized(known) { if (known[id] == null) known[id] = url }
+    }
+
     /** The cover for [v], looked up once; null when there is none (or none yet). */
     suspend fun find(v: YtVideo): String? {
         if (!wanted(v)) return null

@@ -177,7 +177,7 @@ class YouTubeActivity : ComponentActivity() {
                                     (fadeOut(tween(160)) + scaleOut(tween(220), targetScale = 1.02f))
                             }
                         },
-                        contentKey = { it?.javaClass to (it as? YtScreen.Grid)?.title + (it as? YtScreen.Channel)?.channelId },
+                        contentKey = { it?.javaClass to (it as? YtScreen.Grid)?.title + (it as? YtScreen.Channel)?.channelId + (it as? YtScreen.MusicPage)?.id },
                         label = "screen"
                     ) { screen ->
                         // Only the screen coming in keeps focus; one fading out lets it go
@@ -203,6 +203,11 @@ class YouTubeActivity : ComponentActivity() {
                             )
                             YtScreen.SignIn -> YtSignInScreen(onDone = { model.pop(); model.tab.value = YtTab.Home; model.resetAll() })
                             YtScreen.LinkPhone -> com.lumera.app.youtube.ui.YtLinkPhoneScreen()
+                            is YtScreen.MusicPage -> com.lumera.app.youtube.ui.YtMusicPageScreen(
+                                model, screen, open,
+                                onPlay = { songs, shuffle -> playAll(songs, shuffle) },
+                                onRadio = { v -> YtPlayback.startRadio(this@YouTubeActivity, v); model.push(YtScreen.NowPlaying) }
+                            )
                         }
                     }
                     // Neon Tokyo OS: the video in the corner over the tabs, channels and lists
@@ -377,6 +382,11 @@ class YouTubeActivity : ComponentActivity() {
     }
 
     private fun openCard(video: YtVideo, row: YtRow?, music: Boolean) {
+        // Neon Tokyo OS: an album, playlist or artist from YouTube Music opens its own page
+        if (NeonOs.active && YtMusicApi.pageOf(video) != null) {
+            model.push(YtScreen.MusicPage(video.id, video.title))
+            return
+        }
         when (video.kind) {
             YtVideo.Kind.Channel -> model.push(YtScreen.Channel(video.channelId ?: video.id, video.title))
             YtVideo.Kind.Playlist -> model.push(YtScreen.Grid(video.title, osEn("SPELLISTA", "PLAYLIST")) { YtEngine.open(video) })
@@ -407,6 +417,17 @@ class YouTubeActivity : ComponentActivity() {
                 playNow(video, row, asMusic)
             }
         }
+    }
+
+    /** Neon Tokyo OS: an album's or artist's Play and Shuffle: its songs, from the first, in place of what played. */
+    private fun playAll(songs: List<YtVideo>, shuffle: Boolean) {
+        val list = if (shuffle) songs.shuffled() else songs
+        val first = list.firstOrNull() ?: return
+        mini.value = false
+        miniGrowing.value = false
+        YtPlayback.play(this, first, list.drop(1), true)
+        android.util.Log.i("NeonYouTube", "play all: ${list.size} songs${if (shuffle) ", shuffled" else ""}")
+        model.push(YtScreen.NowPlaying)
     }
 
     private fun playNow(video: YtVideo, row: YtRow?, asMusic: Boolean) {
@@ -472,9 +493,26 @@ class YouTubeActivity : ComponentActivity() {
             YtPlayback.play(this, video, emptyList(), music = false)
             model.push(YtScreen.Player)
         }
+        // Neon Tokyo OS test hook: YouTube Music's first album or artist for some words, on its
+        // own page (`--es ytm_album "a night at the opera queen"`, `--es ytm_artist queen`)
+        if (com.lumera.app.os.NeonOs.active) for ((extra, type) in listOf("ytm_album" to YtMusicParse.Type.Album, "ytm_artist" to YtMusicParse.Type.Artist)) {
+            val words = intent?.getStringExtra(extra)?.takeIf { it.isNotBlank() } ?: continue
+            lifecycleScope.launch {
+                val hit = YtMusicApi.search(words).flatMap { it.items }.firstOrNull { YtMusicApi.pageOf(it) == type }
+                android.util.Log.i("NeonYtMusic", "$extra '$words': ${hit?.id ?: "nothing found"}")
+                if (hit != null) model.push(YtScreen.MusicPage(hit.id, hit.title))
+            }
+        }
         // Neon Tokyo OS test hook: a song straight to Now Playing (the CI's music pass)
         if (com.lumera.app.os.NeonOs.active) intent?.getStringExtra("music")?.let { id ->
-            YtPlayback.play(this, known(id), emptyList(), music = true)
+            // (`--es queue "id~title~artist|…"`: songs of one's own after it, so the queue is pictured)
+            val queue = intent?.getStringExtra("queue").orEmpty().split('|').mapNotNull { part ->
+                val bits = part.split('~')
+                bits.first().trim().takeIf { it.isNotEmpty() }?.let { qid ->
+                    YtVideo.bare(qid).copy(title = bits.getOrNull(1).orEmpty(), channel = bits.getOrNull(2).orEmpty(), kind = YtVideo.Kind.Music)
+                }
+            }
+            YtPlayback.play(this, known(id), queue, music = true)
             model.push(YtScreen.NowPlaying)
         }
     }

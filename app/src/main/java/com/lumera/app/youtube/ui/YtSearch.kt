@@ -456,7 +456,8 @@ private fun hits(rows: List<YtRow>): List<Hit> {
     val out = ArrayList<Hit>()
     rows.forEach { row ->
         row.items.forEach { v ->
-            if (!seen.add(v.key)) return@forEach
+            // (a song YouTube Music found and the same video among YouTube's hits: once)
+            if (!seen.add(if (v.playable) "play:${v.id}" else v.key)) return@forEach
             if (v.isShorts && ++shorts > 6) return@forEach
             out += if (v.kind == YtVideo.Kind.Channel) Hit.Channel(v, row) else Hit.Card(v, row)
         }
