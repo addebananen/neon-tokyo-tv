@@ -334,6 +334,12 @@ sleep 6
 shot page-film
 key DPAD_DOWN; sleep 2.5
 shot page-film-cast
+# OK on the second face (the first billed actor, past the director) opens their page: photo,
+# story and what they are known for; Back comes to the face again
+key DPAD_RIGHT; sleep 1
+key DPAD_CENTER; sleep 6
+shot page-person
+key BACK; sleep 3
 key DPAD_DOWN DPAD_DOWN; sleep 2.5
 shot page-film-more
 # On to the foot of the page: the trailers and extras, the rows, the Information
@@ -369,7 +375,8 @@ adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_search dune > /
 sleep 9
 shot search-results
 key DPAD_RIGHT; sleep 1
-shot search-keys
+# (no shot of the keys alone: search-results shows them, and part b keeps to 50 shots so its
+# numbers end at 70, where part c's begin)
 # Right along the top row of keys and out onto the best match
 for k in 1 2 3 4 5; do adb shell input keyevent DPAD_RIGHT; sleep 0.5; done
 sleep 2
@@ -385,7 +392,7 @@ for i in 1 2 3 4; do adb shell input keyevent DEL; sleep 0.3; done
 # The apps on the box are found too, on one line over the titles
 for k in y o u; do adb shell input text "$k"; sleep 0.4; done
 sleep 5
-shot search-apps
+# (no shot: the apps' line is logged; part b keeps to 50 shots, ending at 70)
 adb logcat -d -s OsSearch:I | grep "apps:" | tail -n 3 > "$OUT/search-apps.txt"
 for i in 1 2 3; do adb shell input keyevent DEL; sleep 0.3; done
 key BACK; sleep 1
