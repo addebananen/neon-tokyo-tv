@@ -2110,12 +2110,14 @@ private fun OsPlayerControls(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
                             // Deep blue night under the words, so the title and the times stay
-                            // readable over any film
+                            // readable over any film (round 6: as deep at the foot as the seek
+                            // bar's own, the film's colour only a breath in it: a warm frame
+                            // turned the foot #523E3D)
                             0.0f to Color.Transparent,
-                            0.3f to OsShade.copy(alpha = 0.14f),
-                            0.58f to OsShade.copy(alpha = 0.38f),
-                            0.82f to lerp(OsShade, light, 0.10f).copy(alpha = 0.6f),
-                            1.0f to lerp(OsShade, light, 0.12f).copy(alpha = 0.74f)
+                            0.3f to OsShade.copy(alpha = 0.22f),
+                            0.58f to OsShade.copy(alpha = 0.5f),
+                            0.82f to lerp(OsShade, light, 0.05f).copy(alpha = 0.72f),
+                            1.0f to lerp(OsShade, light, 0.06f).copy(alpha = 0.84f)
                         )
                     )
                 )
@@ -4390,9 +4392,11 @@ private fun BoxScope.SelectionSidePanel(
                 )
             }
 
+            // (Neon Tokyo OS: the card as tall as its rows, not to the screen's foot, round 6)
+            val osCard = com.lumera.app.os.NeonOs.active
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 6.dp else 10.dp),
-                modifier = Modifier.fillMaxHeight()
+                verticalArrangement = Arrangement.spacedBy(if (osCard) 6.dp else 10.dp),
+                modifier = if (osCard) Modifier else Modifier.fillMaxHeight()
             ) {
                 itemsIndexed(items) { index, item ->
                     PanelListItem(
@@ -4402,7 +4406,7 @@ private fun BoxScope.SelectionSidePanel(
                         onClick = { onSelect(item) }
                     )
                 }
-                item {
+                if (!osCard) item {
                     Spacer(modifier = Modifier.height(20.dp))
                 }
             }

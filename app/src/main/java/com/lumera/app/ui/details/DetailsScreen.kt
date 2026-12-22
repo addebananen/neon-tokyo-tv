@@ -1661,21 +1661,29 @@ private fun CastCard(
                 }
             }
             Spacer(modifier = Modifier.height(6.dp))
+            // (OS: a name a little too long steps down to 10.5 sp on one line before the row goes
+            // to two lines for it, as search's names do, critic film round 6: "Timothée Chalamet"
+            // put every role 39 px under the names)
+            var nameSize by remember(member.name) { androidx.compose.runtime.mutableFloatStateOf(12f) }
             Text(
                 text = member.name,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = if (com.lumera.app.os.NeonOs.active) 12.sp else 11.sp,
+                    fontSize = if (com.lumera.app.os.NeonOs.active) nameSize.sp else 11.sp,
                     lineHeight = 15.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 ),
                 color = if (isFocused) Color.White else textColor.copy(alpha = 0.85f),
-                maxLines = if (com.lumera.app.os.NeonOs.active) 2 else 1,
+                maxLines = if (com.lumera.app.os.NeonOs.active && twoLines) 2 else 1,
                 // (OS: two lines kept for every name when one of the row's needs them, so the roles
                 // stand on one line across the row: under "Timothée / Chalamet" his role sat 20 px
                 // under the rest, round 3)
                 minLines = if (com.lumera.app.os.NeonOs.active && twoLines) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
-                onTextLayout = { r -> if (com.lumera.app.os.NeonOs.active && !twoLines && (r.lineCount > 1 || r.hasVisualOverflow)) onWraps() }
+                onTextLayout = { r ->
+                    if (com.lumera.app.os.NeonOs.active && !twoLines && (r.lineCount > 1 || r.hasVisualOverflow)) {
+                        if (nameSize > 10.5f) nameSize -= 0.5f else onWraps()
+                    }
+                }
             )
             member.character?.let {
                 Text(
@@ -1996,8 +2004,10 @@ private fun BestSourceLine(
             Spacer(Modifier.width(10.dp))
             if (com.lumera.app.os.NeonOs.active && best.labels.isNotEmpty()) {
                 // Neon Tokyo OS: what makes it the best, as small glass chips (4K, HDR, Atmos, English)
+                // (the picture and sound only: size and "Instant" are in the list a held OK opens,
+                // round 6: five chips and four tones made the line noisy)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    best.labels.take(5).forEach { l ->
+                    best.labels.filterNot { it.endsWith(" GB") || it.endsWith(" MB") || it == "Instant" || it.endsWith(" seeds") }.take(4).forEach { l ->
                         Text(
                             text = l,
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp),
@@ -2027,7 +2037,26 @@ private fun BestSourceLine(
                 )
             }
             if (best.count > 1) {
-                Text(
+                if (com.lumera.app.os.NeonOs.active) {
+                    // the key in its chip, as every hint in the OS says it
+                    Spacer(Modifier.width(18.dp))
+                    Text(
+                        "Hold OK",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                        color = Color.White.copy(alpha = 0.9f),
+                        maxLines = 1,
+                        modifier = Modifier
+                            .background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "All ${best.count} sources",
+                        style = MaterialTheme.typography.bodySmall.copy(shadow = shade),
+                        color = textColor.copy(alpha = 0.7f),
+                        maxLines = 1
+                    )
+                } else Text(
                     text = "     Hold OK for all ${best.count}",
                     style = MaterialTheme.typography.bodySmall.copy(shadow = shade),
                     color = textColor.copy(alpha = 0.42f),

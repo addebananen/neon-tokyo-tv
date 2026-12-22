@@ -100,7 +100,7 @@ internal fun guideStart(now: Long): Long {
 /** How far one press of Right moves the guide's time line, and how far it can go past now. */
 internal const val GUIDE_SHIFT_STEP = 60 * 60_000L
 
-/** The channels one channel-up or page key moves the guide by. */
+/** The channels one channel-up or page key moves the guide by, before the guide has laid out its rows. */
 internal const val GUIDE_PAGE = 6
 internal const val GUIDE_SHIFT_MAX = 12 * 60 * 60_000L
 

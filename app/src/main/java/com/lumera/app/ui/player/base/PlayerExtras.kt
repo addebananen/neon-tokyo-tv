@@ -696,7 +696,8 @@ internal fun NextUpCard(
                 // Neon Tokyo OS: the countdown, then Back as a key the remote has, as in the OS's own hints
                 Text(
                     // (short, so both keys fit the line beside it)
-                    text = if (running) "In $countdownSeconds s" else "Paused",
+                    // ("Paused" read as the film's state, round 6)
+                    text = if (running) "In $countdownSeconds s" else "Countdown stopped",
                     style = MaterialTheme.typography.labelMedium,
                     color = Color.White.copy(alpha = 0.72f),
                     maxLines = 1
@@ -1060,11 +1061,24 @@ internal fun PlayerPillButton(
                     val p = progress().coerceIn(0f, 1f)
                     if (p > 0f) {
                         if (focused) {
-                            val h = 4.dp.toPx()
-                            drawRect(
+                            // (a line clear of the pill's round ends, its own ends round, round 6:
+                            // from the very corner it read as a blob)
+                            val inset = 18.dp.toPx()
+                            val y = size.height - 6.dp.toPx()
+                            val run = (size.width - 2 * inset).coerceAtLeast(0f)
+                            drawLine(
+                                Color(0xFF1F8FCB).copy(alpha = 0.22f),
+                                androidx.compose.ui.geometry.Offset(inset, y),
+                                androidx.compose.ui.geometry.Offset(inset + run, y),
+                                strokeWidth = 3.dp.toPx(),
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round
+                            )
+                            drawLine(
                                 Color(0xFF1F8FCB),
-                                topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - h),
-                                size = androidx.compose.ui.geometry.Size(size.width * p, h)
+                                androidx.compose.ui.geometry.Offset(inset, y),
+                                androidx.compose.ui.geometry.Offset(inset + run * p, y),
+                                strokeWidth = 3.dp.toPx(),
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round
                             )
                         } else drawRect(
                             Color.White.copy(alpha = 0.13f),

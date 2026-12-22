@@ -313,20 +313,26 @@ internal fun OsLiveReminder(reminder: LiveReminders.Reminder, now: Long, canWatc
     Column(
         (if (inSlot) modifier else modifier.widthIn(max = 420.dp))
             .clip(shape)
-            .background(Night.copy(alpha = if (inSlot) 0.97f else 0.86f))
+            .background(Night.copy(alpha = if (inSlot) 1f else 0.86f))
             .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
             .padding(horizontal = if (inSlot) 16.dp else 22.dp, vertical = if (inSlot) 12.dp else 16.dp),
         verticalArrangement = Arrangement.Center
     ) {
+        val when_ = if (reminder.start > now) (if (wait >= 1) startsIn(reminder.start - now) else "Starting now") else "On now"
         Text(
-            (if (reminder.start > now) (if (wait >= 1) startsIn(reminder.start - now) else "Starting now") else "On now").uppercase(),
-            style = words(if (inSlot) 11.sp else 12.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.SemiBold).copy(letterSpacing = 1.3.sp),
-            maxLines = 1
+            // (as the guide writes it, "Starts in 1 h 19 min", not "1 H 19 MIN", critic film round 6;
+            // in the guide's window the channel joins this line, so the keys fit under it whole)
+            if (inSlot) "$when_  ·  ${reminder.channelName}" else when_,
+            style = words(if (inSlot) 13.sp else 15.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.SemiBold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(if (inSlot) 2.dp else 4.dp))
         Text(reminder.title, style = words(if (inSlot) 19.sp else 22.sp, Color.White, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(2.dp))
-        Text("${hhmm(reminder.start)}  ·  ${reminder.channelName}", style = words(if (inSlot) 13.sp else 14.sp, Color.White.copy(alpha = 0.72f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (!inSlot) {
+            Spacer(Modifier.height(2.dp))
+            Text("${hhmm(reminder.start)}  ·  ${reminder.channelName}", style = words(14.sp, Color.White.copy(alpha = 0.72f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         Spacer(Modifier.height(if (inSlot) 8.dp else 12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             if (canWatch) KeyHint("OK", "Watch", column = false)
@@ -530,14 +536,21 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
                     Spacer(Modifier.width(10.dp))
                     // a small chip, navy on the white focus and cyan on the glass, so the word
                     // reads at a glance on either (critic film round 5: teal on white was faint)
-                    Text(
-                        "WATCHING",
-                        style = words(10.sp, if (chosen) Color.White else Color(0xFF06223A), FontWeight.SemiBold).copy(letterSpacing = 1.2.sp, shadow = null),
-                        maxLines = 1,
-                        modifier = Modifier
+                    // (a fixed 18 dp, centred on the name: the words' own line height stood it 40 px
+                    // tall from the plate's top edge, critic film round 6)
+                    Box(
+                        Modifier
+                            .height(18.dp)
                             .background(if (chosen) Color(0xFF0A1F3A) else NeonPalette.Cyan, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 1.dp)
-                    )
+                            .padding(horizontal = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "WATCHING",
+                            style = words(10.sp, if (chosen) Color.White else Color(0xFF06223A), FontWeight.SemiBold).copy(letterSpacing = 1.2.sp, lineHeight = 10.sp, shadow = null),
+                            maxLines = 1
+                        )
+                    }
                 }
             }
             if (on != null) {

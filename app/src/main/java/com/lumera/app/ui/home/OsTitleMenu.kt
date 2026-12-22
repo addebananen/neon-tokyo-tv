@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -128,7 +129,7 @@ internal fun OsTitleMenuSheet(
             .graphicsLayer { alpha = appear.value.coerceIn(0f, 1f) }
             // (the page under it dimmed further, the card opaque: the rows read through it,
             // critic film round 5)
-            .background(Color(0xD6050B1E))
+            .background(Color(0xE0050B1E))
             .onPreviewKeyEvent { e ->
                 // Back closes the menu, nothing under it
                 if (e.key == Key.Back || e.key == Key.Escape) {
@@ -147,7 +148,9 @@ internal fun OsTitleMenuSheet(
                     scaleX = s; scaleY = s
                     translationY = (1f - t) * 18.dp.toPx()
                 }
-                .width(640.dp)
+                .width(680.dp)
+                // (the poster as tall as the menu beside it, down to the ratings, round 6)
+                .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
                 .clip(shape)
                 .background(Brush.verticalGradient(listOf(Color(0xFF142640), Color(0xFF0A1426))))
                 .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))), shape)
@@ -156,7 +159,8 @@ internal fun OsTitleMenuSheet(
         ) {
             Box(
                 Modifier
-                    .size(width = 150.dp, height = 225.dp)
+                    .width(204.dp)
+                    .fillMaxHeight()
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color.White.copy(alpha = 0.06f))
             ) {

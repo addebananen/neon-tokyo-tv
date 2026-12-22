@@ -78,7 +78,9 @@ private fun RateButton(choice: RateChoice, chosen: Boolean, wide: Boolean, modif
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(150), label = "rate")
     val shape = RoundedCornerShape(999.dp)
     val rest = if (chosen) NeonPalette.Cyan else Color.White.copy(alpha = 0.86f)
-    val ink = lerp(rest, Color(0xFF0A1726), lit)
+    // (chosen and in focus: the white plate with its mark and word in the deep cyan, so the
+    // choice still shows under the focus, critic film round 6)
+    val ink = lerp(rest, if (chosen) Color(0xFF0B7FA8) else Color(0xFF0A1726), lit)
     Row(
         modifier
             .height(if (wide) 44.dp else 42.dp)

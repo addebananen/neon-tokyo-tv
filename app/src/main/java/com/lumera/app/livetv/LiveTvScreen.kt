@@ -655,7 +655,11 @@ fun LiveTvScreen(
                     val density = androidx.compose.ui.platform.LocalDensity.current
                     val bringSpec = if (osGuide) remember(density) { with(density) { GuidePivot(76.dp.toPx()) } }
                         else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
-                    val guideFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
+                    // Each row's own requester, for the page keys: they scroll the guide to the row a page
+                    // on and put the focus there (moving the focus a row at a time six times over lost
+                    // rows not laid out yet: the first CI run landed three rows short)
+                    val pageRequesters = remember(list) { HashMap<String, FocusRequester>() }
+                    fun pageRequester(id: String) = pageRequesters.getOrPut(id) { FocusRequester() }
                     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides bringSpec) {
                         LazyColumn(
                             state = listState,
@@ -706,12 +710,19 @@ fun LiveTvScreen(
                                                 // channels, at a time
                                                 Key.ChannelDown, Key.PageDown, Key.ChannelUp, Key.PageUp -> {
                                                     val down = e.key == Key.ChannelDown || e.key == Key.PageDown
-                                                    val at = list.indexOfFirst { it.id == guideFocus?.id }
-                                                    val steps = if (down) minOf(GUIDE_PAGE, list.lastIndex - at) else minOf(GUIDE_PAGE, at)
-                                                    repeat(steps.coerceAtLeast(0)) {
-                                                        guideFocusManager.moveFocus(if (down) androidx.compose.ui.focus.FocusDirection.Down else androidx.compose.ui.focus.FocusDirection.Up)
+                                                    val at = list.indexOfFirst { it.id == guideFocus?.id }.coerceAtLeast(0)
+                                                    // (a page is the rows seen whole, so none is skipped unseen, round 6)
+                                                    val info = listState.layoutInfo
+                                                    val page = info.visibleItemsInfo.count { it.offset >= 0 && it.offset + it.size <= info.viewportEndOffset }
+                                                        .takeIf { it > 1 } ?: GUIDE_PAGE
+                                                    val target = (if (down) at + page else at - page).coerceIn(0, list.lastIndex.coerceAtLeast(0))
+                                                    if (target != at && list.isNotEmpty()) scope.launch {
+                                                        // (second from the top, where the guide keeps the row in focus)
+                                                        listState.scrollToItem((target - 1).coerceAtLeast(0))
+                                                        withFrameNanos { }
+                                                        runCatching { pageRequester(list[target].id).requestFocus() }
+                                                        android.util.Log.i("NeonGuide", "page ${if (down) "down" else "up"}: ${list[target].name}")
                                                     }
-                                                    android.util.Log.i("NeonGuide", "page ${if (down) "down" else "up"}: $steps")
                                                     true
                                                 }
                                                 // The groups are folded away beside the rows: Left goes back to them
@@ -752,7 +763,7 @@ fun LiveTvScreen(
                         ) {
                             itemsIndexed(list, key = { _, it -> it.id }) { index, channel ->
                                 if (osGuide) OsGuideRow(
-                                    modifier = if (index == 0) Modifier.focusRequester(firstRow) else Modifier,
+                                    modifier = (if (index == 0) Modifier.focusRequester(firstRow) else Modifier).focusRequester(pageRequester(channel.id)),
                                     channel = channel,
                                     programmes = guide[channel.epgId],
                                     now = now,

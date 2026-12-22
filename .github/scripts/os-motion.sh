@@ -496,11 +496,14 @@ shot live-guide
 # (plain screencaps from here: the banner stands 5 s after a key, and a uiautomator dump of a
 # playing picture, the guide's live window too, can take 20 s)
 lshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
-# Channel down turns the guide a page (six channels) and channel up back (no shot: logged)
+# Channel down turns the guide a page (the rows seen whole) and channel up back (no shot: logged);
+# then Up to the top row whatever happened (the top is a wall), so the steps below start there
 key CHANNEL_DOWN; sleep 1.5
 key CHANNEL_UP; sleep 1.5
 adb logcat -d -s NeonGuide:* | grep "page " | tail -n 2 > "$OUT/guide-page-log.txt"
-grep -q "page up: 6" "$OUT/guide-page-log.txt" || echo "::warning::The guide never turned a page on channel up/down"
+grep -q "page down: " "$OUT/guide-page-log.txt" && grep -q "page up: Neon One" "$OUT/guide-page-log.txt" \
+  || echo "::warning::The guide never turned a page on channel up/down"
+quick DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 1
 # Down to the hockey channel; resting there, its picture starts live and silent in the window
 # beside the guide's hero
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 5

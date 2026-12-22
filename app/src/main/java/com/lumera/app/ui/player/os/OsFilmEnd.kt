@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -75,6 +76,8 @@ internal fun OsFilmEnd(
     val like = remember { FocusRequester() }
     // The pick in focus in the row (the last one while the rating has focus)
     var picked by remember(items) { mutableStateOf(items.firstOrNull()) }
+    // The rating in focus: the keys say what they do there, the pick below fades back
+    var rating_ by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(450)
         runCatching { first.requestFocus() }
@@ -116,13 +119,20 @@ internal fun OsFilmEnd(
             if (onRate != null) {
                 Spacer(Modifier.height(10.dp))
                 OsRateButtons(
+                    modifier = Modifier.onFocusChanged { rating_ = it.hasFocus },
                     rating = rating,
                     onRate = onRate,
                     wide = true,
                     modifierOf = { key -> if (key == 1) Modifier.focusRequester(like) else Modifier }
                 )
             }
-            picked?.let { p ->
+            if (rating_) {
+                Spacer(Modifier.height(20.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    EndKey("OK", if (rating != 0) "Change or take back" else "Rate it")
+                    EndKey("▼", "More like this")
+                }
+            } else picked?.let { p ->
                 Spacer(Modifier.height(20.dp))
                 Text(
                     p.name,

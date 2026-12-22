@@ -877,6 +877,9 @@ private fun OsResults(
             item(key = "top-person", span = { GridItemSpan(maxLineSpan) }) {
                 OsPersonTopHit(
                     person = person,
+                    // (behind them a still of their work, the one they're known for when it's among
+                    // the titles; their own face blown up there cut it at the eyes, round 6)
+                    art = (items.firstOrNull { it.name.equals(person.knownFor, ignoreCase = true) } ?: items.firstOrNull { !it.background.isNullOrBlank() })?.background,
                     onClick = { onPerson(person) },
                     modifier = if (personFirst) Modifier.focusRequester(entryRequester) else Modifier
                 )
@@ -981,7 +984,8 @@ private fun OsPosterCell(
             modifier = Modifier.padding(horizontal = 2.dp)
         )
         Text(
-            listOfNotNull(year, if (m.type == "series") "Series" else "Film").joinToString(" · "),
+            // (kind first, then year, as the top result and every facts line say it, round 6)
+            listOfNotNull(if (m.type == "series") "Series" else "Film", year).joinToString(" · "),
             fontFamily = GlassFamily, fontSize = 11.sp, lineHeight = 14.sp,
             color = Color.White.copy(alpha = if (focused) 0.7f else 0.48f),
             maxLines = 1,
@@ -1036,7 +1040,7 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
                 Text(item.name, fontFamily = GlassFamily, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(10.dp))
-            val kind = when (item.type) { "movie" -> "Film"; "series" -> "Show"; "anime" -> "Anime"; else -> item.type.replaceFirstChar { it.uppercase() } }
+            val kind = when (item.type) { "movie" -> "Film"; "series" -> "Series"; "anime" -> "Anime"; else -> item.type.replaceFirstChar { it.uppercase() } }
             val facts = listOfNotNull(kind, item.releaseInfo?.takeIf { it.isNotBlank() }, item.imdbRating?.takeIf { it.isNotBlank() }?.let { "IMDb $it" },
                 item.genres?.take(2)?.joinToString(", ")?.takeIf { it.isNotBlank() })
             Text(facts.joinToString("  ·  "), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1062,7 +1066,7 @@ internal fun osPersonFirst(query: String, people: List<com.lumera.app.data.tmdb.
 
 /** A person as the best match: their face, their name and what they are known for, wide. */
 @Composable
-private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, art: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(20.dp)
     Box(
@@ -1076,19 +1080,19 @@ private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, onCli
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) {
-        // their picture large and soft on the right, as the title's art is on a film's
-        AsyncImage(
-            model = person.photo,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            alignment = Alignment.TopCenter,
-            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.5f)
-        )
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(0.42f to Color(0xFF0B1834), 0.75f to Color(0x990B1834), 1f to Color(0x330B1834))
+        if (!art.isNullOrBlank()) {
+            AsyncImage(
+                model = art,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.62f)
             )
-        )
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.horizontalGradient(0.38f to Color(0xFF0B1834), 0.7f to Color(0xB30B1834), 1f to Color(0x4D0B1834))
+                )
+            )
+        }
         Row(Modifier.align(Alignment.CenterStart).padding(start = 24.dp, end = 28.dp), verticalAlignment = Alignment.CenterVertically) {
             AsyncImage(
                 model = person.photo,
