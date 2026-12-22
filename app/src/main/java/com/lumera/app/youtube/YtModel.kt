@@ -285,15 +285,24 @@ class YtModel(private val scope: CoroutineScope) {
     var searchedFor = ""
         private set
 
+    /** Neon Tokyo OS: the search's filter (SmartTube's SearchOptions bits; 0: everything). */
+    val searchFilter = MutableStateFlow(0)
+    private var searchedWith = 0
+
     fun search(query: String) {
         val q = query.trim()
-        if (q.isBlank() || (q == searchedFor && (searchResults.value.loading || searchResults.value.rows.isNotEmpty()))) return
+        val filter = searchFilter.value
+        if (q.isBlank() || (q == searchedFor && filter == searchedWith && (searchResults.value.loading || searchResults.value.rows.isNotEmpty()))) return
+        val filterChanged = filter != searchedWith
         searchedFor = q
+        searchedWith = filter
         // Neon Tokyo OS: searched from the music (its tab, or Now Playing's Search & queue):
         // YouTube Music's own answer first (the top result, songs, albums, artists), YouTube's after
-        val forMusic = com.lumera.app.os.NeonOs.active && (tab.value == YtTab.Music || stack.value.any { it == YtScreen.NowPlaying })
+        val forMusic = com.lumera.app.os.NeonOs.active && filter == 0 && (tab.value == YtTab.Music || stack.value.any { it == YtScreen.NowPlaying })
+        // (a filter starts the answer afresh: the last one's cards would stand under the new chips)
+        if (filterChanged) searchResults.value = Feed()
         load(searchResults, maxRows = 12) {
-            if (!forMusic) YtEngine.search(q)
+            if (!forMusic) YtEngine.search(q, filter)
             else kotlinx.coroutines.flow.flow {
                 val music = runCatching { YtMusicApi.search(q) }.getOrDefault(emptyList())
                     .filterNot { it.title.equals("Episodes", true) || it.title.equals("Podcasts", true) || it.title.equals("Profiles", true) }

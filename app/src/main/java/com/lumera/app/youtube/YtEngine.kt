@@ -113,7 +113,7 @@ object YtEngine {
     fun live(): Flow<List<YtRow>> = rows(content.liveObserve)
     fun playlistRows(): Flow<List<YtRow>> = rows(content.playlistRowsObserve)
     fun channel(channelId: String): Flow<List<YtRow>> = rows(content.getChannelObserve(channelId))
-    fun search(query: String): Flow<List<YtRow>> = rows(content.getSearchObserve(query))
+    fun search(query: String, options: Int = 0): Flow<List<YtRow>> = rows(if (options == 0) content.getSearchObserve(query) else content.getSearchObserve(query, options))
 
     suspend fun subscriptions(): YtRow? = group(content.subscriptionsObserve)
     suspend fun subscribedChannels(): YtRow? = group(content.subscribedChannelsByNewContentObserve)

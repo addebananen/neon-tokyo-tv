@@ -242,25 +242,80 @@ fun YtSearch(model: YtModel, open: OpenCard) {
         }
         Spacer(Modifier.width(24.dp))
         // ── Right: the results, live ──
-        Box(
+        Column(
             Modifier
                 .weight(1f)
                 .fillMaxHeight()
                 .onFocusChanged { resultsFocused = it.hasFocus }
         ) {
-            SearchResults(
-                results = results,
-                query = query,
-                firstRequester = firstResult,
-                open = openResult,
-                onFocused = { model.focused.value = it },
-                onNeedMore = { model.more(model.searchResults, it) }
-            )
+            // Neon Tokyo OS: what kind of result, how new, how long, as YouTube's own filters
+            if (com.lumera.app.os.NeonOs.active && query.isNotBlank()) {
+                val filter by model.searchFilter.collectAsState()
+                SearchFilters(filter) { f ->
+                    model.searchFilter.value = f
+                    android.util.Log.i("NeonYouTube", "search filter $f")
+                    model.search(query)
+                }
+            }
+            Box(Modifier.weight(1f)) {
+                SearchResults(
+                    results = results,
+                    query = query,
+                    firstRequester = firstResult,
+                    open = openResult,
+                    onFocused = { model.focused.value = it },
+                    onNeedMore = { model.more(model.searchResults, it) }
+                )
+            }
         }
     }
 }
 
 private val PANEL = 300.dp
+
+/** Neon Tokyo OS: the search filters, each one of SmartTube's search option bits (0: all). */
+private val FILTERS = listOf(
+    "All" to 0,
+    "Videos" to com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.TYPE_VIDEO,
+    "Channels" to com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.TYPE_CHANNEL,
+    "Playlists" to com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.TYPE_PLAYLIST,
+    "Live" to com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.FEATURE_LIVE,
+    "This week" to com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.UPLOAD_DATE_THIS_WEEK,
+    "Over 20 min" to com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.DURATION_OVER_20,
+    "4K" to com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.FEATURE_4K
+)
+
+/** A row of small chips over the results; the chosen one lit. */
+@Composable
+private fun SearchFilters(chosen: Int, onPick: (Int) -> Unit) {
+    androidx.compose.foundation.lazy.LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(start = 6.dp, end = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp)
+    ) {
+        items(FILTERS.size) { i ->
+            val (label, bits) = FILTERS[i]
+            FilterChip(label, on = bits == chosen) { onPick(bits) }
+        }
+    }
+}
+
+@Composable
+private fun FilterChip(label: String, on: Boolean, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "filter")
+    Text(
+        label,
+        style = Yt.body(13.sp, if (focused) Yt.Night else if (on) Yt.Text else Yt.Muted, if (on) FontWeight.SemiBold else FontWeight.Medium),
+        modifier = Modifier
+            .graphicsLayer { val k = 1f + 0.05f * f; scaleX = k; scaleY = k }
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (focused) Yt.GlowCore else if (on) Color.White.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.07f))
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp)
+    )
+}
 private const val KEY_COUNT = 32 + 6
 
 /** What you typed, YouTube's red caret after it; becomes a real text field for the system keyboard. */
