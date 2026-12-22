@@ -71,8 +71,14 @@ fun YtMusicPageScreen(
     onPlay: (songs: List<YtVideo>, shuffle: Boolean) -> Unit,
     onRadio: (YtVideo) -> Unit
 ) {
-    val state by produceState<Pair<Boolean, YtMusicApi.MusicPage?>>(true to null, screen.id) {
+    // (Neon Tokyo OS: Try again, or the network coming back, asks for a page that failed again)
+    var attempt by remember(screen.id) { mutableStateOf(0) }
+    val state by produceState<Pair<Boolean, YtMusicApi.MusicPage?>>(true to null, screen.id, attempt) {
+        value = true to null
         value = false to runCatching { YtMusicApi.page(screen.id) }.getOrNull()
+    }
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(screen.id) {
+        model.networkBack.collect { if (!state.first && state.second == null) attempt++ }
     }
     val (loading, page) = state
     val first = remember { FocusRequester() }
@@ -87,7 +93,8 @@ fun YtMusicPageScreen(
             }
             page == null -> Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
                 SectionTitle(screen.title, eyebrowOf(screen.id, null), Modifier.padding(start = Yt.Gutter, bottom = 18.dp))
-                EmptyNote("YouTube Music didn't open this page. Try again in a moment")
+                if (com.lumera.app.os.NeonOs.active) RetryNote("YouTube Music didn't open this page") { attempt++ }
+                else EmptyNote("YouTube Music didn't open this page. Try again in a moment")
             }
             artist -> ArtistPage(model, page, first, open, onPlay, onRadio)
             else -> AlbumPage(model, page, first, open, onPlay)

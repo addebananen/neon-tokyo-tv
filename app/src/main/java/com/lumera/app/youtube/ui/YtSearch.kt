@@ -268,8 +268,13 @@ fun YtSearch(model: YtModel, open: OpenCard) {
                     firstRequester = firstResult,
                     open = openResult,
                     onFocused = { model.focused.value = it },
-                    onNeedMore = { model.more(model.searchResults, it) }
+                    onNeedMore = { model.more(model.searchResults, it) },
+                    onRetry = if (com.lumera.app.os.NeonOs.active) ({ model.search(query) }) else null
                 )
+                // (Neon Tokyo OS: a search that failed for the network asks again when it returns)
+                if (com.lumera.app.os.NeonOs.active) LaunchedEffect(query) {
+                    model.networkBack.collect { if (model.searchResults.value.error != null && query.isNotBlank()) model.search(query) }
+                }
             }
         }
     }
@@ -534,7 +539,8 @@ private fun SearchResults(
     firstRequester: FocusRequester,
     open: OpenCard,
     onFocused: (YtVideo) -> Unit,
-    onNeedMore: (YtRow) -> Unit
+    onNeedMore: (YtRow) -> Unit,
+    onRetry: (() -> Unit)? = null
 ) {
     val hits = remember(results.rows) { hits(results.rows) }
     val grid = rememberLazyGridState()
@@ -556,7 +562,8 @@ private fun SearchResults(
             }
             3 -> Column(Modifier.fillMaxSize().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(results.error ?: osEn("Inga träffar", "No results"), style = Yt.body(18.sp, Yt.Text, FontWeight.Medium))
-                Text(osEn("Prova andra ord, eller kolla stavningen", "Try other words, or check the spelling"), style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))
+                if (results.error != null && onRetry != null) TextChip("Try again", lit = true, modifier = Modifier.padding(top = 16.dp)) { onRetry() }
+                else Text(osEn("Prova andra ord, eller kolla stavningen", "Try other words, or check the spelling"), style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))
             }
             else -> YtRowsPivot(at = 24.dp) {
                 LazyVerticalGrid(

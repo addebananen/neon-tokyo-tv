@@ -880,7 +880,7 @@ private fun musicSquare(music: Boolean, row: com.lumera.app.youtube.YtRow): Bool
 
 /** Neon Tokyo OS: why a page shows nothing, and Try again under it (the focus starts there). */
 @Composable
-private fun RetryNote(why: String, onRetry: () -> Unit) {
+internal fun RetryNote(why: String, onRetry: () -> Unit) {
     val again = remember { FocusRequester() }
     LaunchedEffect(why) { delay(120); runCatching { again.requestFocus() } }
     Column(Modifier.padding(horizontal = Yt.Gutter, vertical = 40.dp)) {
