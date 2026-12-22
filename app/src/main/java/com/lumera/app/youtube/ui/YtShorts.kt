@@ -85,7 +85,8 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
     // The Short's own colour, for the dark either side of it (looks critic round 5: two thirds of
     // the screen were plain black); never drawn over the video itself
     val context = androidx.compose.ui.platform.LocalContext.current
-    val thumb = now.video?.thumb
+    // (the video's own still when the card brought none: run 395's sides stood pure black)
+    val thumb = now.video?.let { v -> v.thumb?.takeIf { it.isNotBlank() } ?: "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg" }
     val toneFound by androidx.compose.runtime.produceState(com.lumera.app.ui.details.PosterColor.cached(thumb), thumb) {
         value = runCatching { com.lumera.app.ui.details.PosterColor.of(context.applicationContext, thumb) }.getOrNull()
     }
@@ -145,7 +146,15 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
             // ring and nothing; run 326 showed a lone grey circle for seconds)
             // (after a while with nothing, it says so rather than keep the bars: critic round 4)
             var gaveUp by remember(now.video?.id) { mutableStateOf(false) }
-            LaunchedEffect(now.video?.id) { delay(6_000); gaveUp = true }
+            // (and asks again by itself, twice: critic round 5 found no way to try again)
+            LaunchedEffect(now.video?.id) {
+                delay(6_000)
+                if (YtPlayback.state.value.let { it.title.isNotBlank() || it.channel.isNotBlank() }) return@LaunchedEffect
+                gaveUp = true
+                YtPlayback.refreshDetails()
+                delay(14_000)
+                YtPlayback.refreshDetails()
+            }
             if (title.isBlank() && channel.isBlank() && gaveUp) {
                 Text("Couldn\u2019t load this Short\u2019s details", style = Yt.body(15.sp, Yt.Muted), maxLines = 2)
             } else if (title.isBlank() && channel.isBlank()) {

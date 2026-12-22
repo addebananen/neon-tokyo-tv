@@ -130,11 +130,27 @@ internal fun Modifier.holdForMenu(onHold: () -> Unit): Modifier {
  * Playing's More (radio, party, dislike, playlist, artist); a song in Up next (play it now, its
  * place in your queue, out of it, a radio from it).
  */
+/**
+ * Who a card's song or video is by, and their page: the card's own, else (Neon Tokyo OS) what
+ * the player read for it while it plays (critic round 5: a song from YouTube Music's radio often
+ * carries no channel of its own, and its menu had no way to its artist).
+ */
+internal fun artistOf(video: YtVideo): Pair<String, String>? {
+    video.channelId?.takeIf { video.channel.isNotBlank() }?.let { return it to video.channel }
+    if (!com.lumera.app.os.NeonOs.active) return null
+    val now = com.lumera.app.youtube.YtPlayback.state.value
+    if (now.video?.id != video.id) return null
+    val id = now.channelId ?: return null
+    val name = video.channel.ifBlank { now.channel }.takeIf { it.isNotBlank() } ?: return null
+    return id to name
+}
+
 private fun actionsFor(
     video: YtVideo, playing: Boolean, signedIn: Boolean, place: YtCardMenu.Place,
     now: com.lumera.app.youtube.YtNowPlaying, party: Boolean
 ): List<Pair<CardAction, String>> = buildList {
-    val artist = video.channelId != null && video.channel.isNotBlank()
+    val singer = artistOf(video)
+    val artist = singer != null
     val album = com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtMusicApi.albumOf(video.id) != null
     if (place == YtCardMenu.Place.Playing) {
         add(CardAction.StartRadio to "Start radio from this song")
@@ -142,7 +158,7 @@ private fun actionsFor(
         add(CardAction.Dislike to if (now.disliked) "Remove dislike" else "Dislike")
         if (signedIn) add(CardAction.SaveToPlaylist to "Save to playlist")
         if (album) add(CardAction.Album to "Go to album")
-        if (artist) add(CardAction.Channel to "Go to ${video.channel}")
+        if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
         return@buildList
     }
     if (place == YtCardMenu.Place.Queue) {
@@ -156,7 +172,7 @@ private fun actionsFor(
         add(CardAction.StartRadio to "Start radio from this song")
         if (signedIn) add(CardAction.SaveToPlaylist to "Save to playlist")
         if (album) add(CardAction.Album to "Go to album")
-        if (artist) add(CardAction.Channel to "Go to ${video.channel}")
+        if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
         return@buildList
     }
     when (video.kind) {
@@ -178,7 +194,7 @@ private fun actionsFor(
             }
             if (video.kind == YtVideo.Kind.Music) add(CardAction.StartRadio to "Start radio")
             if (album) add(CardAction.Album to "Go to album")
-            if (artist) add(CardAction.Channel to "Go to ${video.channel}")
+            if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
             if (video.raw?.feedbackToken != null) add(CardAction.NotInterested to "Not interested")
         }
     }

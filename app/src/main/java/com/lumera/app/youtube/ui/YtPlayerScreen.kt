@@ -168,6 +168,17 @@ fun YtPlayerScreen(
     val capApplied = remember { floatArrayOf(0f) }
     val player = remember { YtPlayback.player(context) }
     val now by YtPlayback.state.collectAsState()
+    // Neon Tokyo OS: the next video's pictures fetched ahead, so the up-next card shows its still
+    // at once (run 395's card stood black on the emulator's slow line)
+    val nextUp = now.upNext.firstOrNull()
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(nextUp?.id) {
+        val v = nextUp ?: return@LaunchedEffect
+        delay(1_500)
+        val loader = coil.Coil.imageLoader(context.applicationContext)
+        listOfNotNull(v.wideThumb, v.thumb, "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg").filter { it.isNotBlank() }.distinct().take(3).forEach { url ->
+            loader.enqueue(coil.request.ImageRequest.Builder(context).data(url).build())
+        }
+    }
 
     // (Neon Tokyo OS: a Short opens with its own words beside it rather than the controls over it)
     var controls by remember { mutableStateOf(!(com.lumera.app.os.NeonOs.active && YtPlayback.state.value.shorts)) }
@@ -525,16 +536,32 @@ fun YtPlayerScreen(
             // YouTube's do: the subtitles' layer itself is lifted)
             update = { v ->
                 if (os) v.subtitleView?.let { sv ->
-                    if (capApplied[0] != capScale) {
-                        capApplied[0] = capScale
-                        sv.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.05f * capScale)
+                    val short = now.shorts
+                    // (a Short's words sized to its narrow upright picture: looks critic round 6 found
+                    // three lines of the full size covering most of it)
+                    val size = capScale * (if (short) 0.62f else 1f)
+                    if (capApplied[0] != size) {
+                        capApplied[0] = size
+                        sv.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.05f * size)
                     }
                     val h = sv.height.takeIf { it > 0 } ?: v.height
                     // (on a Short the words stay over the upright video, clear of its line at the
                     // foot: run 381's ran out over the dark either side and over the line)
-                    val short = now.shorts
                     val side = if (short && v.width > 0 && v.height > 0) ((v.width - v.height * 9f / 16f) / 2f).toInt().coerceAtLeast(0) + v.height / 40 else 0
-                    if (sv.paddingLeft != side) sv.setPadding(side, sv.paddingTop, side, sv.paddingBottom)
+                    // (with a panel or the up-next card at the right, the words stand in the picture
+                    // left of it; under a tall panel, the description or the comments, they rest:
+                    // run 395's ran on under the panels and the card, cut off)
+                    val dp = v.resources.displayMetrics.density
+                    val tall = menu == Menu.Description || menu == Menu.Comments
+                    val panelW = when {
+                        menu != null && menu != Menu.Stats && !tall -> 436f
+                        now.countdown != null -> if (now.countdown?.early == true) 386f else 476f
+                        else -> 0f
+                    }
+                    val right = side + (panelW * dp).toInt()
+                    if (sv.paddingLeft != side || sv.paddingRight != right) sv.setPadding(side, sv.paddingTop, right, sv.paddingBottom)
+                    val seen = if (tall) 0f else 1f
+                    if (sv.alpha != seen) sv.animate().alpha(seen).setDuration(180).start()
                     // (at rest too, a little off the screen's edge, inside the title-safe line: looks
                     // critic round 5 found them flush on the bottom edge)
                     val lift = if (controls && !browseShown) -0.40f * h else if (short) -0.06f * h else -0.05f * h
@@ -954,7 +981,7 @@ private fun ControlDeck(
                     )
                     // Neon Tokyo OS: what else you do with the video, as YouTube's "More": thumbs
                     // down, save, description, chapters, comments
-                    if (osDeck && onMore != null) DeckButton(Icons.Rounded.MoreHoriz, "More", lit = now.disliked || now.inWatchLater == true, requester = moreButton, disc = side, onClick = onMore)
+                    if (osDeck && onMore != null) DeckButton(Icons.Rounded.MoreHoriz, "More", lit = false /* (a lit dot under More said nothing it could explain: looks critic round 6; the menu shows what is on) */, requester = moreButton, disc = side, onClick = onMore)
                 }
             } }
             if (osDeck) deck()
@@ -1119,10 +1146,13 @@ private fun SeekBar(
         // what has played glows like neon, deep red at the start, brighter where it is now
         drawRoundRect(Yt.RedGlow, Offset(0f, y - h * 0.6f), Size(played, h * 2.2f), CornerRadius(h * 1.1f), alpha = 0.16f)
         drawRoundRect(Brush.horizontalGradient(listOf(Yt.RedDeep, Yt.RedGlow), endX = played.coerceAtLeast(1f)), Offset(0f, y), Size(played, h), r)
+        // (on the track only: SponsorBlock's times can run past the video's end, and run 395's green
+        // ran out past the bar to the screen's edge)
         segments.forEach { s ->
-            val x0 = size.width * (s.startMs.toFloat() / dur)
-            val x1 = size.width * (s.endMs.toFloat() / dur)
-            drawRect(Yt.Sponsor.copy(alpha = 0.9f), Offset(x0, y), Size((x1 - x0).coerceAtLeast(2f), h))
+            if (s.startMs >= dur) return@forEach
+            val x0 = (size.width * (s.startMs.toFloat() / dur)).coerceIn(0f, size.width)
+            val x1 = (size.width * (s.endMs.toFloat() / dur)).coerceIn(0f, size.width)
+            drawRect(Yt.Sponsor.copy(alpha = 0.9f), Offset(x0, y), Size((x1 - x0).coerceAtLeast(2f).coerceAtMost(size.width - x0), h))
         }
         chapters.drop(1).forEach { c ->
             val x = size.width * (c.startMs.toFloat() / dur)

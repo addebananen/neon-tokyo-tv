@@ -2,6 +2,7 @@ package com.lumera.app.youtube.ui
 
 import android.content.Intent
 import com.lumera.app.os.osEn
+import com.lumera.app.ui.motion.osTrailingFade
 import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -312,10 +313,15 @@ internal fun searchFilterNamed(name: String): Int? = FILTERS.firstOrNull { it.fi
 /** A row of small chips over the results; the chosen one lit. */
 @Composable
 private fun SearchFilters(chosen: Int, onPick: (Int) -> Unit) {
+    val row = androidx.compose.foundation.lazy.rememberLazyListState()
     androidx.compose.foundation.lazy.LazyRow(
+        state = row,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(start = 6.dp, end = 6.dp),
+        // (Neon Tokyo OS: the chips run out under a soft fade at the right, not a hard cut: looks
+        // critic round 6; room at the end so the last chip comes out of it)
+        contentPadding = PaddingValues(start = 6.dp, end = if (com.lumera.app.os.NeonOs.active) 56.dp else 6.dp),
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp)
+            .osTrailingFade(64.dp, clear = 4.dp) { row.canScrollForward }
     ) {
         items(FILTERS.size) { i ->
             val (label, bits) = FILTERS[i]

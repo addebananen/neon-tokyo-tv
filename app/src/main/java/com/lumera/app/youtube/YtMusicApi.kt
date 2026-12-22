@@ -134,10 +134,12 @@ object YtMusicApi {
         // run 387, while the radio's ask with the song's own mix carries it)
         val ask = "\"videoId\":${quote(videoId)},\"playlistId\":${quote("RDAMVM$videoId")},\"isAudioOnly\":true," +
             "\"enablePersistentPlaylistPanel\":true,\"tunerSettingValue\":\"AUTOMIX_SETTING_NORMAL\""
-        val id = relatedIds[videoId] ?: post("next", ask)?.let { YtMusicParse.relatedId(it) }
+        // (no answer at all throws, so the pane can offer to try again; an answer without the tab
+        // is a song with nothing related: function critic round 5)
+        val id = relatedIds[videoId] ?: (post("next", ask) ?: throw java.io.IOException("no answer")).let { YtMusicParse.relatedId(it) }
         if (id == null) { Log.i(TAG, "related for $videoId: no Related tab"); return@withContext emptyList() }
         relatedIds[videoId] = id
-        val root = post("browse", "\"browseId\":${quote(id)}") ?: return@withContext emptyList()
+        val root = post("browse", "\"browseId\":${quote(id)}") ?: throw java.io.IOException("no answer")
         val rows = rowsOf(YtMusicParse.shelves(root)).map { r -> r.copy(items = r.items.filter { it.id != videoId }) }.filter { it.items.isNotEmpty() }
         Log.i(TAG, "related for $videoId: ${rows.size} shelves (${rows.joinToString { "${it.title} ${it.items.size}" }})")
         if (rows.isNotEmpty()) relatedRows[videoId] = rows

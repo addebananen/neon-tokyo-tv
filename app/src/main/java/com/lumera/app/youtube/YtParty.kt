@@ -588,6 +588,9 @@ object YtParty {
             }
             "skip" -> {
                 if (YtPlayback.state.value.video == null) return
+                // Neon Tokyo OS: with nothing after it, a skip has nowhere to go: said to the guest,
+                // not told to every phone as done (critic round 5)
+                if (NeonOs.active && YtPlayback.state.value.upNext.isEmpty()) { note(g, "nothingnext", "Inget i kön att hoppa till", "Nothing in the queue to skip to"); return }
                 // Neon Tokyo OS: the host decides who skips: any guest at once, or only the TV
                 val rule = if (NeonOs.active) _info.value?.skip ?: SkipRule.Anyone else SkipRule.Anyone
                 if (rule == SkipRule.TvOnly) { note(g, "tvonly", "Bara TV:n hoppar över låtar i kväll", "Only the TV skips songs tonight"); return }

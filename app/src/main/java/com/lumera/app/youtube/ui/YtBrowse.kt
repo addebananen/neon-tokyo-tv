@@ -185,15 +185,25 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                 }
             })
             val shortsScope = rememberCoroutineScope()
+            val shortsJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
             YtRail(tab, account, onOpen = { railOpen = it }, onPick = { picked ->
-                if (picked != YtTab.Shorts) { model.tab.value = picked; return@YtRail }
+                if (picked != YtTab.Shorts) { shortsJob[0]?.cancel(); model.tab.value = picked; return@YtRail }
                 // Neon Tokyo OS: Shorts opens straight into the Shorts player, as on YouTube's TV app
                 // (straight in even while music or the corner video plays: through the card's way a
                 // Short asked "Play or queue", and could end up in the music's queue; critic round 4)
-                shortsScope.launch {
+                // (one ask at a time, and a slow answer opens nothing once you have moved on: critic
+                // round 5 found a late answer taking over another screen)
+                if (shortsJob[0]?.isActive == true) return@YtRail
+                val stackWas = model.stack.value
+                val tabWas = model.tab.value
+                shortsJob[0] = shortsScope.launch {
                     val known = model.homeExtras.value.shorts
                     if (known == null) com.lumera.app.youtube.YtPlayback.say("Loading Shorts\u2026")
                     val row = known ?: runCatching { com.lumera.app.youtube.YtEngine.shorts() }.getOrNull()
+                    if (known == null && (model.stack.value != stackWas || model.tab.value != tabWas)) {
+                        android.util.Log.i("NeonYouTube", "shorts tab: came after you moved on, not opened")
+                        return@launch
+                    }
                     val shorts = row?.items.orEmpty().filter { it.playable }.map { if (it.isShorts) it else it.copy(isShorts = true) }
                     if (row == null || shorts.isEmpty()) {
                         android.util.Log.w("NeonYouTube", "shorts tab: YouTube sent no Shorts")

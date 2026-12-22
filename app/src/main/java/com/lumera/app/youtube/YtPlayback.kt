@@ -447,7 +447,11 @@ object YtPlayback {
         appended = null
         appendedFormats = null
         val queue = if (shuffleNow && fresh && given.size > 1) given.shuffled().also { unshuffled = given.map { v -> v.id } } else given
-        if (fresh && !shuffleNow) unshuffled = null
+        if (fresh && (!shuffleNow || given.size <= 1)) unshuffled = null
+        // Neon Tokyo OS: a song started afresh leaves the radio that ran (critic round 5: a fresh
+        // song that happened to be in the old radio carried that radio on); a radio's own first
+        // song, as Start radio or an artist's Radio plays it, keeps it
+        if (os && fresh && musicRadio.firstOrNull()?.id != video.id) { musicRadio = emptyList(); musicRadioFor = null; musicRadioJob?.cancel() }
         // (a song started afresh starts its own radio)
         if (fresh) radioCarriedFor = null
         if (os) player.repeatMode = if (repeatNow == YtRepeat.One || shortsNow) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
@@ -1535,6 +1539,8 @@ object YtPlayback {
         musicRadio = list
         musicRadioFor = first.id
         _state.update { s -> if (s.video?.id != first.id) s else s.copy(upNext = list.drop(1).let { if (s.shuffled) it.shuffled() else it }.take(60), queued = 0) }
+        // (shuffled, the radio's own order is what Shuffle off goes back to)
+        unshuffled = if (_state.value.shuffled) list.drop(1).map { it.id } else null
         Log.i("NeonYouTube", "radio list from ${first.id}: ${list.size} songs")
     }
 
@@ -1559,9 +1565,16 @@ object YtPlayback {
         } else {
             val order = unshuffled.orEmpty().withIndex().associate { (i, id) -> id to i }
             _state.update { now ->
-                fun inOrder(list: List<YtVideo>) = list.sortedBy { order[it.id] ?: Int.MAX_VALUE }
+                // (the songs known from before go back in their order, in the places such songs hold
+                // now; a song added while mixed, a Play next or a guest's turn, keeps its own place:
+                // critic round 5 found them sent to the end, and a party's turns put out of order)
+                fun inOrder(list: List<YtVideo>): List<YtVideo> {
+                    val known = list.filter { order.containsKey(it.id) }.sortedBy { order[it.id] }.iterator()
+                    return list.map { v -> if (order.containsKey(v.id)) known.next() else v }
+                }
                 val own = now.upNext.take(now.queued)
-                now.copy(upNext = inOrder(own) + inOrder(now.upNext.drop(now.queued)), shuffled = false)
+                val party = com.lumera.app.youtube.YtParty.info.value != null
+                now.copy(upNext = (if (party) own else inOrder(own)) + inOrder(now.upNext.drop(now.queued)), shuffled = false)
             }
             unshuffled = null
         }
@@ -1603,6 +1616,17 @@ object YtPlayback {
         }
         _state.update { it.copy(upNext = emptyList(), queued = 0, addedBy = it.addedBy.filterKeys { id -> id == video.id }) }
         scope.launch { applyMetadata(YtEngine.metadata(video)) }
+    }
+
+    /** Neon Tokyo OS: the details of what plays asked for again (a Short's that never came). */
+    fun refreshDetails() {
+        val v = _state.value.video ?: return
+        scope.launch {
+            val meta = YtEngine.metadata(v) ?: return@launch
+            if (_state.value.video?.id != v.id) return@launch
+            applyMetadata(meta)
+            Log.i("NeonYouTube", "details of ${v.id} read again")
+        }
     }
 
     private var queueRefresh: Job? = null
@@ -1678,7 +1702,14 @@ object YtPlayback {
     fun nextShort(context: Context) {
         val s = _state.value
         val nextOne = s.upNext.take(s.queued).firstOrNull()
-        if (nextOne == null) { moreShortsIfLow(); return }
+        if (nextOne == null) {
+            // (Down at the row's end: the next one plays once more have come, rather than Down
+            // doing nothing: function critic round 5)
+            val at = s.video?.id
+            shortsThen = { if (_state.value.shorts && _state.value.video?.id == at && _state.value.queued > 0) nextShort(context) }
+            moreShortsIfLow()
+            return
+        }
         playInMode(context, nextOne, s.upNext.drop(1).take(s.queued - 1))
         Log.i("NeonYouTube", "shorts: next ${nextOne.id}")
         moreShortsIfLow()
@@ -1715,8 +1746,12 @@ object YtPlayback {
             }
             Log.i("NeonYouTube", "shorts: ${_state.value.queued} to come")
             if (_state.value.shorts && _state.value.queued == 0) say("No more Shorts right now")
+            shortsThen?.also { shortsThen = null }?.invoke()
         }
     }
+
+    /** Neon Tokyo OS: what to do once more Shorts have come (Down pressed at the row's end). */
+    private var shortsThen: (() -> Unit)? = null
 
     /** Neon Tokyo OS: the Shorts shelf read last, so the next ask goes on from where it ended. */
     private var shortsRow: YtRow? = null
@@ -1726,8 +1761,11 @@ object YtPlayback {
         if (player.currentPosition > 5_000) { player.seekTo(0); return }
         val s = _state.value
         val back = s.history.firstOrNull() ?: run { player.seekTo(0); return }
-        val queue = listOfNotNull(s.video) + s.upNext.take(s.queued)
-        val radioRest = if (com.lumera.app.os.NeonOs.active && s.songMode) s.upNext.drop(s.queued).filterNot { it.id == back.id } else emptyList()
+        // Neon Tokyo OS: a radio's song stepped back from goes back at the head of the radio, not
+        // into "Your queue" (critic round 5: it became a song queued by hand, the count grew)
+        val radioHead = com.lumera.app.os.NeonOs.active && s.songMode && s.queued == 0
+        val queue = if (radioHead) emptyList() else listOfNotNull(s.video) + s.upNext.take(s.queued)
+        val radioRest = if (com.lumera.app.os.NeonOs.active && s.songMode) (if (radioHead) listOfNotNull(s.video) else emptyList()) + s.upNext.drop(s.queued).filterNot { it.id == back.id } else emptyList()
         carryRadio(back, radioRest)
         playInMode(context, back, queue)
         keepRadio(back, radioRest)

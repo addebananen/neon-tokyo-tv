@@ -366,9 +366,9 @@ class YouTubeActivity : ComponentActivity() {
                 model.toast(if (ok) "Saved to Watch later" else "YouTube didn't save it, try again")
             }
             // (Neon Tokyo OS: a YouTube Music song's singer opens as YouTube Music's artist page)
-            com.lumera.app.youtube.ui.CardAction.Channel -> video.channelId?.let {
-                if (NeonOs.active && video.raw == null && video.kind == YtVideo.Kind.Music) model.push(YtScreen.MusicPage(it, video.channel))
-                else model.push(YtScreen.Channel(it, video.channel))
+            com.lumera.app.youtube.ui.CardAction.Channel -> com.lumera.app.youtube.ui.artistOf(video)?.let { (id, name) ->
+                if (NeonOs.active && video.raw == null && video.kind == YtVideo.Kind.Music) model.push(YtScreen.MusicPage(id, name))
+                else model.push(YtScreen.Channel(id, name))
             }
             com.lumera.app.youtube.ui.CardAction.Album -> YtMusicApi.albumOf(video.id)?.let { model.push(YtScreen.MusicPage(it, "")) }
             com.lumera.app.youtube.ui.CardAction.NotInterested -> lifecycleScope.launch {
@@ -462,13 +462,17 @@ class YouTubeActivity : ComponentActivity() {
 
     /** Neon Tokyo OS: an album's or artist's Play and Shuffle: its songs, from the first, in place of what played. */
     private fun playAll(songs: List<YtVideo>, shuffle: Boolean) {
-        val list = if (shuffle) songs.shuffled() else songs
-        val first = list.firstOrNull() ?: return
+        // Neon Tokyo OS: a random song first and the rest handed over in their own order, for the
+        // player to mix: it keeps that order, so Shuffle off puts the album back as it is (critic
+        // round 5: mixed here, the mixed order was what Shuffle off went back to)
+        val os = NeonOs.active
+        val first = (if (shuffle && os) songs.randomOrNull() else if (shuffle) songs.shuffled().firstOrNull() else songs.firstOrNull()) ?: return
+        val list = if (shuffle && !os) listOf(first) + songs.filterNot { it === first }.shuffled() else if (shuffle) listOf(first) + songs.filterNot { it === first } else songs
         mini.value = false
         miniGrowing.value = false
         // Neon Tokyo OS: Shuffle turns shuffle on as the mode, lit on Now Playing (the player
         // mixes the rest and can put them back in order), as YouTube Music's Shuffle does
-        if (shuffle && NeonOs.active) YtPlayback.shuffleNext()
+        if (shuffle && os) YtPlayback.shuffleNext()
         YtPlayback.play(this, first, list.drop(1), true)
         android.util.Log.i("NeonYouTube", "play all: ${list.size} songs${if (shuffle) ", shuffled" else ""}")
         model.push(YtScreen.NowPlaying)
@@ -538,16 +542,20 @@ class YouTubeActivity : ComponentActivity() {
             // (the offer shows in the player: a video in the corner grows back first)
             if (model.stack.value.lastOrNull() != YtScreen.Player && YtPlayback.state.value.video != null) growMini()
             YtPlayback.offerForTest(it)
+            // (once: the intent read again on a return offered it again; function critic round 5)
+            intent.removeExtra("sb_ask")
         }
         // Neon Tokyo OS, for CI: a channel's page ("id|name")
         if (com.lumera.app.os.NeonOs.active) intent?.getStringExtra("yt_channel")?.split('|')?.takeIf { it.size == 2 && it[0].startsWith("UC") }?.let { (id, name) ->
             model.push(YtScreen.Channel(id, name))
+            intent.removeExtra("yt_channel")
         }
         // Neon Tokyo OS, for CI: the party's sheet, and phones' messages as if they came over the brokers
         if (com.lumera.app.os.NeonOs.active && intent?.getBooleanExtra("party", false) == true) model.partySheet.value = true
         if (com.lumera.app.os.NeonOs.active) intent?.getStringExtra("party_guest")?.let { said ->
             if (YtParty.info.value == null) YtParty.start(this)
             said.split('\n').filter { it.isNotBlank() }.forEach { YtParty.asIfFromPhone(it) }
+            intent.removeExtra("party_guest")
         }
         // Neon Tokyo OS: the live chat as last chosen (on unless turned off)
         if (com.lumera.app.os.NeonOs.active && !chatRead) { chatRead = true; com.lumera.app.youtube.ui.liveChatOn.value = YtSettings.get(this).liveChat }

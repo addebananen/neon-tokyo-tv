@@ -71,8 +71,12 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.84f)), contentAlignment = Alignment.Center) {
             val pop = remember { Animatable(0.94f) }
             LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 380f)) }
-            Row(
-                Modifier
+            // (Neon Tokyo OS: the two sides end level, the left's buttons at the foot beside the last
+            // guest, and the guests get three rows: looks critic round 6 saw guests cut off beside
+            // an empty stretch under the left side's buttons)
+            val os = com.lumera.app.os.NeonOs.active
+            androidx.compose.ui.layout.Layout(
+                modifier = Modifier
                     .width(824.dp)
                     .graphicsLayer { scaleX = pop.value; scaleY = pop.value }
                     .clip(RoundedCornerShape(28.dp))
@@ -80,8 +84,8 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                     // (the night of the OS's other sheets and menus, not a grey of its own: looks critic round 5)
                     .background(Yt.Panel.copy(alpha = 1f))
                     .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
-                    .padding(28.dp)
-            ) {
+                    .padding(28.dp),
+                content = {
                 Column(Modifier.width(340.dp)) {
                     Text("Listen together", style = YtType.headline(26.sp))
                     Text(
@@ -90,6 +94,7 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                         style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, bottom = 18.dp)
                     )
                     party?.let { CodeCard(it) } ?: Box(Modifier.fillMaxWidth().height(176.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 40.dp) }
+                    if (os) Spacer(Modifier.weight(1f))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 18.dp)) {
                         Box(Modifier.focusRequester(done)) { TextChip("Done", lit = true, onClick = onClose) }
                         if (party != null) {
@@ -108,8 +113,7 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                         }
                     }
                 }
-                Spacer(Modifier.width(32.dp))
-                Column(Modifier.weight(1f)) {
+                Column {
                     val p = party
                     Eyebrow("TONIGHT\u2019S RULES")
                     val skip = p?.skip ?: YtParty.SkipRule.Anyone
@@ -154,7 +158,7 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                         val list = androidx.compose.foundation.lazy.rememberLazyListState()
                         LazyColumn(
                             Modifier
-                                .heightIn(max = 120.dp)
+                                .heightIn(max = if (os) 144.dp else 120.dp)
                                 .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                                 .drawWithContent {
                                     drawContent()
@@ -174,6 +178,23 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                             items(people, key = { it.id }) { person -> GuestRow(person) }
                         }
                     }
+                }
+                }
+            ) { parts, c ->
+                val gap = 32.dp.roundToPx()
+                val leftW = 340.dp.roundToPx().coerceAtMost(c.maxWidth)
+                val rightW = (c.maxWidth - leftW - gap).coerceAtLeast(0)
+                val right = parts[1].measure(androidx.compose.ui.unit.Constraints(minWidth = rightW, maxWidth = rightW, maxHeight = c.maxHeight))
+                val left = if (os) {
+                    // as tall as the right side, or as its own words need where they need more
+                    val need = runCatching { parts[0].minIntrinsicHeight(leftW) }.getOrDefault(0)
+                    val h = maxOf(need, right.height).coerceAtMost(c.maxHeight)
+                    parts[0].measure(androidx.compose.ui.unit.Constraints(leftW, leftW, h, h))
+                } else parts[0].measure(androidx.compose.ui.unit.Constraints(maxWidth = leftW, maxHeight = c.maxHeight))
+                val h = maxOf(left.height, right.height)
+                layout(c.maxWidth, h) {
+                    left.place(0, 0)
+                    right.place(leftW + gap, 0)
                 }
             }
         }
@@ -228,7 +249,9 @@ private fun CodeCard(info: YtParty.Info) {
                 Spacer(Modifier.height(6.dp))
                 // (QR only: the code still names the room, dimmed: typing it isn't enough tonight)
                 Text(info.pretty, style = YtType.display(40.sp, if (info.scanOnly) Yt.Muted else Yt.Text), maxLines = 1)
-                Text(info.shortUrl, style = Yt.body(13.sp, Yt.Text, FontWeight.Medium), maxLines = 1)
+                // (the whole address, on two lines where it needs them: run 395's showed only its
+                // first part, the rest cut off)
+                Text(info.shortUrl, style = Yt.body(13.sp, Yt.Text, FontWeight.Medium), maxLines = 2)
             }
             if (qr != null) Image(qr.asImageBitmap(), null, Modifier.size(104.dp).clip(RoundedCornerShape(10.dp)))
         }

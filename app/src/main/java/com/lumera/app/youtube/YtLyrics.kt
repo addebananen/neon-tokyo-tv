@@ -47,8 +47,13 @@ object LyricsFinder {
         // (Neon Tokyo OS: a song whose look-ups both failed on the network is asked again next
         // time, rather than kept as "no lyrics" for the rest of the visit)
         if (found != null || failed < 2 || !com.lumera.app.os.NeonOs.active) synchronized(cache) { cache[video.id] = found }
+        lastUnreached = if (found == null && failed >= 2) video.id else null
         return found
     }
+
+    /** The song whose last look-up reached neither LRCLIB nor YouTube Music (to offer Try again). */
+    @Volatile var lastUnreached: String? = null
+        private set
 
     // --- LRCLIB ---------------------------------------------------------------------------
 

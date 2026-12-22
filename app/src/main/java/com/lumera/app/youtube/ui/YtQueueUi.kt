@@ -195,13 +195,19 @@ fun QueueBadge(count: Int, modifier: Modifier = Modifier) {
             Modifier
                 .graphicsLayer { scaleX = pop.value; scaleY = pop.value }
                 .clip(RoundedCornerShape(12.dp))
-                .background(Yt.Red)
+                // (Neon Tokyo OS: a quiet glass chip with YouTube's red only in its mark: a solid red
+                // pill read as an alert, looks critic round 6)
+                .then(if (com.lumera.app.os.NeonOs.active) Modifier
+                    .background(Color.White.copy(alpha = 0.09f))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                    else Modifier.background(Yt.Red))
                 .padding(horizontal = 9.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = Color.White, modifier = Modifier.size(14.dp))
+            val os = com.lumera.app.os.NeonOs.active
+            Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = if (os) Yt.Red else Color.White, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(4.dp))
-            Text("$count", style = Yt.body(12.sp, Color.White, FontWeight.Bold))
+            Text("$count", style = Yt.body(12.sp, if (os) Yt.Text else Color.White, if (os) FontWeight.SemiBold else FontWeight.Bold))
         }
     }
 }

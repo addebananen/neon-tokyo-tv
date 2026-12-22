@@ -289,9 +289,13 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
             .padding(18.dp)
     ) {
         val seconds = kotlin.math.ceil(left * countdown.lengthMs / 1000f).toInt()
-        Text("UP NEXT IN $seconds", style = YtType.eyebrow(12.sp))
+        // (Neon Tokyo OS: says it as the hint under the deck does, "Up next in 7 s": looks critic
+        // round 6 read "UP NEXT IN 7" beside "Up next in 9 s" as two voices)
+        Text(if (com.lumera.app.os.NeonOs.active) "Up next in $seconds s" else "UP NEXT IN $seconds", style = YtType.eyebrow(12.sp))
         Spacer(Modifier.height(10.dp))
-        Box(Modifier.fillMaxWidth().height(pictureH).clip(RoundedCornerShape(16.dp)).background(Color.Black)) {
+        // (Neon Tokyo OS: a soft night, not black, while the picture comes: looks critic round 6
+        // found a black hole where it hadn't yet)
+        Box(Modifier.fillMaxWidth().height(pictureH).clip(RoundedCornerShape(16.dp)).background(if (com.lumera.app.os.NeonOs.active) Yt.Raised else Color.Black)) {
             // (hq720 is missing for many videos, run 326's among them: then the card's own still, then
             // the plain hqdefault every video has; run 352's card stayed empty on a painter that never loaded)
             val stills = remember(v.id) {
