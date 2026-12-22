@@ -220,6 +220,8 @@ class YouTubeActivity : ComponentActivity() {
                         val asked by com.lumera.app.youtube.ui.YtCardMenu.shown.collectAsState()
                         com.lumera.app.youtube.ui.CardMenuSheet(asked) { v, a -> cardAction(v, a) }
                     }
+                    // Neon Tokyo OS: the guests' reactions float up the right edge, over any screen
+                    if (NeonOs.active) com.lumera.app.youtube.ui.PartyReactions(Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 96.dp))
                     val partyOpen by model.partySheet.collectAsState()
                     LaunchedEffect(partyOpen) { if (partyOpen && YtParty.info.value == null) YtParty.start(this@YouTubeActivity) }
                     com.lumera.app.youtube.ui.PartySheet(partyOpen, onClose = {
@@ -469,6 +471,12 @@ class YouTubeActivity : ComponentActivity() {
             intent.removeExtra("stats")
         }
         // Neon Tokyo OS test hook: a live video's chat on or off (`--ez chat true`)
+        // Neon Tokyo OS, for CI: the party's sheet, and phones' messages as if they came over the brokers
+        if (com.lumera.app.os.NeonOs.active && intent?.getBooleanExtra("party", false) == true) model.partySheet.value = true
+        if (com.lumera.app.os.NeonOs.active) intent?.getStringExtra("party_guest")?.let { said ->
+            if (YtParty.info.value == null) YtParty.start(this)
+            said.split('\n').filter { it.isNotBlank() }.forEach { YtParty.asIfFromPhone(it) }
+        }
         if (com.lumera.app.os.NeonOs.active && intent?.hasExtra("chat") == true) {
             com.lumera.app.youtube.ui.liveChatOn.value = intent.getBooleanExtra("chat", false)
             intent.removeExtra("chat")

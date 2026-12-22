@@ -1402,7 +1402,10 @@ private fun ProblemPanel(why: String, video: YtVideo?, onRetry: () -> Unit, onNe
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         // Neon Tokyo OS: the video's own picture stays behind, blurred and sunk into the night, so
         // the screen still says which video this was (round 16: a bare black page read as a crash)
-        val thumb = video?.thumb?.takeIf { os && it.isNotBlank() }
+        // (a video sent from a phone comes with its id alone: its still is fetched by the id, so
+        // that page is not a flat black one either; round 52, 4k-133)
+        val thumb = (video?.thumb?.takeIf { it.isNotBlank() } ?: video?.id?.takeIf { it.length == 11 }?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" })
+            ?.takeIf { os }
         // (its colours alone, never its shapes: on a box without blur the picture's own lettering,
         // "NEVER GONNA GIVE YOU UP", ran into the heading; round 46)
         if (thumb != null) AsyncImage(

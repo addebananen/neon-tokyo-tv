@@ -712,6 +712,33 @@ adb shell input keyevent --longpress DPAD_CENTER; sleep 1.5
 yshot ytm-queue-menu
 key BACK; sleep 1.5
 adb logcat -d -s NeonYouTube:I | grep -E "repeat|shuffle|card menu|radio" | tail -n 12 > "$OUT/ytm-modes.txt" 2>&1 || true
+# Step 6: a party with three guests (their phones' messages handed to the TV by a hook, as if they
+# came over the brokers): the host's sheet with the night's rules and the guests, reactions
+# floating up over Now Playing, a vote to skip (2 of 3 guests needed), then the vote passing
+pg() { adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es party_guest "'$1'" > /dev/null 2>&1; }
+pg '{"op":"hello","g":"gsara00001","n":"Sara","l":"en"}'; sleep 1
+pg '{"op":"hello","g":"gerik00002","n":"Erik","l":"en"}'
+pg '{"op":"hello","g":"gmoa000003","n":"Moa","l":"sv"}'
+pg '{"op":"add","g":"gsara00001","n":"Sara","id":"9Gj47G2e1Jc","t":"Plastic Love","c":"Mariya Takeuchi"}'
+pg '{"op":"add","g":"gsara00001","n":"Sara","id":"eDdUMyG7tM0","t":"Sparkle","c":"Tatsuro Yamashita"}'
+pg '{"op":"add","g":"gerik00002","n":"Erik","id":"Q6ttKWKQx5o","t":"Mayonaka no Door","c":"Miki Matsubara"}'
+sleep 2
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez party true > /dev/null 2>&1
+sleep 4
+yshot ytm-party-host
+key BACK; sleep 2
+pg '{"op":"react","g":"gsara00001","n":"Sara","e":"\ud83d\udd25"}'
+pg '{"op":"react","g":"gerik00002","n":"Erik","e":"\u2764\ufe0f"}'
+pg '{"op":"react","g":"gmoa000003","n":"Moa","e":"\ud83d\ude4c"}'
+pg '{"op":"skip","g":"gerik00002","n":"Erik"}'
+pg '{"op":"react","g":"gsara00001","n":"Sara","e":"\ud83d\udd7a"}'
+sleep 0.3
+yshot ytm-party-reactions
+sleep 1.5
+yshot ytm-party-vote
+pg '{"op":"skip","g":"gmoa000003","n":"Moa"}'; sleep 3
+yshot ytm-party-skipped
+adb logcat -d -s NeonYouTube:I | grep -E "party" | tail -n 20 > "$OUT/ytm-party.txt" 2>&1 || true
 # The song's words (the pane's choice is kept; the hook picks it for the shot)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez lyrics true > /dev/null 2>&1
 sleep 8

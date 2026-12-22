@@ -1268,6 +1268,21 @@ object YtPlayback {
         _state.update { it.copy(upNext = queue, queued = queued + 1, addedBy = if (by != null) it.addedBy + (video.id to by) else it.addedBy) }
     }
 
+    /**
+     * Neon Tokyo OS: [video] into the songs queued by hand, at [at] among them (a party's turns);
+     * with nothing playing it starts, as [enqueue] does.
+     */
+    fun enqueueAt(context: Context, video: YtVideo, at: Int, by: String?) {
+        val s = _state.value
+        val finished = exo == null || exo?.playbackState == Player.STATE_ENDED || (s.problem != null && exo?.isPlaying != true)
+        if (s.video == null || (finished && s.upNext.isEmpty())) { enqueue(context, video, false, by); return }
+        val idx = s.upNext.indexOfFirst { it.id == video.id }
+        val rest = s.upNext.filterIndexed { i, _ -> i != idx }
+        val queued = (if (idx in 0 until s.queued) s.queued - 1 else s.queued).coerceAtMost(rest.size)
+        val queue = rest.toMutableList().apply { add(at.coerceIn(0, queued), video) }
+        _state.update { it.copy(upNext = queue, queued = queued + 1, addedBy = if (by != null) it.addedBy + (video.id to by) else it.addedBy) }
+    }
+
     /** Mixes up what is queued, keeping the current song playing. */
     fun shuffle() = _state.update { s ->
         if (s.queued > 1) s.copy(upNext = s.upNext.take(s.queued).shuffled() + s.upNext.drop(s.queued)) else s.copy(upNext = s.upNext.shuffled())
