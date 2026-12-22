@@ -179,6 +179,11 @@ object RetroCommand {
         appendLine("run_ahead_enabled = \"$ahead\"")
         appendLine("run_ahead_frames = \"1\"")
         appendLine("run_ahead_secondary_instance = \"$ahead\"")
+        // (and a frame less queued on the light consoles where RetroArch draws with Vulkan)
+        appendLine("video_max_swapchain_images = \"${if (ahead) 2 else 3}\"")
+        // Sound a box can keep up with at half RetroArch's Android default (128 ms, set for
+        // phones), so it stays with the picture
+        appendLine("audio_latency = \"64\"")
         // Sharp pixels, never smeared; a handheld's small screen by whole steps
         appendLine("video_smooth = \"false\"")
         appendLine("video_scale_integer = \"${console in HANDHELDS}\"")
